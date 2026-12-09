@@ -1,0 +1,10 @@
+version: 0.11.3
+framework: actionview
+
+linter:
+  enabled: true
+  exclude:
+    - public/**/*
+
+formatter:
+  enabled: false
