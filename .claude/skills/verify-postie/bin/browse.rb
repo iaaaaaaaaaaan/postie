@@ -1,0 +1,71 @@
+#!/usr/bin/env ruby
+# Headless-Chrome driver for postie. Invoked via `verify browse RUN_ID STEP...`.
+# Steps run in order; the first failure exits 1 after saving a failure screenshot.
+#
+#   visit:/path              navigate (relative to the run's URL)
+#   click:Text               click a link or button by its visible text / aria-label
+#   fill:Label=value         fill a field by its label, placeholder, name or id
+#   check:Label | uncheck:Label | select:Option@Label
+#   see:Text                 assert text is visible (waits up to 5s)
+#   nosee:Text               assert text is absent
+#   title:Text               assert the page <title> equals Text
+#   path:/expected           assert the current path
+#   shot:name                save name.png + name.html into the evidence dir
+#   wait:Text                like see:, but waits up to 15s
+require "capybara"
+require "selenium-webdriver"
+require "fileutils"
+
+base = ENV.fetch("BASE_URL")
+evidence = ENV.fetch("EVIDENCE_DIR")
+FileUtils.mkdir_p(evidence)
+
+Capybara.register_driver(:postie_chrome) do |app|
+  opts = Selenium::WebDriver::Chrome::Options.new
+  %w[--headless=new --window-size=1280,900 --disable-gpu].each { |a| opts.add_argument(a) }
+  Capybara::Selenium::Driver.new(app, browser: :chrome, options: opts)
+end
+Capybara.default_driver = :postie_chrome
+Capybara.run_server = false
+Capybara.app_host = base
+Capybara.default_max_wait_time = 5
+PAGE = Capybara::Session.new(:postie_chrome)
+def page = PAGE
+
+def shot(dir, name)
+  page.save_screenshot(File.join(dir, "#{name}.png"))
+  File.write(File.join(dir, "#{name}.html"), page.html)
+  puts "  saved #{File.join(dir, name)}.{png,html}"
+end
+
+abort "usage: browse.rb STEP..." if ARGV.empty?
+step = nil
+begin
+  ARGV.each do |s|
+    step = s
+    kind, arg = s.split(":", 2)
+    puts "> #{s}"
+    case kind
+    when "visit"  then page.visit(arg)
+    when "click"  then page.click_on(arg)
+    when "fill"   then label, value = arg.split("=", 2); page.fill_in(label, with: value)
+    when "check"  then page.check(arg)
+    when "uncheck" then page.uncheck(arg)
+    when "select" then opt, label = arg.split("@", 2); page.select(opt, from: label)
+    when "see"    then page.assert_text(arg)
+    when "wait"   then page.assert_text(arg, wait: 15)
+    when "nosee"  then page.assert_no_text(arg)
+    when "title"  then page.assert_title(arg)
+    when "path"   then page.assert_current_path(arg)
+    when "shot"   then shot(evidence, arg)
+    else raise ArgumentError, "unknown step kind '#{kind}'"
+    end
+  end
+  puts "OK title=#{page.title.inspect} url=#{page.current_url}"
+rescue StandardError => e
+  warn "FAIL at step #{step.inspect}: #{e.class}: #{e.message.lines.first}"
+  begin; shot(evidence, "FAILED"); rescue StandardError; end
+  exit 1
+ensure
+  page.driver.quit
+end

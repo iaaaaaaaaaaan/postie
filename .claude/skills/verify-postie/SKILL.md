@@ -1,0 +1,102 @@
+---
+name: verify-postie
+description: Launch an isolated postie (Rails 8 web app) instance and drive it in headless Chrome or over HTTP to prove a change works the way a user sees it, with screenshots and response captures as evidence. Use after changing routes, controllers, views, or models in postie, or whenever you need proof that a page or flow actually works.
+---
+
+# Verify postie
+
+postie is a Rails 8.1 web app (Ruby 3.4, SQLite, Puma, Hotwire). Users reach it through a browser. Your harness is `.claude/skills/verify-postie/bin/verify`: it starts a private server with its own port, database, and pidfile, then drives that server with headless Chrome (Capybara + Selenium) or curl.
+
+Run every command from the repo root. Below, `V` means `.claude/skills/verify-postie/bin/verify`.
+
+Before you drive anything, read `features/README.md` and the feature file that matches your change. The feature map is the source of truth for what to verify.
+
+## Launch
+
+```bash
+.claude/skills/verify-postie/bin/verify launch
+```
+
+This creates `tmp/verify/<RUN_ID>/`, points `DATABASE_URL` at `tmp/verify/<RUN_ID>/dev.sqlite3`, runs `bin/rails db:prepare` (migrations + `db/seeds.rb`) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile in the run dir. When `/up` returns 200 it prints:
+
+```
+RUN_ID=20261209-235959-12345
+URL=http://127.0.0.1:3900
+EVIDENCE=/…/postie/tmp/verify-evidence/20261209-235959-12345
+```
+
+Save the RUN_ID, because every later command needs it. It takes about 3–5 s to be ready. If it fails, it prints the end of `tmp/verify/<RUN_ID>/server.log`, and you then run `stop`.
+
+Isolation: each launch gets its own port, database, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, `storage/development.sqlite3`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
+
+## Doctor
+
+```bash
+.claude/skills/verify-postie/bin/verify doctor <RUN_ID>
+```
+
+This is read-only. It checks that the pidfile's process is alive, that the same PID owns the port, that `/up` returns 200, and that the run's database file exists. Every line must say `ok`. Run it first whenever anything looks off. If it reports FAIL, stop the run and launch a new one. Never drive a server you did not launch, and never drive port 3000.
+
+## Drive
+
+**Browser (user path, preferred for anything a user sees):**
+
+```bash
+.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "title:Ruby on Rails 8.1.4.1" "shot:home"
+```
+
+Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED.html`:
+
+| Step | Meaning |
+| --- | --- |
+| `visit:/path` | navigate |
+| `click:Text` | click a link or button by visible text or aria-label (`click_on`) |
+| `fill:Label=value` | fill a field by label, placeholder, name, or id |
+| `check:Label` / `uncheck:Label` / `select:Option@Label` | form controls |
+| `see:Text` / `wait:Text` | assert visible text (5 s / 15 s wait) |
+| `nosee:Text` | assert text is absent |
+| `title:Text` | assert the `<title>` |
+| `path:/expected` | assert the current path |
+| `shot:name` | save `name.png` + `name.html` to the evidence dir |
+
+Prefer labels, button text, and headings over CSS. When you add a view, give its controls real `<label>`s and button text so these steps can find them. One `browse` call is one browser session. Cookies don't carry over between calls, so put a whole journey (for example, sign in, then act) in one call.
+
+**HTTP (APIs, status codes, redirects, JSON):**
+
+```bash
+.claude/skills/verify-postie/bin/verify http <RUN_ID> /up            # print status + headers + body
+.claude/skills/verify-postie/bin/verify http <RUN_ID> /up health-up  # save health-up.{status,headers,body}.txt as evidence
+```
+
+**Data state (side effects):** query the run's own database. Never query `storage/development.sqlite3`.
+
+```bash
+DATABASE_URL=sqlite3:tmp/verify/<RUN_ID>/dev.sqlite3 bin/rails runner 'p Post.count'
+```
+
+## Evidence
+
+Evidence goes to `tmp/verify-evidence/<RUN_ID>/`, which is gitignored and **survives `stop`**. A proof has:
+
+- the user action and the resulting state: a `shot:` before and after the action, not only the final screen
+- side effects checked through a second view: reload or revisit the page in a fresh `browse` call, and/or the `rails runner` query above
+- the real user path: drive forms and links, not `rails runner` writes, test-only routes, or direct model calls
+- the exact commands you ran and their output, quoted in your report next to the evidence paths
+
+Look at the screenshots you cite (open the PNG) before you claim they show something.
+
+## Cleanup
+
+```bash
+.claude/skills/verify-postie/bin/verify stop <RUN_ID>   # kill this run's pid, delete tmp/verify/<RUN_ID>/
+.claude/skills/verify-postie/bin/verify list            # runs still on disk
+```
+
+`stop` kills only the PID in that run's pidfile and deletes only that run's scratch dir. Evidence stays. Never `pkill puma`/`ruby`, because that would kill the user's dev server. Stop every run you launched, failed ones included.
+
+## Gotchas
+
+- `db/seeds.rb` is empty, so a fresh run has no data. If a journey needs data that seeds don't create, add it through the UI as part of the journey, or add it to `db/seeds.rb` as a deliberate change. Don't insert it behind the app's back and call the result a user-path proof.
+- The first `browse` on a machine can take ~10 s while selenium-manager fetches a chromedriver that matches the installed Chrome.
+- Capybara + selenium-webdriver come from the Gemfile's `test` group. If `BUNDLE_WITHOUT` excludes `test`, `browse` fails to load them.
+- `/` shows the Rails welcome page only in development and only while `config/routes.rb` has no `root`. When a root route lands, update `features/welcome-page.md`.

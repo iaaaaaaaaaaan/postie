@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Verification harness for postie. See ../SKILL.md for usage.
+set -euo pipefail
+
+APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+SKILL_DIR="$APP_ROOT/.claude/skills/verify-postie"
+RUNS="$APP_ROOT/tmp/verify"
+EVIDENCE="$APP_ROOT/tmp/verify-evidence"
+cd "$APP_ROOT"
+
+die() { echo "verify: $*" >&2; exit 1; }
+run_dir() { [ -n "${1:-}" ] || die "missing RUN_ID"; [ -d "$RUNS/$1" ] || die "no run $1 under $RUNS"; echo "$RUNS/$1"; }
+port_of() { cat "$(run_dir "$1")/port"; }
+
+free_port() {
+  local p
+  for p in $(seq 3900 3999); do
+    lsof -ti "tcp:$p" -sTCP:LISTEN >/dev/null 2>&1 || { echo "$p"; return; }
+  done
+  die "no free port in 3900-3999"
+}
+
+cmd_launch() {
+  local id port dir
+  id="$(date +%Y%m%d-%H%M%S)-$$"
+  dir="$RUNS/$id"; mkdir -p "$dir" "$EVIDENCE/$id"
+  port="$(free_port)"; echo "$port" > "$dir/port"
+  export DATABASE_URL="sqlite3:$dir/dev.sqlite3"
+  bin/rails db:prepare > "$dir/prepare.log" 2>&1 || { cat "$dir/prepare.log" >&2; die "db:prepare failed"; }
+  bin/rails server -b 127.0.0.1 -p "$port" -P "$dir/server.pid" > "$dir/server.log" 2>&1 &
+  for _ in $(seq 1 60); do
+    if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)" = 200 ]; then
+      echo "RUN_ID=$id"; echo "URL=http://127.0.0.1:$port"; echo "EVIDENCE=$EVIDENCE/$id"; return
+    fi
+    sleep 0.5
+  done
+  tail -20 "$dir/server.log" >&2; die "server not ready after 30s (run: $0 stop $id)"
+}
+
+cmd_doctor() {
+  local dir port pid owner code ok=1
+  dir="$(run_dir "${1:-}")"; port="$(cat "$dir/port")"
+  pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "ok   process $pid alive"; else echo "FAIL process not running (pid='$pid')"; ok=0; fi
+  owner="$(lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)"
+  if [ -n "$pid" ] && [ "$owner" = "$pid" ]; then echo "ok   port $port owned by our pid"; else echo "FAIL port $port owned by '$owner', expected '$pid'"; ok=0; fi
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)"
+  if [ "$code" = 200 ]; then echo "ok   /up -> 200"; else echo "FAIL /up -> $code"; ok=0; fi
+  if [ -f "$dir/dev.sqlite3" ]; then echo "ok   database $dir/dev.sqlite3"; else echo "FAIL database file missing"; ok=0; fi
+  [ "$ok" = 1 ] || exit 1
+}
+
+cmd_http() {
+  local id="${1:-}" path="${2:-/}" name="${3:-}" port out
+  port="$(port_of "$id")"
+  if [ -n "$name" ]; then
+    out="$EVIDENCE/$id/$name"
+    curl -s -D "$out.headers.txt" -o "$out.body.txt" -w '%{http_code}\n' "http://127.0.0.1:$port$path" | tee "$out.status.txt"
+  else
+    curl -s -i "http://127.0.0.1:$port$path"
+  fi
+}
+
+cmd_browse() {
+  local id="${1:-}"; shift || true
+  local port; port="$(port_of "$id")"
+  BASE_URL="http://127.0.0.1:$port" EVIDENCE_DIR="$EVIDENCE/$id" \
+    bundle exec ruby "$SKILL_DIR/bin/browse.rb" "$@"
+}
+
+cmd_stop() {
+  local dir pid
+  dir="$(run_dir "${1:-}")"
+  pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid"
+    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+    kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
+  fi
+  rm -rf "$dir"
+  echo "stopped $1; evidence kept at $EVIDENCE/$1"
+}
+
+cmd_list() { ls -1 "$RUNS" 2>/dev/null || true; }
+
+case "${1:-}" in
+  launch) shift; cmd_launch "$@" ;;
+  doctor) shift; cmd_doctor "$@" ;;
+  http)   shift; cmd_http "$@" ;;
+  browse) shift; cmd_browse "$@" ;;
+  stop)   shift; cmd_stop "$@" ;;
+  list)   shift; cmd_list ;;
+  *) echo "usage: $0 launch | doctor RUN_ID | http RUN_ID PATH [NAME] | browse RUN_ID STEP... | stop RUN_ID | list" >&2; exit 2 ;;
+esac
