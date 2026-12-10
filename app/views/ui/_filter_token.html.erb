@@ -1,0 +1,7 @@
+<%# locals: (key:, operator:, value:, remove_href:) -%>
+<span class="filter-token">
+  <span class="filter-token-key"><%= key %></span>
+  <span class="filter-token-operator"><%= operator %></span>
+  <span class="filter-token-value"><%= value %></span>
+  <%= link_to ui_icon(:close), remove_href, class: "filter-token-remove", aria: { label: "Remove filter: #{key} #{operator} #{value}" } %>
+</span>

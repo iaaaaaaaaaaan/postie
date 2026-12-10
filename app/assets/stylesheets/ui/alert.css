@@ -1,0 +1,20 @@
+@layer components {
+  .alert {
+    display: flex;
+    gap: var(--space-12);
+    padding: var(--space-12) var(--space-16);
+    border: 1px solid var(--tone-border);
+    border-radius: var(--radius-md);
+    background: var(--tone-bg);
+
+    .icon {
+      block-size: var(--line-md);
+      color: var(--tone-text);
+    }
+  }
+
+  .alert-title {
+    color: var(--tone-text);
+    font-weight: 600;
+  }
+}

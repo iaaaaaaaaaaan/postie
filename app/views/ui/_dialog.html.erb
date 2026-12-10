@@ -1,0 +1,17 @@
+<%# locals: (id:, title:, trigger:, footer: nil) -%>
+<div class="dialog-host" data-controller="dialog" data-action="turbo:before-cache@window->dialog#close">
+  <%= trigger %>
+
+  <dialog id="<%= id %>" class="dialog" aria-labelledby="<%= id %>-title" data-dialog-target="dialog">
+    <header class="dialog-header">
+      <h2 id="<%= id %>-title" class="dialog-title"><%= title %></h2>
+      <%= ui_button "Close", variant: :ghost, size: :sm, icon: :close, icon_only: true, data: { action: "dialog#close" } %>
+    </header>
+
+    <div class="dialog-body"><%= yield %></div>
+
+    <% if footer %>
+      <footer class="dialog-footer"><%= footer %></footer>
+    <% end %>
+  </dialog>
+</div>

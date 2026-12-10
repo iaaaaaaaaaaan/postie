@@ -1,0 +1,23 @@
+<%# locals: (search_href:, search_label:, query: nil, tokens: [], filters: nil, action: nil) -%>
+<div class="toolbar">
+  <% if filters %>
+    <div class="toolbar-filters" role="group" aria-label="Filters"><%= filters %></div>
+  <% end %>
+
+  <%= form_with url: search_href, method: :get, role: "search", class: "toolbar-search" do %>
+    <%= ui_icon :search %>
+    <% Rack::Utils.parse_query(URI(search_href).query).except("q").each do |name, values| %>
+      <% Array(values).each do |value| %>
+        <%= hidden_field_tag name, value, id: nil %>
+      <% end %>
+    <% end %>
+    <% tokens.each do |token| %>
+      <%= render "ui/filter_token", **token %>
+    <% end %>
+    <%= search_field_tag :q, query, id: nil, class: "toolbar-input", placeholder: search_label, aria: { label: search_label } %>
+  <% end %>
+
+  <% if action %>
+    <div class="toolbar-action"><%= action %></div>
+  <% end %>
+</div>

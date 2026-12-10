@@ -4,6 +4,7 @@
 #
 #   visit:/path              navigate (relative to the run's URL)
 #   click:Text               click a link or button by its visible text / aria-label
+#   toggle:Text              open or close a menu by the text of its <summary>
 #   fill:Label=value         fill a field by its label, placeholder, name or id
 #   check:Label | uncheck:Label | select:Option@Label
 #   see:Text                 assert text is visible (waits up to 5s)
@@ -12,6 +13,8 @@
 #   path:/expected           assert the current path
 #   shot:name                save name.png + name.html into the evidence dir
 #   wait:Text                like see:, but waits up to 15s
+#   size:390x844             set the viewport, which can be narrower than a Chrome window
+#   scheme:dark              set the preferred color scheme, light or dark
 require "capybara"
 require "selenium-webdriver"
 require "fileutils"
@@ -29,6 +32,7 @@ Capybara.default_driver = :postie_chrome
 Capybara.run_server = false
 Capybara.app_host = base
 Capybara.default_max_wait_time = 5
+Capybara.enable_aria_label = true
 PAGE = Capybara::Session.new(:postie_chrome)
 def page = PAGE
 
@@ -48,6 +52,7 @@ begin
     case kind
     when "visit"  then page.visit(arg)
     when "click"  then page.click_on(arg)
+    when "toggle" then page.find("summary", text: arg).click
     when "fill"   then label, value = arg.split("=", 2); page.fill_in(label, with: value)
     when "check"  then page.check(arg)
     when "uncheck" then page.uncheck(arg)
@@ -58,6 +63,11 @@ begin
     when "title"  then page.assert_title(arg)
     when "path"   then page.assert_current_path(arg)
     when "shot"   then shot(evidence, arg)
+    when "size"
+      width, height = arg.split("x").map { |side| Integer(side) }
+      page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width:, height:, deviceScaleFactor: 1, mobile: false)
+    when "scheme"
+      page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [ { name: "prefers-color-scheme", value: arg } ])
     else raise ArgumentError, "unknown step kind '#{kind}'"
     end
   end

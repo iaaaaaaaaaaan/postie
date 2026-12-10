@@ -1,0 +1,11 @@
+<%# locals: (title:, body: nil, tone: :info) -%>
+<% tone = UiHelper::TONES.fetch(tone) %>
+<div class="<%= token_list("alert", tone[:class]) %>">
+  <%= ui_icon tone[:icon] %>
+  <div>
+    <p class="alert-title"><%= title %></p>
+    <% if body %>
+      <p class="alert-body"><%= body %></p>
+    <% end %>
+  </div>
+</div>

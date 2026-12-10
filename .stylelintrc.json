@@ -1,0 +1,27 @@
+{
+  "rules": {
+    "declaration-property-unit-disallowed-list": {
+      "/^(margin|padding|inset|gap|row-gap|column-gap|top|right|bottom|left|width|height|min-|max-|inline-size|block-size|flex|grid|line-height)/": ["px", "rem", "em", "pt", "ch", "ex", "lh", "rlh"],
+      "/^--(?!space-|line-|text-|radius-|shadow-)/": ["px", "rem", "em", "pt", "ch", "ex", "lh", "rlh"]
+    },
+    "declaration-property-value-allowed-list": {
+      "/^--(space|line)-/": ["/^([048]|[0-9]*([02468][048]|[13579][26]))px$/"],
+      "/^--text-/": ["12px", "13px", "14px", "16px", "20px", "24px"],
+      "font": ["inherit"],
+      "font-size": ["/^var\\(--text-/"],
+      "line-height": ["/^var\\(--line-/"]
+    },
+    "color-named": "never",
+    "color-no-hex": true,
+    "function-disallowed-list": ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix"]
+  },
+  "overrides": [
+    {
+      "files": ["app/assets/stylesheets/ui/tokens.css"],
+      "rules": {
+        "color-no-hex": null,
+        "function-disallowed-list": null
+      }
+    }
+  ]
+}

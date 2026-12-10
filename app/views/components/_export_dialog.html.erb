@@ -1,0 +1,15 @@
+<%= render "ui/dialog",
+      id: "export",
+      title: "Export events",
+      trigger: ui_button("Export", icon: :download, data: { action: "dialog#open" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Export", type: "submit", form: "export-form", variant: :primary)
+      ]) do %>
+  <p>The file has the 1,018 events that match the current filters.</p>
+  <form id="export-form" method="dialog">
+    <%= fields :export do |form| %>
+      <%= form.select :format, [ "CSV", "JSON Lines" ], hint: "JSON Lines keeps the full payload of each event." %>
+    <% end %>
+  </form>
+<% end %>

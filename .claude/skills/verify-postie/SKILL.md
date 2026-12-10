@@ -53,12 +53,15 @@ Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED
 | --- | --- |
 | `visit:/path` | navigate |
 | `click:Text` | click a link or button by visible text or aria-label (`click_on`) |
+| `toggle:Text` | open or close a menu by the text of its `<summary>` |
 | `fill:Label=value` | fill a field by label, placeholder, name, or id |
 | `check:Label` / `uncheck:Label` / `select:Option@Label` | form controls |
 | `see:Text` / `wait:Text` | assert visible text (5 s / 15 s wait) |
 | `nosee:Text` | assert text is absent |
 | `title:Text` | assert the `<title>` |
 | `path:/expected` | assert the current path |
+| `size:390x844` | set the viewport, which can be narrower than a Chrome window |
+| `scheme:dark` | set the preferred color scheme, `light` or `dark` |
 | `shot:name` | save `name.png` + `name.html` to the evidence dir |
 
 Prefer labels, button text, and headings over CSS. When you add a view, give its controls real `<label>`s and button text so these steps can find them. One `browse` call is one browser session. Cookies don't carry over between calls, so put a whole journey (for example, sign in, then act) in one call.

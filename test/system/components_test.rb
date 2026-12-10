@@ -1,0 +1,197 @@
+require "application_system_test_case"
+require "test_helpers/design_audit"
+
+class ComponentsTest < ApplicationSystemTestCase
+  include DesignAudit
+
+  teardown { stop_emulating }
+
+  %w[ /components /components/explorer ].product(%w[ light dark ], [ 320, 1440 ], [ false, true ]).each do |path, scheme, width, touch|
+    label = "#{path} in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+
+    test "#{label} meets the design criteria" do
+      emulate(scheme:, width:, touch:)
+      visit path
+      assert_emulated(scheme:, width:, touch:)
+
+      assert_design label
+
+      all("details.menu > summary", minimum: 1).each do |summary|
+        summary.click
+        assert_selector "details[open]", count: 1
+        assert_design "#{label}, menu #{summary.text.inspect} open", within: "details[open]"
+        summary.send_keys :escape
+      end
+
+      if width == 320
+        click_on "Menu"
+        assert_selector ".shell-nav"
+        assert_design "#{label}, navigation open"
+        click_on "Menu"
+      end
+
+      click_on "Export"
+      assert_design "#{label}, dialog open", within: "dialog[open]"
+      click_on "Cancel"
+
+      expand_row
+      assert_design "#{label}, row expanded"
+    end
+  end
+
+  test "a menu closes on Escape and gives the focus back" do
+    visit components_explorer_path
+    summary = find("summary", text: "All sources")
+
+    summary.click
+    find_link("github").send_keys :escape
+
+    assert_no_link "github"
+    assert summary.evaluate_script("this === document.activeElement")
+  end
+
+  test "a menu closes on a click outside it" do
+    visit components_explorer_path
+    find("summary", text: "All sources").click
+    assert_link "github"
+
+    find("h1").click
+
+    assert_no_link "github"
+  end
+
+  test "a menu closes when the focus leaves it" do
+    visit components_explorer_path
+    find("summary", text: "All sources").click
+
+    find_link("vercel").send_keys :tab
+
+    assert_no_link "github"
+  end
+
+  test "a dialog closes on Escape and gives the focus back" do
+    visit components_explorer_path
+    click_on "Export"
+    within("dialog") { assert_text "Export events" }
+
+    find("dialog").send_keys :escape
+
+    assert_no_selector "dialog"
+    assert find_button("Export").evaluate_script("this === document.activeElement")
+  end
+
+  test "a log row opens and closes its details" do
+    visit components_explorer_path
+    details = expand_row
+
+    find(".log-toggle[aria-expanded=true]").click
+
+    assert_no_selector details
+  end
+
+  test "an icon-only button shows its tooltip on focus until Escape" do
+    visit components_explorer_path
+    button = find("a[aria-label=Refresh]")
+
+    find("#main").send_keys :tab
+    assert_selector ".tooltip-text", text: "Refresh"
+
+    button.send_keys :escape
+    assert_no_selector ".tooltip-text"
+  end
+
+  test "Escape hides only a visible tooltip" do
+    visit components_explorer_path
+    main = find("#main")
+
+    main.send_keys :escape
+    main.send_keys :tab
+
+    assert_selector ".tooltip-text", text: "Refresh"
+  end
+
+  test "a code block copies its code and says so for a moment" do
+    visit components_explorer_path
+    within expand_row do
+      click_on "Copy"
+      assert_text "Copied"
+      assert_no_text "Copied", wait: 5
+    end
+  end
+
+  test "a code block copies its code without HTTPS" do
+    visit components_explorer_path
+    execute_script <<~JS
+      Object.defineProperty(navigator, "clipboard", { value: undefined })
+      document.addEventListener("copy", () => window.copied = getSelection().toString())
+    JS
+
+    within expand_row do
+      click_on "Copy"
+      assert_text "Copied"
+    end
+    assert_includes evaluate_script("window.copied"), '"pusher": "octocat"'
+  end
+
+  test "the fields of a form have space between them" do
+    visit components_path
+    gaps = evaluate_script(<<~JS)
+      [ ...document.querySelectorAll("form > .field + .field") ].map(field =>
+        Math.round(field.getBoundingClientRect().top - field.previousElementSibling.getBoundingClientRect().bottom))
+    JS
+
+    assert_equal [ 16 ], gaps.uniq
+  end
+
+  test "a log row shows the whole of a button in its last cell" do
+    visit components_explorer_path
+    hidden = evaluate_script(<<~JS)
+      (() => {
+        const cell = document.querySelector(".log-row td:last-child")
+        cell.innerHTML = '<button class="button button-secondary button-sm">Resend the event</button>'
+        return cell.scrollWidth - cell.clientWidth
+      })()
+    JS
+
+    assert_equal 0, hidden
+  end
+
+  test "a chart puts each label under its own bar" do
+    visit components_path
+    offsets = evaluate_script(<<~JS)
+      (() => {
+        const start = node => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          return range.getBoundingClientRect().left
+        }
+        const slots = [ ...document.querySelectorAll(".chart-slot") ]
+        return [ ...document.querySelectorAll(".chart-x span") ].filter(label => label.textContent).map(label => {
+          const slot = slots.find(slot => slot.querySelector("title").textContent.startsWith(`${label.textContent}: `))
+          return [ label.textContent, Math.round(start(label) - slot.querySelector(".chart-hit").getBoundingClientRect().left) ]
+        })
+      })()
+    JS
+
+    assert_operator offsets.size, :>, 1
+    assert_empty offsets.reject { |_, offset| offset.zero? }, "labels away from their bars, in px"
+  end
+
+  test "the navigation and the log details are readable without JavaScript" do
+    emulate(scheme: "light", width: 320, touch: false, javascript: false)
+    visit components_explorer_path
+
+    assert_link "Destinations"
+    assert_text '"pusher": "octocat"'
+    assert_no_button "Menu"
+    assert_no_button "Copy"
+  end
+
+  private
+    def expand_row
+      toggle = first(".log-toggle[aria-expanded=false]")
+      toggle.click
+
+      "##{toggle["aria-controls"]}".tap { |details| assert_selector details }
+    end
+end

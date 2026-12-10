@@ -1,0 +1,14 @@
+<%# locals: (events:, expanded: nil) -%>
+<%= render "ui/log_table", title: "Events", columns: ComponentsHelper::EVENT_COLUMNS do %>
+  <% events.each do |event| %>
+    <%= render "ui/log_row",
+          id: event[:id],
+          title: event[:id],
+          expanded: event[:id] == expanded,
+          cells: [ event[:received_at], ui_status(event[:status]), event[:source], event[:name], event[:summary] ] do %>
+      <p><%= event[:summary] %></p>
+      <%= render "ui/attributes", items: sample_attributes(event) %>
+      <%= render "ui/code_block", title: "Payload", code: JSON.pretty_generate(event[:payload]) %>
+    <% end %>
+  <% end %>
+<% end %>

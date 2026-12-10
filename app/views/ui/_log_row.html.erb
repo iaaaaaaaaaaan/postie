@@ -1,0 +1,16 @@
+<%# locals: (id:, title:, cells:, expanded: false) -%>
+<tr class="log-row">
+  <td>
+    <%= tag.button ui_icon(:chevron_right), type: "button", class: "log-toggle",
+          aria: { label: "Details for #{title}", expanded:, controls: "#{id}-details" },
+          data: { controller: "disclosure", action: "disclosure#toggle" } %>
+  </td>
+  <% cells.each do |cell| %>
+    <td><%= cell %></td>
+  <% end %>
+</tr>
+<tr id="<%= id %>-details" class="log-details">
+  <td colspan="<%= cells.size + 1 %>">
+    <div class="log-details-body"><%= yield %></div>
+  </td>
+</tr>

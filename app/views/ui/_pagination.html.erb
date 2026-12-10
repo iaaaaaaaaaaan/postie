@@ -1,0 +1,8 @@
+<%# locals: (previous_href:, next_href:, summary: nil) -%>
+<nav class="pagination" aria-label="Pagination">
+  <% if summary %>
+    <p class="pagination-summary"><%= summary %></p>
+  <% end %>
+  <%= ui_button "Previous", href: previous_href, icon: :chevron_left, disabled: previous_href.nil? %>
+  <%= ui_button "Next", href: next_href, icon: :chevron_right, disabled: next_href.nil? %>
+</nav>

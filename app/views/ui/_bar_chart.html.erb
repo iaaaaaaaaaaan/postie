@@ -1,0 +1,32 @@
+<%# locals: (title:, bars:, x_label_every:) -%>
+<% ceiling = ui_chart_ceiling(bars.pluck(:value).max) %>
+<% lowest, highest = bars.minmax_by { |bar| bar[:value] } %>
+<% slot = 100.0 / bars.size %>
+<figure class="chart">
+  <div class="chart-y" aria-hidden="true">
+    <% [ ceiling, ceiling / 2, 0 ].each do |value| %>
+      <span><%= number_with_delimiter value %></span>
+    <% end %>
+  </div>
+
+  <svg class="chart-plot" role="img" aria-label="<%= title %>. Highest <%= number_with_delimiter highest[:value] %> at <%= highest[:label] %>. Lowest <%= number_with_delimiter lowest[:value] %> at <%= lowest[:label] %>.">
+    <% [ 0, 50, 100 ].each do |position| %>
+      <line class="chart-grid" x1="0" x2="100%" y1="<%= position %>%" y2="<%= position %>%" />
+    <% end %>
+    <% bars.each_with_index do |bar, index| %>
+      <% height = 100.0 * bar[:value] / ceiling %>
+      <g class="chart-slot">
+        <title><%= bar[:label] %>: <%= number_with_delimiter bar[:value] %></title>
+        <rect class="chart-hit" x="<%= index * slot %>%" y="0" width="<%= slot %>%" height="100%" />
+        <rect class="chart-bar" x="<%= (index + 0.15) * slot %>%" y="<%= 100 - height %>%" width="<%= 0.7 * slot %>%" height="<%= height %>%" />
+      </g>
+    <% end %>
+  </svg>
+
+  <div class="chart-x" aria-hidden="true">
+    <% bars.each_with_index do |bar, index| %>
+      <% labeled = (index % x_label_every).zero? && (index.zero? || index + x_label_every <= bars.size) %>
+      <span><%= bar[:label] if labeled %></span>
+    <% end %>
+  </div>
+</figure>

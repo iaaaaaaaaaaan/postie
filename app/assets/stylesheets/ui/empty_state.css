@@ -1,0 +1,23 @@
+@layer components {
+  .empty-state {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-8);
+    padding: var(--space-48) var(--space-16);
+    color: var(--color-text-muted);
+    text-align: center;
+
+    & > .icon {
+      inline-size: var(--space-36);
+      block-size: var(--space-36);
+      color: var(--color-accent-text);
+    }
+  }
+
+  .empty-state-title {
+    color: var(--color-text);
+    font-size: var(--text-xl);
+    font-weight: 600;
+    line-height: var(--line-xl);
+  }
+}

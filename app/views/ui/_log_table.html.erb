@@ -1,0 +1,23 @@
+<%# locals: (title:, columns:) -%>
+<div class="log-table" role="region" aria-label="<%= title %>" tabindex="0">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col"><span class="visually-hidden">Details</span></th>
+        <% columns.each do |column| %>
+          <%= tag.th scope: "col", aria: { sort: column[:sort] } do %>
+            <% if column[:href] %>
+              <%= link_to column[:href], class: "log-sort" do %>
+                <%= column[:label] %>
+                <%= ui_icon UiHelper::SORT_ICONS.fetch(column[:sort]) if column[:sort] %>
+              <% end %>
+            <% else %>
+              <%= column[:label] %>
+            <% end %>
+          <% end %>
+        <% end %>
+      </tr>
+    </thead>
+    <tbody><%= yield %></tbody>
+  </table>
+</div>

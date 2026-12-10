@@ -1,0 +1,39 @@
+@layer components {
+  .panel {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-raised);
+  }
+
+  .panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16) 0;
+  }
+
+  .panel-title {
+    font-size: var(--text-lg);
+    line-height: var(--line-lg);
+  }
+
+  .panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+
+  .panel-body {
+    padding: var(--space-16);
+  }
+
+  .panel-footer {
+    padding: var(--space-8) var(--space-16);
+    border-block-start: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--line-xs);
+  }
+}

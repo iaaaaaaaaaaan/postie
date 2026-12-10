@@ -1,0 +1,95 @@
+@layer components {
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    border: 1px solid var(--color-border-control);
+    border-radius: var(--radius-md);
+    background: var(--color-raised);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    font-weight: 500;
+    line-height: var(--line-md);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-hover);
+    }
+
+    &:active {
+      background: var(--color-selected);
+    }
+  }
+
+  .button-md {
+    min-block-size: var(--control-md);
+    padding: var(--space-4) var(--space-12);
+  }
+
+  .button-sm {
+    min-block-size: var(--control-sm);
+    padding: 0 var(--space-8);
+    font-size: var(--text-sm);
+    line-height: var(--line-sm);
+  }
+
+  .button-icon {
+    padding: 0;
+
+    &.button-md {
+      min-inline-size: var(--control-md);
+    }
+
+    &.button-sm {
+      min-inline-size: var(--control-sm);
+    }
+  }
+
+  .button-primary {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+
+    &:hover {
+      border-color: var(--color-accent-hover);
+      background: var(--color-accent-hover);
+    }
+
+    &:active {
+      border-color: var(--color-accent-active);
+      background: var(--color-accent-active);
+    }
+  }
+
+  .button-ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .button-danger {
+    border-color: var(--color-danger-solid);
+    background: var(--color-danger-solid);
+    color: var(--color-on-accent);
+
+    &:hover,
+    &:active {
+      border-color: var(--color-danger-solid-hover);
+      background: var(--color-danger-solid-hover);
+    }
+  }
+
+  .button:disabled {
+    border-color: var(--color-border);
+    background: var(--color-sunken);
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+  }
+
+  .button-form {
+    display: contents;
+  }
+}

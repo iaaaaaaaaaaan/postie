@@ -1,0 +1,9 @@
+<%# locals: (items:) -%>
+<dl class="attributes">
+  <% items.each do |key, value| %>
+    <div class="attributes-item">
+      <dt><%= key %></dt>
+      <dd><%= value %></dd>
+    </div>
+  <% end %>
+</dl>

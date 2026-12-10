@@ -23,5 +23,8 @@ module Postie
     #
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
+
+    # UiFormBuilder marks invalid fields itself.
+    config.action_view.field_error_proc = proc { |html_tag| html_tag }
   end
 end
