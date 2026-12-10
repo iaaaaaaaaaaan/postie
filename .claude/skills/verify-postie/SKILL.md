@@ -5,7 +5,7 @@ description: Launch an isolated postie (Rails 8 web app) instance and drive it i
 
 # Verify postie
 
-postie is a Rails 8.1 web app (Ruby 3.4, SQLite, Puma, Hotwire). Users reach it through a browser. Your harness is `.claude/skills/verify-postie/bin/verify`: it starts a private server with its own port, database, and pidfile, then drives that server with headless Chrome (Capybara + Selenium) or curl.
+postie is a Rails 8.1 web app (Ruby 3.4, PostgreSQL, Puma, Hotwire). Users reach it through a browser. Your harness is `.claude/skills/verify-postie/bin/verify`: it starts a private server with its own port, database, and pidfile, then drives that server with headless Chrome (Capybara + Selenium) or curl.
 
 Run every command from the repo root. Below, `V` means `.claude/skills/verify-postie/bin/verify`.
 
@@ -17,7 +17,9 @@ Before you drive anything, read `features/README.md` and the feature file that m
 .claude/skills/verify-postie/bin/verify launch
 ```
 
-This creates `tmp/verify/<RUN_ID>/`, points `DATABASE_URL` at `tmp/verify/<RUN_ID>/dev.sqlite3`, runs `bin/rails db:prepare` (migrations + `db/seeds.rb`) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile in the run dir. When `/up` returns 200 it prints:
+PostgreSQL must be running, with `psql`, `createdb`, and `dropdb` on your `PATH`. If it is not at the default local address, set `PGHOST`, `PGPORT`, and `PGUSER`, with the same values for `launch`, `doctor`, `stop`, and the database query below.
+
+This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare` (migrations + `db/seeds.rb`) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile in the run dir. When `/up` returns 200 it prints:
 
 ```
 RUN_ID=20261209-235959-12345
@@ -27,7 +29,7 @@ EVIDENCE=/…/postie/tmp/verify-evidence/20261209-235959-12345
 
 Save the RUN_ID, because every later command needs it. It takes about 3–5 s to be ready. If it fails, it prints the end of `tmp/verify/<RUN_ID>/server.log`, and you then run `stop`.
 
-Isolation: each launch gets its own port, database, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, `storage/development.sqlite3`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
+Isolation: each launch gets its own port, database, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, database `postie_development`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
 
 ## Doctor
 
@@ -35,7 +37,7 @@ Isolation: each launch gets its own port, database, and pidfile, so several runs
 .claude/skills/verify-postie/bin/verify doctor <RUN_ID>
 ```
 
-This is read-only. It checks that the pidfile's process is alive, that the same PID owns the port, that `/up` returns 200, and that the run's database file exists. Every line must say `ok`. Run it first whenever anything looks off. If it reports FAIL, stop the run and launch a new one. Never drive a server you did not launch, and never drive port 3000.
+This is read-only. It checks that the pidfile's process is alive, that the same PID owns the port, that `/up` returns 200, and that the run's database answers. Every line must say `ok`. Run it first whenever anything looks off. If it reports FAIL, stop the run and launch a new one. Never drive a server you did not launch, and never drive port 3000.
 
 ## Drive
 
@@ -68,10 +70,10 @@ Prefer labels, button text, and headings over CSS. When you add a view, give its
 .claude/skills/verify-postie/bin/verify http <RUN_ID> /up health-up  # save health-up.{status,headers,body}.txt as evidence
 ```
 
-**Data state (side effects):** query the run's own database. Never query `storage/development.sqlite3`.
+**Data state (side effects):** query the run's own database. Never query `postie_development`.
 
 ```bash
-DATABASE_URL=sqlite3:tmp/verify/<RUN_ID>/dev.sqlite3 bin/rails runner 'p Post.count'
+DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p Post.count'
 ```
 
 ## Evidence
@@ -88,11 +90,11 @@ Look at the screenshots you cite (open the PNG) before you claim they show somet
 ## Cleanup
 
 ```bash
-.claude/skills/verify-postie/bin/verify stop <RUN_ID>   # kill this run's pid, delete tmp/verify/<RUN_ID>/
+.claude/skills/verify-postie/bin/verify stop <RUN_ID>   # kill this run's pid, drop its database, delete tmp/verify/<RUN_ID>/
 .claude/skills/verify-postie/bin/verify list            # runs still on disk
 ```
 
-`stop` kills only the PID in that run's pidfile and deletes only that run's scratch dir. Evidence stays. Never `pkill puma`/`ruby`, because that would kill the user's dev server. Stop every run you launched, failed ones included.
+`stop` kills only the PID in that run's pidfile, then drops only that run's database and deletes only its scratch dir. Evidence stays. Never `pkill puma`/`ruby`, because that would kill the user's dev server. Stop every run you launched, failed ones included.
 
 ## Gotchas
 
