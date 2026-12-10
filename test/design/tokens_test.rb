@@ -47,6 +47,15 @@ class TokensTest < ActiveSupport::TestCase
     assert_equal checked.uniq.sort, SCHEMES["dark"].keys.sort
   end
 
+  test "stylesheets use only the custom properties that exist, and all of them" do
+    css = Rails.root.glob("app/assets/stylesheets/**/*.css").map(&:read).join
+    defined = css.scan(/(--[\w-]+):/).flatten.uniq
+    used = css.scan(/var\((--[\w-]+)\)/).flatten.uniq
+
+    assert_empty used - defined, "used but not defined"
+    assert_empty defined - used, "defined but not used"
+  end
+
   private
     def contrast(*colors)
       darker, lighter = colors.map { |color| luminance(color) }.sort

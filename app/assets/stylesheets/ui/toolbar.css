@@ -1,0 +1,82 @@
+@layer components {
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--space-8);
+  }
+
+  .toolbar-filters {
+    display: flex;
+
+    .menu:not(:first-child) > summary {
+      border-inline-start: 0;
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    .menu:not(:last-child) > summary {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+  }
+
+  .toolbar-search {
+    display: flex;
+    flex: 1 1 var(--space-320);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-8);
+    min-block-size: var(--control-md);
+    padding: var(--space-4) var(--space-12);
+    border: 1px solid var(--color-border-control);
+    border-radius: var(--radius-md);
+    background: var(--color-canvas);
+
+    &:has(.toolbar-input:focus-visible) {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  .toolbar-input {
+    flex: 1 1 var(--space-128);
+    min-inline-size: 0;
+    min-block-size: var(--target-min);
+    padding: 0;
+    border: 0;
+    background: none;
+
+    &:focus-visible {
+      outline: none;
+    }
+
+    &::placeholder {
+      color: var(--color-text-muted);
+      opacity: 1;
+    }
+  }
+
+  .toolbar-action {
+    display: grid;
+  }
+
+  @media (width < 768px) {
+    .toolbar-filters,
+    .toolbar-action {
+      flex: 1 1 100%;
+    }
+
+    .toolbar-filters .menu {
+      flex: 1 1 auto;
+    }
+
+    .toolbar-filters .menu > summary {
+      display: flex;
+      block-size: 100%;
+      padding-inline: var(--space-8);
+      justify-content: space-between;
+      gap: var(--space-4);
+    }
+  }
+}

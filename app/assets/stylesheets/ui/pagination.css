@@ -1,0 +1,18 @@
+@layer components {
+  .pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: end;
+    gap: var(--space-8);
+
+    & > .button:last-child {
+      flex-direction: row-reverse;
+    }
+  }
+
+  .pagination-summary {
+    flex: 1 1 auto;
+    color: var(--color-text-muted);
+  }
+}

@@ -1,0 +1,42 @@
+@layer components {
+  .tooltip {
+    position: relative;
+    display: inline-flex;
+
+    &:is(:hover, :has(:focus-visible)):not([data-dismissed]) > .tooltip-text {
+      display: block;
+    }
+
+    &.align-start > .tooltip-text {
+      inset-inline-start: 0;
+    }
+
+    &.align-center > .tooltip-text {
+      inset-inline-start: 50%;
+      translate: -50% 0;
+    }
+
+    &.align-end > .tooltip-text {
+      inset-inline-end: 0;
+    }
+  }
+
+  .tooltip-text {
+    position: absolute;
+    z-index: 20;
+    inset-block-start: 100%;
+    display: none;
+    inline-size: max-content;
+    max-inline-size: var(--space-224);
+    padding: var(--space-4) var(--space-8);
+    border-block-start: 4px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--color-tooltip-bg) padding-box;
+    color: var(--color-tooltip-text);
+    font-size: var(--text-xs);
+    font-weight: 400;
+    line-height: var(--line-xs);
+    text-align: start;
+    white-space: normal;
+  }
+}

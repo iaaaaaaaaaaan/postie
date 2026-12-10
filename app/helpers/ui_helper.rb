@@ -1,0 +1,96 @@
+module UiHelper
+  ICONS = {
+    alert: "M8 2.5 14.5 13.5h-13ZM8 6.5v3M8 11.5v.01",
+    arrow_down: "M8 3v10M4 9l4 4 4-4",
+    arrow_up: "M8 13V3M4 7l4-4 4 4",
+    check: "m3 8.5 3.5 3.5L13 4.5",
+    check_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8.2l1.8 1.8 3.2-3.6",
+    chevron_down: "m4 6 4 4 4-4",
+    chevron_left: "m10 4-4 4 4 4",
+    chevron_right: "m6 4 4 4-4 4",
+    clock: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5",
+    close: "m4 4 8 8M12 4l-8 8",
+    connections: "M6 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM14 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 8h4",
+    copy: "M6 6h7.5v7.5H6ZM4 10H2.5V2.5H10V4",
+    deliveries: "m8 2 5.5 3v6L8 14l-5.5-3V5ZM2.5 5 8 8l5.5-3M8 8v6",
+    destinations: "M14 2 7.5 8.5M14 2 9.5 14l-2-5.5L2 6.5Z",
+    download: "M8 2.5v7.5M4.5 7 8 10.5 11.5 7M3 13.5h10",
+    envelope: "M2 3.5h12v9H2ZM2 4.5l6 4.5 6-4.5",
+    events: "M2 9h3.5l1 2h3l1-2H14M2 9l2-6h8l2 6v4H2Z",
+    grid: "M3 3h4v4H3ZM9 3h4v4H9ZM3 9h4v4H3ZM9 9h4v4H9Z",
+    info: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM8 7.5V11M8 5v.01",
+    menu: "M2.5 4h11M2.5 8h11M2.5 12h11",
+    minus_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8h5",
+    plus: "M8 3v10M3 8h10",
+    refresh: "M13 8a5 5 0 1 1-1.5-3.5M13.5 2v3h-3",
+    search: "M11 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM10 10l3.5 3.5",
+    sources: "M2.5 8H10M6.5 4.5 10 8l-3.5 3.5M9 2.5h4.5v11H9",
+    x_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM6 6l4 4M10 6l-4 4"
+  }.freeze
+
+  BUTTON_VARIANTS = {
+    primary: "button-primary",
+    secondary: "button-secondary",
+    ghost: "button-ghost",
+    danger: "button-danger"
+  }.freeze
+
+  BUTTON_SIZES = { sm: "button-sm", md: "button-md" }.freeze
+
+  ALIGNMENTS = { start: "align-start", center: "align-center", end: "align-end" }.freeze
+
+  SORT_ICONS = { ascending: :arrow_up, descending: :arrow_down }.freeze
+
+  TONES = {
+    neutral: { class: "tone-neutral", icon: :info },
+    info: { class: "tone-info", icon: :info },
+    success: { class: "tone-success", icon: :check_circle },
+    warning: { class: "tone-warning", icon: :alert },
+    danger: { class: "tone-danger", icon: :x_circle }
+  }.freeze
+
+  STATUSES = {
+    pending: { label: "Pending", tone: :info, icon: :clock },
+    delivered: { label: "Delivered", tone: :success, icon: :check_circle },
+    skipped: { label: "Skipped", tone: :neutral, icon: :minus_circle },
+    failed: { label: "Failed", tone: :danger, icon: :x_circle }
+  }.freeze
+
+  def ui_icon(name, label: nil)
+    accessibility = label ? { role: "img", aria: { label: } } : { aria: { hidden: true } }
+
+    tag.svg(tag.path(d: ICONS.fetch(name)), class: "icon", viewBox: "0 0 16 16", width: 16, height: 16, **accessibility)
+  end
+
+  def ui_button(label, href: nil, method: nil, variant: :secondary, size: :md, icon: nil, icon_only: false, **attrs)
+    raise ArgumentError, "icon_only needs an icon" if icon_only && icon.nil?
+
+    content = safe_join([ (ui_icon(icon) if icon), (tag.span(label) unless icon_only) ].compact)
+    attrs[:class] = token_list("button", BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), { "button-icon": icon_only }, attrs[:class])
+    attrs[:aria] = { label:, **attrs.fetch(:aria, {}) } if icon_only
+
+    button =
+      if href.nil?
+        tag.button(content, type: "button", **attrs)
+      elsif method.nil? || method.to_sym == :get
+        link_to(content, href, attrs)
+      else
+        button_to(href, method:, form_class: "button-form", **attrs) { content }
+      end
+
+    icon_only ? render("ui/tooltip", text: label) { button } : button
+  end
+
+  def ui_badge(label, tone:, icon: nil)
+    tag.span(safe_join([ (ui_icon(icon) if icon), label ].compact), class: [ "badge", TONES.fetch(tone)[:class] ])
+  end
+
+  def ui_status(status)
+    STATUSES.fetch(status.to_sym) => { label:, tone:, icon: }
+    ui_badge(label, tone:, icon:)
+  end
+
+  def ui_chart_ceiling(maximum)
+    (0..).lazy.flat_map { |power| [ 2, 4, 10 ].map { |step| step * 10**power } }.find { |ceiling| ceiling >= maximum }
+  end
+end

@@ -1,0 +1,119 @@
+@layer components {
+  .log-table {
+    container-type: inline-size;
+    overflow-x: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-raised);
+
+    table {
+      inline-size: 100%;
+      min-inline-size: var(--space-768);
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: var(--text-sm);
+      line-height: var(--line-sm);
+    }
+
+    th {
+      block-size: var(--space-36);
+      padding: 0 var(--space-8);
+      border-block-end: 1px solid var(--color-border);
+      background: var(--color-sunken);
+      color: var(--color-text-muted);
+      font-family: var(--font-sans);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      line-height: var(--line-sm);
+      text-align: start;
+      white-space: nowrap;
+    }
+  }
+
+  .log-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-block-size: var(--target-min);
+    color: var(--color-text);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .log-row {
+    background: var(--color-raised);
+
+    td {
+      block-size: var(--space-28);
+      padding: 0 var(--space-8);
+      white-space: nowrap;
+
+      &:last-child:not(:has(.button)) {
+        inline-size: 100%;
+        max-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    &:hover {
+      background: var(--color-hover);
+    }
+
+    &:has([aria-expanded="true"]) {
+      background: var(--color-selected);
+    }
+  }
+
+  .log-toggle {
+    display: grid;
+    place-items: center;
+    inline-size: var(--target-min);
+    block-size: var(--target-min);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text-muted);
+    cursor: pointer;
+
+    .icon {
+      transition: rotate 120ms;
+    }
+
+    &[aria-expanded="true"] .icon {
+      rotate: 90deg;
+    }
+  }
+
+  .log-details > td {
+    padding: 0;
+    border-block: 1px solid var(--color-border);
+    background: var(--color-sunken);
+  }
+
+  .log-details-body {
+    position: sticky;
+    inset-inline-start: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+    inline-size: 100cqi;
+    padding: var(--space-12);
+  }
+
+  @media (scripting: enabled) {
+    .log-row:has([aria-expanded="false"]) + .log-details {
+      display: none;
+    }
+  }
+
+  @media (scripting: none) {
+    .log-toggle {
+      display: none;
+    }
+  }
+}

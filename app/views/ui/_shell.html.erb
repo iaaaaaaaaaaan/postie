@@ -1,0 +1,34 @@
+<%# locals: (nav:) -%>
+<div class="shell">
+  <%= ui_button "Skip to content", href: "#main", variant: :primary, class: "shell-skip" %>
+
+  <header class="shell-sidebar">
+    <div class="shell-bar">
+      <span class="shell-brand">
+        <span class="shell-mark"><%= ui_icon :envelope %></span>
+        Postie
+      </span>
+
+      <%= ui_button "Menu", icon: :menu, class: "shell-toggle",
+            aria: { expanded: false, controls: "shell-nav" },
+            data: { controller: "disclosure", action: "disclosure#toggle" } %>
+    </div>
+
+    <nav id="shell-nav" class="shell-nav" aria-label="Main">
+      <ul>
+        <% nav.each do |item| %>
+          <li>
+            <%= link_to item[:href], class: "shell-link", aria: { current: ("page" if item[:current]) } do %>
+              <%= ui_icon item[:icon] %>
+              <%= item[:label] %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main" class="shell-main" tabindex="-1">
+    <%= yield %>
+  </main>
+</div>

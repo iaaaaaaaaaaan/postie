@@ -1,0 +1,18 @@
+<%# locals: (title:, items:, icon: nil, align: :start) -%>
+<details class="<%= token_list("menu", UiHelper::ALIGNMENTS.fetch(align)) %>" data-controller="menu" data-action="keydown.esc->menu#closeAndRestoreFocus click@window->menu#closeFromOutside focusout->menu#closeOnFocusOut turbo:before-cache@window->menu#close">
+  <summary class="button button-secondary button-md" data-menu-target="summary">
+    <%= ui_icon icon if icon %>
+    <span><%= title %></span>
+    <%= ui_icon :chevron_down %>
+  </summary>
+
+  <ul class="menu-panel">
+    <% items.each do |item| %>
+      <li>
+        <%= ui_button item[:label], variant: :ghost, class: "menu-item",
+              icon: (:check if item[:checked]), aria: { current: ("true" if item[:checked]) },
+              **item.except(:label, :checked) %>
+      </li>
+    <% end %>
+  </ul>
+</details>

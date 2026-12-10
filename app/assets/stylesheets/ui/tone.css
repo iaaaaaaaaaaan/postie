@@ -1,0 +1,31 @@
+@layer components {
+  .tone-neutral {
+    --tone-text: var(--color-neutral-text);
+    --tone-bg: var(--color-neutral-bg);
+    --tone-border: var(--color-neutral-border);
+  }
+
+  .tone-info {
+    --tone-text: var(--color-info-text);
+    --tone-bg: var(--color-info-bg);
+    --tone-border: var(--color-info-border);
+  }
+
+  .tone-success {
+    --tone-text: var(--color-success-text);
+    --tone-bg: var(--color-success-bg);
+    --tone-border: var(--color-success-border);
+  }
+
+  .tone-warning {
+    --tone-text: var(--color-warning-text);
+    --tone-bg: var(--color-warning-bg);
+    --tone-border: var(--color-warning-border);
+  }
+
+  .tone-danger {
+    --tone-text: var(--color-danger-text);
+    --tone-bg: var(--color-danger-bg);
+    --tone-border: var(--color-danger-border);
+  }
+}

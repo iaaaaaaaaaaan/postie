@@ -1,0 +1,20 @@
+@layer components {
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8) var(--space-16);
+  }
+
+  .page-header-title {
+    font-size: var(--text-2xl);
+    line-height: var(--line-2xl);
+  }
+
+  .page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+}

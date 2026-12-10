@@ -1,0 +1,9 @@
+<%# locals: (title:, body: nil, icon: :search, action: nil) -%>
+<div class="empty-state">
+  <%= ui_icon icon %>
+  <p class="empty-state-title"><%= title %></p>
+  <% if body %>
+    <p class="empty-state-body"><%= body %></p>
+  <% end %>
+  <%= action %>
+</div>

@@ -1,0 +1,11 @@
+<%# locals: (title:, code:) -%>
+<figure class="code-block" data-controller="clipboard">
+  <figcaption class="code-block-header">
+    <%= title %>
+    <span class="code-block-copy">
+      <span role="status" data-clipboard-target="status"></span>
+      <%= ui_button "Copy", size: :sm, icon: :copy, data: { action: "clipboard#copy" } %>
+    </span>
+  </figcaption>
+  <pre><code data-clipboard-target="source"><%= code %></code></pre>
+</figure>
