@@ -2,7 +2,7 @@
 
 This directory is the maintained source for verifying postie's user-facing behavior. Read this index before driving the app, then follow the matching feature file as the recipe.
 
-postie is currently a fresh Rails 8.1 scaffold. It has no app routes, controllers, or models yet, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
+postie is a young Rails 8.1 app. It has a development-only component gallery and no models yet, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
 
 ## Baseline preconditions
 
@@ -40,5 +40,6 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
+- [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
 - [Welcome page](./welcome-page.md) covers the development-only Rails landing page at `/`, which shows until a root route exists.

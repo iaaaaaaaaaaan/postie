@@ -1,0 +1,151 @@
+<% content_for :title, "Components · Postie" %>
+<% long_text = "Payment webhooks from the European billing account to #billing-alerts-emea-escalations" %>
+<% long_url = "https://postie.example/webhooks/#{"0f7c1b9a4d2e" * 10}" %>
+
+<%= render "ui/shell", nav: sample_nav do %>
+  <%= render "ui/page_header", title: "Components", actions: ui_button("Open the event explorer", href: components_explorer_path, variant: :primary) %>
+
+  <%= render "components/section", title: "Buttons" do %>
+    <% UiHelper::BUTTON_SIZES.each_key do |size| %>
+      <div class="gallery-row">
+        <% UiHelper::BUTTON_VARIANTS.each_key do |variant| %>
+          <%= ui_button variant.to_s.humanize, variant:, size: %>
+        <% end %>
+        <%= ui_button "With icon", icon: :plus, size: %>
+        <%= ui_button "Refresh", icon: :refresh, icon_only: true, size: %>
+        <%= ui_button "Disabled", disabled: true, size: %>
+        <%= ui_button "Disabled primary", variant: :primary, disabled: true, size: %>
+      </div>
+    <% end %>
+    <div class="gallery-row">
+      <%= ui_button "Link", href: components_explorer_path %>
+      <%= ui_button "Form", href: components_path, method: :post %>
+      <%= ui_button long_text, icon: :plus %>
+    </div>
+  <% end %>
+
+  <%= render "components/section", title: "Badges and delivery statuses" do %>
+    <div class="gallery-row">
+      <% UiHelper::STATUSES.each_key do |status| %>
+        <%= ui_status status %>
+      <% end %>
+    </div>
+    <div class="gallery-row">
+      <% UiHelper::TONES.each_key do |tone| %>
+        <%= ui_badge tone.to_s.humanize, tone: %>
+      <% end %>
+      <%= ui_badge long_text, tone: :neutral, icon: :info %>
+      <%= ui_badge long_url, tone: :neutral %>
+    </div>
+  <% end %>
+
+  <%= render "components/section", title: "Alerts" do %>
+    <% UiHelper::TONES.each_key do |tone| %>
+      <%= render "ui/alert", title: "#{tone.to_s.humanize} alert", body: "Postie posted 3 of 4 deliveries to Slack.", tone: %>
+    <% end %>
+    <%= render "ui/alert", title: long_text, body: long_url, tone: :warning %>
+  <% end %>
+
+  <%= render "components/section", title: "Form controls" do %>
+    <div class="gallery-columns">
+      <% { source: @source, invalid_source: @invalid_source }.each do |scope, source| %>
+        <%= form_with model: source, scope:, url: components_path do |form| %>
+          <%= form.text_field :name, hint: "Appears in the event list." %>
+          <%= form.password_field :signing_secret, value: source.signing_secret, autocomplete: "off" %>
+          <%= form.search_field :channel, label: "Slack channel", placeholder: "Search channels" %>
+          <%= form.select :connection, [ "GitHub to #deploys", "Sentry to #incidents" ], prompt: "Choose a connection" %>
+          <%= form.textarea :notes, hint: "Only your team sees the notes." %>
+          <%= form.checkbox :verified, label: "Verify the signature", hint: "Reject events that the source did not sign." %>
+          <%= form.switch :active, label: "Receive events" %>
+          <%= form.text_field :id, label: "Source ID", value: "src_0001", disabled: true %>
+          <%= form.checkbox :archived, label: "Archived", disabled: true %>
+          <%= form.switch :locked, label: "Locked", checked: true, disabled: true %>
+          <%= form.submit "Save source" %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <%= render "components/section", title: "Toolbar and filter tokens" do %>
+    <%= render "ui/toolbar",
+          search_href: components_path,
+          search_label: "Search events",
+          tokens: [
+            { key: "status", operator: "is", value: "failed", remove_href: components_path },
+            { key: "source", operator: "is not", value: long_text, remove_href: components_path }
+          ],
+          filters: sample_filters,
+          action: ui_button("Save view", variant: :primary) %>
+    <%= render "ui/toolbar", search_href: components_path, search_label: "Search sources" %>
+  <% end %>
+
+  <%= render "components/section", title: "Menus, dialog and tooltips" do %>
+    <div class="gallery-row">
+      <%= render "ui/menu", title: "Time range", icon: :clock, items: sample_menu_items("Last 24 hours", "Last 7 days", "Last 30 days") %>
+      <%= render "ui/menu", title: "Actions", items: [
+            { label: "Open the explorer", href: components_explorer_path },
+            { label: "Resend the event" },
+            { label: long_text },
+            { label: long_url },
+            { label: "Delete the event", href: components_path, method: :delete }
+          ] %>
+      <%= render "components/export_dialog" %>
+      <% UiHelper::ALIGNMENTS.each_key do |align| %>
+        <%= render "ui/tooltip", text: "Postie retries a failed delivery 3 times.", id: "tooltip-#{align}", align: do %>
+          <%= ui_button "Tooltip #{align}", aria: { describedby: "tooltip-#{align}" } %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <%= render "components/section", title: "Tabs" do %>
+    <%= render "ui/tabs", title: "Event views", items: [
+          { label: "Events", href: "#", current: true },
+          { label: "By source", href: "#" },
+          { label: "By destination", href: "#" }
+        ] %>
+  <% end %>
+
+  <%= render "components/section", title: "Panel and bar chart" do %>
+    <%= render "ui/panel",
+          title: "Events received",
+          actions: ui_button("Refresh", size: :sm, icon: :refresh),
+          footer: "1,018 events in 24 hours" do %>
+      <%= render "ui/bar_chart", title: "Events received every 30 minutes", bars: ComponentsHelper::SAMPLE_BARS, x_label_every: 10 %>
+    <% end %>
+    <%= render "ui/panel" do %>
+      A panel without a header or a footer.
+    <% end %>
+  <% end %>
+
+  <%= render "components/section", title: "Log table" do %>
+    <%= render "components/event_table", events: ComponentsHelper::SAMPLE_EVENTS.first(4), expanded: "evt_0002" %>
+    <%= render "ui/pagination", summary: "5 to 8 of 1,018 events", previous_href: "#", next_href: "#" %>
+    <%= render "ui/pagination", previous_href: "#", next_href: nil %>
+  <% end %>
+
+  <%= render "components/section", title: "Attributes and code block" do %>
+    <%= render "ui/attributes", items: {
+          "event.id" => "evt_0001",
+          "request.url" => "https://postie.example/webhooks/0f7c1b9a4d2e4c6f8a1b3c5d7e9f0a2b4c6d8e0f2a4b6c8d"
+        } %>
+    <%= render "ui/code_block", title: "Payload", code: JSON.pretty_generate(ComponentsHelper::SAMPLE_EVENTS.first[:payload]) %>
+  <% end %>
+
+  <%= render "components/section", title: "Empty state" do %>
+    <%= render "ui/panel" do %>
+      <%= render "ui/empty_state",
+            title: "No events found",
+            body: "Change the filters, or connect a source to receive events.",
+            action: ui_button("Connect a source", icon: :plus, variant: :primary) %>
+    <% end %>
+  <% end %>
+
+  <%= render "components/section", title: "Icons" do %>
+    <ul class="gallery-row">
+      <% UiHelper::ICONS.each_key do |name| %>
+        <li class="gallery-icon"><%= ui_icon name %> <%= name %></li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>

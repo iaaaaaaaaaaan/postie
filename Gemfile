@@ -63,4 +63,6 @@ group :test do
   # Use system testing [https://guides.rubyonrails.org/testing.html#system-testing]
   gem "capybara"
   gem "selenium-webdriver"
+  # Audit accessibility in system tests [https://github.com/dequelabs/axe-core-gems]
+  gem "axe-core-api", require: false
 end

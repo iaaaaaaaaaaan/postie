@@ -1,6 +1,6 @@
 # Welcome page
 
-In development, while `config/routes.rb` defines no `root`, visiting `/` shows the Rails welcome page: a Rails logo with the Rails, Rack, and Ruby versions. It is the only page a user can currently see, and it disappears once the app defines a root route.
+In development, while `config/routes.rb` defines no `root`, visiting `/` shows the Rails welcome page: a Rails logo with the Rails, Rack, and Ruby versions. It disappears once the app defines a root route.
 
 ## Sub-features
 

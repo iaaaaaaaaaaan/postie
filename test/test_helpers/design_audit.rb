@@ -1,0 +1,80 @@
+require "axe/configuration"
+
+module DesignAudit
+  RENDERED_AUDIT = File.read(File.expand_path("rendered_audit.js", __dir__))
+
+  AXE_OPTIONS = {
+    runOnly: { type: "tag", values: %w[ wcag2a wcag2aa wcag21a wcag21aa wcag22aa ] },
+    rules: { "target-size": { enabled: true } },
+    checks: {
+      # axe replaces a check's options instead of merging them, so this lists all of them.
+      # It differs from axe's defaults in contrastRatio.large and in ignoreLength, which is false by default and leaves one-character text unchecked.
+      "color-contrast": {
+        options: {
+          ignoreUnicode: true, ignoreLength: true, ignorePseudo: false,
+          boldValue: 700, boldTextPt: 14, largeTextPt: 18,
+          contrastRatio: { normal: { expected: 4.5 }, large: { expected: 4.5 } },
+          pseudoSizeThreshold: 0.25, shadowOutlineEmMax: 0.2, textStrokeEmMin: 0.03
+        }
+      }
+    }
+  }
+
+  AXE_AUDIT = <<~JS
+    const [ context, options, done ] = arguments
+
+    // axe cannot tell that a menu or a dialog covers the page, and mixes the page into its background.
+    const cover = new CSSStyleSheet()
+    if (context !== "html") cover.replaceSync(`body * { visibility: hidden } ${context}, ${context} * { visibility: visible }`)
+    document.adoptedStyleSheets = [ cover ]
+
+    const nodes = (rules, ids) => rules
+      .filter(rule => !ids || ids.includes(rule.id))
+      .flatMap(rule => rule.nodes.map(node => `${rule.id} ${node.target.join(" ")} ${[ ...node.any, ...node.all, ...node.none ].map(check => check.message).join(" ")}`))
+
+    axe.run(context, options).then(results => done({
+      failures: [ ...nodes(results.violations), ...nodes(results.incomplete, [ "color-contrast" ]) ],
+      checked: {
+        "axe color-contrast": nodes(results.passes, [ "color-contrast" ]).length,
+        "axe target-size": nodes(results.passes, [ "target-size" ]).length
+      }
+    })).catch(error => done({ failures: [ `axe: ${error}` ], checked: {} })).finally(() => document.adoptedStyleSheets = [])
+  JS
+
+  def emulate(scheme:, width:, touch:, javascript: true)
+    cdp "Emulation.setEmulatedMedia", features: [
+      { name: "prefers-color-scheme", value: scheme },
+      { name: "prefers-reduced-motion", value: "reduce" }
+    ]
+    cdp "Emulation.setDeviceMetricsOverride", width:, height: 900, deviceScaleFactor: 1, mobile: touch
+    cdp "Emulation.setScrollbarsHidden", hidden: true
+    cdp "Emulation.setTouchEmulationEnabled", enabled: touch
+    cdp "Emulation.setScriptExecutionDisabled", value: !javascript
+  end
+
+  def stop_emulating
+    cdp "Emulation.setEmulatedMedia", features: []
+    cdp "Emulation.clearDeviceMetricsOverride"
+    cdp "Emulation.setTouchEmulationEnabled", enabled: false
+    cdp "Emulation.setScriptExecutionDisabled", value: false
+  end
+
+  def assert_emulated(scheme:, width:, touch:)
+    queries = [ "(width: #{width}px)", "(prefers-color-scheme: #{scheme})", "#{"not " unless touch}(pointer: coarse)" ]
+    queries.each { |query| assert evaluate_script("matchMedia(arguments[0]).matches", query), "#{query} does not match" }
+  end
+
+  def assert_design(label, within: "html")
+    execute_script Axe::Configuration.instance.jslib unless evaluate_script("'axe' in window")
+
+    [ evaluate_script(RENDERED_AUDIT), evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) ].each do |result|
+      assert_empty result["failures"], label
+      result["checked"].each { |name, count| assert_operator count, :>, 0, "#{label} found no #{name} to check" }
+    end
+  end
+
+  private
+    def cdp(command, **parameters)
+      page.driver.browser.execute_cdp(command, **parameters)
+    end
+end
