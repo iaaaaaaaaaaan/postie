@@ -1,0 +1,151 @@
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    --color-canvas: #FFFFFF;
+    --color-sunken: #F6F7FC;
+    --color-raised: #FFFFFF;
+    --color-hover: #EFF1F9;
+    --color-selected: #E8ECFF;
+
+    --color-text: #1D2035;
+    --color-text-muted: #565A6C;
+    --color-border: #D9DCE7;
+    --color-border-control: #7B7F93;
+    --color-focus: #4A59D3;
+
+    /* #4A59D3 is the avatar's main color. Its lighter blues are below 4.5:1 on white, so they color chart bars, never text. */
+    --color-accent: #4A59D3;
+    --color-accent-hover: #3D4FC2;
+    --color-accent-active: #343AAE;
+    --color-accent-text: #3845BA;
+    --color-on-accent: #FFFFFF;
+    --color-chart: #428CE9;
+    --color-brand-from: #474BBD;
+    --color-brand-via: #4A59D3;
+    --color-brand-to: #3EA4F0;
+
+    --color-danger-solid: #C2152F;
+    --color-danger-solid-hover: #A70123;
+
+    --color-tooltip-bg: #1D2035;
+    --color-tooltip-text: #FFFFFF;
+    --color-backdrop: rgb(29 32 53 / 0.5);
+
+    --color-info-text: #015493;
+    --color-info-bg: #E5F2FF;
+    --color-info-border: #3684CD;
+    --color-success-text: #03642B;
+    --color-success-bg: #E3F6E6;
+    --color-success-border: #4C925D;
+    --color-warning-text: #744700;
+    --color-warning-bg: #FDEDDD;
+    --color-warning-border: #A67538;
+    --color-danger-text: #9B0D23;
+    --color-danger-bg: #FFEBE9;
+    --color-danger-border: #CB5355;
+    --color-neutral-text: #4F5261;
+    --color-neutral-bg: #EFF0F4;
+    --color-neutral-border: #7C7F8E;
+
+    --shadow-overlay: 0 8px 24px rgb(29 32 53 / 0.16);
+
+    --font-sans: system-ui, sans-serif;
+    --font-mono: ui-monospace, Menlo, Consolas, monospace;
+
+    --text-xs: 12px;
+    --text-sm: 13px;
+    --text-md: 14px;
+    --text-lg: 16px;
+    --text-xl: 20px;
+    --text-2xl: 24px;
+
+    --line-xs: 16px;
+    --line-sm: 20px;
+    --line-md: 20px;
+    --line-lg: 24px;
+    --line-xl: 28px;
+    --line-2xl: 32px;
+
+    --space-4: 4px;
+    --space-8: 8px;
+    --space-12: 12px;
+    --space-16: 16px;
+    --space-20: 20px;
+    --space-24: 24px;
+    --space-28: 28px;
+    --space-32: 32px;
+    --space-36: 36px;
+    --space-44: 44px;
+    --space-48: 48px;
+    --space-96: 96px;
+    --space-128: 128px;
+    --space-224: 224px;
+    --space-320: 320px;
+    --space-480: 480px;
+    --space-768: 768px;
+
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-full: 9999px;
+
+    --target-min: var(--space-24);
+    --control-sm: var(--space-28);
+    --control-md: var(--space-36);
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --target-min: var(--space-44);
+      --control-sm: var(--space-44);
+      --control-md: var(--space-44);
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-canvas: #141621;
+      --color-sunken: #0E1019;
+      --color-raised: #1D1F2D;
+      --color-hover: #242636;
+      --color-selected: #2A2E58;
+
+      --color-text: #EAECF5;
+      --color-text-muted: #B0B3C5;
+      --color-border: #36394A;
+      --color-border-control: #787C92;
+      --color-focus: #889DFC;
+
+      --color-accent-hover: #5668E2;
+      --color-accent-active: #3D53C7;
+      --color-accent-text: #A8BAFF;
+      --color-chart: #3EA4F0;
+
+      --color-danger-solid: #C92035;
+      --color-danger-solid-hover: #B3102A;
+
+      --color-tooltip-bg: #EAECF5;
+      --color-tooltip-text: #141621;
+      --color-backdrop: rgb(0 0 0 / 0.6);
+
+      --color-info-text: #96C9FE;
+      --color-info-bg: #112D48;
+      --color-info-border: #488ACB;
+      --color-success-text: #9AD5A5;
+      --color-success-bg: #18321E;
+      --color-success-border: #599667;
+      --color-warning-text: #E7BB89;
+      --color-warning-bg: #392711;
+      --color-warning-border: #A87D48;
+      --color-danger-text: #FEAAA7;
+      --color-danger-bg: #481B1C;
+      --color-danger-border: #CB6160;
+      --color-neutral-text: #C1C3D1;
+      --color-neutral-bg: #2A2B30;
+      --color-neutral-border: #838593;
+
+      --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.5);
+    }
+  }
+}

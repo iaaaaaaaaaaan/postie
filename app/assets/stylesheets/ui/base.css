@@ -1,0 +1,80 @@
+@layer base {
+  *, ::before, ::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    line-height: var(--line-md);
+    overflow-wrap: anywhere;
+  }
+
+  h1, h2, h3, h4, p, ul, dl, dd, figure, pre {
+    margin: 0;
+  }
+
+  h1, h2, h3, h4 {
+    font-size: var(--text-md);
+    font-weight: 600;
+    line-height: var(--line-md);
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  button, input, select, textarea {
+    color: inherit;
+    font: inherit;
+  }
+
+  /* iOS zooms in on a focused control whose text is smaller than 16px. */
+  @media (width <= 640px) {
+    input, select, textarea {
+      font-size: var(--text-lg);
+      line-height: var(--line-lg);
+    }
+  }
+
+  code, pre {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--line-sm);
+  }
+
+  a {
+    color: var(--color-accent-text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  }
+}

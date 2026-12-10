@@ -73,6 +73,9 @@ jobs:
       - name: Lint ERB templates
         run: npx --yes @herb-tools/linter@0.11.3
 
+      - name: Lint CSS
+        run: npx --yes stylelint@18.2.0 "app/assets/stylesheets/**/*.css"
+
   test:
     runs-on: ubuntu-latest
 

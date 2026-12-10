@@ -5,6 +5,9 @@ linter:
   enabled: true
   exclude:
     - public/**/*
+  rules:
+    html-no-style-attributes:
+      enabled: true
 
 formatter:
   enabled: false

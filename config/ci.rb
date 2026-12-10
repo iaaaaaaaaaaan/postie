@@ -5,6 +5,7 @@ CI.run do
 
   step "Style: Ruby", "bin/rubocop"
   step "Style: ERB", "npx --yes @herb-tools/linter@0.11.3"
+  step "Style: CSS", "npx --yes stylelint@18.2.0 'app/assets/stylesheets/**/*.css'"
 
   step "Security: Gem audit", "bin/bundler-audit"
   step "Security: Importmap vulnerability audit", "bin/importmap audit"
