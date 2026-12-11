@@ -1,0 +1,4 @@
+<%= render "ui/alert",
+      title: "Postie cannot send mail.",
+      body: safe_join([ "Ask the operator of this server for a password link. The operator can print one with ", tag.code("bin/rails users:password_link EMAIL=ada@example.com"), "." ]),
+      tone: :warning %>

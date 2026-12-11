@@ -1,0 +1,12 @@
+<%# locals: (title:) -%>
+<% content_for :title, "#{title} · Postie" %>
+<% nav = [ { label: "Users", href: users_path, icon: :users, current: request.path.start_with?(users_path) } ] %>
+<% account = capture do %>
+  <p class="shell-email"><%= Current.user.email_address %></p>
+  <%= ui_button "Sign out", href: session_path, method: :delete, variant: :ghost, icon: :sign_out %>
+<% end %>
+
+<%= render "ui/shell", nav:, account: do %>
+  <%= render "application/flash" %>
+  <%= yield %>
+<% end %>

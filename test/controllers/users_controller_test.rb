@@ -1,0 +1,82 @@
+require "test_helper"
+
+class UsersControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
+  test "index lists every user with a status and actions" do
+    get users_path
+
+    assert_equal [
+      [ "deactivated@example.com", "Deactivated", [ "Reactivate" ] ],
+      [ "no-password@example.com", "No password", [ "Deactivate" ] ],
+      [ "one@example.com", "Active", [] ],
+      [ "two@example.com", "Active", [ "Deactivate" ] ]
+    ], listed_users
+    assert_select ".user .badge svg", 4
+  end
+
+  test "new" do
+    get new_user_path
+
+    assert_select "form.user-form .field-hint", "Postie mails a password link to this address."
+    assert_select ".alert", false
+  end
+
+  test "new without mail names the way out" do
+    without_mail { get new_user_path }
+
+    assert_select ".alert", /Postie cannot send mail.*bin\/rails users:password_link/m
+    assert_select "form.user-form"
+    assert_select ".field-hint", false
+  end
+
+  test "create adds a user and mails a password link to them" do
+    mail = capture_emails { post users_path, params: { user: { email_address: " New@Example.com " } } }.sole
+
+    user = User.find_by!(email_address: "new@example.com")
+    assert_nil user.password_digest
+    assert_equal [ "new@example.com" ], mail.to
+    assert_redirected_to users_path
+    assert_equal "Added new@example.com.", flash[:notice]
+  end
+
+  test "no screen shows the password link of another user" do
+    get "/users/#{users(:two).id}/password_link"
+    assert_response :not_found
+
+    post users_path, params: { user: { email_address: "new@example.com" } }
+    follow_redirect!
+    assert_no_match "/passwords/", response.body
+  end
+
+  test "create sets only the email address" do
+    post users_path, params: { user: { email_address: "new@example.com", password: "a new password", deactivated_at: Time.current } }
+
+    user = User.find_by!(email_address: "new@example.com")
+    assert_nil user.password_digest
+    assert_nil user.deactivated_at
+  end
+
+  {
+    "a taken" => [ "two@example.com", "Email address has already been taken" ],
+    "an invalid" => [ "two", "Email address is invalid" ],
+    "a blank" => [ "", "Email address is invalid" ]
+  }.each do |problem, (email_address, error)|
+    test "create with #{problem} email address" do
+      assert_no_difference -> { User.count } do
+        assert_no_emails { post users_path, params: { user: { email_address: } } }
+      end
+
+      assert_response :unprocessable_content
+      assert_select "#user_email_address[aria-invalid=true]"
+      assert_select "#user_email_address_error", error
+    end
+  end
+
+  private
+    def listed_users
+      css_select(".user").map do |user|
+        [ user.at_css(".user-email").text, user.at_css(".badge").text, user.css(".button").map(&:text) ]
+      end
+    end
+end

@@ -1,6 +1,6 @@
 # Component gallery
 
-In development and test, postie serves two sample pages for its UI components. `/components` shows every component in each variant and state. `/components/explorer` puts them together as an Events screen. Neither page exists in production, and neither stores data.
+In development and test, postie serves two sample pages for its UI components. `/components` shows every component in each variant and state. `/components/explorer` puts them together as an Events screen. Neither page exists in production, needs sign-in, or stores data.
 
 ## Sub-features
 

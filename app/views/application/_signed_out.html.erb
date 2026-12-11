@@ -1,0 +1,11 @@
+<%# locals: (title:) -%>
+<% content_for :title, "#{title} · Postie" %>
+
+<main class="signed-out">
+  <%= render "ui/brand" %>
+  <%= render "application/flash" %>
+  <%= render "ui/panel" do %>
+    <%= render "ui/page_header", title: %>
+    <%= yield %>
+  <% end %>
+</main>

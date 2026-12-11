@@ -1,0 +1,92 @@
+require "test_helper"
+
+class AuthenticationTest < ActionDispatch::IntegrationTest
+  {
+    "/users" => %i[ get post ],
+    "/users/new" => %i[ get ],
+    "/users/1/deactivation" => %i[ post delete ],
+    "/session" => %i[ delete ]
+  }.each do |path, verbs|
+    verbs.each do |verb|
+      test "#{verb.upcase} #{path} needs a session" do
+        public_send(verb, path)
+        assert_redirected_to new_session_path
+      end
+    end
+  end
+
+  test "the root leads to sign-in" do
+    get root_path
+    follow_redirect!
+    assert_redirected_to new_session_path
+  end
+
+  test "the health check needs no session" do
+    get rails_health_check_path
+    assert_response :success
+  end
+
+  test "a session lasts 7 days" do
+    sign_in_as users(:one)
+
+    travel 7.days - 1.minute
+    get users_path
+    assert_response :success
+
+    travel 2.minutes
+    get users_path
+    assert_redirected_to new_session_path
+  end
+
+  test "a session of a user who loses access ends at once" do
+    sign_in_as users(:one)
+    get users_path
+    assert_response :success
+
+    users(:one).update!(deactivated_at: Time.current)
+    get users_path
+
+    assert_redirected_to new_session_path
+  end
+
+  test "reactivation does not bring back a session" do
+    sign_in_as users(:one)
+    users(:one).deactivate
+    users(:one).reactivate
+
+    get users_path
+
+    assert_redirected_to new_session_path
+  end
+
+  test "a restored backup does not give the session of one user to another" do
+    Session.connection.reset_pk_sequence!(:sessions)
+    sign_in_as users(:one)
+
+    Session.delete_all
+    Session.connection.reset_pk_sequence!(:sessions)
+    users(:two).sessions.create!
+    get users_path
+
+    assert_redirected_to new_session_path
+  end
+
+  test "sign-in leads back to the screen that asked for it" do
+    get new_user_path
+    sign_in
+
+    assert_redirected_to new_user_path
+  end
+
+  test "sign-in after an action that needed a session leads to the first screen" do
+    delete session_path
+    sign_in
+
+    assert_redirected_to root_path
+  end
+
+  private
+    def sign_in
+      post session_path, params: { email_address: users(:one).email_address, password: "password" }
+    end
+end

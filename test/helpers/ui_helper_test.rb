@@ -80,6 +80,13 @@ class UiHelperTest < ActionView::TestCase
     assert_equal [ "Sources" ], shell.css("[aria-current=page]").map { |link| link.text.strip }
   end
 
+  test "the menu of the shell holds the account" do
+    shell = fragment(view.render("ui/shell", nav: [], account: "one@example.com") { "Body" })
+    menu = shell.at_css("button[aria-controls]")["aria-controls"]
+
+    assert_includes shell.at_css("##{menu}").text, "one@example.com"
+  end
+
   test "the chart ceiling is the next round number" do
     assert_equal [ 2, 4, 10, 100, 100, 200 ], [ 0, 3, 5, 96, 100, 101 ].map { |maximum| view.ui_chart_ceiling(maximum) }
   end

@@ -10,5 +10,18 @@ Capybara::Selenium::Driver::ChromeDriver.prepend(Module.new do
 end)
 
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
-  driven_by :selenium, using: :headless_chrome, screen_size: [ 1400, 1400 ]
+  include ActionMailer::TestHelper
+
+  # While Chrome checks passwords for leaks, a page can stop receiving keystrokes after a sign-in.
+  driven_by :selenium, using: :headless_chrome, screen_size: [ 1400, 1400 ] do |options|
+    options.add_preference "profile.password_manager_leak_detection", false
+  end
+
+  def sign_in_as(user, password: "password")
+    visit new_session_path
+    fill_in "Email address", with: user.email_address
+    fill_in "Password", with: password
+    click_on "Sign in"
+    assert_selector "h1", text: "Users"
+  end
 end

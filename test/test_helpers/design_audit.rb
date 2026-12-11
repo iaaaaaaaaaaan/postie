@@ -64,12 +64,18 @@ module DesignAudit
     queries.each { |query| assert evaluate_script("matchMedia(arguments[0]).matches", query), "#{query} does not match" }
   end
 
-  def assert_design(label, within: "html")
+  def assert_design(label, within: "html", lacking: [])
     execute_script Axe::Configuration.instance.jslib unless evaluate_script("'axe' in window")
 
     [ evaluate_script(RENDERED_AUDIT), evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) ].each do |result|
       assert_empty result["failures"], label
-      result["checked"].each { |name, count| assert_operator count, :>, 0, "#{label} found no #{name} to check" }
+      result["checked"].each do |name, count|
+        if lacking.include?(name)
+          assert_equal 0, count, "#{label} does not lack #{name}"
+        else
+          assert_operator count, :>, 0, "#{label} found no #{name} to check"
+        end
+      end
     end
   end
 

@@ -1,0 +1,15 @@
+@layer components {
+  .signed-out {
+    display: grid;
+    grid-template-columns: minmax(0, var(--space-480));
+    place-content: center;
+    gap: var(--space-16);
+    min-block-size: 100dvh;
+    padding: var(--space-16);
+
+    .panel-body {
+      display: grid;
+      gap: var(--space-16);
+    }
+  }
+}

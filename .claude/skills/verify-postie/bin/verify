@@ -22,7 +22,7 @@ free_port() {
 }
 
 cmd_launch() {
-  local id port dir db
+  local id port dir db email=admin@example.com password=postie-development
   id="$(date +%Y%m%d-%H%M%S)-$$"
   db="postie_verify_${id//-/_}"
   docker compose --progress quiet --file compose.dev.yaml up --detach --wait || die "cannot start PostgreSQL in Docker"
@@ -30,11 +30,13 @@ cmd_launch() {
   dir="$RUNS/$id"; mkdir -p "$dir" "$EVIDENCE/$id"
   export DATABASE_URL="postgresql://postgres:postgres@localhost:5433/$db"; echo "$DATABASE_URL" > "$dir/database_url"
   port="$(free_port)"; echo "$port" > "$dir/port"
-  bin/rails db:prepare > "$dir/prepare.log" 2>&1 || { cat "$dir/prepare.log" >&2; die "db:prepare failed (run: $0 stop $id)"; }
-  bin/rails server -b 127.0.0.1 -p "$port" -P "$dir/server.pid" > "$dir/server.log" 2>&1 &
+  POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare users:create_first > "$dir/prepare.log" 2>&1 ||
+    { cat "$dir/prepare.log" >&2; die "cannot prepare the database (run: $0 stop $id)"; }
+  PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" \
+    bin/rails server -b 127.0.0.1 -P "$dir/server.pid" > "$dir/server.log" 2>&1 &
   for _ in $(seq 1 60); do
     if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)" = 200 ]; then
-      echo "RUN_ID=$id"; echo "URL=http://127.0.0.1:$port"; echo "EVIDENCE=$EVIDENCE/$id"; return
+      echo "RUN_ID=$id"; echo "URL=http://127.0.0.1:$port"; echo "EVIDENCE=$EVIDENCE/$id"; echo "EMAIL=$email"; echo "PASSWORD=$password"; return
     fi
     sleep 0.5
   done

@@ -60,14 +60,32 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "example.com" }
 
-  # Specify outgoing SMTP server. Remember to add smtp/* credentials via bin/rails credentials:edit.
-  # config.action_mailer.smtp_settings = {
-  #   user_name: Rails.application.credentials.dig(:smtp, :user_name),
-  #   password: Rails.application.credentials.dig(:smtp, :password),
-  #   address: "smtp.example.com",
-  #   port: 587,
-  #   authentication: :plain
-  # }
+  # Docker Compose can pass a variable that is not set as an empty one.
+  env = ENV.to_h.compact_blank
+
+  # Mail is off until SMTP_ADDRESS is set. Rails renders a mail even then, so its links need the host above.
+  if env["SMTP_ADDRESS"]
+    base_url = URI(env.fetch("BASE_URL"))
+    raise "BASE_URL must be an http or https URL." unless base_url.is_a?(URI::HTTP) && base_url.host.present?
+    smtp_port = Integer(env.fetch("SMTP_PORT", 587))
+
+    # The host of a link never comes from a request, because a visitor can forge it.
+    config.action_mailer.default_url_options = { protocol: base_url.scheme, host: base_url.host, port: base_url.port }
+    config.action_mailer.default_options = { from: env.fetch("MAILER_FROM_ADDRESS") }
+    config.action_mailer.smtp_settings = {
+      address: env["SMTP_ADDRESS"],
+      port: smtp_port,
+      domain: base_url.host,
+      user_name: env["SMTP_USERNAME"],
+      password: env["SMTP_PASSWORD"],
+      authentication: env["SMTP_AUTHENTICATION"],
+      tls: smtp_port == 465,
+      # A server that scans a mail can need more than the default 5 seconds. Then postie would send it again.
+      read_timeout: 30
+    }
+  else
+    config.action_mailer.perform_deliveries = false
+  end
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).

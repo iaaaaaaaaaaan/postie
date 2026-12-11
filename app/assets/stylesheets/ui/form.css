@@ -51,6 +51,10 @@
       border-color: var(--color-danger-border);
     }
 
+    &[readonly] {
+      background: var(--color-sunken);
+    }
+
     &:disabled {
       background: var(--color-sunken);
       color: var(--color-text-muted);
