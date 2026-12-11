@@ -26,8 +26,9 @@ module Postie
 
     config.action_mailer.default_options = { from: "postie@example.com" }
 
-    # The path of a webhook holds a secret token. Routes ignore a repeated slash, so this does too.
-    config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: %r{\A/+hooks/}
+    # Routes ignore a repeated slash, so this does too.
+    SECRET_TOKEN_PATHS = %r{\A/+(hooks|passwords)/}
+    config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: SECRET_TOKEN_PATHS
 
     # UiFormBuilder marks invalid fields itself.
     config.action_view.field_error_proc = proc { |html_tag| html_tag }
