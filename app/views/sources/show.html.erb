@@ -3,4 +3,12 @@
         ui_button("Rename", href: edit_source_path(@source)),
         render("sources/delete_dialog", source: @source)
       ]) %>
+
+  <%= render "ui/panel", title: "Webhook URL", actions: render("sources/replace_url_dialog", source: @source) do %>
+    <div class="stack">
+      <%= render "ui/code_block", title: "URL", code: hook_url(@source.token) %>
+      <p>Send JSON to this URL with POST. Keep the URL secret, because anyone who has it can send events.</p>
+      <p>In GitHub, set <strong>Content type</strong> to <code>application/json</code>.</p>
+    </div>
+  <% end %>
 <% end %>

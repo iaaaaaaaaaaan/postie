@@ -1,7 +1,16 @@
 Rails.application.routes.draw do
   resource :session, only: %i[ new create destroy ]
   resources :passwords, param: :token, only: %i[ new create edit update ]
-  resources :sources
+
+  # Every verb has a route, because Rails logs the path of a request without one.
+  match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
+
+  resources :sources do
+    scope module: :sources do
+      resource :token, only: :update
+    end
+  end
+
   resources :users, only: %i[ index new create ] do
     scope module: :users do
       resource :deactivation, only: %i[ create destroy ]

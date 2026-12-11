@@ -60,11 +60,12 @@ cmd_doctor() {
 cmd_http() {
   local id="${1:-}" path="${2:-/}" name="${3:-}" port out
   port="$(port_of "$id")"
+  shift $(( $# < 3 ? $# : 3 ))
   if [ -n "$name" ]; then
     out="$EVIDENCE/$id/$name"
-    curl -s -D "$out.headers.txt" -o "$out.body.txt" -w '%{http_code}\n' "http://127.0.0.1:$port$path" | tee "$out.status.txt"
+    curl -s -D "$out.headers.txt" -o "$out.body.txt" -w '%{http_code}\n' "$@" "http://127.0.0.1:$port$path" | tee "$out.status.txt"
   else
-    curl -s -i "http://127.0.0.1:$port$path"
+    curl -s -i "$@" "http://127.0.0.1:$port$path"
   fi
 }
 
@@ -98,5 +99,5 @@ case "${1:-}" in
   browse) shift; cmd_browse "$@" ;;
   stop)   shift; cmd_stop "$@" ;;
   list)   shift; cmd_list ;;
-  *) echo "usage: $0 launch | doctor RUN_ID | http RUN_ID PATH [NAME] | browse RUN_ID STEP... | stop RUN_ID | list" >&2; exit 2 ;;
+  *) echo "usage: $0 launch | doctor RUN_ID | http RUN_ID PATH [NAME] [CURL_ARG...] | browse RUN_ID STEP... | stop RUN_ID | list" >&2; exit 2 ;;
 esac

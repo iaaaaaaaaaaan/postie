@@ -2,14 +2,14 @@
 
 This directory is the maintained source for verifying postie's user-facing behavior. Read this index before driving the app, then follow the matching feature file as the recipe.
 
-postie is a young Rails 8.1 app. It has users who sign in with a password and manage sources, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
+postie is a young Rails 8.1 app. It has users who sign in with a password and manage sources, URLs that receive webhooks, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
 
 ## Baseline preconditions
 
 - Launch a private instance with `.claude/skills/verify-postie/bin/verify launch` and note the `RUN_ID`.
 - `.claude/skills/verify-postie/bin/verify doctor <RUN_ID>` reports all `ok`.
 - The run's database starts with one user, whose `EMAIL` and `PASSWORD` `verify launch` prints.
-- Every screen except `/up`, the sign-in page, the forgot-password page, the set-password page, and the component gallery needs a signed-in user.
+- Every screen except `/up`, the sign-in page, the forgot-password page, the set-password page, and the component gallery needs a signed-in user. A webhook URL, `/hooks/<token>`, needs none.
 - Never drive an instance this run did not launch. The user's own server is on port 3000.
 
 ## Driving conventions
@@ -42,7 +42,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 ## Features
 
 - [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.
+- [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
 - [Sign-in](./sign-in.md) covers `/session/new`, `/passwords/new`, the password links, and sign-out.
-- [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks.
+- [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks and their URLs.
 - [Users](./users.md) covers `/users`, where signed-in users add other users and turn off their access.

@@ -21,11 +21,13 @@ RUN apt-get update -qq && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Set production environment variables and enable jemalloc for reduced memory usage and latency.
+# LOG_REQUESTS is off because Thruster logs the path of a request, and the path of a webhook holds a secret token.
 ENV RAILS_ENV="production" \
     BUNDLE_DEPLOYMENT="1" \
     BUNDLE_PATH="/usr/local/bundle" \
     BUNDLE_WITHOUT="development" \
     LD_PRELOAD="/usr/local/lib/libjemalloc.so" \
+    LOG_REQUESTS="false" \
     SOLID_QUEUE_IN_PUMA="true"
 
 # Throw-away build stage to reduce size of final image

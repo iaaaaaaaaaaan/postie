@@ -35,9 +35,12 @@ class SourcesTest < ApplicationSystemTestCase
       assert_text "Created #{LONG_NAME}."
       assert_design "source #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
 
-      click_on "Delete"
-      assert_design "source #{label}, delete dialog open", within: "dialog[open]", lacking: [ "controls", "scroll regions" ]
-      click_on "Cancel"
+      [ "Delete", "Replace URL" ].each do |button|
+        click_on button
+        assert_selector "dialog"
+        assert_design "source #{label}, #{button} dialog open", within: "dialog[open]", lacking: [ "controls", "scroll regions" ]
+        click_on "Cancel"
+      end
 
       click_on "Rename"
       assert_selector "h1", text: "Rename source"
@@ -49,7 +52,7 @@ class SourcesTest < ApplicationSystemTestCase
     end
   end
 
-  test "a user creates, renames, and deletes a source" do
+  test "a user creates a source, replaces its URL, renames it, and deletes it" do
     sign_in_as users(:one)
     click_on "Sources"
 
@@ -58,6 +61,13 @@ class SourcesTest < ApplicationSystemTestCase
     click_on "Create source"
     assert_text "Created gitlab."
     assert_selector "h1", text: "gitlab"
+
+    old_url = find("code", text: "/hooks/").text
+    click_on "Replace URL"
+    click_on "Replace"
+    assert_text "Replaced the URL of gitlab."
+    assert_selector "code", text: "/hooks/"
+    assert_no_text old_url
 
     click_on "Rename"
     fill_in "Name", with: "gitlab.com"

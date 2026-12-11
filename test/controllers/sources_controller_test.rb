@@ -53,6 +53,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "h1", "github"
     assert_select "a[href=?]", edit_source_path(@source)
+    assert_select ".code-block code", hook_url(@source.token)
   end
 
   test "update renames a source and keeps its token" do
