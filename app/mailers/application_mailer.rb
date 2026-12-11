@@ -1,4 +1,4 @@
 class ApplicationMailer < ActionMailer::Base
-  default from: "from@example.com"
+  self.delivery_job = MailDeliveryJob
   layout "mailer"
 end
