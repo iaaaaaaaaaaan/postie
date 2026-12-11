@@ -1,0 +1,6 @@
+<%= render "application/signed_in", title: @source.name do %>
+  <%= render "ui/page_header", title: @source.name, actions: safe_join([
+        ui_button("Rename", href: edit_source_path(@source)),
+        render("sources/delete_dialog", source: @source)
+      ]) %>
+<% end %>

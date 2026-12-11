@@ -39,6 +39,11 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "example.com" }
 
+  config.active_record.encryption.primary_key = "test primary key"
+  config.active_record.encryption.deterministic_key = "test deterministic key"
+  config.active_record.encryption.key_derivation_salt = "test key derivation salt"
+  config.active_record.encryption.encrypt_fixtures = true
+
   # Print deprecation notices to the stderr.
   config.active_support.deprecation = :stderr
 

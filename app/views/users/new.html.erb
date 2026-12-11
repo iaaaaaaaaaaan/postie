@@ -3,7 +3,7 @@
   <%= render "application/mail_off" unless ActionMailer::Base.perform_deliveries %>
 
   <%= render "ui/panel" do %>
-    <%= form_with model: @user, class: "user-form" do |form| %>
+    <%= form_with model: @user, class: "form-narrow" do |form| %>
       <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "off",
             hint: ("Postie mails a password link to this address." if ActionMailer::Base.perform_deliveries) %>
       <%= form.submit "Add user" %>

@@ -2,13 +2,13 @@
   <%= render "ui/page_header", title: "Users", actions: ui_button("Add user", href: new_user_path, icon: :plus, variant: :primary) %>
 
   <%= render "ui/panel" do %>
-    <ul class="users">
+    <ul class="list">
       <% @users.each do |user| %>
-        <li class="user">
-          <span class="user-email"><%= user.email_address %></span>
+        <li class="list-item">
+          <span class="list-title"><%= user.email_address %></span>
           <span><%= user_status user %></span>
           <% unless user == Current.user %>
-            <div class="user-actions">
+            <div class="list-actions">
               <% if user.deactivated_at? %>
                 <%= ui_button "Reactivate", href: user_deactivation_path(user), method: :delete, size: :sm, aria: { label: "Reactivate #{user.email_address}" } %>
               <% else %>

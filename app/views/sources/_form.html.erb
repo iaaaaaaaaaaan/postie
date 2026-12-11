@@ -1,0 +1,7 @@
+<%# locals: (source:, submit:) -%>
+<%= render "ui/panel" do %>
+  <%= form_with model: source, class: "form-narrow" do |form| %>
+    <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off" %>
+    <%= form.submit submit %>
+  <% end %>
+<% end %>
