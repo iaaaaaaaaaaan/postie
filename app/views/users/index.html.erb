@@ -1,0 +1,23 @@
+<%= render "application/signed_in", title: "Users" do %>
+  <%= render "ui/page_header", title: "Users", actions: ui_button("Add user", href: new_user_path, icon: :plus, variant: :primary) %>
+
+  <%= render "ui/panel" do %>
+    <ul class="users">
+      <% @users.each do |user| %>
+        <li class="user">
+          <span class="user-email"><%= user.email_address %></span>
+          <span><%= user_status user %></span>
+          <% unless user == Current.user %>
+            <div class="user-actions">
+              <% if user.deactivated_at? %>
+                <%= ui_button "Reactivate", href: user_deactivation_path(user), method: :delete, size: :sm, aria: { label: "Reactivate #{user.email_address}" } %>
+              <% else %>
+                <%= ui_button "Deactivate", href: user_deactivation_path(user), method: :post, size: :sm, aria: { label: "Deactivate #{user.email_address}" } %>
+              <% end %>
+            </div>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>

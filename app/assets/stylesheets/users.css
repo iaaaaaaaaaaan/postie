@@ -1,0 +1,52 @@
+@layer components {
+  .users {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .user {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--space-8) var(--space-24);
+    padding-block: var(--space-12);
+
+    &:first-child {
+      padding-block-start: 0;
+    }
+
+    &:last-child {
+      padding-block-end: 0;
+    }
+
+    &:not(:last-child) {
+      border-block-end: 1px solid var(--color-border);
+    }
+  }
+
+  .user-email {
+    font-weight: 500;
+  }
+
+  .user-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+
+  .user-form {
+    max-inline-size: var(--space-480);
+  }
+
+  @media (width >= 768px) {
+    .users {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      column-gap: var(--space-24);
+    }
+
+    .user-actions {
+      justify-content: end;
+    }
+  }
+}

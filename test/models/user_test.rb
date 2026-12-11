@@ -1,0 +1,82 @@
+require "test_helper"
+
+class UserTest < ActiveSupport::TestCase
+  test "downcases and strips email_address" do
+    user = User.new(email_address: " DOWNCASED@EXAMPLE.COM ")
+    assert_equal("downcased@example.com", user.email_address)
+  end
+
+  test "a user without a password is valid" do
+    assert User.new(email_address: "new@example.com").valid?
+  end
+
+  [ nil, "", "new", "new@example.com\nother@example.com" ].each do |email_address|
+    test "the email address #{email_address.inspect} has one error" do
+      user = User.new(email_address:)
+
+      assert user.invalid?
+      assert_equal [ "Email address is invalid" ], user.errors.full_messages
+    end
+  end
+
+  test "an email address belongs to one user, whatever its case" do
+    user = User.new(email_address: users(:deactivated).email_address.upcase)
+
+    assert user.invalid?
+    assert user.errors.of_kind?(:email_address, :taken)
+  end
+
+  test "a password has from 12 characters to 72 bytes" do
+    { "a" * 11 => :too_short, "a" * 73 => :password_too_long, "é" * 37 => :password_too_long }.each do |password, error|
+      user = User.new(email_address: "new@example.com", password:)
+
+      assert user.invalid?, password
+      assert user.errors.of_kind?(:password, error), password
+    end
+
+    [ "a" * 12, "a" * 72, "é" * 36 ].each do |password|
+      assert User.new(email_address: "new@example.com", password:).valid?, password
+    end
+  end
+
+  test "create_first makes one user, however often it runs" do
+    User.destroy_all
+
+    User.create_first(email_address: "first@example.com", password: "first password")
+    User.create_first(email_address: "second@example.com", password: "second password")
+
+    assert_equal [ "first@example.com" ], User.pluck(:email_address)
+    assert User.first.authenticate("first password")
+  end
+
+  test "create_first makes no user when only a deactivated user exists" do
+    User.excluding(users(:deactivated)).destroy_all
+
+    User.create_first(email_address: "first@example.com", password: "first password")
+
+    assert_equal [ users(:deactivated) ], User.all
+  end
+
+  [ [ "first@example.com", "" ], [ "first@example.com", nil ], [ "first", "first password" ] ].each do |email_address, password|
+    test "create_first refuses the email address #{email_address.inspect} with the password #{password.inspect}" do
+      User.destroy_all
+
+      assert_raises(ActiveRecord::RecordInvalid) { User.create_first(email_address:, password:) }
+      assert_empty User.all
+    end
+  end
+
+  test "deactivate and reactivate" do
+    user = users(:one)
+    user.sessions.create!
+    other_session = users(:two).sessions.create!
+
+    user.deactivate
+    assert_not_includes User.active, user
+    assert_equal [ other_session ], Session.all
+
+    user.reactivate
+    assert_includes User.active, user
+    assert_equal [ other_session ], Session.all
+  end
+end

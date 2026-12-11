@@ -27,6 +27,12 @@ FileUtils.chdir APP_ROOT do
   system! "bin/rails db:prepare"
   system! "bin/rails db:reset" if ARGV.include?("--reset")
 
+  puts "\n== Creating the development user =="
+  email, password = "admin@example.com", "postie-development"
+  system!({ "POSTIE_ADMIN_EMAIL" => email, "POSTIE_ADMIN_PASSWORD" => password }, "bin/rails users:create_first")
+  puts "Sign in as #{email} with the password #{password}"
+  puts "Read mail at http://localhost:#{ENV.fetch("PORT", 3000)}/letter_opener"
+
   puts "\n== Removing old logs and tempfiles =="
   system! "bin/rails log:clear tmp:clear"
 

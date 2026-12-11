@@ -1,0 +1,5 @@
+<% { notice: :success, alert: :danger }.each do |type, tone| %>
+  <% if flash[type] %>
+    <div role="status" data-turbo-temporary><%= render "ui/alert", title: flash[type], tone: %></div>
+  <% end %>
+<% end %>

@@ -5,7 +5,7 @@ description: Launch an isolated postie (Rails 8 web app) instance and drive it i
 
 # Verify postie
 
-postie is a Rails 8.1 web app (Ruby 3.4, PostgreSQL, Puma, Hotwire). Users reach it through a browser. Your harness is `.claude/skills/verify-postie/bin/verify`: it starts a private server with its own port, database, and pidfile, then drives that server with headless Chrome (Capybara + Selenium) or curl.
+postie is a Rails 8.1 web app (Ruby 3.4, PostgreSQL, Puma, Hotwire). Users reach it through a browser. Your harness is `.claude/skills/verify-postie/bin/verify`: it starts a private server with its own port, database, mail, and pidfile, then drives that server with headless Chrome (Capybara + Selenium) or curl.
 
 Run every command from the repo root. Below, `V` means `.claude/skills/verify-postie/bin/verify`.
 
@@ -19,17 +19,19 @@ Before you drive anything, read `features/README.md` and the feature file that m
 
 Docker must be running. `launch` starts the PostgreSQL container in `compose.dev.yaml`, and every run and worktree shares that container.
 
-This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare` (migrations + `db/seeds.rb`) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile in the run dir. When `/up` returns 200 it prints:
+This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare users:create_first` (migrations, `db/seeds.rb`, and the first user) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. When `/up` returns 200 it prints:
 
 ```
 RUN_ID=20261209-235959-12345
 URL=http://127.0.0.1:3900
 EVIDENCE=/…/postie/tmp/verify-evidence/20261209-235959-12345
+EMAIL=admin@example.com
+PASSWORD=postie-development
 ```
 
-Save the RUN_ID, because every later command needs it. It takes about 3–5 s to be ready. If it fails, it prints the end of `tmp/verify/<RUN_ID>/server.log`, and you then run `stop`.
+Save the RUN_ID, because every later command needs it. Sign in with EMAIL and PASSWORD. It takes about 3–5 s to be ready. If it fails, it prints the end of `tmp/verify/<RUN_ID>/server.log`, and you then run `stop`.
 
-Isolation: each launch gets its own port, database, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, database `postie_development`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
+Isolation: each launch gets its own port, database, mail, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, database `postie_development`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
 
 ## Doctor
 
@@ -44,7 +46,7 @@ This is read-only. It checks that the pidfile's process is alive, that the same 
 **Browser (user path, preferred for anything a user sees):**
 
 ```bash
-.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "title:Ruby on Rails 8.1.4.1" "shot:home"
+.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "title:Sign in · Postie" "shot:home"
 ```
 
 Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED.html`:
@@ -53,6 +55,7 @@ Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED
 | --- | --- |
 | `visit:/path` | navigate |
 | `click:Text` | click a link or button by visible text or aria-label (`click_on`) |
+| `letter:Text` | click a link in the newest mail, after `visit:/letter_opener` |
 | `toggle:Text` | open or close a menu by the text of its `<summary>` |
 | `fill:Label=value` | fill a field by label, placeholder, name, or id |
 | `check:Label` / `uncheck:Label` / `select:Option@Label` | form controls |
@@ -66,6 +69,8 @@ Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED
 
 Prefer labels, button text, and headings over CSS. When you add a view, give its controls real `<label>`s and button text so these steps can find them. One `browse` call is one browser session. Cookies don't carry over between calls, so put a whole journey (for example, sign in, then act) in one call.
 
+**Mail:** postie shows the mail of the run at `/letter_opener` and sends none of it. `"visit:/letter_opener" "letter:Set password page"` follows the link in the newest mail in the same browser. The link leads to `localhost`, so the browser is not signed in there, even after a sign-in at `127.0.0.1`.
+
 **HTTP (APIs, status codes, redirects, JSON):**
 
 ```bash
@@ -76,7 +81,7 @@ Prefer labels, button text, and headings over CSS. When you add a view, give its
 **Data state (side effects):** query the run's own database. Never query `postie_development`.
 
 ```bash
-DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p Post.count'
+DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p User.count'
 ```
 
 ## Evidence
@@ -101,7 +106,6 @@ Look at the screenshots you cite (open the PNG) before you claim they show somet
 
 ## Gotchas
 
-- `db/seeds.rb` is empty, so a fresh run has no data. If a journey needs data that seeds don't create, add it through the UI as part of the journey, or add it to `db/seeds.rb` as a deliberate change. Don't insert it behind the app's back and call the result a user-path proof.
+- A fresh run has one user and no other data, because `db/seeds.rb` is empty. If a journey needs data that seeds don't create, add it through the UI as part of the journey, or add it to `db/seeds.rb` as a deliberate change. Don't insert it behind the app's back and call the result a user-path proof.
 - The first `browse` on a machine can take ~10 s while selenium-manager fetches a chromedriver that matches the installed Chrome.
 - Capybara + selenium-webdriver come from the Gemfile's `test` group. If `BUNDLE_WITHOUT` excludes `test`, `browse` fails to load them.
-- `/` shows the Rails welcome page only in development and only while `config/routes.rb` has no `root`. When a root route lands, update `features/welcome-page.md`.

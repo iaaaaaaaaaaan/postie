@@ -4,6 +4,7 @@
 #
 #   visit:/path              navigate (relative to the run's URL)
 #   click:Text               click a link or button by its visible text / aria-label
+#   letter:Text              click a link in the newest mail, after visit:/letter_opener
 #   toggle:Text              open or close a menu by the text of its <summary>
 #   fill:Label=value         fill a field by its label, placeholder, name or id
 #   check:Label | uncheck:Label | select:Option@Label
@@ -26,6 +27,8 @@ FileUtils.mkdir_p(evidence)
 Capybara.register_driver(:postie_chrome) do |app|
   opts = Selenium::WebDriver::Chrome::Options.new
   %w[--headless=new --window-size=1280,900 --disable-gpu].each { |a| opts.add_argument(a) }
+  # While Chrome checks passwords for leaks, a page can stop receiving keystrokes after a sign-in.
+  opts.add_preference("profile.password_manager_leak_detection", false)
   Capybara::Selenium::Driver.new(app, browser: :chrome, options: opts)
 end
 Capybara.default_driver = :postie_chrome
@@ -52,6 +55,7 @@ begin
     case kind
     when "visit"  then page.visit(arg)
     when "click"  then page.click_on(arg)
+    when "letter" then page.within_frame(page.find("iframe")) { page.within_frame(page.find("iframe")) { page.click_on(arg) } }
     when "toggle" then page.find("summary", text: arg).click
     when "fill"   then label, value = arg.split("=", 2); page.fill_in(label, with: value)
     when "check"  then page.check(arg)

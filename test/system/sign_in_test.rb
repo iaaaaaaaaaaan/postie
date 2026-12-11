@@ -1,0 +1,118 @@
+require "application_system_test_case"
+require "test_helpers/design_audit"
+
+class SignInTest < ApplicationSystemTestCase
+  include DesignAudit
+
+  teardown { stop_emulating }
+
+  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
+    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+
+    test "the signed-out screens #{label} meet the design criteria" do
+      emulate(scheme:, width:, touch:)
+      visit new_session_path
+      assert_emulated(scheme:, width:, touch:)
+      assert_design "sign-in #{label}", lacking: [ "scroll regions" ]
+
+      fill_in "Email address", with: "one@example.com"
+      fill_in "Password", with: "wrong"
+      click_on "Sign in"
+      assert_text "Try another email address or password."
+      assert_design "sign-in #{label}, with an alert", lacking: [ "scroll regions" ]
+
+      click_on "Forgot password?"
+      assert_selector "h1", text: "Forgot password?"
+      assert_design "forgot password #{label}", lacking: [ "scroll regions" ]
+
+      visit edit_password_path("expired")
+      assert_text "Password link is invalid or has expired."
+      assert_design "forgot password #{label}, with an alert", lacking: [ "scroll regions" ]
+
+      without_mail do
+        visit new_password_path
+        assert_text "Postie cannot send mail."
+        assert_design "forgot password #{label}, without mail", lacking: [ "controls", "scroll regions" ]
+      end
+
+      visit edit_password_path(users(:no_password).password_reset_token)
+      assert_selector "h1", text: "Set password"
+      assert_design "set password #{label}", lacking: [ "scroll regions" ]
+
+      fill_in "Password", with: "short"
+      fill_in "Password confirmation", with: "different"
+      click_on "Set password"
+      assert_selector ".field-error", count: 2
+      assert_design "set password #{label}, with errors", lacking: [ "scroll regions" ]
+    end
+
+    test "the signed-in screens #{label} meet the design criteria" do
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+      assert_emulated(scheme:, width:, touch:)
+      assert_design "users #{label}", lacking: [ "controls", "scroll regions" ]
+
+      if width == 320
+        click_on "Menu"
+        assert_button "Sign out"
+        assert_design "users #{label}, menu open", lacking: [ "controls", "scroll regions" ]
+      end
+
+      click_on "Deactivate", match: :first
+      assert_text "Deactivated no-password@example.com."
+      assert_design "users #{label}, with a notice", lacking: [ "controls", "scroll regions" ]
+
+      click_on "Add user"
+      assert_selector "h1", text: "Add user"
+      assert_design "add user #{label}", lacking: [ "scroll regions" ]
+
+      fill_in "Email address", with: "two@example.com"
+      click_on "Add user"
+      assert_selector ".field-error", count: 1
+      assert_design "add user #{label}, with an error", lacking: [ "scroll regions" ]
+
+      without_mail do
+        visit new_user_path
+        assert_text "Postie cannot send mail."
+        assert_design "add user #{label}, without mail", lacking: [ "scroll regions" ]
+      end
+
+      fill_in "Email address", with: "#{"new" * 20}@example.com"
+      click_on "Add user"
+      assert_text "Added #{"new" * 20}@example.com."
+      assert_design "users #{label}, with a long email address", lacking: [ "controls", "scroll regions" ]
+    end
+  end
+
+  test "a new user sets a password and signs in" do
+    sign_in_as users(:one)
+    click_on "Add user"
+    fill_in "Email address", with: "new@example.com"
+    mail = capture_emails do
+      click_on "Add user"
+      assert_text "Added new@example.com."
+    end.sole
+
+    using_session "new user" do
+      visit URI(mail.text_part.decoded[/http\S+/]).request_uri
+      fill_in "Password", with: "a new password"
+      fill_in "Password confirmation", with: "a new password"
+      click_on "Set password"
+      assert_text "Password has been set."
+
+      sign_in_as User.find_by!(email_address: "new@example.com"), password: "a new password"
+      assert_selector ".shell-account", text: "new@example.com"
+    end
+  end
+
+  test "the account is in the menu on a phone" do
+    emulate(scheme: "light", width: 320, touch: true)
+    sign_in_as users(:one)
+    assert_no_button "Sign out"
+
+    click_on "Menu"
+    click_on "Sign out"
+
+    assert_button "Sign in"
+  end
+end

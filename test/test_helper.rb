@@ -1,6 +1,7 @@
 ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 require "rails/test_help"
+require_relative "test_helpers/session_test_helper"
 
 module ActiveSupport
   class TestCase
@@ -10,6 +11,14 @@ module ActiveSupport
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
     fixtures :all
 
+    setup { Rails.cache.clear }
+
     # Add more helper methods to be used by all tests here...
+    def without_mail
+      ActionMailer::Base.perform_deliveries = false
+      yield
+    ensure
+      ActionMailer::Base.perform_deliveries = true
+    end
   end
 end

@@ -1,4 +1,6 @@
 class ComponentsController < ApplicationController
+  allow_unauthenticated_access
+
   class SampleSource
     include ActiveModel::Model
     include ActiveModel::Attributes

@@ -1,0 +1,12 @@
+<%= render "application/signed_in", title: "Add user" do %>
+  <%= render "ui/page_header", title: "Add user" %>
+  <%= render "application/mail_off" unless ActionMailer::Base.perform_deliveries %>
+
+  <%= render "ui/panel" do %>
+    <%= form_with model: @user, class: "user-form" do |form| %>
+      <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "off",
+            hint: ("Postie mails a password link to this address." if ActionMailer::Base.perform_deliveries) %>
+      <%= form.submit "Add user" %>
+    <% end %>
+  <% end %>
+<% end %>
