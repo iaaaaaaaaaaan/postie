@@ -17,6 +17,13 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     options.add_preference "profile.password_manager_leak_detection", false
   end
 
+  teardown { assert_empty content_security_policy_violations }
+
+  # Reading Chrome's log also clears it.
+  def content_security_policy_violations
+    page.driver.browser.logs.get(:browser).map(&:message).grep(/Content Security Policy/)
+  end
+
   def sign_in_as(user, password: "password")
     visit new_session_path
     fill_in "Email address", with: user.email_address
