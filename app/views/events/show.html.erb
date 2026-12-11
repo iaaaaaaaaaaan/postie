@@ -7,6 +7,7 @@
           "Source" => link_to(@event.source.name, source_path(@event.source)),
           "Size" => number_to_human_size(@event.body.bytesize)
         } %>
+    <%= render "events/deliveries", deliveries: @deliveries %>
     <%= render "ui/code_block", title: "Payload", code: pretty_payload(@event) %>
     <%= render "ui/panel", title: "Headers" do %>
       <%= render "ui/attributes", items: @event.headers.sort %>

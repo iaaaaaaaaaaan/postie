@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_142952) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_143248) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -22,6 +22,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_142952) do
     t.datetime "updated_at", null: false
     t.index ["destination_id"], name: "index_connections_on_destination_id"
     t.index ["source_id"], name: "index_connections_on_source_id"
+  end
+
+  create_table "deliveries", force: :cascade do |t|
+    t.bigint "event_id", null: false
+    t.bigint "connection_id", null: false
+    t.string "status", default: "pending", null: false
+    t.text "last_error"
+    t.datetime "delivered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["connection_id"], name: "index_deliveries_on_connection_id"
+    t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true
   end
 
   create_table "destinations", force: :cascade do |t|
@@ -69,6 +81,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_142952) do
 
   add_foreign_key "connections", "destinations", on_delete: :cascade
   add_foreign_key "connections", "sources", on_delete: :cascade
+  add_foreign_key "deliveries", "connections", on_delete: :cascade
+  add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
 end

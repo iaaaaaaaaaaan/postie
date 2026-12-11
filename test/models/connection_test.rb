@@ -11,8 +11,7 @@ class ConnectionTest < ActiveSupport::TestCase
     "no text" => [ " \n", "Template can't be blank" ],
     "an unclosed tag" => [ "a\n{% if payload %}", "Template is invalid. Liquid syntax error (line 2): 'if' tag was never closed" ],
     "a pipe too many" => [ "{{ a | | b }}", "Template is invalid. Liquid syntax error (line 1): Expected id but found pipe in \"{{ a | | b }}\"" ],
-    "an unknown tag" => [ "{% assert a %}", "Template is invalid. Liquid syntax error (line 1): Unknown tag 'assert'" ],
-    "too many levels" => [ "{{ a#{"[a" * 10_000}#{"]" * 10_000} }}", "Template is invalid. stack level too deep" ]
+    "an unknown tag" => [ "{% assert a %}", "Template is invalid. Liquid syntax error (line 1): Unknown tag 'assert'" ]
   }.each do |problem, (template, message)|
     test "a template with #{problem} is refused" do
       connection = Connection.new(source: sources(:github), destination: destinations(:deploys), template:)

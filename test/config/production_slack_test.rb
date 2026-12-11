@@ -1,21 +1,40 @@
 require "test_helper"
 require "test_helpers/production_boot"
+require "test_helpers/slack_test_helper"
 
 class ProductionSlackTest < ActiveSupport::TestCase
   include ProductionBoot
+  include SlackTestHelper
 
   test "postie sends only to Slack" do
     urls = [ "https://hooks.slack.com/services/a", "http://127.0.0.1:3901/a", "http://hooks.slack.com/a", "https://example.com/a" ]
 
-    output, status = boot(<<~RUBY, "DATABASE_URL" => database_url)
+    output = run_in_production(<<~RUBY)
       puts #{urls}.select { |webhook_url| Destination::Slack.new(name: "deploys", webhook_url:).valid? }.to_json
     RUBY
 
-    assert status.success?, output
     assert_equal urls.first(1), JSON.parse(output.lines.last)
   end
 
+  test "postie sends a message with the libraries that production loads" do
+    slack = start_slack
+
+    run_in_production <<~RUBY
+      event = Event.new(id: 1, source: Source.new(name: "github"), headers: {}, body: "{}")
+      Destination::Slack.new(webhook_url: "#{slack.url}/services/deploys").deliver(event, Destination::Slack::DEFAULT_TEMPLATE)
+    RUBY
+
+    assert_equal [ "New event from *github*: <https://postie.example.com/events/1|View>" ], texts_sent_to(slack)
+  end
+
   private
+    def run_in_production(script)
+      output, status = boot(script, "DATABASE_URL" => database_url)
+      assert status.success?, output
+
+      output
+    end
+
     def database_url
       Destination.connection_db_config.configuration_hash => { username:, password:, host:, port:, database: }
 

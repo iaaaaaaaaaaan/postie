@@ -39,7 +39,6 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "example.com" }
 
-  # Allow a fake Slack on this machine.
   config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
 
   config.active_record.encryption.primary_key = "test primary key"

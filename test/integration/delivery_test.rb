@@ -1,0 +1,92 @@
+require "test_helper"
+require "test_helpers/slack_test_helper"
+
+class DeliveryTest < ActionDispatch::IntegrationTest
+  include SlackTestHelper
+
+  setup do
+    @slack = start_slack
+    @source = sources(:github)
+  end
+
+  test "a webhook arrives in Slack" do
+    connect_with Destination::Slack::DEFAULT_TEMPLATE
+
+    receive
+
+    assert_empty @slack.messages
+    perform_enqueued_jobs
+    assert_equal [ "New event from *github*: <http://example.com/events/#{Event.last.id}|View>" ], texts_sent_to(@slack)
+    assert Delivery.sole.delivered?
+  end
+
+  test "each connection of a source sends its own message" do
+    connect_with "To {{ payload.branch }}"
+    connect_with "{% if payload.branch == 'main' %}Release{% endif %}"
+
+    perform_enqueued_jobs { receive({ branch: "main" }) }
+
+    assert_equal [ "Release", "To main" ], texts_sent_to(@slack).sort
+  end
+
+  test "a source without connections sends nothing" do
+    connect sources(:stripe), "#{@slack.url}/services/deploys"
+
+    perform_enqueued_jobs { receive }
+
+    assert_empty Delivery.all
+    assert_empty @slack.messages
+  end
+
+  test "a webhook that is not stored sends nothing" do
+    connect_with "Hello"
+
+    Event.transaction do
+      receive
+      assert_equal 1, Delivery.count
+      raise ActiveRecord::Rollback
+    end
+
+    assert_empty Delivery.all
+    assert_no_enqueued_jobs
+  end
+
+  test "a delivery deleted before its job sends nothing" do
+    connect_with "Hello"
+    receive
+
+    Delivery.sole.destroy!
+
+    perform_enqueued_jobs
+    assert_empty @slack.messages
+  end
+
+  {
+    "source" => -> { source_path(@source) },
+    "destination" => -> { destination_path(@connection.destination) },
+    "connection" => -> { connection_path(@connection) }
+  }.each do |owner, path|
+    test "a user can delete a #{owner} that has deliveries" do
+      @connection = connect_with("Hello")
+      receive
+      sign_in_as users(:one)
+
+      delete instance_exec(&path)
+
+      assert_response :see_other
+      assert_empty Delivery.all
+      perform_enqueued_jobs
+      assert_empty @slack.messages
+    end
+  end
+
+  private
+    def connect_with(template)
+      connect @source, "#{@slack.url}/services/deploys", template:
+    end
+
+    def receive(payload = {})
+      post hook_path(@source.token), params: payload.to_json
+      assert_response :accepted
+    end
+end

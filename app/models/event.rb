@@ -1,16 +1,27 @@
 class Event < ApplicationRecord
   belongs_to :source
+  has_many :deliveries
 
   validate :body_is_json
 
+  after_create :deliver_later
+
   scope :newest_first, -> { order(id: :desc) }
   scope :previews, -> { select(:id, :source_id, :created_at, "left(body, 200) AS preview").includes(:source) }
+
+  def url
+    Rails.application.routes.url_helpers.event_url(self)
+  end
 
   def payload(**options)
     JSON.parse(body, allow_duplicate_key: true, **options)
   end
 
   private
+    def deliver_later
+      source.connections.each { |connection| DeliveryJob.perform_later(deliveries.create!(connection:).id) }
+    end
+
     def body_is_json
       body.valid_encoding? ? payload : errors.add(:body, "must be UTF-8")
     rescue JSON::ParserError

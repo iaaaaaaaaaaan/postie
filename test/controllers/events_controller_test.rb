@@ -107,6 +107,25 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     JSON
   end
 
+  test "show has the deliveries of the event, with what went wrong" do
+    event = create_event
+    { "deploys" => { status: :delivered }, "alerts" => { status: :failed, last_error: "Slack answered 404 no_service" } }.each do |name, attributes|
+      destination = Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a")
+      event.deliveries.create!(connection: Connection.create!(source: @source, destination:, template: "Hello"), **attributes)
+    end
+
+    get event_path(event)
+
+    assert_equal [ "deploys Delivered", "alerts Slack answered 404 no_service Failed" ], css_select(".list-item").map { |item| item.text.squish }
+    assert_select ".panel", text: /No connection sent this event/, count: 0
+  end
+
+  test "show without deliveries says so" do
+    get event_path(create_event)
+
+    assert_select ".panel", /Deliveries\s+No connection sent this event\./
+  end
+
   test "show has the numbers of a payload as received" do
     get event_path(create_event('{"a":10.00,"b":1e400,"c":12345678901234567890.123}'))
 
