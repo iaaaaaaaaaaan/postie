@@ -1,6 +1,6 @@
 # Sources
 
-`/sources` lists the sources of postie. A source stands for one service that sends webhooks, and has a secret URL that receives them. A signed-in user can create, rename, and delete sources, and replace their URLs. [Events](./events.md) covers what a URL receives.
+`/sources` lists the sources of postie. A source stands for one service that sends webhooks, and has a secret URL that receives them. A signed-in user can create, rename, and delete sources, and replace their URLs. [Events](./events.md) covers what a URL receives, and [Connections](./connections.md) covers where it goes.
 
 ## Sub-features
 
@@ -9,7 +9,7 @@
 - `sources-rename` changes the name of a source.
 - `sources-replace-url` gives a source a new URL after a confirmation. The old URL stops working.
 - `sources-events` shows the latest events of a source. [Events](./events.md) covers it.
-- `sources-delete` deletes a source and its events after a confirmation.
+- `sources-delete` deletes a source, its connections, and its events after a confirmation.
 
 ## How to get to it (user POV)
 
