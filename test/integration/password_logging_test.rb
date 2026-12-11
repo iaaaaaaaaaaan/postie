@@ -14,6 +14,12 @@ class PasswordLoggingTest < ActionDispatch::IntegrationTest
       patch password_path(token), params: { user: { password: "a new password", password_confirmation: "another password" } }
       assert_response :unprocessable_content
 
+      get "/passwords/#{token}"
+      assert_response :ok
+
+      get "/passwords/#{token}/edit)"
+      assert_redirected_to new_password_path
+
       patch password_path(token), params: { user: { password: "a new password", password_confirmation: "a new password" } }
       assert_redirected_to new_session_path
 
