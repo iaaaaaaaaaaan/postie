@@ -1,0 +1,15 @@
+<%= render "application/signed_in", title: "Sources" do %>
+  <%= render "ui/page_header", title: "Sources", actions: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
+
+  <%= render "ui/panel" do %>
+    <% if @sources.any? %>
+      <ul class="list">
+        <% @sources.each do |source| %>
+          <li class="list-item"><%= link_to source.name, source_path(source), class: "list-title" %></li>
+        <% end %>
+      </ul>
+    <% else %>
+      <%= render "ui/empty_state", icon: :sources, title: "No sources yet", body: "A source gives you a URL that receives webhooks." %>
+    <% end %>
+  <% end %>
+<% end %>

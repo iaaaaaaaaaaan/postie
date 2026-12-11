@@ -1,10 +1,10 @@
 @layer components {
-  .users {
+  .list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .user {
+  .list-item {
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
@@ -25,27 +25,29 @@
     }
   }
 
-  .user-email {
+  .list-title {
     font-weight: 500;
   }
 
-  .user-actions {
+  a.list-title {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--target-min);
+  }
+
+  .list-actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-8);
   }
 
-  .user-form {
-    max-inline-size: var(--space-480);
-  }
-
   @media (width >= 768px) {
-    .users {
+    .list {
       grid-template-columns: minmax(0, 1fr) auto auto;
       column-gap: var(--space-24);
     }
 
-    .user-actions {
+    .list-actions {
       justify-content: end;
     }
   }

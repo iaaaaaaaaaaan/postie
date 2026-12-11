@@ -1,0 +1,8 @@
+<%# locals: (sources:, current:) -%>
+<%= render "ui/menu",
+      title: current ? current.name : "All sources",
+      align: :end,
+      items: [
+        { label: "All sources", href: events_path, checked: current.nil? },
+        *sources.map { |source| { label: source.name, href: events_path(source_id: source), checked: source == current } }
+      ] %>

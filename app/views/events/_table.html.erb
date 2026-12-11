@@ -1,0 +1,17 @@
+<%# locals: (events:) -%>
+<%= render "ui/log_table", title: "Events", columns: [ { label: "Received (UTC)" }, { label: "Source" }, { label: "Payload" } ] do %>
+  <% events.each do |event| %>
+    <%= render "ui/log_row",
+          id: dom_id(event, :row),
+          title: "event #{event.id}",
+          cells: [
+            link_to(received_at(event), event_path(event)),
+            tag.span(event.source.name, class: "log-clip"),
+            event.preview
+          ] do %>
+      <%= turbo_frame_tag event, src: event_path(event), loading: :lazy, target: "_top", class: "stack" do %>
+        <div><%= ui_button "Open event #{event.id}", href: event_path(event), size: :sm %></div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

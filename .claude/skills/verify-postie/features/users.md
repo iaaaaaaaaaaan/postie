@@ -12,8 +12,7 @@
 
 ## How to get to it (user POV)
 
-- Sign in. The first screen is **Users**.
-- Click **Users** in the navigation.
+- Click **Users** in the navigation. On a phone, click **Menu** first.
 - Click **Add user**, **Deactivate**, or **Reactivate** on **Users**.
 
 ## Driving it with verify

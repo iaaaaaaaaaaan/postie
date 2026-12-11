@@ -1,5 +1,7 @@
 <%# locals: (title:) -%>
 <% content_for :title, "#{title} · Postie" %>
+<%# A frame whose session ended needs a reload to get here. Any other visit would lose its flash in one. %>
+<% turbo_page_requires_reload if turbo_frame_request? %>
 
 <main class="signed-out">
   <%= render "ui/brand" %>

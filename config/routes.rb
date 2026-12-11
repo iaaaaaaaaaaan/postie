@@ -1,6 +1,17 @@
 Rails.application.routes.draw do
   resource :session, only: %i[ new create destroy ]
   resources :passwords, param: :token, only: %i[ new create edit update ]
+
+  # Every verb has a route, because Rails logs the path of a request without one.
+  match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
+
+  resources :events, only: %i[ index show ]
+  resources :sources do
+    scope module: :sources do
+      resource :token, only: :update
+    end
+  end
+
   resources :users, only: %i[ index new create ] do
     scope module: :users do
       resource :deactivation, only: %i[ create destroy ]
@@ -26,5 +37,5 @@ Rails.application.routes.draw do
   # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
 
   # Defines the root path route ("/")
-  root to: redirect("/users", status: 302)
+  root to: redirect("/events", status: 302)
 end

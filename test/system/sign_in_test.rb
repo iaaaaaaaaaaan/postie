@@ -49,6 +49,7 @@ class SignInTest < ApplicationSystemTestCase
     test "the signed-in screens #{label} meet the design criteria" do
       emulate(scheme:, width:, touch:)
       sign_in_as users(:one)
+      visit users_path
       assert_emulated(scheme:, width:, touch:)
       assert_design "users #{label}", lacking: [ "controls", "scroll regions" ]
 
@@ -86,6 +87,7 @@ class SignInTest < ApplicationSystemTestCase
 
   test "a new user sets a password and signs in" do
     sign_in_as users(:one)
+    click_on "Users"
     click_on "Add user"
     fill_in "Email address", with: "new@example.com"
     mail = capture_emails do

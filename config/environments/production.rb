@@ -63,6 +63,13 @@ Rails.application.configure do
   # Docker Compose can pass a variable that is not set as an empty one.
   env = ENV.to_h.compact_blank
 
+  building_image = env["SECRET_KEY_BASE_DUMMY"]
+  unless building_image
+    config.active_record.encryption.primary_key = env.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY")
+    config.active_record.encryption.deterministic_key = env.fetch("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY")
+    config.active_record.encryption.key_derivation_salt = env.fetch("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")
+  end
+
   # Mail is off until SMTP_ADDRESS is set. Rails renders a mail even then, so its links need the host above.
   if env["SMTP_ADDRESS"]
     base_url = URI(env.fetch("BASE_URL"))

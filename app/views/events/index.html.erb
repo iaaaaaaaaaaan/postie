@@ -1,0 +1,25 @@
+<%= render "application/signed_in", title: "Events" do %>
+  <%= render "ui/page_header", title: "Events", actions: (render("events/source_menu", sources: @sources, current: @source) if @sources.any?) %>
+
+  <% if @events.any? %>
+    <%= render "events/table", events: @events %>
+
+    <% if @last_page > 1 %>
+      <% first = @events.offset_value + 1 %>
+      <%= render "ui/pagination",
+            summary: "#{number_with_delimiter first} to #{number_with_delimiter first + @events.size - 1} of #{number_with_delimiter @total} events",
+            previous_href: (events_path(source_id: @source, page: @page - 1) if @page > 1),
+            next_href: (events_path(source_id: @source, page: @page + 1) if @page < @last_page) %>
+    <% end %>
+  <% else %>
+    <%= render "ui/panel" do %>
+      <% if @sources.any? %>
+        <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "Send a webhook to the URL of a source, then reload this page.",
+              action: ui_button("Open sources", href: sources_path) %>
+      <% else %>
+        <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "A source gives you a URL that receives webhooks.",
+              action: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

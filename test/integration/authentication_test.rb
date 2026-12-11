@@ -2,6 +2,13 @@ require "test_helper"
 
 class AuthenticationTest < ActionDispatch::IntegrationTest
   {
+    "/events" => %i[ get ],
+    "/events/1" => %i[ get ],
+    "/sources" => %i[ get post ],
+    "/sources/new" => %i[ get ],
+    "/sources/1" => %i[ get patch put delete ],
+    "/sources/1/edit" => %i[ get ],
+    "/sources/1/token" => %i[ patch put ],
     "/users" => %i[ get post ],
     "/users/new" => %i[ get ],
     "/users/1/deactivation" => %i[ post delete ],

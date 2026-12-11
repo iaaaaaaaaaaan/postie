@@ -1,0 +1,50 @@
+class SourcesController < ApplicationController
+  before_action :set_source, only: %i[ show edit update destroy ]
+
+  def index
+    @sources = Source.order(:name)
+  end
+
+  def show
+    @events = @source.events.previews.newest_first.limit(10)
+  end
+
+  def new
+    @source = Source.new
+  end
+
+  def create
+    @source = Source.new(source_params)
+
+    if @source.save
+      redirect_to @source, notice: "Created #{@source.name}."
+    else
+      render :new, status: :unprocessable_content
+    end
+  end
+
+  def edit
+  end
+
+  def update
+    if @source.update(source_params)
+      redirect_to @source, status: :see_other, notice: "Renamed #{@source.name}."
+    else
+      render :edit, status: :unprocessable_content
+    end
+  end
+
+  def destroy
+    @source.destroy!
+    redirect_to sources_path, status: :see_other, notice: "Deleted #{@source.name}."
+  end
+
+  private
+    def set_source
+      @source = Source.find(params[:id])
+    end
+
+    def source_params
+      params.expect(source: [ :name ])
+    end
+end

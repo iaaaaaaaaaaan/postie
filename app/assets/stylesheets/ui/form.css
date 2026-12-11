@@ -9,6 +9,10 @@
     }
   }
 
+  .form-narrow {
+    max-inline-size: var(--space-480);
+  }
+
   .field {
     display: grid;
     gap: var(--space-4);

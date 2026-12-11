@@ -1,0 +1,22 @@
+<%= render "application/signed_in", title: @source.name do %>
+  <%= render "ui/page_header", title: @source.name, actions: safe_join([
+        ui_button("Rename", href: edit_source_path(@source)),
+        render("sources/delete_dialog", source: @source)
+      ]) %>
+
+  <%= render "ui/panel", title: "Webhook URL", actions: render("sources/replace_url_dialog", source: @source) do %>
+    <div class="stack">
+      <%= render "ui/code_block", title: "URL", code: hook_url(@source.token) %>
+      <p>Send JSON to this URL with POST. Keep the URL secret, because anyone who has it can send events.</p>
+      <p>In GitHub, set <strong>Content type</strong> to <code>application/json</code>.</p>
+    </div>
+  <% end %>
+
+  <%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: events_path(source_id: @source), size: :sm) if @events.any?) do %>
+    <% if @events.any? %>
+      <%= render "events/table", events: @events %>
+    <% else %>
+      <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "Send a webhook to the URL, then reload this page." %>
+    <% end %>
+  <% end %>
+<% end %>

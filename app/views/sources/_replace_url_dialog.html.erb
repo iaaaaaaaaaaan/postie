@@ -1,0 +1,11 @@
+<%# locals: (source:) -%>
+<%= render "ui/dialog",
+      id: "replace-url",
+      title: "Replace the URL of #{source.name}?",
+      trigger: ui_button("Replace URL", size: :sm, icon: :refresh, data: { action: "dialog#open" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Replace", href: source_token_path(source), method: :patch, variant: :danger)
+      ]) do %>
+  <p>The current URL stops working at once. Give the new URL to whoever sends webhooks to this source.</p>
+<% end %>

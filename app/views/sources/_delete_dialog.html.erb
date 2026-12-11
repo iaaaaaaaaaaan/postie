@@ -1,0 +1,11 @@
+<%# locals: (source:) -%>
+<%= render "ui/dialog",
+      id: "delete-source",
+      title: "Delete #{source.name}?",
+      trigger: ui_button("Delete", data: { action: "dialog#open" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Delete source", href: source_path(source), method: :delete, variant: :danger)
+      ]) do %>
+  <p>This deletes the source and all of its events. Whoever sends webhooks to its URL gets a 404 error.</p>
+<% end %>

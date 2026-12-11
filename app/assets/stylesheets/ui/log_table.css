@@ -68,6 +68,19 @@
     }
   }
 
+  .log-row a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--target-min);
+  }
+
+  .log-clip {
+    display: block;
+    max-inline-size: var(--space-224);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .log-toggle {
     display: grid;
     place-items: center;

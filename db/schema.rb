@@ -10,9 +10,18 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_235624) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_124205) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "events", force: :cascade do |t|
+    t.bigint "source_id", null: false
+    t.jsonb "headers", null: false
+    t.text "body", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["source_id"], name: "index_events_on_source_id"
+  end
 
   create_table "sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.bigint "user_id", null: false
@@ -21,6 +30,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_235624) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["user_id"], name: "index_sessions_on_user_id"
+  end
+
+  create_table "sources", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "token", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["token"], name: "index_sources_on_token", unique: true
   end
 
   create_table "users", force: :cascade do |t|
@@ -32,5 +49,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_235624) do
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
   end
 
+  add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
 end

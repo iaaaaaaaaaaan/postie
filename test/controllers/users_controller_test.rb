@@ -12,13 +12,13 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       [ "one@example.com", "Active", [] ],
       [ "two@example.com", "Active", [ "Deactivate" ] ]
     ], listed_users
-    assert_select ".user .badge svg", 4
+    assert_select ".list-item .badge svg", 4
   end
 
   test "new" do
     get new_user_path
 
-    assert_select "form.user-form .field-hint", "Postie mails a password link to this address."
+    assert_select "form.form-narrow .field-hint", "Postie mails a password link to this address."
     assert_select ".alert", false
   end
 
@@ -26,7 +26,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     without_mail { get new_user_path }
 
     assert_select ".alert", /Postie cannot send mail.*bin\/rails users:password_link/m
-    assert_select "form.user-form"
+    assert_select "form.form-narrow"
     assert_select ".field-hint", false
   end
 
@@ -75,8 +75,8 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
   private
     def listed_users
-      css_select(".user").map do |user|
-        [ user.at_css(".user-email").text, user.at_css(".badge").text, user.css(".button").map(&:text) ]
+      css_select(".list-item").map do |user|
+        [ user.at_css(".list-title").text, user.at_css(".badge").text, user.css(".button").map(&:text) ]
       end
     end
 end

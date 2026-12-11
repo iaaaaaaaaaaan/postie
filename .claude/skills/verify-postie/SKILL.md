@@ -76,6 +76,7 @@ Prefer labels, button text, and headings over CSS. When you add a view, give its
 ```bash
 .claude/skills/verify-postie/bin/verify http <RUN_ID> /up            # print status + headers + body
 .claude/skills/verify-postie/bin/verify http <RUN_ID> /up health-up  # save health-up.{status,headers,body}.txt as evidence
+.claude/skills/verify-postie/bin/verify http <RUN_ID> /up health-head --head  # pass the arguments after NAME to curl
 ```
 
 **Data state (side effects):** query the run's own database. Never query `postie_development`.
