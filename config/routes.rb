@@ -3,6 +3,7 @@ Rails.application.routes.draw do
   resources :passwords, param: :token, only: %i[ new create edit update ]
 
   # Every verb has a route, because Rails logs the path of a request without one.
+  match "passwords/*token", to: "passwords#edit", via: :all, format: false
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
   resources :events, only: %i[ index show ]
