@@ -5,4 +5,8 @@ export default class extends Controller {
     const expanded = this.element.getAttribute("aria-expanded") === "true"
     this.element.setAttribute("aria-expanded", !expanded)
   }
+
+  collapse() {
+    this.element.setAttribute("aria-expanded", false)
+  }
 }
