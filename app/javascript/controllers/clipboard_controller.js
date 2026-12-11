@@ -12,6 +12,10 @@ export default class extends Controller {
     }
 
     this.statusTarget.textContent = "Copied"
-    setTimeout(() => this.statusTarget.textContent = "", 2000)
+    setTimeout(() => this.clear(), 2000)
+  }
+
+  clear() {
+    this.statusTarget.textContent = ""
   }
 }

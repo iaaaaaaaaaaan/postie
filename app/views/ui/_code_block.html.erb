@@ -1,5 +1,5 @@
 <%# locals: (title:, code:) -%>
-<figure class="code-block" data-controller="clipboard">
+<figure class="code-block" data-controller="clipboard" data-action="turbo:before-cache@window->clipboard#clear">
   <figcaption class="code-block-header">
     <%= title %>
     <span class="code-block-copy">

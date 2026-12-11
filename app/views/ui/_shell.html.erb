@@ -8,7 +8,7 @@
 
       <%= ui_button "Menu", icon: :menu, class: "shell-toggle",
             aria: { expanded: false, controls: "shell-menu" },
-            data: { controller: "disclosure", action: "disclosure#toggle" } %>
+            data: { controller: "disclosure", action: "disclosure#toggle turbo:before-cache@window->disclosure#collapse" } %>
     </div>
 
     <div id="shell-menu" class="shell-menu">

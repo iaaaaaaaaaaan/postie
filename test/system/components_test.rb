@@ -133,6 +133,31 @@ class ComponentsTest < ApplicationSystemTestCase
     assert_includes evaluate_script("window.copied"), '"pusher": "octocat"'
   end
 
+  test "after Back, a code block no longer says that it copied, and its row is still open" do
+    visit components_explorer_path
+    details = expand_row
+    within details do
+      click_on "Copy"
+      assert_text "Copied"
+    end
+
+    leave_and_go_back
+
+    assert_selector details
+    assert_no_text "Copied"
+  end
+
+  test "after Back, the navigation of a phone is closed" do
+    emulate(scheme: "light", width: 320, touch: true)
+    visit components_explorer_path
+    click_on "Menu"
+    assert_selector ".shell-nav"
+
+    leave_and_go_back
+
+    assert_no_selector ".shell-nav"
+  end
+
   test "the fields of a form have space between them" do
     visit components_path
     gaps = evaluate_script(<<~JS)
@@ -193,5 +218,12 @@ class ComponentsTest < ApplicationSystemTestCase
       toggle.click
 
       "##{toggle["aria-controls"]}".tap { |details| assert_selector details }
+    end
+
+    def leave_and_go_back
+      click_on "All components"
+      assert_selector "h1", text: "Components"
+      go_back
+      assert_selector "h1", text: "Events"
     end
 end
