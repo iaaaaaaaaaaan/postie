@@ -19,7 +19,9 @@ class Event < ApplicationRecord
 
   private
     def deliver_later
-      source.connections.each { |connection| DeliveryJob.perform_later(deliveries.create!(connection:).id) }
+      source.connections.lock("FOR KEY SHARE SKIP LOCKED").each do |connection|
+        DeliveryJob.perform_later(deliveries.create!(connection:).id)
+      end
     end
 
     def body_is_json

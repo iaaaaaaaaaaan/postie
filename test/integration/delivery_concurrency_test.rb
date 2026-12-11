@@ -41,6 +41,28 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     assert @delivery.reload.delivered?
   end
 
+  test "a webhook that arrives while a user deletes a connection goes through the other connections" do
+    other = connect(sources(:github), "#{@slack.url}/services/alerts")
+    deleted = Queue.new
+
+    deletion = Thread.new do
+      Connection.transaction do
+        @delivery.connection.destroy!
+        deleted << true
+        @gate.pop
+      end
+    end
+    deleted.pop
+
+    receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
+
+    assert receipt.join(5), "the webhook waits for the deletion"
+    assert_equal [ other ], receipt.value.deliveries.map(&:connection)
+  ensure
+    @gate.close
+    deletion.join
+  end
+
   private
     def start_job
       Thread.new { DeliveryJob.perform_now(@delivery.id) }
