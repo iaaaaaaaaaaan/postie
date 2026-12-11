@@ -1,0 +1,4 @@
+<%= render "application/signed_in", title: "Edit destination" do %>
+  <%= render "ui/page_header", title: "Edit destination", actions: render("destinations/delete_dialog", destination: @destination) %>
+  <%= render "destinations/form", destination: @destination, submit: "Save" %>
+<% end %>

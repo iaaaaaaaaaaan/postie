@@ -6,6 +6,7 @@ Rails.application.routes.draw do
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
   resources :events, only: %i[ index show ]
+  resources :destinations, except: :show
   resources :sources do
     scope module: :sources do
       resource :token, only: :update

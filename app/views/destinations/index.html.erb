@@ -1,0 +1,15 @@
+<%= render "application/signed_in", title: "Destinations" do %>
+  <%= render "ui/page_header", title: "Destinations", actions: ui_button("New destination", href: new_destination_path, icon: :plus, variant: :primary) %>
+
+  <%= render "ui/panel" do %>
+    <% if @destinations.any? %>
+      <ul class="list">
+        <% @destinations.each do |destination| %>
+          <li class="list-item"><%= link_to destination.name, edit_destination_path(destination), class: "list-title" %></li>
+        <% end %>
+      </ul>
+    <% else %>
+      <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A destination is a Slack channel that receives messages." %>
+    <% end %>
+  <% end %>
+<% end %>
