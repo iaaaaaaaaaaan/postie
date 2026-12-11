@@ -6,6 +6,7 @@ class SourcesController < ApplicationController
   end
 
   def show
+    @events = @source.events.previews.newest_first.limit(10)
   end
 
   def new

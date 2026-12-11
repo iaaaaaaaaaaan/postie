@@ -1,0 +1,15 @@
+<%= render "application/signed_in", title: "Event #{@event.id}" do %>
+  <%= render "ui/page_header", title: "Event #{@event.id}" %>
+
+  <%= turbo_frame_tag @event, target: "_top", class: "stack" do %>
+    <%= render "ui/attributes", items: {
+          "Received (UTC)" => received_at(@event),
+          "Source" => link_to(@event.source.name, source_path(@event.source)),
+          "Size" => number_to_human_size(@event.body.bytesize)
+        } %>
+    <%= render "ui/code_block", title: "Payload", code: pretty_payload(@event) %>
+    <%= render "ui/panel", title: "Headers" do %>
+      <%= render "ui/attributes", items: @event.headers.sort %>
+    <% end %>
+  <% end %>
+<% end %>

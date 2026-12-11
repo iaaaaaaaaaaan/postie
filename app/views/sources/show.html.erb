@@ -11,4 +11,12 @@
       <p>In GitHub, set <strong>Content type</strong> to <code>application/json</code>.</p>
     </div>
   <% end %>
+
+  <%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: events_path(source_id: @source), size: :sm) if @events.any?) do %>
+    <% if @events.any? %>
+      <%= render "events/table", events: @events %>
+    <% else %>
+      <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "Send a webhook to the URL, then reload this page." %>
+    <% end %>
+  <% end %>
 <% end %>

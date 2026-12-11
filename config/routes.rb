@@ -5,6 +5,7 @@ Rails.application.routes.draw do
   # Every verb has a route, because Rails logs the path of a request without one.
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
+  resources :events, only: %i[ index show ]
   resources :sources do
     scope module: :sources do
       resource :token, only: :update
@@ -36,5 +37,5 @@ Rails.application.routes.draw do
   # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
 
   # Defines the root path route ("/")
-  root to: redirect("/users", status: 302)
+  root to: redirect("/events", status: 302)
 end

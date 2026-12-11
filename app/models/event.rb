@@ -3,9 +3,11 @@ class Event < ApplicationRecord
 
   validate :body_is_json
 
-  # Valid JSON can repeat a key, but JSON.parse refuses that by default.
-  def payload
-    JSON.parse(body, allow_duplicate_key: true)
+  scope :newest_first, -> { order(id: :desc) }
+  scope :previews, -> { select(:id, :source_id, :created_at, "left(body, 200) AS preview").includes(:source) }
+
+  def payload(**options)
+    JSON.parse(body, allow_duplicate_key: true, **options)
   end
 
   private

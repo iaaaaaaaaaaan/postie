@@ -8,6 +8,7 @@
 - `sources-create` creates a source and leads to it, so that the user can copy its URL.
 - `sources-rename` changes the name of a source.
 - `sources-replace-url` gives a source a new URL after a confirmation. The old URL stops working.
+- `sources-events` shows the latest events of a source. [Events](./events.md) covers it.
 - `sources-delete` deletes a source and its events after a confirmation.
 
 ## How to get to it (user POV)

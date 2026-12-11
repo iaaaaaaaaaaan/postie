@@ -56,6 +56,25 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".code-block code", hook_url(@source.token)
   end
 
+  test "show has the 10 latest events, and leads to all of them" do
+    11.times { |number| @source.events.create!(body: number.to_s, headers: {}) }
+    sources(:stripe).events.create!(body: '"stripe"', headers: {})
+
+    get source_path(@source)
+
+    assert_equal 10.downto(1).map(&:to_s), css_select(".log-row td:last-child").map(&:text)
+    assert_select "a[href=?]", events_path(source_id: @source), "All events"
+  end
+
+  test "show without events says how to get one" do
+    Event.delete_all
+
+    get source_path(@source)
+
+    assert_select ".empty-state", /No events yet.*Send a webhook/m
+    assert_select "a", text: "All events", count: 0
+  end
+
   test "update renames a source and keeps its token" do
     get edit_source_path(@source)
     assert_select "#source_name[value=github]"

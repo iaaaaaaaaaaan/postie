@@ -15,6 +15,7 @@
   }
 
   .panel-title {
+    font-family: var(--font-sans);
     font-size: var(--text-lg);
     line-height: var(--line-lg);
   }
