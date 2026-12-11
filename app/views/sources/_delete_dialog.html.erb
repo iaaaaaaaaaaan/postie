@@ -7,5 +7,5 @@
         ui_button("Cancel", data: { action: "dialog#close" }),
         ui_button("Delete source", href: source_path(source), method: :delete, variant: :danger)
       ]) do %>
-  <p>This deletes the source and all of its events. Whoever sends webhooks to its URL gets a 404 error.</p>
+  <p>This also deletes its connections and all of its events. Whoever sends webhooks to its URL gets a 404 error.</p>
 <% end %>

@@ -4,6 +4,10 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
   {
     "/events" => %i[ get ],
     "/events/1" => %i[ get ],
+    "/connections" => %i[ get post ],
+    "/connections/new" => %i[ get ],
+    "/connections/1" => %i[ patch put delete ],
+    "/connections/1/edit" => %i[ get ],
     "/destinations" => %i[ get post ],
     "/destinations/new" => %i[ get ],
     "/destinations/1" => %i[ patch put delete ],

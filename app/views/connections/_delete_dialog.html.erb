@@ -1,0 +1,11 @@
+<%# locals: (connection:) -%>
+<%= render "ui/dialog",
+      id: "delete-connection",
+      title: "Delete this connection?",
+      trigger: ui_button("Delete", data: { action: "dialog#open" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Delete connection", href: connection_path(connection), method: :delete, variant: :danger)
+      ]) do %>
+  <p>New events no longer go through it.</p>
+<% end %>

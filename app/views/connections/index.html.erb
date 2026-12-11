@@ -1,0 +1,15 @@
+<%= render "application/signed_in", title: "Connections" do %>
+  <%= render "ui/page_header", title: "Connections", actions: ui_button("New connection", href: new_connection_path, icon: :plus, variant: :primary) %>
+
+  <%= render "ui/panel" do %>
+    <% if @connections.any? %>
+      <ul class="list">
+        <% @connections.each do |connection| %>
+          <li class="list-item"><%= link_to connection.name, edit_connection_path(connection), class: "list-title" %></li>
+        <% end %>
+      </ul>
+    <% else %>
+      <%= render "ui/empty_state", icon: :connections, title: "No connections yet", body: "A connection sends the webhooks of a source to a destination." %>
+    <% end %>
+  <% end %>
+<% end %>

@@ -1,0 +1,17 @@
+<%= render "application/signed_in", title: "New connection" do %>
+  <%= render "ui/page_header", title: "New connection" %>
+
+  <% if @sources.none? %>
+    <%= render "ui/panel" do %>
+      <%= render "ui/empty_state", icon: :sources, title: "No sources yet", body: "A connection needs a source that receives webhooks.",
+            action: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
+    <% end %>
+  <% elsif @destinations.none? %>
+    <%= render "ui/panel" do %>
+      <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A connection needs a destination that receives messages.",
+            action: ui_button("New destination", href: new_destination_path, icon: :plus, variant: :primary) %>
+    <% end %>
+  <% else %>
+    <%= render "connections/form", connection: @connection, sources: @sources, destinations: @destinations, submit: "Create connection" %>
+  <% end %>
+<% end %>
