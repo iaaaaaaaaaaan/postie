@@ -196,3 +196,38 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       assert_redirected_to new_session_path
     end
 end
+
+class PasswordsControllerConcurrencyTest < ActionDispatch::IntegrationTest
+  self.use_transactional_tests = false
+
+  test "a link works once, even for two requests at the same moment" do
+    user = users(:one)
+    token = user.password_reset_token
+    passwords = [ "first password", "second password" ]
+    requests = []
+
+    user.with_lock do
+      requests = passwords.map do |password|
+        browser = open_session
+        Thread.new do
+          browser.put password_path(token), params: { user: { password:, password_confirmation: password } }
+          browser.response.location
+        end
+      end
+      wait_until_blocked requests
+    end
+    locations = requests.map(&:value)
+
+    assert_equal [ new_password_url, new_session_url ], locations.sort
+    assert user.reload.authenticate(passwords[locations.index(new_session_url)])
+  end
+
+  private
+    def wait_until_blocked(requests)
+      Timeout.timeout(5) do
+        until User.uncached { User.lease_connection.select_value("SELECT count(*) FROM pg_locks WHERE NOT granted") } >= requests.size
+          sleep 0.01
+        end
+      end
+    end
+end

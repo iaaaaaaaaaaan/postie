@@ -1,5 +1,6 @@
 class PasswordsController < ApplicationController
   allow_unauthenticated_access
+  around_action ->(_, action) { User.transaction(&action) }, only: :update
   before_action :set_user_by_token, only: %i[ edit update ]
   rate_limit to: 10, within: 3.minutes, only: :create, name: "ip", with: -> { redirect_to new_password_path, alert: "Try again later." }
   rate_limit to: 3, within: 15.minutes, only: :create, name: "email_address",
@@ -33,7 +34,7 @@ class PasswordsController < ApplicationController
 
   private
     def set_user_by_token
-      @user = User.active.find_by_password_reset_token(params[:token])
+      @user = User.active.lock.find_by_password_reset_token(params[:token])
 
       redirect_to new_password_path, alert: "Password link is invalid or has expired. Ask for a new one." unless @user
     end
