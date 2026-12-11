@@ -24,15 +24,4 @@ class HookLoggingTest < ActionDispatch::IntegrationTest
     assert_no_match @token, log
     assert_no_match "private note", log
   end
-
-  private
-    def capture_log
-      log = StringIO.new
-      logger = ActiveSupport::Logger.new(log)
-      Rails.logger.broadcast_to(logger)
-      yield
-      log.string
-    ensure
-      Rails.logger.stop_broadcasting_to(logger)
-    end
 end
