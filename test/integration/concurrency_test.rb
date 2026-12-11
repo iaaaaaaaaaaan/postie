@@ -1,0 +1,81 @@
+require "test_helper"
+
+class ConcurrencyTest < ActionDispatch::IntegrationTest
+  self.use_transactional_tests = false
+
+  setup { @user = users(:one) }
+  teardown { Session.destroy_all }
+
+  test "a link works once, even for two requests at the same moment" do
+    token = @user.password_reset_token
+    passwords = [ "first password", "second password" ]
+
+    locations = while_user_is_locked do
+      passwords.map do |password|
+        start_request :put, password_path(token), user: { password:, password_confirmation: password }
+      end
+    end
+
+    assert_equal [ new_password_url, new_session_url ], locations.sort
+    assert @user.reload.authenticate(passwords[locations.index(new_session_url)])
+  end
+
+  {
+    "the password is replaced" => -> { @user.update!(password: "a new password") },
+    "the user is deactivated" => -> { @user.deactivate }
+  }.each do |event, change|
+    test "sign-in fails when #{event} before it ends" do
+      locations = while_user_is_locked(change) { [ start_sign_in ] }
+
+      assert_equal [ new_session_url ], locations
+      assert_empty @user.sessions
+    end
+  end
+
+  test "sign-in waits for an unrelated change" do
+    locations = while_user_is_locked(-> { @user.touch }) { [ start_sign_in ] }
+
+    assert_equal [ root_url ], locations
+    assert_equal 1, @user.sessions.count
+  end
+
+  private
+    # Starts the requests that the block returns. When all of them wait for the user, makes the change and lets them go on.
+    def while_user_is_locked(change = -> { })
+      requests = []
+
+      @user.with_lock do
+        requests = yield
+        wait_until_blocked requests.size
+        instance_exec(&change)
+      end
+
+      requests.map(&:value)
+    end
+
+    def start_sign_in
+      start_request :post, session_path, email_address: @user.email_address, password: "password"
+    end
+
+    def start_request(method, path, **params)
+      browser = open_session
+      Thread.new do
+        browser.process method, path, params: params
+        browser.response.location
+      end
+    end
+
+    def wait_until_blocked(count)
+      Timeout.timeout(5) do
+        sleep 0.01 until User.uncached { blocked_connections } == count
+      end
+    end
+
+    def blocked_connections
+      User.lease_connection.select_value(<<~SQL)
+        SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted AND pid IN (
+          SELECT pid FROM pg_locks JOIN pg_database ON pg_database.oid = database WHERE datname = current_database()
+        )
+      SQL
+    end
+end

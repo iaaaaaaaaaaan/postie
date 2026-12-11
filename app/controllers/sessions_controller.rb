@@ -1,12 +1,13 @@
 class SessionsController < ApplicationController
   allow_unauthenticated_access only: %i[ new create ]
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: "Try again later." }
+  around_action ->(_, action) { User.transaction(&action) }, only: :create
 
   def new
   end
 
   def create
-    if user = User.active.with_password.authenticate_by(params.permit(:email_address, :password))
+    if user = find_user_by_password
       start_new_session_for user
       redirect_to after_authentication_url
     else
@@ -18,4 +19,12 @@ class SessionsController < ApplicationController
     terminate_session
     redirect_to new_session_path, status: :see_other
   end
+
+  private
+    # The check of the password is slow. Meanwhile, the password can change, or the user can be deactivated.
+    def find_user_by_password
+      user = User.active.with_password.authenticate_by(params.permit(:email_address, :password))
+
+      User.active.lock.find_by(user.slice(:id, :password_digest)) if user
+    end
 end
