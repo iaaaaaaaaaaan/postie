@@ -13,7 +13,12 @@ class Destination::Slack < Destination
     end
   end
 
-  LIQUID = Liquid::Environment.build(error_mode: :strict) { |environment| environment.register_filter(FiltersThatUndoEscaping) }
+  LIMITS = { render_score_limit: 100_000, render_length_limit: 1.megabyte }
+
+  LIQUID = Liquid::Environment.build(error_mode: :strict) do |environment|
+    environment.register_filter(FiltersThatUndoEscaping)
+    environment.default_resource_limits = LIMITS
+  end
 
   store_accessor :config, :webhook_url
 

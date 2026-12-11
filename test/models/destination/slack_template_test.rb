@@ -51,6 +51,16 @@ class Destination::SlackTemplateTest < ActiveSupport::TestCase
     end
   end
 
+  {
+    "too many steps" => "{% for a in payload %}{% for b in payload %}{% if a != b %}x{% endif %}{% endfor %}{% endfor %}",
+    "too many bytes" => "{% for a in payload %}{{ payload }}{% endfor %}"
+  }.each do |problem, template|
+    test "a message that takes #{problem} fails" do
+      assert_nil message_for(template, body: Array.new(1000) { "a" * 10 }.to_json)
+      assert_equal "Liquid error: Memory limits exceeded", Delivery.sole.last_error
+    end
+  end
+
   private
     def message_for(template, body: "{}", headers: {})
       slack = start_slack
