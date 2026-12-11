@@ -10,6 +10,7 @@ cd "$APP_ROOT"
 
 die() { echo "verify: $*" >&2; exit 1; }
 run_dir() { [ -n "${1:-}" ] || die "missing RUN_ID"; [ -d "$RUNS/$1" ] || die "no run $1 under $RUNS"; echo "$RUNS/$1"; }
+postgres() { docker compose --file compose.dev.yaml exec --no-TTY --env PGUSER=postgres postgres "$@" </dev/null; }
 port_of() { cat "$(run_dir "$1")/port"; }
 
 free_port() {
@@ -24,9 +25,10 @@ cmd_launch() {
   local id port dir db
   id="$(date +%Y%m%d-%H%M%S)-$$"
   db="postie_verify_${id//-/_}"
-  createdb "$db" || die "cannot create database $db"
+  docker compose --progress quiet --file compose.dev.yaml up --detach --wait || die "cannot start PostgreSQL in Docker"
+  postgres createdb "$db" || die "cannot create database $db"
   dir="$RUNS/$id"; mkdir -p "$dir" "$EVIDENCE/$id"
-  export DATABASE_URL="postgresql:///$db"; echo "$DATABASE_URL" > "$dir/database_url"
+  export DATABASE_URL="postgresql://postgres:postgres@localhost:5433/$db"; echo "$DATABASE_URL" > "$dir/database_url"
   port="$(free_port)"; echo "$port" > "$dir/port"
   bin/rails db:prepare > "$dir/prepare.log" 2>&1 || { cat "$dir/prepare.log" >&2; die "db:prepare failed (run: $0 stop $id)"; }
   bin/rails server -b 127.0.0.1 -p "$port" -P "$dir/server.pid" > "$dir/server.log" 2>&1 &
@@ -40,7 +42,7 @@ cmd_launch() {
 }
 
 cmd_doctor() {
-  local dir port pid owner code url ok=1
+  local dir port pid owner code db ok=1
   dir="$(run_dir "${1:-}")"; port="$(cat "$dir/port")"
   pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "ok   process $pid alive"; else echo "FAIL process not running (pid='$pid')"; ok=0; fi
@@ -48,8 +50,8 @@ cmd_doctor() {
   if [ -n "$pid" ] && [ "$owner" = "$pid" ]; then echo "ok   port $port owned by our pid"; else echo "FAIL port $port owned by '$owner', expected '$pid'"; ok=0; fi
   code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)"
   if [ "$code" = 200 ]; then echo "ok   /up -> 200"; else echo "FAIL /up -> $code"; ok=0; fi
-  url="$(cat "$dir/database_url")"
-  if psql -Xqc 'select 1' "$url" >/dev/null; then echo "ok   database $url answers"; else echo "FAIL database $url does not answer"; ok=0; fi
+  db="$(basename "$(cat "$dir/database_url")")"
+  if postgres psql -Xqc 'select 1' "$db" >/dev/null; then echo "ok   database $db answers"; else echo "FAIL database $db does not answer"; ok=0; fi
   [ "$ok" = 1 ] || exit 1
 }
 
@@ -80,7 +82,7 @@ cmd_stop() {
     for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
     kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
   fi
-  dropdb --force "$(basename "$(cat "$dir/database_url")")"
+  postgres dropdb --force "$(basename "$(cat "$dir/database_url")")"
   rm -rf "$dir"
   echo "stopped $1; evidence kept at $EVIDENCE/$1"
 }

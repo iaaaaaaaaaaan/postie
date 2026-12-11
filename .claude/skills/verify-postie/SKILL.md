@@ -17,7 +17,7 @@ Before you drive anything, read `features/README.md` and the feature file that m
 .claude/skills/verify-postie/bin/verify launch
 ```
 
-PostgreSQL must be running, with `psql`, `createdb`, and `dropdb` on your `PATH`. If it is not at the default local address, set `PGHOST`, `PGPORT`, and `PGUSER`, with the same values for `launch`, `doctor`, `stop`, and the database query below.
+Docker must be running. `launch` starts the PostgreSQL container in `compose.dev.yaml`, and every run and worktree shares that container.
 
 This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare` (migrations + `db/seeds.rb`) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile in the run dir. When `/up` returns 200 it prints:
 
