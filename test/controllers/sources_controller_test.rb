@@ -56,6 +56,15 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".code-block code", hook_url(@source.token)
   end
 
+  test "show has the URL at the host that the user sees" do
+    host! "postie.test:8080"
+    post session_path, params: { email_address: users(:one).email_address, password: "password" }
+
+    get source_path(@source)
+
+    assert_select ".code-block code", "http://postie.test:8080/hooks/#{@source.token}"
+  end
+
   test "show has the 10 latest events, and leads to all of them" do
     11.times { |number| @source.events.create!(body: number.to_s, headers: {}) }
     sources(:stripe).events.create!(body: '"stripe"', headers: {})
