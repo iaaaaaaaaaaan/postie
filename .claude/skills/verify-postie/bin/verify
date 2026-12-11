@@ -10,7 +10,7 @@ cd "$APP_ROOT"
 
 die() { echo "verify: $*" >&2; exit 1; }
 run_dir() { [ -n "${1:-}" ] || die "missing RUN_ID"; [ -d "$RUNS/$1" ] || die "no run $1 under $RUNS"; echo "$RUNS/$1"; }
-postgres() { docker compose --file compose.dev.yaml exec --no-TTY --env PGUSER=postgres postgres "$@"; }
+postgres() { docker compose --file compose.dev.yaml exec --no-TTY --env PGUSER=postgres postgres "$@" </dev/null; }
 port_of() { cat "$(run_dir "$1")/port"; }
 
 free_port() {
