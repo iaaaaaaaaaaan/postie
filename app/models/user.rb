@@ -20,7 +20,7 @@ class User < ApplicationRecord
 
   def deactivate
     transaction do
-      update!(deactivated_at: Time.current)
+      update!(deactivated_at: Time.current) unless deactivated_at?
       sessions.destroy_all
     end
   end

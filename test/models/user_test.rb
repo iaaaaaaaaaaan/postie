@@ -79,4 +79,13 @@ class UserTest < ActiveSupport::TestCase
     assert_includes User.active, user
     assert_equal [ other_session ], Session.all
   end
+
+  test "deactivating again keeps the time of the first deactivation" do
+    user = users(:deactivated)
+
+    assert_no_changes -> { user.reload.updated_at } do
+      user.deactivate
+    end
+    assert_equal Time.utc(2026, 1, 1), user.deactivated_at
+  end
 end
