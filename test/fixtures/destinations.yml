@@ -1,0 +1,4 @@
+deploys:
+  type: Destination::Slack
+  name: deploys
+  config: { webhook_url: http://127.0.0.1:9/services/deploys }

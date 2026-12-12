@@ -1,0 +1,20 @@
+<%# locals: (deliveries:) -%>
+<%= render "ui/panel", title: "Deliveries" do %>
+  <% if deliveries.any? %>
+    <ul class="list">
+      <% deliveries.each do |delivery| %>
+        <li class="list-item">
+          <div>
+            <p class="list-title"><%= delivery.connection.destination.name %></p>
+            <% if delivery.last_error %>
+              <p><%= delivery.last_error %></p>
+            <% end %>
+          </div>
+          <span><%= ui_status delivery.status %></span>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p>No connection sent this event.</p>
+  <% end %>
+<% end %>

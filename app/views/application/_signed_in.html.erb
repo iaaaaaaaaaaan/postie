@@ -2,6 +2,8 @@
 <% content_for :title, "#{title} · Postie" %>
 <% nav = [
      { label: "Events", href: events_path, icon: :events },
+     { label: "Connections", href: connections_path, icon: :connections },
+     { label: "Destinations", href: destinations_path, icon: :destinations },
      { label: "Sources", href: sources_path, icon: :sources },
      { label: "Users", href: users_path, icon: :users }
    ].map { |item| { **item, current: request.path.start_with?(item[:href]) } } %>

@@ -1,0 +1,11 @@
+<%# locals: (destination:) -%>
+<%= render "ui/dialog",
+      id: "delete-destination",
+      title: "Delete #{destination.name_was}?",
+      trigger: ui_button("Delete", data: { action: "dialog#open" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Delete destination", href: destination_path(destination), method: :delete, variant: :danger)
+      ]) do %>
+  <p>This also deletes its connections, so Postie no longer sends messages to it.</p>
+<% end %>

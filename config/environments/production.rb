@@ -68,21 +68,23 @@ Rails.application.configure do
     config.active_record.encryption.primary_key = env.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY")
     config.active_record.encryption.deterministic_key = env.fetch("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY")
     config.active_record.encryption.key_derivation_salt = env.fetch("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")
-  end
 
-  # Mail is off until SMTP_ADDRESS is set. Rails renders a mail even then, so its links need the host above.
-  if env["SMTP_ADDRESS"]
     base_url = URI(env.fetch("BASE_URL"))
     raise "BASE_URL must be an http or https URL." unless base_url.is_a?(URI::HTTP) && base_url.host.present?
+
+    # The host of a link in a mail never comes from a request, because a visitor can forge it.
+    config.action_mailer.default_url_options = { protocol: base_url.scheme, host: base_url.host, port: base_url.port }
+  end
+
+  # Mail is off until SMTP_ADDRESS is set.
+  if env["SMTP_ADDRESS"]
     smtp_port = Integer(env.fetch("SMTP_PORT", 587))
 
-    # The host of a link never comes from a request, because a visitor can forge it.
-    config.action_mailer.default_url_options = { protocol: base_url.scheme, host: base_url.host, port: base_url.port }
     config.action_mailer.default_options = { from: env.fetch("MAILER_FROM_ADDRESS") }
     config.action_mailer.smtp_settings = {
       address: env["SMTP_ADDRESS"],
       port: smtp_port,
-      domain: base_url.host,
+      domain: config.action_mailer.default_url_options[:host],
       user_name: env["SMTP_USERNAME"],
       password: env["SMTP_PASSWORD"],
       authentication: env["SMTP_AUTHENTICATION"],

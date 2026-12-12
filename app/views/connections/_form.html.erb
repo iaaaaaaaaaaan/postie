@@ -1,0 +1,10 @@
+<%# locals: (connection:, sources:, destinations:, submit:) -%>
+<%= render "ui/panel" do %>
+  <%= form_with model: connection, class: "form-narrow" do |form| %>
+    <%= form.select :source_id, sources.pluck(:name, :id) %>
+    <%= form.select :destination_id, destinations.pluck(:name, :id) %>
+    <%= form.textarea :template, required: true, rows: 8, spellcheck: false,
+          hint: "Write the message in Liquid with the variables payload, headers, source.name, and event.url. Postie escapes &, <, and > in the variables, so a condition needs R&amp;D to match R&D. An empty message is not sent." %>
+    <%= form.submit submit %>
+  <% end %>
+<% end %>

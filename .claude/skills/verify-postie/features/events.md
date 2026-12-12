@@ -10,6 +10,7 @@ A service sends a webhook by POSTing JSON to the URL of a [source](./sources.md)
 - `events-list` lists the events, newest first, 50 on a page, with the start of each payload.
 - `events-row` opens the details of an event under its row.
 - `events-show` shows the payload and the headers of one event.
+- `events-deliveries` shows what became of the messages of an event. [Connections](./connections.md) covers it.
 - `events-filter` shows the events of one source.
 - `events-empty` leads to a new source, or to the sources, when there are no events.
 
@@ -26,7 +27,7 @@ Preconditions:
 
 - A run launched with `verify launch`, and `verify doctor <RUN_ID>` reports all `ok`.
 - `verify launch` printed `EMAIL=admin@example.com` and `PASSWORD=postie-development`.
-- The run never had a source or an event.
+- The run never had a source, a connection, or an event.
 
 - **No events.** Sign in, and create a source from the empty list. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events" "see:No events yet" "shot:events-empty" "click:New source" "fill:Name=github" "click:Create source" "see:Created github." "see:No events yet" "shot:event-source" "click:Events" "click:Open sources" "path:/sources"`. Output ends `OK title="Sources · Postie"`.
 - **URL.** Save the path of the source's URL for the next commands. Run `grep -o '/hooks/[[:alnum:]]*' tmp/verify-evidence/<RUN_ID>/event-source.html > tmp/verify/<RUN_ID>/hook`. The file has one line.
@@ -38,7 +39,7 @@ Preconditions:
 - **Not JSON.** Send a form, as GitHub does without `application/json`. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-not-json --data 'payload=a+private+note'`. Stdout is `400`.
 - **Log.** Count the lines of the server log that have the URL or the JSON. Run `grep -cE "$(cat tmp/verify/<RUN_ID>/hook)|private" tmp/verify/<RUN_ID>/server.log`. Stdout is `0`.
 - **Stored value.** Read the events from the database of the run. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p Event.order(:id).pluck(:body)'`. Output is `["{\"note\":\"a private note\"}", "{\"note\":\"a private form\"}"]`.
-- **Read.** Open the details of an event under its row, leave them for the source, and open the event on its own. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events" "see:a private form" "nosee:x-github-event" "shot:events" "click:Details for event 1" "wait:x-github-event" "shot:event-row" "click:github" "title:github · Postie" "see:Latest events" "shot:event-source-latest" "visit:/events/1" "see:a private note" "shot:event"`. Output ends `OK title="Event 1 · Postie"`.
+- **Read.** Open the details of an event under its row, leave them for the source, and open the event on its own. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events" "see:a private form" "nosee:x-github-event" "shot:events" "click:Details for event 1" "wait:x-github-event" "see:No connection sent this event." "shot:event-row" "click:github" "title:github · Postie" "see:Latest events" "shot:event-source-latest" "visit:/events/1" "see:a private note" "shot:event"`. Output ends `OK title="Event 1 · Postie"`.
 - **Many events.** Send 51 more events. Run `for number in $(seq 51); do .claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-many --json "{\"number\":$number}"; done`. Stdout is `202` 51 times.
 - **Pages and filter.** Go to the next page, filter by source, and go to the next page again. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "see:1 to 50 of 53 events" "click:Next" "see:51 to 53 of 53 events" "shot:events-next" "toggle:All sources" "shot:events-menu" "click:github" "see:1 to 50 of 53 events" "nosee:All sources" "click:Next" "see:51 to 53 of 53 events" "nosee:All sources" "shot:events-filtered"`. Output ends `OK title="Events · Postie"`.
 - **Phone, light and dark.** Open the list and a row at phone width. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "size:390x844" "scheme:light" "visit:/events?page=2" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "see:51 to 53 of 53 events" "shot:events-phone-light" "click:Details for event 1" "wait:x-github-event" "scheme:dark" "shot:events-phone-dark"`. Output ends `OK title="Events · Postie"`.

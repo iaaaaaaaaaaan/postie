@@ -11,6 +11,15 @@ cd "$APP_ROOT"
 die() { echo "verify: $*" >&2; exit 1; }
 run_dir() { [ -n "${1:-}" ] || die "missing RUN_ID"; [ -d "$RUNS/$1" ] || die "no run $1 under $RUNS"; echo "$RUNS/$1"; }
 postgres() { docker compose --file compose.dev.yaml exec --no-TTY --env PGUSER=postgres postgres "$@" </dev/null; }
+stop_process() {
+  local pid
+  pid="$(cat "$1" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid"
+    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+    if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; fi
+  fi
+}
 port_of() { cat "$(run_dir "$1")/port"; }
 
 free_port() {
@@ -29,22 +38,24 @@ cmd_launch() {
   postgres createdb "$db" || die "cannot create database $db"
   dir="$RUNS/$id"; mkdir -p "$dir" "$EVIDENCE/$id"
   export DATABASE_URL="postgresql://postgres:postgres@localhost:5433/$db"; echo "$DATABASE_URL" > "$dir/database_url"
+  bundle exec ruby "$SKILL_DIR/bin/fake_slack.rb" "$dir" > "$dir/fake_slack.log" 2>&1 &
+  echo $! > "$dir/slack.pid"
   port="$(free_port)"; echo "$port" > "$dir/port"
   POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare users:create_first > "$dir/prepare.log" 2>&1 ||
     { cat "$dir/prepare.log" >&2; die "cannot prepare the database (run: $0 stop $id)"; }
   PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" \
     bin/rails server -b 127.0.0.1 -P "$dir/server.pid" > "$dir/server.log" 2>&1 &
   for _ in $(seq 1 60); do
-    if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)" = 200 ]; then
-      echo "RUN_ID=$id"; echo "URL=http://127.0.0.1:$port"; echo "EVIDENCE=$EVIDENCE/$id"; echo "EMAIL=$email"; echo "PASSWORD=$password"; return
+    if [ -s "$dir/slack_url" ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)" = 200 ]; then
+      echo "RUN_ID=$id"; echo "URL=http://127.0.0.1:$port"; echo "SLACK=$(cat "$dir/slack_url")"; echo "EVIDENCE=$EVIDENCE/$id"; echo "EMAIL=$email"; echo "PASSWORD=$password"; return
     fi
     sleep 0.5
   done
-  tail -20 "$dir/server.log" >&2; die "server not ready after 30s (run: $0 stop $id)"
+  tail -20 "$dir/server.log" "$dir/fake_slack.log" >&2; die "server not ready after 30s (run: $0 stop $id)"
 }
 
 cmd_doctor() {
-  local dir port pid owner code db ok=1
+  local dir port pid owner code db slack_pid ok=1
   dir="$(run_dir "${1:-}")"; port="$(cat "$dir/port")"
   pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "ok   process $pid alive"; else echo "FAIL process not running (pid='$pid')"; ok=0; fi
@@ -54,6 +65,8 @@ cmd_doctor() {
   if [ "$code" = 200 ]; then echo "ok   /up -> 200"; else echo "FAIL /up -> $code"; ok=0; fi
   db="$(basename "$(cat "$dir/database_url")")"
   if postgres psql -Xqc 'select 1' "$db" >/dev/null; then echo "ok   database $db answers"; else echo "FAIL database $db does not answer"; ok=0; fi
+  slack_pid="$(cat "$dir/slack.pid" 2>/dev/null || true)"
+  if [ -n "$slack_pid" ] && [ "$(lsof -ti "tcp:$(sed 's/.*://' "$dir/slack_url")" -sTCP:LISTEN 2>/dev/null || true)" = "$slack_pid" ]; then echo "ok   fake Slack $slack_pid listens"; else echo "FAIL fake Slack not running (pid='$slack_pid')"; ok=0; fi
   [ "$ok" = 1 ] || exit 1
 }
 
@@ -77,14 +90,10 @@ cmd_browse() {
 }
 
 cmd_stop() {
-  local dir pid
+  local dir
   dir="$(run_dir "${1:-}")"
-  pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
-  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-    kill "$pid"
-    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
-    kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
-  fi
+  stop_process "$dir/server.pid"
+  stop_process "$dir/slack.pid"
   postgres dropdb --force "$(basename "$(cat "$dir/database_url")")"
   rm -rf "$dir"
   echo "stopped $1; evidence kept at $EVIDENCE/$1"

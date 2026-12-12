@@ -20,6 +20,7 @@ class EventsTest < ApplicationSystemTestCase
 
       sources(:github).update!(name: LONG_NAME)
       event = sources(:github).events.create!(body: LONG_PAYLOAD, headers: { "x-signature" => "sha256=#{"ab" * 100}" })
+      Delivery.statuses.each_key { |status| create_delivery event, status:, last_error: ("Slack answered 404 #{LONG_NAME}" if status == "failed") }
       50.times { sources(:stripe).events.create!(body: "{}", headers: {}) }
 
       visit events_path(page: 2)
@@ -40,6 +41,10 @@ class EventsTest < ApplicationSystemTestCase
       within(".log-row", text: LONG_PAYLOAD.first(20)) { click_on event.created_at.to_fs(:db) }
       assert_selector "h1", text: "Event #{event.id}"
       assert_design "event #{label}", lacking: [ "controls", "scroll regions" ]
+
+      visit event_path(sources(:stripe).events.last)
+      assert_text "No connection sent this event."
+      assert_design "event #{label}, without deliveries", lacking: [ "controls", "scroll regions" ]
 
       visit source_path(event.source)
       assert_text "Latest events"
@@ -102,6 +107,13 @@ class EventsTest < ApplicationSystemTestCase
   end
 
   private
+    def create_delivery(event, **)
+      destination = Destination::Slack.create!(name: LONG_NAME, webhook_url: "http://127.0.0.1:9/a")
+      connection = Connection.create!(source: event.source, destination:, template: "Hello")
+
+      event.deliveries.create!(connection:, **)
+    end
+
     def expand_row
       find(".log-toggle[aria-expanded=false]").click
     end

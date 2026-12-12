@@ -1,0 +1,9 @@
+<%# locals: (destination:, submit:) -%>
+<%= render "ui/panel" do %>
+  <%= form_with model: destination, class: "form-narrow" do |form| %>
+    <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off" %>
+    <%= form.url_field :webhook_url, required: true, autocomplete: "off",
+          hint: "In Slack, add an incoming webhook to a channel and copy its URL. Anyone who has the URL can post to the channel." %>
+    <%= form.submit submit %>
+  <% end %>
+<% end %>

@@ -1,18 +1,24 @@
 require "test_helper"
-require "open3"
+require "test_helpers/production_boot"
 
 class ProductionMailTest < ActiveSupport::TestCase
-  MAIL = {
-    "SMTP_ADDRESS" => "smtp.example.com",
-    "BASE_URL" => "https://postie.example.com",
-    "MAILER_FROM_ADDRESS" => "hello@example.com"
-  }
+  include ProductionBoot
+
+  MAIL = { "SMTP_ADDRESS" => "smtp.example.com", "MAILER_FROM_ADDRESS" => "hello@example.com" }
+
+  SCRIPT = <<~RUBY
+    puts({
+      deliveries: ActionMailer::Base.perform_deliveries,
+      link: ApplicationMailer.new.new_password_url,
+      from: ApplicationMailer.default[:from],
+      smtp: ActionMailer::Base.smtp_settings
+    }.to_json)
+  RUBY
 
   test "mail is off without SMTP_ADDRESS" do
-    start(MAIL.transform_values { nil }) => { deliveries:, link: }
+    start(MAIL.transform_values { nil }) => { deliveries: }
 
     assert_equal false, deliveries
-    assert URI(link).host
   end
 
   test "mail is on with SMTP_ADDRESS" do
@@ -21,7 +27,7 @@ class ProductionMailTest < ActiveSupport::TestCase
     assert_equal true, deliveries
     assert_equal "https://postie.example.com/passwords/new", link
     assert_equal "hello@example.com", from
-    assert_equal [ "smtp.example.com", 587, false, 30 ], smtp.values_at(:address, :port, :tls, :read_timeout)
+    assert_equal [ "smtp.example.com", 587, "postie.example.com", false, 30 ], smtp.values_at(:address, :port, :domain, :tls, :read_timeout)
   end
 
   test "port 465 uses TLS from the start" do
@@ -36,31 +42,18 @@ class ProductionMailTest < ActiveSupport::TestCase
     assert_equal "http://localhost:8080/passwords/new", link
   end
 
-  [ [ "BASE_URL", "" ], [ "BASE_URL", "postie.example.com" ], [ "BASE_URL", "https:/postie.example.com" ], [ "MAILER_FROM_ADDRESS", "" ] ].each do |name, value|
-    test "postie does not start with SMTP_ADDRESS when #{name} is #{value.inspect}" do
-      output, status = boot(name => value)
+  test "postie does not start with SMTP_ADDRESS when MAILER_FROM_ADDRESS is empty" do
+    output, status = boot(SCRIPT, **MAIL, "MAILER_FROM_ADDRESS" => "")
 
-      assert_not status.success?
-      assert_match name, output
-    end
+    assert_not status.success?
+    assert_match "MAILER_FROM_ADDRESS", output
   end
 
   private
     def start(variables = {})
-      output, status = boot(variables)
+      output, status = boot(SCRIPT, **MAIL, **variables)
       assert status.success?, output
 
       JSON.parse(output.lines.last, symbolize_names: true)
-    end
-
-    def boot(variables)
-      Open3.capture2e({ "RAILS_ENV" => "production", "SECRET_KEY_BASE_DUMMY" => "1", **MAIL, **variables }, "bin/rails", "runner", <<~RUBY, chdir: Rails.root.to_s)
-        puts({
-          deliveries: ActionMailer::Base.perform_deliveries,
-          link: ApplicationMailer.new.new_password_url,
-          from: ApplicationMailer.default[:from],
-          smtp: ActionMailer::Base.smtp_settings
-        }.to_json)
-      RUBY
     end
 end

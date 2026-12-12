@@ -1,15 +1,16 @@
 require "test_helper"
-require "open3"
+require "test_helpers/production_boot"
 
 class ProductionEncryptionTest < ActiveSupport::TestCase
-  KEYS = {
-    "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY" => "a primary key",
-    "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY" => "a deterministic key",
-    "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT" => "a salt"
-  }
+  include ProductionBoot
+
+  SCRIPT = <<~RUBY
+    config = ActiveRecord::Encryption.config
+    puts [ config.primary_key, config.deterministic_key, config.key_derivation_salt ].to_json
+  RUBY
 
   test "postie encrypts with the keys in the environment" do
-    output, status = boot
+    output, status = boot(SCRIPT)
 
     assert status.success?, output
     assert_equal KEYS.values, JSON.parse(output.lines.last)
@@ -17,7 +18,7 @@ class ProductionEncryptionTest < ActiveSupport::TestCase
 
   KEYS.keys.product([ nil, "" ]).each do |name, value|
     test "postie does not start when #{name} is #{value.inspect}" do
-      output, status = boot(name => value)
+      output, status = boot(SCRIPT, name => value)
 
       assert_not status.success?
       assert_match name, output
@@ -25,16 +26,8 @@ class ProductionEncryptionTest < ActiveSupport::TestCase
   end
 
   test "the build of the image starts without keys, and has no others" do
-    output, = boot("SECRET_KEY_BASE_DUMMY" => "1", **KEYS.transform_values { nil })
+    output, = boot(SCRIPT, BUILD)
 
     assert_match "Missing Active Record encryption credential", output
   end
-
-  private
-    def boot(variables = {})
-      Open3.capture2e({ "RAILS_ENV" => "production", "SECRET_KEY_BASE" => "a secret", "SECRET_KEY_BASE_DUMMY" => nil, **KEYS, **variables }, "bin/rails", "runner", <<~RUBY, chdir: Rails.root.to_s)
-        config = ActiveRecord::Encryption.config
-        puts [ config.primary_key, config.deterministic_key, config.key_derivation_salt ].to_json
-      RUBY
-    end
 end

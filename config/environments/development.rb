@@ -44,6 +44,8 @@ Rails.application.configure do
   # Set localhost to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "localhost", port: ENV.fetch("PORT", 3000) }
 
+  config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
+
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log
 

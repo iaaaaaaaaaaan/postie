@@ -16,8 +16,8 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
       end
     end
 
-    assert_equal [ new_password_url, new_session_url ], locations.sort
-    assert @user.reload.authenticate(passwords[locations.index(new_session_url)])
+    assert_equal [ new_password_path, new_session_path ], locations.sort
+    assert @user.reload.authenticate(passwords[locations.index(new_session_path)])
   end
 
   {
@@ -27,7 +27,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     test "sign-in fails when #{event} before it ends" do
       locations = while_user_is_locked(change) { [ start_sign_in ] }
 
-      assert_equal [ new_session_url ], locations
+      assert_equal [ new_session_path ], locations
       assert_empty @user.sessions
     end
   end
@@ -35,7 +35,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
   test "sign-in waits for an unrelated change" do
     locations = while_user_is_locked(-> { @user.touch }) { [ start_sign_in ] }
 
-    assert_equal [ root_url ], locations
+    assert_equal [ root_path ], locations
     assert_equal 1, @user.sessions.count
   end
 
@@ -61,7 +61,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
       browser = open_session
       Thread.new do
         browser.process method, path, params: params
-        browser.response.location
+        URI(browser.response.location).path
       end
     end
 

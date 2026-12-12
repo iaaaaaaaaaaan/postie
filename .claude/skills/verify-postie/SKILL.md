@@ -5,7 +5,7 @@ description: Launch an isolated postie (Rails 8 web app) instance and drive it i
 
 # Verify postie
 
-postie is a Rails 8.1 web app (Ruby 3.4, PostgreSQL, Puma, Hotwire). Users reach it through a browser. Your harness is `.claude/skills/verify-postie/bin/verify`: it starts a private server with its own port, database, mail, and pidfile, then drives that server with headless Chrome (Capybara + Selenium) or curl.
+postie is a Rails 8.1 web app (Ruby 3.4, PostgreSQL, Puma, Hotwire). Users reach it through a browser. Your harness is `.claude/skills/verify-postie/bin/verify`: it starts a private server with its own port, database, mail, fake Slack, and pidfile, then drives that server with headless Chrome (Capybara + Selenium) or curl.
 
 Run every command from the repo root. Below, `V` means `.claude/skills/verify-postie/bin/verify`.
 
@@ -19,19 +19,20 @@ Before you drive anything, read `features/README.md` and the feature file that m
 
 Docker must be running. `launch` starts the PostgreSQL container in `compose.dev.yaml`, and every run and worktree shares that container.
 
-This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare users:create_first` (migrations, `db/seeds.rb`, and the first user) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. When `/up` returns 200 it prints:
+This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare users:create_first` (migrations, `db/seeds.rb`, and the first user) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. It also starts a fake Slack on a free port. When `/up` returns 200 it prints:
 
 ```
 RUN_ID=20261209-235959-12345
 URL=http://127.0.0.1:3900
+SLACK=http://127.0.0.1:52345
 EVIDENCE=/…/postie/tmp/verify-evidence/20261209-235959-12345
 EMAIL=admin@example.com
 PASSWORD=postie-development
 ```
 
-Save the RUN_ID, because every later command needs it. Sign in with EMAIL and PASSWORD. It takes about 3–5 s to be ready. If it fails, it prints the end of `tmp/verify/<RUN_ID>/server.log`, and you then run `stop`.
+Save the RUN_ID, because every later command needs it. Sign in with EMAIL and PASSWORD. It takes about 3–5 s to be ready. If it fails, it prints the ends of `server.log` and `fake_slack.log` in `tmp/verify/<RUN_ID>/`, and you then run `stop`.
 
-Isolation: each launch gets its own port, database, mail, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, database `postie_development`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
+Isolation: each launch gets its own port, database, mail, fake Slack, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, database `postie_development`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
 
 ## Doctor
 
@@ -39,7 +40,7 @@ Isolation: each launch gets its own port, database, mail, and pidfile, so severa
 .claude/skills/verify-postie/bin/verify doctor <RUN_ID>
 ```
 
-This is read-only. It checks that the pidfile's process is alive, that the same PID owns the port, that `/up` returns 200, and that the run's database answers. Every line must say `ok`. Run it first whenever anything looks off. If it reports FAIL, stop the run and launch a new one. Never drive a server you did not launch, and never drive port 3000.
+This is read-only. It checks that the pidfile's process is alive, that the same PID owns the port, that `/up` returns 200, that the run's database answers, and that its fake Slack listens. Every line must say `ok`. Run it first whenever anything looks off. If it reports FAIL, stop the run and launch a new one. Never drive a server you did not launch, and never drive port 3000.
 
 ## Drive
 
@@ -71,6 +72,8 @@ Prefer labels, button text, and headings over CSS. When you add a view, give its
 
 **Mail:** postie shows the mail of the run at `/letter_opener` and sends none of it. `"visit:/letter_opener" "letter:Set password page"` follows the link in the newest mail in the same browser. The link leads to `localhost`, so the browser is not signed in there, even after a sign-in at `127.0.0.1`.
 
+**Slack:** postie accepts the URL of the run's fake Slack as the webhook URL of a destination, such as `<SLACK>/services/deploys`. The fake Slack answers `200 ok`, or the status in the URL, so `<SLACK>/status/404` makes a delivery fail. It writes each message to `tmp/verify/<RUN_ID>/slack.log` as one line of JSON. Never give postie the URL of a real channel.
+
 **HTTP (APIs, status codes, redirects, JSON):**
 
 ```bash
@@ -99,11 +102,11 @@ Look at the screenshots you cite (open the PNG) before you claim they show somet
 ## Cleanup
 
 ```bash
-.claude/skills/verify-postie/bin/verify stop <RUN_ID>   # kill this run's pid, drop its database, delete tmp/verify/<RUN_ID>/
+.claude/skills/verify-postie/bin/verify stop <RUN_ID>   # kill this run's processes, drop its database, delete tmp/verify/<RUN_ID>/
 .claude/skills/verify-postie/bin/verify list            # runs still on disk
 ```
 
-`stop` kills only the PID in that run's pidfile, then drops only that run's database and deletes only its scratch dir. Evidence stays. Never `pkill puma`/`ruby`, because that would kill the user's dev server. Stop every run you launched, failed ones included.
+`stop` kills only the server and the fake Slack of that run, then drops only that run's database and deletes only its scratch dir. Evidence stays. Never `pkill puma`/`ruby`, because that would kill the user's dev server. Stop every run you launched, failed ones included.
 
 ## Gotchas
 
