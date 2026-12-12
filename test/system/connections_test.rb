@@ -290,6 +290,18 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
   end
 
+  test "the Input tree says that a flow cannot read the fields under a key with no name" do
+    Event.delete_all
+    sources(:github).events.create!(headers: {}, body: { "" => { "tag" => "v1" }, "name" => "web" }.to_json)
+    connection = connect_github(sending("Released"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("button[aria-label='Expand body.']").click
+    tag = find(".tree-key:not([draggable])", exact_text: "tag")
+    assert_equal "A flow cannot read a key that has a dot or no name, or the fields under it", tag[:title]
+  end
+
   test "a menu that stays open after a choice stays at what opened it" do
     record_events
     connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))

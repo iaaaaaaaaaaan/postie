@@ -103,7 +103,7 @@ export class InputPane {
       const item = h("li", null, h("div", { class: "tree-row", "data-path": path },
         toggle,
         h("span", { class: "tree-key", "data-path": path, draggable: readable && "true", ondragstart: readable && ((e) => this.editor.dragField(e, path)),
-          title: readable ? `Drag ${path} into a Send text, onto a filter or a case, or onto a Route` : "A flow cannot read a key with a dot in its name, or the fields under it" }, key),
+          title: readable ? `Drag ${path} into a Send text, onto a filter or a case, or onto a Route` : "A flow cannot read a key that has a dot or no name, or the fields under it" }, key),
         h("span", { class: `tree-value tree-value-${kind}`, text: preview(value) })))
       if (branch && open) {
         const keys = kind === "list" ? value.slice(0, 20).map((_, i) => String(i)) : Object.keys(value)
