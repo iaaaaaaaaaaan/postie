@@ -440,7 +440,7 @@
   }
 
   // The verdicts and values of the steps the run did not reach. They have no effects, so a preview
-  // never changes a result.
+  // never changes a result. A preview counts what it reads from READ_LIMIT again, as a run does.
   function preview(flow, live, group, fields) {
     const all = recorder()
     const every = (steps) => {
@@ -453,7 +453,8 @@
         }
       }
     }
-    try { every(flow.steps) } catch (e) { /* a preview only shows what it could compute */ }
+    unread = READ_LIMIT
+    try { every(flow.steps) } catch (e) { /* a preview only shows what it could compute */ } finally { unread = Infinity }
     const unseen = (from, seen) => {
       const out = {}
       for (const key of Object.keys(from)) if (!has(seen, key)) out[key] = from[key]
