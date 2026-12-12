@@ -6,7 +6,7 @@ class Sessions::OidcController < ApplicationController
     # OmniAuth passes a return with neither a code nor an error on to here, without the claims.
     if auth.nil?
       failure
-    elsif user = User.authenticate_by_oidc(**claims)
+    elsif user = User.find_or_link_by_oidc(**claims)
       start_new_session_for user
       redirect_to after_authentication_url
     else

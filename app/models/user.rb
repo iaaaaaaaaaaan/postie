@@ -18,7 +18,7 @@ class User < ApplicationRecord
     new(email_address:, password:).save!(context: :set_password) unless exists?
   end
 
-  def self.authenticate_by_oidc(issuer:, subject:, email_address:, email_verified:)
+  def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:)
     transaction do
       if user = lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
         user unless user.deactivated_at?
