@@ -33,12 +33,11 @@ module Postie
     # UiFormBuilder marks invalid fields itself.
     config.action_view.field_error_proc = proc { |html_tag| html_tag }
 
-    env = ENV.to_h.compact_blank
-    if env["OIDC_ISSUER"]
-      config.x.oidc.issuer = env["OIDC_ISSUER"]
-      config.x.oidc.client_id = env.fetch("OIDC_CLIENT_ID")
-      config.x.oidc.client_secret = env.fetch("OIDC_CLIENT_SECRET")
+    if ENV["OIDC_ISSUER"]
+      config.x.oidc.issuer = ENV["OIDC_ISSUER"]
+      config.x.oidc.client_id = ENV.fetch("OIDC_CLIENT_ID")
+      config.x.oidc.client_secret = ENV.fetch("OIDC_CLIENT_SECRET")
     end
-    config.x.scim.token = env["SCIM_TOKEN"]
+    config.x.scim.token = ENV["SCIM_TOKEN"]
   end
 end
