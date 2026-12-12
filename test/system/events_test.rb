@@ -109,7 +109,7 @@ class EventsTest < ApplicationSystemTestCase
   private
     def create_delivery(event, **)
       destination = Destination::Slack.create!(name: LONG_NAME, webhook_url: "http://127.0.0.1:9/a")
-      connection = Connection.create!(source: event.source, destination:, template: "Hello")
+      connection = Connection.create!(source: event.source, destination:, transform: sending("Hello"))
 
       event.deliveries.create!(connection:, **)
     end

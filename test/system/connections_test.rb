@@ -27,12 +27,12 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_design "new connection #{label}", lacking: [ "scroll regions" ]
 
       select LONG_NAME, from: "Source"
-      fill_in "Template", with: "{{ #{LONG_NAME}"
+      fill_in "Transform", with: "{ #{LONG_NAME}"
       click_on "Create connection"
       assert_selector ".field-error", count: 1
       assert_design "new connection #{label}, with an error", lacking: [ "scroll regions" ]
 
-      fill_in "Template", with: "{{ #{LONG_NAME} }}\n" * 20
+      fill_in "Transform", with: sending("#{LONG_NAME}\n" * 20).to_json
       click_on "Create connection"
       assert_text "Created #{LONG_NAME} to #{LONG_NAME}."
       assert_design "connections #{label}, with long names", lacking: [ "controls", "scroll regions" ]
@@ -64,12 +64,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "New connection"
     select "shop", from: "Source"
     select "deploys", from: "Destination"
-    fill_in "Template", with: "Paid"
+    fill_in "Transform", with: sending("Paid").to_json
     click_on "Create connection"
     assert_text "Created shop to deploys."
 
     click_on "shop to deploys"
-    assert_field "Template", with: "Paid"
+    assert_field "Transform", with: JSON.pretty_generate(sending("Paid"))
     select "github", from: "Source"
     click_on "Save"
     assert_text "Updated github to deploys."

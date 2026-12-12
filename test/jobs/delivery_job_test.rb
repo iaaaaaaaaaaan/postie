@@ -8,22 +8,44 @@ class DeliveryJobTest < ActiveJob::TestCase
     freeze_time
     slack = start_slack
 
-    delivery = deliver_to "#{slack.url}/services/deploys", template: "Hello"
+    delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("Hello")
 
     assert_equal [ "delivered", nil, Time.current ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
     assert_equal({ "text" => "Hello" }, slack.messages.pop(true))
     assert_empty slack.messages
   end
 
-  [ "", " \n", "{% if payload.missing %}Hello{% endif %}\n" ].each do |template|
-    test "an empty message from #{template.inspect} is skipped" do
+  test "an event that the flow does not send is skipped" do
+    slack = start_slack
+    transform = sending("Hello").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.missing", "fns" => [] }, "op" => "is not empty" } ]) }
+
+    delivery = deliver_to "#{slack.url}/services/deploys", transform: transform
+
+    assert_equal [ "skipped", nil, nil ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
+    assert_empty slack.messages
+  end
+
+  {
+    "an empty message" => [ sending("", path: "body.missing"), "Slack needs text, and the text is empty." ],
+    "a message too long for Slack" => [ sending("a" * 40_001), "Slack takes at most 40,000 characters." ],
+    "a flow that postie refuses" => [ { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "code" } ] }, '"code" is not a step. A step is filter, route or send.' ]
+  }.each do |problem, (transform, error)|
+    test "#{problem} fails" do
       slack = start_slack
 
-      delivery = deliver_to "#{slack.url}/services/deploys", template: template
-
-      assert_equal [ "skipped", nil, nil ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
+      assert_failed error, deliver_to("#{slack.url}/services/deploys", transform:)
       assert_empty slack.messages
     end
+  end
+
+  test "a run whose result postie cannot read fails, and is not left pending" do
+    slack = start_slack
+    unreadable = "#{Transform::SOURCE};\nfunction postieRun() { return JSON.stringify({ status: \"send\", payload: { text: \"\\ud83c\" } }) }"
+
+    stub_const(Transform, :SOURCE, unreadable) do
+      assert_failed "The transform gave a result that postie cannot read.", deliver_to("#{slack.url}/services/deploys")
+    end
+    assert_empty slack.messages
   end
 
   [ 201, 204, 400, 404, 429, 500 ].each do |status|
@@ -109,19 +131,6 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
-  {
-    "{{ payload | shout }}" => "Liquid error (line 1): undefined filter shout",
-    "Hello\n{{ 1 | divided_by: 0 }}" => "Liquid error (line 2): divided by 0",
-    "{% render 'another' %}" => "Liquid error (line 1): This liquid context does not allow includes."
-  }.each do |template, error|
-    test "the template #{template.inspect} fails" do
-      slack = start_slack
-
-      assert_failed error, deliver_to("#{slack.url}/services/deploys", template:)
-      assert_empty slack.messages
-    end
-  end
-
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"
@@ -132,9 +141,9 @@ class DeliveryJobTest < ActiveJob::TestCase
   end
 
   private
-    def deliver_to(url, template: "Hello")
+    def deliver_to(url, transform: sending("Hello"))
       destination = Destination::Slack.new(name: "deploys", webhook_url: url).tap { it.save!(validate: false) }
-      connection = Connection.new(source: sources(:github), destination:, template:).tap { it.save!(validate: false) }
+      connection = Connection.new(source: sources(:github), destination:, transform:).tap { it.save!(validate: false) }
 
       perform_enqueued_jobs do
         sources(:github).events.create!(headers: {}, body: "{}")

@@ -12,10 +12,10 @@ module SlackTestHelper
       FakeSlack.new(&answer).tap { |slack| (@slacks ||= []) << slack }
     end
 
-    def connect(source, url, template: "Hello")
+    def connect(source, url, transform: sending("Hello"))
       destination = Destination::Slack.create!(name: "deploys", webhook_url: url)
 
-      Connection.create!(source:, destination:, template:)
+      Connection.create!(source:, destination:, transform:)
     end
 
     def texts_sent_to(slack)

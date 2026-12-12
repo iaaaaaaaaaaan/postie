@@ -16,12 +16,13 @@ class ProductionSlackTest < ActiveSupport::TestCase
     assert_equal urls.first(1), JSON.parse(output.lines.last)
   end
 
-  test "postie sends a message with the libraries that production loads" do
+  test "postie runs a transform and sends its message with the libraries that production loads" do
     slack = start_slack
 
     run_in_production <<~RUBY
-      event = Event.new(id: 1, source: Source.new(name: "github"), headers: {}, body: "{}")
-      Destination::Slack.new(webhook_url: "#{slack.url}/services/deploys").deliver(event, Destination::Slack::DEFAULT_TEMPLATE)
+      event = Event.new(id: 1, source: Source.new(name: "github"), headers: {}, body: "{}", created_at: Time.current)
+      Transform.run(Transform.starter, event.envelope) => Transform::Sent(payload:)
+      Destination::Slack.new(webhook_url: "#{slack.url}/services/deploys").deliver(payload)
     RUBY
 
     assert_equal [ "New event from *github*: <https://postie.example.com/events/1|View>" ], texts_sent_to(slack)

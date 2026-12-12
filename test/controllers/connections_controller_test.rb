@@ -4,13 +4,13 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   setup do
     sign_in_as users(:one)
     @source, @destination = sources(:github), destinations(:deploys)
-    @connection = Connection.create!(source: @source, destination: @destination, template: "Hello")
+    @connection = Connection.create!(source: @source, destination: @destination, transform: sending("Hello"))
   end
 
   test "index links to every connection, by name" do
     alerts = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
-    shop = Connection.create!(source: sources(:shop), destination: alerts, template: "Hello")
-    github = Connection.create!(source: @source, destination: alerts, template: "Hello")
+    shop = Connection.create!(source: sources(:shop), destination: alerts, transform: sending("Hello"))
+    github = Connection.create!(source: @source, destination: alerts, transform: sending("Hello"))
 
     get connections_path
 
@@ -29,12 +29,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_connection_path
   end
 
-  test "new offers every source and destination, and a template that works" do
+  test "new offers every source and destination, and a flow that works" do
     get new_connection_path
 
     assert_equal [ [ "github", @source.id.to_s ], [ "shop", sources(:shop).id.to_s ] ], options_of("#connection_source_id")
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
-    assert_equal "New event from *{{ source.name }}*: <{{ event.url }}|View>", css_select("#connection_template").text.strip
+    assert_equal Transform.starter, transform_in_form
   end
 
   test "new without a source leads to a new source" do
@@ -57,28 +57,30 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
   test "create adds a connection" do
     assert_difference -> { Connection.count } => 1 do
-      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, template: "Paid" } }
+      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
     end
 
     assert_redirected_to connections_path
     assert_equal "Created shop to deploys.", flash[:notice]
     connection = sources(:shop).connections.sole
-    assert_equal [ @destination, "Paid" ], [ connection.destination, connection.template ]
+    assert_equal [ @destination, sending("Paid") ], [ connection.destination, connection.transform ]
   end
 
-  test "create with a template that has an error" do
+  test "create with a flow that has an error" do
+    transform = sending("Paid").tap { it["steps"] *= 2 }
+
     assert_no_difference -> { Connection.count } do
-      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, template: "{{" } }
+      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: transform.to_json } }
     end
 
     assert_response :unprocessable_content
-    assert_select "#connection_template_error", /Template is invalid\. Liquid syntax error/
+    assert_select "#connection_transform_error", "Transform is invalid. A Send ends the run, so no step can follow it."
     assert_select "#connection_source_id [selected]", "shop"
-    assert_equal "{{", css_select("#connection_template").text.strip
+    assert_equal transform, transform_in_form
   end
 
   test "create with a destination that another user deleted" do
-    post connections_path, params: { connection: { source_id: @source.id, destination_id: 0, template: "Hello" } }
+    post connections_path, params: { connection: { source_id: @source.id, destination_id: 0, transform: sending("Hello").to_json } }
 
     assert_response :unprocessable_content
     assert_select "#connection_destination_id_error", "Destination must exist"
@@ -86,24 +88,24 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
   test "update changes a connection" do
     get edit_connection_path(@connection)
-    assert_equal "Hello", css_select("#connection_template").text.strip
+    assert_equal sending("Hello"), transform_in_form
 
-    patch connection_path(@connection), params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, template: "Paid" } }
+    patch connection_path(@connection), params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
 
     assert_redirected_to connections_path
     assert_equal "Updated shop to deploys.", flash[:notice]
-    assert_equal [ sources(:shop), "Paid" ], @connection.reload.then { [ it.source, it.template ] }
+    assert_equal [ sources(:shop), sending("Paid") ], @connection.reload.then { [ it.source, it.transform ] }
   end
 
   test "update with a destination that another user deleted" do
-    patch connection_path(@connection), params: { connection: { source_id: @source.id, destination_id: 0, template: "Hello" } }
+    patch connection_path(@connection), params: { connection: { source_id: @source.id, destination_id: 0, transform: sending("Hello").to_json } }
 
     assert_response :unprocessable_content
     assert_select "#connection_destination_id_error", "Destination must exist"
   end
 
   test "destroy deletes one connection, and neither of its ends" do
-    other = Connection.create!(source: @source, destination: @destination, template: "Hello")
+    other = Connection.create!(source: @source, destination: @destination, transform: sending("Hello"))
 
     delete connection_path(@connection)
 
@@ -113,6 +115,10 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def transform_in_form
+      JSON.parse(css_select("#connection_transform").sole.text)
+    end
+
     def options_of(select)
       css_select("#{select} option").map { |option| [ option.text, option["value"] ] }
     end

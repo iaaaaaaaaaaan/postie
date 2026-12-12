@@ -111,7 +111,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     event = create_event
     { "deploys" => { status: :delivered }, "alerts" => { status: :failed, last_error: "Slack answered 404 no_service" } }.each do |name, attributes|
       destination = Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a")
-      event.deliveries.create!(connection: Connection.create!(source: @source, destination:, template: "Hello"), **attributes)
+      event.deliveries.create!(connection: Connection.create!(source: @source, destination:, transform: sending("Hello")), **attributes)
     end
 
     get event_path(event)
