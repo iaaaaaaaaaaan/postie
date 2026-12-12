@@ -1,5 +1,5 @@
 # Docker Compose, Kamal and an env file pass a variable that is not set as an empty one.
-ENV.delete_if { |_, value| value.strip.empty? }
+ENV.delete_if { |_, value| value.b.strip.empty? }
 
 ENV["BUNDLE_GEMFILE"] ||= File.expand_path("../Gemfile", __dir__)
 
