@@ -1,5 +1,6 @@
 class Delivery < ApplicationRecord
   GIVE_UP_AFTER = 3.hours
+  LOST_AFTER = 5.minutes
 
   belongs_to :event
   belongs_to :connection
@@ -10,6 +11,10 @@ class Delivery < ApplicationRecord
   attribute :give_up_at, default: -> { GIVE_UP_AFTER.from_now }
 
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }
+
+  def self.recover
+    pending.where(next_attempt_at: ...LOST_AFTER.ago).find_each { DeliveryJob.perform_later(it.id) }
+  end
 
   def deliver
     return give_up(last_error) if give_up_at.past?
