@@ -2,6 +2,6 @@ github:
   name: github
   token: githubTokengithubToken12
 
-stripe:
-  name: stripe
-  token: stripeTokenstripeToken12
+shop:
+  name: shop
+  token: shopTokenshopTokenshop12

@@ -7,14 +7,21 @@ class ConnectionTest < ActiveSupport::TestCase
     assert_equal 2, sources(:github).connections.count
   end
 
+  test "the flow comes as JSON from the editor" do
+    connection = Connection.new(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello").to_json)
+
+    assert connection.valid?
+    assert_equal sending("Hello"), connection.transform
+  end
+
   {
-    "no text" => [ " \n", "Template can't be blank" ],
-    "an unclosed tag" => [ "a\n{% if payload %}", "Template is invalid. Liquid syntax error (line 2): 'if' tag was never closed" ],
-    "a pipe too many" => [ "{{ a | | b }}", "Template is invalid. Liquid syntax error (line 1): Expected id but found pipe in \"{{ a | | b }}\"" ],
-    "an unknown tag" => [ "{% assert a %}", "Template is invalid. Liquid syntax error (line 1): Unknown tag 'assert'" ]
-  }.each do |problem, (template, message)|
-    test "a template with #{problem} is refused" do
-      connection = Connection.new(source: sources(:github), destination: destinations(:deploys), template:)
+    "nothing" => [ nil, 'Transform is invalid. A transform is { "mode": "visual", "steps": [...] }.' ],
+    "text that is not JSON" => [ "{", 'Transform is invalid. A transform is { "mode": "visual", "steps": [...] }.' ],
+    "a step after Send" => [ { "mode" => "visual", "steps" => sending("a")["steps"] * 2 }, "Transform is invalid. A Send ends the run, so no step can follow it." ],
+    "a format postie does not know" => [ sending("a").tap { it["steps"][0]["fields"]["text"] = [ { "t" => "value", "value" => { "path" => "body", "fns" => [ { "fn" => "eval" } ] } } ] }, 'Transform is invalid. "eval" is not a format for Slack.' ]
+  }.each do |problem, (transform, message)|
+    test "a flow with #{problem} is refused" do
+      connection = Connection.new(source: sources(:github), destination: destinations(:deploys), transform:)
 
       assert connection.invalid?
       assert_equal [ message ], connection.errors.full_messages
@@ -24,7 +31,7 @@ class ConnectionTest < ActiveSupport::TestCase
   %i[ source destination ].each do |owner|
     test "deleting a #{owner} deletes its connections, and no others" do
       create_connection
-      other = create_connection(source: sources(:stripe), destination: Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts"))
+      other = create_connection(source: sources(:shop), destination: Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts"))
 
       { source: sources(:github), destination: destinations(:deploys) }.fetch(owner).destroy!
 
@@ -34,6 +41,6 @@ class ConnectionTest < ActiveSupport::TestCase
 
   private
     def create_connection(source: sources(:github), destination: destinations(:deploys))
-      Connection.create!(source:, destination:, template: "Hello")
+      Connection.create!(source:, destination:, transform: sending("Hello"))
     end
 end

@@ -1,0 +1,45 @@
+<%# locals: (connection:, sources:, destinations:, title:, submit:) -%>
+<div class="editor" data-controller="transform-editor" data-transform-editor-starter-value="<%= connection.new_record? && connection.transform == Transform.starter %>" data-pane="flow" data-action="keydown->transform-editor#keepForm">
+  <header class="page-header editor-header">
+    <h1 class="page-header-title"><%= title %></h1>
+    <%= fields :connection, model: connection do |form| %>
+      <div class="editor-ends">
+        <%= form.select :source_id, sources.map { [ it.name, it.id, { data: { events_url: source_events_path(it) } } ] }, {},
+              form: "connection-form", data: { transform_editor_target: "source", action: "transform-editor#changeSource" } %>
+        <%= ui_icon :chevron_right %>
+        <%= form.select :destination_id, destinations.pluck(:name, :id), {}, form: "connection-form" %>
+      </div>
+    <% end %>
+    <div class="page-header-actions">
+      <%= ui_button submit, type: "submit", form: "connection-form", variant: :primary %>
+      <%= render("connections/delete_dialog", connection:) if connection.persisted? %>
+    </div>
+  </header>
+
+  <%= form_with model: connection, id: "connection-form", class: "editor-form" do |form| %>
+    <%= form.hidden_field :transform, value: (connection.transform.is_a?(Hash) ? connection.transform : Transform.starter).to_json, data: { transform_editor_target: "field" } %>
+    <% if (error = connection.errors.full_messages_for(:transform).to_sentence.presence) %>
+      <div id="connection_transform_error"><%= render "ui/alert", title: "postie cannot save this flow", body: error, tone: :danger %></div>
+    <% end %>
+  <% end %>
+  <p class="editor-notice" role="status" data-transform-editor-target="notice"></p>
+
+  <div class="editor-tabs" role="tablist" aria-label="Panes" data-action="keydown->transform-editor#moveTab">
+    <% { input: "Input", flow: "Transform", output: "Output" }.each do |pane, name| %>
+      <%= ui_button name, size: :sm, id: "editor-tab-#{pane}", role: "tab", tabindex: pane == :flow ? 0 : -1, aria: { selected: pane == :flow, controls: "editor-#{pane}" },
+            data: { pane:, transform_editor_target: "tab", action: "transform-editor#showPane" } %>
+    <% end %>
+  </div>
+  <div class="editor-panes">
+    <% %i[ input flow output ].each do |pane| %>
+      <%= tag.section id: "editor-#{pane}", class: [ "editor-pane", "editor-#{pane}" ], role: "tabpanel", aria: { labelledby: "editor-tab-#{pane}" }, data: { transform_editor_target: pane } %>
+    <% end %>
+  </div>
+
+  <div class="editor-popover" popover role="dialog" aria-label="Menu" data-transform-editor-target="popover"></div>
+  <template data-transform-editor-target="icons">
+    <% %i[ alert check check_circle chevron_down chevron_right close copy destinations filter minus_circle plus route sources x_circle ].each do |name| %>
+      <%= tag.span ui_icon(name), data: { icon: name } %>
+    <% end %>
+  </template>
+</div>

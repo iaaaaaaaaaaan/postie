@@ -1,10 +1,14 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
+require "test_helpers/slack_test_helper"
+require Rails.root.join("db/migrate/20261212091631_replace_template_with_transform_on_connections")
 
 class ConnectionsTest < ApplicationSystemTestCase
   include DesignAudit
+  include SlackTestHelper
 
   LONG_NAME = "billing" * 20
+  EVENTS = JSON.parse(Rails.root.join("test/fixtures/files/github_events.json").read)
 
   teardown { stop_emulating }
 
@@ -12,7 +16,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
 
     test "the connection screens #{label} meet the design criteria" do
-      sources(:github).update!(name: LONG_NAME)
+      record_events
+      sources(:shop).update!(name: LONG_NAME)
       destinations(:deploys).update!(name: LONG_NAME)
       emulate(scheme:, width:, touch:)
       sign_in_as users(:one)
@@ -23,23 +28,52 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_design "connections #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
       click_on "New connection"
-      assert_selector "h1", text: "New connection"
+      select "github", from: "Source"
+      assert_selector ".editor-event", count: EVENTS.size, visible: :all
       assert_design "new connection #{label}", lacking: [ "scroll regions" ]
+      show_pane "Input", width
+      assert_design "new connection #{label}, Input", lacking: [ "scroll regions" ]
+      show_pane "Output", width
+      assert_design "new connection #{label}, Output", lacking: [ "scroll regions" ]
+      show_pane "Transform", width
+
+      click_on "Add a step here", match: :first
+      assert_design "new connection #{label}, step menu", within: ".editor-popover", lacking: [ "scroll regions" ]
+      click_on "Route"
+      click_on "+ Case"
+      assert_design "new connection #{label}, case menu", within: ".editor-popover", lacking: [ "scroll regions" ]
+      find(".editor-menu-row", text: "push").click
+      send_keys :escape
+      find(".flow-pill", text: "mina", match: :first).click
+      assert_design "new connection #{label}, format menu", within: ".editor-popover", lacking: [ "scroll regions" ]
+      find(".editor-menu-row", text: "UPPER CASE").click
+      assert_selector ".editor-menu-applied"
+      assert_design "new connection #{label}, format applied", within: ".editor-popover", lacking: [ "scroll regions" ]
+      send_keys :escape
+      click_on "Fields"
+      assert_design "new connection #{label}, pills show fields", lacking: [ "scroll regions" ]
 
       select LONG_NAME, from: "Source"
-      fill_in "Template", with: "{{ #{LONG_NAME}"
+      show_pane "Input", width
+      assert_text "No events yet"
+      assert_design "new connection #{label}, a source without events", lacking: [ "scroll regions" ]
+
+      page.execute_script "document.querySelector('#connection_transform').value = '{}'"
       click_on "Create connection"
-      assert_selector ".field-error", count: 1
+      assert_text "postie cannot save this flow"
       assert_design "new connection #{label}, with an error", lacking: [ "scroll regions" ]
 
-      fill_in "Template", with: "{{ #{LONG_NAME} }}\n" * 20
-      click_on "Create connection"
-      assert_text "Created #{LONG_NAME} to #{LONG_NAME}."
-      assert_design "connections #{label}, with long names", lacking: [ "controls", "scroll regions" ]
-
-      find(".list a").click
+      connect_github JSON.parse(file_fixture("flows/t4.json").read)
+      visit connections_path
+      find(".list a", text: "github").click
       assert_selector "h1", text: "Edit connection"
-      assert_design "edit connection #{label}", lacking: [ "scroll regions" ]
+      assert_selector ".editor-event", count: EVENTS.size, visible: :all
+      assert_selector ".flow-each"
+      assert_design "edit connection #{label}, with For each", lacking: [ "scroll regions" ]
+      all(".flow-each .flow-pill")[1].click
+      assert_selector ".editor-menu-applied", count: 2
+      assert_design "edit connection #{label}, a field with a link", within: ".editor-popover", lacking: [ "scroll regions" ]
+      send_keys :escape
 
       click_on "Delete"
       assert_selector "dialog"
@@ -57,29 +91,479 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a user creates a connection, changes it, and deletes it" do
+  test "a user builds a flow from the starter, saves it, and Slack gets what the editor showed" do
+    record_events
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    pushes = sources(:github).events.newest_first.select { it.headers["x-github-event"] == "push" }
     sign_in_as users(:one)
+
     click_on "Connections"
-
     click_on "New connection"
-    select "stripe", from: "Source"
-    select "deploys", from: "Destination"
-    fill_in "Template", with: "Paid"
-    click_on "Create connection"
-    assert_text "Created stripe to deploys."
-
-    click_on "stripe to deploys"
-    assert_field "Template", with: "Paid"
     select "github", from: "Source"
+    assert_selector ".editor-event", count: EVENTS.size
+    assert_selector ".output-status", text: "Send · pull_request · closed ##{newest.id}"
+    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+
+    # A Route takes the starter's Send into Everything else; without it, other events are skipped.
+    click_on "Add a step here", match: :first
+    click_on "Route"
+    within(".flow-otherwise") { click_on "Delete this step" }
+    click_on "+ Case"
+    within(".editor-popover") do
+      assert_selector ".editor-menu-row", text: "push", count: 1
+      assert_selector ".editor-menu-row", text: "7 events"
+      find(".editor-menu-row", text: "push").click
+    end
+    send_keys :escape
+    assert_selector ".flow-count", text: "7 of 22"
+    assert_selector ".flow-mark-no", count: 1
+    assert_selector ".output-status", text: "Skip · pull_request · closed"
+
+    within(".flow-branch:not(.flow-otherwise)") { click_on "Add a field to the message" }
+    within(".editor-popover") do
+      fill_in "Search fields", with: "pusher.name"
+      find(".editor-menu-row", text: "pusher.name").click
+    end
+    send_keys " pushed to main"
+
+    find(".editor-event", text: "##{pushes.first.id} ").click
+    assert_selector ".flow-mark-ok", count: 1
+    assert_selector ".flow-chip", text: "Sent"
+    assert_selector ".output-status", text: "Send · push ##{pushes.first.id}"
+    assert_selector ".output-message-body", text: "#{pushes.first.payload["pusher"]["name"]} pushed to main"
+    assert_selector ".output-summary .badge", text: "7 send"
+    assert_selector ".output-summary .badge", text: "15 skip"
+
+    click_on "Create connection"
+    assert_text "Created github to deploys."
+
+    perform_enqueued_jobs do
+      post_hook pushes.last
+      post_hook sources(:github).events.find { it.headers["x-github-event"] == "issues" }
+    end
+    assert_equal [ "#{pushes.last.payload["pusher"]["name"]} pushed to main" ], texts_sent_to(slack)
+    assert_equal %w[ delivered skipped ], Delivery.order(:id).pluck(:status)
+  end
+
+  test "steps and cases added in the editor get ids of their own, also in a flow that postie converted" do
+    record_events
+    connection = connect_github(JSON.parse(ReplaceTemplateWithTransformOnConnections::STARTER.to_json))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    click_on "Add a step here", match: :first
+    click_on "Only continue if"
+    click_on "Add a step here", match: :first
+    click_on "Route"
+    2.times do
+      click_on "+ Case"
+      find(".editor-popover .editor-menu-row:not(:disabled)", text: "event", match: :first).click
+      send_keys :escape
+    end
+    assert_selector ".flow-case", count: 3
+    assert_selector ".output-status", text: "Send · pull_request · closed"
+    assert_no_text "have the id"
+
     click_on "Save"
     assert_text "Updated github to deploys."
+    ids = []
+    connection.reload.transform["steps"].each { |step| ids << step["id"]; step.fetch("cases", []).each { |c| ids << c["id"] << c["steps"].map { it["id"] } }; ids << step.fetch("otherwise", []).map { it["id"] } }
+    assert_equal ids.flatten.uniq, ids.flatten
+    assert_nil Transform.validate(connection.transform)
+  end
 
+  test "the editor shows the values of an event as text, and only the payload has them escaped for Slack" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    title = "R&D page shows <b> tags"
+    issue = sources(:github).events.find { it.payload.dig("issue", "title") == title }
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".editor-event", text: "##{issue.id} ").click
+    assert_selector ".output-status", text: "Send · issues · opened ##{issue.id}"
+    assert_selector ".flow-pill", text: "#{title} ↗"
+    assert_selector ".output-message-body", text: "New issue #46 #{title} by mina"
+    assert_selector ".output-message-body a", exact_text: title
+    assert_selector ".output-payload", text: "|R&amp;D page shows &lt;b&gt; tags>"
+    assert_no_selector ".editor b, .output-message-body b"
+
+    find(".flow-pill", text: title).click
+    assert_selector ".editor-popover .editor-menu-row", text: /UPPER CASE\s+R&D PAGE SHOWS <B> TAGS ↗/
+    send_keys :escape
+    within(all(".flow-case")[1]) { click_on "+ Rule" }
+    fill_in "Search fields", with: "issue.title"
+    find(".editor-menu-row", text: "title").click
+    assert_selector ".flow-rule .flow-left", exact_text: title
+  end
+
+  test "the text after a For each takes the caret and what the user types" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t4.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".editor-event", text: "push", match: :first).click
+    find(".flow-each + .flow-gap").click
+    send_keys "Pushed with postie"
+    assert_selector ".output-message-body", text: /\S\s*Pushed with postie\z/
+    parts = JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 1, "fields", "text")
+    assert_equal [ "each", { "t" => "text", "text" => "Pushed with postie" } ], [ parts[-2]["t"], parts[-1] ]
+  end
+
+  test "the format menu offers to cut the start that most recent values share" do
+    record_events
+    connection = connect_github(sending({ path: "body.ref" }))
+    push = sources(:github).events.newest_first.find { it.payload["ref"] == "refs/heads/design/font" }
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".editor-event", text: "##{push.id} ").click
+    find(".flow-pill", text: "refs/heads/design/font").click
+    find(".editor-menu-row", text: 'Text after "refs/heads/"').click
+    assert_selector ".flow-pill", text: "design/font"
+    assert_selector ".output-message-body", exact_text: "design/font"
+  end
+
+  test "a rule on an empty list starts as is empty, so it matches the event it came from" do
+    record_events
+    connection = connect_github(sending("Pushed"))
+    push = sources(:github).events.find { it.payload["commits"] == [] }
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".editor-event", text: "##{push.id} ").click
+    click_on "Add a step here", match: :first
+    click_on "Only continue if"
+    click_on "+ Rule"
+    fill_in "Search fields", with: "commits"
+    find(".editor-menu-row[data-field='body.commits']").click
+    assert_equal "is empty", find(".flow-rule select").value
+    assert_selector ".flow-rule .flow-mark-ok"
+  end
+
+  test "a message that the user clears shows its hint again" do
+    record_events
+    connection = connect_github(sending)
+    hint = -> { evaluate_script("getComputedStyle(document.querySelector('.flow-send .flow-text'), '::before').content") }
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    assert_equal '"Write the message, or drag a field here."', hint.call
+    find(".flow-send .flow-text").click
+    send_keys "x"
+    assert_equal "none", hint.call
+    send_keys :backspace
+    assert_equal '"Write the message, or drag a field here."', hint.call
+  end
+
+  test "the editor offers no field under a key with a dot, which a flow cannot read" do
+    Event.delete_all
+    [ "1.2.3", "1.2.4" ].each_with_index do |version, i|
+      sources(:github).events.create!(headers: {}, body: { "release.version" => version, "name" => "web#{i}", "build.info" => { "tag" => "v#{i}" } }.to_json)
+    end
+    connection = connect_github(sending("Released"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("button[aria-label='Expand body.build.info']").click
+    assert_selector ".tree-key[draggable=true]", exact_text: "name"
+    [ "release.version", "build.info", "tag" ].each { assert_no_selector ".tree-key[draggable=true]", exact_text: it }
+
+    click_on "Add a field to the message"
+    within ".editor-popover" do
+      assert_selector ".editor-mono", exact_text: "name"
+      [ "release.version", "build.info", "build.info.tag" ].each { assert_no_selector ".editor-mono", exact_text: it }
+    end
+    send_keys :escape
+
+    click_on "Add a step here", match: :first
+    click_on "Route"
+    click_on "+ Case"
+    within ".editor-popover" do
+      assert_selector "option", exact_text: "name"
+      [ "release.version", "build.info.tag" ].each { assert_no_selector "option", exact_text: it }
+    end
+  end
+
+  test "the Input tree says that a flow cannot read the fields under a key with no name" do
+    Event.delete_all
+    sources(:github).events.create!(headers: {}, body: { "" => { "tag" => "v1" }, "name" => "web" }.to_json)
+    connection = connect_github(sending("Released"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("button[aria-label='Expand body.']").click
+    tag = find(".tree-key:not([draggable])", exact_text: "tag")
+    assert_equal "A flow cannot read a key that has a dot or no name, or the fields under it", tag[:title]
+  end
+
+  test "a menu that stays open after a choice stays at what opened it" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    click_on "+ Case"
+    find(".editor-popover [data-value]:not(:disabled)", match: :first).click
+    assert_selector ".flow-case-name", count: 4
+    assert_menu_at find_button("+ Case")
+    send_keys :escape
+
+    find(".flow-send .flow-pill", match: :first).click
+    find(".editor-popover .editor-menu-row", text: "UPPER CASE").click
+    assert_selector ".editor-menu-applied"
+    assert_menu_at find(".flow-send .flow-pill", match: :first)
+  end
+
+  test "the keyboard keeps its place in a menu after a choice that keeps the menu open" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find_button("+ Case").send_keys(:enter)
+    find(".editor-popover select").select "action"
+    assert_equal "Field", page.active_element["aria-label"]
+
+    first, second = all(".editor-popover [data-value]:not(:disabled)").first(2).map { it["data-value"] }
+    find(".editor-popover [data-value='#{first}']").send_keys(:enter)
+    assert_selector ".flow-case-name", count: 4
+    assert_equal second, page.active_element["data-value"]
+    send_keys :enter
+    assert_selector ".flow-case-name", count: 5
+    send_keys :escape
+
+    find(".flow-send .flow-pill", match: :first).send_keys(:enter)
+    find(".editor-popover .editor-menu-row", text: "UPPER CASE").send_keys(:enter)
+    assert_selector ".editor-menu-applied"
+    assert_match(/\Alower case/, page.active_element.text)
+  end
+
+  test "the rules of a flow fit the Transform pane at every width" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    [ 390, 800, 900, 1024, 1280, 1440 ].each do |width|
+      emulate(scheme: "light", width:, touch: false)
+      assert_equal 0, evaluate_script("(flow => flow.scrollWidth - flow.clientWidth)(document.querySelector('.editor-flow .flow'))"), "the Transform pane scrolls sideways at #{width}px"
+    end
+  end
+
+  %w[ t1 t2 t3 t4 t5 t6 ].each do |name|
+    test "the editor and the server give the same result for every recent event of flow #{name}" do
+      record_events
+      connection = connect_github(JSON.parse(file_fixture("flows/#{name}.json").read))
+      sign_in_as users(:one)
+
+      visit edit_connection_path(connection)
+      assert_selector ".editor-event", count: EVENTS.size
+
+      assert_equal results_on_server(connection), results_in_editor
+    end
+  end
+
+  test "a webhook value shaped like the editor's markup stays text, and the editor sends what the server sends" do
+    Event.delete_all
+    events = [ "\u0001editor:<!channel>\u0002", "\u0001editor:\u0002" ].map { sources(:github).events.create!(headers: {}, body: { text: it }.to_json) }
+    connection = connect_github(sending({ path: "body.text" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    events.each do |event|
+      find(".editor-event", text: "##{event.id} ").click
+      assert_selector ".output-status", text: "Send · Webhook ##{event.id}"
+      assert_no_selector ".output-mention, .output-message-body a"
+      assert_no_selector ".flow-pill", text: "@channel"
+    end
+    assert_equal results_on_server(connection), results_in_editor
+  end
+
+  test "a create that fails keeps the flow the user built" do
+    record_events
+    Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/services/alerts")
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "github", from: "Source"
+    assert_selector ".editor-event", count: EVENTS.size
+    click_on "Add a step here", match: :first
+    click_on "Only continue if"
+    Destination.find_by!(name: "alerts").destroy!
+    click_on "Create connection"
+
+    assert_no_selector "#connection_destination_id option", text: "alerts"
+    assert_selector ".editor-event", count: EVENTS.size
+    assert_equal %w[ filter send ], JSON.parse(find("#connection_transform", visible: :all).value)["steps"].pluck("type")
+    assert_empty Connection.all
+  end
+
+  test "the editor loads the events of a source after another failed to load" do
+    record_events
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    assert_selector ".editor-event", count: EVENTS.size
+    sources(:shop).destroy!
+    select "shop", from: "Source"
+    within "#editor-input" do
+      assert_text "postie could not load the recent events"
+      assert_no_text "Webhook URL"
+      assert_no_selector "code"
+    end
+    select "github", from: "Source"
+
+    assert_selector ".editor-event", count: EVENTS.size
+    assert_selector ".output-status", text: "Send · pull_request"
+    assert_no_text "postie could not load the recent events"
+  end
+
+  test "the list of events shows the time of the viewer, with the date of an earlier day" do
+    zone = "America/Los_Angeles"
+    earlier, today = [ 3.days.ago, Time.current.in_time_zone(zone).change(hour: 0, min: 1) ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it.in_time_zone(zone)) }
+    page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "github", from: "Source"
+    assert_selector ".editor-event-meta", count: 3
+    assert_selector ".editor-event-meta", exact_text: "##{today.id} 00:01"
+    time = earlier.created_at.in_time_zone(zone)
+    shown = find(".editor-event-meta", exact_text: "##{earlier.id} #{time.strftime("%b %-d %H:%M")}")
+    assert_equal time.strftime("%A, %B %-d, %Y at %-I:%M:%S %p %Z"), shown[:title]
+  ensure
+    page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: "")
+  end
+
+  test "a source without events shows its webhook URL and the starter" do
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "shop", from: "Source"
+    assert_text "No events yet"
+    assert_selector "code", text: "/hooks/#{sources(:shop).token}"
+    click_on "Fields"
+    assert_selector ".flow-pill", text: "source.name"
+    assert_text "When shop receives an event"
+  end
+
+  test "a phone shows one pane at a time" do
+    record_events
+    emulate(scheme: "light", width: 390, touch: true)
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    assert_selector ".flow-node", text: "On webhook"
+    assert_no_selector ".editor-event"
+    click_on "Output"
+    assert_selector ".output-status", text: "Send · pull_request"
+    assert_no_selector ".flow-node"
+    click_on "Input"
+    find(".editor-event", text: "push", match: :first).click
+    click_on "Output"
+    assert_selector ".output-status", text: "Send · push"
+  end
+
+  test "the keyboard moves between the panes of a narrow screen as tabs" do
+    record_events
+    emulate(scheme: "light", width: 800, touch: false)
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    assert_selector ".editor-event", count: EVENTS.size, visible: :all
+    find("[role=tab]", text: "Transform").send_keys(:right)
+    assert_equal "Output", page.active_element.text
+    assert_selector "[role=tab][aria-selected=true]", text: "Output"
+    assert_selector ".output-status", text: "Send · pull_request"
+    send_keys :right
+    assert_equal "Input", page.active_element.text
+    send_keys :end
+    assert_equal "Output", page.active_element.text
+    send_keys :home
+    assert_equal "Input", page.active_element.text
+    send_keys :left
+    assert_equal "Output", page.active_element.text
+    assert_selector ".output-status"
+
+    send_keys :tab
+    assert_not_equal "tab", page.active_element[:role]
+  end
+
+  test "a user changes the source of a connection, and deletes it" do
+    connect_github sending("Paid")
+    sign_in_as users(:one)
+
+    click_on "Connections"
     click_on "github to deploys"
+    select "shop", from: "Source"
+    click_on "Save"
+    assert_text "Updated shop to deploys."
+    assert_equal sending("Paid"), Connection.sole.transform
+
+    click_on "shop to deploys"
     click_on "Delete"
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete connection"
-    assert_text "Deleted github to deploys."
+    assert_text "Deleted shop to deploys."
     assert_text "No connections yet"
   end
+
+  private
+    def record_events
+      Event.delete_all
+      EVENTS.each do |event|
+        sources(:github).events.create!(headers: event["headers"], body: event["body"].to_json, created_at: event["event"]["received_at"])
+      end
+    end
+
+    def newest
+      sources(:github).events.newest_first.first
+    end
+
+    def connect_github(transform)
+      Connection.create!(source: sources(:github), destination: destinations(:deploys), transform:)
+    end
+
+    # Below 900px the panes are tabs.
+    def show_pane(name, width)
+      click_on name if width < 900
+    end
+
+    # The open menu sits right below or right above what opened it, and beside it.
+    def assert_menu_at(opener)
+      menu, at = [ find(".editor-popover"), opener ].map { evaluate_script("arguments[0].getBoundingClientRect().toJSON()", it) }
+      assert_includes 0..8, [ menu["top"] - at["bottom"], at["top"] - menu["bottom"] ].max.round, "the menu is not above or below its opener"
+      assert menu["left"] < at["right"] && at["left"] < menu["right"], "the menu is not beside its opener"
+    end
+
+    # [ id, status, payload ] for each recent event, as the editor shows it and as the server runs it.
+    def results_in_editor
+      evaluate_script(<<~JS)
+        (() => {
+          const editor = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("[data-controller~=transform-editor]"), "transform-editor")
+          return editor.state.events.map((input, i) => [ input.event.id, editor.state.results[i].status, editor.state.results[i].payload || null ])
+        })()
+      JS
+    end
+
+    def results_on_server(connection)
+      connection.source.recent_events.map do |event|
+        result = Transform.run(connection.transform, event.envelope)
+        [ event.id, { Transform::Sent => "send", Transform::Skipped => "skip" }.fetch(result.class, "error"), result.try(:payload) ]
+      end
+    end
+
+    def post_hook(event)
+      Net::HTTP.post(URI("#{Capybara.current_session.server.base_url}/hooks/#{sources(:github).token}"), event.body, event.headers.merge("content-type" => "application/json"))
+    end
 end

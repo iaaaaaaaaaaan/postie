@@ -4,13 +4,15 @@ require "test_helpers/slack_test_helper"
 class DeliveryTest < ActionDispatch::IntegrationTest
   include SlackTestHelper
 
+  MAIN = { "id" => "main", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.branch", "fns" => [] }, "op" => "is", "right" => "main" } ] }
+
   setup do
     @slack = start_slack
     @source = sources(:github)
   end
 
   test "a webhook arrives in Slack" do
-    connect_with Destination::Slack::DEFAULT_TEMPLATE
+    connect_with Transform.starter
 
     receive
 
@@ -21,8 +23,8 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   end
 
   test "each connection of a source sends its own message" do
-    connect_with "To {{ payload.branch }}"
-    connect_with "{% if payload.branch == 'main' %}Release{% endif %}"
+    connect_with sending("To ", path: "body.branch")
+    connect_with sending("Release").tap { it["steps"].unshift(MAIN) }
 
     perform_enqueued_jobs { receive({ branch: "main" }) }
 
@@ -30,7 +32,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   end
 
   test "a source without connections sends nothing" do
-    connect sources(:stripe), "#{@slack.url}/services/deploys"
+    connect sources(:shop), "#{@slack.url}/services/deploys"
 
     perform_enqueued_jobs { receive }
 
@@ -39,7 +41,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   end
 
   test "a webhook that is not stored sends nothing" do
-    connect_with "Hello"
+    connect_with sending("Hello")
 
     Event.transaction do
       receive
@@ -52,7 +54,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   end
 
   test "a delivery deleted before its job sends nothing" do
-    connect_with "Hello"
+    connect_with sending("Hello")
     receive
 
     Delivery.sole.destroy!
@@ -67,7 +69,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
     "connection" => -> { connection_path(@connection) }
   }.each do |owner, path|
     test "a user can delete a #{owner} that has deliveries" do
-      @connection = connect_with("Hello")
+      @connection = connect_with(sending("Hello"))
       receive
       sign_in_as users(:one)
 
@@ -81,8 +83,8 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def connect_with(template)
-      connect @source, "#{@slack.url}/services/deploys", template:
+    def connect_with(transform)
+      connect @source, "#{@slack.url}/services/deploys", transform:
     end
 
     def receive(payload = {})

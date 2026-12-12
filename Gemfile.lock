@@ -185,9 +185,6 @@ GEM
       railties (>= 6.1)
       rexml
     lint_roller (1.1.0)
-    liquid (5.14.1)
-      bigdecimal
-      strscan (>= 3.1.1)
     logger (1.7.0)
     loofah (2.25.3)
       crass (~> 1.0.2)
@@ -290,6 +287,9 @@ GEM
     public_suffix (7.1.0)
     puma (8.2.0)
       nio4r (~> 2.0)
+    quickjs (0.22.1)
+      json
+      securerandom
     raabro (1.5.0)
     racc (1.8.1)
     rack (3.2.9)
@@ -486,12 +486,12 @@ DEPENDENCIES
   jbuilder
   kamal
   letter_opener_web
-  liquid
   omniauth-rails_csrf_protection (~> 2.0)
   omniauth_openid_connect (>= 0.8.2)
   pg (~> 1.1)
   propshaft
   puma (>= 5.0)
+  quickjs (~> 0.22.1)
   rails (~> 8.1.4, >= 8.1.4.1)
   rubocop-rails-omakase
   selenium-webdriver

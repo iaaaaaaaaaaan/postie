@@ -1,0 +1,196 @@
+{
+  "mode": "visual",
+  "steps": [
+    {
+      "id": "s1",
+      "type": "route",
+      "otherwise": [],
+      "cases": [
+        {
+          "id": "c1",
+          "label": "Push",
+          "match": "all",
+          "rules": [
+            {
+              "value": {
+                "path": "headers.x-github-event",
+                "fns": []
+              },
+              "op": "is",
+              "right": "push"
+            }
+          ],
+          "steps": [
+            {
+              "id": "s2",
+              "type": "send",
+              "fields": {
+                "text": [
+                  {
+                    "t": "value",
+                    "value": {
+                      "path": "body.pusher.name",
+                      "fns": []
+                    }
+                  },
+                  {
+                    "t": "text",
+                    "text": " pushed "
+                  },
+                  {
+                    "t": "value",
+                    "value": {
+                      "path": "body.commits",
+                      "fns": [
+                        {
+                          "fn": "count"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "t": "text",
+                    "text": " commit(s) to "
+                  },
+                  {
+                    "t": "value",
+                    "value": {
+                      "path": "body.ref",
+                      "fns": [
+                        {
+                          "fn": "after",
+                          "find": "refs/heads/"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "c2",
+          "label": "New issue",
+          "match": "all",
+          "rules": [
+            {
+              "value": {
+                "path": "headers.x-github-event",
+                "fns": []
+              },
+              "op": "is",
+              "right": "issues"
+            },
+            {
+              "value": {
+                "path": "body.action",
+                "fns": []
+              },
+              "op": "is",
+              "right": "opened"
+            }
+          ],
+          "steps": [
+            {
+              "id": "s3",
+              "type": "send",
+              "fields": {
+                "text": [
+                  {
+                    "t": "text",
+                    "text": "New issue #"
+                  },
+                  {
+                    "t": "value",
+                    "value": {
+                      "path": "body.issue.number",
+                      "fns": []
+                    }
+                  },
+                  {
+                    "t": "text",
+                    "text": " "
+                  },
+                  {
+                    "t": "value",
+                    "value": {
+                      "path": "body.issue.title",
+                      "fns": [
+                        {
+                          "fn": "link",
+                          "url": {
+                            "path": "body.issue.html_url",
+                            "fns": []
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "t": "text",
+                    "text": " by "
+                  },
+                  {
+                    "t": "value",
+                    "value": {
+                      "path": "body.sender.login",
+                      "fns": []
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "c3",
+          "label": "Merged PR",
+          "match": "all",
+          "rules": [
+            {
+              "value": {
+                "path": "headers.x-github-event",
+                "fns": []
+              },
+              "op": "is",
+              "right": "pull_request"
+            },
+            {
+              "value": {
+                "path": "body.pull_request.merged",
+                "fns": []
+              },
+              "op": "is true"
+            }
+          ],
+          "steps": [
+            {
+              "id": "s4",
+              "type": "send",
+              "fields": {
+                "text": [
+                  {
+                    "t": "text",
+                    "text": "PR #"
+                  },
+                  {
+                    "t": "value",
+                    "value": {
+                      "path": "body.number",
+                      "fns": []
+                    }
+                  },
+                  {
+                    "t": "text",
+                    "text": " merged"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

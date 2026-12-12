@@ -1,4 +1,3 @@
 <%= render "application/signed_in", title: "Edit connection" do %>
-  <%= render "ui/page_header", title: "Edit connection", actions: render("connections/delete_dialog", connection: @connection) %>
-  <%= render "connections/form", connection: @connection, sources: @sources, destinations: @destinations, submit: "Save" %>
+  <%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, title: "Edit connection", submit: "Save" %>
 <% end %>

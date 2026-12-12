@@ -1,0 +1,129 @@
+{
+  "mode": "visual",
+  "steps": [
+    {
+      "id": "s1",
+      "type": "filter",
+      "match": "all",
+      "rules": [
+        {
+          "value": {
+            "path": "headers.x-github-event",
+            "fns": []
+          },
+          "op": "is",
+          "right": "push"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "type": "send",
+      "fields": {
+        "text": [
+          {
+            "t": "value",
+            "value": {
+              "path": "body.pusher.name",
+              "fns": []
+            }
+          },
+          {
+            "t": "text",
+            "text": " pushed "
+          },
+          {
+            "t": "value",
+            "value": {
+              "path": "body.commits",
+              "fns": [
+                {
+                  "fn": "count"
+                }
+              ]
+            }
+          },
+          {
+            "t": "text",
+            "text": " commit(s) to "
+          },
+          {
+            "t": "value",
+            "value": {
+              "path": "body.ref",
+              "fns": [
+                {
+                  "fn": "after",
+                  "find": "refs/heads/"
+                }
+              ]
+            }
+          },
+          {
+            "t": "text",
+            "text": "\n"
+          },
+          {
+            "t": "each",
+            "list": {
+              "path": "body.commits",
+              "fns": []
+            },
+            "sep": "\n",
+            "parts": [
+              {
+                "t": "text",
+                "text": "• "
+              },
+              {
+                "t": "value",
+                "value": {
+                  "path": "id",
+                  "fns": [
+                    {
+                      "fn": "first",
+                      "n": 7
+                    },
+                    {
+                      "fn": "link",
+                      "url": {
+                        "path": "url",
+                        "fns": []
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "text",
+                "text": " "
+              },
+              {
+                "t": "value",
+                "value": {
+                  "path": "message",
+                  "fns": []
+                }
+              },
+              {
+                "t": "text",
+                "text": " · "
+              },
+              {
+                "t": "value",
+                "value": {
+                  "path": "timestamp",
+                  "fns": [
+                    {
+                      "fn": "localTime"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

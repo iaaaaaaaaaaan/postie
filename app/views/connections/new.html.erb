@@ -1,5 +1,9 @@
 <%= render "application/signed_in", title: "New connection" do %>
-  <%= render "ui/page_header", title: "New connection" %>
+  <% if @sources.any? && @destinations.any? %>
+    <%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, title: "New connection", submit: "Create connection" %>
+  <% else %>
+    <%= render "ui/page_header", title: "New connection" %>
+  <% end %>
 
   <% if @sources.none? %>
     <%= render "ui/panel" do %>
@@ -11,7 +15,5 @@
       <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A connection needs a destination that receives messages.",
             action: ui_button("New destination", href: new_destination_path, icon: :plus, variant: :primary) %>
     <% end %>
-  <% else %>
-    <%= render "connections/form", connection: @connection, sources: @sources, destinations: @destinations, submit: "Create connection" %>
   <% end %>
 <% end %>

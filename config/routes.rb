@@ -18,6 +18,7 @@ Rails.application.routes.draw do
   resources :sources do
     scope module: :sources do
       resource :token, only: :update
+      resources :events, only: :index
     end
   end
 

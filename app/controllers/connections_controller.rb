@@ -7,7 +7,7 @@ class ConnectionsController < ApplicationController
   end
 
   def new
-    @connection = Connection.new(template: Destination::Slack::DEFAULT_TEMPLATE)
+    @connection = Connection.new(transform: Transform.starter)
   end
 
   def create
@@ -47,6 +47,6 @@ class ConnectionsController < ApplicationController
     end
 
     def connection_params
-      params.expect(connection: [ :source_id, :destination_id, :template ])
+      params.expect(connection: [ :source_id, :destination_id, :transform ])
     end
 end

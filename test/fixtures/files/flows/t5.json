@@ -1,0 +1,74 @@
+{
+  "mode": "visual",
+  "steps": [
+    {
+      "id": "s1",
+      "type": "filter",
+      "match": "all",
+      "rules": [
+        {
+          "value": {
+            "path": "headers.x-github-event",
+            "fns": []
+          },
+          "op": "is",
+          "right": "issues"
+        },
+        {
+          "value": {
+            "path": "body.label.name",
+            "fns": []
+          },
+          "op": "is",
+          "right": "urgent"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "type": "send",
+      "fields": {
+        "text": [
+          {
+            "t": "token",
+            "token": "here"
+          },
+          {
+            "t": "text",
+            "text": " Issue #"
+          },
+          {
+            "t": "value",
+            "value": {
+              "path": "body.issue.number",
+              "fns": []
+            }
+          },
+          {
+            "t": "text",
+            "text": " "
+          },
+          {
+            "t": "value",
+            "value": {
+              "path": "body.issue.title",
+              "fns": [
+                {
+                  "fn": "link",
+                  "url": {
+                    "path": "body.issue.html_url",
+                    "fns": []
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "t": "text",
+            "text": " is labeled urgent"
+          }
+        ]
+      }
+    }
+  ]
+}
