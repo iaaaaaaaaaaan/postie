@@ -294,7 +294,14 @@ export class FlowPane {
       else if (part.t === "token") row.append(this.token(parts, i, ctx))
       else if (part.t === "each") row.append(this.each(parts, i, ctx))
     })
-    if (parts.every((part) => part.t === "text" && part.text === "")) row.dataset.empty = ctx.item ? "Drag a field of each item here, or use + Item field" : "Write the message, or drag a field here."
+    // An empty text shows a hint, also once the user clears it.
+    const hint = ctx.item ? "Drag a field of each item here, or use + Item field" : "Write the message, or drag a field here."
+    const showHint = () => {
+      if (parts.every((part) => part.t === "text" && part.text === "")) row.dataset.empty = hint
+      else delete row.dataset.empty
+    }
+    showHint()
+    row.addEventListener("input", showHint)
     row.addEventListener("pointerdown", (e) => {
       if (e.target !== row) return
       e.preventDefault()
@@ -310,8 +317,6 @@ export class FlowPane {
     element.textContent = parts[i].text
     element.addEventListener("input", () => {
       parts[i].text = element.textContent
-      const row = element.closest(".flow-text")
-      if (row && row.dataset.empty && element.textContent) delete row.dataset.empty
       this.editor.changed()
     })
     element.addEventListener("keydown", (e) => {

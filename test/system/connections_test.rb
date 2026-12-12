@@ -245,6 +245,22 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-rule .flow-mark-ok"
   end
 
+  test "a message that the user clears shows its hint again" do
+    record_events
+    connection = connect_github(sending)
+    hint = -> { evaluate_script("getComputedStyle(document.querySelector('.flow-send .flow-text'), '::before').content") }
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    assert_equal '"Write the message, or drag a field here."', hint.call
+    find(".flow-send .flow-text").click
+    send_keys "x"
+    assert_equal "none", hint.call
+    send_keys :backspace
+    assert_equal '"Write the message, or drag a field here."', hint.call
+  end
+
   test "a menu that stays open after a choice stays at what opened it" do
     record_events
     connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
