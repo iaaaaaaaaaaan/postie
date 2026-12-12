@@ -189,6 +189,15 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal 100, scim(:get, scim_users_path(count: 1000))["itemsPerPage"]
   end
 
+  test "a startIndex past the last user answers an empty page" do
+    [ User.count + 1, 10**21 ].each do |start_index|
+      body = scim :get, scim_users_path(startIndex: start_index)
+
+      assert_response :ok
+      assert_equal [ User.count, 0, [] ], body.values_at("totalResults", "itemsPerPage", "Resources")
+    end
+  end
+
   test "a PUT of the whole user changes the email address" do
     user = users(:one)
     okta_user = scim(:get, scim_user_path(user)).merge("userName" => "One.New@example.com", "name" => { "givenName" => "One" })
