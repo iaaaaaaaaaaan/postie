@@ -23,7 +23,9 @@ class User < ApplicationRecord
       if user = lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
         user unless user.deactivated_at?
       elsif email_verified == true
-        active.lock.find_by(email_address:, oidc_subject: nil)&.tap { it.update!(oidc_issuer: issuer, oidc_subject: subject) }
+        # A first sign-in of the same subject can link the user while this lookup waits for the lock.
+        active.lock.find_by(email_address:, oidc_subject: nil)&.tap { it.update!(oidc_issuer: issuer, oidc_subject: subject) } ||
+          active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
       end
     end
   end
