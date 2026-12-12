@@ -58,4 +58,7 @@ Preconditions:
 - In development, the password link and sign-in write the email address to the server log, in SQL and in the mail. Run **Log** before **Session ends**.
 - The **Log** recipe covers the log of Rails. A proxy in front of postie, such as Thruster in the Docker image or a tunnel, can log the query of the exists check, which holds the email address.
 - The server log has no line about a SCIM request. Read the answer that Okta shows in its admin console, or the evidence of `okta-scim`.
-- postie answers with the `userName` in lowercase. Okta's own spec test compares the case of the `userName` that it sent.
+- `test/integration/okta_scim_spec_test.rb` sends the 12 requests of Okta's SCIM 2.0 spec test, `Okta-SCIM-20-SPEC-Test.json`, in Okta's order, and names each step as Okta does. It differs from Okta's file in three ways:
+  - It checks no `name.givenName` and no `name.familyName`, because postie keeps no names.
+  - It compares the `userName` without case, because postie answers with the `userName` in lowercase. Okta's file compares the case of the `userName` that it sent.
+  - Its optional step **Verify Groups endpoint** expects `404`, because postie has no groups. Okta's file expects `200`.

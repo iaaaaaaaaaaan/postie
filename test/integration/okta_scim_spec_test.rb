@@ -14,74 +14,104 @@ class OktaScimSpecTest < ActionDispatch::IntegrationTest
   teardown { ENV.delete("SCIM_TOKEN") }
 
   test "Okta's SCIM 2.0 spec test" do
-    body = okta_get "/scim/v2/Users", { count: 1, startIndex: 1 }
-    assert_response :ok
-    assert_not_empty body["Resources"]
-    assert_includes body["schemas"], LIST_SCHEMA
-    body.values_at("itemsPerPage", "startIndex", "totalResults").each { |number| assert_kind_of Integer, number }
-    user = body["Resources"][0]
-    assert user["id"].present? && user["userName"].present? && user["emails"][0]["value"].present?
-    assert_includes [ true, false ], user["active"]
-    isv_user_id = user["id"]
+    isv_user_id = okta_step "Required Test: Test Users endpoint" do
+      body = okta_get "/scim/v2/Users", { count: 1, startIndex: 1 }
+      assert_response :ok
+      assert_not_empty body["Resources"]
+      assert_includes body["schemas"], LIST_SCHEMA
+      body.values_at("itemsPerPage", "startIndex", "totalResults").each { |number| assert_kind_of Integer, number }
+      user = body["Resources"][0]
+      assert user["id"].present? && user["userName"].present? && user["emails"][0]["value"].present?
+      assert_includes [ true, false ], user["active"]
+      user["id"]
+    end
 
-    body = okta_get "/scim/v2/Users/#{isv_user_id}"
-    assert_response :ok
-    assert body["userName"].present? && body["emails"][0]["value"].present?
-    assert_includes [ true, false ], body["active"]
-    assert_equal isv_user_id, body["id"]
+    okta_step "Required Test: Get Users/{{id}}" do
+      body = okta_get "/scim/v2/Users/#{isv_user_id}"
+      assert_response :ok
+      assert body["userName"].present? && body["emails"][0]["value"].present?
+      assert_includes [ true, false ], body["active"]
+      assert_equal isv_user_id, body["id"]
+    end
 
-    body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{INVALID_USER_EMAIL}") }
-    assert_response :ok
-    assert_includes body["schemas"], LIST_SCHEMA
-    assert_equal 0, body["totalResults"]
+    okta_step "Required Test: Test invalid User by username" do
+      body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{INVALID_USER_EMAIL}") }
+      assert_response :ok
+      assert_includes body["schemas"], LIST_SCHEMA
+      assert_equal 0, body["totalResults"]
+    end
 
-    body = okta_get "/scim/v2/Users/#{USER_ID_THAT_DOES_NOT_EXIST}"
-    assert_response :not_found
-    assert body["detail"].present?
-    assert_includes body["schemas"], ERROR_SCHEMA
+    okta_step "Required Test: Test invalid User by ID" do
+      body = okta_get "/scim/v2/Users/#{USER_ID_THAT_DOES_NOT_EXIST}"
+      assert_response :not_found
+      assert body["detail"].present?
+      assert_includes body["schemas"], ERROR_SCHEMA
+    end
 
-    body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{RANDOM_USERNAME}") }
-    assert_response :ok
-    assert_equal 0, body["totalResults"]
-    assert_includes body["schemas"], LIST_SCHEMA
+    okta_step "Required Test: Make sure random user doesn't exist" do
+      body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{RANDOM_USERNAME}") }
+      assert_response :ok
+      assert_equal 0, body["totalResults"]
+      assert_includes body["schemas"], LIST_SCHEMA
+    end
 
-    body = okta_post_user emails: [ { primary: true, value: RANDOM_USERNAME, type: "work" } ]
-    assert_response :created
-    assert_equal true, body["active"]
-    assert body["id"].present?
-    assert_includes body["schemas"], "urn:ietf:params:scim:schemas:core:2.0:User"
-    assert body["userName"].casecmp?(RANDOM_USERNAME)
-    id_user_one = body["id"]
+    id_user_one = okta_step "Required Test: Create Okta user with realistic values" do
+      body = okta_post_user emails: [ { primary: true, value: RANDOM_USERNAME, type: "work" } ]
+      assert_response :created
+      assert_equal true, body["active"]
+      assert body["id"].present?
+      assert_includes body["schemas"], "urn:ietf:params:scim:schemas:core:2.0:User"
+      assert body["userName"].casecmp?(RANDOM_USERNAME)
+      body["id"]
+    end
 
-    body = okta_get "/scim/v2/Users/#{id_user_one}"
-    assert_response :ok
-    assert body["userName"].casecmp?(RANDOM_USERNAME)
+    okta_step "Required Test: Verify that user was created" do
+      body = okta_get "/scim/v2/Users/#{id_user_one}"
+      assert_response :ok
+      assert body["userName"].casecmp?(RANDOM_USERNAME)
+    end
 
-    okta_post_user emails: [ { primary: true, value: RANDOM_USERNAME, type: "work" } ]
-    assert_response :conflict
+    okta_step "Required Test: Expect failure when recreating user with same values" do
+      okta_post_user emails: [ { primary: true, value: RANDOM_USERNAME, type: "work" } ]
+      assert_response :conflict
+    end
 
-    body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{RANDOM_USERNAME_CAPS}") }
-    assert_response :ok
-    assert_equal [ id_user_one ], body["Resources"].pluck("id")
+    okta_step "Required Test: Username Case Sensitivity Check" do
+      body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{RANDOM_USERNAME_CAPS}") }
+      assert_response :ok
+      assert_equal [ id_user_one ], body["Resources"].pluck("id")
+    end
 
-    body = okta_get "/scim/v2/Groups"
-    assert_response :not_found
-    assert_includes body["schemas"], ERROR_SCHEMA
+    okta_step "Optional Test: Verify Groups endpoint" do
+      body = okta_get "/scim/v2/Groups"
+      assert_response :not_found
+      assert_includes body["schemas"], ERROR_SCHEMA
+    end
 
-    body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{RANDOM_USERNAME_CAPS}") }, authorization: "non-token"
-    assert_response :unauthorized
-    assert body["detail"].present?
-    assert_equal "401", body["status"]
-    assert_includes body["schemas"], ERROR_SCHEMA
+    okta_step "Required Test: Check status 401" do
+      body = okta_get "/scim/v2/Users", { filter: %(userName eq "#{RANDOM_USERNAME_CAPS}") }, authorization: "non-token"
+      assert_response :unauthorized
+      assert body["detail"].present?
+      assert_equal "401", body["status"]
+      assert_includes body["schemas"], ERROR_SCHEMA
+    end
 
-    body = okta_get "/scim/v2/Users/00919288221112222"
-    assert_response :not_found
-    assert body["detail"].present?
-    assert_equal "404", body["status"]
-    assert_includes body["schemas"], ERROR_SCHEMA
+    okta_step "Required Test: Check status 404" do
+      body = okta_get "/scim/v2/Users/00919288221112222"
+      assert_response :not_found
+      assert body["detail"].present?
+      assert_equal "404", body["status"]
+      assert_includes body["schemas"], ERROR_SCHEMA
+    end
   end
 
   private
+    def okta_step(name)
+      yield
+    rescue Minitest::Assertion => failure
+      raise failure, "#{name}: #{failure.message}", failure.backtrace
+    end
+
     def okta_get(path, params = {}, authorization: "Bearer #{TOKEN}")
       get path, params:, headers: {
         "Accept-Charset" => "utf-8",
