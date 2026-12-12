@@ -257,8 +257,50 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
       assert_no_changes -> { user.reload.attributes } do
         scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: false } })
         scim :put, scim_user_path(user), { userName: user.email_address, active: false }
+        scim :delete, scim_user_path(user)
       end
     end
+  end
+
+  test "a DELETE deactivates the user and ends their sessions, and keeps the user" do
+    user = users(:one)
+    user.sessions.create!
+
+    scim :delete, scim_user_path(user)
+
+    assert_response :no_content
+    assert_empty response.body
+    assert user.reload.deactivated_at?
+    assert_empty user.sessions
+    assert_equal false, scim(:get, scim_user_path(user))["active"]
+  end
+
+  test "a repeated DELETE answers 204" do
+    user = users(:one)
+
+    2.times do
+      scim :delete, scim_user_path(user)
+
+      assert_response :no_content
+    end
+    assert user.reload.deactivated_at?
+  end
+
+  test "a DELETE of an id that no user has is not found" do
+    scim :delete, "/scim/v2/Users/999999999"
+
+    assert_scim_error :not_found
+  end
+
+  test "a PUT with active true reactivates a user after a DELETE" do
+    user = users(:one)
+    scim :delete, scim_user_path(user)
+
+    body = scim :put, scim_user_path(user), { userName: user.email_address, active: true }
+
+    assert_response :ok
+    assert_equal true, body["active"]
+    assert_not user.reload.deactivated_at?
   end
 
   test "a PATCH can name the attribute in a path" do
@@ -352,15 +394,13 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "SCIM refuses other methods, and deletes no user" do
-    { [ :delete, scim_user_path(users(:one)) ] => "GET, PUT, PATCH", [ :post, scim_user_path(users(:one)) ] => "GET, PUT, PATCH", [ :put, scim_users_path ] => "GET, POST" }.each do |(method, path), allowed|
+  test "SCIM refuses other methods" do
+    { [ :post, scim_user_path(users(:one)) ] => "GET, PUT, PATCH, DELETE", [ :put, scim_users_path ] => "GET, POST", [ :delete, scim_users_path ] => "GET, POST" }.each do |(method, path), allowed|
       scim method, path
 
       assert_scim_error :method_not_allowed
       assert_equal allowed, response.headers["Allow"]
     end
-
-    assert User.exists?(users(:one).id)
   end
 
   private

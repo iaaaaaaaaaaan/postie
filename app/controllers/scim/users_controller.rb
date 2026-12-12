@@ -61,8 +61,13 @@ class Scim::UsersController < ActionController::Metal
     end
   end
 
+  def destroy
+    User.transaction { User.lock.find(request.path_parameters[:id]).deactivate }
+    head :no_content
+  end
+
   def method_not_allowed
-    headers["Allow"] = request.path_parameters[:id] ? "GET, PUT, PATCH" : "GET, POST"
+    headers["Allow"] = request.path_parameters[:id] ? "GET, PUT, PATCH, DELETE" : "GET, POST"
     render_error :method_not_allowed, "The methods here are #{headers["Allow"]}."
   end
 

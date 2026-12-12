@@ -23,7 +23,7 @@ Rails.application.routes.draw do
 
   namespace :scim, path: "scim/v2", format: false do
     constraints id: /[1-9][0-9]*/ do
-      resources :users, path: "Users", only: %i[ index show create update ]
+      resources :users, path: "Users", only: %i[ index show create update destroy ]
       match "Users(/:id)", to: "users#method_not_allowed", via: :all, as: nil
     end
     match "(*path)", to: "users#not_found", via: :all, as: nil
