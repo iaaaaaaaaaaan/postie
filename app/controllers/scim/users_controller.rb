@@ -58,7 +58,7 @@ class Scim::UsersController < Scim::BaseController
 
     def filter
       filter = request.query_parameters["filter"] or return {}
-      email_address = filter.to_s[/\AuserName eq "([^"]*)"\z/i, 1] or raise Error.new(:bad_request, %(The only filter is userName eq "<email address>".), "invalidFilter")
+      email_address = filter.to_s[/\AuserName eq "([^"\0]*)"\z/i, 1] or raise Error.new(:bad_request, %(The only filter is userName eq "<email address>".), "invalidFilter")
       { email_address: }
     end
 
@@ -87,7 +87,7 @@ class Scim::UsersController < Scim::BaseController
       scim.each_with_object({}) do |(name, value), attributes|
         case name.downcase.delete_prefix("#{USER_SCHEMA.downcase}:")
         when "username"
-          raise Error.new(:bad_request, "userName must be a string.", "invalidValue") unless value.is_a?(String)
+          raise Error.new(:bad_request, "userName must be a string without a NUL character.", "invalidValue") unless value.is_a?(String) && value.exclude?("\0")
           attributes[:email_address] = value
         when "active"
           raise Error.new(:bad_request, "active must be true or false.", "invalidValue") unless value.in?([ true, false ])
