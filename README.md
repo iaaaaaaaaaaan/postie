@@ -62,7 +62,7 @@ POSTIE_ADMIN_PASSWORD=...
 
 ## Deploy with Kamal
 
-`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. `.kamal/secrets` reads every secret in the required variables from the shell that runs Kamal, so export them before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager.
+`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. `.kamal/secrets` reads every secret in the required variables from the shell that runs Kamal, so export them before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. For the first start, also set `POSTIE_ADMIN_EMAIL` in `config/deploy.yml` and export `POSTIE_ADMIN_PASSWORD`.
 
 ## Develop
 
