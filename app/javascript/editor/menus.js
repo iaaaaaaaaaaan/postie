@@ -27,11 +27,32 @@ export class Popover {
     if (focus) this.element.querySelector("input, select, button")?.focus()
   }
 
+  // The control that had the focus keeps it, or the next one that is still there takes it.
   refresh() {
     if (!this.isOpen) return
     const scroll = this.element.scrollTop
+    const before = this.controls()
+    const at = before.indexOf(document.activeElement)
     this.element.replaceChildren(...this.build())
     this.element.scrollTop = scroll
+    if (at < 0) return
+    const after = this.controls()
+    const same = (control) => after.find((other) => nameOf(other) === nameOf(control))
+    ;(before.slice(at).map(same).find(Boolean) || after.at(-1))?.focus()
+  }
+
+  // A drawing of the page puts a new opener in place of the old one: the menu moves to it, or closes.
+  follow(root) {
+    if (!this.isOpen || this.anchor.isConnected) return
+    const key = this.anchor.dataset.menu
+    const again = key && root.querySelector(`[data-menu="${key}"]`)
+    if (!again) return this.close()
+    again.classList.add("editor-anchor")
+    this.anchor = again
+  }
+
+  controls() {
+    return [ ...this.element.querySelectorAll("input, select, button:not(:disabled)") ]
   }
 
   close() {
@@ -48,6 +69,9 @@ export class Popover {
     return this.element.matches(":popover-open")
   }
 }
+
+// A control of a menu, told from the others by its label and its data.
+const nameOf = (control) => control.tagName + [ ...control.attributes ].filter(({ name }) => name === "aria-label" || name.startsWith("data-")).map(({ name, value }) => ` ${name}=${value}`).join("")
 
 export const menuHead = (title, note) => h("div", { class: "editor-menu-head" }, h("strong", { text: title }), note ? h("span", { class: "editor-muted", text: note }) : null)
 

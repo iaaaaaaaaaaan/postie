@@ -228,6 +228,50 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", exact_text: "design/font"
   end
 
+  test "a menu that stays open after a choice stays at what opened it" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    click_on "+ Case"
+    find(".editor-popover [data-value]:not(:disabled)", match: :first).click
+    assert_selector ".flow-case-name", count: 4
+    assert_menu_at find_button("+ Case")
+    send_keys :escape
+
+    find(".flow-send .flow-pill", match: :first).click
+    find(".editor-popover .editor-menu-row", text: "UPPER CASE").click
+    assert_selector ".editor-menu-applied"
+    assert_menu_at find(".flow-send .flow-pill", match: :first)
+  end
+
+  test "the keyboard keeps its place in a menu after a choice that keeps the menu open" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find_button("+ Case").send_keys(:enter)
+    find(".editor-popover select").select "action"
+    assert_equal "Field", page.active_element["aria-label"]
+
+    first, second = all(".editor-popover [data-value]:not(:disabled)").first(2).map { it["data-value"] }
+    find(".editor-popover [data-value='#{first}']").send_keys(:enter)
+    assert_selector ".flow-case-name", count: 4
+    assert_equal second, page.active_element["data-value"]
+    send_keys :enter
+    assert_selector ".flow-case-name", count: 5
+    send_keys :escape
+
+    find(".flow-send .flow-pill", match: :first).send_keys(:enter)
+    find(".editor-popover .editor-menu-row", text: "UPPER CASE").send_keys(:enter)
+    assert_selector ".editor-menu-applied"
+    assert_match(/\Alower case/, page.active_element.text)
+  end
+
   %w[ t1 t2 t3 t4 t5 t6 ].each do |name|
     test "the editor and the server give the same result for every recent event of flow #{name}" do
       record_events
@@ -377,6 +421,13 @@ class ConnectionsTest < ApplicationSystemTestCase
     # Below 900px the panes are tabs.
     def show_pane(name, width)
       click_on name if width < 900
+    end
+
+    # The open menu sits right below or right above what opened it, and beside it.
+    def assert_menu_at(opener)
+      menu, at = [ find(".editor-popover"), opener ].map { evaluate_script("arguments[0].getBoundingClientRect().toJSON()", it) }
+      assert_includes 0..8, [ menu["top"] - at["bottom"], at["top"] - menu["bottom"] ].max.round, "the menu is not above or below its opener"
+      assert menu["left"] < at["right"] && at["left"] < menu["right"], "the menu is not beside its opener"
     end
 
     # [ id, status, payload ] for each recent event, as the editor shows it and as the server runs it.

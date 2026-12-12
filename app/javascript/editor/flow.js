@@ -61,6 +61,7 @@ export class FlowPane {
           [ [ "values", "Values" ], [ "paths", "Fields" ] ].map(([ mode, label ]) => button(label, { "aria-pressed": String(state.pills === mode), onclick: () => { state.pills = mode; this.render() } })))),
       this.body)
     this.paint()
+    this.editor.popover.follow(this.element)
     if (keep) this.focusGap(keep.row, keep.i, keep.offset)
   }
 
@@ -115,7 +116,7 @@ export class FlowPane {
           h("span", { class: "flow-icon" }, icon("route")),
           h("h3", { class: "flow-title", text: "Route" }),
           h("span", { class: "flow-note", text: "the first case that matches runs" }),
-          this.headTools(button("+ Case", { onclick: (e) => this.openCaseMenu(e.currentTarget, step) }), remove)))
+          this.headTools(button("+ Case", { "data-menu": menuKey(step), onclick: (e) => this.openCaseMenu(e.currentTarget, step) }), remove)))
       element.route = step
       this.reg.steps[step.id] = element
       return h("div", { class: "flow-route-wrap" }, element,
@@ -270,7 +271,7 @@ export class FlowPane {
   // ---------- pills ----------
 
   pill(value, ctx) {
-    const element = h("button", { type: "button", class: "flow-pill", "data-path": ctx.path, onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openPillMenu(e.currentTarget, value, ctx) })
+    const element = h("button", { type: "button", class: "flow-pill", "data-path": ctx.path, "data-menu": menuKey(value), onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openPillMenu(e.currentTarget, value, ctx) })
     this.reg.pills.push({ element, value, ctx })
     return element
   }
@@ -652,9 +653,7 @@ export class FlowPane {
           query = e.target.value
           const at = e.target.selectionStart
           this.editor.popover.refresh()
-          const again = this.editor.popover.element.querySelector(".flow-search")
-          again.focus()
-          again.setSelectionRange(at, at)
+          this.editor.popover.element.querySelector(".flow-search").setSelectionRange(at, at)
         } })
       return [
         menuHead(options.title),
@@ -885,6 +884,11 @@ export class FlowPane {
 
 const ownerKey = (owner) => (!owner ? "top" : owner.otherwise ? `${owner.otherwise.id}:otherwise` : owner.id)
 const valuePart = (path) => ({ t: "value", value: { path, fns: [] } })
+
+// A part of the flow keeps its key in every drawing of the pane, so a menu finds its opener again.
+const menuKeys = new WeakMap()
+let lastKey = 0
+const menuKey = (part) => menuKeys.get(part) || menuKeys.set(part, `menu-${++lastKey}`).get(part)
 
 function caretOffset(element) {
   const selection = getSelection()
