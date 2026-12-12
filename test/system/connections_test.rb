@@ -432,6 +432,31 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-status", text: "Send · push"
   end
 
+  test "the keyboard moves between the panes of a narrow screen as tabs" do
+    record_events
+    emulate(scheme: "light", width: 800, touch: false)
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    assert_selector ".editor-event", count: EVENTS.size, visible: :all
+    find("[role=tab]", text: "Transform").send_keys(:right)
+    assert_equal "Output", page.active_element.text
+    assert_selector "[role=tab][aria-selected=true]", text: "Output"
+    assert_selector ".output-status", text: "Send · pull_request"
+    send_keys :right
+    assert_equal "Input", page.active_element.text
+    send_keys :end
+    assert_equal "Output", page.active_element.text
+    send_keys :home
+    assert_equal "Input", page.active_element.text
+    send_keys :left
+    assert_equal "Output", page.active_element.text
+    assert_selector ".output-status"
+
+    send_keys :tab
+    assert_not_equal "tab", page.active_element[:role]
+  end
+
   test "a user changes the source of a connection, and deletes it" do
     connect_github sending("Paid")
     sign_in_as users(:one)

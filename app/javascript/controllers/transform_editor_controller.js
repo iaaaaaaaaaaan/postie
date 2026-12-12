@@ -143,8 +143,23 @@ export default class extends Controller {
   }
 
   showPane({ currentTarget }) {
-    for (const tab of this.tabTargets) tab.setAttribute("aria-selected", String(tab === currentTarget))
+    for (const tab of this.tabTargets) {
+      tab.setAttribute("aria-selected", String(tab === currentTarget))
+      tab.tabIndex = tab === currentTarget ? 0 : -1
+    }
     this.element.dataset.pane = currentTarget.dataset.pane
+  }
+
+  // The arrow keys, Home and End move between the tabs and show the pane of the tab they reach.
+  moveTab(event) {
+    const tabs = this.tabTargets
+    const at = tabs.indexOf(event.target)
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[event.key]
+    if (at < 0 || to === undefined) return
+    event.preventDefault()
+    const tab = tabs.at(to % tabs.length)
+    tab.focus()
+    this.showPane({ currentTarget: tab })
   }
 
   // ---------- a field dragged from the Input tree, and pills linked to it ----------

@@ -24,9 +24,9 @@
   <% end %>
   <p class="editor-notice" role="status" data-transform-editor-target="notice"></p>
 
-  <div class="editor-tabs" role="tablist" aria-label="Panes">
+  <div class="editor-tabs" role="tablist" aria-label="Panes" data-action="keydown->transform-editor#moveTab">
     <% { input: "Input", flow: "Transform", output: "Output" }.each do |pane, name| %>
-      <%= ui_button name, size: :sm, id: "editor-tab-#{pane}", role: "tab", aria: { selected: pane == :flow, controls: "editor-#{pane}" },
+      <%= ui_button name, size: :sm, id: "editor-tab-#{pane}", role: "tab", tabindex: pane == :flow ? 0 : -1, aria: { selected: pane == :flow, controls: "editor-#{pane}" },
             data: { pane:, transform_editor_target: "tab", action: "transform-editor#showPane" } %>
     <% end %>
   </div>
