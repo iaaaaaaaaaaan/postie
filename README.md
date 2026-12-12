@@ -56,9 +56,9 @@ CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_c
 | Variable | Image value | Meaning |
 | --- | --- | --- |
 | `SOLID_QUEUE_IN_PUMA` | `true` | Background jobs run in the web server. Set it to `false` when another container runs `./bin/jobs`. |
-| `LOG_REQUESTS` | `false` | The web server does not log request paths, because the path of a webhook holds a secret token. |
+| `LOG_REQUESTS` | `false` | Thruster, the HTTP proxy in front of postie, does not log requests, because the path of a webhook holds a secret token. postie's own log leaves out webhook paths without this variable. |
 
-An empty value removes the value the image sets. An empty `SOLID_QUEUE_IN_PUMA` stops background jobs, and an empty `LOG_REQUESTS` logs every webhook token. Leave these variables out of your settings unless you mean to change them.
+An empty value removes the value the image sets. An empty `SOLID_QUEUE_IN_PUMA` stops background jobs, and an empty `LOG_REQUESTS` makes Thruster log every webhook token. Leave these variables out of your settings unless you mean to change them.
 
 ## Deploy with Kamal
 
