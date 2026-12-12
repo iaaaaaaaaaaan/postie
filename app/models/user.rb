@@ -18,6 +18,18 @@ class User < ApplicationRecord
     new(email_address:, password:).save!(context: :set_password) unless exists?
   end
 
+  def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:)
+    transaction do
+      if user = lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
+        user unless user.deactivated_at?
+      elsif email_verified == true
+        # A first sign-in of the same subject can link the user while this lookup waits for the lock.
+        active.lock.find_by(email_address:, oidc_subject: nil)&.tap { it.update!(oidc_issuer: issuer, oidc_subject: subject) } ||
+          active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
+      end
+    end
+  end
+
   def deactivate
     with_lock do
       update!(deactivated_at: Time.current) unless deactivated_at?

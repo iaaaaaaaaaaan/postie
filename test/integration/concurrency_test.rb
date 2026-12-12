@@ -49,6 +49,45 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     assert_equal 1, @user.sessions.count
   end
 
+  { "links" => {}, "finds by the subject" => { oidc_issuer: "https://idp.example.com", oidc_subject: "one" } }.each do |kind, link|
+    test "SSO sign-in fails when the user that it #{kind} is deactivated before it ends" do
+      @user.update!(link)
+      OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(uid: "one", info: { email: @user.email_address, email_verified: true })
+
+      locations = while_user_is_locked(-> { @user.deactivate }) { [ start_request(:get, "/auth/oidc/callback") ] }
+
+      assert_equal [ new_session_path ], locations
+      assert_empty @user.sessions
+    ensure
+      OmniAuth.config.mock_auth[:oidc] = nil
+    end
+  end
+
+  test "SSO sign-in finds the user that a first sign-in of the same subject links before it ends" do
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(uid: "one", info: { email: @user.email_address, email_verified: true })
+    link = -> { @user.update!(oidc_issuer: "https://idp.example.com", oidc_subject: "one") }
+
+    locations = while_user_is_locked(link) { [ start_request(:get, "/auth/oidc/callback") ] }
+
+    assert_equal [ root_path ], locations
+    assert_equal 1, @user.sessions.count
+  ensure
+    OmniAuth.config.mock_auth[:oidc] = nil
+  end
+
+  test "SSO sign-in fails when a first sign-in of another subject links the user before it ends" do
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(uid: "one", info: { email: @user.email_address, email_verified: true })
+    link = -> { @user.update!(oidc_issuer: "https://idp.example.com", oidc_subject: "two") }
+
+    locations = while_user_is_locked(link) { [ start_request(:get, "/auth/oidc/callback") ] }
+
+    assert_equal [ new_session_path ], locations
+    assert_empty @user.sessions
+    assert_equal "two", @user.reload.oidc_subject
+  ensure
+    OmniAuth.config.mock_auth[:oidc] = nil
+  end
+
   test "SCIM creates a user once, even for two requests at the same moment" do
     ENV["SCIM_TOKEN"] = "a-scim-token"
     requests = []
