@@ -74,7 +74,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :unprocessable_content
-    assert_select "#connection_transform_error", "Transform is invalid. A Send ends the run, so no step can follow it."
+    assert_select "#connection_transform_error", /Transform is invalid\. A Send ends the run, so no step can follow it\./
     assert_select "#connection_source_id [selected]", "shop"
     assert_equal transform, transform_in_form
   end
@@ -116,7 +116,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
   private
     def transform_in_form
-      JSON.parse(css_select("#connection_transform").sole.text)
+      JSON.parse(css_select("#connection_transform").sole["value"])
     end
 
     def options_of(select)

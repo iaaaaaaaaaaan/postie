@@ -1,0 +1,143 @@
+// The flow as the editor holds it, and how values read on screen.
+const { PostieCore: Core } = globalThis
+
+// ---------- the flow ----------
+
+// In the editor a text alternates text parts with other parts and starts and ends with a text part,
+// so every gap between two pills is a place to type. Empty text parts change no result.
+export function normText(parts) {
+  const out = []
+  for (const part of parts || []) {
+    const last = out[out.length - 1]
+    if (part.t === "text") {
+      if (last && last.t === "text") last.text += part.text
+      else out.push(part)
+      continue
+    }
+    if (!last || last.t !== "text") out.push({ t: "text", text: "" })
+    if (part.t === "each") part.parts = normText(part.parts)
+    out.push(part)
+  }
+  if (!out.length || out[out.length - 1].t !== "text") out.push({ t: "text", text: "" })
+  return out
+}
+
+// Calls fn(step) for every step, the steps of cases and of "everything else" included.
+export function forSteps(flow, fn) {
+  const visit = (steps) => {
+    for (const step of steps) {
+      fn(step)
+      if (step.type === "route") {
+        for (const c of step.cases) visit(c.steps)
+        visit(step.otherwise)
+      }
+    }
+  }
+  visit(flow.steps)
+}
+
+export function normalize(flow, main) {
+  forSteps(flow, (step) => {
+    if (step.type !== "send") return
+    if (!step.fields[main]) step.fields[main] = []
+    for (const name of Object.keys(step.fields)) step.fields[name] = normText(step.fields[name])
+  })
+  return flow
+}
+
+// The flow as postie stores it: the same, without the empty text parts the editor keeps.
+export function compact(flow) {
+  const copy = JSON.parse(JSON.stringify(flow))
+  const strip = (parts) => parts.filter((part) => part.t !== "text" || part.text !== "").map((part) => (part.t === "each" ? { ...part, parts: strip(part.parts) } : part))
+  forSteps(copy, (step) => {
+    if (step.type === "send") for (const name of Object.keys(step.fields)) step.fields[name] = strip(step.fields[name])
+  })
+  return copy
+}
+
+// The same flow, whatever the order of its keys.
+export function sameFlow(a, b) {
+  const sorted = (value) => (Array.isArray(value) ? value.map(sorted)
+    : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [ key, sorted(value[key]) ]))
+    : value)
+  return JSON.stringify(sorted(compact(a))) === JSON.stringify(sorted(compact(b)))
+}
+
+export function nextId(flow, prefix) {
+  let n = 0
+  forSteps(flow, (step) => {
+    for (const owner of [ step ].concat(step.cases || [])) {
+      const number = /^\D*(\d+)$/.exec(owner.id)
+      if (number) n = Math.max(n, Number(number[1]))
+    }
+  })
+  return prefix + (n + 1)
+}
+
+export const isEnd = (step) => step.type === "send" || step.type === "route"
+
+// ---------- values ----------
+
+export function kindOf(value) {
+  if (value == null) return "null"
+  if (Array.isArray(value)) return "list"
+  if (typeof value === "object") return "object"
+  if (typeof value === "string") return "text"
+  if (typeof value === "boolean") return "bool"
+  return "number"
+}
+
+export const isDate = (value) => (typeof value === "string" || (typeof value === "number" && value >= 1e9)) && Core.seconds(value) != null
+
+// A field's place in the envelope, with * for any item of a list, as the Input tree and the pills share it.
+export const norm = (path) => Core.segments(path).map((key) => (/^\d+$/.test(key) ? "*" : key)).join(".")
+
+export const shortPath = (path) => Core.segments(path).filter((key, i) => !(i === 0 && (key === "body" || key === "headers"))).join(".") || "the item"
+
+// The nonce of the markup that the flow writes in this page. A webhook cannot know it, so its text
+// never reads as a link or a mention, here or in the payload.
+export const NONCE = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("")
+const MARK = new RegExp(`\u0001${NONCE}:([^\u0001\u0002]*)\u0002`, "g")
+
+export function localTime(at, options = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) {
+  return new Date(at * 1000).toLocaleString("en-US", options)
+}
+
+// Destination markup inside a value (a link, a local time) as a reader would see it.
+function unmark(value) {
+  return value.replace(MARK, (match, markup) => {
+    const date = /^<!date\^(-?\d+)\^/.exec(markup)
+    if (date) return localTime(Number(date[1]))
+    if (/^<!\w+>$/.test(markup)) return "@" + markup.slice(2, -1)
+    const link = /^<([^|>]*)\|?([^>]*)>$/.exec(markup)
+    return link ? `${decode(link[2] || link[1])} ↗` : decode(markup)
+  })
+}
+
+// Slack's escaping, undone for the screen.
+const decode = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+
+// A value as a pill or a rule shows it: { text, kind, title }.
+export function show(value, max = 40) {
+  if (value == null) return { text: "—", kind: "missing", title: "No value for this event" }
+  if (Array.isArray(value)) return { text: `${value.length} item${value.length === 1 ? "" : "s"}`, kind: "list", title: JSON.stringify(value, null, 2).slice(0, 600) }
+  if (typeof value === "object") return { text: `{${Object.keys(value).length} keys}`, kind: "object", title: JSON.stringify(value, null, 2).slice(0, 600) }
+  if (typeof value === "string") {
+    const shown = unmark(value)
+    if (shown === "") return { text: '""', kind: "missing", title: "Empty text" }
+    const line = shown.replace(/\n/g, "⏎ ")
+    return { text: line.length > max ? line.slice(0, max - 1) + "…" : line, kind: "text", title: shown }
+  }
+  return { text: String(value), kind: typeof value === "boolean" ? "bool" : "number", title: String(value) }
+}
+
+// The fields of a value, depth first, with their values, for the field pickers.
+export function fieldsOf(value, prefix = "", out = [], depth = 0) {
+  if (depth > 5 || out.length > 300 || !value || typeof value !== "object" || Array.isArray(value)) return out
+  for (const key of Object.keys(value)) {
+    const path = prefix ? `${prefix}.${key}` : key
+    out.push({ path, value: value[key] })
+    fieldsOf(value[key], path, out, depth + 1)
+  }
+  return out
+}
