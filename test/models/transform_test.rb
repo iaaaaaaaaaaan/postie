@@ -178,6 +178,15 @@ class TransformTest < ActiveSupport::TestCase
     assert_equal read_too_much, Transform.run(flow, envelope(items: Array.new(200_000)))
   end
 
+  test "a rule that finds its text early in a long list matches, since it reads no further" do
+    flow = { mode: "visual", steps: [
+      { id: "f1", type: "filter", match: "all", rules: [ { value: { path: "body.items", fns: [] }, op: "contains", right: "x" } ] },
+      { id: "s1", type: "send", fields: { text: [ text("Matched") ] } }
+    ] }
+
+    assert_equal sent("Matched"), Transform.run(flow, envelope(items: [ "x", *Array.new(99_999) ]))
+  end
+
   test "the editor's preview of the steps a run did not reach stops at the read limit too" do
     editor = "#{Transform::SOURCE};\nfunction postieRun(flow, input, nonce) { const r = PostieEdges.deliver(\"slack\", JSON.parse(flow), JSON.parse(input), nonce, { preview: true }); return JSON.stringify({ status: r.status, payload: r.payload, message: r.message }) }"
     flow = { mode: "visual", steps: [
