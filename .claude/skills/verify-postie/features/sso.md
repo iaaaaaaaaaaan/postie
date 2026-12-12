@@ -9,7 +9,7 @@ When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`
 - `sso-subject` signs in a linked user by the subject, whatever email address the provider sends.
 - `sso-refusal` refuses an unknown email address, an email address that is not verified, the email address of a user linked to another subject, and a deactivated user, all with one message.
 - `sso-failure` leads back to the sign-in page with another message when the provider or the network fails.
-- `sso-active` shows a linked user with no password as **Active** in the list of users.
+- `sso-active` shows a user with no password as **Active** in the list of users when they are linked to `OIDC_ISSUER`, and as **No password** when the link is to another issuer or SSO is off.
 
 ## How to get to it (user POV)
 
@@ -47,4 +47,4 @@ Preconditions:
 - Only development and test discover an `http://` issuer. Production discovers over https only.
 - Some providers send `email_verified: false` for everyone. authentik 2025.10 and later does so by default, through its managed email scope mapping. postie then refuses every first sign-in, until the authentik admin adds a custom email scope mapping that returns `email_verified: true`.
 - The mock keeps running after `verify stop`. If you started it, remove only it with `docker compose --file compose.dev.yaml rm --stop --force oidc`. Never run `docker compose down`, which stops the PostgreSQL that every run shares.
-- This recipe proves the flow against the mock, not against Okta. `bin/rails test` covers the refusals of a deactivated user, the production redirect URI from `BASE_URL`, and the boot without a client.
+- This recipe proves the flow against the mock, not against Okta. `bin/rails test` covers the refusals of a deactivated user, the production redirect URI from `BASE_URL`, the boot without a client, and **No password** for a user linked to another issuer.
