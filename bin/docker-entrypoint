@@ -1,5 +1,8 @@
 #!/bin/bash -e
 
+# Docker Compose, Kamal and an env file can pass an empty value, which replaces the value that the Dockerfile sets.
+export LOG_REQUESTS="${LOG_REQUESTS:-false}" SOLID_QUEUE_IN_PUMA="${SOLID_QUEUE_IN_PUMA:-true}"
+
 # If running the rails server then create or migrate existing database
 if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
   ./bin/rails db:prepare users:create_first

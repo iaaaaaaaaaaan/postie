@@ -60,8 +60,6 @@ POSTIE_ADMIN_PASSWORD=...
 | `SOLID_QUEUE_IN_PUMA` | `true` | Background jobs run in the web server. Set it to `false` when another container runs `./bin/jobs`. |
 | `LOG_REQUESTS` | `false` | Thruster, the HTTP proxy in front of postie, does not log requests, because the path of a webhook holds a secret token. postie's own log leaves out webhook paths without this variable. |
 
-An empty value removes the value the image sets. An empty `SOLID_QUEUE_IN_PUMA` stops background jobs, and an empty `LOG_REQUESTS` makes Thruster log every webhook token. Leave these variables out of your settings unless you mean to change them.
-
 ## Deploy with Kamal
 
 `config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. `.kamal/secrets` reads every secret in the required variables from the shell that runs Kamal, so export them before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager.
