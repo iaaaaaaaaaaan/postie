@@ -29,6 +29,8 @@ POSTIE_ADMIN_EMAIL=admin@example.com
 POSTIE_ADMIN_PASSWORD=...
 ```
 
+The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_URL`. When `BASE_URL` is an `https` address, put a proxy in front of postie that serves HTTPS for that address and sends the `X-Forwarded-Proto: https` header. Without that header, postie rejects the sign-in form.
+
 ### Required variables
 
 | Variable | Value |
@@ -62,7 +64,7 @@ POSTIE_ADMIN_PASSWORD=...
 
 ## Deploy with Kamal
 
-`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. `.kamal/secrets` reads every secret in the required variables from the shell that runs Kamal, so export them before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. For the first start, also set `POSTIE_ADMIN_EMAIL` in `config/deploy.yml` and export `POSTIE_ADMIN_PASSWORD`.
+`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. `.kamal/secrets` reads every secret in the required variables from the shell that runs Kamal, so export them before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. For the first start, also set `POSTIE_ADMIN_EMAIL` in `config/deploy.yml` and export `POSTIE_ADMIN_PASSWORD`. kamal-proxy serves HTTPS only when the `proxy` section in `config/deploy.yml` sets `ssl`. The comment above that section lists what HTTPS also needs.
 
 ## Develop
 
