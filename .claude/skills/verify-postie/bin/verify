@@ -31,7 +31,8 @@ free_port() {
 }
 
 cmd_launch() {
-  local id port dir db email=admin@example.com password=postie-development
+  local id port dir db jobs="" email=admin@example.com password=postie-development
+  [ "${1:-}" = --jobs ] && jobs=1
   id="$(date +%Y%m%d-%H%M%S)-$$"
   db="postie_verify_${id//-/_}"
   docker compose --progress quiet --file compose.dev.yaml up --detach --wait || die "cannot start PostgreSQL in Docker"
@@ -43,15 +44,54 @@ cmd_launch() {
   port="$(free_port)"; echo "$port" > "$dir/port"
   POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare users:create_first > "$dir/prepare.log" 2>&1 ||
     { cat "$dir/prepare.log" >&2; die "cannot prepare the database (run: $0 stop $id)"; }
-  PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" \
-    bin/rails server -b 127.0.0.1 -P "$dir/server.pid" > "$dir/server.log" 2>&1 &
+  if [ -n "$jobs" ]; then
+    bin/rails db:schema:load SCHEMA=db/queue_schema.rb >> "$dir/prepare.log" 2>&1 ||
+      { cat "$dir/prepare.log" >&2; die "cannot load the queue schema (run: $0 stop $id)"; }
+    touch "$dir/jobs"
+  fi
+  start_server "$id"
+  echo "EMAIL=$email"; echo "PASSWORD=$password"
+}
+
+start_server() {
+  local dir port settings pid
+  local as_group_leader=(perl -e 'setpgrp; exec @ARGV or die "$!"')
+  dir="$(run_dir "$1")"; port="$(cat "$dir/port")"
+  settings=(PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters")
+  # Without OBJC_DISABLE_INITIALIZE_FORK_SAFETY, the job processes can abort right after the fork.
+  [ -e "$dir/jobs" ] && settings+=(SOLID_QUEUE_IN_PUMA=1 OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES)
+  env "${settings[@]}" "${as_group_leader[@]}" \
+    bin/rails server -b 127.0.0.1 -P "$dir/server.pid" >> "$dir/server.log" 2>&1 &
+  pid=$!
   for _ in $(seq 1 60); do
-    if [ -s "$dir/slack_url" ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)" = 200 ]; then
-      echo "RUN_ID=$id"; echo "URL=http://127.0.0.1:$port"; echo "SLACK=$(cat "$dir/slack_url")"; echo "EVIDENCE=$EVIDENCE/$id"; echo "EMAIL=$email"; echo "PASSWORD=$password"; return
+    if [ -s "$dir/slack_url" ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)" = 200 ] &&
+      { [ ! -e "$dir/jobs" ] || ps -axo pgid=,command= | awk -v group="$pid" '$1 == group && /solid-queue-worker/' | grep -q .; }; then
+      echo "RUN_ID=$1"; echo "URL=http://127.0.0.1:$port"; echo "SLACK=$(cat "$dir/slack_url")"; echo "EVIDENCE=$EVIDENCE/$1"; return
     fi
     sleep 0.5
   done
-  tail -20 "$dir/server.log" "$dir/fake_slack.log" >&2; die "server not ready after 30s (run: $0 stop $id)"
+  tail -20 "$dir/server.log" "$dir/fake_slack.log" >&2; die "server not ready after 30s (run: $0 stop $1)"
+}
+
+cmd_kill() {
+  local dir pid
+  dir="$(run_dir "${1:-}")"; pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || die "the server of $1 is not running"
+  [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ] || die "server $pid does not lead its own process group"
+  ps -axo pid=,ppid=,pgid=,command= | awk -v group="$pid" '$3 == group'
+  kill -9 -- "-$pid"
+  for _ in $(seq 1 20); do ps -axo pgid= | grep -qx " *$pid" || break; sleep 0.25; done
+  ! ps -axo pgid= | grep -qx " *$pid" || die "process group $pid is still alive"
+  echo "killed process group $pid of $1"
+}
+
+cmd_start() {
+  local dir pid
+  dir="$(run_dir "${1:-}")"; pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then die "the server of $1 is running"; fi
+  ! lsof -ti "tcp:$(cat "$dir/port")" -sTCP:LISTEN >/dev/null 2>&1 || die "port $(cat "$dir/port") is taken"
+  export DATABASE_URL; DATABASE_URL="$(cat "$dir/database_url")"
+  start_server "$1"
 }
 
 cmd_doctor() {
@@ -106,7 +146,9 @@ case "${1:-}" in
   doctor) shift; cmd_doctor "$@" ;;
   http)   shift; cmd_http "$@" ;;
   browse) shift; cmd_browse "$@" ;;
+  kill)   shift; cmd_kill "$@" ;;
+  start)  shift; cmd_start "$@" ;;
   stop)   shift; cmd_stop "$@" ;;
   list)   shift; cmd_list ;;
-  *) echo "usage: $0 launch | doctor RUN_ID | http RUN_ID PATH [NAME] [CURL_ARG...] | browse RUN_ID STEP... | stop RUN_ID | list" >&2; exit 2 ;;
+  *) echo "usage: $0 launch [--jobs] | doctor RUN_ID | http RUN_ID PATH [NAME] [CURL_ARG...] | browse RUN_ID STEP... | kill RUN_ID | start RUN_ID | stop RUN_ID | list" >&2; exit 2 ;;
 esac
