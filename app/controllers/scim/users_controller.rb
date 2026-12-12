@@ -1,5 +1,9 @@
 class Scim::UsersController < Scim::BaseController
   USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User"
+  # A PATCH path as RFC 7644 Figure 7 defines it, such as active, name.givenName, or emails[type eq "work"].value, with an optional schema URI
+  # in front. postie checks no filter in brackets, because it reads no path that has one.
+  ATTRIBUTE_NAME = /[a-z$][\w$-]*/i
+  PATH = /\A([a-z][a-z\d+.-]*:\S+:)?#{ATTRIBUTE_NAME}(\.#{ATTRIBUTE_NAME})?(\[.+\](\.#{ATTRIBUTE_NAME})?)?\z/i
 
   rescue_from(ActiveRecord::RecordNotFound) { render_error :not_found, "No user has this id." }
   rescue_from(ActiveRecord::RecordNotUnique) { render_taken }
@@ -75,7 +79,7 @@ class Scim::UsersController < Scim::BaseController
       operations.reduce({}) do |attributes, operation|
         raise Error.new(:bad_request, "Each operation must be a replace.", "invalidSyntax") unless operation.is_a?(Hash) && operation["op"].to_s.casecmp?("replace")
         path = operation["path"]
-        raise Error.new(:bad_request, "path must be a string.", "invalidPath") unless path.nil? || path.is_a?(String)
+        raise Error.new(:bad_request, %(path must name an attribute, such as "active".), "invalidPath") unless path.nil? || (path.is_a?(String) && path.match?(PATH))
 
         attributes.merge attributes_in(path ? { path => operation["value"] } : operation["value"])
       end

@@ -373,13 +373,17 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
   test "a PATCH of attributes that postie does not keep changes nothing" do
     user = users(:one)
+    # The paths of RFC 7644 Figure 8 and section 3.10, and others that name no attribute that postie keeps.
+    paths = [
+      "members", "name.familyName", 'addresses[type eq "work"]',
+      'members[value eq "2819c223-7f76-453a-919d-413861904646"]', 'members[value eq "2819c223-7f76-453a-919d-413861904646"].displayName',
+      "#{USER_SCHEMA}:name.givenName", "urn:ietf:params:scim:schemas:exampleCo:2.0:hr:age",
+      "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:active", "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager.$ref",
+      'emails[type eq "work"].value', "activ"
+    ]
 
     assert_no_changes -> { user.reload.attributes } do
-      scim :patch, scim_user_path(user), patch_op(
-        { op: "replace", value: { password: "new password" } },
-        { op: "replace", path: "name.givenName", value: "One" },
-        { op: "replace", path: "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:active", value: false }
-      )
+      scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { password: "new password" } }, *paths.map { { op: "replace", path: it, value: false } })
     end
     assert_response :ok
   end
@@ -398,10 +402,10 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  [ 5, true, [ "active" ], { "active" => true } ].each do |path|
-    test "a PATCH with the path #{path.inspect} is refused" do
+  [ 5, true, [ "active" ], { "active" => true }, "/active", "", "active ", "1active", "active.", "emails[" ].each do |path|
+    test "a PATCH with the path #{path.inspect} is refused and changes nothing" do
       assert_no_changes -> { users(:one).reload.attributes } do
-        scim :patch, scim_user_path(users(:one)), patch_op({ op: "replace", path:, value: false })
+        scim :patch, scim_user_path(users(:one)), patch_op({ op: "replace", value: { active: false } }, { op: "replace", path:, value: false })
       end
 
       assert_scim_error :bad_request, "invalidPath"
