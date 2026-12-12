@@ -20,9 +20,7 @@ gem "jbuilder"
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 gem "bcrypt", "~> 3.1.7"
 
-# Sign in with OpenID Connect [https://github.com/omniauth/omniauth_openid_connect]
 gem "omniauth_openid_connect", ">= 0.8.2"
-# Protect the request phase of OmniAuth with the authenticity token [https://github.com/cookpad/omniauth-rails_csrf_protection]
 gem "omniauth-rails_csrf_protection", "~> 2.0"
 
 gem "liquid"

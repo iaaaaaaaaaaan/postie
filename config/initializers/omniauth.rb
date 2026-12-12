@@ -1,4 +1,3 @@
-# Runs after default_url_options.rb, because the provider sends users back to the URL of this server.
 oidc = Rails.configuration.x.oidc
 
 if oidc.issuer

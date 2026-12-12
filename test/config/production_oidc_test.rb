@@ -6,7 +6,6 @@ class ProductionOidcTest < ActiveSupport::TestCase
 
   OIDC = { "OIDC_ISSUER" => "https://idp.example.com", "OIDC_CLIENT_ID" => "postie", "OIDC_CLIENT_SECRET" => "a client secret" }
 
-  # Visits the sign-in page, then clicks the button for SSO. The identity provider answers discovery with its endpoints.
   SCRIPT = <<~'RUBY'
     Config = Struct.new(:authorization_endpoint, :token_endpoint, :userinfo_endpoint, :jwks_uri)
     OpenIDConnect::Discovery::Provider::Config.define_singleton_method(:discover!) do |issuer|
@@ -20,7 +19,6 @@ class ProductionOidcTest < ActiveSupport::TestCase
     cookie = page.headers["set-cookie"][/\A[^;]+/]
     sso = browser.post("https://postie.example.com/auth/oidc", **headers, "HTTP_COOKIE" => cookie, params: { authenticity_token: token })
     if state = sso.location&.then { Rack::Utils.parse_query(URI(it).query)["state"] }
-      # The identity provider returns with the state, and without a code or an error.
       callback = browser.get("https://postie.example.com/auth/oidc/callback?state=#{state}", **headers, "HTTP_COOKIE" => sso.headers["set-cookie"][/\A[^;]+/])
       alert = browser.get(callback.location, **headers, "HTTP_COOKIE" => callback.headers["set-cookie"][/\A[^;]+/]).body[/Sign-in with SSO failed\. Try again\./]
     end

@@ -41,7 +41,6 @@ Rails.application.configure do
 
   config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
 
-  # Sign-in with SSO is on, whatever the environment variables say.
   config.x.oidc.issuer = "https://idp.example.com"
   config.x.oidc.client_id = "postie"
   config.x.oidc.client_secret = "a client secret"

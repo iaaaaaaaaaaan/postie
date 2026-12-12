@@ -16,7 +16,6 @@ services:
       interval: 1s
       retries: 30
 
-  # A mock identity provider for sign-in with SSO. Only --profile oidc starts it. Every path is an issuer, such as http://127.0.0.1:5556/okta.
   oidc:
     image: ghcr.io/navikt/mock-oauth2-server:2.1.10
     profiles:

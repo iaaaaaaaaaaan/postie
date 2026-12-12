@@ -33,7 +33,6 @@ module Postie
     # UiFormBuilder marks invalid fields itself.
     config.action_view.field_error_proc = proc { |html_tag| html_tag }
 
-    # Users sign in with one OpenID Connect provider when OIDC_ISSUER is set. Docker Compose passes an unset variable as an empty one.
     env = ENV.to_h.compact_blank
     if env["OIDC_ISSUER"]
       config.x.oidc.issuer = env["OIDC_ISSUER"]
