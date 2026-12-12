@@ -13,6 +13,7 @@ class SignInTest < ApplicationSystemTestCase
       emulate(scheme:, width:, touch:)
       visit new_session_path
       assert_emulated(scheme:, width:, touch:)
+      assert_button "Sign in with SSO"
       assert_design "sign-in #{label}", lacking: [ "scroll regions" ]
 
       fill_in "Email address", with: "one@example.com"

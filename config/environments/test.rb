@@ -41,6 +41,10 @@ Rails.application.configure do
 
   config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
 
+  config.x.oidc.issuer = "https://idp.example.com"
+  config.x.oidc.client_id = "postie"
+  config.x.oidc.client_secret = "a client secret"
+
   config.active_record.encryption.primary_key = "test primary key"
   config.active_record.encryption.deterministic_key = "test deterministic key"
   config.active_record.encryption.key_derivation_salt = "test key derivation salt"
