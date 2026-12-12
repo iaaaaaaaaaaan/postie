@@ -160,6 +160,18 @@ class TransformTest < ActiveSupport::TestCase
     assert_equal read_too_much, Transform.run(flow, envelope(items: Array.new(200_000)))
   end
 
+  test "For each counts the text it writes for each item, so a long text over a list stops at the read limit" do
+    flow = send_flow(each("body.items", text("x" * 60_000)))
+
+    assert_equal read_too_much, Transform.run(flow, envelope(items: Array.new(1_000)))
+  end
+
+  test "For each counts the text it writes between items, so a long one over a list stops at the read limit" do
+    flow = send_flow({ t: "each", list: { path: "body.items", fns: [] }, sep: "x" * 60_000, parts: [] })
+
+    assert_equal read_too_much, Transform.run(flow, envelope(items: Array.new(1_000)))
+  end
+
   test "a rule that searches a list counts its items, so a long list stops at the read limit" do
     flow = { mode: "visual", steps: [ { id: "f1", type: "filter", match: "any", rules: Array.new(20) { { value: { path: "body.items", fns: [] }, op: "contains", right: "x" } } } ] }
 

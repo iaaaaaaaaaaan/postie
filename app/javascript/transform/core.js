@@ -29,8 +29,9 @@
   // nulls holds nothing to read, yet a For each or a search goes through every item, so a run also
   // counts PART_COST for each value it reads, each format it applies and each item of a list it
   // searches, and for a For each, before it starts, PART_COST for each item and each part of each item.
-  // At that cost, QuickJS on the server reaches the limit well within its time limit. Outside a run
-  // nothing is counted.
+  // A For each also writes its text parts and the text between items once for each item, so it counts
+  // their characters for each item too, before it starts. At that cost, QuickJS on the server reaches
+  // the limit well within its time limit. Outside a run nothing is counted.
 
   const READ_LIMIT = 10_000_000
   const SEARCH_SPEED = 8
@@ -389,7 +390,8 @@
         else {
           const items = list(evalValue(part.list, scope, ctx))
           if (item == null) rec.count(k, items.length)
-          charge(PART_COST * items.length * (1 + part.parts.length))
+          const written = part.parts.reduce((n, p) => n + (p.t === "text" ? p.text.length : 0), part.sep.length)
+          charge(items.length * (PART_COST * (1 + part.parts.length) + written))
           out += items.map((one, j) => render(part.parts, one, rec, k, j)).join(part.sep)
         }
       })
