@@ -39,6 +39,20 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     assert_equal 1, @user.sessions.count
   end
 
+  { "links" => {}, "finds by the subject" => { oidc_issuer: "https://idp.example.com", oidc_subject: "one" } }.each do |kind, link|
+    test "SSO sign-in fails when the user that it #{kind} is deactivated before it ends" do
+      @user.update!(link)
+      OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(uid: "one", info: { email: @user.email_address, email_verified: true })
+
+      locations = while_user_is_locked(-> { @user.deactivate }) { [ start_request(:get, "/auth/oidc/callback") ] }
+
+      assert_equal [ new_session_path ], locations
+      assert_empty @user.sessions
+    ensure
+      OmniAuth.config.mock_auth[:oidc] = nil
+    end
+  end
+
   private
     # Starts the requests that the block returns. When all of them wait for the user, makes the change and lets them go on.
     def while_user_is_locked(change = -> { })

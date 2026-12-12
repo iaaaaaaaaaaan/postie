@@ -5,4 +5,8 @@
     <%= form.submit "Sign in" %>
     <%= ui_button "Forgot password?", href: new_password_path %>
   <% end %>
+  <% if Rails.configuration.x.oidc.issuer %>
+    <%# Turbo cannot follow the redirect to the identity provider. %>
+    <div class="signed-out-section"><%= ui_button "Sign in with SSO", href: "/auth/oidc", method: :post, data: { turbo: false } %></div>
+  <% end %>
 <% end %>

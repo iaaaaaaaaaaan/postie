@@ -18,6 +18,17 @@ class User < ApplicationRecord
     new(email_address:, password:).save!(context: :set_password) unless exists?
   end
 
+  # The first sign-in with OpenID Connect links the user with the verified email address to the subject. Later sign-ins find the user by the subject alone.
+  def self.authenticate_by_oidc(issuer:, subject:, email_address:, email_verified:)
+    transaction do
+      if user = lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
+        user unless user.deactivated_at?
+      elsif email_verified == true
+        active.lock.find_by(email_address:, oidc_subject: nil)&.tap { it.update!(oidc_issuer: issuer, oidc_subject: subject) }
+      end
+    end
+  end
+
   def deactivate
     transaction do
       update!(deactivated_at: Time.current)

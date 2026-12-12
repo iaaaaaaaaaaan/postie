@@ -1,5 +1,12 @@
 Rails.application.routes.draw do
   resource :session, only: %i[ new create destroy ]
+
+  # OmniAuth answers POST /auth/oidc itself, and sends the user to one of these afterwards.
+  if Rails.configuration.x.oidc.issuer
+    get "auth/oidc/callback", to: "sessions/oidc#create"
+    get "auth/failure", to: "sessions/oidc#failure"
+  end
+
   resources :passwords, param: :token, only: %i[ new create edit update ]
 
   # Every verb has a route, because Rails logs the path of a request without one.
