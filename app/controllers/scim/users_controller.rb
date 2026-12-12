@@ -74,8 +74,10 @@ class Scim::UsersController < Scim::BaseController
 
       operations.reduce({}) do |attributes, operation|
         raise Error.new(:bad_request, "Each operation must be a replace.", "invalidSyntax") unless operation.is_a?(Hash) && operation["op"].to_s.casecmp?("replace")
+        path = operation["path"]
+        raise Error.new(:bad_request, "path must be a string.", "invalidPath") unless path.nil? || path.is_a?(String)
 
-        attributes.merge attributes_in(operation["path"] ? { operation["path"] => operation["value"] } : operation["value"])
+        attributes.merge attributes_in(path ? { path => operation["value"] } : operation["value"])
       end
     end
 

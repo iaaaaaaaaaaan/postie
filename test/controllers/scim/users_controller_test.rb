@@ -374,6 +374,16 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  [ 5, true, [ "active" ], { "active" => true } ].each do |path|
+    test "a PATCH with the path #{path.inspect} is refused" do
+      assert_no_changes -> { users(:one).reload.attributes } do
+        scim :patch, scim_user_path(users(:one)), patch_op({ op: "replace", path:, value: false })
+      end
+
+      assert_scim_error :bad_request, "invalidPath"
+    end
+  end
+
   test "a PATCH with an active that is not a boolean is refused" do
     scim :patch, scim_user_path(users(:one)), patch_op({ op: "replace", value: { active: "False" } })
 
