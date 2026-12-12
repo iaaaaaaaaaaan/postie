@@ -4,7 +4,6 @@
 #   SCIM_TOKEN=<token> okta-scim <SCIM base URL> [evidence dir]
 #
 # The SCIM base URL is the one that an Okta admin enters, such as http://127.0.0.1:3900/scim/v2.
-# Each run creates one user with a new userName, because postie deletes no users.
 # With an evidence dir, each request and its answer go to okta-<number>-<name>.*.txt in it.
 # Exits 1 at the first wrong answer. The last lines are USER_ID=<id> and USER_NAME=<userName>.
 require "fileutils"
@@ -22,7 +21,6 @@ PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
 
 $number = 0
 
-# Sends one request as Okta does, saves it and its answer, and exits unless the status is right and the block is true.
 def okta(name, method, path, status, body: nil, content_type: "application/scim+json", token: TOKEN)
   $number += 1
   uri = URI("#{BASE_URL}#{path}")
@@ -82,7 +80,6 @@ id = user["id"]
 okta("read", :get, "/Users/#{id}", 200) { it["id"] == id && it["userName"] == user_name.downcase && it["emails"][0]["value"] == user_name.downcase }
 okta("exists check in capitals", :get, filter(user_name.upcase), 200) { it["totalResults"] == 1 && it["Resources"].map { |found| found["id"] } == [ id ] }
 
-# Okta imports users 100 at a time, from startIndex 1, until it has totalResults users.
 ids = []
 start_index = 1
 loop do
@@ -100,7 +97,6 @@ ids.first(3).each.with_index(1) do |expected, index|
   okta("page of 1 at #{index}", :get, "/Users?startIndex=#{index}&count=1", 200) { it["Resources"].map { |found| found["id"] } == [ expected ] }
 end
 
-# Okta's Classic apps read the user, change attributes, and PUT the whole user back.
 user = okta("read before update", :get, "/Users/#{id}", 200)
 okta("PUT update", :put, "/Users/#{id}", 200, body: user.merge("userName" => new_user_name, "name" => { "givenName" => "Okta", "familyName" => "Renamed" })) do
   it["userName"] == new_user_name.downcase && it["active"] == true
@@ -108,7 +104,6 @@ end
 user = okta("read before deactivate", :get, "/Users/#{id}", 200)
 okta("PUT deactivate", :put, "/Users/#{id}", 200, body: user.merge("active" => false)) { it["active"] == false && it["userName"] == new_user_name.downcase }
 
-# Okta's other apps PATCH only active.
 okta("PATCH reactivate", :patch, "/Users/#{id}", 200, body: { schemas: [ PATCH_SCHEMA ], Operations: [ { op: "replace", value: { active: true } } ] }) { it["active"] == true }
 
 okta("create again", :post, "/Users", 409, body: { schemas: [ USER_SCHEMA ], userName: new_user_name, active: true }) do

@@ -43,7 +43,6 @@ cmd_launch() {
   port="$(free_port)"; echo "$port" > "$dir/port"
   POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare users:create_first > "$dir/prepare.log" 2>&1 ||
     { cat "$dir/prepare.log" >&2; die "cannot prepare the database (run: $0 stop $id)"; }
-  # Okta must know the token, so SCIM_TOKEN from the environment wins over a random one.
   echo "${SCIM_TOKEN:-$(openssl rand -hex 32)}" > "$dir/scim_token"
   PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" SCIM_TOKEN="$(cat "$dir/scim_token")" \
     bin/rails server -b 127.0.0.1 -P "$dir/server.pid" > "$dir/server.log" 2>&1 &

@@ -1,6 +1,3 @@
-# Okta provisions users here with SCIM 2.0 (RFC 7644). It creates users, changes their email addresses, and deactivates
-# and reactivates them. postie deletes no users, so it never reuses an id.
-#
 # ActionController::API would parse the body before authentication, to log it, and outside rescue_from.
 class Scim::UsersController < ActionController::Metal
   ActionController::API.without_modules(:Instrumentation, :ParamsWrapper).each { include it }
@@ -26,7 +23,6 @@ class Scim::UsersController < ActionController::Metal
   rescue_from(Error) { |error| render_error error.status, error.message, error.scim_type }
   rescue_from(ActionDispatch::Http::Parameters::ParseError, ActionController::BadRequest) { render_error :bad_request, "The body is not JSON, or the request is not UTF-8.", "invalidSyntax" }
   rescue_from(ActiveRecord::RecordNotFound) { render_error :not_found, "No user has this id." }
-  # Only the database sees two requests that create the same user at once.
   rescue_from(ActiveRecord::RecordNotUnique) { render_taken }
   rescue_from ActiveRecord::RecordInvalid do |invalid|
     if invalid.record.errors.of_kind?(:email_address, :taken)
@@ -55,7 +51,6 @@ class Scim::UsersController < ActionController::Metal
     render_scim resource(user), status: :created, location: scim_user_url(user)
   end
 
-  # Okta's Classic apps PUT the whole user. Its other apps PATCH only what changes.
   def update
     attributes = request.put? ? user_attributes : patched_attributes
 
@@ -76,7 +71,6 @@ class Scim::UsersController < ActionController::Metal
   end
 
   private
-    # A blank SCIM_TOKEN turns SCIM off. Docker Compose passes a variable that is not set as an empty one.
     def authenticate
       token = ENV["SCIM_TOKEN"]
       return if token.present? && authenticate_with_http_token { |given| ActiveSupport::SecurityUtils.secure_compare(given, token) }
@@ -85,7 +79,6 @@ class Scim::UsersController < ActionController::Metal
       render_error :unauthorized, "The bearer token is missing or wrong."
     end
 
-    # Brings the user to the state that the request asks for, so a retried request changes nothing.
     def save(user, email_address: user.email_address, active: user.deactivated_at.nil?)
       User.transaction do
         user.update!(email_address:)
@@ -93,7 +86,6 @@ class Scim::UsersController < ActionController::Metal
       end
     end
 
-    # Okta asks only whether a userName exists. User normalizes the email address, so the filter ignores case.
     def filter
       filter = request.query_parameters["filter"] or return {}
       email_address = filter.to_s[/\AuserName eq "([^"]*)"\z/i, 1] or raise Error.new(:bad_request, %(The only filter is userName eq "<email address>".), "invalidFilter")
@@ -104,14 +96,12 @@ class Scim::UsersController < ActionController::Metal
       Integer(request.query_parameters[name], 10, exception: false)
     end
 
-    # POST and PUT send the whole user. A PUT without active keeps the user active or deactivated.
     def user_attributes
       attributes_in(body).tap do |attributes|
         raise Error.new(:bad_request, "userName is required.", "invalidValue") unless attributes.key?(:email_address)
       end
     end
 
-    # Okta replaces values as {"op":"replace","value":{"active":false}}. Other clients name the attribute in a path.
     def patched_attributes
       operations = body["Operations"]
       raise Error.new(:bad_request, "Operations must be a list.", "invalidSyntax") unless operations.is_a?(Array)
@@ -123,7 +113,6 @@ class Scim::UsersController < ActionController::Metal
       end
     end
 
-    # postie keeps userName and active, and ignores other attributes, such as name and password. Names ignore case.
     def attributes_in(scim)
       raise Error.new(:bad_request, "Attributes must be an object.", "invalidSyntax") unless scim.is_a?(Hash)
 

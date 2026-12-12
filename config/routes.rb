@@ -21,7 +21,6 @@ Rails.application.routes.draw do
     end
   end
 
-  # Okta provisions users with SCIM 2.0. Every other path and method under /scim/v2 gets a SCIM error too.
   namespace :scim, path: "scim/v2", format: false do
     constraints id: /[1-9][0-9]*/ do
       resources :users, path: "Users", only: %i[ index show create update ]

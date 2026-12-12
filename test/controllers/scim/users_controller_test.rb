@@ -6,7 +6,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error"
   PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
 
-  # The body of Okta's request that creates a user.
   OKTA_USER = {
     schemas: [ USER_SCHEMA ],
     userName: "Test.User@example.com",

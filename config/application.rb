@@ -26,7 +26,6 @@ module Postie
 
     config.action_mailer.default_options = { from: "postie@example.com" }
 
-    # The paths of webhooks and password links hold secret tokens. SCIM requests hold email addresses, in the query or the body.
     # Routes ignore a repeated slash, so this does too.
     UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim)/}
     config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: UNLOGGED_PATHS
