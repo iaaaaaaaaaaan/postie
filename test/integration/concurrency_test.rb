@@ -32,6 +32,16 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a deactivation keeps the time of another that ends while it waits" do
+    first = Time.utc(2026, 1, 1)
+
+    while_user_is_locked(-> { @user.update!(deactivated_at: first) }) do
+      [ Thread.new { User.find(@user.id).deactivate } ]
+    end
+
+    assert_equal first, @user.reload.deactivated_at
+  end
+
   test "sign-in waits for an unrelated change" do
     locations = while_user_is_locked(-> { @user.touch }) { [ start_sign_in ] }
 
