@@ -674,7 +674,7 @@
       "ref": "refs/tags/v1.2.0",
       "before": "10cffadeee0d8da193d4cdfc37f7d862661d1737",
       "after": "ade56bdb00aab6922365b151c6735eed79915860",
-      "compare": "https://github.com/acme/rd-site/compare/10cffadeee0d...fbb43010e30c",
+      "compare": "https://github.com/acme/rd-site/compare/10cffadeee0d...ade56bdb00aa",
       "pusher": {
         "name": "mina"
       },
