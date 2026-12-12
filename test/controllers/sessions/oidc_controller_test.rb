@@ -38,7 +38,9 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     "a deactivated user" => [ "deactivated@example.com", true ]
   }.each do |claims, (email, email_verified)|
     test "sign-in refuses #{claims}" do
-      sign_in_with_sso(subject: "jun", email:, email_verified:)
+      assert_no_difference -> { User.count } do
+        sign_in_with_sso(subject: "jun", email:, email_verified:)
+      end
 
       assert_refused
       assert_nil User.find_by(oidc_subject: "jun")
