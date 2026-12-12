@@ -4,8 +4,9 @@ require "test_helpers/slack_test_helper"
 class DeliveryJobTest < ActiveJob::TestCase
   include SlackTestHelper
 
+  setup { freeze_time }
+
   test "a message that Slack accepts is delivered" do
-    freeze_time
     slack = start_slack
 
     delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("Hello")
@@ -17,9 +18,8 @@ class DeliveryJobTest < ActiveJob::TestCase
 
   test "an event that the flow does not send is skipped" do
     slack = start_slack
-    transform = sending("Hello").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.missing", "fns" => [] }, "op" => "is not empty" } ]) }
 
-    delivery = deliver_to "#{slack.url}/services/deploys", transform: transform
+    delivery = deliver_to "#{slack.url}/services/deploys", transform: skipping
 
     assert_equal [ "skipped", nil, nil ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
     assert_empty slack.messages
@@ -48,7 +48,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_empty slack.messages
   end
 
-  [ 201, 204, 400, 404, 429, 500 ].each do |status|
+  [ 201, 204, 400, 404 ].each do |status|
     test "a message that Slack answers with #{status} fails" do
       slack = start_slack
 
@@ -57,6 +57,135 @@ class DeliveryJobTest < ActiveJob::TestCase
       assert_failed(/\ASlack answered #{status}\b/, delivery)
       assert_equal 1, slack.messages.size
     end
+  end
+
+  [ 429, 500 ].each do |status|
+    test "a message that Slack answers with #{status} is retried" do
+      slack = start_slack
+
+      delivery = deliver_to "#{slack.url}/status/#{status}"
+
+      assert_retried "Slack answered #{status} no_service", delivery
+      assert_equal 1, slack.messages.size
+    end
+  end
+
+  test "a retried message goes to Slack again a minute later, and has no error once Slack takes it" do
+    slack = start_slack_answering [ 500, {}, [ "busy" ] ]
+    delivery = deliver_to "#{slack.url}/services/deploys"
+    assert_retried "Slack answered 500 busy", delivery
+
+    travel 59.seconds
+    run_due_jobs
+    assert_equal 1, slack.messages.size
+
+    travel 1.second
+    run_due_jobs
+    assert_equal [ "delivered", nil, Time.current ], delivery.reload.values_at(:status, :last_error, :delivered_at)
+    assert_equal 2, slack.messages.size
+  end
+
+  test "a retried delivery that the flow no longer sends is skipped, without the answer of Slack" do
+    slack = start_slack_answering [ 500, {}, [ "busy" ] ]
+    delivery = deliver_to "#{slack.url}/services/deploys"
+    delivery.connection.update!(transform: skipping)
+
+    travel 1.minute
+    run_due_jobs
+
+    assert_equal [ "skipped", nil ], delivery.reload.values_at(:status, :last_error)
+    assert_equal 1, slack.messages.size
+  end
+
+  {
+    "120" => 120.seconds,
+    "0" => 1.second,
+    "10800" => 3.hours,
+    nil => 1.minute,
+    "1.5" => 1.minute,
+    "-1" => 1.minute,
+    "Wed, 13 Jan 2027 07:28:00 GMT" => 1.minute
+  }.each do |retry_after, wait|
+    test "a message that Slack limits with Retry-After #{retry_after.inspect} goes again after #{wait.inspect}" do
+      slack = start_slack_answering [ 429, { "retry-after" => retry_after }.compact, [ "rate_limited" ] ]
+      delivery = deliver_to "#{slack.url}/services/deploys"
+
+      travel wait - 1.second
+      run_due_jobs
+      assert_equal 1, slack.messages.size
+
+      travel 1.second
+      run_due_jobs
+      assert_equal 2, slack.messages.size
+      assert delivery.reload.delivered?
+    end
+  end
+
+  test "a job that runs before the next attempt sends nothing" do
+    slack = start_slack_answering [ 429, { "retry-after" => "60" }, [ "rate_limited" ] ]
+    delivery = deliver_to "#{slack.url}/services/deploys"
+
+    travel 59.seconds
+    DeliveryJob.perform_now(delivery.id)
+    assert_equal 1, slack.messages.size
+    assert_retried "Slack answered 429 rate_limited", delivery.reload, after: 1.second
+
+    travel 1.second
+    run_due_jobs
+    assert_equal 2, slack.messages.size
+    assert delivery.reload.delivered?
+  end
+
+  test "a message that Slack keeps refusing goes again after 1, 1, 2, 4, 8, 16, then 30 minutes, until postie gives up" do
+    slack = start_slack { [ 503, {}, [ "unavailable" ] ] }
+    delivery = deliver_to "#{slack.url}/services/deploys"
+
+    [ 1, 1, 2, 4, 8, 16, 30, 30, 30, 30 ].each do |minutes|
+      sent = slack.messages.size
+      assert_retried "Slack answered 503 unavailable", delivery.reload, after: minutes.minutes
+
+      travel minutes.minutes - 1.second
+      run_due_jobs
+      assert_equal sent, slack.messages.size
+
+      travel 1.second
+      run_due_jobs
+      assert_equal sent + 1, slack.messages.size
+    end
+
+    assert_failed "postie gave up. Slack answered 503 unavailable", delivery.reload
+    assert_equal 152.minutes, Time.current - delivery.created_at
+    assert_equal 11, slack.messages.size
+  end
+
+  test "a message that Slack asks to wait past 3 hours fails at once" do
+    slack = start_slack_answering [ 429, { "retry-after" => "10801" }, [ "rate_limited" ] ]
+
+    assert_failed "postie gave up. Slack answered 429 rate_limited", deliver_to("#{slack.url}/services/deploys")
+    assert_equal 1, slack.messages.size
+  end
+
+  test "a delivery whose job runs more than 3 hours late fails without a message" do
+    slack = start_slack
+    connection = connect(sources(:github), "#{slack.url}/services/deploys")
+    sources(:github).events.create!(headers: {}, body: "{}")
+
+    travel 3.hours + 1.second
+    run_due_jobs
+
+    assert_failed "postie gave up.", Delivery.find_by!(connection:)
+    assert_empty slack.messages
+  end
+
+  test "a retried delivery whose next job runs more than 3 hours late fails with the last answer, without another message" do
+    slack = start_slack_answering [ 500, {}, [ "busy" ] ]
+    delivery = deliver_to "#{slack.url}/services/deploys"
+
+    travel 3.hours + 1.second
+    run_due_jobs
+
+    assert_failed "postie gave up. Slack answered 500 busy", delivery.reload
+    assert_equal 1, slack.messages.size
   end
 
   test "a redirect fails, and nothing follows it" do
@@ -77,35 +206,41 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_operator delivery.last_error.size, :<=, 300
   end
 
-  test "a failed delivery has no webhook URL" do
-    slack = start_slack { |env| [ 404, {}, [ "http://#{env["HTTP_HOST"]}#{env["PATH_INFO"]} and #{env["PATH_INFO"]}" ] ] }
+  { 404 => :assert_failed, 503 => :assert_retried }.each do |status, assertion|
+    test "a delivery that Slack answers with #{status} has no webhook URL" do
+      slack = start_slack { |env| [ status, {}, [ "http://#{env["HTTP_HOST"]}#{env["PATH_INFO"]} and #{env["PATH_INFO"]}" ] ] }
 
-    delivery = deliver_to "#{slack.url}/services/secret"
+      delivery = deliver_to "#{slack.url}/services/secret"
 
-    assert_failed "Slack answered 404 #{slack.url}[FILTERED] and [FILTERED]", delivery
+      send assertion, "Slack answered #{status} #{slack.url}[FILTERED] and [FILTERED]", delivery
+    end
   end
 
-  test "a message that Slack does not answer in time fails" do
+  test "a message that Slack does not answer in time is retried" do
     gate = Queue.new
     slack = start_slack { [ 200, {}, [ gate.pop(timeout: 5).to_s ] ] }
 
     stub_const(Destination::Slack, :TIMEOUTS, { read_timeout: 0.1 }) do
-      assert_failed "Slack did not answer in time.", deliver_to("#{slack.url}/services/deploys")
+      assert_retried "Slack did not answer in time.", deliver_to("#{slack.url}/services/deploys")
     end
   ensure
     gate << "ok"
   end
 
-  test "a refused connection fails" do
+  test "a refused connection is retried" do
     server = TCPServer.new("127.0.0.1", 0)
     port = server.local_address.ip_port
     server.close
 
-    assert_failed(/\AThe request to Slack failed\. .*Connection refused/, deliver_to("http://127.0.0.1:#{port}/services/deploys"))
+    assert_retried(/\AThe request to Slack failed\. .*Connection refused/, deliver_to("http://127.0.0.1:#{port}/services/deploys"))
   end
 
-  test "a host that does not exist fails" do
-    assert_failed(/\AThe request to Slack failed\. .*nowhere\.invalid/, deliver_to("http://nowhere.invalid/services/deploys"))
+  test "a host that does not exist is retried" do
+    assert_retried(/\AThe request to Slack failed\. .*nowhere\.invalid/, deliver_to("http://nowhere.invalid/services/deploys"))
+  end
+
+  test "a connection that closes without an answer is retried" do
+    assert_retried "The request to Slack failed. end of file reached", deliver_to_server_answering("")
   end
 
   test "a TLS error fails" do
@@ -114,21 +249,41 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_failed(/\AThe request to Slack failed\. .*SSL/, deliver_to("#{slack.url.sub("http:", "https:")}/services/deploys"))
   end
 
-  [ "hello\r\n\r\n", "", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 5\r\n\r\nhello" ].each do |answer|
+  [ "hello\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 5\r\n\r\nhello" ].each do |answer|
     test "the answer #{answer.inspect} fails" do
-      server = TCPServer.new("127.0.0.1", 0)
-      thread = Thread.new do
-        client = server.accept
-        client.readpartial(10_000)
-        client.write answer
-        client.close
-      end
-
-      assert_failed(/\AThe request to Slack failed\. /, deliver_to("http://127.0.0.1:#{server.local_address.ip_port}/services/deploys"))
-    ensure
-      server.close
-      thread.join
+      assert_failed(/\AThe request to Slack failed\. /, deliver_to_server_answering(answer))
     end
+  end
+
+  test "a delivery whose job was lost goes to Slack once, after its attempt is more than 5 minutes past" do
+    slack = start_slack
+    connect sources(:github), "#{slack.url}/services/deploys"
+    sources(:github).events.create!(headers: {}, body: "{}")
+    clear_enqueued_jobs
+
+    travel 5.minutes
+    Delivery.recover
+    run_due_jobs
+    assert_empty slack.messages
+
+    travel 1.second
+    2.times { Delivery.recover }
+    run_due_jobs
+    assert_equal 1, slack.messages.size
+    assert Delivery.sole.delivered?
+  end
+
+  test "recovery gives a job only to each pending delivery more than 5 minutes past its attempt" do
+    connect sources(:github), "http://127.0.0.1:1/services/deploys"
+    lost, ended, waiting = 3.times.map { sources(:github).events.create!(headers: {}, body: "{}").deliveries.sole }
+    ended.update!(status: :failed)
+    waiting.update!(next_attempt_at: 1.minute.from_now)
+    clear_enqueued_jobs
+
+    travel 5.minutes + 1.second
+    Delivery.recover
+
+    assert_equal [ [ lost.id ] ], enqueued_jobs.map { it[:args] }
   end
 
   test "a delivery that ended is not sent again" do
@@ -145,15 +300,49 @@ class DeliveryJobTest < ActiveJob::TestCase
       destination = Destination::Slack.new(name: "deploys", webhook_url: url).tap { it.save!(validate: false) }
       connection = Connection.new(source: sources(:github), destination:, transform:).tap { it.save!(validate: false) }
 
-      perform_enqueued_jobs do
+      perform_enqueued_jobs(at: Time.current) do
         sources(:github).events.create!(headers: {}, body: "{}")
       end
 
       Delivery.find_by!(connection:)
     end
 
+    def skipping
+      sending("Hello").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.missing", "fns" => [] }, "op" => "is not empty" } ]) }
+    end
+
+    def deliver_to_server_answering(answer)
+      server = TCPServer.new("127.0.0.1", 0)
+      thread = Thread.new do
+        client = server.accept
+        head = client.gets("\r\n\r\n")
+        client.read(head[/^content-length: *(\d+)/i, 1].to_i)
+        client.write answer
+        client.close
+      end
+
+      deliver_to("http://127.0.0.1:#{server.local_address.ip_port}/services/deploys")
+    ensure
+      server.close
+      thread.join
+    end
+
+    def start_slack_answering(answer)
+      answers = [ answer ]
+      start_slack { answers.shift || [ 200, {}, [ "ok" ] ] }
+    end
+
+    def run_due_jobs
+      perform_enqueued_jobs(at: Time.current)
+    end
+
     def assert_failed(error, delivery)
       assert_equal [ "failed", nil ], [ delivery.status, delivery.delivered_at ]
+      error.is_a?(Regexp) ? assert_match(error, delivery.last_error) : assert_equal(error, delivery.last_error)
+    end
+
+    def assert_retried(error, delivery, after: 1.minute)
+      assert_equal [ "pending", nil, after.from_now ], [ delivery.status, delivery.delivered_at, delivery.next_attempt_at ]
       error.is_a?(Regexp) ? assert_match(error, delivery.last_error) : assert_equal(error, delivery.last_error)
     end
 end

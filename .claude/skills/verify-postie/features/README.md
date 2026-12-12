@@ -43,6 +43,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.
 - [Connections](./connections.md) covers `/connections`, where signed-in users decide which webhooks go to which Slack channel, and the messages that arrive there.
+- [Deliveries](./deliveries.md) covers what becomes of the messages of a webhook when Slack cannot take them yet, or when the server dies while it sends them.
 - [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the Slack channels that receive messages.
 - [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and `/events`, where signed-in users read them.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
