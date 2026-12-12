@@ -325,6 +325,19 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "one.path@example.com", user.email_address
   end
 
+  test "a PATCH path can start with the schema of a User, in any case" do
+    user = users(:one)
+
+    scim :patch, scim_user_path(user), patch_op(
+      { op: "replace", path: "#{USER_SCHEMA}:active", value: false },
+      { op: "replace", path: "#{USER_SCHEMA.upcase}:USERNAME", value: "One.Schema@example.com" }
+    )
+
+    assert_response :ok
+    assert user.reload.deactivated_at?
+    assert_equal "one.schema@example.com", user.email_address
+  end
+
   test "a PATCH changes the userName in Okta's form" do
     user = users(:one)
 
@@ -338,7 +351,11 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     user = users(:one)
 
     assert_no_changes -> { user.reload.attributes } do
-      scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { password: "new password" } }, { op: "replace", path: "name.givenName", value: "One" })
+      scim :patch, scim_user_path(user), patch_op(
+        { op: "replace", value: { password: "new password" } },
+        { op: "replace", path: "name.givenName", value: "One" },
+        { op: "replace", path: "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:active", value: false }
+      )
     end
     assert_response :ok
   end

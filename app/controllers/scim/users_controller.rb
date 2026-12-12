@@ -83,7 +83,7 @@ class Scim::UsersController < Scim::BaseController
       raise Error.new(:bad_request, "Attributes must be an object.", "invalidSyntax") unless scim.is_a?(Hash)
 
       scim.each_with_object({}) do |(name, value), attributes|
-        case name.downcase
+        case name.downcase.delete_prefix("#{USER_SCHEMA.downcase}:")
         when "username"
           raise Error.new(:bad_request, "userName must be a string.", "invalidValue") unless value.is_a?(String)
           attributes[:email_address] = value
