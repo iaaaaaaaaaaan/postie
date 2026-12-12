@@ -1,6 +1,6 @@
 # Deliveries
 
-For each webhook, postie stores one delivery for each connection of the source, and a job sends its message to Slack. The deliveries table holds the state of each message, and the queue only starts the jobs. When Slack answers `429` or `5xx`, or does not answer, the delivery stays **Pending** with that answer, and postie tries again later, for up to 3 hours. When the server dies while jobs send messages, the queue marks those jobs failed and never runs them again. Every 5 minutes, postie gives a new job to each **Pending** delivery more than 5 minutes past its attempt, so those messages still go to Slack.
+For each webhook, postie stores one delivery for each connection of the source, and a job sends its message to Slack. The deliveries table holds the state of each message, and the queue only starts the jobs. When Slack answers `429` or `5xx`, does not answer in time, or cannot be reached, the delivery stays **Pending** with that answer, and postie tries again later, for up to 3 hours. A TLS error, a redirect, and any other answer fail at once. When the server dies while jobs send messages, the queue marks those jobs failed and never runs them again. Every 5 minutes, postie gives a new job to each **Pending** delivery more than 5 minutes past its attempt, so those messages still go to Slack.
 
 ## Sub-features
 
