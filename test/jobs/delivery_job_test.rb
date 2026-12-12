@@ -315,7 +315,8 @@ class DeliveryJobTest < ActiveJob::TestCase
       server = TCPServer.new("127.0.0.1", 0)
       thread = Thread.new do
         client = server.accept
-        client.readpartial(10_000)
+        head = client.gets("\r\n\r\n")
+        client.read(head[/^content-length: *(\d+)/i, 1].to_i)
         client.write answer
         client.close
       end
