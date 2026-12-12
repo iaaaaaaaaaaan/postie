@@ -16,6 +16,7 @@
 #   wait:Text                like see:, but waits up to 15s
 #   size:390x844             set the viewport, which can be narrower than a Chrome window
 #   scheme:dark              set the preferred color scheme, light or dark
+#   run:command              run a shell command from the repo root, and fail if it fails
 require "capybara"
 require "selenium-webdriver"
 require "fileutils"
@@ -67,6 +68,7 @@ begin
     when "title"  then page.assert_title(arg)
     when "path"   then page.assert_current_path(arg)
     when "shot"   then shot(evidence, arg)
+    when "run"    then system(arg, exception: true)
     when "size"
       width, height = arg.split("x").map { |side| Integer(side) }
       page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width:, height:, deviceScaleFactor: 1, mobile: false)

@@ -19,7 +19,7 @@ Before you drive anything, read `features/README.md` and the feature file that m
 
 Docker must be running. `launch` starts the PostgreSQL container in `compose.dev.yaml`, and every run and worktree shares that container.
 
-This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare users:create_first` (migrations, `db/seeds.rb`, and the first user) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. It also starts a fake Slack on a free port. When `/up` returns 200 it prints:
+This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare users:create_first` (migrations, `db/seeds.rb`, and the first user) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. The server accepts SCIM requests with the token in `tmp/verify/<RUN_ID>/scim_token`, which is `SCIM_TOKEN` from the environment or a new random token. It also starts a fake Slack on a free port. When `/up` returns 200 it prints:
 
 ```
 RUN_ID=20261209-235959-12345
@@ -67,6 +67,7 @@ Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED
 | `size:390x844` | set the viewport, which can be narrower than a Chrome window |
 | `scheme:dark` | set the preferred color scheme, `light` or `dark` |
 | `shot:name` | save `name.png` + `name.html` to the evidence dir |
+| `run:command` | run a shell command from the repo root, such as a `verify http` request, and fail if it fails |
 
 Prefer labels, button text, and headings over CSS. When you add a view, give its controls real `<label>`s and button text so these steps can find them. One `browse` call is one browser session. Cookies don't carry over between calls, so put a whole journey (for example, sign in, then act) in one call.
 
