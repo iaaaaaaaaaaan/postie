@@ -25,11 +25,15 @@
   // of the engine, and a search for m characters in a text of n compares up to n × m of them. So a run
   // counts what it reads and stops at READ_LIMIT, the same in the browser and on the server: each
   // character of a value it turns into text or a number, three for each key it lists, and for a search,
-  // before it starts, n × m / SEARCH_SPEED, since a comparison takes an eighth of the time. Outside a
-  // run nothing is counted.
+  // before it starts, n × m / SEARCH_SPEED, since a comparison takes an eighth of the time. A For each
+  // repeats its parts for every item of a list, even a null one, so a run also counts PART_COST for each
+  // value it reads and each format it applies, and for a For each, before it starts, PART_COST for each
+  // item and each part of each item. At that cost, QuickJS on the server reaches the limit well within
+  // its time limit. Outside a run nothing is counted.
 
   const READ_LIMIT = 10_000_000
   const SEARCH_SPEED = 8
+  const PART_COST = 128
   const READ_TOO_MUCH = new Error(`The transform reads more than ${READ_LIMIT / 1e6} million characters. A search reads its text once for every ${SEARCH_SPEED} characters it looks for.`)
   let unread = Infinity
 
@@ -330,6 +334,7 @@
   // ---------- running ----------
 
   function evalValue(v, scope, ctx) {
+    charge(PART_COST * (1 + v.fns.length))
     let result = read(scope, v.path)
     for (const f of v.fns) result = fnOf(f.fn, ctx.edge).run(result, f, ctx, scope)
     return result
@@ -380,6 +385,7 @@
         else {
           const items = list(evalValue(part.list, scope, ctx))
           if (item == null) rec.count(k, items.length)
+          charge(PART_COST * items.length * (1 + part.parts.length))
           out += items.map((one, j) => render(part.parts, one, rec, k, j)).join(part.sep)
         }
       })

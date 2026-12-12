@@ -138,7 +138,7 @@ class TransformTest < ActiveSupport::TestCase
     items = Array.new(100_000) { { id: it } }
 
     stub_const(Transform, :TIME_LIMIT, 10) do
-      assert_equal Transform::Failed.new("The transform took longer than 10 ms."), Transform.run(send_flow(each("body.items", value("id"))), envelope(items:))
+      assert_equal Transform::Failed.new("The transform took longer than 10 ms."), Transform.run(send_flow(*Array.new(6) { value("body") }), envelope(items:))
     end
   end
 
@@ -151,8 +151,13 @@ class TransformTest < ActiveSupport::TestCase
   test "a run that would read too much text fails before it searches" do
     flow = filter_flow(op: "contains", right: "#{"a" * 99}b")
 
-    assert_equal Transform::Failed.new("The transform reads more than 10 million characters. A search reads its text once for every 8 characters it looks for."),
-      Transform.run(flow, envelope(text: "a" * 1.megabyte))
+    assert_equal read_too_much, Transform.run(flow, envelope(text: "a" * 1.megabyte))
+  end
+
+  test "For each counts its items, so a long list of empty items stops at the read limit" do
+    flow = send_flow(text("Items:"), each("body.items", value("id"), value("name"), value("url")))
+
+    assert_equal read_too_much, Transform.run(flow, envelope(items: Array.new(200_000)))
   end
 
   test "a result that postie cannot read fails, without the values of the event" do
@@ -173,6 +178,7 @@ class TransformTest < ActiveSupport::TestCase
 
   private
     def sent(text) = Transform::Sent.new({ "text" => text })
+    def read_too_much = Transform::Failed.new("The transform reads more than 10 million characters. A search reads its text once for every 8 characters it looks for.")
     def flow(name) = JSON.parse(file_fixture("flows/#{name}.json").read)
     def kind(event) = event["headers"]["x-github-event"]
     def escape(text) = text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
