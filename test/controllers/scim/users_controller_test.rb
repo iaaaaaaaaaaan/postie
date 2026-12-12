@@ -147,6 +147,18 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "schemas" => [ "urn:ietf:params:scim:api:messages:2.0:ListResponse" ], "totalResults" => 0, "startIndex" => 1, "itemsPerPage" => 0, "Resources" => [] }, body)
   end
 
+  test "the filter finds a user in the form that authentik sends after a conflict" do
+    user = User.create!(email_address: "admin@example.com")
+    scim :post, scim_users_path, { userName: "admin@example.com", active: true }
+    assert_scim_error :conflict, "uniqueness"
+
+    body = scim :get, "/scim/v2/Users?filter=userName+eq+%22admin%40example.com%22"
+
+    assert_response :ok
+    assert_equal [ 1, 1, 1 ], body.values_at("totalResults", "startIndex", "itemsPerPage")
+    assert_equal [ user.id.to_s ], body["Resources"].pluck("id")
+  end
+
   [ 'emails eq "one@example.com"', 'userName sw "one"', 'userName eq "one@example.com" and active eq true', "userName eq one@example.com" ].each do |filter|
     test "the filter #{filter} is refused" do
       scim :get, scim_users_path(filter:)
@@ -387,7 +399,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "SCIM refuses other resources" do
-    [ "/scim/v2", "/scim/v2/Groups", "/scim/v2/ServiceProviderConfig", "/scim/v2/users", "/scim/v2/Users.json" ].each do |path|
+    [ "/scim/v2", "/scim/v2/Schemas", "/scim/v2/ServiceProviderConfig.json", "/scim/v2/users", "/scim/v2/Users.json" ].each do |path|
       scim :get, path
 
       assert_scim_error :not_found

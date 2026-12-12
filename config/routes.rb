@@ -26,7 +26,9 @@ Rails.application.routes.draw do
       resources :users, path: "Users", only: %i[ index show create update destroy ]
       match "Users(/:id)", to: "users#method_not_allowed", via: :all, as: nil
     end
-    match "(*path)", to: "users#not_found", via: :all, as: nil
+    resource :service_provider_config, path: "ServiceProviderConfig", only: :show
+    resources :groups, path: "Groups", only: :index
+    match "(*path)", to: "base#not_found", via: :all, as: nil
   end
 
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html

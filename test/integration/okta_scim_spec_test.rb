@@ -83,9 +83,8 @@ class OktaScimSpecTest < ActionDispatch::IntegrationTest
     end
 
     okta_step "Optional Test: Verify Groups endpoint" do
-      body = okta_get "/scim/v2/Groups"
-      assert_response :not_found
-      assert_includes body["schemas"], ERROR_SCHEMA
+      okta_get "/scim/v2/Groups"
+      assert_response :ok
     end
 
     okta_step "Required Test: Check status 401" do
