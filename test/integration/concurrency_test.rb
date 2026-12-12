@@ -53,6 +53,31 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "SSO sign-in finds the user that a first sign-in of the same subject links before it ends" do
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(uid: "one", info: { email: @user.email_address, email_verified: true })
+    link = -> { @user.update!(oidc_issuer: "https://idp.example.com", oidc_subject: "one") }
+
+    locations = while_user_is_locked(link) { [ start_request(:get, "/auth/oidc/callback") ] }
+
+    assert_equal [ root_path ], locations
+    assert_equal 1, @user.sessions.count
+  ensure
+    OmniAuth.config.mock_auth[:oidc] = nil
+  end
+
+  test "SSO sign-in fails when a first sign-in of another subject links the user before it ends" do
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(uid: "one", info: { email: @user.email_address, email_verified: true })
+    link = -> { @user.update!(oidc_issuer: "https://idp.example.com", oidc_subject: "two") }
+
+    locations = while_user_is_locked(link) { [ start_request(:get, "/auth/oidc/callback") ] }
+
+    assert_equal [ new_session_path ], locations
+    assert_empty @user.sessions
+    assert_equal "two", @user.reload.oidc_subject
+  ensure
+    OmniAuth.config.mock_auth[:oidc] = nil
+  end
+
   private
     # Starts the requests that the block returns. When all of them wait for the user, makes the change and lets them go on.
     def while_user_is_locked(change = -> { })
