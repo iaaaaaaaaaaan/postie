@@ -47,7 +47,7 @@ class Scim::UsersController < ActionController::Metal
 
   def create
     user = User.new
-    save user, **user_attributes
+    bring_to_requested_state user, **user_attributes
     render_scim resource(user), status: :created, location: scim_user_url(user)
   end
 
@@ -56,7 +56,7 @@ class Scim::UsersController < ActionController::Metal
 
     User.transaction do
       user = User.lock.find(request.path_parameters[:id])
-      save user, **attributes
+      bring_to_requested_state user, **attributes
       render_scim resource(user)
     end
   end
@@ -79,7 +79,7 @@ class Scim::UsersController < ActionController::Metal
       render_error :unauthorized, "The bearer token is missing or wrong."
     end
 
-    def save(user, email_address: user.email_address, active: user.deactivated_at.nil?)
+    def bring_to_requested_state(user, email_address: user.email_address, active: user.deactivated_at.nil?)
       User.transaction do
         user.update!(email_address:)
         active ? user.reactivate : user.deactivate
