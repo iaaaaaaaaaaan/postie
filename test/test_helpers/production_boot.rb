@@ -10,9 +10,7 @@ module ProductionBoot
   VARIABLES = {
     "RAILS_ENV" => "production",
     "SECRET_KEY_BASE" => "a secret",
-    "SECRET_KEY_BASE_DUMMY" => nil,
     "BASE_URL" => "https://postie.example.com",
-    "SMTP_ADDRESS" => nil,
     **KEYS
   }
 
@@ -20,6 +18,7 @@ module ProductionBoot
 
   private
     def boot(script, variables = {})
-      Open3.capture2e({ **VARIABLES, **variables }, "bin/rails", "runner", script, chdir: Rails.root.to_s)
+      shell = ENV.select { |name, _| name.in?(%w[PATH HOME TMPDIR]) || name.start_with?("BUNDLE_", "GEM_") }
+      Open3.capture2e({ **shell, **VARIABLES, **variables }, "bin/rails", "runner", script, chdir: Rails.root.to_s, unsetenv_others: true)
     end
 end
