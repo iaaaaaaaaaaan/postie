@@ -23,7 +23,7 @@ class Delivery < ApplicationRecord
     in Transform::Sent(payload:)
       post payload
     in Transform::Skipped
-      update!(status: :skipped)
+      update!(status: :skipped, last_error: nil)
     in Transform::Failed(message:)
       update!(status: :failed, last_error: message)
     end

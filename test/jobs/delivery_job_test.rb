@@ -18,9 +18,8 @@ class DeliveryJobTest < ActiveJob::TestCase
 
   test "an event that the flow does not send is skipped" do
     slack = start_slack
-    transform = sending("Hello").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.missing", "fns" => [] }, "op" => "is not empty" } ]) }
 
-    delivery = deliver_to "#{slack.url}/services/deploys", transform: transform
+    delivery = deliver_to "#{slack.url}/services/deploys", transform: skipping
 
     assert_equal [ "skipped", nil, nil ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
     assert_empty slack.messages
@@ -84,6 +83,18 @@ class DeliveryJobTest < ActiveJob::TestCase
     run_due_jobs
     assert_equal [ "delivered", nil, Time.current ], delivery.reload.values_at(:status, :last_error, :delivered_at)
     assert_equal 2, slack.messages.size
+  end
+
+  test "a retried delivery that the flow no longer sends is skipped, without the answer of Slack" do
+    slack = start_slack_answering [ 500, {}, [ "busy" ] ]
+    delivery = deliver_to "#{slack.url}/services/deploys"
+    delivery.connection.update!(transform: skipping)
+
+    travel 1.minute
+    run_due_jobs
+
+    assert_equal [ "skipped", nil ], delivery.reload.values_at(:status, :last_error)
+    assert_equal 1, slack.messages.size
   end
 
   {
@@ -294,6 +305,10 @@ class DeliveryJobTest < ActiveJob::TestCase
       end
 
       Delivery.find_by!(connection:)
+    end
+
+    def skipping
+      sending("Hello").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.missing", "fns" => [] }, "op" => "is not empty" } ]) }
     end
 
     def deliver_to_server_answering(answer)
