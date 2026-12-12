@@ -74,3 +74,5 @@ group :test do
   # Audit accessibility in system tests [https://github.com/dequelabs/axe-core-gems]
   gem "axe-core-api", require: false
 end
+
+gem "quickjs", "~> 0.22.1"

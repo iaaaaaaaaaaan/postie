@@ -1,0 +1,57 @@
+{
+  "mode": "visual",
+  "steps": [
+    {
+      "id": "s1",
+      "type": "filter",
+      "match": "all",
+      "rules": [
+        {
+          "value": {
+            "path": "body.ref",
+            "fns": []
+          },
+          "op": "is",
+          "right": "refs/heads/main"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "type": "send",
+      "fields": {
+        "text": [
+          {
+            "t": "value",
+            "value": {
+              "path": "headers.x-github-event",
+              "fns": []
+            }
+          },
+          {
+            "t": "text",
+            "text": " by "
+          },
+          {
+            "t": "value",
+            "value": {
+              "path": "body.sender.login",
+              "fns": []
+            }
+          },
+          {
+            "t": "text",
+            "text": " in "
+          },
+          {
+            "t": "value",
+            "value": {
+              "path": "body.repository.full_name",
+              "fns": []
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

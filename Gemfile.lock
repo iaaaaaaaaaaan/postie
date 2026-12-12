@@ -290,6 +290,9 @@ GEM
     public_suffix (7.1.0)
     puma (8.2.0)
       nio4r (~> 2.0)
+    quickjs (0.22.1)
+      json
+      securerandom
     raabro (1.5.0)
     racc (1.8.1)
     rack (3.2.9)
@@ -492,6 +495,7 @@ DEPENDENCIES
   pg (~> 1.1)
   propshaft
   puma (>= 5.0)
+  quickjs (~> 0.22.1)
   rails (~> 8.1.4, >= 8.1.4.1)
   rubocop-rails-omakase
   selenium-webdriver

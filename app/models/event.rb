@@ -17,6 +17,16 @@ class Event < ApplicationRecord
     JSON.parse(body, allow_duplicate_key: true, **options)
   end
 
+  # What a transform reads. The editor gets the same JSON as the server.
+  def envelope
+    {
+      body: payload,
+      headers: headers.transform_keys(&:downcase),
+      event: { id:, url:, received_at: created_at.utc.iso8601(3) },
+      source: { name: source.name }
+    }
+  end
+
   private
     def deliver_later
       source.connections.lock("FOR KEY SHARE SKIP LOCKED").each do |connection|

@@ -1,0 +1,197 @@
+require "test_helper"
+
+class TransformTest < ActiveSupport::TestCase
+  EVENTS = JSON.parse(Rails.root.join("test/fixtures/files/github_events.json").read)
+
+  module Build
+    extend self
+
+    def text(text) = { t: "text", text: }
+    def value(path, *fns) = { t: "value", value: { path:, fns: } }
+    def each(path, *parts) = { t: "each", list: { path:, fns: [] }, sep: "\n", parts: }
+    def send_flow(*parts) = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: parts } } ] }
+    def filter_flow(op:, right: "a") = { mode: "visual", steps: [ { id: "s1", type: "filter", match: "all", rules: [ { value: { path: "body.text", fns: [] }, op:, right: } ] } ] }
+  end
+  include Build
+
+  test "the starter tells where an event came from and links to it" do
+    assert_equal sent("New event from *GitHub*: <https://postie.example.com/events/1801|View>"), Transform.run(Transform.starter, EVENTS.first)
+  end
+
+  # Six flows built in the editor, run on 22 GitHub events, with the text each event should give.
+  {
+    "t1" => [ 22, ->(e) { starter_text(e) } ],
+    "t2" => [ 11, ->(e) {
+      b = e["body"]
+      case [ kind(e), b["action"] ]
+      in [ "push", _ ] then push_header(b)
+      in [ "issues", "opened" ] then "New issue ##{b["issue"]["number"]} <#{b["issue"]["html_url"]}|#{escape(b["issue"]["title"])}> by #{escape(b["sender"]["login"])}"
+      in [ "pull_request", _ ] if b["pull_request"]["merged"] then "PR ##{b["number"]} merged"
+      else nil
+      end
+    } ],
+    "t3" => [ 4, ->(e) { starter_text(e) if e["body"]["ref"] == "refs/heads/main" } ],
+    "t4" => [ 7, ->(e) { "#{push_header(e["body"])}\n#{commit_lines(e["body"])}" if kind(e) == "push" } ],
+    "t5" => [ 1, ->(e) {
+      b = e["body"]
+      "<!here> Issue ##{b["issue"]["number"]} <#{b["issue"]["html_url"]}|#{escape(b["issue"]["title"])}> is labeled urgent" if kind(e) == "issues" && b.dig("label", "name") == "urgent"
+    } ],
+    "t6" => [ 7, ->(e) { "#{push_header(e["body"])}\n#{commit_lines(e["body"], times: true)}" if kind(e) == "push" } ]
+  }.each do |name, (sends, text)|
+    test "flow #{name} sends #{sends} of #{EVENTS.size} events with the expected text" do
+      flow = JSON.parse(file_fixture("flows/#{name}.json").read)
+      results = EVENTS.map { Transform.run(flow, it) }
+
+      assert_equal [ sends, EVENTS.size - sends ], [ results.count { it.is_a?(Transform::Sent) }, results.count { it.is_a?(Transform::Skipped) } ]
+      EVENTS.zip(results).each do |event, result|
+        expected = instance_exec(event, &text)
+        assert_equal (expected ? sent(expected) : Transform::Skipped.new), result, "event #{event["event"]["id"]}"
+      end
+    end
+  end
+
+  test "Slack markup in a webhook stays text" do
+    event = push_event(message: "<!here> & <!channel> <https://example.com|click>")
+
+    text = Transform.run(flow("t4"), event).payload["text"]
+
+    assert_includes text, "&lt;!here&gt; &amp; &lt;!channel&gt; &lt;https://example.com|click&gt;"
+    assert_no_match(/<!/, text)
+  end
+
+  test "a key, a header and the name of a source stay text" do
+    event = envelope("<!channel>" => [ "<!here>" ]).merge(headers: { "x-a" => "<!channel>" }, source: { name: "<!here>" })
+
+    assert_equal sent('{"&lt;!channel&gt;":["&lt;!here&gt;"]} &lt;!channel&gt; &lt;!here&gt;'), Transform.run(send_flow(value("body"), text(" "), value("headers.x-a"), text(" "), value("source.name")), event)
+  end
+
+  test "text typed in a Send is escaped too, and @here comes from its token" do
+    flow = send_flow({ t: "token", token: "here" }, text(" <!channel> & <https://example.com|View> *bold*"))
+
+    assert_equal sent("<!here> &lt;!channel&gt; &amp; &lt;https://example.com|View&gt; *bold*"), Transform.run(flow, envelope)
+  end
+
+  test "a body that is not an object, and a value that is missing" do
+    assert_equal sent("[1,2]"), Transform.run(send_flow(value("body")), envelope.merge(body: [ 1, 2 ]))
+    assert_equal sent("a"), Transform.run(send_flow(value("body")), envelope.merge(body: "a"))
+    assert_equal sent("ab"), Transform.run(send_flow(text("a"), value("body.missing.value"), text("b")), envelope)
+  end
+
+  test "a marker made by a webhook stays text, even with the nonce of an earlier run" do
+    peek = "#{Transform::SOURCE};\nfunction postieRun(flow, input, nonce) { return JSON.stringify({ status: \"send\", payload: { text: nonce } }) }"
+    nonce = stub_const(Transform, :SOURCE, peek) { Transform.run(Transform.starter, envelope).payload["text"] }
+    marker = "\u0001#{nonce}:<!channel>\u0002"
+
+    assert_operator nonce.size, :>=, 16
+    assert_equal sent("#{nonce}:&lt;!channel&gt;"), Transform.run(send_flow(value("body.text")), envelope(text: marker))
+  end
+
+  test "First characters counts characters, so it never cuts an emoji in half" do
+    assert_equal sent("Ship 🎉"), Transform.run(send_flow(value("body.text", { fn: "first", n: 6 })), envelope(text: "Ship 🎉 release"))
+  end
+
+  test "only http and https values become links" do
+    flow = send_flow(value("body.title", { fn: "link", url: { path: "body.url", fns: [] } }))
+
+    { "https://example.com/a" => "<https://example.com/a|Hi>", "http://example.com/a" => "<http://example.com/a|Hi>",
+      "javascript:alert(1)" => "Hi", "mailto:a@example.com" => "Hi", "example.com" => "Hi", nil => "Hi" }.each do |url, text|
+      assert_equal sent(text), Transform.run(flow, envelope(title: "Hi", url:)), url.inspect
+    end
+  end
+
+  test "a message must have text" do
+    assert_equal Transform::Failed.new("Slack needs text, and the text is empty."), Transform.run(send_flow(value("body.missing")), envelope)
+    assert_equal Transform::Failed.new("Slack needs text, and the text is empty."), Transform.run(send_flow, envelope)
+  end
+
+  test "a flow that sends nothing skips" do
+    assert_equal Transform::Skipped.new, Transform.run({ mode: "visual", steps: [] }, envelope)
+  end
+
+  test "a valid flow has no error" do
+    [ Transform.starter, *%w[ t1 t2 t3 t4 t5 t6 ].map { flow(it) } ].each { assert_nil Transform.validate(it) }
+  end
+
+  {
+    "not a flow" => [ "nope", 'A transform is { "mode": "visual", "steps": [...] }.' ],
+    "a step postie does not know" => [ { mode: "visual", steps: [ { id: "s1", type: "code" } ] }, '"code" is not a step. A step is filter, route or send.' ],
+    "an id that every object has" => [ { mode: "visual", steps: [ { id: "__proto__", type: "send", fields: {} } ] }, "A step has a wrong id." ],
+    "a step after Send" => [ { mode: "visual", steps: [ { id: "s1", type: "send", fields: {} }, { id: "s2", type: "send", fields: {} } ] }, "A Send ends the run, so no step can follow it." ],
+    "a field Slack does not have" => [ { mode: "visual", steps: [ { id: "s1", type: "send", fields: { blocks: [] } } ] }, "Slack has no field blocks." ],
+    "a rule postie does not know" => [ Build.filter_flow(op: "runs"), '"runs" is not a rule.' ],
+    "a format postie does not know" => [ Build.send_flow(Build.value("body.text", { fn: "eval" })), '"eval" is not a format for Slack.' ],
+    "a format after a Slack format" => [ Build.send_flow(Build.value("body.url", { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "upper" })), "Slack formats come last: UPPER CASE cannot follow one." ],
+    "For each three deep" => [ Build.send_flow(Build.each("body.items", Build.each("items", Build.each("items", Build.value("id"))))), '"For each" goes 2 levels deep at most.' ],
+    "a Slack format on the list of For each" => [
+      Build.send_flow({ t: "each", list: { path: "body.url", fns: [ { fn: "link", url: { path: "body.url", fns: [] } } ] }, sep: "", parts: [ Build.value("", { fn: "replace", find: "https://example.com", with: "!channel" }) ] }),
+      "Link cannot format the list of a For each."
+    ],
+    "a flow larger than 64 KB" => [ Build.send_flow({ t: "text", text: "x" * 64.kilobytes }), "The flow is larger than 64 KB." ]
+  }.each do |name, (flow, message)|
+    test "#{name} is refused" do
+      assert_equal message, Transform.validate(flow)
+      assert_equal Transform::Failed.new(message), Transform.run(flow, envelope)
+    end
+  end
+
+  test "a run that takes too long stops" do
+    items = Array.new(100_000) { { id: it } }
+
+    stub_const(Transform, :TIME_LIMIT, 10) do
+      assert_equal Transform::Failed.new("The transform took longer than 10 ms."), Transform.run(send_flow(each("body.items", value("id"))), envelope(items:))
+    end
+  end
+
+  test "a run that needs too much memory stops" do
+    stub_const(Transform, :MEMORY_LIMIT, 4.megabytes) do
+      assert_equal Transform::Failed.new("The transform needed more than 4 MB."), Transform.run(Transform.starter, envelope(text: "x" * 8.megabytes))
+    end
+  end
+
+  test "a run that would read too much text fails before it searches" do
+    flow = filter_flow(op: "contains", right: "#{"a" * 99}b")
+
+    assert_equal Transform::Failed.new("The transform reads more than 10 million characters. A search reads its text once for every 8 characters it looks for."),
+      Transform.run(flow, envelope(text: "a" * 1.megabyte))
+  end
+
+  test "a result that postie cannot read fails, without the values of the event" do
+    unreadable = "#{Transform::SOURCE};\nfunction postieRun(flow, input) { return JSON.stringify({ status: \"send\", payload: { text: JSON.parse(input).body.text.slice(0, 8) } }) }"
+
+    stub_const(Transform, :SOURCE, unreadable) do
+      assert_equal Transform::Failed.new("The transform gave a result that postie cannot read."), Transform.run(Transform.starter, envelope(text: "SECRET 🎉"))
+    end
+  end
+
+  test "an error inside the run does not tell the values of the event" do
+    throws = "#{Transform::SOURCE};\nfunction postieRun(flow, input) { throw new Error(input) }"
+
+    stub_const(Transform, :SOURCE, throws) do
+      assert_equal Transform::Failed.new("The transform failed inside postie (RuntimeError)."), Transform.run(Transform.starter, envelope(text: "SECRET"))
+    end
+  end
+
+  private
+    def sent(text) = Transform::Sent.new({ "text" => text })
+    def flow(name) = JSON.parse(file_fixture("flows/#{name}.json").read)
+    def kind(event) = event["headers"]["x-github-event"]
+    def escape(text) = text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
+    def starter_text(event) = escape("#{kind(event)} by #{event["body"]["sender"]["login"]} in #{event["body"]["repository"]["full_name"]}")
+    def push_header(body) = escape("#{body["pusher"]["name"]} pushed #{body["commits"].size} commit(s) to #{body["ref"].delete_prefix("refs/heads/")}")
+
+    def commit_lines(body, times: false)
+      body["commits"].map do |commit|
+        at = Time.iso8601(commit["timestamp"])
+        line = "• <#{commit["url"]}|#{commit["id"][0, 7]}> #{escape(commit["message"])}"
+        times ? "#{line} · <!date^#{at.to_i}^{date_short_pretty} at {time}|#{at.utc.strftime("%Y-%m-%d %H:%M UTC")}>" : line
+      end.join("\n")
+    end
+
+    def envelope(body = {})
+      { body:, headers: {}, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
+    end
+
+    def push_event(message:)
+      EVENTS.find { kind(it) == "push" }.deep_dup.tap { it["body"]["commits"].first["message"] = message }
+    end
+end

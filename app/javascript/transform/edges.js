@@ -1,0 +1,168 @@
+// What is particular to a source or a destination. The core (core.js) knows none of it.
+//
+// A source is chosen per event by `match`. It names events in the editor (`describe`) and gives hints:
+// the first message of a new connection and the fields to suggest cases on.
+// A destination names the Send fields, adds formats (link, local time) and tokens (@here), turns an
+// output into the payload it posts (`finalize`), and describes that payload for a preview.
+// Like core.js, this is a classic script that the browser and the server run as it is.
+(function (root) {
+  "use strict"
+
+  const { text, seconds, segments, run } = root.PostieCore
+  const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
+  const web = (url) => /^https?:\/\//i.test(url)
+  const pill = (path, ...fns) => ({ path, fns })
+
+  // ---------- sources ----------
+
+  const sources = {
+    github: {
+      title: "GitHub",
+      match: (input) => typeof input.headers["x-github-event"] === "string",
+      describe: (input) => {
+        const kind = input.headers["x-github-event"]
+        const action = input.body && typeof input.body.action === "string" ? input.body.action : null
+        return action ? `${kind} · ${action}` : kind
+      },
+      hints: {
+        starter: { format: "{event} by {user} in {repo}", values: { event: pill("headers.x-github-event"), user: pill("body.sender.login"), repo: pill("body.repository.full_name") } },
+        cases: [ "headers.x-github-event", "body.action" ]
+      }
+    },
+    generic: {
+      title: "Webhook",
+      match: () => true,
+      describe: () => null,
+      hints: {
+        starter: { format: "New event from *{source}*: {view}", values: { source: pill("source.name"), view: pill("event.url", { fn: "link", url: pill("event.url"), text: "View" }) } },
+        cases: []
+      }
+    }
+  }
+  const sourceOf = (input) => (sources.github.match(input) ? sources.github : sources.generic)
+
+  // ---------- destinations ----------
+
+  // Slack's helpers write Slack markup inside a marker that carries this run's nonce. finalize escapes
+  // & < > in all the text and turns back only this run's markers, so text from a webhook (a commit
+  // message with <!here>, say) can never become markup.
+  const slackMark = (nonce, markup) => "\u0001" + nonce + ":" + markup + "\u0002"
+  const slackEscape = (value) => clean(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  const utc = (at) => new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC"
+
+  function slackHelpers(nonce) {
+    return {
+      link(url, label) {
+        const href = clean(url).trim(), shown = clean(label)
+        if (!web(href)) return shown || href
+        return slackMark(nonce, "<" + slackEscape(href).replace(/\|/g, "%7C") + (shown ? "|" + slackEscape(shown) : "") + ">")
+      },
+      mention(who) {
+        return slackMark(nonce, `<!${who}>`)
+      },
+      date(value) {
+        const at = seconds(value)
+        return at == null ? clean(value) : slackMark(nonce, `<!date^${at}^{date_short_pretty} at {time}|${utc(at)}>`)
+      }
+    }
+  }
+
+  const shortPath = (path) => segments(path).filter((key, i) => !(i === 0 && (key === "body" || key === "headers"))).join(".") || "the item"
+
+  const slack = {
+    title: "Slack",
+    fields: [ { name: "text", required: true } ],
+    fns: {
+      link: {
+        title: "Link", group: "Slack", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
+        label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
+        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
+      },
+      localTime: {
+        title: "Local time", group: "Slack", out: "text", on: [ "date" ], args: {},
+        label: () => "Reader's local time",
+        run: (v, f, ctx) => ctx.helpers.date(v)
+      }
+    },
+    tokens: {
+      here: { label: "@here", hint: "Notifies everyone active in the channel", run: (ctx) => ctx.helpers.mention("here") },
+      channel: { label: "@channel", hint: "Notifies everyone in the channel", run: (ctx) => ctx.helpers.mention("channel") }
+    },
+    helpers: slackHelpers,
+
+    finalize(output, nonce) {
+      const pattern = new RegExp("\u0001" + nonce + ":([^\u0001\u0002]*)\u0002|[&<>\u0001\u0002]", "g")
+      const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
+      const out = output.text.replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
+      if (out.trim() === "") return { error: "Slack needs text, and the text is empty." }
+      if (out.length > 40000) return { error: "Slack takes at most 40,000 characters." }
+      return { payload: { text: out } }
+    },
+
+    // The payload as a reader would see it, in pieces the editor turns into elements:
+    // { t: "text", text, bold?, italic?, strike?, code? } | { t: "link", href, text } | { t: "mention", text } | { t: "date", at, text }
+    preview(payload) {
+      const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+      const pieces = []
+      const styled = (s) => {
+        const pattern = /(^|[\s(])([*_~])([^*_~\n]+)\2(?=$|[\s).,!?:;])|`([^`\n]+)`/g
+        let at = 0, match
+        while ((match = pattern.exec(s))) {
+          const start = match.index + (match[1] || "").length
+          if (start > at) pieces.push({ t: "text", text: s.slice(at, start) })
+          if (match[4] !== undefined) pieces.push({ t: "text", text: match[4], code: true })
+          else pieces.push({ t: "text", text: match[3], bold: match[2] === "*", italic: match[2] === "_", strike: match[2] === "~" })
+          at = pattern.lastIndex
+        }
+        if (at < s.length) pieces.push({ t: "text", text: s.slice(at) })
+      }
+      const token = (body) => {
+        const date = /^!date\^(-?\d+)\^[^|]*\|(.*)$/.exec(body)
+        if (date) return pieces.push({ t: "date", at: Number(date[1]), text: decode(date[2]) })
+        if (/^[!@]/.test(body)) return pieces.push({ t: "mention", text: "@" + decode(body.slice(1).split("|")[0]) })
+        const [ url, label ] = body.split("|")
+        const href = decode(url)
+        if (web(href)) return pieces.push({ t: "link", href, text: decode(label === undefined ? url : label) })
+        styled(decode(body))
+      }
+      text(payload.text).split(/<([^<>]*)>/).forEach((part, k) => (k % 2 ? token(part) : styled(decode(part))))
+      return pieces
+    }
+  }
+
+  const destinations = { slack }
+  for (const [ name, d ] of Object.entries(destinations)) {
+    d.name = name
+    d.main = d.fields.find((f) => f.required).name
+  }
+
+  // The first flow of a new connection: one Send with the source's starter message.
+  function starter(destination, source) {
+    const { format, values } = source.hints.starter
+    const parts = []
+    for (const piece of format.split(/(\{\w+\})/)) {
+      const name = /^\{(\w+)\}$/.exec(piece)
+      if (name && values[name[1]]) parts.push({ t: "value", value: JSON.parse(JSON.stringify(values[name[1]])) })
+      else if (piece) parts.push({ t: "text", text: piece })
+    }
+    return { mode: "visual", steps: [ { id: "s1", type: "send", fields: { [destinations[destination].main]: parts } } ] }
+  }
+
+  // ---------- running ----------
+
+  function edge(name, nonce) {
+    const d = destinations[name]
+    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce) }
+  }
+
+  // One event through a flow to the payload the destination would post.
+  function deliver(name, flow, input, nonce, options) {
+    const result = run(flow, input, edge(name, nonce), options)
+    if (result.status !== "send") return result
+    const done = destinations[name].finalize(result.output, nonce)
+    if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace.stop.step })
+    return Object.assign({}, result, { payload: done.payload })
+  }
+
+  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, deliver, shortPath }
+})(globalThis)
