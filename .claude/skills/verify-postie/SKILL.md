@@ -30,7 +30,9 @@ EMAIL=admin@example.com
 PASSWORD=postie-development
 ```
 
-To sign in with SSO, start the mock identity provider and pass three variables to `launch`, as `features/sso.md` shows. Save the RUN_ID, because every later command needs it. Sign in with EMAIL and PASSWORD. It takes about 3–5 s to be ready. If it fails, it prints the ends of `server.log` and `fake_slack.log` in `tmp/verify/<RUN_ID>/`, and you then run `stop`.
+Save the RUN_ID, because every later command needs it. Sign in with EMAIL and PASSWORD. It takes about 3–5 s to be ready. If it fails, it prints the ends of `server.log` and `fake_slack.log` in `tmp/verify/<RUN_ID>/`, and you then run `stop`.
+
+To sign in with SSO, start the mock identity provider, pass three variables to `launch`, and click **Sign in with SSO**, as `features/sso.md` shows. EMAIL and PASSWORD still sign in through the password form.
 
 Isolation: each launch gets its own port, database, mail, fake Slack, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, database `postie_development`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
 
