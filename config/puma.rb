@@ -35,6 +35,7 @@ port ENV.fetch("PORT", 3000)
 plugin :tmp_restart
 
 # Run the Solid Queue supervisor inside of Puma for single-server deployments.
+require "active_model"
 plugin :solid_queue if ActiveModel::Type::Boolean.new.cast(ENV["SOLID_QUEUE_IN_PUMA"])
 
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
