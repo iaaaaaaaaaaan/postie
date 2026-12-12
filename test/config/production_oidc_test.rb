@@ -33,6 +33,7 @@ class ProductionOidcTest < ActiveSupport::TestCase
 
     puts({
       button: page.body.include?("Sign in with SSO"),
+      primary: Nokogiri::HTML(page.body).css(".button-primary").map { it.text.strip },
       sso: [ sso.status, sso.location ],
       callback: [ callback&.status, callback&.location, alert ],
       forged: [ forged_sso.location, forged_alert, forged_callback.location ],
@@ -68,9 +69,10 @@ class ProductionOidcTest < ActiveSupport::TestCase
 
   [ nil, "" ].each do |issuer|
     test "SSO is off when OIDC_ISSUER is #{issuer.inspect}" do
-      start(**OIDC, "OIDC_ISSUER" => issuer) => { button:, paths: }
+      start(**OIDC, "OIDC_ISSUER" => issuer) => { button:, primary:, paths: }
 
       assert_not button
+      assert_equal [ "Sign in" ], primary
       assert_equal [ 404, 404, 404 ], paths
     end
   end

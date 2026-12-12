@@ -1,12 +1,14 @@
+<% sso = Rails.configuration.x.oidc.issuer %>
 <%= render "application/signed_out", title: "Sign in" do %>
-  <%= form_with url: session_path do |form| %>
-    <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "username", value: params[:email_address] %>
-    <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
-    <%= form.submit "Sign in" %>
-    <%= ui_button "Forgot password?", href: new_password_path %>
-  <% end %>
-  <% if Rails.configuration.x.oidc.issuer %>
+  <% if sso %>
     <%# Turbo cannot follow the redirect to the identity provider. %>
-    <div class="signed-out-section"><%= ui_button "Sign in with SSO", href: "/auth/oidc", method: :post, data: { turbo: false } %></div>
+    <%= ui_button "Sign in with SSO", href: "/auth/oidc", method: :post, variant: :primary, data: { turbo: false } %>
+    <p class="signed-out-divider">or</p>
+  <% end %>
+  <%= form_with url: session_path do |form| %>
+    <%= form.email_field :email_address, required: true, autofocus: !sso, autocomplete: "username", value: params[:email_address] %>
+    <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
+    <%= form.submit "Sign in", variant: sso ? :secondary : :primary %>
+    <%= ui_button "Forgot password?", href: new_password_path %>
   <% end %>
 <% end %>

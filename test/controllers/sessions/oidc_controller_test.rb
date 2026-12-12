@@ -84,10 +84,14 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Sign-in with SSO failed. Try again.", flash[:alert]
   end
 
-  test "the sign-in page has a button for SSO" do
+  test "the sign-in page leads with the button for SSO, its one primary action" do
     get new_session_path
 
     assert_select "form[action='/auth/oidc'][method=post] button", "Sign in with SSO"
+    assert_equal [ "Sign in with SSO", "email_address", "password", "Sign in", "Forgot password?" ],
+      css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip.presence || it["name"] }
+    assert_equal [ "Sign in with SSO" ], css_select(".button-primary").map { it.text.strip }
+    assert_select "[autofocus]", count: 0
   end
 
   test "the log has no authorization code" do

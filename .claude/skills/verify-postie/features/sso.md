@@ -1,10 +1,10 @@
 # Sign-in with SSO
 
-When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`, the sign-in page has a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user whose email address the provider has verified, and later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails.
+When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`, the sign-in page starts with a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user whose email address the provider has verified, and later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails.
 
 ## Sub-features
 
-- `sso-button` shows **Sign in with SSO** on the sign-in page when `OIDC_ISSUER` is set, and nothing when it is empty or unset.
+- `sso-button` shows **Sign in with SSO** as the primary button at the top of the sign-in page when `OIDC_ISSUER` is set, then **or**, then the password form with a secondary **Sign in**. When `OIDC_ISSUER` is empty or unset, the page has only the password form, whose **Sign in** is primary.
 - `sso-link` signs in the active user with the verified email address and no subject yet, and stores the issuer and the subject.
 - `sso-subject` signs in a linked user by the subject, whatever email address the provider sends.
 - `sso-refusal` refuses an unknown email address, an email address that is not verified, the email address of a user linked to another subject, and a deactivated user, all with one message.
@@ -13,7 +13,7 @@ When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`
 
 ## How to get to it (user POV)
 
-- Click **Sign in with SSO** on the sign-in page, `<URL>/session/new`, then sign in at the identity provider.
+- Click **Sign in with SSO** at the top of the sign-in page, `<URL>/session/new`, then sign in at the identity provider.
 - The operator turns it on. For Okta:
   - In the Okta admin console, create an app integration of the type **OIDC - OpenID Connect** and **Web Application**, with the **Authorization Code** grant and a client secret.
   - Set its sign-in redirect URI to `<BASE_URL>/auth/oidc/callback` and **Login initiated by** to **App Only**. postie does not sign in from the tile on the Okta dashboard.
