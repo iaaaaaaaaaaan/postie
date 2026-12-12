@@ -34,7 +34,7 @@
       "ref": "refs/heads/main",
       "before": "b631190730fcab151c6508bae4cac6a5ff4cf392",
       "after": "15984d82576c563e4e002a989009aeca442d4265",
-      "compare": "https://github.com/acme/rd-site/compare/b631190730fc...81a04f872466",
+      "compare": "https://github.com/acme/rd-site/compare/b631190730fc...15984d82576c",
       "pusher": {
         "name": "mina"
       },
@@ -597,7 +597,7 @@
       "ref": "refs/heads/main",
       "before": "a530d494928a7ae6187af930afe86b7ea32ec224",
       "after": "9999a76d03d918d8da7b3ebfc3a2f101e9b5627d",
-      "compare": "https://github.com/acme/rd-site/compare/a530d494928a...78fc8306a45a",
+      "compare": "https://github.com/acme/rd-site/compare/a530d494928a...9999a76d03d9",
       "pusher": {
         "name": "sora"
       },
