@@ -83,6 +83,7 @@
   }
 
   .editor-flow {
+    container-type: inline-size;
     background: var(--color-sunken);
   }
 
@@ -571,6 +572,7 @@
 
   .flow-rules {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
 
@@ -597,6 +599,34 @@
     &.is-linked {
       border-radius: var(--radius-sm);
       background: var(--color-selected);
+    }
+  }
+
+  /* In a narrow Transform pane a rule wraps. The mark and the delete button stay beside the first line
+     of the check. */
+  @container (width < 600px) {
+    .flow-rule {
+      flex-wrap: wrap;
+      align-items: start;
+
+      & > .flow-mark {
+        align-items: center;
+        min-block-size: var(--target-min);
+      }
+
+      & > .flow-rule-check {
+        flex: 1 1 0;
+        flex-wrap: wrap;
+      }
+
+      & > .button {
+        order: 1;
+      }
+
+      & > .flow-left-box {
+        order: 2;
+        flex-basis: 100%;
+      }
     }
   }
 
@@ -727,7 +757,6 @@
 
   .flow-send-label {
     display: grid;
-    flex: none;
 
     .flow-note {
       font-size: var(--text-xs);
@@ -1064,31 +1093,6 @@
 
     .editor-panes {
       block-size: calc(100dvh - var(--space-128));
-    }
-
-    /* The mark and the delete button stay beside the first line of the check. */
-    .flow-rule {
-      flex-wrap: wrap;
-      align-items: start;
-
-      & > .flow-mark {
-        align-items: center;
-        min-block-size: var(--target-min);
-      }
-
-      & > .flow-rule-check {
-        flex: 1 1 0;
-        flex-wrap: wrap;
-      }
-
-      & > .button {
-        order: 1;
-      }
-
-      & > .flow-left-box {
-        order: 2;
-        flex-basis: 100%;
-      }
     }
 
     .editor-tabs {

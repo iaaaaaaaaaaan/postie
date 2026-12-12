@@ -272,6 +272,19 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_match(/\Alower case/, page.active_element.text)
   end
 
+  test "the rules of a flow fit the Transform pane at every width" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    [ 390, 800, 900, 1024, 1280, 1440 ].each do |width|
+      emulate(scheme: "light", width:, touch: false)
+      assert_equal 0, evaluate_script("(flow => flow.scrollWidth - flow.clientWidth)(document.querySelector('.editor-flow .flow'))"), "the Transform pane scrolls sideways at #{width}px"
+    end
+  end
+
   %w[ t1 t2 t3 t4 t5 t6 ].each do |name|
     test "the editor and the server give the same result for every recent event of flow #{name}" do
       record_events
