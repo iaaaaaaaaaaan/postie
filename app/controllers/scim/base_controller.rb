@@ -30,7 +30,7 @@ class Scim::BaseController < ActionController::Metal
 
   private
     def authenticate
-      token = ENV["SCIM_TOKEN"]
+      token = Rails.configuration.x.scim.token
       return if token.present? && authenticate_with_http_token { |given| ActiveSupport::SecurityUtils.secure_compare(given, token) }
 
       headers["WWW-Authenticate"] = "Bearer"

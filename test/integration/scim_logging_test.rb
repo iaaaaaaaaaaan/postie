@@ -3,8 +3,8 @@ require "test_helper"
 class ScimLoggingTest < ActionDispatch::IntegrationTest
   TOKEN = "a-scim-token"
 
-  setup { ENV["SCIM_TOKEN"] = TOKEN }
-  teardown { ENV.delete("SCIM_TOKEN") }
+  setup { Rails.configuration.x.scim.token = TOKEN }
+  teardown { Rails.configuration.x.scim.token = nil }
 
   # Each email address has "hidden" in its local part, because the path of a request holds it percent-encoded.
   test "the log has no email address and no token from SCIM" do

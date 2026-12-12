@@ -19,8 +19,8 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     active: true
   }
 
-  setup { ENV["SCIM_TOKEN"] = TOKEN }
-  teardown { ENV.delete("SCIM_TOKEN") }
+  setup { Rails.configuration.x.scim.token = TOKEN }
+  teardown { Rails.configuration.x.scim.token = nil }
 
   test "Okta creates a user, and postie keeps only the userName and active" do
     freeze_time
@@ -459,8 +459,8 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   [ nil, "", " " ].each do |token|
-    test "SCIM is off when SCIM_TOKEN is #{token.inspect}" do
-      ENV["SCIM_TOKEN"] = token
+    test "SCIM is off when its token is #{token.inspect}" do
+      Rails.configuration.x.scim.token = token
 
       assert_refused "Authorization" => "Bearer #{token}"
     end

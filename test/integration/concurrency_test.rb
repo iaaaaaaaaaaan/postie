@@ -89,7 +89,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
   end
 
   test "SCIM creates a user once, even for two requests at the same moment" do
-    ENV["SCIM_TOKEN"] = "a-scim-token"
+    Rails.configuration.x.scim.token = "a-scim-token"
     requests = []
 
     # Each request finds no user with the address, then waits to insert one.
@@ -102,7 +102,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     assert_equal [ 201, 409 ], requests.map(&:value).sort
     assert_equal 1, User.where(email_address: "same@example.com").count
   ensure
-    ENV.delete("SCIM_TOKEN")
+    Rails.configuration.x.scim.token = nil
     User.where(email_address: "same@example.com").delete_all
   end
 

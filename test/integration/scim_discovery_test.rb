@@ -3,8 +3,8 @@ require "test_helper"
 class ScimDiscoveryTest < ActionDispatch::IntegrationTest
   TOKEN = "a-scim-token"
 
-  setup { ENV["SCIM_TOKEN"] = TOKEN }
-  teardown { ENV.delete("SCIM_TOKEN") }
+  setup { Rails.configuration.x.scim.token = TOKEN }
+  teardown { Rails.configuration.x.scim.token = nil }
 
   test "ServiceProviderConfig tells what postie supports" do
     get "/scim/v2/ServiceProviderConfig", headers: authentik_headers

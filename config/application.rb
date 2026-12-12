@@ -39,5 +39,6 @@ module Postie
       config.x.oidc.client_id = env.fetch("OIDC_CLIENT_ID")
       config.x.oidc.client_secret = env.fetch("OIDC_CLIENT_SECRET")
     end
+    config.x.scim.token = env["SCIM_TOKEN"]
   end
 end

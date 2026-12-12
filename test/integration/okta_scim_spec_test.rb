@@ -10,8 +10,8 @@ class OktaScimSpecTest < ActionDispatch::IntegrationTest
   RANDOM_USERNAME_CAPS = RANDOM_USERNAME.upcase
   USER_ID_THAT_DOES_NOT_EXIST = "010101001010101011001010101011"
 
-  setup { ENV["SCIM_TOKEN"] = TOKEN }
-  teardown { ENV.delete("SCIM_TOKEN") }
+  setup { Rails.configuration.x.scim.token = TOKEN }
+  teardown { Rails.configuration.x.scim.token = nil }
 
   test "Okta's SCIM 2.0 spec test" do
     isv_user_id = okta_step "Required Test: Test Users endpoint" do
