@@ -3,7 +3,7 @@
 // "Everything else", and Send.
 import "transform/core"
 import { h, icon, button, iconButton } from "editor/dom"
-import { normText, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf } from "editor/model"
+import { normText, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
 import { menuHead, menuGroup, menuRow } from "editor/menus"
 
 const { PostieCore: Core } = globalThis
@@ -592,7 +592,7 @@ export class FlowPane {
     const walk = (v, path, depth) => {
       if (depth > 4) return
       if (v && typeof v === "object" && !Array.isArray(v)) {
-        for (const key of Object.keys(v)) walk(v[key], `${path}.${key}`, depth + 1)
+        for (const key of Object.keys(v).filter(readableKey)) walk(v[key], `${path}.${key}`, depth + 1)
         return
       }
       if (Array.isArray(v) || v === undefined) return

@@ -261,6 +261,35 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal '"Write the message, or drag a field here."', hint.call
   end
 
+  test "the editor offers no field under a key with a dot, which a flow cannot read" do
+    Event.delete_all
+    [ "1.2.3", "1.2.4" ].each_with_index do |version, i|
+      sources(:github).events.create!(headers: {}, body: { "release.version" => version, "name" => "web#{i}", "build.info" => { "tag" => "v#{i}" } }.to_json)
+    end
+    connection = connect_github(sending("Released"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("button[aria-label='Expand body.build.info']").click
+    assert_selector ".tree-key[draggable=true]", exact_text: "name"
+    [ "release.version", "build.info", "tag" ].each { assert_no_selector ".tree-key[draggable=true]", exact_text: it }
+
+    click_on "Add a field to the message"
+    within ".editor-popover" do
+      assert_selector ".editor-mono", exact_text: "name"
+      [ "release.version", "build.info", "build.info.tag" ].each { assert_no_selector ".editor-mono", exact_text: it }
+    end
+    send_keys :escape
+
+    click_on "Add a step here", match: :first
+    click_on "Route"
+    click_on "+ Case"
+    within ".editor-popover" do
+      assert_selector "option", exact_text: "name"
+      [ "release.version", "build.info.tag" ].each { assert_no_selector "option", exact_text: it }
+    end
+  end
+
   test "a menu that stays open after a choice stays at what opened it" do
     record_events
     connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))

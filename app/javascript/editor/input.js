@@ -1,6 +1,6 @@
 // The Input pane: the recent events of the source with the result of each, and the selected event.
 import { h, icon, button } from "editor/dom"
-import { kindOf } from "editor/model"
+import { kindOf, readableKey } from "editor/model"
 
 const DOTS = {
   send: [ "check_circle", "Sends" ],
@@ -93,7 +93,7 @@ export class InputPane {
       this.envelopeBox.replaceChildren(h("pre", { class: "editor-json", text: JSON.stringify(input, null, 2) }))
       return
     }
-    const row = (key, value, path) => {
+    const row = (key, value, path, readable = true) => {
       const kind = kindOf(value)
       const branch = kind === "list" || kind === "object"
       const open = this.expanded.has(path)
@@ -102,11 +102,12 @@ export class InputPane {
         : h("span", { class: "tree-spacer" })
       const item = h("li", null, h("div", { class: "tree-row", "data-path": path },
         toggle,
-        h("span", { class: "tree-key", "data-path": path, draggable: "true", title: `Drag ${path} into a Send text, onto a filter or a case, or onto a Route`, ondragstart: (e) => this.editor.dragField(e, path) }, key),
+        h("span", { class: "tree-key", "data-path": path, draggable: readable && "true", ondragstart: readable && ((e) => this.editor.dragField(e, path)),
+          title: readable ? `Drag ${path} into a Send text, onto a filter or a case, or onto a Route` : "A flow cannot read a key with a dot in its name, or the fields under it" }, key),
         h("span", { class: `tree-value tree-value-${kind}`, text: preview(value) })))
       if (branch && open) {
         const keys = kind === "list" ? value.slice(0, 20).map((_, i) => String(i)) : Object.keys(value)
-        item.append(h("ul", null, keys.map((k) => row(k, value[k], `${path}.${k}`))))
+        item.append(h("ul", null, keys.map((k) => row(k, value[k], `${path}.${k}`, readable && readableKey(k)))))
       }
       return item
     }

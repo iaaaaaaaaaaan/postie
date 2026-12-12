@@ -131,10 +131,14 @@ export function show(value, max = 40) {
   return { text: String(value), kind: typeof value === "boolean" ? "bool" : "number", title: String(value) }
 }
 
+// A path joins its keys with dots, so a flow cannot read a key that has a dot or no name, nor any
+// field under it. The editor offers none of them.
+export const readableKey = (key) => key !== "" && !key.includes(".")
+
 // The fields of a value, depth first, with their values, for the field pickers.
 export function fieldsOf(value, prefix = "", out = [], depth = 0) {
   if (depth > 5 || out.length > 300 || !value || typeof value !== "object" || Array.isArray(value)) return out
-  for (const key of Object.keys(value)) {
+  for (const key of Object.keys(value).filter(readableKey)) {
     const path = prefix ? `${prefix}.${key}` : key
     out.push({ path, value: value[key] })
     fieldsOf(value[key], path, out, depth + 1)

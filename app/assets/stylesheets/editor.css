@@ -295,7 +295,10 @@
 
   .tree-key {
     flex: none;
-    cursor: grab;
+
+    &[draggable] {
+      cursor: grab;
+    }
   }
 
   .tree-value {
