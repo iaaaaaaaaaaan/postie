@@ -62,13 +62,13 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Connections"
 
     click_on "New connection"
-    select "stripe", from: "Source"
+    select "shop", from: "Source"
     select "deploys", from: "Destination"
     fill_in "Template", with: "Paid"
     click_on "Create connection"
-    assert_text "Created stripe to deploys."
+    assert_text "Created shop to deploys."
 
-    click_on "stripe to deploys"
+    click_on "shop to deploys"
     assert_field "Template", with: "Paid"
     select "github", from: "Source"
     click_on "Save"

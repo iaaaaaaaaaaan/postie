@@ -24,7 +24,7 @@ class ConnectionTest < ActiveSupport::TestCase
   %i[ source destination ].each do |owner|
     test "deleting a #{owner} deletes its connections, and no others" do
       create_connection
-      other = create_connection(source: sources(:stripe), destination: Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts"))
+      other = create_connection(source: sources(:shop), destination: Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts"))
 
       { source: sources(:github), destination: destinations(:deploys) }.fetch(owner).destroy!
 

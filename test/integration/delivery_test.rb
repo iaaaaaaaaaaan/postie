@@ -30,7 +30,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   end
 
   test "a source without connections sends nothing" do
-    connect sources(:stripe), "#{@slack.url}/services/deploys"
+    connect sources(:shop), "#{@slack.url}/services/deploys"
 
     perform_enqueued_jobs { receive }
 

@@ -37,7 +37,7 @@ class EventTest < ActiveSupport::TestCase
   end
 
   test "deleting a source deletes its events, and no others" do
-    other_event = sources(:stripe).events.create!(headers: {}, body: "{}")
+    other_event = sources(:shop).events.create!(headers: {}, body: "{}")
 
     sources(:github).destroy!
 

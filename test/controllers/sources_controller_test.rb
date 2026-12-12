@@ -9,7 +9,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
   test "index links to every source, by name" do
     get sources_path
 
-    assert_equal [ [ "github", source_path(@source) ], [ "stripe", source_path(sources(:stripe)) ] ],
+    assert_equal [ [ "github", source_path(@source) ], [ "shop", source_path(sources(:shop)) ] ],
       css_select(".list a").map { |link| [ link.text, link["href"] ] }
     assert_select ".empty-state", false
     assert_select "nav [aria-current=page]", /Sources/
@@ -67,7 +67,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
   test "show has the 10 latest events, and leads to all of them" do
     11.times { |number| @source.events.create!(body: number.to_s, headers: {}) }
-    sources(:stripe).events.create!(body: '"stripe"', headers: {})
+    sources(:shop).events.create!(body: '"shop"', headers: {})
 
     get source_path(@source)
 
@@ -110,6 +110,6 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to sources_path
     assert_equal "Deleted github.", flash[:notice]
-    assert_equal [ sources(:stripe) ], Source.all
+    assert_equal [ sources(:shop) ], Source.all
   end
 end

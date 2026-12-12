@@ -9,12 +9,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
   test "index links to every connection, by name" do
     alerts = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
-    stripe = Connection.create!(source: sources(:stripe), destination: alerts, template: "Hello")
+    shop = Connection.create!(source: sources(:shop), destination: alerts, template: "Hello")
     github = Connection.create!(source: @source, destination: alerts, template: "Hello")
 
     get connections_path
 
-    assert_equal [ [ "github to alerts", edit_connection_path(github) ], [ "github to deploys", edit_connection_path(@connection) ], [ "stripe to alerts", edit_connection_path(stripe) ] ],
+    assert_equal [ [ "github to alerts", edit_connection_path(github) ], [ "github to deploys", edit_connection_path(@connection) ], [ "shop to alerts", edit_connection_path(shop) ] ],
       css_select(".list a").map { |link| [ link.text, link["href"] ] }
     assert_select ".empty-state", false
     assert_select "nav [aria-current=page]", /Connections/
@@ -32,7 +32,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   test "new offers every source and destination, and a template that works" do
     get new_connection_path
 
-    assert_equal [ [ "github", @source.id.to_s ], [ "stripe", sources(:stripe).id.to_s ] ], options_of("#connection_source_id")
+    assert_equal [ [ "github", @source.id.to_s ], [ "shop", sources(:shop).id.to_s ] ], options_of("#connection_source_id")
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
     assert_equal "New event from *{{ source.name }}*: <{{ event.url }}|View>", css_select("#connection_template").text.strip
   end
@@ -57,23 +57,23 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
   test "create adds a connection" do
     assert_difference -> { Connection.count } => 1 do
-      post connections_path, params: { connection: { source_id: sources(:stripe).id, destination_id: @destination.id, template: "Paid" } }
+      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, template: "Paid" } }
     end
 
     assert_redirected_to connections_path
-    assert_equal "Created stripe to deploys.", flash[:notice]
-    connection = sources(:stripe).connections.sole
+    assert_equal "Created shop to deploys.", flash[:notice]
+    connection = sources(:shop).connections.sole
     assert_equal [ @destination, "Paid" ], [ connection.destination, connection.template ]
   end
 
   test "create with a template that has an error" do
     assert_no_difference -> { Connection.count } do
-      post connections_path, params: { connection: { source_id: sources(:stripe).id, destination_id: @destination.id, template: "{{" } }
+      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, template: "{{" } }
     end
 
     assert_response :unprocessable_content
     assert_select "#connection_template_error", /Template is invalid\. Liquid syntax error/
-    assert_select "#connection_source_id [selected]", "stripe"
+    assert_select "#connection_source_id [selected]", "shop"
     assert_equal "{{", css_select("#connection_template").text.strip
   end
 
@@ -88,11 +88,11 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get edit_connection_path(@connection)
     assert_equal "Hello", css_select("#connection_template").text.strip
 
-    patch connection_path(@connection), params: { connection: { source_id: sources(:stripe).id, destination_id: @destination.id, template: "Paid" } }
+    patch connection_path(@connection), params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, template: "Paid" } }
 
     assert_redirected_to connections_path
-    assert_equal "Updated stripe to deploys.", flash[:notice]
-    assert_equal [ sources(:stripe), "Paid" ], @connection.reload.then { [ it.source, it.template ] }
+    assert_equal "Updated shop to deploys.", flash[:notice]
+    assert_equal [ sources(:shop), "Paid" ], @connection.reload.then { [ it.source, it.template ] }
   end
 
   test "update with a destination that another user deleted" do

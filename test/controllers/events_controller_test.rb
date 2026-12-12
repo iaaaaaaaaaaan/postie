@@ -9,12 +9,12 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   test "index lists the newest events first" do
     older = create_event('{"number":1}', created_at: "2026-12-11 12:00:01 UTC")
-    newer = create_event('{"number":2}', source: sources(:stripe), created_at: "2026-12-11 12:00:02 UTC")
+    newer = create_event('{"number":2}', source: sources(:shop), created_at: "2026-12-11 12:00:02 UTC")
 
     get events_path
 
     assert_equal [
-      [ "2026-12-11 12:00:02", event_path(newer), "stripe", '{"number":2}' ],
+      [ "2026-12-11 12:00:02", event_path(newer), "shop", '{"number":2}' ],
       [ "2026-12-11 12:00:01", event_path(older), "github", '{"number":1}' ]
     ], listed_events
     assert_select ".pagination", false
@@ -53,14 +53,14 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   test "index filters by source, on every page" do
     51.times { create_event }
-    create_event source: sources(:stripe)
+    create_event source: sources(:shop)
 
     get events_path(source_id: @source)
 
     assert_equal [ "github" ], listed_events.map(&:third).uniq
     assert_select ".pagination-summary", "1 to 50 of 51 events"
     assert_equal [ nil, events_path(source_id: @source, page: 2) ], page_links
-    assert_equal [ [ "All sources", events_path, nil ], [ "github", events_path(source_id: @source), "true" ], [ "stripe", events_path(source_id: sources(:stripe)), nil ] ],
+    assert_equal [ [ "All sources", events_path, nil ], [ "github", events_path(source_id: @source), "true" ], [ "shop", events_path(source_id: sources(:shop)), nil ] ],
       css_select(".menu a").map { |link| [ link.text.strip, link["href"], link["aria-current"] ] }
   end
 
