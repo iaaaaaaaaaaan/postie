@@ -15,6 +15,14 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item .badge svg", 4
   end
 
+  test "a user who signs in with SSO and has no password is active" do
+    users(:no_password).update!(oidc_issuer: "https://idp.example.com", oidc_subject: "jun")
+
+    get users_path
+
+    assert_includes listed_users, [ "no-password@example.com", "Active", [ "Deactivate" ] ]
+  end
+
   test "new" do
     get new_user_path
 
