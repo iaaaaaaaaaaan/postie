@@ -244,6 +244,37 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
+  test "a delivery whose job was lost goes to Slack once, after its attempt is more than 5 minutes past" do
+    slack = start_slack
+    connect sources(:github), "#{slack.url}/services/deploys"
+    sources(:github).events.create!(headers: {}, body: "{}")
+    clear_enqueued_jobs
+
+    travel 5.minutes
+    Delivery.recover
+    run_due_jobs
+    assert_empty slack.messages
+
+    travel 1.second
+    2.times { Delivery.recover }
+    run_due_jobs
+    assert_equal 1, slack.messages.size
+    assert Delivery.sole.delivered?
+  end
+
+  test "recovery gives a job only to each pending delivery more than 5 minutes past its attempt" do
+    connect sources(:github), "http://127.0.0.1:1/services/deploys"
+    lost, ended, waiting = 3.times.map { sources(:github).events.create!(headers: {}, body: "{}").deliveries.sole }
+    ended.update!(status: :failed)
+    waiting.update!(next_attempt_at: 1.minute.from_now)
+    clear_enqueued_jobs
+
+    travel 5.minutes + 1.second
+    Delivery.recover
+
+    assert_equal [ [ lost.id ] ], enqueued_jobs.map { it[:args] }
+  end
+
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"
