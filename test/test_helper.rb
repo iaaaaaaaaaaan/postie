@@ -4,6 +4,7 @@ require "rails/test_help"
 require_relative "test_helpers/session_test_helper"
 
 OmniAuth.config.test_mode = true
+ActionDispatch::IntegrationTest.register_encoder :scim, param_encoder: :to_json.to_proc, response_parser: JSON.method(:parse)
 
 module ActiveSupport
   class TestCase

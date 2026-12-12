@@ -1,0 +1,115 @@
+#!/usr/bin/env ruby
+# Replays the SCIM requests that Okta sends to provision a user, and checks the status and the body of each answer.
+#
+#   SCIM_TOKEN=<token> okta-scim <SCIM base URL> [evidence dir]
+#
+# The SCIM base URL is the one that an Okta admin enters, such as http://127.0.0.1:3900/scim/v2.
+# With an evidence dir, each request and its answer go to okta-<number>-<name>.*.txt in it.
+# Exits 1 at the first wrong answer. The last lines are USER_ID=<id> and USER_NAME=<userName>.
+require "fileutils"
+require "json"
+require "net/http"
+require "securerandom"
+
+BASE_URL = ARGV[0] or abort "usage: SCIM_TOKEN=<token> #{$PROGRAM_NAME} <SCIM base URL> [evidence dir]"
+TOKEN = ENV["SCIM_TOKEN"].to_s
+abort "Set SCIM_TOKEN to the token of the server." if TOKEN.empty?
+EVIDENCE = ARGV[1]&.tap { FileUtils.mkdir_p(it) }
+USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User"
+ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error"
+PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+
+$number = 0
+
+def okta(name, method, path, status, body: nil, content_type: "application/scim+json", token: TOKEN)
+  $number += 1
+  uri = URI("#{BASE_URL}#{path}")
+  request = Net::HTTP.const_get(method.capitalize).new(uri)
+  request["User-Agent"] = "Okta SCIM Client 1.0.0"
+  request["Accept"] = "application/scim+json"
+  request["Authorization"] = "Bearer #{token}"
+  if body
+    request["Content-Type"] = content_type
+    request.body = JSON.generate(body)
+  end
+  response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") { it.request(request) }
+  json = JSON.parse(response.body) rescue nil
+
+  if EVIDENCE
+    prefix = File.join(EVIDENCE, format("okta-%02d-%s", $number, name.tr(" ", "-")))
+    File.write("#{prefix}.request.txt", "#{method.upcase} #{uri}\nContent-Type: #{request["Content-Type"]}\n\n#{request.body}\n")
+    File.write("#{prefix}.status.txt", "#{response.code}\n")
+    File.write("#{prefix}.headers.txt", response.each_header.map { |key, value| "#{key}: #{value}\n" }.join)
+    File.write("#{prefix}.body.txt", "#{response.body}\n")
+  end
+
+  ok = response.code.to_i == status && response["content-type"].to_s.start_with?("application/scim+json") && json && (!block_given? || yield(json))
+  puts format("%s %s %-6s %s  %s", ok ? "ok  " : "FAIL", response.code, method.upcase, path, name)
+  unless ok
+    warn "expected #{status} and SCIM JSON that passes the check, got:\n#{response["content-type"]}\n#{response.body}"
+    exit 1
+  end
+  json
+end
+
+def filter(user_name)
+  "/Users?filter=#{URI.encode_uri_component(%(userName eq "#{user_name}"))}&startIndex=1&count=100"
+end
+
+user_name = "Okta.Replay.#{Time.now.strftime("%Y%m%d%H%M%S")}.#{SecureRandom.hex(3)}@example.com"
+new_user_name = user_name.sub("Okta.Replay", "Okta.Renamed")
+
+okta("exists check", :get, filter(user_name), 200) { it["totalResults"] == 0 && it["Resources"] == [] }
+
+user = okta "create", :post, "/Users", 201, content_type: "application/json", body: {
+  schemas: [ USER_SCHEMA ],
+  userName: user_name,
+  name: { givenName: "Okta", familyName: "Replay" },
+  emails: [ { primary: true, value: user_name, type: "work" } ],
+  displayName: "Okta Replay",
+  locale: "en-US",
+  externalId: "00u#{SecureRandom.alphanumeric(17)}",
+  groups: [],
+  password: SecureRandom.alphanumeric(8),
+  active: true
+} do
+  it["id"].to_s.match?(/\A[1-9][0-9]*\z/) && it["userName"] == user_name.downcase && it["active"] == true
+end
+id = user["id"]
+
+okta("read", :get, "/Users/#{id}", 200) { it["id"] == id && it["userName"] == user_name.downcase && it["emails"][0]["value"] == user_name.downcase }
+okta("exists check in capitals", :get, filter(user_name.upcase), 200) { it["totalResults"] == 1 && it["Resources"].map { |found| found["id"] } == [ id ] }
+
+ids = []
+start_index = 1
+loop do
+  page = okta("import from #{start_index}", :get, "/Users?startIndex=#{start_index}&count=100", 200) do
+    it.values_at("totalResults", "startIndex", "itemsPerPage").all?(Integer) && it["startIndex"] == start_index && it["itemsPerPage"] == it["Resources"].size
+  end
+  ids.concat(page["Resources"].map { it["id"] })
+  start_index += 100
+  break if start_index > page["totalResults"] || page["Resources"].empty?
+end
+abort "FAIL import: #{ids.size} users with #{ids.uniq.size} ids, and user #{id} #{ids.count(id)} times" unless ids.uniq == ids && ids.count(id) == 1
+puts "ok       import found #{ids.size} users, each once"
+
+ids.first(3).each.with_index(1) do |expected, index|
+  okta("page of 1 at #{index}", :get, "/Users?startIndex=#{index}&count=1", 200) { it["Resources"].map { |found| found["id"] } == [ expected ] }
+end
+
+user = okta("read before update", :get, "/Users/#{id}", 200)
+okta("PUT update", :put, "/Users/#{id}", 200, body: user.merge("userName" => new_user_name, "name" => { "givenName" => "Okta", "familyName" => "Renamed" })) do
+  it["userName"] == new_user_name.downcase && it["active"] == true
+end
+user = okta("read before deactivate", :get, "/Users/#{id}", 200)
+okta("PUT deactivate", :put, "/Users/#{id}", 200, body: user.merge("active" => false)) { it["active"] == false && it["userName"] == new_user_name.downcase }
+
+okta("PATCH reactivate", :patch, "/Users/#{id}", 200, body: { schemas: [ PATCH_SCHEMA ], Operations: [ { op: "replace", value: { active: true } } ] }) { it["active"] == true }
+
+okta("create again", :post, "/Users", 409, body: { schemas: [ USER_SCHEMA ], userName: new_user_name, active: true }) do
+  it["schemas"] == [ ERROR_SCHEMA ] && it["status"] == "409" && it["scimType"] == "uniqueness"
+end
+okta("wrong token", :get, "/Users?startIndex=1&count=1", 401, token: "wrong-#{SecureRandom.hex(8)}") { it["schemas"] == [ ERROR_SCHEMA ] && it["status"] == "401" }
+
+puts "USER_ID=#{id}"
+puts "USER_NAME=#{new_user_name.downcase}"

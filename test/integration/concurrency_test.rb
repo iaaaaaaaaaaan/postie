@@ -32,6 +32,16 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a deactivation keeps the time of another that ends while it waits" do
+    first = Time.utc(2026, 1, 1)
+
+    while_user_is_locked(-> { @user.update!(deactivated_at: first) }) do
+      [ Thread.new { User.find(@user.id).deactivate } ]
+    end
+
+    assert_equal first, @user.reload.deactivated_at
+  end
+
   test "sign-in waits for an unrelated change" do
     locations = while_user_is_locked(-> { @user.touch }) { [ start_sign_in ] }
 
@@ -78,6 +88,24 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     OmniAuth.config.mock_auth[:oidc] = nil
   end
 
+  test "SCIM creates a user once, even for two requests at the same moment" do
+    Rails.configuration.x.scim.token = "a-scim-token"
+    requests = []
+
+    # Each request finds no user with the address, then waits to insert one.
+    User.transaction do
+      User.lease_connection.execute "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"
+      requests = 2.times.map { start_scim_create "same@example.com" }
+      wait_until_blocked requests.size
+    end
+
+    assert_equal [ 201, 409 ], requests.map(&:value).sort
+    assert_equal 1, User.where(email_address: "same@example.com").count
+  ensure
+    Rails.configuration.x.scim.token = nil
+    User.where(email_address: "same@example.com").delete_all
+  end
+
   private
     # Starts the requests that the block returns. When all of them wait for the user, makes the change and lets them go on.
     def while_user_is_locked(change = -> { })
@@ -94,6 +122,15 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
 
     def start_sign_in
       start_request :post, session_path, email_address: @user.email_address, password: "password"
+    end
+
+    def start_scim_create(email_address)
+      client = open_session
+      Thread.new do
+        client.post scim_users_path, params: { userName: email_address }.to_json,
+          headers: { "Authorization" => "Bearer a-scim-token", "Content-Type" => "application/scim+json" }
+        client.response.status
+      end
     end
 
     def start_request(method, path, **params)

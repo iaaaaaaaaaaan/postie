@@ -27,6 +27,16 @@ Rails.application.routes.draw do
     end
   end
 
+  namespace :scim, path: "scim/v2", format: false do
+    constraints id: /[1-9][0-9]*/ do
+      resources :users, path: "Users", only: %i[ index show create update destroy ]
+      match "Users(/:id)", to: "users#method_not_allowed", via: :all, as: nil
+    end
+    resource :service_provider_config, path: "ServiceProviderConfig", only: :show
+    resources :groups, path: "Groups", only: :index
+    match "(*path)", to: "base#not_found", via: :all, as: nil
+  end
+
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
