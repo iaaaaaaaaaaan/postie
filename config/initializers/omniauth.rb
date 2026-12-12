@@ -13,6 +13,9 @@ if oidc.issuer
     provider :openid_connect, name: :oidc, issuer: oidc.issuer, discovery: true, pkce: true, scope: %i[ openid email ], response_type: :code,
       client_options: { identifier: oidc.client_id, secret: oidc.client_secret, redirect_uri: }
   end
+
+  # SSO refuses a forged Host. Development and test answer on other hosts than the one of their URL options.
+  OmniAuth.config.allowed_hosts = [ base_url.fetch(:host) ] unless Rails.env.local?
 end
 
 OmniAuth.config.logger = Rails.logger

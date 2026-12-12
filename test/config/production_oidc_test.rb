@@ -23,10 +23,19 @@ class ProductionOidcTest < ActiveSupport::TestCase
       alert = browser.get(callback.location, **headers, "HTTP_COOKIE" => callback.headers["set-cookie"][/\A[^;]+/]).body[/Sign-in with SSO failed\. Try again\./]
     end
 
+    forged = { **headers, "HTTP_HOST" => "forged.example.com", "HTTP_COOKIE" => cookie }
+    forged_sso = browser.post("https://postie.example.com/auth/oidc", **forged, params: { authenticity_token: token })
+    if forged_sso.location&.start_with?("/auth/failure")
+      failure = browser.get(forged_sso.location, **forged)
+      forged_alert = browser.get(failure.location, **forged, "HTTP_COOKIE" => failure.headers["set-cookie"][/\A[^;]+/]).body[/Sign-in with SSO failed\. Try again\./]
+    end
+    forged_callback = browser.get("https://postie.example.com/auth/oidc/callback?code=a-code&state=a-state", **forged)
+
     puts({
       button: page.body.include?("Sign in with SSO"),
       sso: [ sso.status, sso.location ],
       callback: [ callback&.status, callback&.location, alert ],
+      forged: [ forged_sso.location, forged_alert, forged_callback.location ],
       paths: [ browser.post("/auth/oidc", headers), browser.get("/auth/oidc/callback", headers), browser.get("/auth/failure", headers) ].map(&:status)
     }.to_json)
   RUBY
@@ -45,6 +54,16 @@ class ProductionOidcTest < ActiveSupport::TestCase
     start(OIDC) => { callback: }
 
     assert_equal [ 302, "https://postie.example.com/session/new", "Sign-in with SSO failed. Try again." ], callback
+  end
+
+  test "SSO on a host other than the one of BASE_URL fails, with no warning about the request host" do
+    start(OIDC) => { forged: [ sso, alert, callback ], log: }
+
+    assert_equal "/auth/failure?message=invalid_host&strategy=oidc", sso
+    assert_equal "Sign-in with SSO failed. Try again.", alert
+    assert_equal "/auth/failure?message=invalid_host&strategy=oidc", callback
+    assert_match "Authentication failure! invalid_host", log
+    assert_no_match "OmniAuth is building callback URLs from the request's host", log
   end
 
   [ nil, "" ].each do |issuer|
@@ -70,6 +89,6 @@ class ProductionOidcTest < ActiveSupport::TestCase
       output, status = boot(SCRIPT, variables)
       assert status.success?, output
 
-      JSON.parse(output.lines.last, symbolize_names: true)
+      JSON.parse(output.lines.last, symbolize_names: true).merge(log: output)
     end
 end
