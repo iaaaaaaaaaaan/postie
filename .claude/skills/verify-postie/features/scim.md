@@ -1,0 +1,61 @@
+# SCIM
+
+Okta adds users to postie, changes their email addresses, and deactivates and reactivates them through SCIM 2.0 at `/scim/v2/Users`. Each request carries the token in `SCIM_TOKEN` as a bearer token, and a blank `SCIM_TOKEN` turns SCIM off. postie keeps only the `userName`, which is the email address, and `active`. It mails nothing to a user that Okta adds, deletes no users, and writes no SCIM request to the server log.
+
+## Sub-features
+
+- `scim-auth` refuses a request without the right bearer token with `401`, and refuses every request while `SCIM_TOKEN` is blank.
+- `scim-exists` answers Okta's `filter=userName eq "<email address>"` in any case, with deactivated users, and refuses other filters with `400`.
+- `scim-create` adds a user with `201`, or answers `409` when another user has the `userName`.
+- `scim-read` returns a user by id with `200`, or answers `404`.
+- `scim-import` lists every user once, in order of id, in pages of `startIndex` and `count`.
+- `scim-update` changes the email address with a `PUT` of the whole user or with a `PATCH`.
+- `scim-deactivate` deactivates a user with `active` set to `false` in a `PUT` or a `PATCH`, and ends the sessions of the user at once. A repeated request changes nothing.
+- `scim-reactivate` reactivates the user with `active` set to `true`.
+- `scim-errors` answers a body that is not JSON, and every other path or method under `/scim/v2`, with a SCIM error.
+- `scim-log` keeps SCIM requests, and the email addresses in them, out of the server log.
+
+## How to get to it (user POV)
+
+The user is an Okta admin. Okta provisions through an app of its own, apart from any app that signs users in to postie, such as an OIDC app.
+
+1. Set `SCIM_TOKEN` on the postie server to a long random value, such as the output of `openssl rand -hex 32`. Restart postie.
+2. In the Okta Admin Console, add the OIN app **SCIM 2.0 Test App (Header Auth)**, or a Classic SAML or SWA app with SCIM provisioning.
+3. Set the username format of the app to the email address, because postie refuses a `userName` that is not an email address.
+4. In the SCIM settings of the app, enter these values:
+   - Base URL: `<BASE_URL>/scim/v2`
+   - Unique identifier field for users: `userName`
+   - Authentication: HTTP Header, with the value of `SCIM_TOKEN` as the bearer token
+   - Provisioning actions: **Push New Users** and **Push Profile Updates**. Leave **Import Groups** off, because postie has no groups.
+5. Under **Provisioning** > **To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
+6. Assign users to the app. Okta adds each assigned user to postie. When you unassign or deactivate a user in Okta, Okta deactivates the user in postie.
+
+A user that Okta adds has no password, and postie mails the user nothing. The user can set a password with **Forgot password?** on the sign-in page.
+
+## Driving it with verify
+
+Preconditions:
+
+- A run launched with `verify launch`, and `verify doctor <RUN_ID>` reports all `ok`.
+- `verify launch` printed `URL=<URL>`, `EMAIL=admin@example.com`, and `PASSWORD=postie-development`.
+- The run has no user but `admin@example.com`.
+
+- **Okta's requests.** Replay what Okta sends: the check that the user exists, create, read, import in pages, a `PUT` that changes the email address, a `PUT` that deactivates, a `PATCH` that reactivates, a create that conflicts, and a wrong token. Run `SCIM_TOKEN="$(cat tmp/verify/<RUN_ID>/scim_token)" .claude/skills/verify-postie/bin/okta-scim <URL>/scim/v2 tmp/verify-evidence/<RUN_ID>`. Each line starts with `ok`. The last lines are `USER_ID=2` and `USER_NAME=<USER_NAME>`, an address that starts with `okta.renamed.`. Use them in the next commands.
+- **Not JSON.** Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> /scim/v2/Users scim-not-json -H "Authorization: Bearer $(cat tmp/verify/<RUN_ID>/scim_token)" -H 'Content-Type: application/scim+json' --data '{"userName":'`. Stdout is `400`. `scim-not-json.body.txt` has `"scimType":"invalidSyntax"`.
+- **No delete.** Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> /scim/v2/Users/2 scim-delete -X DELETE -H "Authorization: Bearer $(cat tmp/verify/<RUN_ID>/scim_token)"`. Stdout is `405`. `scim-delete.headers.txt` has `allow: GET, PUT, PATCH`.
+- **No groups.** Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> /scim/v2/Groups scim-groups -H "Authorization: Bearer $(cat tmp/verify/<RUN_ID>/scim_token)"`. Stdout is `404`. `scim-groups.body.txt` is a SCIM error.
+- **Log.** Count the lines of the server log about SCIM or the user. Run `grep -ciE 'scim|okta' tmp/verify/<RUN_ID>/server.log`. Stdout is `0`.
+- **Stored value.** Read the users from the database of the run. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p User.order(:id).pluck(:email_address, :deactivated_at, :password_digest).map { |email, deactivated, digest| [ email, deactivated, digest.present? ] }'`. Output is `[["admin@example.com", nil, true], ["<USER_NAME>", nil, false]]`.
+- **Session ends.** Set a password for the user through mail, sign in as the user, deactivate the user through SCIM, and open a screen. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/passwords/new" "fill:Email address=<USER_NAME>" "click:Send password link" "see:Password link sent" "visit:/letter_opener" "letter:Set password page" "fill:Password=a scim password" "fill:Password confirmation=a scim password" "click:Set password" "see:Password has been set." "visit:/" "fill:Email address=<USER_NAME>" "fill:Password=a scim password" "click:Sign in" "path:/events" "shot:scim-signed-in" "run:.claude/skills/verify-postie/bin/verify http <RUN_ID> /scim/v2/Users/2 scim-deactivate --fail -X PATCH -H \"Authorization: Bearer \$(cat tmp/verify/<RUN_ID>/scim_token)\" -H 'Content-Type: application/scim+json' --data '{\"Operations\":[{\"op\":\"replace\",\"value\":{\"active\":false}}]}'" "visit:/events" "path:/session/new" "shot:scim-session-ended" "fill:Email address=<USER_NAME>" "fill:Password=a scim password" "click:Sign in" "see:Try another email address or password." "shot:scim-sign-in-refused"`. Output ends `OK title="Sign in · Postie"`.
+- **Deactivated on Users.** Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/users" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/users" "see:<USER_NAME>" "see:Deactivated" "shot:scim-users"`. Output ends `OK title="Users · Postie"`. `scim-users.png` shows the status **Deactivated** and the button **Reactivate** next to `<USER_NAME>`.
+- **Proof.** Cite the output of **Okta's requests**, `okta-*.txt`, `scim-*.txt`, `scim-*.png`, and the output of **Log** and **Stored value** in `tmp/verify-evidence/<RUN_ID>/`.
+
+## Gotchas
+
+- Each run of `okta-scim` adds a user, because postie deletes no users. Its `USER_ID` is `2` only on a fresh run.
+- The link in the mail leads to `localhost`. A sign-in there does not carry over to `127.0.0.1`, so **Session ends** visits `/` before it signs in.
+- To test with a real Okta, expose the run over HTTPS with a tunnel such as ngrok. Development refuses an unknown host with `403 Blocked hosts`, so launch with `SCIM_TOKEN=<token> RAILS_DEVELOPMENT_HOSTS=.ngrok-free.app .claude/skills/verify-postie/bin/verify launch`. The leading dot allows every subdomain, so you can start the tunnel after the launch prints the port. Then give Okta `https://<tunnel host>/scim/v2` and the same token.
+- In development, the password link and sign-in write the email address to the server log, in SQL and in the mail. Run **Log** before **Session ends**.
+- The **Log** recipe covers the log of Rails. A proxy in front of postie, such as Thruster in the Docker image or a tunnel, can log the query of the exists check, which holds the email address.
+- The server log has no line about a SCIM request. Read the answer that Okta shows in its admin console, or the evidence of `okta-scim`.
+- postie answers with the `userName` in lowercase. Okta's own spec test compares the case of the `userName` that it sent.

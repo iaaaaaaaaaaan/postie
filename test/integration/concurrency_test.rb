@@ -39,6 +39,24 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     assert_equal 1, @user.sessions.count
   end
 
+  test "SCIM creates a user once, even for two requests at the same moment" do
+    ENV["SCIM_TOKEN"] = "a-scim-token"
+    requests = []
+
+    # Each request finds no user with the address, then waits to insert one.
+    User.transaction do
+      User.lease_connection.execute "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"
+      requests = 2.times.map { start_scim_create "same@example.com" }
+      wait_until_blocked requests.size
+    end
+
+    assert_equal [ 201, 409 ], requests.map(&:value).sort
+    assert_equal 1, User.where(email_address: "same@example.com").count
+  ensure
+    ENV.delete("SCIM_TOKEN")
+    User.where(email_address: "same@example.com").delete_all
+  end
+
   private
     # Starts the requests that the block returns. When all of them wait for the user, makes the change and lets them go on.
     def while_user_is_locked(change = -> { })
@@ -55,6 +73,15 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
 
     def start_sign_in
       start_request :post, session_path, email_address: @user.email_address, password: "password"
+    end
+
+    def start_scim_create(email_address)
+      client = open_session
+      Thread.new do
+        client.post scim_users_path, params: { userName: email_address }.to_json,
+          headers: { "Authorization" => "Bearer a-scim-token", "Content-Type" => "application/scim+json" }
+        client.response.status
+      end
     end
 
     def start_request(method, path, **params)

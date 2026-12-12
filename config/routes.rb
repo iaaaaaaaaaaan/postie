@@ -21,6 +21,15 @@ Rails.application.routes.draw do
     end
   end
 
+  # Okta provisions users with SCIM 2.0. Every other path and method under /scim/v2 gets a SCIM error too.
+  namespace :scim, path: "scim/v2", format: false do
+    constraints id: /[1-9][0-9]*/ do
+      resources :users, path: "Users", only: %i[ index show create update ]
+      match "Users(/:id)", to: "users#method_not_allowed", via: :all, as: nil
+    end
+    match "(*path)", to: "users#not_found", via: :all, as: nil
+  end
+
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
