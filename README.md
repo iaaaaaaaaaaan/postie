@@ -36,7 +36,7 @@ POSTIE_ADMIN_PASSWORD=...
 | `SECRET_KEY_BASE` | A random secret that signs sessions and links. Print one with `docker run --rm --env SECRET_KEY_BASE_DUMMY=1 postie ./bin/rails secret`. |
 | `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | The keys that encrypt secrets in the database. Print them with `docker run --rm --env SECRET_KEY_BASE_DUMMY=1 postie ./bin/rails db:encryption:init`, and set the three values as variables. Keep them once postie stores data, because postie cannot read that data with other keys. |
 | `BASE_URL` | The address people use to reach postie, such as `https://postie.example.com`. Links in mail and the SSO callback use it. |
-| `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL` | PostgreSQL connection URLs for postie's four databases: the data, the cache, the job queue, and Action Cable. CI tests postie on PostgreSQL 16. On every start, postie creates the databases that are missing and migrates them. |
+| `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL` | PostgreSQL connection URLs for postie's four databases: the data, the cache, the job queue, and Action Cable. CI tests postie on PostgreSQL 16. On every start, postie migrates them, and creates the missing ones when its database user may create databases. Otherwise, create the four databases first, owned by that user. |
 
 ### Optional variables
 
