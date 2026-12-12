@@ -22,6 +22,42 @@ services:
     - oidc
     ports:
     - 127.0.0.1:5556:8080
+    environment:
+      JSON_CONFIG: '{"interactiveLogin": true, "loginPagePath": "/login.html"}'
+    configs:
+    - source: oidc-login
+      target: /login.html
 
 volumes:
   postgres-data:
+
+configs:
+  oidc-login:
+    content: |
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Mock identity provider</title>
+        <style>
+          body { max-width: 32rem; margin: 4rem auto; padding: 0 1rem; font: 16px/1.5 system-ui, sans-serif; }
+          label { display: block; margin-block: 1rem 0.25rem; font-weight: 600; }
+          input, textarea, button { font: inherit; padding: 0.5rem; }
+          input, textarea { box-sizing: border-box; width: 100%; }
+          textarea { font-family: ui-monospace, monospace; }
+        </style>
+      </head>
+      <body>
+        <h1>Mock identity provider</h1>
+        <p>This page stands in for the sign-in page of Okta or another OpenID Connect provider. Only the <code>oidc</code> service of <code>compose.dev.yaml</code> serves it. In production, <b>Sign in with SSO</b> leads to the sign-in page of your provider.</p>
+        <form method="post">
+          <label for="username">Subject</label>
+          <input id="username" name="username" value="admin" required autofocus>
+          <label for="claims">Claims</label>
+          <textarea id="claims" name="claims" rows="3">{"email": "admin@example.com", "email_verified": true}</textarea>
+          <p>The first sign-in links the Postie user with this verified email address to the subject. Later sign-ins find that user by the subject, so keep the same subject for the same user.</p>
+          <button>Sign-in</button>
+        </form>
+      </body>
+      </html>
