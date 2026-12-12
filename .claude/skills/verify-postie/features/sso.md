@@ -44,5 +44,6 @@ Preconditions:
 - The mock signs in any username with any claims. Run **Not verified** before **Link, then the subject**, because the admin has no subject only until then.
 - `OIDC_ISSUER` must equal the issuer in the discovery document exactly. A trailing slash ends every sign-in with **Sign-in with SSO failed. Try again.** The mock builds the issuer from the host that postie asks, so keep `127.0.0.1` in `OIDC_ISSUER`.
 - Only development and test discover an `http://` issuer. Production discovers over https only.
+- Some providers send `email_verified: false` for everyone. authentik 2025.10 and later does so by default, through its managed email scope mapping. postie then refuses every first sign-in, until the authentik admin adds a custom email scope mapping that returns `email_verified: true`.
 - The mock keeps running after `verify stop`. If you started it, remove only it with `docker compose --file compose.dev.yaml rm --stop --force oidc`. Never run `docker compose down`, which stops the PostgreSQL that every run shares.
 - This recipe proves the flow against the mock, not against Okta. `bin/rails test` covers the refusals of a deactivated user, the production redirect URI from `BASE_URL`, and the boot without a client.
