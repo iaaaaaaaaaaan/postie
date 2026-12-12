@@ -16,18 +16,31 @@ class Destination::Slack < Destination
       http.post(uri.path, payload.to_json, "content-type" => "application/json")
     end
 
-    response.is_a?(Net::HTTPOK) ? Delivered.new : reject("Slack answered #{response.code} #{response.body}")
+    case response
+    when Net::HTTPOK then Delivered.new
+    when Net::HTTPTooManyRequests then Retry.new(answer(response), retry_after(response["retry-after"]))
+    when Net::HTTPServerError then Retry.new(answer(response), nil)
+    else Rejected.new(answer(response))
+    end
   rescue Timeout::Error
-    reject "Slack did not answer in time."
+    Retry.new("Slack did not answer in time.", nil)
+  rescue SystemCallError, SocketError, IOError => error
+    Retry.new(clean("The request to Slack failed. #{error.message}"), nil)
   rescue => error
-    reject "The request to Slack failed. #{error.message}"
+    Rejected.new(clean("The request to Slack failed. #{error.message}"))
   end
 
   private
-    # PostgreSQL stores only UTF-8 without null characters.
-    def reject(reason)
-      reason = reason.dup.force_encoding(Encoding::UTF_8).scrub.delete("\0").gsub(URI(webhook_url).path, "[FILTERED]")
+    def answer(response)
+      clean "Slack answered #{response.code} #{response.body}"
+    end
 
-      Rejected.new(reason.squish.truncate(300))
+    def retry_after(header)
+      [ header.to_i, 1 ].max.seconds if header&.match?(/\A\d+\z/)
+    end
+
+    # PostgreSQL stores only UTF-8 without null characters.
+    def clean(reason)
+      reason.dup.force_encoding(Encoding::UTF_8).scrub.delete("\0").gsub(URI(webhook_url).path, "[FILTERED]").squish.truncate(300)
     end
 end

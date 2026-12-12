@@ -1,9 +1,11 @@
 # Deliveries
 
-For each webhook, postie stores one delivery for each connection of the source, and a job sends its message to Slack. The deliveries table holds the state of each message, and the queue only starts the jobs. When the server dies while jobs send messages, the queue marks those jobs failed and never runs them again, so their deliveries stay **Pending**.
+For each webhook, postie stores one delivery for each connection of the source, and a job sends its message to Slack. The deliveries table holds the state of each message, and the queue only starts the jobs. When Slack answers `429` or `5xx`, or does not answer, the delivery stays **Pending** with that answer, and postie tries again later, for up to 3 hours. When the server dies while jobs send messages, the queue marks those jobs failed and never runs them again, so their deliveries stay **Pending**.
 
 ## Sub-features
 
+- `deliveries-retry` keeps a delivery **Pending** with the answer of Slack when Slack answers `429` or `5xx`, or does not answer in 10 s. postie tries again after the `Retry-After` of a `429`, or else after as long as it has tried so far: 1, 1, 2, 4, 8, 16, then 30 minutes.
+- `deliveries-give-up` fails a delivery with `postie gave up.` and the last answer of Slack when the next try would come more than 3 hours after the webhook.
 - `deliveries-crash` keeps a delivery **Pending** when the server dies while its job sends the message. The queue fails that job about 5 minutes after the server starts again.
 
 ## How to get to it (user POV)
@@ -27,11 +29,16 @@ Preconditions:
 - **Start.** Start the server again. Run `.claude/skills/verify-postie/bin/verify start <RUN_ID>`. Output starts `RUN_ID=<RUN_ID>`.
 - **Stored value.** Wait 10 minutes. Then read the deliveries and the failed jobs. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p Delivery.order(:id).pluck(:id, :status), SolidQueue::FailedExecution.all.map { [ it.job.arguments["arguments"], it.exception_class ] }'`. Output is `[[1, "pending"], [2, "pending"], [3, "pending"], [4, "delivered"], [5, "delivered"]]` and 3 failed jobs, one for each pending delivery, with `SolidQueue::Processes::ProcessPrunedError`. The worker can take any 3 of the 5 jobs, so the numbers can differ.
 - **Slack.** Read what Slack received, and keep it as evidence. Run `tee tmp/verify-evidence/<RUN_ID>/delivery-slack.log < tmp/verify/<RUN_ID>/slack.log`. Stdout has 5 lines with `"status":200`, one for each event. The fake Slack answers the 3 messages that were in flight, though postie was dead and did not read the answer.
+- **Refuse.** Run the next steps after **Slack**, so that the next webhook makes event 6. Point the destination at a Slack that answers `503`. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/destinations" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "click:deploys" "fill:Webhook URL=<SLACK>/status/503" "click:Save" "see:Updated deploys."`. Output ends `OK title="Destinations · Postie"`.
+- **Receive again.** Send a webhook. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" delivery-retry --json '{"number":6}'`. Stdout is `202`.
+- **Retrying.** See the answer of Slack on the pending delivery, then let Slack take messages again. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/events/6" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events/6" "see:Pending" "see:Slack answered 503 no_service" "shot:delivery-retrying" "click:Destinations" "click:deploys" "fill:Webhook URL=<SLACK>/services/deploys" "click:Save" "see:Updated deploys."`. Output ends `OK title="Destinations · Postie"`.
+- **Retried.** Wait 1 minute after **Receive again**. Then see the delivery. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/events/6" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events/6" "see:Delivered" "nosee:Slack answered 503" "shot:delivery-retried"`. Output ends `OK title="Event 6 · Postie"`. `slack.log` has two more lines for event 6, the first with `"status":503` and the second with `"status":200`.
 - **Proof.** Cite `delivery-*.png`, `delivery-kill.txt`, `delivery-slack.log`, and the output of **Left behind** and **Stored value**.
 
 ## Gotchas
 
 - Run the kill within 8 s of the last webhook, while the worker still waits for Slack. After that, the jobs end and nothing is in flight.
 - The queue fails a job only when it prunes the dead worker, after the worker misses its heartbeat for 5 minutes. Until then, `SolidQueue::FailedExecution` is empty.
+- The dispatcher moves a job to the worker within 1 s of its time, so **Retried** can take a few seconds more than 1 minute.
 - `verify stop` deletes `slack.log` and `server.log`. Copy them to the evidence dir first.
 - Development keeps the queue tables in the run's database. Production keeps them in a separate database, `postie_production_queue`, which this recipe does not reproduce.

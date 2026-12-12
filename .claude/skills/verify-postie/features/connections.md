@@ -45,7 +45,7 @@ Preconditions:
 
 - `connection-source.html` in the evidence has the secret URL of the source. It stops working when the run stops.
 - A job sends the message after postie answers `202`, so the event can show **Pending** for a moment. The screen does not update itself.
-- postie tries each delivery once. A failed delivery stays failed.
+- When Slack answers `429` or `5xx`, or does not answer, the delivery stays **Pending** with that answer, and postie tries again later. [Deliveries](./deliveries.md) covers it. Any other answer fails the delivery at once, and a failed delivery stays failed.
 - The fake Slack logs each message that it receives with the status of its answer, even when it answers with an error.
 - `click:Delete` opens a dialog. `click:Delete connection` confirms it.
 - The editor loads the recent events after the page, so wait with `see:` for a count such as `2 events` before you read a result.
