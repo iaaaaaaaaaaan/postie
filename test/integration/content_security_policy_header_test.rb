@@ -9,10 +9,10 @@ class ContentSecurityPolicyHeaderTest < ActionDispatch::IntegrationTest
 
   test "each response has its own nonce" do
     get new_session_path
-    first = script_sources
+    first = nonce
     get new_session_path
 
-    assert_not_equal first, script_sources
+    assert_not_equal first, nonce
   end
 
   private
@@ -22,6 +22,10 @@ class ContentSecurityPolicyHeaderTest < ActionDispatch::IntegrationTest
         [ name, sources ]
       end
 
-      directives.fetch("script-src") { directives.fetch("default-src") }
+      directives.fetch("script-src") { directives.fetch("default-src") } + directives.values_at("script-src-elem", "script-src-attr").compact.flatten
+    end
+
+    def nonce
+      script_sources.grep(/\A'nonce-/).uniq.sole
     end
 end
