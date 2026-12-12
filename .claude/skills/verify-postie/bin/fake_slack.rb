@@ -5,6 +5,6 @@ dir = ARGV.fetch(0)
 log = File.open(File.join(dir, "slack.log"), "a")
 log.sync = true
 
-slack = FakeSlack.new
+slack = FakeSlack.new(log:)
 File.write(File.join(dir, "slack_url"), slack.url)
-loop { log.puts JSON.generate(slack.messages.pop) }
+loop { slack.messages.pop }
