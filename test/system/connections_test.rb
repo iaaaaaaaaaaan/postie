@@ -341,7 +341,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".editor-event", count: EVENTS.size
     sources(:shop).destroy!
     select "shop", from: "Source"
-    assert_text "postie could not load the recent events"
+    within "#editor-input" do
+      assert_text "postie could not load the recent events"
+      assert_no_text "Webhook URL"
+      assert_no_selector "code"
+    end
     select "github", from: "Source"
 
     assert_selector ".editor-event", count: EVENTS.size

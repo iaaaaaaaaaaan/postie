@@ -30,6 +30,7 @@ export class InputPane {
         h("h2", { class: "editor-pane-title", text: "Input" }),
         h("span", { class: "editor-pane-note", text: state.loading ? state.sourceName : `${state.sourceName} · ${count} event${count === 1 ? "" : "s"}` })),
       state.loading ? h("p", { class: "editor-note", text: "Loading the recent events…" })
+        : state.failed ? h("p", { class: "editor-note", text: "postie could not load the recent events. Reload the page to try again." })
         : count ? this.events() : this.empty())
     if (!state.loading && count) {
       this.envelopeBox = h("div", { class: "editor-scroll editor-envelope", tabindex: "0", role: "region", "aria-label": "Selected event" })
