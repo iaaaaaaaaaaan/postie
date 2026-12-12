@@ -37,7 +37,7 @@ registry:
   #   - KAMAL_REGISTRY_PASSWORD
 
 # Inject ENV variables into containers (secrets come from .kamal/secrets).
-# README.md describes each variable. An empty secret counts as not set.
+# An empty secret counts as not set.
 env:
   secret:
     - SECRET_KEY_BASE

@@ -25,6 +25,8 @@ DATABASE_URL=postgres://postie:password@db.example.com/postie_production
 CACHE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cache
 QUEUE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_queue
 CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cable
+POSTIE_ADMIN_EMAIL=admin@example.com
+POSTIE_ADMIN_PASSWORD=...
 ```
 
 ### Required variables
@@ -40,7 +42,7 @@ CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_c
 
 | Variable | Value |
 | --- | --- |
-| `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD` | The first user, which postie creates when it starts with no user. Set both. |
+| `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD` | The first user, which postie creates when it starts with no user. Set both for the first start, and remove them after it. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
 | `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |
