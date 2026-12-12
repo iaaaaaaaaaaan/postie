@@ -6,7 +6,8 @@ if oidc.issuer
     SWD.url_builder = WebFinger.url_builder = URI::HTTP
   end
 
-  redirect_uri = ActionDispatch::Http::URL.url_for(**Rails.application.default_url_options, path: "/auth/oidc/callback")
+  base_url = Rails.configuration.action_mailer.default_url_options
+  redirect_uri = ActionDispatch::Http::URL.url_for(**base_url, path: "/auth/oidc/callback")
 
   Rails.application.config.middleware.use OmniAuth::Builder do
     provider :openid_connect, name: :oidc, issuer: oidc.issuer, discovery: true, pkce: true, scope: %i[ openid email ], response_type: :code,
