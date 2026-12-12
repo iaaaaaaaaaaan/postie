@@ -228,7 +228,7 @@ export class FlowPane {
     const value = { path, fns: [] }
     if (typeof v === "boolean") return { value, op: v ? "is true" : "is false" }
     if (v == null) return { value, op: "is empty" }
-    if (typeof v === "object") return { value, op: "is not empty" }
+    if (typeof v === "object") return { value, op: Object.keys(v).length ? "is not empty" : "is empty" }
     return { value, op: "is", right: String(v) }
   }
 

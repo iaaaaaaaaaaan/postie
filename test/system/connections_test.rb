@@ -228,6 +228,23 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", exact_text: "design/font"
   end
 
+  test "a rule on an empty list starts as is empty, so it matches the event it came from" do
+    record_events
+    connection = connect_github(sending("Pushed"))
+    push = sources(:github).events.find { it.payload["commits"] == [] }
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".editor-event", text: "##{push.id} ").click
+    click_on "Add a step here", match: :first
+    click_on "Only continue if"
+    click_on "+ Rule"
+    fill_in "Search fields", with: "commits"
+    find(".editor-menu-row[data-field='body.commits']").click
+    assert_equal "is empty", find(".flow-rule select").value
+    assert_selector ".flow-rule .flow-mark-ok"
+  end
+
   test "a menu that stays open after a choice stays at what opened it" do
     record_events
     connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
