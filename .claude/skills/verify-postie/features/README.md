@@ -2,7 +2,7 @@
 
 This directory is the maintained source for verifying postie's user-facing behavior. Read this index before driving the app, then follow the matching feature file as the recipe.
 
-postie is a young Rails 8.1 app. It has users who sign in with a password and whom Okta can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to Slack destinations, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
+postie is a young Rails 8.1 app. It has users who sign in with a password and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to Slack destinations, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
 
 ## Baseline preconditions
 
@@ -46,7 +46,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the Slack channels that receive messages.
 - [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and `/events`, where signed-in users read them.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
-- [SCIM](./scim.md) covers `/scim/v2/Users`, where Okta adds users, changes their email addresses, and deactivates and reactivates them.
+- [SCIM](./scim.md) covers `/scim/v2/Users`, where Okta, and other SCIM 2.0 clients such as authentik, add users, change their email addresses, and deactivate and reactivate them.
 - [Sign-in](./sign-in.md) covers `/session/new`, `/passwords/new`, the password links, and sign-out.
 - [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks and their URLs.
 - [Users](./users.md) covers `/users`, where signed-in users add other users and turn off their access.

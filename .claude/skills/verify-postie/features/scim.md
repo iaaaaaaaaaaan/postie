@@ -1,11 +1,11 @@
 # SCIM
 
-Okta adds users to postie, changes their email addresses, and deactivates and reactivates them through SCIM 2.0 at `/scim/v2/Users`. Each request carries the token in `SCIM_TOKEN` as a bearer token, and a blank `SCIM_TOKEN` turns SCIM off. postie keeps only the `userName`, which is the email address, and `active`. It mails nothing to a user that Okta adds, deactivates a user instead of deleting the user, and writes no SCIM request to the server log.
+Okta, and other SCIM 2.0 clients such as authentik, add users to postie at `/scim/v2/Users`, change their email addresses, and deactivate and reactivate them. Each request carries the token in `SCIM_TOKEN` as a bearer token, and a blank `SCIM_TOKEN` turns SCIM off. postie keeps only the `userName`, which is the email address, and `active`. It mails nothing to a user that a client adds, deactivates a user instead of deleting the user, and writes no SCIM request to the server log.
 
 ## Sub-features
 
 - `scim-auth` refuses a request without the right bearer token with `401`, and refuses every request while `SCIM_TOKEN` is blank.
-- `scim-exists` answers Okta's `filter=userName eq "<email address>"` in any case, with deactivated users, and refuses other filters with `400`.
+- `scim-exists` answers `filter=userName eq "<email address>"` in any case, with deactivated users, and refuses other filters with `400`.
 - `scim-create` adds a user with `201`, or answers `409` when another user has the `userName`.
 - `scim-read` returns a user by id with `200`, or answers `404`.
 - `scim-import` lists every user once, in order of id, in pages of `startIndex` and `count`.
@@ -18,20 +18,32 @@ Okta adds users to postie, changes their email addresses, and deactivates and re
 
 ## How to get to it (user POV)
 
-The user is an Okta admin. Okta provisions through an app of its own, apart from any app that signs users in to postie, such as an OIDC app.
+The user is an admin of the identity provider. First, set `SCIM_TOKEN` on the postie server to a long random value, such as the output of `openssl rand -hex 32`, and restart postie.
 
-1. Set `SCIM_TOKEN` on the postie server to a long random value, such as the output of `openssl rand -hex 32`. Restart postie.
-2. In the Okta Admin Console, add the OIN app **SCIM 2.0 Test App (Header Auth)**, or a Classic SAML or SWA app with SCIM provisioning.
-3. Set the username format of the app to the email address, because postie refuses a `userName` that is not an email address.
-4. In the SCIM settings of the app, enter these values:
+Okta provisions through an app of its own, apart from any app that signs users in to postie, such as an OIDC app:
+
+1. In the Okta Admin Console, add the OIN app **SCIM 2.0 Test App (Header Auth)**, or a Classic SAML or SWA app with SCIM provisioning.
+2. Set the username format of the app to the email address, because postie refuses a `userName` that is not an email address.
+3. In the SCIM settings of the app, enter these values:
    - Base URL: `<BASE_URL>/scim/v2`
    - Unique identifier field for users: `userName`
    - Authentication: HTTP Header, with the value of `SCIM_TOKEN` as the bearer token
    - Provisioning actions: **Push New Users** and **Push Profile Updates**. Leave **Import Groups** off, because postie has no groups.
-5. Under **Provisioning** > **To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
-6. Assign users to the app. Okta adds each assigned user to postie. When you unassign or deactivate a user in Okta, Okta deactivates the user in postie.
+4. Under **Provisioning** > **To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
+5. Assign users to the app. Okta adds each assigned user to postie. When you unassign or deactivate a user in Okta, Okta deactivates the user in postie.
 
-A user that Okta adds has no password, and postie mails the user nothing. The user can set a password with **Forgot password?** on the sign-in page.
+authentik provisions through a SCIM provider:
+
+1. Under **Customization** > **Property Mappings**, create a SCIM provider mapping from a copy of **authentik default SCIM Mapping: User**, and change `"userName": request.user.username` to `"userName": request.user.email`. authentik sends the username as the `userName` by default, and postie refuses a `userName` that is not an email address.
+2. Under **Applications** > **Providers**, create a **SCIM Provider** with these values:
+   - URL: `<BASE_URL>/scim/v2`
+   - Authentication: a token, with the value of `SCIM_TOKEN`
+   - Group filter: the group of the users that may use postie. authentik sends only the members of this group, so membership in the group assigns a user to postie.
+   - User property mappings: the mapping from step 1, in place of the default user mapping
+3. Add the provider to the postie application as a backchannel provider.
+4. Add users to the group. authentik adds them to postie at its next full sync. When you deactivate or delete a user in authentik, authentik deactivates the user in postie at once. When you remove a user from the group, authentik deactivates the user in postie only at its next full sync. authentik runs a full sync when you save the provider, every 4 hours by default, and when you run the schedule of the provider by hand.
+
+A user that the identity provider adds has no password, and postie mails the user nothing. The user can set a password with **Forgot password?** on the sign-in page.
 
 ## Driving it with verify
 
@@ -59,7 +71,7 @@ Preconditions:
 - To test with a real Okta, expose the run over HTTPS with a tunnel such as ngrok. Development refuses an unknown host with `403 Blocked hosts`, so launch with `SCIM_TOKEN=<token> RAILS_DEVELOPMENT_HOSTS=.ngrok-free.app .claude/skills/verify-postie/bin/verify launch`. The leading dot allows every subdomain, so you can start the tunnel after the launch prints the port. Then give Okta `https://<tunnel host>/scim/v2` and the same token.
 - In development, the password link and sign-in write the email address to the server log, in SQL and in the mail. Run **Log** before **Session ends**.
 - The **Log** recipe covers the log of Rails. A proxy in front of postie, such as Thruster in the Docker image or a tunnel, can log the query of the exists check, which holds the email address.
-- The server log has no line about a SCIM request. Read the answer that Okta shows in its admin console, or the evidence of `okta-scim`.
+- The server log has no line about a SCIM request. Read the answer that the client shows, such as the provisioning errors in the Okta Admin Console or the tasks of the SCIM provider in authentik, or the evidence of `okta-scim`.
 - `test/integration/okta_scim_spec_test.rb` sends the 12 requests of Okta's SCIM 2.0 spec test, `Okta-SCIM-20-SPEC-Test.json`, in Okta's order, and names each step as Okta does. It differs from Okta's file in three ways:
   - It checks no `name.givenName` and no `name.familyName`, because postie keeps no names.
   - It compares the `userName` without case, because postie answers with the `userName` in lowercase. Okta's file compares the case of the `userName` that it sent.
