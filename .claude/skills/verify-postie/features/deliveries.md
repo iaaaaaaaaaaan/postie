@@ -6,6 +6,7 @@ For each webhook, postie stores one delivery for each connection of the source, 
 
 - `deliveries-retry` keeps a delivery **Pending** with the answer of Slack when Slack answers `429` or `5xx`, or does not answer in 10 s. postie tries again after the `Retry-After` of a `429`, or else after as long as it has tried so far: 1, 1, 2, 4, 8, 16, then 30 minutes.
 - `deliveries-give-up` fails a delivery with `postie gave up.` and the last answer of Slack when the next try would come more than 3 hours after the webhook.
+- `deliveries-rate-limit` sends each of many webhooks that arrive at once to a channel that takes one message a second, once each.
 - `deliveries-recover` sends a message whose job died with the server, within 10 minutes of its attempt. Slack can get such a message twice, because the server can die after Slack took it.
 
 ## How to get to it (user POV)
@@ -34,7 +35,10 @@ Preconditions:
 - **Receive again.** Send a webhook. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" delivery-retry --json '{"number":6}'`. Stdout is `202`.
 - **Retrying.** See the answer of Slack on the pending delivery, then let Slack take messages again. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/events/6" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events/6" "see:Pending" "see:Slack answered 503 no_service" "shot:delivery-retrying" "click:Destinations" "click:deploys" "fill:Webhook URL=<SLACK>/services/deploys" "click:Save" "see:Updated deploys."`. Output ends `OK title="Destinations · Postie"`.
 - **Retried.** Wait 1 minute after **Receive again**. Then see the delivery. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/events/6" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events/6" "see:Delivered" "nosee:Slack answered 503" "shot:delivery-retried"`. Output ends `OK title="Event 6 · Postie"`. `slack.log` has two more lines for event 6, the first with `"status":503` and the second with `"status":200`.
-- **Proof.** Cite `delivery-*.png`, `delivery-kill.txt`, `delivery-slack.log`, and the output of **Left behind**, **Stored value**, and **Recovered**.
+- **Limit.** Point the destination at the fake Slack that takes one message a second. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/destinations" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "click:deploys" "fill:Webhook URL=<SLACK>/limited" "click:Save" "see:Updated deploys."`. Output ends `OK title="Destinations · Postie"`.
+- **Burst.** Send 100 webhooks, 16 at a time. Run `seq 100 | xargs -P 16 -I{} curl -s -o /dev/null -w '%{http_code}\n' --json '{"number":{}}' "http://127.0.0.1:$(cat tmp/verify/<RUN_ID>/port)$(cat tmp/verify/<RUN_ID>/hook)" | sort | uniq -c`. Stdout is `100 202`.
+- **Once each.** Wait 3 minutes. Then read the deliveries of the newest 100 events, and count the messages that Slack took for each. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'ids = Event.order(:id).last(100).map(&:id); taken = File.foreach("tmp/verify/<RUN_ID>/slack.log").map { JSON.parse(it) }.select { it["status"] == 200 }.map { it["message"]["text"][%r{/events/(\d+)\|}, 1].to_i }.tally; p Delivery.where(event_id: ids).group(:status).count, ids.map { taken[it] }.tally'`. Output is `{"delivered" => 100}` and `{1 => 100}`: Slack took each message once.
+- **Proof.** Cite `delivery-*.png`, `delivery-kill.txt`, `delivery-slack.log`, and the output of **Left behind**, **Stored value**, **Recovered**, and **Once each**.
 
 ## Gotchas
 
@@ -42,5 +46,6 @@ Preconditions:
 - The queue fails a job only when it prunes the dead worker, after the worker misses its heartbeat for 5 minutes. Until then, `SolidQueue::FailedExecution` is empty.
 - The recovery runs at every fifth minute of the clock, such as 00:05 and 00:10. It takes a delivery at its first run more than 5 minutes after the attempt, so a message waits up to 10 minutes.
 - The dispatcher moves a job to the worker within 1 s of its time, so **Retried** can take a few seconds more than 1 minute.
+- In **Burst**, the fake Slack answers about 30 requests with `429` for each message that it takes. In 3 bursts of 100, Slack took the last message 142 to 147 s after the first.
 - `verify stop` deletes `slack.log` and `server.log`. Copy them to the evidence dir first.
 - Development keeps the queue tables in the run's database. Production keeps them in a separate database, `postie_production_queue`, which this recipe does not reproduce.
