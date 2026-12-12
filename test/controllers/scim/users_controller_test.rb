@@ -102,6 +102,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     "no userName" => {},
     "a userName that is not an email address" => { userName: "new" },
     "a userName that is not a string" => { userName: [ "new@example.com" ] },
+    "a NUL character in the userName" => { userName: "new\u0000@example.com" },
     "an active that is not a boolean" => { userName: "new@example.com", active: "false" }
   }.each do |problem, user|
     test "a user with #{problem} is refused" do
@@ -165,6 +166,12 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
       assert_scim_error :bad_request, "invalidFilter"
     end
+  end
+
+  test "a filter with a NUL character is refused" do
+    scim :get, scim_users_path(filter: %(userName eq "one\u0000@example.com"))
+
+    assert_scim_error :bad_request, "invalidFilter"
   end
 
   test "pages list every user once, in order of id" do
@@ -244,6 +251,14 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
       scim :put, scim_user_path(user), { userName: "DEACTIVATED@example.com", active: false }
     end
     assert_response :ok
+  end
+
+  test "a PUT with a NUL character in the userName is refused" do
+    assert_no_changes -> { users(:one).reload.attributes } do
+      scim :put, scim_user_path(users(:one)), { userName: "one\u0000@example.com" }
+    end
+
+    assert_scim_error :bad_request, "invalidValue"
   end
 
   test "a PUT to the userName of another user is a conflict" do
