@@ -7,7 +7,7 @@ When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`
 - `sso-button` shows **Sign in with SSO** as the primary button at the top of the sign-in page when `OIDC_ISSUER` is set, then **or**, then the password form with a secondary **Sign in**. When `OIDC_ISSUER` is empty or unset, the page has only the password form, whose **Sign in** is primary.
 - `sso-link` signs in the active user with the verified email address and no subject yet, and stores the issuer and the subject.
 - `sso-subject` signs in a linked user by the subject, whatever email address the provider sends.
-- `sso-refusal` refuses an unknown email address, an email address that is not verified, the email address of a user linked to another subject, and a deactivated user, all with one message.
+- `sso-refusal` refuses a first sign-in with an email address that is unknown, not verified, or that of a user linked to another subject, and any sign-in of a deactivated user, all with one message.
 - `sso-failure` leads back to the sign-in page with another message when the provider or the network fails.
 - `sso-active` shows a user with no password as **Active** in the list of users when they are linked to `OIDC_ISSUER`, and as **No password** when the link is to another issuer or SSO is off.
 
