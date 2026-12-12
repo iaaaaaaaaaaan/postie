@@ -25,11 +25,12 @@
   // of the engine, and a search for m characters in a text of n compares up to n × m of them. So a run
   // counts what it reads and stops at READ_LIMIT, the same in the browser and on the server: each
   // character of a value it turns into text or a number, three for each key it lists, and for a search,
-  // before it starts, n × m / SEARCH_SPEED, since a comparison takes an eighth of the time. A For each
-  // repeats its parts for every item of a list, even a null one, so a run also counts PART_COST for each
-  // value it reads and each format it applies, and for a For each, before it starts, PART_COST for each
-  // item and each part of each item. At that cost, QuickJS on the server reaches the limit well within
-  // its time limit. Outside a run nothing is counted.
+  // before it starts, n × m / SEARCH_SPEED, since a comparison takes an eighth of the time. A list of
+  // nulls holds nothing to read, yet a For each or a search goes through every item, so a run also
+  // counts PART_COST for each value it reads, each format it applies and each item of a list it
+  // searches, and for a For each, before it starts, PART_COST for each item and each part of each item.
+  // At that cost, QuickJS on the server reaches the limit well within its time limit. Outside a run
+  // nothing is counted.
 
   const READ_LIMIT = 10_000_000
   const SEARCH_SPEED = 8
@@ -62,7 +63,10 @@
   }
 
   function contains(value, part) {
-    if (Array.isArray(value)) return value.some((item) => text(item) === text(part))
+    if (Array.isArray(value)) {
+      charge(PART_COST * value.length)
+      return value.some((item) => text(item) === text(part))
+    }
     return search(text(value), text(part)) >= 0
   }
 
