@@ -26,6 +26,11 @@
       display: flex;
       align-items: center;
       gap: var(--space-8);
+      min-inline-size: 0;
+    }
+
+    .field-label {
+      flex: none;
     }
 
     .select {
@@ -69,6 +74,12 @@
 
   .editor-input {
     grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1.4fr);
+
+    /* Without events, the note takes every row below the header. */
+    > .editor-empty,
+    > .editor-note {
+      grid-row: 2 / -1;
+    }
   }
 
   .editor-flow {
