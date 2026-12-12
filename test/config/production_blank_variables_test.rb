@@ -8,6 +8,7 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
     puts({
       log_level: Rails.application.config.log_level,
       secret_key_base: Rails.application.secret_key_base,
+      encryption_key: Rails.application.config.active_record.encryption.primary_key,
       database: ActiveRecord::Base.configurations.configs_for(env_name: "production", name: "primary").database
     }.to_json)
   RUBY
