@@ -419,6 +419,19 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_not users(:one).reload.deactivated_at?
   end
 
+  {
+    "a value object" => { op: "replace", value: { userName: "one\u0000@example.com" } },
+    "a path" => { op: "replace", path: "userName", value: "one\u0000@example.com" }
+  }.each do |form, operation|
+    test "a NUL character in the userName of a PATCH with #{form} is refused" do
+      assert_no_changes -> { users(:one).reload.attributes } do
+        scim :patch, scim_user_path(users(:one)), patch_op(operation)
+      end
+
+      assert_scim_error :bad_request, "invalidValue"
+    end
+  end
+
   test "deactivation ends a session that is open, and stops sign-in" do
     user = users(:one)
     sign_in_as user
