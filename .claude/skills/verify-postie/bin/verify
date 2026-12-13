@@ -41,7 +41,7 @@ cmd_launch() {
   bundle exec ruby "$SKILL_DIR/bin/fake_slack.rb" "$dir" > "$dir/fake_slack.log" 2>&1 &
   echo $! > "$dir/slack.pid"
   port="$(free_port)"; echo "$port" > "$dir/port"
-  POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare users:create_first > "$dir/prepare.log" 2>&1 ||
+  POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare > "$dir/prepare.log" 2>&1 ||
     { cat "$dir/prepare.log" >&2; die "cannot prepare the database (run: $0 stop $id)"; }
   echo "${SCIM_TOKEN:-$(openssl rand -hex 32)}" > "$dir/scim_token"
   PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" SCIM_TOKEN="$(cat "$dir/scim_token")" \
