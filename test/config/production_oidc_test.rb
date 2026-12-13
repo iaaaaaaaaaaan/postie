@@ -4,7 +4,8 @@ require "test_helpers/production_boot"
 class ProductionOidcTest < ActiveSupport::TestCase
   include ProductionBoot
 
-  OIDC = { "OIDC_ISSUER" => "https://idp.example.com", "OIDC_CLIENT_ID" => "postie", "OIDC_CLIENT_SECRET" => "a client secret" }
+  OIDC = { "OIDC_ISSUER" => "https://idp.example.com", "OIDC_CLIENT_ID" => "postie" }
+  CLIENT_SECRET = { oidc: { client_secret: "a client secret" } }
 
   SCRIPT = <<~'RUBY'
     Config = Struct.new(:authorization_endpoint, :token_endpoint, :userinfo_endpoint, :jwks_uri)
@@ -77,18 +78,27 @@ class ProductionOidcTest < ActiveSupport::TestCase
     end
   end
 
-  %w[ OIDC_CLIENT_ID OIDC_CLIENT_SECRET ].product([ nil, "" ]).each do |name, value|
-    test "postie does not start with OIDC_ISSUER when #{name} is #{value.inspect}" do
-      output, status = boot(SCRIPT, **OIDC, name => value)
+  [ nil, "" ].each do |value|
+    test "postie does not start with OIDC_ISSUER when OIDC_CLIENT_ID is #{value.inspect}" do
+      output, status = boot(SCRIPT, { **OIDC, "OIDC_CLIENT_ID" => value }, credentials: CLIENT_SECRET)
 
       assert_not status.success?
-      assert_match name, output
+      assert_match "OIDC_CLIENT_ID", output
+    end
+  end
+
+  { "no oidc" => [ {}, ":oidc is blank" ], "an empty oidc.client_secret" => [ { oidc: { client_secret: "" } }, ":client_secret is blank" ] }.each do |state, (credentials, error)|
+    test "postie does not start with OIDC_ISSUER when the credentials have #{state}" do
+      output, status = boot(SCRIPT, OIDC, credentials:)
+
+      assert_not status.success?
+      assert_match error, output
     end
   end
 
   private
     def start(variables)
-      output, status = boot(SCRIPT, variables)
+      output, status = boot(SCRIPT, variables, credentials: CLIENT_SECRET)
       assert status.success?, output
 
       JSON.parse(output.lines.last, symbolize_names: true).merge(log: output)

@@ -30,28 +30,34 @@ class ProductionMailTest < ActiveSupport::TestCase
     assert_equal [ "smtp.example.com", 587, "postie.example.com", false, 30 ], smtp.values_at(:address, :port, :domain, :tls, :read_timeout)
   end
 
+  test "postie signs in to the SMTP server with the user name and password in the credentials" do
+    start(credentials: { smtp: { user_name: "postie", password: "an SMTP password" } }) => { smtp: }
+
+    assert_equal [ "postie", "an SMTP password" ], smtp.values_at(:user_name, :password)
+  end
+
   test "port 465 uses TLS from the start" do
-    start("SMTP_PORT" => "465") => { smtp: }
+    start({ "SMTP_PORT" => "465" }) => { smtp: }
 
     assert_equal [ 465, true ], smtp.values_at(:port, :tls)
   end
 
   test "a link leads to the port in BASE_URL" do
-    start("BASE_URL" => "http://localhost:8080") => { link: }
+    start({ "BASE_URL" => "http://localhost:8080" }) => { link: }
 
     assert_equal "http://localhost:8080/passwords/new", link
   end
 
   test "postie does not start with SMTP_ADDRESS when MAILER_FROM_ADDRESS is empty" do
-    output, status = boot(SCRIPT, **MAIL, "MAILER_FROM_ADDRESS" => "")
+    output, status = boot(SCRIPT, { **MAIL, "MAILER_FROM_ADDRESS" => "" })
 
     assert_not status.success?
     assert_match "MAILER_FROM_ADDRESS", output
   end
 
   private
-    def start(variables = {})
-      output, status = boot(SCRIPT, **MAIL, **variables)
+    def start(variables = {}, credentials: {})
+      output, status = boot(SCRIPT, { **MAIL, **variables }, credentials:)
       assert status.success?, output
 
       JSON.parse(output.lines.last, symbolize_names: true)

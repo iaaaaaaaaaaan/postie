@@ -4,6 +4,7 @@
 # This Dockerfile is designed for production, not development. Use with Kamal or build'n'run by hand:
 # docker build -t postie .
 # docker run -d -p 80:80 -e RAILS_MASTER_KEY=<value from config/master.key> --name postie postie
+# postie also needs the settings that README.md lists.
 
 # For a containerized dev environment, see Dev Containers: https://guides.rubyonrails.org/getting_started_with_devcontainer.html
 
@@ -27,8 +28,7 @@ ENV RAILS_ENV="production" \
     BUNDLE_PATH="/usr/local/bundle" \
     BUNDLE_WITHOUT="development" \
     LD_PRELOAD="/usr/local/lib/libjemalloc.so" \
-    LOG_REQUESTS="false" \
-    SOLID_QUEUE_IN_PUMA="true"
+    LOG_REQUESTS="false"
 
 # Throw-away build stage to reduce size of final image
 FROM base AS build

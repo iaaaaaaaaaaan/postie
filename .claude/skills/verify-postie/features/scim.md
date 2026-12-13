@@ -1,10 +1,10 @@
 # SCIM
 
-Okta, and other SCIM 2.0 clients such as authentik, add users to postie at `/scim/v2/Users`, change their email addresses, and deactivate and reactivate them. Each request carries the token in `SCIM_TOKEN` as a bearer token, and a blank `SCIM_TOKEN` turns SCIM off. postie keeps only the `userName`, which is the email address, and `active`. It mails nothing to a user that a client adds, deactivates a user instead of deleting the user, and writes no SCIM request to the server log.
+Okta, and other SCIM 2.0 clients such as authentik, add users to postie at `/scim/v2/Users`, change their email addresses, and deactivate and reactivate them. Each request carries the SCIM token as a bearer token. Production reads the token from `scim.token` in the Rails credentials, and development from `SCIM_TOKEN`. A blank token turns SCIM off. postie keeps only the `userName`, which is the email address, and `active`. It mails nothing to a user that a client adds, deactivates a user instead of deleting the user, and writes no SCIM request to the server log.
 
 ## Sub-features
 
-- `scim-auth` refuses a request without the right bearer token with `401`, and refuses every request while `SCIM_TOKEN` is blank.
+- `scim-auth` refuses a request without the right bearer token with `401`, and refuses every request while the token is blank.
 - `scim-exists` answers `filter=userName eq "<email address>"` in any case, with deactivated users, and refuses other filters with `400`.
 - `scim-create` adds a user with `201`, or answers `409` when another user has the `userName`.
 - `scim-read` returns a user by id with `200`, or answers `404`.
@@ -19,7 +19,7 @@ Okta, and other SCIM 2.0 clients such as authentik, add users to postie at `/sci
 
 ## How to get to it (user POV)
 
-The user is an admin of the identity provider. First, set `SCIM_TOKEN` on the postie server to a long random value, such as the output of `openssl rand -hex 32`, and restart postie.
+The user is an admin of the identity provider. First, put a long random value, such as the output of `openssl rand -hex 32`, in `scim.token` in the credentials of the postie server, as the README shows, and restart postie.
 
 Okta provisions through an app of its own, apart from any app that signs users in to postie, such as an OIDC app:
 
@@ -28,7 +28,7 @@ Okta provisions through an app of its own, apart from any app that signs users i
 3. In the SCIM settings of the app, enter these values:
    - Base URL: `<BASE_URL>/scim/v2`
    - Unique identifier field for users: `userName`
-   - Authentication: HTTP Header, with the value of `SCIM_TOKEN` as the bearer token
+   - Authentication: HTTP Header, with the value of `scim.token` as the bearer token
    - Provisioning actions: **Push New Users** and **Push Profile Updates**. Leave **Import Groups** off, because postie has no groups.
 4. Under **Provisioning** > **To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
 5. Assign users to the app. Okta adds each assigned user to postie. When you unassign or deactivate a user in Okta, Okta deactivates the user in postie.
@@ -38,7 +38,7 @@ authentik provisions through a SCIM provider:
 1. Under **Customization** > **Property Mappings**, create a SCIM provider mapping from a copy of **authentik default SCIM Mapping: User**, and change `"userName": request.user.username` to `"userName": request.user.email`. authentik sends the username as the `userName` by default, and postie refuses a `userName` that is not an email address.
 2. Under **Applications** > **Providers**, create a **SCIM Provider** with these values:
    - URL: `<BASE_URL>/scim/v2`
-   - Authentication: a token, with the value of `SCIM_TOKEN`
+   - Authentication: a token, with the value of `scim.token`
    - Group filter: the group of the users that may use postie. authentik sends only the members of this group, so membership in the group assigns a user to postie.
    - User property mappings: the mapping from step 1, in place of the default user mapping
 3. Add the provider to the postie application as a backchannel provider.
