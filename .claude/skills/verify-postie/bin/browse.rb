@@ -4,7 +4,8 @@
 #
 #   visit:/path              navigate (relative to the run's URL)
 #   click:Text               click a link or button by its visible text / aria-label
-#   letter:Text              click a link in the newest mail, after visit:/letter_opener
+#   mail:N                   open /letter_opener, and reload it for up to 15s until it lists N mails
+#   letter:Text              click a link in the newest mail, after mail:N
 #   toggle:Text              open or close a menu by the text of its <summary>
 #   fill:Label=value         fill a field by its label, placeholder, name or id
 #   check:Label | uncheck:Label | select:Option@Label
@@ -56,6 +57,9 @@ begin
     case kind
     when "visit"  then page.visit(arg)
     when "click"  then page.click_on(arg)
+    when "mail"
+      15.times { page.visit("/letter_opener"); break if page.has_css?(".letter-opener li", count: Integer(arg), wait: 1) }
+      page.assert_selector(".letter-opener li", count: Integer(arg), wait: 0)
     when "letter" then page.within_frame(page.find("iframe")) { page.within_frame(page.find("iframe")) { page.click_on(arg) } }
     when "toggle" then page.find("summary", text: arg).click
     when "fill"   then label, value = arg.split("=", 2); page.fill_in(label, with: value)

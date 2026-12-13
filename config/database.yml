@@ -26,19 +26,27 @@ local: &local
   port: 5433
   username: postgres
   password: postgres
+  # libpq looks for Kerberos credentials before it connects, and on Darwin that
+  # crashes a process that Solid Queue forks. The container has no Kerberos.
+  gssencmode: disable
 
 development:
-  <<: *local
-  database: postie_development
+  primary:
+    <<: *local
+    database: postie_development
 
-  # Schema search path. The server defaults to $user,public
-  #schema_search_path: myapp,sharedapp,public
+    # Schema search path. The server defaults to $user,public
+    #schema_search_path: myapp,sharedapp,public
 
-  # Minimum log levels, in increasing order:
-  #   debug5, debug4, debug3, debug2, debug1,
-  #   log, notice, warning, error, fatal, and panic
-  # Defaults to warning.
-  #min_messages: notice
+    # Minimum log levels, in increasing order:
+    #   debug5, debug4, debug3, debug2, debug1,
+    #   log, notice, warning, error, fatal, and panic
+    # Defaults to warning.
+    #min_messages: notice
+  queue:
+    <<: *local
+    database: postie_development_queue
+    migrations_paths: db/queue_migrate
 
 # Warning: The database defined as "test" will be erased and
 # re-generated from your development database when you run "rake".

@@ -21,6 +21,8 @@ stop_process() {
   fi
 }
 port_of() { cat "$(run_dir "$1")/port"; }
+use_databases() { export DATABASE_URL QUEUE_DATABASE_URL; DATABASE_URL="$(cat "$1/database_url")"; QUEUE_DATABASE_URL="$(cat "$1/queue_database_url")"; }
+databases() { basename "$(cat "$1/database_url")"; basename "$(cat "$1/queue_database_url")"; }
 
 free_port() {
   local p
@@ -31,25 +33,20 @@ free_port() {
 }
 
 cmd_launch() {
-  local id port dir db jobs="" email=admin@example.com password=postie-development
-  [ "${1:-}" = --jobs ] && jobs=1
+  local id port dir db email=admin@example.com password=postie-development
   id="$(date +%Y%m%d-%H%M%S)-$$"
   db="postie_verify_${id//-/_}"
   docker compose --progress quiet --file compose.dev.yaml up --detach --wait || die "cannot start PostgreSQL in Docker"
-  postgres createdb "$db" || die "cannot create database $db"
   dir="$RUNS/$id"; mkdir -p "$dir" "$EVIDENCE/$id"
-  export DATABASE_URL="postgresql://postgres:postgres@localhost:5433/$db"; echo "$DATABASE_URL" > "$dir/database_url"
+  echo "postgresql://postgres:postgres@localhost:5433/$db" > "$dir/database_url"
+  echo "postgresql://postgres:postgres@localhost:5433/${db}_queue" > "$dir/queue_database_url"
+  use_databases "$dir"
   bundle exec ruby "$SKILL_DIR/bin/fake_slack.rb" "$dir" > "$dir/fake_slack.log" 2>&1 &
   echo $! > "$dir/slack.pid"
   port="$(free_port)"; echo "$port" > "$dir/port"
   POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare users:create_first > "$dir/prepare.log" 2>&1 ||
     { cat "$dir/prepare.log" >&2; die "cannot prepare the database (run: $0 stop $id)"; }
   echo "${SCIM_TOKEN:-$(openssl rand -hex 32)}" > "$dir/scim_token"
-  if [ -n "$jobs" ]; then
-    bin/rails db:schema:load SCHEMA=db/queue_schema.rb >> "$dir/prepare.log" 2>&1 ||
-      { cat "$dir/prepare.log" >&2; die "cannot load the queue schema (run: $0 stop $id)"; }
-    touch "$dir/jobs"
-  fi
   start_server "$id"
   echo "EMAIL=$email"; echo "PASSWORD=$password"
 }
@@ -59,14 +56,12 @@ start_server() {
   local as_group_leader=(perl -e 'setpgrp; exec @ARGV or die "$!"')
   dir="$(run_dir "$1")"; port="$(cat "$dir/port")"
   settings=(PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" SCIM_TOKEN="$(cat "$dir/scim_token")")
-  # Without OBJC_DISABLE_INITIALIZE_FORK_SAFETY, the job processes can abort right after the fork.
-  [ -e "$dir/jobs" ] && settings+=(SOLID_QUEUE_IN_PUMA=1 OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES)
   env "${settings[@]}" "${as_group_leader[@]}" \
     bin/rails server -b 127.0.0.1 -P "$dir/server.pid" >> "$dir/server.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 60); do
     if [ -s "$dir/slack_url" ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)" = 200 ] &&
-      { [ ! -e "$dir/jobs" ] || ps -axo pgid=,command= | awk -v group="$pid" '$1 == group && /solid-queue-worker/' | grep -q .; }; then
+      ps -axo pgid=,command= | awk -v group="$pid" '$1 == group && /solid-queue-worker/' | grep -q .; then
       echo "RUN_ID=$1"; echo "URL=http://127.0.0.1:$port"; echo "SLACK=$(cat "$dir/slack_url")"; echo "EVIDENCE=$EVIDENCE/$1"; return
     fi
     sleep 0.5
@@ -91,7 +86,7 @@ cmd_start() {
   dir="$(run_dir "${1:-}")"; pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then die "the server of $1 is running"; fi
   ! lsof -ti "tcp:$(cat "$dir/port")" -sTCP:LISTEN >/dev/null 2>&1 || die "port $(cat "$dir/port") is taken"
-  export DATABASE_URL; DATABASE_URL="$(cat "$dir/database_url")"
+  use_databases "$dir"
   start_server "$1"
 }
 
@@ -104,8 +99,9 @@ cmd_doctor() {
   if [ -n "$pid" ] && [ "$owner" = "$pid" ]; then echo "ok   port $port owned by our pid"; else echo "FAIL port $port owned by '$owner', expected '$pid'"; ok=0; fi
   code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/up" || true)"
   if [ "$code" = 200 ]; then echo "ok   /up -> 200"; else echo "FAIL /up -> $code"; ok=0; fi
-  db="$(basename "$(cat "$dir/database_url")")"
-  if postgres psql -Xqc 'select 1' "$db" >/dev/null; then echo "ok   database $db answers"; else echo "FAIL database $db does not answer"; ok=0; fi
+  for db in $(databases "$dir"); do
+    if postgres psql -Xqc 'select 1' "$db" >/dev/null; then echo "ok   database $db answers"; else echo "FAIL database $db does not answer"; ok=0; fi
+  done
   slack_pid="$(cat "$dir/slack.pid" 2>/dev/null || true)"
   if [ -n "$slack_pid" ] && [ "$(lsof -ti "tcp:$(sed 's/.*://' "$dir/slack_url")" -sTCP:LISTEN 2>/dev/null || true)" = "$slack_pid" ]; then echo "ok   fake Slack $slack_pid listens"; else echo "FAIL fake Slack not running (pid='$slack_pid')"; ok=0; fi
   [ "$ok" = 1 ] || exit 1
@@ -135,7 +131,7 @@ cmd_stop() {
   dir="$(run_dir "${1:-}")"
   stop_process "$dir/server.pid"
   stop_process "$dir/slack.pid"
-  postgres dropdb --force "$(basename "$(cat "$dir/database_url")")"
+  for db in $(databases "$dir"); do postgres dropdb --force --if-exists "$db"; done
   rm -rf "$dir"
   echo "stopped $1; evidence kept at $EVIDENCE/$1"
 }
@@ -151,5 +147,5 @@ case "${1:-}" in
   start)  shift; cmd_start "$@" ;;
   stop)   shift; cmd_stop "$@" ;;
   list)   shift; cmd_list ;;
-  *) echo "usage: $0 launch [--jobs] | doctor RUN_ID | http RUN_ID PATH [NAME] [CURL_ARG...] | browse RUN_ID STEP... | kill RUN_ID | start RUN_ID | stop RUN_ID | list" >&2; exit 2 ;;
+  *) echo "usage: $0 launch | doctor RUN_ID | http RUN_ID PATH [NAME] [CURL_ARG...] | browse RUN_ID STEP... | kill RUN_ID | start RUN_ID | stop RUN_ID | list" >&2; exit 2 ;;
 esac
