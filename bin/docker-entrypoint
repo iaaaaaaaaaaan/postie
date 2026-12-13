@@ -5,7 +5,7 @@ export LOG_REQUESTS="${LOG_REQUESTS:-false}"
 
 # If running the rails server then create or migrate existing database
 if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
-  ./bin/rails db:prepare users:create_first
+  ./bin/rails db:prepare
 fi
 
 exec "${@}"
