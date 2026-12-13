@@ -25,6 +25,7 @@ DATABASE_URL=postgres://postie:password@db.example.com/postie_production
 CACHE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cache
 QUEUE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_queue
 CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cable
+SOLID_QUEUE_IN_PUMA=true
 POSTIE_ADMIN_EMAIL=admin@example.com
 POSTIE_ADMIN_PASSWORD=...
 ```
@@ -44,6 +45,7 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 
 | Variable | Value |
 | --- | --- |
+| `SOLID_QUEUE_IN_PUMA` | Any value, `false` included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event and sends no mail. |
 | `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD` | The first user, which postie creates when it starts with no user. Set both for the first start, and remove them after it. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
@@ -59,7 +61,6 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 
 | Variable | Image value | Meaning |
 | --- | --- | --- |
-| `SOLID_QUEUE_IN_PUMA` | `true` | Background jobs run in the web server. Set it to `false` when another container runs `./bin/jobs`. |
 | `LOG_REQUESTS` | `false` | Thruster, the HTTP proxy in front of postie, does not log requests, because the path of a webhook holds a secret token. postie's own log leaves out webhook paths without this variable. |
 
 ## Deploy with Kamal
