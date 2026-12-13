@@ -1,4 +1,3 @@
-<%= render "application/signed_in", title: "New destination" do %>
-  <%= render "ui/page_header", title: "New destination" %>
-  <%= render "destinations/form", destination: @destination, submit: "Create destination" %>
-<% end %>
+<% content_for :title, "New destination" %>
+<%= render "ui/page_header", title: "New destination" %>
+<%= render "destinations/form", destination: @destination, submit: "Create destination" %>

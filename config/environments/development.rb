@@ -46,6 +46,10 @@ Rails.application.configure do
 
   config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
 
+  # A contributor has no key to the credentials, so development reads these secrets from the environment.
+  config.x.oidc.client_secret = ENV.fetch("OIDC_CLIENT_SECRET") if config.x.oidc.issuer
+  config.x.scim.token = ENV["SCIM_TOKEN"]
+
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log
 

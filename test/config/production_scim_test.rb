@@ -11,19 +11,19 @@ class ProductionScimTest < ActiveSupport::TestCase
     }.to_json
   RUBY
 
-  test "SCIM takes the token in SCIM_TOKEN" do
-    assert_equal [ 200, 401 ], statuses("SCIM_TOKEN" => "a-scim-token")
+  test "SCIM takes the token in the credentials" do
+    assert_equal [ 200, 401 ], statuses(scim: { token: "a-scim-token" })
   end
 
   [ nil, " " ].each do |token|
-    test "SCIM is off when SCIM_TOKEN is #{token.inspect}" do
-      assert_equal [ 401, 401 ], statuses("SCIM_TOKEN" => token)
+    test "SCIM is off when the token in the credentials is #{token.inspect}" do
+      assert_equal [ 401, 401 ], statuses(scim: { token: })
     end
   end
 
   private
-    def statuses(variables)
-      output, status = boot(SCRIPT, variables)
+    def statuses(credentials)
+      output, status = boot(SCRIPT, credentials:)
       assert status.success?, output
 
       JSON.parse(output.lines.last)

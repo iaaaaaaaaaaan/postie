@@ -1,4 +1,5 @@
 class ComponentsController < ApplicationController
+  layout "base"
   allow_unauthenticated_access
 
   class SampleSource

@@ -19,7 +19,7 @@ Before you drive anything, read `features/README.md` and the feature file that m
 
 Docker must be running. `launch` starts the PostgreSQL container in `compose.dev.yaml`, and every run and worktree shares that container.
 
-This creates `tmp/verify/<RUN_ID>/` and two databases, `postie_verify_<RUN_ID>` for the app and `postie_verify_<RUN_ID>_queue` for Solid Queue (each `-` becomes `_`). It points `DATABASE_URL` and `QUEUE_DATABASE_URL` at them and saves the URLs in `tmp/verify/<RUN_ID>/database_url` and `tmp/verify/<RUN_ID>/queue_database_url`. It runs `bin/rails db:prepare users:create_first` (both databases with their schemas, `db/seeds.rb`, and the first user), and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. As in development, Puma forks the Solid Queue supervisor, which forks a dispatcher, a worker, and a scheduler. The server accepts SCIM requests with the token in `tmp/verify/<RUN_ID>/scim_token`, which is `SCIM_TOKEN` from the environment or a new random token. It also starts a fake Slack on a free port. When `/up` returns 200 and a worker runs, it prints:
+This creates `tmp/verify/<RUN_ID>/` and two databases, `postie_verify_<RUN_ID>` for the app and `postie_verify_<RUN_ID>_queue` for Solid Queue (each `-` becomes `_`). It points `DATABASE_URL` and `QUEUE_DATABASE_URL` at them and saves the URLs in `tmp/verify/<RUN_ID>/database_url` and `tmp/verify/<RUN_ID>/queue_database_url`. It runs `bin/rails db:prepare` on them, which loads both schemas and `db/seeds.rb` with the first user, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. As in development, Puma forks the Solid Queue supervisor, which forks a dispatcher, a worker, and a scheduler. The server accepts SCIM requests with the token in `tmp/verify/<RUN_ID>/scim_token`, which is `SCIM_TOKEN` from the environment or a new random token. It also starts a fake Slack on a free port. When `/up` returns 200 and a worker runs, it prints:
 
 ```
 RUN_ID=20261209-235959-12345
@@ -136,6 +136,6 @@ Look at the screenshots you cite (open the PNG) before you claim they show somet
 
 ## Gotchas
 
-- A fresh run has one user and no other data, because `db/seeds.rb` is empty. If a journey needs data that seeds don't create, add it through the UI as part of the journey, or add it to `db/seeds.rb` as a deliberate change. Don't insert it behind the app's back and call the result a user-path proof.
+- A fresh run has the first user that `db/seeds.rb` creates, and no other data. If a journey needs data that seeds don't create, add it through the UI as part of the journey, or add it to `db/seeds.rb` as a deliberate change. Don't insert it behind the app's back and call the result a user-path proof.
 - The first `browse` on a machine can take ~10 s while selenium-manager fetches a chromedriver that matches the installed Chrome.
 - Capybara + selenium-webdriver come from the Gemfile's `test` group. If `BUNDLE_WITHOUT` excludes `test`, `browse` fails to load them.

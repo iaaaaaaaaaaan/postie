@@ -9,20 +9,11 @@ class ProductionEncryptionTest < ActiveSupport::TestCase
     puts [ config.primary_key, config.deterministic_key, config.key_derivation_salt ].to_json
   RUBY
 
-  test "postie encrypts with the keys in the environment" do
+  test "postie encrypts with the keys in its credentials" do
     output, status = boot(SCRIPT)
 
     assert status.success?, output
-    assert_equal KEYS.values, JSON.parse(output.lines.last)
-  end
-
-  KEYS.keys.product([ nil, "" ]).each do |name, value|
-    test "postie does not start when #{name} is #{value.inspect}" do
-      output, status = boot(SCRIPT, name => value)
-
-      assert_not status.success?
-      assert_match name, output
-    end
+    assert_equal CREDENTIALS[:active_record_encryption].values, JSON.parse(output.lines.last)
   end
 
   test "the build of the image starts without keys, and has no others" do

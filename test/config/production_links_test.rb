@@ -8,7 +8,7 @@ class ProductionLinksTest < ActiveSupport::TestCase
 
   [ "https://postie.example.com", "http://localhost:8080" ].each do |base_url|
     test "a link from outside a request leads to #{base_url}" do
-      output, status = boot(SCRIPT, "BASE_URL" => base_url)
+      output, status = boot(SCRIPT, { "BASE_URL" => base_url })
 
       assert status.success?, output
       assert_equal "#{base_url}/events/1", output.lines.last.chomp
@@ -17,7 +17,7 @@ class ProductionLinksTest < ActiveSupport::TestCase
 
   [ nil, "", "postie.example.com", "https:/postie.example.com", "ftp://postie.example.com" ].each do |base_url|
     test "postie does not start when BASE_URL is #{base_url.inspect}" do
-      output, status = boot(SCRIPT, "BASE_URL" => base_url)
+      output, status = boot(SCRIPT, { "BASE_URL" => base_url })
 
       assert_not status.success?
       assert_match "BASE_URL", output
