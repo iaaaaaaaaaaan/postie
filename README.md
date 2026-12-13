@@ -87,6 +87,16 @@ POSTIE_ADMIN_PASSWORD=...
 
 The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_URL`. When `BASE_URL` is an `https` address, put a proxy in front of postie that serves HTTPS for that address and sends the `X-Forwarded-Proto: https` header. Without that header, postie rejects the sign-in form.
 
+### Create the first user
+
+postie creates the first user from `POSTIE_ADMIN_EMAIL` and `POSTIE_ADMIN_PASSWORD` when it initializes its databases, at its first start. A later start does not create the user. When only one variable is set, or a value is invalid, the first start stops with a message.
+
+To create the first user after the first start, add both variables to `postie.env`. Start postie again if it stopped, and create the user in the running container:
+
+```sh
+docker exec --env-file postie.env postie ./bin/rails db:seed
+```
+
 ### Required variables
 
 | Variable | Value |
@@ -100,7 +110,7 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 | Variable | Value |
 | --- | --- |
 | `SOLID_QUEUE_IN_PUMA` | Any value, `false` included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event and sends no mail. |
-| `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD` | The first user, which postie creates when it starts with no user. Set both for the first start, and remove them after it. |
+| `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD` | The first user, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the first user](#create-the-first-user) shows how to create it later. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
 | `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |
@@ -118,7 +128,13 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 
 ## Deploy with Kamal
 
-`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. Make your credentials as [Make your credentials](#make-your-credentials) shows, and commit `config/credentials.yml.enc`, because Kamal builds the image from a Git clone of your repository. `.kamal/secrets` reads `RAILS_MASTER_KEY` from `config/master.key`, and the four database URLs from the shell that runs Kamal. Export the URLs before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. For the first start, set `POSTIE_ADMIN_EMAIL` in `config/deploy.yml`, uncomment `POSTIE_ADMIN_PASSWORD` in `config/deploy.yml` and `.kamal/secrets`, and export it. kamal-proxy serves HTTPS only when the `proxy` section in `config/deploy.yml` sets `ssl`. The comment above that section lists what HTTPS also needs.
+`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. Make your credentials as [Make your credentials](#make-your-credentials) shows, and commit `config/credentials.yml.enc`, because Kamal builds the image from a Git clone of your repository. `.kamal/secrets` reads `RAILS_MASTER_KEY` from `config/master.key`, and the four database URLs from the shell that runs Kamal. Export the URLs before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. kamal-proxy serves HTTPS only when the `proxy` section in `config/deploy.yml` sets `ssl`. The comment above that section lists what HTTPS also needs.
+
+For the first user, set `POSTIE_ADMIN_EMAIL` in `config/deploy.yml`, uncomment `POSTIE_ADMIN_PASSWORD` in `config/deploy.yml` and `.kamal/secrets`, and export it. postie creates the user when the first deploy initializes its databases. To create the user later, set the variables in the same way, and run `bin/kamal deploy`, which passes them to the container. Then create the user in the running container:
+
+```sh
+bin/kamal app exec --primary --reuse "bin/rails db:seed"
+```
 
 ## Develop
 
