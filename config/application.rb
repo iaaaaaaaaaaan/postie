@@ -36,8 +36,6 @@ module Postie
     if ENV["OIDC_ISSUER"]
       config.x.oidc.issuer = ENV["OIDC_ISSUER"]
       config.x.oidc.client_id = ENV.fetch("OIDC_CLIENT_ID")
-      config.x.oidc.client_secret = ENV.fetch("OIDC_CLIENT_SECRET")
     end
-    config.x.scim.token = ENV["SCIM_TOKEN"]
   end
 end

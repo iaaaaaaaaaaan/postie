@@ -62,10 +62,6 @@ Rails.application.configure do
 
   building_image = ENV["SECRET_KEY_BASE_DUMMY"]
   unless building_image
-    config.active_record.encryption.primary_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY")
-    config.active_record.encryption.deterministic_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY")
-    config.active_record.encryption.key_derivation_salt = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")
-
     base_url = URI(ENV.fetch("BASE_URL"))
     raise "BASE_URL must be an http or https URL." unless base_url.is_a?(URI::HTTP) && base_url.host.present?
 
@@ -78,12 +74,14 @@ Rails.application.configure do
     smtp_port = Integer(ENV.fetch("SMTP_PORT", 587))
 
     config.action_mailer.default_options = { from: ENV.fetch("MAILER_FROM_ADDRESS") }
+
+    # Specify outgoing SMTP server. Remember to add smtp/* credentials via bin/rails credentials:edit.
     config.action_mailer.smtp_settings = {
+      user_name: Rails.application.credentials.dig(:smtp, :user_name),
+      password: Rails.application.credentials.dig(:smtp, :password),
       address: ENV["SMTP_ADDRESS"],
       port: smtp_port,
       domain: config.action_mailer.default_url_options[:host],
-      user_name: ENV["SMTP_USERNAME"],
-      password: ENV["SMTP_PASSWORD"],
       authentication: ENV["SMTP_AUTHENTICATION"],
       tls: smtp_port == 465,
       # A server that scans a mail can need more than the default 5 seconds. Then postie would send it again.
@@ -92,6 +90,9 @@ Rails.application.configure do
   else
     config.action_mailer.perform_deliveries = false
   end
+
+  config.x.oidc.client_secret = Rails.application.credentials.oidc!.client_secret! if config.x.oidc.issuer
+  config.x.scim.token = Rails.application.credentials.dig(:scim, :token)
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).
