@@ -113,6 +113,6 @@ Look at the screenshots you cite (open the PNG) before you claim they show somet
 
 ## Gotchas
 
-- A fresh run has one user and no other data, because `db/seeds.rb` is empty. If a journey needs data that seeds don't create, add it through the UI as part of the journey, or add it to `db/seeds.rb` as a deliberate change. Don't insert it behind the app's back and call the result a user-path proof.
+- A fresh run has the first user that `db/seeds.rb` creates, and no other data. If a journey needs data that seeds don't create, add it through the UI as part of the journey, or add it to `db/seeds.rb` as a deliberate change. Don't insert it behind the app's back and call the result a user-path proof.
 - The first `browse` on a machine can take ~10 s while selenium-manager fetches a chromedriver that matches the installed Chrome.
 - Capybara + selenium-webdriver come from the Gemfile's `test` group. If `BUNDLE_WITHOUT` excludes `test`, `browse` fails to load them.
