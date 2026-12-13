@@ -5,9 +5,11 @@ require "puma/server"
 class FakeSlack
   attr_reader :url, :messages
 
-  def initialize(&answer)
-    @answer = answer || method(:status_in_path)
+  def initialize(log: nil, &answer)
+    @answer = answer || method(:answer_by_path)
+    @log = log
     @messages = Queue.new
+    @limit = Mutex.new
     @server = Puma::Server.new(method(:receive), nil, log_writer: Puma::LogWriter.null)
     @url = "http://127.0.0.1:#{@server.add_tcp_listener("127.0.0.1", 0).local_address.ip_port}"
     @server.run
@@ -19,13 +21,29 @@ class FakeSlack
 
   private
     def receive(env)
-      @messages << JSON.parse(env["rack.input"].read)
-      @answer.call(env)
+      message = JSON.parse(env["rack.input"].read)
+      @messages << message
+
+      @answer.call(env).tap do |status, *|
+        @log&.puts JSON.generate(at: Time.now.utc.iso8601(3), status:, message:)
+      end
     end
 
-    def status_in_path(env)
-      status = env["PATH_INFO"][%r{\A/status/(\d{3})\z}, 1]
+    def answer_by_path(env)
+      case env["PATH_INFO"]
+      when %r{\A/status/(\d{3})\z} then [ $1.to_i, {}, [ "no_service" ] ]
+      when %r{\A/slow/(\d+)\z} then sleep($1.to_i).then { ok }
+      when %r{\A/limited\z} then take_one_a_second ? ok : [ 429, { "retry-after" => "1" }, [ "rate_limited" ] ]
+      else ok
+      end
+    end
 
-      status ? [ status.to_i, {}, [ "no_service" ] ] : [ 200, {}, [ "ok" ] ]
+    def ok = [ 200, {}, [ "ok" ] ]
+
+    def take_one_a_second
+      @limit.synchronize do
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        @taken_at = now if @taken_at.nil? || now - @taken_at >= 1
+      end
     end
 end

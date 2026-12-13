@@ -1,0 +1,13 @@
+require "test_helper"
+require "fugit"
+
+class RecurringTest < ActiveSupport::TestCase
+  %w[ development production ].each do |environment|
+    test "the queue recovers lost deliveries every 5 minutes in #{environment}" do
+      task = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).dig(environment, "recover_deliveries")
+
+      assert_equal "Delivery.recover", task["command"]
+      assert_equal "0,5,10,15,20,25,30,35,40,45,50,55 * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
+    end
+  end
+end
