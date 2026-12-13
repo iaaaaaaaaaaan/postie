@@ -66,6 +66,17 @@ class UserTest < ActiveSupport::TestCase
     end
   end
 
+  test "a password reset token lasts as long as password_reset_token_expires_in says" do
+    user = users(:one)
+    token = user.password_reset_token
+
+    travel user.password_reset_token_expires_in - 1.second
+    assert_equal user, User.find_by_password_reset_token(token)
+
+    travel 2.seconds
+    assert_nil User.find_by_password_reset_token(token)
+  end
+
   test "deactivate and reactivate" do
     user = users(:one)
     user.sessions.create!
