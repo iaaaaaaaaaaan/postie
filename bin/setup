@@ -29,7 +29,7 @@ FileUtils.chdir APP_ROOT do
 
   puts "\n== Creating the development user =="
   email, password = "admin@example.com", "postie-development"
-  system!({ "POSTIE_ADMIN_EMAIL" => email, "POSTIE_ADMIN_PASSWORD" => password }, "bin/rails users:create_first")
+  system!({ "POSTIE_ADMIN_EMAIL" => email, "POSTIE_ADMIN_PASSWORD" => password }, "bin/rails db:seed")
   puts "Sign in as #{email} with the password #{password}"
   puts "Read mail at http://localhost:#{ENV.fetch("PORT", 3000)}/letter_opener"
 
