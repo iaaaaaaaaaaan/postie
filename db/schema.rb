@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_152504) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_050812) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -33,7 +33,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_152504) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "next_attempt_at", null: false
-    t.datetime "give_up_at", null: false
     t.index ["connection_id"], name: "index_deliveries_on_connection_id"
     t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true
     t.index ["next_attempt_at"], name: "index_deliveries_on_next_attempt_at", where: "((status)::text = 'pending'::text)"

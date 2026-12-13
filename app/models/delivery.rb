@@ -8,7 +8,6 @@ class Delivery < ApplicationRecord
   enum :status, %w[ pending delivered skipped failed ].index_by(&:itself)
 
   attribute :next_attempt_at, default: -> { Time.current }
-  attribute :give_up_at, default: -> { GIVE_UP_AFTER.from_now }
 
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }
 
@@ -55,10 +54,10 @@ class Delivery < ApplicationRecord
     end
 
     def backoff
-      (Time.current - trying_since).seconds.clamp(1.minute, 30.minutes)
+      (Time.current - created_at).seconds.clamp(1.minute, 30.minutes)
     end
 
-    def trying_since
-      give_up_at - GIVE_UP_AFTER
+    def give_up_at
+      created_at + GIVE_UP_AFTER
     end
 end
