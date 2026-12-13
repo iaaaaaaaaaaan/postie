@@ -23,13 +23,15 @@ FileUtils.chdir APP_ROOT do
   puts "\n== Starting PostgreSQL in Docker =="
   system! "docker compose --file compose.dev.yaml up --detach --wait"
 
+  email, password = "admin@example.com", "postie-development"
+  development_user_env = { "POSTIE_ADMIN_EMAIL" => email, "POSTIE_ADMIN_PASSWORD" => password }
+
   puts "\n== Preparing database =="
-  system! "bin/rails db:prepare"
-  system! "bin/rails db:reset" if ARGV.include?("--reset")
+  system! development_user_env, "bin/rails db:prepare"
+  system! development_user_env, "bin/rails db:reset" if ARGV.include?("--reset")
 
   puts "\n== Creating the development user =="
-  email, password = "admin@example.com", "postie-development"
-  system!({ "POSTIE_ADMIN_EMAIL" => email, "POSTIE_ADMIN_PASSWORD" => password }, "bin/rails db:seed")
+  system! development_user_env, "bin/rails db:seed"
   puts "Sign in as #{email} with the password #{password}"
   puts "Read mail at http://localhost:#{ENV.fetch("PORT", 3000)}/letter_opener"
 
