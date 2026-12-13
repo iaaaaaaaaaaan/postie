@@ -19,7 +19,7 @@ Before you drive anything, read `features/README.md` and the feature file that m
 
 Docker must be running. `launch` starts the PostgreSQL container in `compose.dev.yaml`, and every run and worktree shares that container.
 
-This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare users:create_first` (migrations, `db/seeds.rb`, and the first user) on that empty database, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. The server accepts SCIM requests with the token in `tmp/verify/<RUN_ID>/scim_token`, which is `SCIM_TOKEN` from the environment or a new random token. It also starts a fake Slack on a free port. When `/up` returns 200 it prints:
+This creates `tmp/verify/<RUN_ID>/` and a database named `postie_verify_<RUN_ID>` (each `-` becomes `_`), points `DATABASE_URL` at that database and saves the URL in `tmp/verify/<RUN_ID>/database_url`, runs `bin/rails db:prepare` on that empty database, which loads the schema and `db/seeds.rb` with the first user, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. The server accepts SCIM requests with the token in `tmp/verify/<RUN_ID>/scim_token`, which is `SCIM_TOKEN` from the environment or a new random token. It also starts a fake Slack on a free port. When `/up` returns 200 it prints:
 
 ```
 RUN_ID=20261209-235959-12345
