@@ -22,7 +22,7 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
   end
 
   test "postie starts with a variable that is not valid UTF-8" do
-    output, status = boot("puts :started", "LANG" => "C.UTF-8", "SMTP_PASSWORD" => "\xFF\xFE".b)
+    output, status = boot("puts :started", { "LANG" => "C.UTF-8", "POSTIE_ADMIN_PASSWORD" => "\xFF\xFE".b })
 
     assert status.success?, output
   end

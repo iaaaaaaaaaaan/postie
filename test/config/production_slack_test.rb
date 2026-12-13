@@ -29,7 +29,7 @@ class ProductionSlackTest < ActiveSupport::TestCase
 
   private
     def run_in_production(script)
-      output, status = boot(script, "DATABASE_URL" => database_url)
+      output, status = boot(script, { "DATABASE_URL" => database_url })
       assert status.success?, output
 
       output
