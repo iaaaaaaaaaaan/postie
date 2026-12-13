@@ -2,13 +2,71 @@
 
 ## Run postie from the Docker image
 
-postie ships as a Docker image. Build it from this repository:
+postie ships as a Docker image that you build from this repository. postie keeps its secrets in Rails credentials, in `config/credentials.yml.enc`, and `RAILS_MASTER_KEY` decrypts them. Its other settings are environment variables, and an empty variable counts as not set.
+
+### Make your credentials
+
+The `config/credentials.yml.enc` in this repository is encrypted with a key that only the postie maintainers have, so replace it with your own. The image has Rails but no text editor. You write the credentials in a file on your computer, and Rails encrypts the file in a container.
+
+1. Build the image:
+
+   ```sh
+   docker build --tag postie .
+   ```
+
+2. Print a `secret_key_base` and the Active Record encryption keys:
+
+   ```sh
+   docker run --rm postie ./bin/rails secret
+   docker run --rm postie ./bin/rails db:encryption:init
+   ```
+
+3. Write them to a file outside this repository, such as `~/postie-credentials.yml`. Add the entries from the table below that you use.
+
+   ```yaml
+   secret_key_base: <the output of bin/rails secret>
+   active_record_encryption:
+     primary_key: <from bin/rails db:encryption:init>
+     deterministic_key: <from bin/rails db:encryption:init>
+     key_derivation_salt: <from bin/rails db:encryption:init>
+   ```
+
+4. Encrypt the file into `config/credentials.yml.enc` with a new key in `config/master.key`, then delete the file:
+
+   ```sh
+   docker run --name postie-credentials --interactive --env VISUAL="cp /dev/stdin" --env SECRET_KEY_BASE_DUMMY=1 postie \
+     sh -c "rm config/credentials.yml.enc && ./bin/rails credentials:edit" < ~/postie-credentials.yml
+   docker cp postie-credentials:/rails/config/master.key config/master.key
+   docker cp postie-credentials:/rails/config/credentials.yml.enc config/credentials.yml.enc
+   docker rm postie-credentials
+   rm ~/postie-credentials.yml
+   ```
+
+5. Build the image again, so that it holds your credentials:
+
+   ```sh
+   docker build --tag postie .
+   ```
+
+Keep `config/master.key` secret. Git and the image leave it out.
+
+To change the credentials, print them to the file, change the file, and repeat steps 4 and 5. Step 4 makes a new `config/master.key`, so give postie its new value.
 
 ```sh
-docker build --tag postie .
+docker run --rm --env RAILS_MASTER_KEY="$(cat config/master.key)" --env SECRET_KEY_BASE_DUMMY=1 postie ./bin/rails credentials:show > ~/postie-credentials.yml
 ```
 
-Run the image with `docker run`, Docker Compose, or any platform that runs containers. postie reads its settings from environment variables, and an empty variable counts as not set. Keep the values in an env file, such as `postie.env`, and start postie with it:
+| Credential | Value |
+| --- | --- |
+| `secret_key_base` | Required. A random secret that signs sessions and links. |
+| `active_record_encryption` | Required. The `primary_key`, `deterministic_key`, and `key_derivation_salt` that encrypt secrets in the database. If postie already stores data, use the three values that encrypted it, such as the values of the `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` variables of an earlier postie. postie cannot read that data with other keys. Without the keys, postie starts, but each request that reads or writes an encrypted value fails, such as a webhook. |
+| `smtp.user_name`, `smtp.password` | The sign-in for the SMTP server. |
+| `oidc.client_secret` | The client secret for sign-in with SSO. Required with `OIDC_ISSUER`. |
+| `scim.token` | A random bearer token that turns on SCIM provisioning at `<BASE_URL>/scim/v2`. |
+
+### Start postie
+
+Keep the environment variables in an env file, such as `postie.env`, and start postie with it:
 
 ```sh
 docker run --detach --name postie --publish 80:80 --env-file postie.env postie
@@ -16,10 +74,7 @@ docker run --detach --name postie --publish 80:80 --env-file postie.env postie
 
 ```sh
 # postie.env
-SECRET_KEY_BASE=...
-ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=...
-ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=...
-ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=...
+RAILS_MASTER_KEY=...
 BASE_URL=https://postie.example.com
 DATABASE_URL=postgres://postie:password@db.example.com/postie_production
 CACHE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cache
@@ -36,8 +91,7 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 
 | Variable | Value |
 | --- | --- |
-| `SECRET_KEY_BASE` | A random secret that signs sessions and links. Print one with `docker run --rm --env SECRET_KEY_BASE_DUMMY=1 postie ./bin/rails secret`. |
-| `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | The keys that encrypt secrets in the database. Print them with `docker run --rm --env SECRET_KEY_BASE_DUMMY=1 postie ./bin/rails db:encryption:init`, and set the three values as variables. Keep them once postie stores data, because postie cannot read that data with other keys. |
+| `RAILS_MASTER_KEY` | The content of `config/master.key`, which decrypts the credentials. |
 | `BASE_URL` | The address people use to reach postie, such as `https://postie.example.com`. Links in mail and the SSO callback use it. |
 | `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL` | PostgreSQL connection URLs for postie's four databases: the data, the cache, the job queue, and Action Cable. CI tests postie on PostgreSQL 16. On every start, postie migrates them, and creates the missing ones when its database user may create databases. Otherwise, create the four databases first, owned by that user. |
 
@@ -50,9 +104,8 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
 | `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |
-| `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTHENTICATION` | The sign-in for the SMTP server. |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Sign-in with SSO through an OpenID Connect provider. Set all three. The redirect URI to register is `<BASE_URL>/auth/oidc/callback`. |
-| `SCIM_TOKEN` | A random bearer token that turns on SCIM provisioning at `<BASE_URL>/scim/v2`. |
+| `SMTP_AUTHENTICATION` | How postie signs in to the SMTP server with `smtp.user_name` and `smtp.password`, such as `plain` or `login`. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Sign-in with SSO through an OpenID Connect provider. Set both, and `oidc.client_secret` in the credentials. The redirect URI to register is `<BASE_URL>/auth/oidc/callback`. |
 | `RAILS_LOG_LEVEL` | `info` when not set. |
 | `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |
 | `JOB_CONCURRENCY` | Job processes, `1` when not set. |
@@ -65,7 +118,7 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 
 ## Deploy with Kamal
 
-`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. `.kamal/secrets` reads every secret in the required variables from the shell that runs Kamal, so export them before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. For the first start, also set `POSTIE_ADMIN_EMAIL` in `config/deploy.yml` and export `POSTIE_ADMIN_PASSWORD`. kamal-proxy serves HTTPS only when the `proxy` section in `config/deploy.yml` sets `ssl`. The comment above that section lists what HTTPS also needs.
+`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. Make your credentials as [Make your credentials](#make-your-credentials) shows, and commit `config/credentials.yml.enc`, because Kamal builds the image from a Git clone of your repository. `.kamal/secrets` reads `RAILS_MASTER_KEY` from `config/master.key`, and the four database URLs from the shell that runs Kamal. Export the URLs before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. For the first start, set `POSTIE_ADMIN_EMAIL` in `config/deploy.yml`, uncomment `POSTIE_ADMIN_PASSWORD` in `config/deploy.yml` and `.kamal/secrets`, and export it. kamal-proxy serves HTTPS only when the `proxy` section in `config/deploy.yml` sets `ssl`. The comment above that section lists what HTTPS also needs.
 
 ## Develop
 
