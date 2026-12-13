@@ -1,6 +1,6 @@
 # Sign-in with SSO
 
-When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`, the sign-in page starts with a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user whose email address the provider has verified, and later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails.
+When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `oidc.client_secret` in the Rails credentials, the sign-in page starts with a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user whose email address the provider has verified, and later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails.
 
 ## Sub-features
 
@@ -17,7 +17,7 @@ When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`
 - The operator turns it on. For Okta:
   - In the Okta admin console, create an app integration of the type **OIDC - OpenID Connect** and **Web Application**, with the **Authorization Code** grant and a client secret.
   - Set its sign-in redirect URI to `<BASE_URL>/auth/oidc/callback` and **Login initiated by** to **App Only**. postie does not sign in from the tile on the Okta dashboard.
-  - Set `OIDC_ISSUER` to `https://<org>.okta.com` for the org authorization server, or to `https://<org>.okta.com/oauth2/default` for the default custom one. Set `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` to the client ID and the client secret.
+  - Set `OIDC_ISSUER` to `https://<org>.okta.com` for the org authorization server, or to `https://<org>.okta.com/oauth2/default` for the default custom one. Set `OIDC_CLIENT_ID` to the client ID, and `oidc.client_secret` in the credentials to the client secret.
   - Add each person in **Users** with the email address that Okta has for them, before their first sign-in.
 - On a developer's machine, **Sign in with SSO** leads to **Mock identity provider**, the page of the mock in `compose.dev.yaml`, not to Okta. Start the mock as **Driving it with verify** shows, start `bin/dev` with `OIDC_ISSUER=http://127.0.0.1:5556/okta OIDC_CLIENT_ID=postie OIDC_CLIENT_SECRET=postie-development`, and open `http://localhost:3000`. Keep the subject and the claims, and click **Sign-in** to sign in as `admin@example.com`.
 
