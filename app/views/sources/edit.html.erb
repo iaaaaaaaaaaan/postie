@@ -1,4 +1,3 @@
-<%= render "application/signed_in", title: "Rename source" do %>
-  <%= render "ui/page_header", title: "Rename source" %>
-  <%= render "sources/form", source: @source, submit: "Rename" %>
-<% end %>
+<% content_for :title, "Rename source" %>
+<%= render "ui/page_header", title: "Rename source" %>
+<%= render "sources/form", source: @source, submit: "Rename" %>

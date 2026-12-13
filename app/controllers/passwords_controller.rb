@@ -1,4 +1,5 @@
 class PasswordsController < ApplicationController
+  layout "signed_out"
   allow_unauthenticated_access
   around_action ->(_, action) { User.transaction(&action) }, only: :update
   before_action :set_user_by_token, only: %i[ edit update ]
