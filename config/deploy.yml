@@ -37,29 +37,22 @@ registry:
   #   - KAMAL_REGISTRY_PASSWORD
 
 # Inject ENV variables into containers (secrets come from .kamal/secrets).
-# An empty secret counts as not set.
 env:
   secret:
-    - SECRET_KEY_BASE
-    - ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
-    - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
-    - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+    - RAILS_MASTER_KEY
     # With the db accessory below, the host in these URLs is postie-db.
     - DATABASE_URL
     - CACHE_DATABASE_URL
     - QUEUE_DATABASE_URL
     - CABLE_DATABASE_URL
-    - POSTIE_ADMIN_PASSWORD
-    - SMTP_PASSWORD
-    - OIDC_CLIENT_SECRET
-    - SCIM_TOKEN
+    # For the first start, with POSTIE_ADMIN_EMAIL below.
+    # - POSTIE_ADMIN_PASSWORD
   clear:
     BASE_URL: https://app.example.com
 
     # POSTIE_ADMIN_EMAIL: admin@example.com
     # SMTP_ADDRESS: smtp.example.com
     # MAILER_FROM_ADDRESS: postie@example.com
-    # SMTP_USERNAME: postie
     # OIDC_ISSUER: https://sso.example.com
     # OIDC_CLIENT_ID: postie
 
@@ -106,6 +99,7 @@ builder:
   #   RUBY_VERSION: ruby-3.4.13
   # secrets:
   #   - GITHUB_TOKEN
+  #   - RAILS_MASTER_KEY
 
 # Use a different ssh user than root
 # ssh:

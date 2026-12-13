@@ -3,8 +3,8 @@
 
 # This Dockerfile is designed for production, not development. Use with Kamal or build'n'run by hand:
 # docker build -t postie .
-# docker run -d -p 80:80 --env-file postie.env --name postie postie
-# README.md lists the variables that postie.env sets.
+# docker run -d -p 80:80 -e RAILS_MASTER_KEY=<value from config/master.key> --name postie postie
+# postie also needs the settings that README.md lists.
 
 # For a containerized dev environment, see Dev Containers: https://guides.rubyonrails.org/getting_started_with_devcontainer.html
 
@@ -54,7 +54,7 @@ COPY . .
 # -j 1 disable parallel compilation to avoid a QEMU bug: https://github.com/rails/bootsnap/issues/495
 RUN bundle exec bootsnap precompile -j 1 app/ lib/
 
-# Precompiling assets for production without the production secrets
+# Precompiling assets for production without requiring secret RAILS_MASTER_KEY
 RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
 
 
