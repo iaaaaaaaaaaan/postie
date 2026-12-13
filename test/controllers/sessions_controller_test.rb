@@ -8,6 +8,12 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "new in a Turbo Frame reloads the whole page" do
+    get new_session_path, headers: { "Turbo-Frame" => "event_1" }
+
+    assert_select "meta[name=turbo-visit-control][content=reload]"
+  end
+
   test "create with valid credentials" do
     post session_path, params: { email_address: @user.email_address, password: "password" }
 

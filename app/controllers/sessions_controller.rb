@@ -1,4 +1,5 @@
 class SessionsController < ApplicationController
+  layout "signed_out"
   allow_unauthenticated_access only: %i[ new create ]
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: "Try again later." }
   around_action ->(_, action) { User.transaction(&action) }, only: :create

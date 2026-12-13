@@ -1,26 +1,19 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <title><%= content_for(:title) || "Postie" %></title>
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="color-scheme" content="light dark">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="application-name" content="Postie">
-    <meta name="mobile-web-app-capable" content="yes">
-    <%= csrf_meta_tags %>
+<% nav = [
+     { label: "Events", href: events_path, icon: :events },
+     { label: "Connections", href: connections_path, icon: :connections },
+     { label: "Destinations", href: destinations_path, icon: :destinations },
+     { label: "Sources", href: sources_path, icon: :sources },
+     { label: "Users", href: users_path, icon: :users }
+   ].map { |item| { **item, current: request.path.start_with?(item[:href]) } } %>
+<% account = capture do %>
+  <p class="shell-email"><%= Current.user.email_address %></p>
+  <%= ui_button "Sign out", href: session_path, method: :delete, variant: :ghost, icon: :sign_out %>
+<% end %>
 
-    <%= yield :head %>
-
-    <link rel="icon" href="/icon.png" type="image/png">
-    <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="/icon.png">
-
-    <%# Includes all stylesheet files in app/assets/stylesheets %>
-    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
-    <%= javascript_importmap_tags %>
-  </head>
-
-  <body>
+<% content_for :content do %>
+  <%= render "ui/shell", nav:, account: do %>
+    <%= render "application/flash" %>
     <%= yield %>
-  </body>
-</html>
+  <% end %>
+<% end %>
+<%= render template: "layouts/base" %>
