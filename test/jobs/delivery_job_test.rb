@@ -23,6 +23,7 @@ class DeliveryJobTest < ActiveJob::TestCase
 
     assert_equal [ "skipped", nil, nil ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
     assert_empty slack.messages
+    assert_empty Attempt.all
   end
 
   {
@@ -35,6 +36,7 @@ class DeliveryJobTest < ActiveJob::TestCase
 
       assert_failed error, deliver_to("#{slack.url}/services/deploys", transform:)
       assert_empty slack.messages
+      assert_empty Attempt.all
     end
   end
 
@@ -95,6 +97,105 @@ class DeliveryJobTest < ActiveJob::TestCase
 
     assert_equal [ "skipped", nil ], delivery.reload.values_at(:status, :last_error)
     assert_equal 1, slack.messages.size
+    assert_equal [ 500 ], delivery.attempts.map(&:response_code)
+  end
+
+  test "each try keeps the request that went out, when, for how long, and the answer" do
+    answers = [ [ 503, {}, [ "busy\ntry later" ] ], [ 200, {}, [ "ok" ] ] ]
+    slack = start_slack do
+      travel 2.seconds
+      sleep 0.05
+      answers.shift
+    end
+    delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("Before")
+    first_at = delivery.created_at
+    delivery.connection.update!(transform: sending("After"))
+
+    travel 1.minute
+    second_at = Time.current
+    run_due_jobs
+
+    assert_equal [ "delivered", second_at + 2.seconds ], delivery.reload.values_at(:status, :delivered_at)
+    assert_equal [
+      [ first_at, '{"text":"Before"}', 503, "busy\ntry later", nil ],
+      [ second_at, '{"text":"After"}', 200, "ok", nil ]
+    ], delivery.attempts.map { it.values_at(:sent_at, :request_body, :response_code, :response_body, :error) }
+    delivery.attempts.each { assert_includes 50...2000, it.duration }
+  end
+
+  {
+    "an event with a null character" => [ { body: '{"note":"a\u0000b"}' }, 200, "ok" ],
+    "an answer that PostgreSQL refuses" => [ {}, 200, "caf\xE9\0 ok".b ],
+    "a huge answer that PostgreSQL refuses" => [ {}, 200, "caf\xE9\0 ok".b * 100_000 ],
+    "a busy answer that PostgreSQL refuses" => [ {}, 503, "caf\xE9\0 busy".b ]
+  }.each do |problem, (event, status, answer)|
+    test "Slack takes a message once, with #{problem}" do
+      slack = start_slack_answering [ status, {}, [ answer ] ]
+      delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("Hello ", path: "body.note"), **event
+
+      travel 5.minutes + 1.second
+      Delivery.recover
+      run_due_jobs
+
+      assert delivery.reload.delivered?
+      assert_equal (status == 200 ? [ 200 ] : [ status, 200 ]), delivery.attempts.map(&:response_code)
+      assert_equal delivery.attempts.size, slack.messages.size
+    end
+  end
+
+  test "Slack takes a message once when the database refuses its attempt" do
+    Attempt.lease_connection.add_check_constraint :attempts, "false", name: "refused"
+    slack = start_slack
+    delivery = nil
+
+    log = capture_log { delivery = deliver_to "#{slack.url}/services/deploys" }
+    assert delivery.delivered?
+
+    travel 5.minutes + 1.second
+    Delivery.recover
+    run_due_jobs
+
+    assert_equal 1, slack.messages.size
+    assert_empty delivery.attempts
+    assert_match "The attempt of delivery #{delivery.id} was not kept: ActiveRecord::CheckViolation", log
+    assert_no_match "Failing row", log
+  end
+
+  test "a delivery keeps its newest 12 tries, and 16 KB of each body" do
+    slack = start_slack { [ 429, { "retry-after" => "1" }, [ "✓✗" * 10_000 ] ] }
+    delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("←→" * 10_000)
+
+    14.times do
+      travel 1.second
+      run_due_jobs
+    end
+
+    assert_equal 15, slack.messages.size
+    assert_equal (3..14).map { delivery.created_at + it.seconds }, delivery.attempts.map(&:sent_at)
+    delivery.attempts.each do |attempt|
+      assert_match(/\A{"text":"(←→)+←?\n\[postie kept only the first 16 KB\.\]\z/, attempt.request_body)
+      assert_match(/\A(✓✗)+✓?\n\[postie kept only the first 16 KB\.\]\z/, attempt.response_body)
+      [ attempt.request_body, attempt.response_body ].each { assert_includes 16_380..16_384, it.bytesize }
+    end
+  end
+
+  [ "/", "\\/", "%2F", "%2f" ].each do |slash|
+    test "no attempt has the webhook path, which Slack repeats with #{slash}" do
+      path = "/services/T000/B000/secret"
+      repeated = path.gsub("/") { slash }
+      slack = start_slack { [ 400, {}, [ "#{repeated} #{"a" * (16.kilobytes - 80)}#{repeated * 20}" ] ] }
+
+      delivery = deliver_to "#{slack.url}#{path}", transform: sending("Posted to #{path}")
+
+      assert_equal "Posted to #{path}", slack.messages.pop(true).fetch("text")
+      assert_match(/\A\[FILTERED\] a(\[FILTERED\])+.*\n\[postie kept/, delivery.attempts.sole.response_body.squeeze("a"))
+      assert_equal '{"text":"Posted to [FILTERED]"}', delivery.attempts.sole.request_body
+
+      unreadable = deliver_to_server_answering("#{slash}services#{slash}deploys\r\n\r\n")
+      assert_failed(/\AThe request to Slack failed\. .*\[FILTERED\]/, unreadable)
+
+      assert_no_match(/T000|B000|secret|deploys/, Attempt.all.to_json)
+    end
   end
 
   {
@@ -197,13 +298,10 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal 1, slack.messages.size
   end
 
-  test "a failed delivery has the start of the answer, without what the database refuses" do
-    slack = start_slack { [ 400, {}, [ "caf\xE9\0 é ".b + "a" * 100_000 ] ] }
+  test "a failed delivery has the answer, without what the database refuses" do
+    slack = start_slack { [ 400, {}, [ "caf\xE9\0 é".b ] ] }
 
-    delivery = deliver_to "#{slack.url}/services/deploys"
-
-    assert_failed(/\ASlack answered 400 caf� é a+\.\.\.\z/, delivery)
-    assert_operator delivery.last_error.size, :<=, 300
+    assert_failed "Slack answered 400 caf� é", deliver_to("#{slack.url}/services/deploys")
   end
 
   { 404 => :assert_failed, 503 => :assert_retried }.each do |status, assertion|
@@ -223,6 +321,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     stub_const(Destination::Slack, :TIMEOUTS, { read_timeout: 0.1 }) do
       assert_retried "Slack did not answer in time.", deliver_to("#{slack.url}/services/deploys")
     end
+    assert_no_answer
   ensure
     gate << "ok"
   end
@@ -233,10 +332,12 @@ class DeliveryJobTest < ActiveJob::TestCase
     server.close
 
     assert_retried(/\AThe request to Slack failed\. .*Connection refused/, deliver_to("http://127.0.0.1:#{port}/services/deploys"))
+    assert_no_answer
   end
 
   test "a host that does not exist is retried" do
     assert_retried(/\AThe request to Slack failed\. .*nowhere\.invalid/, deliver_to("http://nowhere.invalid/services/deploys"))
+    assert_no_answer
   end
 
   test "a connection that closes without an answer is retried" do
@@ -296,12 +397,12 @@ class DeliveryJobTest < ActiveJob::TestCase
   end
 
   private
-    def deliver_to(url, transform: sending("Hello"))
+    def deliver_to(url, transform: sending("Hello"), body: "{}")
       destination = Destination::Slack.new(name: "deploys", webhook_url: url).tap { it.save!(validate: false) }
       connection = Connection.new(source: sources(:github), destination:, transform:).tap { it.save!(validate: false) }
 
       perform_enqueued_jobs(at: Time.current) do
-        sources(:github).events.create!(headers: {}, body: "{}")
+        sources(:github).events.create!(headers: {}, body:)
       end
 
       Delivery.find_by!(connection:)
@@ -338,11 +439,24 @@ class DeliveryJobTest < ActiveJob::TestCase
 
     def assert_failed(error, delivery)
       assert_equal [ "failed", nil ], [ delivery.status, delivery.delivered_at ]
-      error.is_a?(Regexp) ? assert_match(error, delivery.last_error) : assert_equal(error, delivery.last_error)
+      assert_error error, delivery
     end
 
     def assert_retried(error, delivery, after: 1.minute)
       assert_equal [ "pending", nil, after.from_now ], [ delivery.status, delivery.delivered_at, delivery.next_attempt_at ]
-      error.is_a?(Regexp) ? assert_match(error, delivery.last_error) : assert_equal(error, delivery.last_error)
+      assert_error error, delivery
+    end
+
+    def assert_error(error, delivery)
+      attempt = delivery.attempts.last
+      answer = [ "Slack answered", attempt.response_code, attempt.response_body.presence ].compact.join(" ") if attempt&.response_code
+      shown = [ delivery.last_error, answer, attempt&.error ].compact.join(" ")
+
+      error.is_a?(Regexp) ? assert_match(error, shown) : assert_equal(error, shown)
+    end
+
+    def assert_no_answer
+      assert_equal [ '{"text":"Hello"}', nil, nil ], Attempt.sole.values_at(:request_body, :response_code, :response_body)
+      assert Attempt.sole.error.present?
     end
 end

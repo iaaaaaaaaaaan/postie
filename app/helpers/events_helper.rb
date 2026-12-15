@@ -9,4 +9,18 @@ module EventsHelper
   rescue JSON::NestingError
     event.body
   end
+
+  def pretty_json(json)
+    JSON.pretty_generate(JSON.parse(json))
+  rescue JSON::ParserError
+    json
+  end
+
+  def attempt_title(attempt)
+    safe_join [
+      time_tag(attempt.sent_at, attempt.sent_at.to_fs(:db), class: "disclosure-note"),
+      tag.span(attempt.error || "Slack answered #{attempt.response_code}"),
+      tag.span(attempt.duration < 1000 ? "#{attempt.duration} ms" : "#{(attempt.duration / 1000.0).round(1)} s", class: "disclosure-note")
+    ], " "
+  end
 end

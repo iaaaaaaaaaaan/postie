@@ -10,9 +10,22 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_050812) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_124844) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "attempts", force: :cascade do |t|
+    t.bigint "delivery_id", null: false
+    t.datetime "sent_at", null: false
+    t.integer "duration", null: false
+    t.text "request_body", null: false
+    t.integer "response_code"
+    t.text "response_body"
+    t.text "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
+  end
 
   create_table "connections", force: :cascade do |t|
     t.bigint "source_id", null: false
@@ -84,6 +97,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_050812) do
     t.index ["oidc_issuer", "oidc_subject"], name: "index_users_on_oidc_issuer_and_oidc_subject", unique: true
   end
 
+  add_foreign_key "attempts", "deliveries", on_delete: :cascade
   add_foreign_key "connections", "destinations", on_delete: :cascade
   add_foreign_key "connections", "sources", on_delete: :cascade
   add_foreign_key "deliveries", "connections", on_delete: :cascade

@@ -4,6 +4,7 @@ class Delivery < ApplicationRecord
 
   belongs_to :event
   belongs_to :connection
+  has_many :attempts, -> { order(:id) }
 
   enum :status, %w[ pending delivered skipped failed ].index_by(&:itself)
 
@@ -16,7 +17,7 @@ class Delivery < ApplicationRecord
   end
 
   def deliver
-    return give_up(last_error) if give_up_at.past?
+    return give_up if give_up_at.past?
 
     case Transform.run(connection.transform, event.envelope)
     in Transform::Sent(payload:)
@@ -30,27 +31,44 @@ class Delivery < ApplicationRecord
 
   private
     def post(payload)
-      case connection.destination.deliver(payload)
+      destination = connection.destination
+      sent_at = Time.current
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+      outcome = destination.deliver(payload)
+      duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
+      record(sent_at:, duration:, **outcome.exchange.to_h)
+
+      case outcome
       in Destination::Delivered
         update!(status: :delivered, delivered_at: Time.current, last_error: nil)
-      in Destination::Rejected(reason:)
-        update!(status: :failed, last_error: reason)
-      in Destination::Retry(reason:, wait:)
-        retry_at Time.current + (wait || backoff), reason
+      in Destination::Rejected
+        update!(status: :failed, last_error: nil)
+      in Destination::Retry(wait:)
+        retry_at Time.current + (wait || backoff)
       end
     end
 
-    def retry_at(time, reason)
+    # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
+    def record(**attempt)
+      transaction(requires_new: true) do
+        attempts.create!(attempt)
+        attempts.reorder(id: :desc).offset(Attempt::KEPT).delete_all
+      end
+    rescue => error
+      logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
+    end
+
+    def retry_at(time)
       if time > give_up_at
-        give_up reason
+        give_up
       else
-        update!(next_attempt_at: time, last_error: reason)
+        update!(next_attempt_at: time, last_error: nil)
         DeliveryJob.set(wait_until: time).perform_later(id)
       end
     end
 
-    def give_up(reason)
-      update!(status: :failed, last_error: [ "postie gave up.", reason ].compact.join(" "))
+    def give_up
+      update!(status: :failed, last_error: "postie gave up.")
     end
 
     def backoff
