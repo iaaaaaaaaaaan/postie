@@ -8,6 +8,8 @@ class CreateAttempts < ActiveRecord::Migration[8.1]
       t.integer :response_code
       t.text :response_body
       t.text :error
+
+      t.timestamps
     end
   end
 end

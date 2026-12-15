@@ -22,6 +22,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_124844) do
     t.integer "response_code"
     t.text "response_body"
     t.text "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
   end
 
