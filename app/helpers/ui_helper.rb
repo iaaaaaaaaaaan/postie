@@ -15,7 +15,6 @@ module UiHelper
     deliveries: "m8 2 5.5 3v6L8 14l-5.5-3V5ZM2.5 5 8 8l5.5-3M8 8v6",
     destinations: "M14 2 7.5 8.5M14 2 9.5 14l-2-5.5L2 6.5Z",
     download: "M8 2.5v7.5M4.5 7 8 10.5 11.5 7M3 13.5h10",
-    envelope: "M2 3.5h12v9H2ZM2 4.5l6 4.5 6-4.5",
     events: "M2 9h3.5l1 2h3l1-2H14M2 9l2-6h8l2 6v4H2Z",
     filter: "M2.5 3h11L9 8.5V13l-2-1V8.5Z",
     grid: "M3 3h4v4H3ZM9 3h4v4H9ZM3 9h4v4H3ZM9 9h4v4H9Z",

@@ -19,7 +19,7 @@ class TokensTest < ActiveSupport::TestCase
     *TONES.map { |tone| [ 3, [ "#{tone}-border" ], SURFACES + [ "#{tone}-bg" ] ] }
   ].flat_map { |minimum, foregrounds, backgrounds| foregrounds.product(backgrounds, [ minimum ]) }
 
-  DECORATIVE = %w[ border backdrop brand-from brand-via brand-to ]
+  DECORATIVE = %w[ border backdrop ]
 
   light_css, dark_css = Rails.root.join("app/assets/stylesheets/ui/tokens.css").read.split("@media (prefers-color-scheme: dark)")
   light = light_css.scan(/--color-([\w-]+):\s*([^;]+);/).to_h
