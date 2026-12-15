@@ -1,5 +1,9 @@
 # postie
 
+<p align="center">
+  <img src="app/assets/images/postie-character.svg" alt="Postie, a mail carrier in a P cap, walking off with a parcel" width="360">
+</p>
+
 ## Run postie from the Docker image
 
 postie ships as a Docker image that you build from this repository. postie keeps its secrets in Rails credentials, in `config/credentials.yml.enc`, and `RAILS_MASTER_KEY` decrypts them. Its other settings are environment variables, and an empty variable counts as not set.
