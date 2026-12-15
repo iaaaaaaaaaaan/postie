@@ -35,6 +35,10 @@
     min-block-size: var(--target-min);
   }
 
+  .list-details {
+    grid-column: 1 / -1;
+  }
+
   .list-actions {
     display: flex;
     flex-wrap: wrap;

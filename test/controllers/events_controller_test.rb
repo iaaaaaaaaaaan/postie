@@ -109,15 +109,86 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   test "show has the deliveries of the event, with what went wrong" do
     event = create_event
-    { "deploys" => { status: :delivered }, "alerts" => { status: :failed, last_error: "Slack answered 404 no_service" } }.each do |name, attributes|
-      destination = Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a")
-      event.deliveries.create!(connection: Connection.create!(source: @source, destination:, transform: sending("Hello")), **attributes)
-    end
+    create_delivery event, :delivered, name: "deploys"
+    create_delivery event, :failed, name: "alerts", last_error: "Slack answered 404 no_service"
 
     get event_path(event)
 
     assert_equal [ "deploys Delivered", "alerts Slack answered 404 no_service Failed" ], css_select(".list-item").map { |item| item.text.squish }
     assert_select ".panel", text: /No connection sent this event/, count: 0
+    assert_select ".panel-footer", false
+  end
+
+  test "show has the tries of a delivery, oldest first, with what went out and what came back" do
+    event = create_event
+    create_delivery event, :delivered, [
+      { sent_at: "2026-12-11 12:00:01 UTC", duration: 10_020, request_body: '{"text":"\u003cb\u003e"}', error: "Slack did not answer <in time>." },
+      { sent_at: "2026-12-11 12:01:01 UTC", duration: 999, request_body: "{\"text\":\"a\n[postie kept only the first 16 KB.]", response_code: 503, response_body: "<b>busy</b>\n later" },
+      { sent_at: "2026-12-11 12:02:01 UTC", duration: 1000, response_code: 200, response_body: "" }
+    ]
+
+    get event_path(event)
+
+    assert_equal [
+      "2026-12-11 12:00:01 Slack did not answer <in time>. 10.0 s",
+      "2026-12-11 12:01:01 Slack answered 503 999 ms",
+      "2026-12-11 12:02:01 Slack answered 200 1.0 s"
+    ], css_select("summary").map { |summary| summary.text.squish }
+    assert_equal [ "2026-12-11T12:00:01Z", "2026-12-11T12:01:01Z", "2026-12-11T12:02:01Z" ], css_select("summary time").pluck("datetime")
+    assert_equal [
+      [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], "There was no answer." ],
+      [ [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503", "<b>busy</b>\n later" ] ],
+      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer has no body." ]
+    ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
+    assert_select ".panel-footer", "Times are UTC. postie keeps the last 12 tries of each delivery."
+  end
+
+  test "show folds 3 or more tries in a row with the same answer, all but the last" do
+    busy = { response_code: 503, response_body: "busy" }
+    event = create_event
+
+    {
+      [ busy ] * 8 => [ [ "7 earlier tries, the same answer", 7 ], "503" ],
+      [ busy ] * 2 => [ "503", "503" ],
+      [ *[ busy ] * 3, { **busy, response_body: "down" }, *[ busy ] * 2, { **busy, response_code: 500 } ] => [ [ "2 earlier tries, the same answer", 2 ], "503", "503", "503", "503", "500" ],
+      [ *[ { error: "Slack did not answer in time." } ] * 3, { error: "The request to Slack failed." } ] => [ [ "2 earlier tries, the same error", 2 ], "time.", "failed." ]
+    }.each do |attempts, shown|
+      event.deliveries.destroy_all
+      create_delivery event, :pending, attempts
+
+      get event_path(event)
+
+      assert_equal shown, css_select(".list-details > .disclosure").map { |disclosure|
+        inner = disclosure.css(".disclosure")
+        inner.any? ? [ disclosure.at_css("summary").text.squish, inner.size ] : disclosure.at_css("summary span span:first-of-type").text.split.last
+      }
+    end
+  end
+
+  { pending: true, failed: true, delivered: false, skipped: false }.each do |status, open|
+    test "show has #{open ? "only the last try" : "no try"} of a #{status} delivery open" do
+      event = create_event
+      create_delivery event, status, [ { error: "Slack did not answer in time." }, *[ { response_code: 503, response_body: "busy" } ] * 3 ]
+
+      get event_path(event)
+
+      assert_equal [ false, false, false, false, open ], css_select("details").map { |details| details.key?("open") }
+    end
+  end
+
+  test "show asks the database as often for 3 deliveries as for 1" do
+    one, three = [ 1, 3 ].map do |count|
+      event = create_event
+      count.times { create_delivery event, :failed, [ { response_code: 503, response_body: "busy" } ] * 4 }
+      get event_path(event)
+
+      queries = 0
+      ActiveSupport::Notifications.subscribed(->(*) { queries += 1 }, "sql.active_record") { get event_path(event) }
+      queries
+    end
+
+    assert_operator one, :>, 0
+    assert_equal one, three
   end
 
   test "show in its Turbo Frame has the frame without the nav" do
@@ -160,6 +231,12 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   private
     def create_event(body = "{}", source: @source, headers: {}, **)
       source.events.create!(body:, headers:, **)
+    end
+
+    def create_delivery(event, status, attempts = [], name: "deploys", **)
+      destination = Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a")
+      delivery = event.deliveries.create!(connection: Connection.create!(source: @source, destination:, transform: sending("Hello")), status:, **)
+      attempts.each { |attempt| delivery.attempts.create!(sent_at: Time.current, duration: 212, request_body: '{"text":"Hello"}', **attempt) }
     end
 
     def listed_events

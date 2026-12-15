@@ -1,0 +1,8 @@
+<%# locals: (title:, open: false) -%>
+<%= tag.details class: "disclosure", open: do %>
+  <summary>
+    <%= ui_icon :chevron_right %>
+    <span class="disclosure-title"><%= title %></span>
+  </summary>
+  <div class="disclosure-body"><%= yield %></div>
+<% end %>

@@ -1,5 +1,6 @@
 <%# locals: (deliveries:) -%>
-<%= render "ui/panel", title: "Deliveries" do %>
+<% footer = "Times are UTC. postie keeps the last #{Attempt::KEPT} tries of each delivery." if deliveries.any? { |delivery| delivery.attempts.any? } %>
+<%= render "ui/panel", title: "Deliveries", footer: do %>
   <% if deliveries.any? %>
     <ul class="list">
       <% deliveries.each do |delivery| %>
@@ -11,6 +12,20 @@
             <% end %>
           </div>
           <span><%= ui_status delivery.status %></span>
+          <% if delivery.attempts.any? %>
+            <div class="list-details">
+              <% delivery.attempts.chunk(&:answer).each do |_, (*earlier, last)| %>
+                <% if earlier.many? %>
+                  <%= render "ui/disclosure", title: "#{earlier.size} earlier tries, the same #{last.error ? "error" : "answer"}" do %>
+                    <%= render partial: "events/attempt", collection: earlier %>
+                  <% end %>
+                <% else %>
+                  <%= render partial: "events/attempt", collection: earlier %>
+                <% end %>
+                <%= render "events/attempt", attempt: last, open: last == delivery.attempts.last && (delivery.pending? || delivery.failed?) %>
+              <% end %>
+            </div>
+          <% end %>
         </li>
       <% end %>
     </ul>

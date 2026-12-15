@@ -1,0 +1,60 @@
+@layer components {
+  .disclosure {
+    & > summary {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-content: center;
+      column-gap: var(--space-8);
+      min-block-size: var(--control-sm);
+      padding-block: var(--space-4);
+      border-radius: var(--radius-sm);
+      list-style: none;
+      cursor: pointer;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &:hover {
+        background: var(--color-hover);
+      }
+
+      & > .icon {
+        block-size: var(--line-md);
+        color: var(--color-text-muted);
+        transition: rotate 120ms;
+      }
+    }
+
+    &[open] > summary > .icon {
+      rotate: 90deg;
+    }
+  }
+
+  .disclosure-title {
+    font-variant-numeric: tabular-nums;
+
+    & > :not(:last-child) {
+      margin-inline-end: var(--space-8);
+    }
+  }
+
+  .disclosure-note {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .disclosure-body {
+    padding-block: var(--space-4) var(--space-12);
+
+    &:has(> .disclosure) {
+      padding-inline-start: var(--space-24);
+    }
+  }
+
+  @media (width >= 768px) {
+    .disclosure-body {
+      padding-inline-start: var(--space-24);
+    }
+  }
+}
