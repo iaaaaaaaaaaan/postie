@@ -162,8 +162,8 @@ class DeliveryJobTest < ActiveJob::TestCase
   end
 
   test "a delivery keeps its newest 12 tries, and 16 KB of each body" do
-    slack = start_slack { [ 429, { "retry-after" => "1" }, [ "바쁨" * 10_000 ] ] }
-    delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("안녕" * 10_000)
+    slack = start_slack { [ 429, { "retry-after" => "1" }, [ "✓✗" * 10_000 ] ] }
+    delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("←→" * 10_000)
 
     14.times do
       travel 1.second
@@ -173,8 +173,8 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal 15, slack.messages.size
     assert_equal (3..14).map { delivery.created_at + it.seconds }, delivery.attempts.map(&:sent_at)
     delivery.attempts.each do |attempt|
-      assert_match(/\A{"text":"(안녕)+안?\n\[postie kept only the first 16 KB\.\]\z/, attempt.request_body)
-      assert_match(/\A(바쁨)+바?\n\[postie kept only the first 16 KB\.\]\z/, attempt.response_body)
+      assert_match(/\A{"text":"(←→)+←?\n\[postie kept only the first 16 KB\.\]\z/, attempt.request_body)
+      assert_match(/\A(✓✗)+✓?\n\[postie kept only the first 16 KB\.\]\z/, attempt.response_body)
       [ attempt.request_body, attempt.response_body ].each { assert_includes 16_380..16_384, it.bytesize }
     end
   end
