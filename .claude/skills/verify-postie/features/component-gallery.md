@@ -32,7 +32,7 @@ Preconditions:
 
 ## Gotchas
 
-- A `shot:` covers the viewport only. For a full page, set a tall viewport first, such as `size:1440x4200`.
+- A `shot:` covers the viewport only. For a full page, set a tall viewport first, such as `size:1440x4600`.
 - `size:` does not emulate a touchscreen, so controls keep their mouse size. `test/system/components_test.rb` covers touch sizes.
 - The navigation links other than **Events** and **Components** go nowhere, because those pages do not exist yet.
 - This recipe does not check contrast, text size, target size, or overflow. `bin/rails test:system` does.
