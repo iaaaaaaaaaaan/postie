@@ -1,7 +1,8 @@
 class Destination < ApplicationRecord
-  Delivered = Data.define
-  Rejected = Data.define(:reason)
-  Retry = Data.define(:reason, :wait)
+  Exchange = Data.define(:request_body, :response_code, :response_body, :error)
+  Delivered = Data.define(:exchange)
+  Rejected = Data.define(:exchange)
+  Retry = Data.define(:exchange, :wait)
 
   serialize :config, coder: JSON, type: Hash
   encrypts :config

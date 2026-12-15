@@ -23,17 +23,18 @@ class SlackLoggingTest < ActionDispatch::IntegrationTest
     assert_no_match(/hooks.slack.com|secret/, log)
   end
 
-  [ "/services/secret", "/status/404" ].each do |path|
-    test "the log of a delivery to #{path} has no Slack URL" do
-      slack = start_slack
-      connect sources(:github), "#{slack.url}#{path}"
+  { "/services/secret" => 200, "/status/404" => 404 }.each do |path, status|
+    test "the log of a delivery to #{path} has no Slack URL, no message and no answer" do
+      slack = start_slack { [ status, {}, [ "a private answer about #{path}" ] ] }
+      connect sources(:github), "#{slack.url}#{path}", transform: sending("a private note")
       post hook_path(sources(:github).token), params: +"{}"
 
       log = capture_log { perform_enqueued_jobs }
 
       assert_equal 1, slack.messages.size
       assert_match "DeliveryJob", log
-      assert_no_match(/#{slack.url}|#{path}/, log)
+      assert_match "INSERT INTO \"attempts\"", log
+      assert_no_match(/#{slack.url}|#{path}|private/, log)
     end
   end
 end
