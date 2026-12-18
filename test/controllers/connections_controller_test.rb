@@ -20,6 +20,43 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "nav [aria-current=page]", /Connections/
   end
 
+  {
+    "paused" => [ -> { pause }, 0, "Paused", "New events wait here until you resume.", "Resume" ],
+    "paused with deliveries" => [ -> { pause }, 3, "Paused · 3 held", "3 deliveries wait here, and new events join them.", "Resume and send 3" ],
+    "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") }, 36, "Retrying · 36 held",
+      "deploys down since 09:00 UTC. Holding 36. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", "Pause" ],
+    "down since the day before" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 18, 21), last_answer: "Slack did not answer in time.") }, 0, "Retrying",
+      "deploys down since 18 Dec 21:00 UTC. The next event tries it. Last answer Slack did not answer in time.", "Pause" ],
+    "throttled" => [ -> { destination.update!(health: "throttled", next_turn_at: 2.minutes.from_now) }, 2, "Waiting · 2 held", "Slack asked postie to wait. 2 waiting, sending again in 2 minutes.", "Pause" ],
+    "catching up" => [ -> { destination.update!(health: "catching_up", next_turn_at: Time.current) }, 2, "Catching up · 2 held", "deploys answers again. Sending the 2 held, oldest first, up to 1 a second.", "Pause" ],
+    "in line" => [ -> { destination.update!(next_turn_at: Time.current) }, 12, "Waiting · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ],
+    "waiting for another try" => [ -> { destination.update!(failing_since: Time.current, last_answer: "500 Internal Server Error") }, 1, "Waiting · 1 held", "1 waiting for another try. Last answer 500 Internal Server Error.", "Pause" ],
+    "gathering a bundle" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 35, "Waiting · 35 held", "35 waiting, to go as one message at 14:03 UTC.", "Pause" ]
+  }.each do |state, (change, held, label, words, button)|
+    test "the list and the page of a connection say that it is #{state}, and why" do
+      travel_to Time.utc(2026, 12, 19, 14)
+      held.times { @source.events.create!(headers: {}, body: "{}") }
+      @connection.instance_exec(&change)
+
+      { connections_path => ".list-item", edit_connection_path(@connection) => "turbo-frame" }.each do |path, place|
+        get path
+
+        assert_select "#{place} .badge", label
+        assert_select "#{place} p", words
+        assert_select "#{place} button", button
+      end
+    end
+  end
+
+  test "a connection whose events go out as they come needs no words in the list" do
+    @source.events.create!(headers: {}, body: "{}")
+
+    get connections_path
+
+    assert_select ".list-item .badge, .list-item p", false
+    assert_select ".list-item button", "Pause"
+  end
+
   test "index without connections says what a connection is for" do
     Connection.delete_all
 
@@ -95,6 +132,23 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to connections_path
     assert_equal "Updated shop to deploys.", flash[:notice]
     assert_equal [ sources(:shop), sending("Paid") ], @connection.reload.then { [ it.source, it.transform ] }
+  end
+
+  test "update bundles a burst, and stops to" do
+    patch connection_path(@connection), params: { connection: { bundle_over: "10", bundle_within: "300" } }
+    assert_equal [ 10, 300 ], @connection.reload.values_at(:bundle_over, :bundle_within)
+
+    get edit_connection_path(@connection)
+    assert_select "input[role=switch][checked]"
+    assert_select "#connection_bundle_over [selected]", "10"
+    assert_select "#connection_bundle_within [selected]", "5 minutes"
+
+    patch connection_path(@connection), params: { connection: { bundle_over: "" } }
+    assert_nil @connection.reload.bundle_over
+
+    get edit_connection_path(@connection)
+    assert_select "input[role=switch][checked]", false
+    assert_select "#connection_bundle_over[disabled] [selected]", "5"
   end
 
   test "update with a destination that another user deleted" do

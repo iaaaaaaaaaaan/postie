@@ -24,7 +24,7 @@ const PAUSE = 300 // milliseconds without typing, before the server runs the cod
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test" ]
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
   static values = { starter: Boolean, people: Array }
 
   connect() {
@@ -333,6 +333,16 @@ export default class extends Controller {
       this.carried = left ? null : this.fieldTarget.value
     }
     this.changed({ rerender: true })
+  }
+
+  changeBundle() {
+    for (const size of this.bundleSizeTargets) size.disabled = !this.bundleTarget.checked
+    this.outputPane.bursts()
+  }
+
+  // One message for these payloads, oldest first, as the server makes it of a burst that went on for so many seconds.
+  bundle(payloads, seconds) {
+    return Edges.bundle(this.kind, payloads, { count: payloads.length, source: this.state.sourceName, seconds }, NONCE)
   }
 
   // Enter in a field of the editor does not submit the form.

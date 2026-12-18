@@ -99,6 +99,31 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_design "new connection #{label}, without a source", lacking: [ "controls", "scroll regions" ]
     end
 
+    test "connections that hold their deliveries #{label} meet the design criteria" do
+      record_events
+      paused = connect_github(sending("push"))
+      paused.source.update!(name: LONG_NAME)
+      down = forward(url: "https://api.example.com/hooks")
+      down.update!(name: LONG_NAME, health: "down", failing_since: 2.days.ago, last_answer: "The endpoint did not answer in time.")
+      Connection.create!(source: paused.source, destination: down, transform: Transform.starter("http"))
+      paused.pause
+      paused.source.events.create!(headers: {}, body: "{}")
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+
+      visit connections_path
+      assert_text "1 delivery waits here"
+      assert_text "Trying the oldest every 5 minutes."
+      assert_design "connections #{label}, with held deliveries", lacking: [ "controls", "scroll regions" ]
+
+      visit edit_connection_path(paused)
+      assert_button "Resume and send 1"
+      show_pane "Output", width
+      check "Bundle a burst"
+      assert_text "Below: the last 12 events, bundled."
+      assert_design "edit connection #{label}, with bursts", lacking: [ "scroll regions" ]
+    end
+
     test "a transform in JavaScript #{label} meets the design criteria" do
       record_events
       destination = forward(url: start_endpoint { [ 422, {}, [ "unknown field " * 40 ] ] }.url, sign_in: "bearer", token: "secret")
@@ -200,6 +225,83 @@ class ConnectionsTest < ApplicationSystemTestCase
     destinations(:deploys).update!(webhook_url: "#{slack.url}/status/404")
     click_on "Send test"
     assert_selector "[data-test=error]", text: "The test was refused\nSlack answered 404 Not Found. Nothing is at this URL."
+  end
+
+  test "a user pauses and resumes a connection in the list" do
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    connect_github(sending("Hello"))
+    sign_in_as users(:one)
+
+    visit connections_path
+    click_on "Pause"
+    assert_text "Paused github to deploys. postie still takes every event"
+    2.times { sources(:github).events.create!(headers: {}, body: "{}") }
+    perform_enqueued_jobs
+    assert_empty slack.messages
+
+    visit connections_path
+    assert_selector ".badge", text: "Paused · 2 held"
+    click_on "Resume and send 2"
+    assert_text "2 held deliveries go out now, oldest first."
+    perform_enqueued_jobs { Delivery.recover }
+    assert_equal [ "Hello", "Hello" ], texts_sent_to(slack)
+  end
+
+  test "a pause in the editor keeps what the user did not save" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-gap").send_keys(" not yet")
+    assert_selector ".output-message-body", text: "Saved not yet"
+    click_on "Pause"
+    assert_button "Resume"
+    assert_text "New events wait here until you resume."
+    assert connection.reload.paused?
+    assert_selector ".output-message-body", text: "Saved not yet"
+    assert_equal "Resume, github to deploys", page.active_element["aria-label"]
+
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_equal [ sending("Saved not yet"), true ], connection.reload.then { [ it.transform, it.paused? ] }
+  end
+
+  test "a user bundles a burst, and the editor shows the message as Slack gets it" do
+    record_events
+    forward(url: "https://api.example.com/hooks")
+    connection = connect_github(sending({ path: "headers.x-github-event" }, " <!here>\nand more"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    within(".bursts") do
+      assert_text "Off: each event goes to deploys as a message of its own."
+      assert_no_selector ".output-message"
+      check "Bundle a burst"
+      assert_text "Past 5 events within a minute, the rest of that time goes as one message, a line each, as many as fit deploys. Below: the last 12 events, bundled."
+      select "10", from: "More than"
+      select "15 minutes", from: "events within"
+      assert_text "Past 10 events within 15 minutes"
+
+      last = sources(:github).events.newest_first.limit(12).reverse
+      payloads = last.first(10).map { { "text" => "#{it.headers["x-github-event"]} &lt;!here&gt;" } }
+      assert_equal Transform.bundle(payloads + [ {} ] * 2, "slack", source: "github", seconds: 900)["text"].gsub("&lt;", "<").gsub("&gt;", ">"), find(".output-message-body").text
+    end
+
+    select "billing", from: "Destination"
+    assert_no_text "Bundle a burst", normalize_ws: true
+    select "deploys", from: "Destination"
+    assert_checked_field "Bundle a burst"
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_equal [ 10, 900 ], connection.reload.values_at(:bundle_over, :bundle_within)
+
+    visit edit_connection_path(connection)
+    uncheck "Bundle a burst"
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_nil connection.reload.bundle_over
   end
 
   test "a flow and its code keep their changes when the user goes back and forth" do

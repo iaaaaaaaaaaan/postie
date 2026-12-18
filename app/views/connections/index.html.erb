@@ -5,7 +5,17 @@
   <% if @connections.any? %>
     <ul class="list">
       <% @connections.each do |connection| %>
-        <li class="list-item"><%= link_to connection.name, edit_connection_path(connection), class: "list-title" %></li>
+        <% held = @held.fetch(connection.id, 0) %>
+        <li class="list-item">
+          <div>
+            <%= link_to connection.name, edit_connection_path(connection), class: "list-title" %>
+            <% if (status = connection_status(connection, held)) %>
+              <p><%= status[:words] %></p>
+            <% end %>
+          </div>
+          <span><%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %></span>
+          <div class="list-actions"><%= render "connections/pause_button", connection:, held:, size: :sm %></div>
+        </li>
       <% end %>
     </ul>
   <% else %>

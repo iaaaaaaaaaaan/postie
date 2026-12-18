@@ -1,0 +1,22 @@
+<%# locals: (connection:) -%>
+<%# The editor shows this with a destination that bundles, and fills in what it does. %>
+<%= tag.fieldset class: "output bursts", disabled: true, aria: { labelledby: "bursts_title" }, data: { transform_editor_target: "bursts" } do %>
+  <div class="bursts-header">
+    <h3 class="output-title" id="bursts_title">Bursts</h3>
+    <div class="field field-check">
+      <%= label_tag :bundle, "Bundle a burst", class: "field-label" %>
+      <%= checkbox_tag :bundle, "1", connection.bundle_over?, name: nil, class: "switch", role: "switch", aria: { describedby: "bundle_hint" }, data: { transform_editor_target: "bundle", action: "transform-editor#changeBundle" } %>
+    </div>
+  </div>
+  <%= hidden_field_tag "connection[bundle_over]", "", id: nil, form: "connection-form" %>
+  <%= fields :connection, model: connection do |form| %>
+    <div class="editor-ends">
+      <%= form.select :bundle_over, Connection::BUNDLE_OVER, { label: "More than", selected: connection.bundle_over || 5 },
+            form: "connection-form", disabled: !connection.bundle_over?, data: { transform_editor_target: "bundleSize", action: "transform-editor#changeBundle" } %>
+      <%= form.select :bundle_within, Connection::BUNDLE_WITHIN.invert, { label: "events within" },
+            form: "connection-form", disabled: !connection.bundle_over?, data: { transform_editor_target: "bundleSize", action: "transform-editor#changeBundle" } %>
+    </div>
+  <% end %>
+  <p id="bundle_hint" class="field-hint" data-transform-editor-target="bundleHint"></p>
+  <div data-transform-editor-target="bundlePreview"></div>
+<% end %>

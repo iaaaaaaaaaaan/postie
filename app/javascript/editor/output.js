@@ -14,9 +14,10 @@ export class OutputPane {
   constructor(editor, element) {
     this.editor = editor
     this.header = h("header", { class: "editor-pane-header" })
-    this.output = h("div", { class: "editor-scroll output", tabindex: "0", role: "region", "aria-label": "Output of the selected event" })
+    this.output = h("div", { class: "output" })
     this.test = h("div", { class: "output-test", role: "status" })
-    element.replaceChildren(this.header, this.output, this.test)
+    element.replaceChildren(this.header,
+      h("div", { class: "editor-scroll", tabindex: "0", role: "region", "aria-label": "Output of the selected event" }, this.output, editor.burstsTarget), this.test)
   }
 
   render() {
@@ -32,7 +33,21 @@ export class OutputPane {
         h("span", { class: "badge tone-danger", title: "Recent events that fail", text: `${count("error")} error` })) : null ].filter(Boolean))
     this.output.setAttribute("aria-busy", String(state.asking))
     this.output.replaceChildren(...this.body())
+    this.bursts()
     this.tell()
+  }
+
+  // What a burst becomes, for a destination that takes it as one message: the recent events that the flow sends, bundled.
+  bursts() {
+    const { state, destination, chosen, burstsTarget, bundleTarget, bundleHintTarget, bundlePreviewTarget, bundleSizeTargets: [ over, within ] } = this.editor
+    burstsTarget.disabled = !destination.bundle
+    const on = bundleTarget.checked
+    const sent = on && destination.bundle ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
+    const name = chosen.textContent
+    bundleHintTarget.textContent = on
+      ? `Past ${over.value} events within ${within.selectedOptions[0].textContent}, the rest of that time goes as one message, a line each, as many as fit ${name}.${sent.length > 1 ? ` Below: the last ${sent.length} events, bundled.` : ""}`
+      : `Off: each event goes to ${name} as a message of its own.`
+    bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.message(sent[0].input, { payload: this.editor.bundle(sent.map((r) => r.payload).reverse(), Number(within.value)) }) ] : []))
   }
 
   // A screen reader says whatever changes here, so only news does.

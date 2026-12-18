@@ -1,0 +1,9 @@
+<%# locals: (connection:) -%>
+<%# A frame, so to pause or resume here keeps what a person changed in the editor and did not save. %>
+<% held = connection.deliveries.pending.count %>
+<% status = connection_status(connection, held) %>
+<%= turbo_frame_tag connection, :state, class: "editor-state" do %>
+  <%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %>
+  <p role="status"><%= status ? status[:words] : "Events go out as they come." %></p>
+  <%= render "connections/pause_button", connection:, held:, size: :sm, autofocus: turbo_frame_request? %>
+<% end %>
