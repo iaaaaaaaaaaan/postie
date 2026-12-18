@@ -190,6 +190,41 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
     t.index ["oidc_issuer", "oidc_subject"], name: "index_users_on_oidc_issuer_and_oidc_subject", unique: true
   end
 
+  create_table "watch_looks", force: :cascade do |t|
+    t.bigint "watch_id", null: false
+    t.integer "status"
+    t.boolean "passed", null: false
+    t.string "note", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["watch_id"], name: "index_watch_looks_on_watch_id"
+  end
+
+  create_table "watch_seen_items", force: :cascade do |t|
+    t.bigint "watch_id", null: false
+    t.string "key", null: false
+    t.index ["watch_id", "key"], name: "index_watch_seen_items_on_watch_id_and_key", unique: true
+  end
+
+  create_table "watches", force: :cascade do |t|
+    t.bigint "source_id", null: false
+    t.text "url", null: false
+    t.integer "every", default: 15, null: false
+    t.string "items_path"
+    t.string "id_path"
+    t.string "sign_in", default: "none", null: false
+    t.text "credentials"
+    t.string "etag"
+    t.string "last_modified"
+    t.datetime "looked_at"
+    t.datetime "next_look_at", null: false
+    t.integer "failures", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["next_look_at"], name: "index_watches_on_next_look_at"
+    t.index ["source_id"], name: "index_watches_on_source_id", unique: true
+  end
+
   add_foreign_key "attempts", "deliveries", on_delete: :cascade
   add_foreign_key "connections", "destinations", on_delete: :cascade
   add_foreign_key "connections", "sources", on_delete: :cascade
@@ -203,4 +238,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
   add_foreign_key "url_checks", "sources", on_delete: :cascade
+  add_foreign_key "watch_looks", "watches", on_delete: :cascade
+  add_foreign_key "watch_seen_items", "watches", on_delete: :cascade
+  add_foreign_key "watches", "sources", on_delete: :cascade
 end

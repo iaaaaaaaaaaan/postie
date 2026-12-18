@@ -1,4 +1,4 @@
-# What sends to a source. Each kind is one entry of ALL, and no other code names a kind.
+# What sends to a source. Each kind that sends webhooks is one entry of ALL, and no other code names a kind.
 #
 #   key, title    its id in the database, and its name
 #   setup         what to set at the sender besides the URL, or nil
@@ -11,7 +11,7 @@
 #   identifies    the id that the sender gave a webhook, and gives it again when it repeats the webhook
 #   receipt       what the sender gets for a webhook that became an event
 #   handshake     how the sender checks the URL before it sends webhooks, or nil when it does not
-#   sample        a webhook as the sender sends it: what to call it, its headers and its payload
+#   sample        a webhook as the sender sends it: what to call it, its headers and its payload, or nil without webhooks
 class Source::Kind
   Receipt = Data.define(:status, :content_type, :body)
 
@@ -68,6 +68,10 @@ class Source::Kind
 
   def sample
     Sample.new(**@sample.call)
+  end
+
+  def sample?
+    @sample.present?
   end
 
   ALL = [
@@ -382,8 +386,17 @@ class Source::Kind
 
   GENERIC = ALL.last
 
+  # A URL that postie looks at itself, because nothing there sends webhooks. No webhook makes a source one of these.
+  WATCHED = new(
+    key: "watched",
+    title: "Watched URL",
+    sends: ->(_) { false },
+    names: ->(item) { item.fields.values_at("title", "name", "summary").find { |name| name.is_a?(String) && name.present? } },
+    sample: nil
+  )
+
   def self.find(key)
-    ALL.find { |kind| kind.key == key }
+    [ *ALL, WATCHED ].find { |kind| kind.key == key }
   end
 
   # The first kind that a webhook looks like.

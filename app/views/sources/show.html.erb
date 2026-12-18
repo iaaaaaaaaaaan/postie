@@ -32,10 +32,4 @@
   <%= render "sources/refused_requests", source: @source, refused_requests: @refused_requests %>
 <% end %>
 
-<%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: events_path(source_id: @source), size: :sm) if @events.any?) do %>
-  <% if @events.any? %>
-    <%= render "events/table", events: @events %>
-  <% else %>
-    <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "Send a webhook to the URL, then reload this page." %>
-  <% end %>
-<% end %>
+<%= render "sources/events", source: @source, events: @events, hint: "Send a webhook to the URL, then reload this page." %>

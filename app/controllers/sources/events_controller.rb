@@ -4,6 +4,6 @@ class Sources::EventsController < ApplicationController
     count = source.newest_events.count
     events = source.recent_events
 
-    render json: { hook_url: hook_url(source.token), events: events.map(&:envelope), left_out: count - events.size }
+    render json: { hook_url: (hook_url(source.token) unless source.watch), events: events.map(&:envelope), left_out: count - events.size }
   end
 end

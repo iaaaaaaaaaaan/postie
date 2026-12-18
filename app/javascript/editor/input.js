@@ -86,13 +86,18 @@ export class InputPane {
     return h("div", { class: "editor-empty" },
       h("p", { class: "editor-empty-title", text: hidden ? "No events to show" : "No events yet" }),
       hidden && h("p", { text: this.tooLarge() }),
-      h("p", { text: `Send a ${hidden ? "smaller " : ""}webhook to the URL of ${state.sourceName}. Its events will appear here, and the flow runs on each of them.` }),
-      h("figure", { class: "code-block", "data-controller": "clipboard" },
+      h("p", { text: `${this.howToGetOne(hidden)} Its events will appear here, and the flow runs on each of them.` }),
+      state.hookUrl && h("figure", { class: "code-block", "data-controller": "clipboard" },
         h("figcaption", { class: "code-block-header" }, "Webhook URL",
           h("span", { class: "code-block-copy" },
             h("span", { role: "status", "data-clipboard-target": "status" }),
             button("Copy", { "data-action": "clipboard#copy" }, icon("copy"), h("span", { text: "Copy" })))),
-        h("pre", null, h("code", { "data-clipboard-target": "source", text: state.hookUrl || "" }))))
+        h("pre", null, h("code", { "data-clipboard-target": "source", text: state.hookUrl }))))
+  }
+
+  howToGetOne(smaller) {
+    const { hookUrl, sourceName } = this.editor.state
+    return hookUrl ? `Send a ${smaller ? "smaller " : ""}webhook to the URL of ${sourceName}.` : `postie watches a URL for ${sourceName}. Send the newest item from the page of the source, or wait for a new one.`
   }
 
   paintEnvelope() {

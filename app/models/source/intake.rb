@@ -14,6 +14,11 @@ module Source::Intake
     end
   end
 
+  # Makes an event of an item that postie found itself. No request brought it.
+  def add(item)
+    accept Webhook.new(request_method: nil, query_string: nil, body: item.body), kind: sender
+  end
+
   # A webhook as a sender of this kind sends it, signed with the secret of the source when it has one.
   def sample(kind, forged: false)
     example = kind.sample
@@ -85,9 +90,8 @@ module Source::Intake
       retired_credentials.working.secrets.find { fault_with(it.signing_secret, webhook, at:).nil? }
     end
 
-    def accept(webhook, refused_at: nil)
+    def accept(webhook, kind: Source::Kind.of(webhook), refused_at: nil)
       settle_kind webhook
-      kind = Source::Kind.of(webhook)
       reading = webhook.reading
 
       events.create!(

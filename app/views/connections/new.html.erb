@@ -7,7 +7,7 @@
 
 <% if @sources.none? %>
   <%= render "ui/panel" do %>
-    <%= render "ui/empty_state", icon: :sources, title: "No sources yet", body: "A connection needs a source that receives webhooks.",
+    <%= render "ui/empty_state", icon: :sources, title: "No sources yet", body: "A connection needs a source.",
           action: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
   <% end %>
 <% elsif @destinations.none? %>

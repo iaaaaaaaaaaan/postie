@@ -1,0 +1,50 @@
+<% watch = @source.watch %>
+<% last_look, *earlier = watch.looks.newest_first.limit(5).to_a %>
+<% content_for :title, @source.name %>
+<%= render "ui/page_header", title: @source.name, actions: safe_join([
+      ui_button("Send the newest item", href: watch_newest_item_path(watch), method: :post),
+      ui_button("Edit", href: edit_watch_path(watch)),
+      render("sources/delete_dialog", source: @source)
+    ]) %>
+
+<%= render "ui/panel", title: "Watched URL", actions: ui_button("Check now", href: watch_look_path(watch), method: :post, icon: :refresh, size: :sm) do %>
+  <div class="stack">
+    <% if watch.failing? %>
+      <%= render "ui/alert", tone: :danger, title: "postie cannot read this URL.", body: "#{last_look.note} postie goes on, and checks it less often until it works." %>
+    <% end %>
+    <%= render "ui/code_block", title: "URL", code: watch.url %>
+    <%= render "ui/attributes", items: {
+          "State" => watch_badge(watch),
+          "Checked" => "every #{minutes watch.every}",
+          "Last check (UTC)" => last_look ? received_at(last_look) : "None yet",
+          "Next check (UTC)" => next_look(watch),
+          "Path to the items" => watch.items_path,
+          "Path to the id" => watch.id_path
+        }.compact %>
+    <p>The first check only notes what is there already. After that, each new item is an event, and the connections of this source send it on. The newest item is one more event when you send it.</p>
+    <%= render "ui/disclosure", title: "What postie asks" do %>
+      <%= render "ui/code_block", title: "Request", code: Watch::Request.new(watch).to_s %>
+    <% end %>
+  </div>
+<% end %>
+
+<%= render "ui/panel", title: "Last checks" do %>
+  <% if last_look %>
+    <ul class="list">
+      <% [ last_look, *earlier ].each do |look| %>
+        <li class="list-item">
+          <div>
+            <p class="list-title"><%= look_title look %></p>
+            <p><%= look.note %></p>
+          </div>
+          <span><%= received_at look %></span>
+          <span><%= look.passed? ? ui_badge("Worked", tone: :success, icon: :check_circle) : ui_badge("Failed", tone: :danger, icon: :x_circle) %></span>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p>postie has not checked the URL yet.</p>
+  <% end %>
+<% end %>
+
+<%= render "sources/events", source: @source, events: @events, hint: "The next new item at the URL is one." %>

@@ -53,6 +53,7 @@
           <%= form.text_field :name, hint: "Appears in the event list." %>
           <%= form.password_field :signing_secret, value: source.signing_secret, autocomplete: "off" %>
           <%= form.search_field :channel, label: "Slack channel", placeholder: "Search channels" %>
+          <%= form.number_field :every, label: "Minutes between checks", in: 5..60, value: 15 %>
           <%= form.select :connection, [ "GitHub to #deploys", "Sentry to #incidents" ], prompt: "Choose a connection" %>
           <%= form.textarea :notes, hint: "Only your team sees the notes." %>
           <%= form.checkbox :verified, label: "Verify the signature", hint: "Reject events that the source did not sign." %>

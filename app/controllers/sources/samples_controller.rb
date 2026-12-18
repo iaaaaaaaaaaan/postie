@@ -1,7 +1,9 @@
 class Sources::SamplesController < ApplicationController
   def create
     source = Source.find(params[:source_id])
-    kind = source.sender || Source::Kind.find(params[:kind]) || raise(ActionController::BadRequest)
+    kind = source.sender || Source::Kind.find(params[:kind])
+    raise ActionController::BadRequest unless kind&.sample?
+
     forged = params[:forged].present?
 
     case source.receive(source.sample(kind, forged:))

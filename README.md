@@ -113,7 +113,7 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 
 | Variable | Value |
 | --- | --- |
-| `SOLID_QUEUE_IN_PUMA` | Any value, `false` included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event and sends no mail. |
+| `SOLID_QUEUE_IN_PUMA` | Any value, `false` included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event, watches no URL, and sends no mail. |
 | `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD` | The first user, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the first user](#create-the-first-user) shows how to create it later. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |

@@ -1,5 +1,5 @@
 class UiFormBuilder < ActionView::Helpers::FormBuilder
-  %i[ text_field email_field url_field password_field search_field textarea ].each do |control|
+  %i[ text_field email_field url_field number_field password_field search_field textarea ].each do |control|
     define_method(control) do |method, options = {}|
       field(method, options) { |attributes| super(method, attributes) }
     end
