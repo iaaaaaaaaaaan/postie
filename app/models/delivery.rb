@@ -57,7 +57,7 @@ class Delivery < ApplicationRecord
   end
 
   def put_off
-    update_columns(next_attempt_at: backoff.from_now)
+    update_columns(next_attempt_at: Time.current + backoff)
   end
 
   protected
