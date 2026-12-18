@@ -1,5 +1,5 @@
-// The Output pane: what the flow does with the selected event, how Slack would show the message, and
-// the exact JSON that postie would post.
+// The Output pane: what the flow does with the selected event, and what the destination would get, in
+// the frame of its kind.
 import { h, icon } from "editor/dom"
 import { localTime } from "editor/model"
 
@@ -34,27 +34,32 @@ export class OutputPane {
     if (state.loading) return [ h("p", { class: "editor-note", text: "Loading the recent events…" }) ]
     if (state.failed) return [ h("p", { class: "editor-note", text: "postie could not load the recent events. Reload the page to try again." }) ]
     const input = this.editor.selectedEvent()
-    if (!input) return [ h("p", { class: "editor-note", text: `When ${state.sourceName} receives an event, this shows what the flow does with it and the message ${destination.title} would get.` }) ]
+    if (!input) return [ h("p", { class: "editor-note", text: `When ${state.sourceName} receives an event, this shows what the flow does with it and ${destination.words.gets}.` }) ]
 
     const result = state.results[state.selected]
     const status = STATUS[result.status]
-    const why = result.status === "send" ? `postie would post this to ${destination.title}.` : result.status === "skip" ? this.reason(result) : result.message
+    const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? this.reason(result) : result.message
     const out = [
       h("div", { class: `alert ${status.tone} output-status`, "data-status": result.status }, icon(status.icon),
         h("div", null, h("p", { class: "alert-title", text: `${status.label} · ${this.editor.describe(input)} #${input.event.id}` }), h("p", { text: why })))
     ]
-    if (result.status === "send") {
-      out.push(
-        h("h3", { class: "output-title", text: `${destination.title} preview` }),
-        h("div", { class: "output-message" },
-          h("span", { class: "output-avatar", "aria-hidden": "true", text: "p" }),
-          h("div", null,
-            h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), h("span", { class: "output-app", text: "APP" }), h("time", { datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
-            h("p", { class: "output-message-body" }, this.preview(result.payload)))),
-        h("h3", { class: "output-title" }, "Payload", h("span", { class: "editor-muted", text: "POST body" })),
-        h("pre", { class: "output-payload", tabindex: "0", text: JSON.stringify(result.payload, null, 2) }))
-    }
+    if (result.status === "send") out.push(...this[destination.frame](result.payload, input))
     return out
+  }
+
+  // A message in a chat, and the exact JSON that postie would post.
+  chat(payload, input) {
+    const { words } = this.editor.destination
+    return [
+      h("h3", { class: "output-title", text: words.preview }),
+      h("div", { class: "output-message" },
+        h("span", { class: "output-avatar", "aria-hidden": "true", text: "p" }),
+        h("div", null,
+          h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), h("span", { class: "output-app", text: "APP" }), h("time", { datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
+          h("p", { class: "output-message-body" }, this.preview(payload.text)))),
+      h("h3", { class: "output-title" }, "Payload", h("span", { class: "editor-muted", text: "POST body" })),
+      h("pre", { class: "output-payload", tabindex: "0", text: JSON.stringify(payload, null, 2) })
+    ]
   }
 
   reason(result) {
@@ -66,9 +71,9 @@ export class OutputPane {
     return "The steps ended without a Send, so postie sends nothing."
   }
 
-  // Slack's markup as a reader sees it, built from text pieces: a webhook's text is never markup here.
-  preview(payload) {
-    return this.editor.destination.preview(payload).map((piece) => {
+  // Markup as a reader sees it, built from text pieces: a webhook's text is never markup here.
+  preview(markup) {
+    return this.editor.destination.read(markup).map((piece) => {
       if (piece.t === "link" && /^https?:$/.test(safeProtocol(piece.href))) {
         return h("a", { href: piece.href, target: "_blank", rel: "noopener noreferrer nofollow", text: piece.text })
       }

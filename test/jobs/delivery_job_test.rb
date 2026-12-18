@@ -318,7 +318,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     gate = Queue.new
     slack = start_slack { [ 200, {}, [ gate.pop(timeout: 5).to_s ] ] }
 
-    stub_const(Destination::Slack, :TIMEOUTS, { read_timeout: 0.1 }) do
+    stub_const(Destination::OverHttp, :TIMEOUTS, { read_timeout: 0.1 }) do
       assert_retried "Slack did not answer in time.", deliver_to("#{slack.url}/services/deploys")
     end
     assert_no_answer

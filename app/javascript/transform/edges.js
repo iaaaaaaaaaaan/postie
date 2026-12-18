@@ -3,7 +3,8 @@
 // A source is chosen per event by `match`. It names events in the editor (`describe`) and gives hints:
 // the first message of a new connection and the fields to suggest cases on.
 // A destination names the Send fields, adds formats (link, local time) and tokens (@here), turns an
-// output into the payload it posts (`finalize`), and describes that payload for a preview.
+// output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
+// shows it (`frame`). Its name here is the kind of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
@@ -101,17 +102,25 @@
 
   const slack = {
     title: "Slack",
+    words: {
+      gets: "the message Slack would get", becomes: "postie would post this to Slack.", send: "Post a message, which ends the run.",
+      part: "message", preview: "Slack preview"
+    },
+    frame: "chat",
     fields: [ { name: "text", required: true } ],
+    // `offer` is what the editor suggests for a value, from its type and the URLs near it.
     fns: {
-      link: {
-        title: "Link", group: "Slack", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
-        label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
-        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
-      },
       localTime: {
-        title: "Local time", group: "Slack", out: "text", on: [ "date" ], args: {},
+        title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
         label: () => "Reader's local time",
+        offer: ({ date }) => date && { title: "Each reader's local time" },
         run: (v, f, ctx) => ctx.helpers.date(v)
+      },
+      link: {
+        title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
+        label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
+        offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
+        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
       }
     },
     tokens: {
@@ -129,9 +138,9 @@
       return { payload: { text: out } }
     },
 
-    // The payload as a reader would see it, in pieces the editor turns into elements:
+    // Its markup as a reader would see it, in pieces the editor turns into elements:
     // { t: "text", text, bold?, italic?, strike?, code? } | { t: "link", href, text } | { t: "mention", text } | { t: "date", at, text }
-    preview(payload) {
+    read(markup) {
       const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
       const pieces = []
       const styled = (s) => {
@@ -155,7 +164,7 @@
         if (web(href)) return pieces.push({ t: "link", href, text: decode(label === undefined ? url : label) })
         styled(decode(body))
       }
-      text(payload.text).split(/<([^<>]*)>/).forEach((part, k) => (k % 2 ? token(part) : styled(decode(part))))
+      markup.split(/<([^<>]*)>/).forEach((part, k) => (k % 2 ? token(part) : styled(decode(part))))
       return pieces
     }
   }

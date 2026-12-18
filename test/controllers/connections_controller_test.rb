@@ -34,7 +34,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [ [ "github", @source.id.to_s ], [ "shop", sources(:shop).id.to_s ] ], options_of("#connection_source_id")
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
-    assert_equal Transform.starter, transform_in_form
+    assert_equal Transform.starter("slack"), transform_in_form
   end
 
   test "new without a source leads to a new source" do

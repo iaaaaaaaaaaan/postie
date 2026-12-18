@@ -171,7 +171,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     ids = []
     connection.reload.transform["steps"].each { |step| ids << step["id"]; step.fetch("cases", []).each { |c| ids << c["id"] << c["steps"].map { it["id"] } }; ids << step.fetch("otherwise", []).map { it["id"] } }
     assert_equal ids.flatten.uniq, ids.flatten
-    assert_nil Transform.validate(connection.transform)
+    assert_nil Transform.validate(connection.transform, "slack")
   end
 
   test "the editor shows the values of an event as text, and only the payload has them escaped for Slack" do
@@ -578,7 +578,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     def results_on_server(connection)
       connection.source.recent_events.map do |event|
-        result = Transform.run(connection.transform, event.envelope)
+        result = Transform.run(connection.transform, event.envelope, "slack")
         [ event.id, { Transform::Sent => "send", Transform::Skipped => "skip" }.fetch(result.class, "error"), result.try(:payload) ]
       end
     end

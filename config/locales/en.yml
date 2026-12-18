@@ -27,8 +27,4 @@
 #       "yes": yup
 #       enabled: "ON"
 
-en:
-  activerecord:
-    attributes:
-      destination:
-        webhook_url: "Webhook URL"
+en: {}

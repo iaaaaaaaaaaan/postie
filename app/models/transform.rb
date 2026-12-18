@@ -1,6 +1,7 @@
 # Runs the flow of a connection on the envelope of an event, in QuickJS, with the same files that the
 # editor runs in the browser: app/javascript/transform/core.js and edges.js. Each run has a VM of its
-# own with a time limit, a memory limit, and a new nonce for the markup of Slack.
+# own with a time limit, a memory limit, and a new nonce for the markup of the destination, whose kind
+# says what the flow may send.
 module Transform
   extend self
 
@@ -13,24 +14,23 @@ module Transform
   MAX_SIZE = 64.kilobytes
 
   SOURCE = [ *%w[ core edges ].map { Rails.root.join("app/javascript/transform/#{it}.js").read }, <<~JS ].join(";\n")
-    // Slack is postie's only destination.
-    function postieRun(flow, input, nonce) {
-      const result = PostieEdges.deliver("slack", JSON.parse(flow), JSON.parse(input), nonce)
+    function postieRun(kind, flow, input, nonce) {
+      const result = PostieEdges.deliver(kind, JSON.parse(flow), JSON.parse(input), nonce)
       return JSON.stringify({ status: result.status, payload: result.payload, message: result.message })
     }
-    function postieValidate(flow) {
-      const fault = PostieCore.validate(JSON.parse(flow), PostieEdges.edge("slack", ""))
+    function postieValidate(kind, flow) {
+      const fault = PostieCore.validate(JSON.parse(flow), PostieEdges.edge(kind, ""))
       return JSON.stringify(fault && fault.message)
     }
-    function postieStarter() {
-      return JSON.stringify(PostieEdges.starter("slack", PostieEdges.sources.generic))
+    function postieStarter(kind) {
+      return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources.generic))
     }
   JS
 
   class Fault < StandardError; end
 
-  def run(flow, envelope)
-    result = evaluate("postieRun", flow_json(flow), envelope.to_json, SecureRandom.hex(8))
+  def run(flow, envelope, kind)
+    result = evaluate("postieRun", kind, flow_json(flow), envelope.to_json, SecureRandom.hex(8))
 
     case result["status"]
     when "send" then Sent.new(result["payload"])
@@ -42,15 +42,15 @@ module Transform
   end
 
   # Why a flow cannot run, or nil.
-  def validate(flow)
-    evaluate("postieValidate", flow_json(flow))
+  def validate(flow, kind)
+    evaluate("postieValidate", kind, flow_json(flow))
   rescue Fault => fault
     fault.message
   end
 
-  # The first flow of a new connection: "New event from *<source>*: View", with View a link to the event.
-  def starter
-    (@starter ||= evaluate("postieStarter")).deep_dup
+  # The first flow of a new connection to a destination of this kind.
+  def starter(kind)
+    ((@starters ||= {})[kind] ||= evaluate("postieStarter", kind)).deep_dup
   end
 
   private

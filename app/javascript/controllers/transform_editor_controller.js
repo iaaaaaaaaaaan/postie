@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import "transform/core"
 import "transform/edges"
 import { useIcons } from "editor/dom"
-import { NONCE, normalize, compact, sameFlow } from "editor/model"
+import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
 import { FlowPane } from "editor/flow"
 import { OutputPane } from "editor/output"
@@ -10,22 +10,18 @@ import { Popover } from "editor/menus"
 
 const { PostieCore: Core, PostieEdges: Edges } = globalThis
 
-// Slack is postie's only destination. Its markup gets a marker with the page's nonce; a marker never
-// leaves the page, since finalize turns it into markup or escapes it.
-const DESTINATION = "slack"
 const FIELD_TYPE = "application/x-postie-field"
 
 // The editor of a connection: the recent events of its source (Input), the flow (Transform) and what
 // the flow makes of the selected event (Output). The flow runs in the page on every change, with the
 // same files the server runs, and the hidden field holds it for Save.
 export default class extends Controller {
-  static targets = [ "field", "source", "input", "flow", "output", "icons", "popover", "tab", "notice" ]
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice" ]
   static values = { starter: Boolean }
 
   connect() {
     useIcons(this.iconsTarget)
-    this.edge = Edges.edge(DESTINATION, NONCE)
-    this.destination = Edges.destinations[DESTINATION]
+    this.useDestination()
     this.state = { flow: normalize(this.storedFlow(), this.destination.main), events: [], results: [], selected: 0, loading: true, pills: "values" }
     this.starter = this.starterValue ? JSON.parse(this.fieldTarget.value) : null
     this.popover = new Popover(this.popoverTarget)
@@ -41,6 +37,14 @@ export default class extends Controller {
     clearTimeout(this.noticeTimer)
   }
 
+  // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
+  // finalize turns it into markup or escapes it.
+  useDestination() {
+    this.kind = this.destinationTarget.selectedOptions[0].dataset.kind
+    this.edge = Edges.edge(this.kind, NONCE)
+    this.destination = Edges.destinations[this.kind]
+  }
+
   // A short message about something the editor did not do.
   notice(text) {
     this.noticeTarget.textContent = text
@@ -52,7 +56,7 @@ export default class extends Controller {
   // gives way to the starter.
   storedFlow() {
     const flow = JSON.parse(this.fieldTarget.value)
-    return flow && Array.isArray(flow.steps) && !Core.validate(flow, this.edge) ? flow : Edges.starter(DESTINATION, Edges.sources.generic)
+    return flow && Array.isArray(flow.steps) && !Core.validate(flow, this.edge) ? flow : Edges.starter(this.kind, Edges.sources.generic)
   }
 
   // ---------- events ----------
@@ -79,7 +83,7 @@ export default class extends Controller {
   // A new connection that still has its first flow gets the starter of the source its events come from.
   offerStarter() {
     if (!this.starter || !sameFlow(this.state.flow, this.starter)) return
-    this.starter = Edges.starter(DESTINATION, Edges.sourceOf(this.state.events[0] || { headers: {} }))
+    this.starter = Edges.starter(this.kind, this.sourceOf())
     this.state.flow = normalize(JSON.parse(JSON.stringify(this.starter)), this.destination.main)
     this.save()
   }
@@ -124,7 +128,7 @@ export default class extends Controller {
   }
 
   run() {
-    this.state.results = this.state.events.map((input) => Edges.deliver(DESTINATION, this.state.flow, input, NONCE, { preview: true }))
+    this.state.results = this.state.events.map((input) => Edges.deliver(this.kind, this.state.flow, input, NONCE, { preview: true }))
   }
 
   save() {
@@ -135,6 +139,19 @@ export default class extends Controller {
 
   changeSource() {
     this.load()
+  }
+
+  // A flow for another kind of destination keeps what the new one can send. The first flow gives way to its starter.
+  changeDestination() {
+    const from = this.destination
+    this.useDestination()
+    if (this.destination !== from) {
+      const untouched = this.starter && sameFlow(this.state.flow, this.starter)
+      this.state.flow = convert(this.state.flow, from, this.destination)
+      if (untouched) this.starter = compact(this.state.flow)
+      this.offerStarter()
+    }
+    this.changed({ rerender: true })
   }
 
   // Enter in a field of the editor does not submit the form.

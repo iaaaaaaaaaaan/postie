@@ -59,7 +59,7 @@ class DestinationsTest < ApplicationSystemTestCase
     assert_text "Created alerts."
 
     click_on "alerts"
-    assert_field "Webhook URL", with: LONG_URL
+    assert_field "Webhook URL", with: "", placeholder: "Saved. Paste a new one to replace it."
     fill_in "Name", with: "incidents"
     click_on "Save"
     assert_text "Updated incidents."

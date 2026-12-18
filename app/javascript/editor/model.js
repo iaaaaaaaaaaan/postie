@@ -55,6 +55,19 @@ export function compact(flow) {
   return copy
 }
 
+// The same flow for another destination: each Send keeps its text, in the new one's main field, without
+// the formats and the mentions that the new one lacks.
+export function convert(flow, from, to) {
+  const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })
+  const parts = (list) => normText(list.filter((part) => part.t !== "token" || to.tokens[part.token])
+    .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, list: value(part.list), parts: parts(part.parts) } : part)))
+  forSteps(flow, (step) => {
+    if (step.type === "send") step.fields = { [to.main]: parts(step.fields[from.main]) }
+    for (const owner of [ step, ...(step.cases || []) ]) for (const rule of owner.rules || []) rule.value = value(rule.value)
+  })
+  return flow
+}
+
 // The same flow, whatever the order of its keys.
 export function sameFlow(a, b) {
   const sorted = (value) => (Array.isArray(value) ? value.map(sorted)
@@ -104,26 +117,18 @@ export function localTime(at, options = { month: "short", day: "numeric", hour: 
 }
 
 // Destination markup inside a value (a link, a local time) as a reader would see it.
-function unmark(value) {
-  return value.replace(MARK, (match, markup) => {
-    const date = /^<!date\^(-?\d+)\^/.exec(markup)
-    if (date) return localTime(Number(date[1]))
-    if (/^<!\w+>$/.test(markup)) return "@" + markup.slice(2, -1)
-    const link = /^<([^|>]*)\|?([^>]*)>$/.exec(markup)
-    return link ? `${decode(link[2] || link[1])} ↗` : decode(markup)
-  })
+function unmark(value, destination) {
+  return value.replace(MARK, (match, markup) => destination.read(markup)
+    .map((piece) => (piece.t === "date" ? localTime(piece.at) : piece.t === "link" ? `${piece.text} ↗` : piece.text)).join(""))
 }
 
-// Slack's escaping, undone for the screen.
-const decode = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
-
 // A value as a pill or a rule shows it: { text, kind, title }.
-export function show(value, max = 40) {
+export function show(value, destination, max) {
   if (value == null) return { text: "—", kind: "missing", title: "No value for this event" }
   if (Array.isArray(value)) return { text: `${value.length} item${value.length === 1 ? "" : "s"}`, kind: "list", title: JSON.stringify(value, null, 2).slice(0, 600) }
   if (typeof value === "object") return { text: `{${Object.keys(value).length} keys}`, kind: "object", title: JSON.stringify(value, null, 2).slice(0, 600) }
   if (typeof value === "string") {
-    const shown = unmark(value)
+    const shown = unmark(value, destination)
     if (shown === "") return { text: '""', kind: "missing", title: "Empty text" }
     const line = shown.replace(/\n/g, "⏎ ")
     return { text: line.length > max ? line.slice(0, max - 1) + "…" : line, kind: "text", title: shown }

@@ -21,8 +21,8 @@ class ProductionSlackTest < ActiveSupport::TestCase
 
     run_in_production <<~RUBY
       event = Event.new(id: 1, source: Source.new(name: "github"), headers: {}, body: "{}", created_at: Time.current)
-      Transform.run(Transform.starter, event.envelope) => Transform::Sent(payload:)
-      Destination::Slack.new(webhook_url: "#{slack.url}/services/deploys").deliver(payload)
+      Transform.run(Transform.starter("slack"), event.envelope, "slack") => Transform::Sent(payload:)
+      Destination::Slack.new(webhook_url: "#{slack.url}/services/deploys").deliver(Destination::Message.new(id: "postie-1", payload:, event:))
     RUBY
 
     assert_equal [ "New event from *github*: <https://postie.example.com/events/1|View>" ], texts_sent_to(slack)

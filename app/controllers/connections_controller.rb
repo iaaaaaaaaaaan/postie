@@ -7,7 +7,8 @@ class ConnectionsController < ApplicationController
   end
 
   def new
-    @connection = Connection.new(transform: Transform.starter)
+    @connection = Connection.new(destination: @destinations.first)
+    @connection.transform = @connection.starter if @connection.destination
   end
 
   def create
