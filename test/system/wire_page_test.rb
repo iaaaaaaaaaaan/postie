@@ -127,6 +127,18 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Users", wait: 10
   end
 
+  test "a page is busy while a person leaves it, and not while it reads itself again" do
+    sign_in_as users(:one)
+    visit root_path
+    page.execute_script "document.addEventListener('turbo:visit', () => setTimeout(() => document.title = `Busy: ${document.documentElement.ariaBusy}`))"
+    slow_down 1500
+
+    receive_event(@github)
+    assert_title "Busy: null"
+    click_on "Users"
+    assert_title "Busy: true"
+  end
+
   test "the name of a source stays while the page reads itself again" do
     Source.delete_all
     sign_in_as users(:one)

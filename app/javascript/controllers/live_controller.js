@@ -58,10 +58,16 @@ export default class extends Controller {
     this.refreshing = false
   }
 
-  // A visit of the person comes first, and cancels one of this page.
+  // A visit of the person comes first, and cancels one of this page. Nobody waits for one of this page, so it takes back
+  // what Turbo says for each visit, that the page is busy. A screen reader can skip a busy page.
   leave() {
     this.leaving = !this.refreshing
-    if (this.leaving) this.started = null
+
+    if (this.leaving) {
+      this.started = null
+    } else {
+      document.documentElement.removeAttribute("aria-busy")
+    }
   }
 
   // A page that takes long to make is asked for less often.
