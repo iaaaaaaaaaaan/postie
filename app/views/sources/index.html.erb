@@ -5,7 +5,15 @@
   <% if @sources.any? %>
     <ul class="list">
       <% @sources.each do |source| %>
-        <li class="list-item"><%= link_to source.name, source_path(source), class: "list-title" %></li>
+        <li class="list-item">
+          <%= link_to source.name, source_path(source), class: "list-title" %>
+          <span><%= source.sender&.title || "Waits for its first webhook" %></span>
+          <% if source.signing_secret %>
+            <span><%= ui_badge "Signature checked", tone: :success, icon: :check_circle %></span>
+          <% elsif source.checker %>
+            <span><%= ui_badge "Needs a secret", tone: :warning, icon: :alert %></span>
+          <% end %>
+        </li>
       <% end %>
     </ul>
   <% else %>

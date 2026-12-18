@@ -15,6 +15,16 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select "nav [aria-current=page]", /Sources/
   end
 
+  test "index says what sends to each source, and whether postie checks signatures" do
+    @source.update!(signature_check: "github")
+    sources(:shop).update_columns(kind: nil)
+    Source.create!(name: "store", kind: "shopify", signature_check: "shopify")
+
+    get sources_path
+
+    assert_equal [ "github GitHub Signature checked", "shop Waits for its first webhook", "store Shopify Needs a secret" ], css_select(".list-item").map { |item| item.text.squish }
+  end
+
   test "index without sources says what a source is for" do
     Source.delete_all
 
@@ -26,17 +36,20 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
   test "create adds a source and leads to it" do
     assert_difference -> { Source.count } => 1 do
-      post sources_path, params: { source: { name: "gitlab" } }
+      post sources_path, params: { source: { name: "gitlab", kind: "stripe" } }
     end
 
+    assert_equal "stripe", Source.find_by!(name: "gitlab").kind
     assert_redirected_to source_path(Source.find_by!(name: "gitlab"))
     assert_equal "Created gitlab.", flash[:notice]
   end
 
-  test "create sets only the name" do
-    post sources_path, params: { source: { name: "gitlab", token: "a chosen token" } }
+  test "create does not set the token or the secret" do
+    post sources_path, params: { source: { name: "gitlab", token: "a chosen token", signing_secret: "a chosen secret" } }
 
-    assert_not_equal "a chosen token", Source.find_by!(name: "gitlab").token
+    source = Source.find_by!(name: "gitlab")
+    assert_not_equal "a chosen token", source.token
+    assert_nil source.signing_secret
   end
 
   test "create without a name" do
@@ -46,6 +59,18 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_content
     assert_select "#source_name_error", "Name can't be blank"
+  end
+
+  test "a new source needs a kind, unless it is the first" do
+    get new_source_path
+    assert_select "#source_name:not([value])"
+    assert_select "#source_kind[required] option:first-child[value='']", "Pick one"
+
+    Source.delete_all
+    get new_source_path
+    assert_select "#source_name[value=Webhooks]"
+    assert_select "#source_kind:not([required]) option:first-child[value='']", "Let the first webhook tell"
+    assert_equal [ "GitHub", "Stripe", "Shopify", "Uptime check", "Generic webhook" ], css_select("#source_kind option").drop(1).map(&:text)
   end
 
   test "show" do
@@ -84,6 +109,72 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "All events", count: 0
   end
 
+  test "show says how to set up the sender, and offers the sample of its kind" do
+    get source_path(@source)
+    assert_select ".panel p", /In GitHub, set Content type to application\/json/
+    assert_select "form[action=?] button", source_samples_path(@source), "Send a sample"
+
+    @source.update_columns(kind: nil)
+    get source_path(@source)
+    assert_select ".panel p", /The first webhook that postie accepts tells it/
+    assert_select ".menu form button", 5
+  end
+
+  test "show has the secret that postie made, and where to paste it" do
+    @source.update!(signature_check: "github")
+
+    get source_path(@source)
+
+    assert_select ".code-block code", @source.signing_secret
+    assert_select "p", "In GitHub, paste it as the Secret of the webhook."
+    assert_select "#source_signature_check option[selected]", "GitHub (x-hub-signature-256)"
+  end
+
+  test "show asks for the secret that the sender made, and never has it back" do
+    @source.update!(signature_check: "stripe")
+    get source_path(@source)
+    assert_select ".alert", /postie has no secret yet.*Paste the endpoint's signing secret/m
+    assert_select "button", text: "Send one with a wrong signature", count: 0
+
+    @source.paste_signing_secret("whsec_readable")
+    get source_path(@source)
+    assert_select ".alert", false
+    assert_select ".field-hint", /postie has one, and does not show it again/
+    assert_no_match "whsec_readable", response.body
+    assert_select "button", "Send one with a wrong signature"
+  end
+
+  test "show has no refused requests until there is one" do
+    get source_path(@source)
+    assert_select ".panel-title", text: "Refused requests", count: 0
+
+    @source.receive(Webhook.new(body: "hello"))
+    get source_path(@source)
+    assert_select ".panel", /1 request refused in the last 7 days\. .*The body is not JSON in UTF-8\..*None of them can come in now\. The body is not one that postie can read\./m
+    assert_select "button", text: /Let \d+ in/, count: 0
+
+    travel(7.days + 1.minute) do
+      sign_in_as users(:one)
+      get source_path(@source)
+    end
+    assert_select ".panel-title", text: "Refused requests", count: 0
+  end
+
+  test "show has the 5 newest refused requests, and how many pass now" do
+    @source.update!(signature_check: "github")
+    6.times { |number| @source.receive(Webhook.new(body: number.to_s)) }
+    @source.receive(Webhook.new(body: "hello"))
+    @source.update!(signature_check: nil)
+
+    get source_path(@source)
+
+    assert_select ".alert", /6 of 7 can come in now\./
+    assert_select "form[action=?] button", source_admission_path(@source), "Let 6 in"
+    assert_equal [ "400 Fails 5 Bytes The body is not JSON in UTF-8.", *[ "401 Passes 1 Byte The x-hub-signature-256 header is missing." ] * 4 ],
+      css_select("[aria-label='Refused requests'] .log-row").map { |row| row.css("td").drop(2).map { it.text.strip }.join(" ") }
+    assert_select "a[href=?]", source_refused_requests_path(@source), "All refused requests"
+  end
+
   test "update renames a source and keeps its token" do
     get edit_source_path(@source)
     assert_select "#source_name[value=github]"
@@ -93,8 +184,14 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to source_path(@source)
-    assert_equal "Renamed gitlab.", flash[:notice]
+    assert_equal "Saved gitlab.", flash[:notice]
     assert_equal "gitlab", @source.reload.name
+  end
+
+  test "update sets what sends to a source" do
+    patch source_path(@source), params: { source: { name: "github", kind: "shopify" } }
+
+    assert_equal "shopify", @source.reload.kind
   end
 
   test "update without a name" do

@@ -1,0 +1,22 @@
+# A request to the URL of a source that did not become an event. A person can let it in when it passes after all.
+class RefusedRequest < ApplicationRecord
+  KEPT = 200
+  KEPT_FOR = 7.days
+
+  belongs_to :source
+
+  scope :kept, -> { where(created_at: KEPT_FOR.ago..) }
+  # Passes with the secret that its source has now.
+  scope :passing, -> { where(passes: true) }
+  scope :newest_first, -> { order(id: :desc) }
+  # A body can be large, and a list does not show it.
+  scope :without_bodies, -> { select(column_names - %w[ body ]) }
+
+  def self.expire
+    where(created_at: ...KEPT_FOR.ago).delete_all
+  end
+
+  def webhook
+    Webhook.new(request_method:, query_string:, headers:, size:, body: body&.dup&.force_encoding(Encoding::UTF_8))
+  end
+end

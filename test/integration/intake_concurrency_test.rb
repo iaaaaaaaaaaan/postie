@@ -1,0 +1,112 @@
+require "test_helper"
+require "test_helpers/lock_test_helper"
+
+class IntakeConcurrencyTest < ActiveSupport::TestCase
+  include LockTestHelper
+
+  self.use_transactional_tests = false
+
+  setup do
+    Event.delete_all
+    @source = sources(:github)
+    @source.update!(signature_check: "stripe")
+    @source.paste_signing_secret("whsec_wrong")
+  end
+
+  teardown { [ RefusedRequest, Event, Source ].each(&:delete_all) }
+
+  test "two presses at the same moment let a request in once" do
+    @source.receive(signed_webhook)
+    @source.paste_signing_secret("whsec_right")
+    presses = []
+
+    RefusedRequest.transaction do
+      RefusedRequest.lock.load
+      presses = Array.new(2) { Thread.new { Source.find(@source.id).let_in_refused_requests } }
+      wait_until_blocked presses.size
+    end
+
+    assert_equal [ 0, 1 ], presses.map(&:value).sort
+    assert_equal 1, Event.count
+    assert_empty RefusedRequest.all
+  end
+
+  test "a request that is refused while a person saves the right secret passes with it" do
+    refusal = nil
+
+    Source.transaction do
+      stale = Source.find(@source.id)
+      Source.find(@source.id).paste_signing_secret("whsec_right")
+      refusal = Thread.new { stale.receive(signed_webhook) }
+      wait_until_blocked 1
+    end
+
+    assert_equal 401, refusal.value.status
+    assert @source.refused_requests.sole.passes
+  end
+
+  test "a webhook does not wait for a request that postie refuses at the same moment" do
+    refusal = nil
+
+    # The table lock stops the refusal while it holds the lock of the source.
+    RefusedRequest.transaction do
+      RefusedRequest.lease_connection.execute "LOCK TABLE refused_requests IN SHARE MODE"
+      refusal = Thread.new { Source.find(@source.id).receive(Webhook.new(body: "hello")) }
+      wait_until_blocked 1
+      receipt = Thread.new { Source.find(@source.id).then { it.receive(it.sample(it.checker)) } }
+
+      assert receipt.join(5), "the webhook waits"
+      assert_instance_of Event, receipt.value
+    end
+
+    assert_equal 400, refusal.value.status
+  end
+
+  test "requests that arrive at the same moment leave no more than the limit" do
+    stub_const(RefusedRequest, :KEPT, 3) do
+      Array.new(6) { Thread.new { Source.find(@source.id).receive(Webhook.new(body: "hello")) } }.each(&:value)
+    end
+
+    assert_equal 3, RefusedRequest.count
+  end
+
+  test "two first webhooks at the same moment settle on one kind, and its name" do
+    Source.delete_all
+    webhooks = [ { "x-github-event" => "push" }, { "x-shopify-topic" => "orders/create" } ].map { |headers| Webhook.new(headers:, body: "{}") }
+
+    10.times do
+      first = Source.create!(name: Source::FIRST_NAME)
+      receipts = []
+      Source.transaction do
+        Source.lock("FOR NO KEY UPDATE").find(first.id)
+        receipts = webhooks.map { |webhook| Thread.new { Source.find(first.id).receive(webhook) } }
+        wait_until_blocked receipts.size
+      end
+      receipts.each(&:value)
+
+      assert_equal first.reload.sender.title, first.name
+      Source.delete_all
+    end
+  end
+
+  test "a secret that a person saves while another turns the check off is not kept" do
+    paste = nil
+
+    Source.transaction do
+      stale = Source.find(@source.id)
+      Source.find(@source.id).update!(signature_check: nil)
+      paste = Thread.new { stale.paste_signing_secret("whsec_late") }
+      wait_until_blocked 1
+    end
+
+    assert_not paste.value
+    assert_nil @source.reload.signing_secret
+  end
+
+  private
+    def signed_webhook
+      signature = Source::Kind.find("stripe").signature.write("{}", secret: "whsec_right")
+
+      Webhook.new(headers: { "stripe-signature" => signature }, body: "{}")
+    end
+end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_124844) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_161259) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -65,7 +65,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_124844) do
     t.text "body", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "request_method"
+    t.text "query_string"
+    t.string "name"
+    t.string "sender_id"
+    t.string "signature_check"
+    t.datetime "refused_at"
+    t.datetime "stored_at"
+    t.datetime "answered_at"
     t.index ["source_id"], name: "index_events_on_source_id"
+  end
+
+  create_table "refused_requests", force: :cascade do |t|
+    t.bigint "source_id", null: false
+    t.integer "status", null: false
+    t.string "reason", null: false
+    t.boolean "passes", null: false
+    t.string "request_method", null: false
+    t.text "query_string", null: false
+    t.jsonb "headers", null: false
+    t.bigint "size", null: false
+    t.binary "body"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["source_id"], name: "index_refused_requests_on_source_id"
   end
 
   create_table "sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -82,6 +105,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_124844) do
     t.string "token", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "kind"
+    t.string "signature_check"
+    t.text "signing_secret"
+    t.boolean "signing_secret_made", default: false, null: false
     t.index ["token"], name: "index_sources_on_token", unique: true
   end
 
@@ -103,5 +130,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_124844) do
   add_foreign_key "deliveries", "connections", on_delete: :cascade
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
+  add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
 end

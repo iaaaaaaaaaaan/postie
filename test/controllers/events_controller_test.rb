@@ -107,6 +107,25 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     JSON
   end
 
+  test "show says how and when the webhook arrived" do
+    at, answered_at = [ 120_000, 135_000 ].map { Time.utc(2026, 12, 11, 12, 0, 1, it) }
+    {
+      { query_string: "", stored_at: at, answered_at: } => "POST, no query. Stored at 12:00:01.120, then answered 202 at 12:00:01.135.",
+      { query_string: "a=<b>" } => "POST ?a=<b>. Stored at 12:00:01.120. postie has no record of its answer.",
+      { query_string: "", refused_at: at - 3600, signature_check: "generic" } => "POST, no query. Refused at 11:00:01.120, then let in and stored at 12:00:01.120. The signature matched (Shared secret)."
+    }.each do |attributes, text|
+      get event_path(create_event(created_at: at, request_method: "POST", **attributes))
+
+      assert_includes css_select("main p").map { |line| line.text.squish }, text
+    end
+  end
+
+  test "show does not say how an event arrived before postie kept it" do
+    get event_path(create_event)
+
+    assert_select "main p", text: /Stored at/, count: 0
+  end
+
   test "show has the deliveries of the event, with what went wrong" do
     event = create_event
     create_delivery event, :delivered, name: "deploys"

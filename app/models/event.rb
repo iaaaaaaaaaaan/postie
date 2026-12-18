@@ -1,10 +1,13 @@
 class Event < ApplicationRecord
+  include JsonBody
+
   belongs_to :source
   has_many :deliveries
 
-  validate :body_is_json
+  validate -> { errors.add(:body, "must be JSON in UTF-8") unless json? }
 
   after_create :deliver_later
+  after_create_commit -> { @stored_at = Time.current }
 
   scope :newest_first, -> { order(id: :desc) }
   scope :previews, -> { select(:id, :source_id, :created_at, "left(body, 200) AS preview").includes(:source) }
@@ -13,8 +16,13 @@ class Event < ApplicationRecord
     Rails.application.routes.url_helpers.event_url(self)
   end
 
-  def payload(**options)
-    JSON.parse(body, allow_duplicate_key: true, **options)
+  # Keeps when the sender got its answer, and when the event was safe in the database before that.
+  def answered
+    update_columns stored_at: @stored_at, answered_at: Time.current
+  end
+
+  def let_in?
+    refused_at?
   end
 
   # What a transform reads. The editor gets the same JSON as the server.
@@ -32,11 +40,5 @@ class Event < ApplicationRecord
       source.connections.lock("FOR KEY SHARE SKIP LOCKED").each do |connection|
         DeliveryJob.perform_later(deliveries.create!(connection:).id)
       end
-    end
-
-    def body_is_json
-      body.valid_encoding? ? payload : errors.add(:body, "must be UTF-8")
-    rescue JSON::ParserError
-      errors.add(:body, "must be JSON")
     end
 end

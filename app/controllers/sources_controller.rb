@@ -7,10 +7,11 @@ class SourcesController < ApplicationController
 
   def show
     @events = @source.events.previews.newest_first.limit(10)
+    @refused_requests = @source.refused_requests.kept
   end
 
   def new
-    @source = Source.new
+    @source = Source.new(name: (Source::FIRST_NAME if Source.none?))
   end
 
   def create
@@ -28,7 +29,7 @@ class SourcesController < ApplicationController
 
   def update
     if @source.update(source_params)
-      redirect_to @source, status: :see_other, notice: "Renamed #{@source.name}."
+      redirect_to @source, status: :see_other, notice: "Saved #{@source.name}."
     else
       render :edit, status: :unprocessable_content
     end
@@ -45,6 +46,6 @@ class SourcesController < ApplicationController
     end
 
     def source_params
-      params.expect(source: [ :name ])
+      params.expect(source: [ :name, :kind ])
     end
 end

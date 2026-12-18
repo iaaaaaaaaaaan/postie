@@ -1,0 +1,39 @@
+module SourcesHelper
+  def kind_options
+    Source::Kind::ALL.map { |kind| [ kind.title, kind.key ] }
+  end
+
+  def signature_check_options
+    [ [ "Off: the secret URL is the only check", "" ], *Source::Kind.signing.map { |kind| [ "#{kind.check} (#{kind.signature.header})", kind.key ] } ]
+  end
+
+  def sample_control(source)
+    if source.sender
+      ui_button "Send a sample", href: source_samples_path(source), method: :post
+    else
+      items = Source::Kind::ALL.map { |kind| { label: kind.sample.name, href: source_samples_path(source, kind: kind.key), method: :post } }
+      render "ui/menu", title: "Send a sample", align: :end, items:
+    end
+  end
+
+  def refused_request_badge(refused_request)
+    refused_request.passes? ? ui_badge("Passes", tone: :success, icon: :check_circle) : ui_badge("Fails", tone: :danger, icon: :x_circle)
+  end
+
+  def refusal_advice(refused_request)
+    case refused_request.status
+    when 400 then "The body is not one that postie can read."
+    when 401 then "If the sender signs with a secret of its own, paste it in the signature check."
+    when 405 then "The sender must send with POST."
+    when 413 then "postie keeps only the headers of a body this large."
+    end
+  end
+
+  def clock_time(time)
+    time_tag time, time.strftime("%H:%M:%S.%L")
+  end
+
+  def request_line(request)
+    "#{request.request_method}#{" ?#{request.query_string}" if request.query_string.present?}"
+  end
+end

@@ -1,0 +1,23 @@
+<% content_for :title, "Refused request #{@refused_request.id}" %>
+<%= render "ui/page_header", title: "Refused request #{@refused_request.id}" %>
+
+<%= turbo_frame_tag @refused_request, target: "_top", class: "stack" do %>
+  <%= render "ui/attributes", items: {
+        "Received (UTC)" => received_at(@refused_request),
+        "Source" => link_to(@source.name, source_path(@source)),
+        "Request" => request_line(@refused_request),
+        "Size" => number_to_human_size(@refused_request.size),
+        "Answer" => @refused_request.status,
+        "Reason" => @refused_request.reason
+      } %>
+  <% if @refused_request.body.nil? %>
+    <p>postie did not read the body, because it is over the limit.</p>
+  <% elsif @refused_request.body.empty? %>
+    <p>The request has no body.</p>
+  <% else %>
+    <%= render "ui/code_block", title: "Body", code: pretty_json(@refused_request.webhook.body.scrub) %>
+  <% end %>
+  <%= render "ui/panel", title: "Headers" do %>
+    <%= render "ui/attributes", items: @refused_request.headers.sort %>
+  <% end %>
+<% end %>

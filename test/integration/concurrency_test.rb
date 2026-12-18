@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/lock_test_helper"
 
 class ConcurrencyTest < ActionDispatch::IntegrationTest
+  include LockTestHelper
+
   self.use_transactional_tests = false
 
   setup { @user = users(:one) }
@@ -139,19 +142,5 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
         browser.process method, path, params: params
         URI(browser.response.location).path
       end
-    end
-
-    def wait_until_blocked(count)
-      Timeout.timeout(5) do
-        sleep 0.01 until User.uncached { blocked_connections } == count
-      end
-    end
-
-    def blocked_connections
-      User.lease_connection.select_value(<<~SQL)
-        SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted AND pid IN (
-          SELECT pid FROM pg_locks JOIN pg_database ON pg_database.oid = database WHERE datname = current_database()
-        )
-      SQL
     end
 end

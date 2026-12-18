@@ -33,23 +33,133 @@ class SourcesTest < ApplicationSystemTestCase
       fill_in "Name", with: LONG_NAME
       click_on "Create source"
       assert_text "Created #{LONG_NAME}."
-      assert_design "source #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
+      assert_design "source #{label}, with a long name", lacking: [ "scroll regions" ]
+
+      find("summary", text: "Send a sample").click
+      assert_selector "details[open]"
+      assert_design "source #{label}, sample menu open", within: "details[open]", lacking: [ "scroll regions" ]
+      click_on "A Stripe payment"
+      assert_text "Sent a sample."
 
       [ "Delete", "Replace URL" ].each do |button|
         click_on button
         assert_selector "dialog"
-        assert_design "source #{label}, #{button} dialog open", within: "dialog[open]", lacking: [ "controls", "scroll regions" ]
+        assert_design "source #{label}, #{button} dialog open", within: "dialog[open]"
         click_on "Cancel"
       end
 
-      click_on "Rename"
-      assert_selector "h1", text: "Rename source"
-      assert_design "rename source #{label}", lacking: [ "scroll regions" ]
+      click_on "Edit"
+      assert_selector "h1", text: "Edit source"
+      assert_design "edit source #{label}", lacking: [ "scroll regions" ]
 
       visit sources_path
       assert_link LONG_NAME
       assert_design "sources #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
     end
+  end
+
+  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
+    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+
+    test "a source that refuses requests #{label} meets the design criteria" do
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+      assert_emulated(scheme:, width:, touch:)
+      source = sources(:github)
+
+      visit source_path(source)
+      select "GitHub (x-hub-signature-256)", from: "Check each webhook"
+      within(".panel", text: "Signature check") { click_on "Save" }
+      assert_text "postie checks signatures now."
+      find("summary", text: "The sender has a secret already").click
+      assert_field "Secret of the sender"
+      assert_design "source #{label}, with a secret that postie made"
+
+      source.reload.update!(signature_check: "stripe")
+      source.receive(Webhook.new(request_method: "PUT", query_string: LONG_NAME, headers: { "x-name" => LONG_NAME }, body: "\"#{LONG_NAME * 5}\""))
+      5.times { source.receive(source.sample(source.sender)) }
+      visit source_path(source)
+      assert_text "postie has no secret yet."
+      assert_design "source #{label}, without a secret"
+
+      source.update!(signature_check: nil)
+      visit source_path(source)
+      assert_text "5 of 6 can come in now."
+      assert_design "source #{label}, with requests that can come in"
+
+      click_on "All refused requests"
+      assert_selector "h1", text: "Refused requests of github"
+      all(".log-toggle").last.click
+      assert_text "x-name"
+      assert_design "refused requests #{label}, row expanded", lacking: [ "controls" ]
+
+      all(".log-row a").last.click
+      assert_selector "h1", text: "Refused request #{source.refused_requests.minimum(:id)}"
+      assert_design "refused request #{label}", lacking: [ "controls", "scroll regions" ]
+
+      RefusedRequest.delete_all
+      visit source_refused_requests_path(source)
+      assert_text "No refused requests"
+      assert_design "refused requests #{label}, empty", lacking: [ "controls", "scroll regions" ]
+    end
+  end
+
+  test "a wrong secret loses no webhook" do
+    sign_in_as users(:one)
+    source = sources(:shop)
+    visit source_path(source)
+    select "Stripe (stripe-signature)", from: "Check each webhook"
+    within(".panel", text: "Signature check") { click_on "Save" }
+    assert_text "postie has no secret yet."
+
+    fill_in "The endpoint's signing secret", with: "whsec_wrong"
+    click_on "Save secret"
+    assert_text "Saved the secret."
+    assert_no_text "postie has no secret yet."
+    send_signed_webhook source, "whsec_right", type: "invoice.paid"
+    page.refresh
+    assert_text "1 request refused in the last 7 days."
+    assert_text "None of them can come in now."
+
+    fill_in "The endpoint's signing secret", with: "whsec_right"
+    click_on "Save secret"
+    assert_text "1 of 1 can come in now."
+    page.refresh
+    click_on "Let 1 in"
+    assert_text "Let 1 request in, oldest first."
+    assert_no_text "Refused requests"
+    within(".panel", text: "Latest events") { find(".log-row a").click }
+    assert_text(/Refused at [\d:.]+, then let in and stored at [\d:.]+\. The signature matched \(Stripe\)\./)
+  end
+
+  test "a user tries a signature check with samples" do
+    sign_in_as users(:one)
+    source = sources(:github)
+    visit source_path(source)
+    select "GitHub (x-hub-signature-256)", from: "Check each webhook"
+    within(".panel", text: "Signature check") { click_on "Save" }
+
+    click_on "Send one with a wrong signature"
+    assert_text "postie answered 401 and kept no event."
+    assert_text "The signature did not match."
+
+    click_on "Send a sample"
+    assert_text "Sent a sample. It is event"
+    within(".panel", text: "Latest events") { first(".log-row a").click }
+    assert_text(/POST, no query\. Stored at [\d:.]+, then answered 202 at [\d:.]+\. The signature matched \(GitHub\)\./)
+  end
+
+  test "the first webhook names the first source" do
+    Source.delete_all
+    sign_in_as users(:one)
+    visit new_source_path
+    click_on "Create source"
+    assert_selector "h1", text: "Webhooks"
+
+    find("summary", text: "Send a sample").click
+    click_on "A Shopify order"
+
+    assert_selector "h1", text: "Shopify"
   end
 
   test "a user creates a source, replaces its URL, renames it, and deletes it" do
@@ -58,6 +168,7 @@ class SourcesTest < ApplicationSystemTestCase
 
     click_on "New source"
     fill_in "Name", with: "gitlab"
+    select "Generic webhook", from: "What sends to it?"
     click_on "Create source"
     assert_text "Created gitlab."
     assert_selector "h1", text: "gitlab"
@@ -69,10 +180,10 @@ class SourcesTest < ApplicationSystemTestCase
     assert_selector "code", text: "/hooks/"
     assert_no_text old_url
 
-    click_on "Rename"
+    click_on "Edit"
     fill_in "Name", with: "gitlab.com"
-    click_on "Rename"
-    assert_text "Renamed gitlab.com."
+    click_on "Save"
+    assert_text "Saved gitlab.com."
     assert_selector "h1", text: "gitlab.com"
 
     click_on "Delete"
@@ -82,4 +193,12 @@ class SourcesTest < ApplicationSystemTestCase
     assert_text "Deleted gitlab.com."
     assert_no_link "gitlab.com"
   end
+
+  private
+    def send_signed_webhook(source, secret, **payload)
+      body = { object: "event", **payload }.to_json
+      signature = Source::Kind.find("stripe").signature.write(body, secret:)
+
+      source.reload.receive(Webhook.new(headers: { "stripe-signature" => signature }, body:))
+    end
 end

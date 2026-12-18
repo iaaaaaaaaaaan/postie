@@ -1,0 +1,19 @@
+<%# locals: (source:, refused_requests:) -%>
+<% total = refused_requests.count %>
+<% passing = refused_requests.passing.count %>
+<% latest = refused_requests.newest_first.without_bodies.limit(5).to_a %>
+<%= render "ui/panel", title: "Refused requests", actions: (ui_button("All refused requests", href: source_refused_requests_path(source), size: :sm) if total > latest.size) do %>
+  <div class="stack">
+    <p><%= pluralize total, "request" %> refused in the last 7 days. The newest came <%= time_ago_in_words latest.first.created_at %> ago. <%= latest.first.reason %></p>
+
+    <% if passing.positive? %>
+      <%= render "ui/alert", tone: :success, title: "#{passing} of #{total} can come in now.",
+            body: "They become events, oldest first, through the same intake as any webhook. The ones that still fail stay here." %>
+      <div><%= ui_button "Let #{passing} in", href: source_admission_path(source), method: :post, variant: :primary %></div>
+    <% else %>
+      <p>None of them can come in now. <%= refusal_advice latest.first %></p>
+    <% end %>
+
+    <%= render "sources/refused_requests/table", source:, refused_requests: latest %>
+  </div>
+<% end %>

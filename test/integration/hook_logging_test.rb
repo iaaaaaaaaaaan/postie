@@ -3,6 +3,27 @@ require "test_helper"
 class HookLoggingTest < ActionDispatch::IntegrationTest
   setup { @token = sources(:github).token }
 
+  test "the log has no signing secret, and nothing of a refused request" do
+    source = sources(:github)
+    sign_in_as users(:one)
+
+    log = capture_log do
+      patch source_signature_check_path(source), params: { source: { signature_check: "stripe" } }
+      patch source_signing_secret_path(source), params: { source: { signing_secret: "whsec_private" } }
+      post hook_path(@token, a: "a-private-query"), params: { note: "a private note" }.to_json, headers: { "Stripe-Signature" => "t=1,v1=a-private-signature" }
+      assert_response :unauthorized
+      get source_refused_request_path(source, source.refused_requests.sole)
+      assert_select "code", /a private note/
+
+      patch source_signature_check_path(source), params: { source: { signature_check: "" } }
+      post source_admission_path(source)
+      assert_equal "Let 1 request in, oldest first.", flash[:notice]
+    end
+
+    assert_match source_admission_path(source), log
+    assert_no_match(/whsec_private|a private note|a-private-signature|a-private-query/, log)
+  end
+
   test "the log has no token and no payload" do
     log = capture_log do
       post hook_path(@token), params: { note: "a private note" }.to_json, headers: { "CONTENT_TYPE" => "application/json" }
