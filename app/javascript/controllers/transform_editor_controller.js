@@ -61,13 +61,13 @@ export default class extends Controller {
     this.request?.abort()
     const request = this.request = new AbortController()
     const option = this.sourceTarget.selectedOptions[0]
-    Object.assign(this.state, { loading: true, failed: false, sourceName: option.textContent, events: [], results: [], selected: 0 })
+    Object.assign(this.state, { loading: true, failed: false, sourceName: option.textContent, events: [], leftOut: 0, results: [], selected: 0 })
     this.render()
     try {
       const response = await fetch(option.dataset.eventsUrl, { headers: { accept: "application/json" }, signal: request.signal })
       if (!response.ok) throw new Error(response.statusText)
-      const { hook_url: hookUrl, events } = await response.json()
-      Object.assign(this.state, { loading: false, hookUrl, events })
+      const { hook_url: hookUrl, events, left_out: leftOut } = await response.json()
+      Object.assign(this.state, { loading: false, hookUrl, events, leftOut })
     } catch (error) {
       if (request.signal.aborted) return
       Object.assign(this.state, { loading: false, failed: true })

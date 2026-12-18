@@ -14,6 +14,20 @@ class Sources::EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "issues", response.parsed_body["events"].first.dig("headers", "x-github-event")
   end
 
+  test "index says how many recent events it left out, because they are too large" do
+    sign_in_as users(:one)
+    source = sources(:github)
+
+    get source_events_path(source)
+    assert_equal 0, response.parsed_body["left_out"]
+
+    2.times { source.events.create!(headers: {}, body: { pad: "x" * Source::RECENT_BYTES }.to_json) }
+    get source_events_path(source)
+
+    assert_equal 2, response.parsed_body["left_out"]
+    assert_equal [ events(:push).id ], response.parsed_body["events"].map { it.dig("event", "id") }
+  end
+
   test "index needs a signed-in user" do
     get source_events_path(sources(:github))
 

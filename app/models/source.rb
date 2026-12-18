@@ -29,11 +29,19 @@ class Source < ApplicationRecord
   before_save :replace_signing_secret, if: :signature_check_changed?
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
-  # The newest events whose envelopes fit in RECENT_BYTES together, as the JSON that the editor of a
-  # connection gets, where < > & take six bytes each. They load a few at a time, until one does not fit.
+  # Of the newest events, the ones whose envelopes fit in RECENT_BYTES together, as the JSON that the
+  # editor of a connection gets, where < > & take six bytes each. One that does not fit is skipped, and
+  # a body that is too large on its own is not even loaded.
   def recent_events
     budget = RECENT_BYTES
-    events.limit(RECENT_EVENTS).find_each(order: :desc, batch_size: 10).lazy.take_while { (budget -= it.envelope.to_json.bytesize) >= 0 }.to_a
+    newest_events.where("octet_length(body) <= ?", RECENT_BYTES).find_each(order: :desc, batch_size: 10).select do |event|
+      size = event.envelope.to_json.bytesize
+      budget -= size if size <= budget
+    end
+  end
+
+  def newest_events
+    events.where(id: events.newest_first.limit(RECENT_EVENTS))
   end
 
   # What sends to the source, or nil until its first webhook says so.

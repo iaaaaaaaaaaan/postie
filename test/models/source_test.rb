@@ -80,7 +80,19 @@ class SourceTest < ActiveSupport::TestCase
     assert_equal [ events[2], events[1], events[0], events(:push) ], source.recent_events.to_a
     stub_const(Source, :RECENT_EVENTS, 2) { assert_equal events.last(2).reverse, source.recent_events.to_a }
     stub_const(Source, :RECENT_BYTES, size * 2) { assert_equal events.last(2).reverse, source.recent_events.to_a }
-    stub_const(Source, :RECENT_BYTES, size - 1) { assert_empty source.recent_events }
+    stub_const(Source, :RECENT_BYTES, size - 1) { assert_equal [ events(:push) ], source.recent_events.to_a }
+  end
+
+  test "recent events skip the ones that are too large, and go on to the older ones" do
+    source = sources(:github)
+    large = source.events.create!(headers: {}, body: { pad: "x" * Source::RECENT_BYTES }.to_json)
+    grows = source.events.create!(headers: {}, body: JSON.generate(pad: "<" * (Source::RECENT_BYTES / 3)))
+    small = source.events.create!(headers: {}, body: "{}")
+
+    assert_equal [ small, events(:push) ], source.recent_events.to_a
+    stub_const(Source, :RECENT_EVENTS, 3) { assert_equal [ small ], source.recent_events.to_a }
+    assert_operator grows.body.bytesize, :<, Source::RECENT_BYTES
+    assert_operator large.body.bytesize, :>, Source::RECENT_BYTES
   end
 
   test "the budget of recent events counts < > & as the six bytes each that the editor gets" do

@@ -427,6 +427,26 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_text "postie could not load the recent events"
   end
 
+  test "an event that is too large to show does not hide the others, and the editor says so" do
+    large = -> { sources(:github).events.create!(headers: {}, body: { pad: "x" * 3.megabytes }.to_json) }
+    large.call
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "github", from: "Source"
+    assert_selector ".editor-event", count: 1
+    assert_text "1 recent event was too large to show."
+    assert_design "new connection, an event too large to show"
+
+    events(:push).destroy!
+    large.call
+    visit new_connection_path
+    select "github", from: "Source"
+    assert_text "No events to show"
+    assert_text "2 recent events were too large to show."
+    assert_no_text "No events yet"
+  end
+
   test "the list of events shows the time of the viewer, with the date of an earlier day" do
     zone = "America/Los_Angeles"
     earlier, today = [ 3.days.ago, Time.current.in_time_zone(zone).change(hour: 0, min: 1) ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it.in_time_zone(zone)) }
