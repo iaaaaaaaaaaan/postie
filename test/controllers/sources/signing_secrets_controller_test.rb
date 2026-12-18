@@ -26,6 +26,17 @@ class Sources::SigningSecretsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "whsec_new", "whsec_old" ], [ @source.reload.signing_secret, @source.retired_credentials.sole.signing_secret ]
   end
 
+  test "update with the secret that postie has replaces nothing" do
+    @source.paste_signing_secret("whsec_test")
+
+    %w[ day none ].each do |keep|
+      patch source_signing_secret_path(@source), params: { source: { signing_secret: " whsec_test\n" }, keep: }
+
+      assert_equal "postie has this secret already.", flash[:notice]
+    end
+    assert_empty @source.retired_credentials
+  end
+
   test "create makes another secret in place of one that postie made" do
     post source_signing_secret_path(@source), params: { keep: "none" }
     assert_equal "postie did not make the secret of this source.", flash[:alert]
