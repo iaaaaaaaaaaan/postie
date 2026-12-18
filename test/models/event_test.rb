@@ -48,6 +48,12 @@ class EventTest < ActiveSupport::TestCase
     assert_equal({ "ref" => "refs/heads/main", "n" => nil }, JSON.parse(event.envelope.to_json)["body"])
   end
 
+  test "the envelope of a request that a person let in says when it first came" do
+    event = sources(:github).events.create!(headers: {}, body: "{}", refused_at: "2026-12-11 09:37:00 UTC")
+
+    assert_equal "2026-12-11T09:37:00.000Z", event.envelope.dig(:event, :received_at)
+  end
+
   test "deleting a source deletes its events, and no others" do
     other_event = sources(:shop).events.create!(headers: {}, body: "{}")
 

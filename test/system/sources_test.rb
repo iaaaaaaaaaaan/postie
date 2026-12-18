@@ -68,7 +68,7 @@ class SourcesTest < ApplicationSystemTestCase
       source = sources(:github)
 
       visit source_path(source)
-      select "GitHub (x-hub-signature-256)", from: "Check each webhook"
+      select "GitHub", from: "Check each webhook"
       within(".panel", text: "Signature check") { click_on "Save" }
       assert_text "postie checks signatures now."
       find("summary", text: "The sender has a secret already").click
@@ -117,7 +117,7 @@ class SourcesTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     source = sources(:shop)
     visit source_path(source)
-    select "Stripe (stripe-signature)", from: "Check each webhook"
+    select "Stripe", from: "Check each webhook"
     within(".panel", text: "Signature check") { click_on "Save" }
     assert_text "postie has no secret yet."
 
@@ -145,7 +145,7 @@ class SourcesTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     source = sources(:github)
     visit source_path(source)
-    select "GitHub (x-hub-signature-256)", from: "Check each webhook"
+    select "GitHub", from: "Check each webhook"
     within(".panel", text: "Signature check") { click_on "Save" }
 
     click_on "Send one with a wrong signature"

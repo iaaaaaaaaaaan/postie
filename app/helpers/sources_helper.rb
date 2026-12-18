@@ -7,7 +7,7 @@ module SourcesHelper
   def signature_check_options(source)
     kinds = Source::Kind.signing.reject { |kind| kind.brings_secret? && [ source.sender, source.checker ].exclude?(kind) }
 
-    [ [ "Off: the secret URL is the only check", "" ], *kinds.map { |kind| [ "#{kind.check} (#{kind.signature.header})", kind.key ] } ]
+    [ [ "Off: only the URL", "" ], *kinds.map { |kind| [ kind.check, kind.key ] } ]
   end
 
   def keep_options

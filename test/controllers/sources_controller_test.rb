@@ -130,7 +130,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".code-block code", @source.signing_secret
     assert_select "p", "In GitHub, paste it as the Secret of the webhook."
-    assert_select "#source_signature_check option[selected]", "GitHub (x-hub-signature-256)"
+    assert_select "#source_signature_check option[selected]", "GitHub"
   end
 
   test "show asks for the secret that the sender made, and never has it back" do
@@ -229,7 +229,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     @source.update!(kind: "asana", signature_check: "asana")
     get source_path(@source)
-    assert_select "#source_signature_check option[selected]", "Asana (x-hook-signature)"
+    assert_select "#source_signature_check option[selected]", "Asana"
     assert_select ".alert", /postie has no secret yet\. Make the webhook in Asana again, and postie takes its secret\./
     assert_select "input[type=password]", false
 
@@ -265,8 +265,8 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".alert", /6 of 7 can come in now\./
     assert_select "form[action=?] button", source_admission_path(@source), "Let 6 in"
-    assert_equal [ "400 Fails 5 Bytes The body is not JSON in UTF-8.", *[ "401 Passes 1 Byte The x-hub-signature-256 header is missing." ] * 4 ],
-      css_select("[aria-label='Refused requests'] .log-row").map { |row| row.css("td").drop(2).map { it.text.strip }.join(" ") }
+    assert_equal [ "Fails 400 5 Bytes The body is not JSON in UTF-8.", *[ "Passes 401 1 Byte The x-hub-signature-256 header is missing." ] * 4 ],
+      css_select("[aria-label='Refused requests'] .log-row").map { |row| row.css("td").to_a.values_at(1, 3, 4, 5).map { it.text.strip }.join(" ") }
     assert_select "a[href=?]", source_refused_requests_path(@source), "All refused requests"
   end
 

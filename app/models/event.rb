@@ -41,7 +41,7 @@ class Event < ApplicationRecord
     {
       body: payload,
       headers: headers.transform_keys(&:downcase),
-      event: { id:, url:, received_at: created_at.utc.iso8601(3) },
+      event: { id:, url:, received_at: (refused_at || created_at).utc.iso8601(3) },
       source: { name: source.name }
     }
   end

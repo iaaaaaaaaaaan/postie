@@ -8,7 +8,8 @@
         "Request" => request_line(@refused_request),
         "Size" => number_to_human_size(@refused_request.size),
         "Answer" => @refused_request.status,
-        "Reason" => @refused_request.reason
+        "Reason" => @refused_request.reason,
+        "Now" => refused_request_badge(@refused_request)
       } %>
   <% if @refused_request.body.nil? %>
     <p>postie did not read the body, because it is over the limit.</p>

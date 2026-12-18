@@ -142,6 +142,12 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".disclosure", false
   end
 
+  test "show says when a request that a person let in first came" do
+    get event_path(create_event(created_at: "2026-12-11 12:00:01 UTC", refused_at: "2026-12-11 09:00:01 UTC"))
+
+    assert_select ".attributes time", "2026-12-11 09:00:01"
+  end
+
   test "show does not say how an event arrived before postie kept it" do
     get event_path(create_event)
 

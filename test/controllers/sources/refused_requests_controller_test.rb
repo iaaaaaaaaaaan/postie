@@ -28,9 +28,13 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
 
     get source_refused_request_path(@source, @source.refused_requests.sole)
 
-    assert_equal [ [ "Request", "POST ?a=1" ], [ "Size", "11 Bytes" ], [ "Answer", "401" ], [ "Reason", "The x-hub-signature-256 header is missing." ], [ "x-name", "<b>" ] ],
+    assert_equal [ [ "Request", "POST ?a=1" ], [ "Size", "11 Bytes" ], [ "Answer", "401" ], [ "Reason", "The x-hub-signature-256 header is missing." ], [ "Now", "Fails" ], [ "x-name", "<b>" ] ],
       css_select(".attributes-item").map { |item| item.css("dt, dd").map(&:text) }.drop(2)
     assert_equal "{\n  \"b\": \"<b>\"\n}", css_select(".code-block code").text
+
+    @source.update!(signature_check: nil)
+    get source_refused_request_path(@source, @source.refused_requests.sole)
+    assert_select ".badge", "Passes"
   end
 
   { "\xFF<script>" => "�<script>", "" => "The request has no body.", nil => "postie did not read the body, because it is over the limit." }.each do |body, shown|
