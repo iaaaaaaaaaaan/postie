@@ -39,6 +39,14 @@ class ComponentsTest < ApplicationSystemTestCase
     end
   end
 
+  test "the browser loads the font of the app" do
+    visit components_path
+
+    assert_equal [ "loaded" ], evaluate_async_script(<<~JS)
+      document.fonts.ready.then(fonts => arguments[0]([ ...fonts ].filter(font => font.family === "Figtree").map(font => font.status)))
+    JS
+  end
+
   test "a menu closes on Escape and gives the focus back" do
     visit components_explorer_path
     summary = find("summary", text: "All sources")

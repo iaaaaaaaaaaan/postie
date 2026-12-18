@@ -73,7 +73,7 @@
   .button-danger {
     border-color: var(--color-danger-solid);
     background: var(--color-danger-solid);
-    color: var(--color-on-accent);
+    color: var(--color-on-danger);
 
     &:hover,
     &:active {

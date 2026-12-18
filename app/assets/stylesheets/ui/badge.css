@@ -6,7 +6,7 @@
     min-block-size: var(--space-20);
     padding-inline: var(--space-8);
     border: 1px solid var(--tone-border);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background: var(--tone-bg);
     color: var(--tone-text);
     font-family: var(--font-sans);

@@ -4,12 +4,12 @@ class TokensTest < ActiveSupport::TestCase
   SURFACES = %w[ canvas sunken raised hover selected ]
   TONES = %w[ info success warning danger neutral ]
   TONE_SURFACES = TONES.map { |tone| "#{tone}-bg" }
-  SOLID_FILLS = %w[ accent accent-hover accent-active danger-solid danger-solid-hover ]
 
   PAIRS = [
     [ 7, %w[ text ], SURFACES + TONE_SURFACES ],
     [ 4.5, %w[ text-muted accent-text danger-text ], SURFACES ],
-    [ 4.5, %w[ on-accent ], SOLID_FILLS ],
+    [ 4.5, %w[ on-accent ], %w[ accent accent-hover accent-active ] ],
+    [ 4.5, %w[ on-danger ], %w[ danger-solid danger-solid-hover ] ],
     [ 4.5, %w[ tooltip-text ], %w[ tooltip-bg ] ],
     *TONES.map { |tone| [ 4.5, [ "#{tone}-text" ], [ "#{tone}-bg" ] ] },
 
