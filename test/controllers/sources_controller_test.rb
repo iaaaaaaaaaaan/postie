@@ -209,6 +209,15 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "2336412f", response.body
   end
 
+  test "show asks for no secret where the sender brings it" do
+    @source.update!(kind: "asana", signature_check: "asana", signing_secret: "a secret")
+    @source.receive(Webhook.new(headers: { "x-hook-signature" => "wrong" }, body: "{}"))
+
+    get source_path(@source)
+
+    assert_select ".panel", /None of them can come in now\. Make the webhook in Asana again, and postie takes its secret\./
+  end
+
   test "show offers to make it the source whose check it refused" do
     @source.receive(Webhook.new(request_method: "HEAD"))
     get source_path(@source)

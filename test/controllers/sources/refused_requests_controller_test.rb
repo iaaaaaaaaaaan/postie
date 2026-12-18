@@ -37,6 +37,17 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".badge", "Passes"
   end
 
+  test "a body that is too deep is on the pages of the source and of the request" do
+    body = "[" * 5_000 + "]" * 5_000
+    @source.receive(Webhook.new(headers: { "content-type" => "application/json" }, body:))
+
+    get source_path(@source)
+    assert_select ".panel", /The JSON has more than 90 levels inside each other/
+
+    get source_refused_request_path(@source, @source.refused_requests.sole)
+    assert_equal body, css_select(".code-block code").first.text
+  end
+
   { "\xFF<script>" => "�<script>", "" => "The request has no body.", nil => "postie did not read the body, because it is over the limit." }.each do |body, shown|
     test "show has #{body.inspect} as a body" do
       @source.receive(Webhook.new(body:, size: body ? body.bytesize : 11.megabytes))

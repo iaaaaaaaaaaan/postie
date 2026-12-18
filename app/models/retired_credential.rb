@@ -10,6 +10,8 @@ class RetiredCredential < ApplicationRecord
   scope :urls, -> { where.not(token: nil) }
   scope :secrets, -> { where.not(signing_secret: nil) }
 
+  # A request that only this secret lets in must not pass any longer than it does.
+  after_create_commit -> { ExpireRetiredCredentialsJob.set(wait_until: works_until).perform_later }, if: :signing_secret
   after_destroy -> { source.recheck_refused_requests }, if: :signing_secret
 
   def self.expire

@@ -5,7 +5,7 @@
   <%= render "ui/attributes", items: {
         "Received (UTC)" => received_at(@event),
         "Source" => link_to(@event.source.name, source_path(@event.source)),
-        "Size" => number_to_human_size(@event.body.bytesize)
+        "Size" => number_to_human_size((@event.raw_body || @event.body).bytesize)
       } %>
   <%= render "events/arrival", event: @event %>
   <%= render "events/deliveries", deliveries: @deliveries %>

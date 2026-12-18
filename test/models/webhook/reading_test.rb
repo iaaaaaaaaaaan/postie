@@ -4,6 +4,7 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
   FORM = "application/x-www-form-urlencoded"
   TEXT = "text/plain; charset=UTF-8"
   NOT_JSON = "The body is not JSON in UTF-8."
+  TOO_DEEP = "The JSON has more than 90 levels inside each other, which is all that postie reads."
 
   [
     [ '{"a":1}', nil, "json", { "a" => 1 } ],
@@ -40,6 +41,9 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "hello", "application/vnd.api+json; charset=utf-8", 400, NOT_JSON ],
     [ '{"a":1,}', FORM, 400, NOT_JSON ],
     [ "\"\xFF\"", nil, 400, "The body is not in UTF-8." ],
+    [ "[" * 100 + "]" * 100, "application/json", 400, TOO_DEEP ],
+    [ "[" * 100 + "]" * 100, FORM, 400, TOO_DEEP ],
+    [ "payload=#{"[" * 100 + "]" * 100}", FORM, 400, TOO_DEEP ],
     [ "a\0", TEXT, 400, "The body has a null character." ],
     [ "a=\0", FORM, 400, "The body has a null character." ],
     [ "a=%FF", FORM, 400, "The form is not in UTF-8." ],
@@ -51,6 +55,15 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
   ].each do |body, content_type, status, reason|
     test "#{body.inspect.truncate(30)} that came as #{content_type.inspect} is unreadable. #{reason}" do
       assert_equal Webhook::Unreadable.new(status, reason), Webhook::Reading.of(body, content_type)
+    end
+  end
+
+  test "whatever postie reads, however deep, fits in the envelope of an event" do
+    [ "", "1", "{}" ].each do |inside|
+      deepest = (1..110).map { |levels| "[" * levels + inside + "]" * levels }.select { Webhook::Reading.of(it, "application/json").is_a?(Webhook::Reading) }.last
+      event = sources(:github).receive(Webhook.new(body: deepest))
+
+      assert_includes event.envelope.to_json, deepest
     end
   end
 end

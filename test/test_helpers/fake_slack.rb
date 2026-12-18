@@ -22,7 +22,7 @@ class FakeSlack
   private
     def receive(env)
       body = env["rack.input"].read.force_encoding(Encoding::UTF_8)
-      message = JSON.parse(body)
+      message = env["CONTENT_TYPE"].to_s.include?("json") ? JSON.parse(body) : body # An HTTP endpoint takes any text.
       @messages << message
 
       @answer.call(env).tap do |status, *|

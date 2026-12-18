@@ -122,6 +122,12 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show has the size of what came" do
+    get event_path(create_event(read_as: "form", body: '{"a":["1","2"]}', raw_body: "a=1&a=2"))
+
+    assert_select ".attributes-item", /Size\s+7 Bytes/
+  end
+
   test "show says how postie read a body that is not JSON, and has the body as it came" do
     {
       { read_as: "form", body: '{"a":["1","2"]}', raw_body: "a=1&a=2" } => [ "It came as form fields. postie read each one into the payload, and a name that came more than once into a list.", "Body", "a=1&a=2" ],
@@ -268,7 +274,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   [ "[" * 101 + "]" * 101, '"\u0000<script>"' ].each do |body|
     test "show has #{body.truncate(20)} as received" do
-      get event_path(create_event(body))
+      get event_path(create_event.tap { it.update_columns(body:) }) # postie took JSON of 101 levels once
 
       assert_response :success
       assert_equal body, css_select(".code-block code").text

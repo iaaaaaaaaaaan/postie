@@ -28,6 +28,19 @@ class Sources::EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ events(:push).id ], response.parsed_body["events"].map { it.dig("event", "id") }
   end
 
+  test "index has the deepest event that postie takes, and leaves out one from before that limit" do
+    sign_in_as users(:one)
+    deepest, deeper = [ 90, 100 ].map { |levels| "[" * levels + "1" + "]" * levels }
+    event = sources(:github).receive(Webhook.new(body: deepest))
+    events(:push).update_columns(body: deeper)
+
+    get source_events_path(sources(:github))
+
+    assert_response :success
+    assert_includes response.body, deepest
+    assert_equal [ [ event.id ], 1 ], [ response.parsed_body["events"].map { it.dig("event", "id") }, response.parsed_body["left_out"] ]
+  end
+
   test "index needs a signed-in user" do
     get source_events_path(sources(:github))
 
