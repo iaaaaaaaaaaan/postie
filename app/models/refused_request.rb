@@ -22,6 +22,6 @@ class RefusedRequest < ApplicationRecord
   end
 
   def webhook
-    Webhook.new(request_method:, url:, query_string:, headers:, size:, body: body&.dup&.force_encoding(Encoding::UTF_8))
+    Webhook.new(request_method:, url:, old_url_id:, query_string:, headers:, size:, body: body&.dup&.force_encoding(Encoding::UTF_8))
   end
 end

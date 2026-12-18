@@ -1,0 +1,4 @@
+<%# locals: (thing:, namespace:) -%>
+<%= fields namespace: do |form| %>
+  <%= form.select :keep, keep_options, { label: "The old #{thing}", selected: "day" } %>
+<% end %>

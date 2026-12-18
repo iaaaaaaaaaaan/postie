@@ -28,6 +28,13 @@ module Source::Intake
     refused_requests.kept.passing.order(:id).ids.count { |id| let_in id }
   end
 
+  # Only a signature can turn out to be right later, or wrong.
+  def recheck_refused_requests
+    refused_requests.unsigned.find_each(batch_size: 10) do |request|
+      request.update!(passes: signature_fault(request.webhook).nil?)
+    end
+  end
+
   private
     # Without at, the age of a signature does not count.
     def refusal_of(webhook, at: nil)
@@ -47,15 +54,25 @@ module Source::Intake
       return unless checker
 
       signature = checker.signature
-      value = webhook.headers[signature.header]
 
       if signing_secret.nil?
         "postie has no secret to check #{signature.header} with yet. Paste #{checker.secret_name} in the signature check of this source."
-      elsif value.blank?
+      elsif webhook.headers[signature.header].blank?
         "The #{signature.header} header is missing."
       else
-        signature.fault(value, webhook.body, secret: signing_secret, urls: webhook.urls, at:)
+        fault = fault_with(signing_secret, webhook, at:)
+        fault unless fault && old_secret_of(webhook, at:)
       end
+    end
+
+    def fault_with(secret, webhook, at: nil)
+      signature = checker.signature
+      signature.fault(webhook.headers[signature.header], webhook.body, secret:, urls: webhook.urls, at:)
+    end
+
+    # The old secret that the signature was made with, while it works.
+    def old_secret_of(webhook, at: nil)
+      retired_credentials.working.secrets.find { fault_with(it.signing_secret, webhook, at:).nil? }
     end
 
     def accept(webhook, refused_at: nil)
@@ -67,7 +84,8 @@ module Source::Intake
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
         **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body),
         name: kind.event_name(webhook), sender_id: kind.sender_id(webhook),
-        signature_check:, refused_at:, answer_status: kind.receipt.status
+        signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && fault_with(signing_secret, webhook)),
+        refused_at:, answer_status: kind.receipt.status
       )
     end
 
@@ -76,8 +94,8 @@ module Source::Intake
     def keep(webhook, refusal)
       with_lock("FOR NO KEY UPDATE", requires_new: true) do
         refused_requests.create!(
-          **refusal.to_h, request_method: webhook.request_method, url: webhook.url, query_string: webhook.query_string,
-          headers: webhook.headers, size: webhook.size, body: webhook.body, passes: refusal_of(webhook).nil?
+          **refusal.to_h, request_method: webhook.request_method, url: webhook.url, old_url_id: webhook.old_url_id,
+          query_string: webhook.query_string, headers: webhook.headers, size: webhook.size, body: webhook.body, passes: refusal_of(webhook).nil?
         )
         refused_requests.newest_first.offset(RefusedRequest::KEPT).delete_all
       end
@@ -104,12 +122,5 @@ module Source::Intake
 
       sender = Source::Kind.of(webhook)
       Source.where(id:, kind: nil).update_all([ "kind = ?, name = CASE name WHEN ? THEN ? ELSE name END", sender.key, Source::FIRST_NAME, sender.title ])
-    end
-
-    # Only a signature can turn out to be right later.
-    def recheck_refused_requests
-      refused_requests.unsigned.find_each(batch_size: 10) do |request|
-        request.update!(passes: signature_fault(request.webhook).nil?)
-      end
     end
 end

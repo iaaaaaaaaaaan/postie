@@ -26,7 +26,8 @@ Rails.application.routes.draw do
     scope module: :sources do
       resource :token, only: :update
       resource :signature_check, only: :update
-      resource :signing_secret, only: :update
+      resource :signing_secret, only: %i[ create update ]
+      resources :retired_credentials, only: :destroy
       resources :samples, only: :create
       resources :refused_requests, only: %i[ index show ]
       resource :admission, only: :create

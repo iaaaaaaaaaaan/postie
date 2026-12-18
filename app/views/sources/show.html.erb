@@ -17,6 +17,7 @@
     <% elsif @source.sender.setup %>
       <p><%= @source.sender.setup %></p>
     <% end %>
+    <%= render "sources/old_credentials", old_credentials: @source.retired_credentials.working.urls %>
     <p>A sample is an event like any other, so the connections of this source send it on.</p>
   </div>
 <% end %>

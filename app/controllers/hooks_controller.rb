@@ -3,8 +3,10 @@ class HooksController < ActionController::Metal
   SKIPPED_HEADERS = %w[ HTTP_AUTHORIZATION HTTP_PROXY_AUTHORIZATION HTTP_COOKIE ]
 
   def create
-    if source = Source.find_by(token: request.path_parameters[:token])
-      webhook = received_webhook
+    source, old_url = Source.at(request.path_parameters[:token])
+
+    if source
+      webhook = received_webhook(old_url_id: old_url&.id)
 
       case source.receive(webhook)
       in Event => event
@@ -33,13 +35,13 @@ class HooksController < ActionController::Metal
     end
 
     # A body over the limit is not read.
-    def received_webhook
+    def received_webhook(**)
       size = request.content_length
 
       Webhook.new(
         request_method: request.request_method, url: utf8(request.original_url).scrub,
         query_string: utf8(request.query_string).scrub, headers: received_headers,
-        size:, body: (utf8(request.raw_post.to_s) unless size > Webhook::MAX_BODY_SIZE)
+        size:, body: (utf8(request.raw_post.to_s) unless size > Webhook::MAX_BODY_SIZE), **
       )
     end
 

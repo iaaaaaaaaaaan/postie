@@ -7,6 +7,10 @@ module SourcesHelper
     [ [ "Off: the secret URL is the only check", "" ], *Source::Kind.signing.map { |kind| [ "#{kind.check} (#{kind.signature.header})", kind.key ] } ]
   end
 
+  def keep_options
+    Source::Rotation::KEEPS.map { |key, time| [ time ? "Works for #{time.inspect} more" : "Stops now", key ] }
+  end
+
   # What a person loses with another choice, before they make it.
   def signature_check_warning(source)
     return unless source.checker

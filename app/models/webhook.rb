@@ -2,11 +2,13 @@
 class Webhook
   MAX_BODY_SIZE = 10.megabytes
 
-  attr_reader :request_method, :url, :query_string, :headers, :body, :size
+  attr_reader :request_method, :url, :old_url_id, :query_string, :headers, :body, :size
 
-  # The names of the headers are in lower case. A body over MAX_BODY_SIZE is nil, and size says how large it was.
-  def initialize(request_method: "POST", url: nil, query_string: "", headers: {}, body: nil, size: body.to_s.bytesize)
-    @request_method, @url, @query_string, @headers, @body, @size = request_method, url, query_string, headers, body, size
+  # The names of the headers are in lower case. A body over MAX_BODY_SIZE is nil, and size says how large it was. A webhook
+  # to a URL that its source replaced has the id of that RetiredCredential.
+  def initialize(request_method: "POST", url: nil, old_url_id: nil, query_string: "", headers: {}, body: nil, size: body.to_s.bytesize)
+    @request_method, @url, @old_url_id, @query_string = request_method, url, old_url_id, query_string
+    @headers, @body, @size = headers, body, size
   end
 
   # The URLs that the sender can mean, for a signature that covers the URL: the one that the request names, and the one
