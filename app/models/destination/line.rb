@@ -50,19 +50,13 @@ module Destination::Line
 
   def take_turn
     delivery = with_lock(LOCK) { start_turn } or return
-    outcome, sent_at = down? ? try_out(delivery) : delivery.deliver
+    outcome, sent_at = down? ? try_out(delivery) : try_one(delivery)
 
     with_lock(LOCK) do
       learn(outcome, sent_at) if outcome
-      next_turn(sent_at ? sent_at + gap : Time.current) unless outcome && (throttled? || down?)
+      next_turn time_after(sent_at) unless outcome && (throttled? || down?)
     end
-  rescue ActiveRecord::RecordNotFound
-    raise
-  rescue
-    # A delivery that postie itself fails on goes to the back, or the whole line would stop at it.
-    delivery&.put_off
-    with_lock(LOCK) { next_turn Time.current }
-    raise
+    raise @fault if @fault
   end
 
   # What the answer to a delivery outside of the line says about the destination.
@@ -89,10 +83,19 @@ module Destination::Line
     # A message that the destination stumbles over says nothing about the others. So when the oldest does not get
     # through, the one that waits longest for a try goes too.
     def try_out(oldest)
-      answer = oldest.deliver
-      return answer unless answer in [ Destination::Retry(wait: nil) | Destination::Rejected, _ ]
+      answer = try_one(oldest)
+      return answer unless @fault || (answer in [ Destination::Retry(wait: nil) | Destination::Rejected, _ ])
 
-      waiting.where.not(id: oldest.id).order(:next_attempt_at, :id).limit(20).lazy.filter_map(&:deliver).first || answer
+      waiting.where.not(id: oldest.id).order(:next_attempt_at, :id).limit(20).lazy.filter_map { try_one(it) }.first || answer
+    end
+
+    # A delivery that postie itself fails on goes to the back, or the whole line would stop at it. The job fails
+    # with that fault once the turn is over.
+    def try_one(delivery)
+      delivery.deliver
+    rescue => @fault
+      delivery.put_off
+      nil
     end
 
     # A refusal shows that the destination works, but not while it is down. What answers then can be a proxy with
@@ -137,6 +140,12 @@ module Destination::Line
     # Tries of a single delivery say more about that delivery than about the destination.
     def several_failed?
       Attempt.where(delivery: waiting, sent_at: failing_since..).distinct.count(:delivery_id) > 1
+    end
+
+    def time_after(sent_at)
+      return sent_at + gap if sent_at
+
+      down? && @fault ? TRY_EVERY.from_now : Time.current
     end
 
     def answer_in_words(exchange)

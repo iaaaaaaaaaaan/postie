@@ -279,6 +279,32 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal 1.minute, Delivery.waiting.sole.next_attempt_at - Delivery.waiting.sole.created_at
   end
 
+  test "a delivery that postie itself fails on neither keeps a destination down nor is tried in a loop" do
+    receive 1..3
+    @destination.update_columns(health: "down", next_turn_at: Time.current)
+    Event.where(id: event(1)).update_all(body: "not JSON")
+    clear_enqueued_jobs
+
+    @answer = 503
+    assert_raises(JSON::ParserError) { LineJob.perform_now(@destination.id) }
+    assert_equal [ 2 ], numbers
+    assert_equal [ 5.minutes.from_now.to_f ], enqueued_jobs.filter_map { it[:at] if it["job_class"] == "LineJob" }
+
+    Event.where(id: [ event(2), event(3) ]).update_all(body: "not JSON")
+    travel 5.minutes
+    clear_enqueued_jobs
+    assert_raises(JSON::ParserError) { LineJob.perform_now(@destination.id) }
+    assert_equal 5.minutes.from_now.to_f, enqueued_jobs.sole[:at]
+
+    @answer = 200
+    receive 4..5
+    travel 5.minutes
+    4.times { assert_raises(JSON::ParserError) { run_due_jobs } } # the try that 4 gets through in, then 1, 2 and 3 once each
+    run_due_jobs
+    assert_equal [ 2, 4, 5 ], numbers
+    assert @destination.reload.up?
+  end
+
   private
     def receive(numbers)
       numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
