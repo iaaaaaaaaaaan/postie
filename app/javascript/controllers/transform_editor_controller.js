@@ -80,7 +80,7 @@ export default class extends Controller {
     this.request?.abort()
     const request = this.request = new AbortController()
     const option = this.sourceTarget.selectedOptions[0]
-    Object.assign(this.state, { loading: true, failed: false, sourceName: option.textContent, events: [], leftOut: 0, results: [], selected: 0 })
+    Object.assign(this.state, { loading: true, failed: false, sourceName: option.textContent, events: [], leftOut: 0, results: [], ranWith: null, selected: 0 })
     this.render()
     try {
       const response = await fetch(option.dataset.eventsUrl, { headers: { accept: "application/json" }, signal: request.signal })
@@ -118,7 +118,7 @@ export default class extends Controller {
   select(index) {
     this.state.selected = index
     this.inputPane.paintEnvelope()
-    this.askServer([ this.selectedEvent() ], 0)
+    this.askServer(this.isCode && this.state.ranWith !== this.version() ? this.state.events : [ this.selectedEvent() ], 0)
     this.paint()
   }
 
@@ -168,10 +168,12 @@ export default class extends Controller {
     const selected = this.selectedEvent()
     if (!selected || !(this.isCode || this.destination.frame === "request")) return
     const question = this.question = new AbortController()
+    const version = this.version()
     this.pause = setTimeout(async () => {
       try {
         const { results } = await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
         state.unanswered = false
+        if (events === state.events) state.ranWith = version
         for (const { request, ...result } of results) {
           if (request) state.request = { id: result.id, ...request }
           if (this.isCode) state.results[state.events.findIndex(({ event }) => event.id === result.id)] = result
@@ -196,7 +198,7 @@ export default class extends Controller {
       this.write()
     }
     if (mode === "visual" && !state.converted) this.notice("Code does not turn back into steps, so these start over. Until you save, JavaScript still has your code.")
-    Object.assign(state, { mode, results: [] })
+    Object.assign(state, { mode, results: [], ranWith: null })
     this.changed({ rerender: true })
     this.flowTarget.querySelector(`[data-mode="${mode}"]`).focus()
   }
@@ -226,9 +228,13 @@ export default class extends Controller {
 
   // ---------- Send test ----------
 
-  // What a test was made of, to tell when its result is about something else.
+  // What a result was made of, to tell when it is about something else.
+  version() {
+    return `${this.destinationTarget.value} ${this.fieldTarget.value}`
+  }
+
   subject() {
-    return [ this.selectedEvent()?.event.id, this.destinationTarget.value, this.fieldTarget.value ].join(" ")
+    return `${this.selectedEvent()?.event.id} ${this.version()}`
   }
 
   // Sends the selected event for real, through the transform as it is here, and shows the answer in Output.
@@ -269,7 +275,7 @@ export default class extends Controller {
       this.offerStarter()
       if (asWritten) this.write()
       else if (written) state.writtenFrom = compact(state.flow)
-      Object.assign(state, { results: [], request: null })
+      Object.assign(state, { results: [], ranWith: null, request: null })
     }
     this.changed({ rerender: true })
   }

@@ -67,7 +67,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
     destination = forward(url: URL, sign_in: "bearer", token: "a-secret-token")
     stored = Destination.connection.select_value("SELECT config FROM destinations WHERE id = #{destination.id}")
 
-    assert_no_match(/a-secret-token|whsec_|#{destination.signing_secret.delete_prefix("whsec_").first(8)}/, stored)
+    assert_no_match(/a-secret-token|whsec_|#{Regexp.escape(destination.signing_secret.delete_prefix("whsec_").first(8))}/, stored)
   end
 
   test "a request has the body, where it came from, and a signature that the endpoint can check" do
@@ -112,6 +112,15 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  test "a credential that a transform sets goes out, and is not kept either" do
+    endpoint = start_endpoint
+
+    exchange = forward(url: endpoint.url).deliver(sending_payload("body" => "a", "headers" => { "Authorization" => "Bearer a-secret", "cookie" => "session=a-secret", "x-team" => "a" })).exchange
+
+    assert_equal [ "Bearer a-secret", "session=a-secret" ], endpoint.requests.pop(true).headers.values_at("authorization", "cookie")
+    assert_equal [ "••••••••", "••••••••", "a" ], exchange.request_headers.values_at("authorization", "cookie", "x-team")
+  end
+
   test "a transform can set the method, a path under the URL, the body as text, and headers" do
     endpoint = start_endpoint
     destination = forward(url: "#{endpoint.url}/api/?key=1", sign_in: "bearer", token: "secret")
@@ -142,6 +151,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
     "no body" => [ {}, "The body is empty." ],
     "a blank body" => [ { "body" => " " }, "The body is empty." ],
     "a method postie does not send" => [ { "method" => "CONNECT" }, "The method is POST, PUT, PATCH or DELETE." ],
+    "headers that are a list" => [ { "headers" => [ "x-a" ] }, "Headers are an object of names and values." ],
     "a header of postie" => [ { "headers" => { "Webhook-Id" => "1" } }, "postie sets webhook-id itself." ],
     "a header name that is none" => [ { "headers" => { "a: b" => "1" } }, '"a: b" is not a header name.' ],
     "a header on two lines" => [ { "headers" => { "x-a" => "1\r\nx-b: 2" } }, "The header x-a must be one line." ],

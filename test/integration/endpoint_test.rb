@@ -6,7 +6,7 @@ class EndpointTest < ActionDispatch::IntegrationTest
 
   BODY = '{"note":"a private note","amount":10}'
 
-  test "an endpoint gets the body of a webhook as it came, with one id on every try" do
+  test "an endpoint gets the body of a webhook, with one id on every try" do
     answers = [ [ 503, {}, [ "busy" ] ], [ 200, {}, [ "ok" ] ] ]
     endpoint = start_endpoint { answers.shift }
     destination = connect_to endpoint.url, sign_in: "bearer", token: "secret-token"
@@ -47,7 +47,7 @@ class EndpointTest < ActionDispatch::IntegrationTest
 
     assert_equal "secret-3", endpoint.requests.pop(true).headers["x-api-key"]
     assert_match "INSERT INTO \"attempts\"", log
-    assert_no_match(/secret-\d|whsec_|private|#{Destination.find_by!(name: "billing").signing_secret.delete_prefix("whsec_")}/, log)
+    assert_no_match(/secret-\d|whsec_|private|#{Regexp.escape(Destination.find_by!(name: "billing").signing_secret.delete_prefix("whsec_"))}/, log)
   end
 
   private

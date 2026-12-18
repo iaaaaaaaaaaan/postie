@@ -113,7 +113,6 @@ class ConnectionsTest < ApplicationSystemTestCase
       fill_in "JavaScript", with: "return body.missing.value"
       assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined"
       assert_design "code #{label}, with an error", lacking: [ "scroll regions" ]
-
     end
   end
 
@@ -220,6 +219,20 @@ class ConnectionsTest < ApplicationSystemTestCase
     all(".flow-gap").last.send_keys("!")
     click_on "JavaScript"
     assert_field "JavaScript", with: /full_name\)\}!`/
+  end
+
+  test "every event gets its result when the user opens one before the code ran" do
+    record_events
+    connection = connect_github({ mode: "javascript", code: "return headers['x-github-event'] === 'push' ? { text: 'A push' } : null" })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".output-summary .badge", text: "15 skip"
+    fill_in "JavaScript", with: "return { text: 'Any event' }"
+    find(".editor-event:not([aria-current=true])", match: :first).click
+    assert_selector ".output-message-body", text: "Any event"
+    assert_selector ".output-summary .badge", text: "22 send"
+    assert_selector ".output-summary .badge", text: "0 skip"
   end
 
   test "Tab indents code, and Escape then Tab leaves it" do

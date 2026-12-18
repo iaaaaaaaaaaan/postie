@@ -106,7 +106,10 @@ class Destination::Http < Destination
     end
 
     def headers_of(payload)
-      payload.fetch("headers", {}).to_h { |name, value| [ name.to_s.downcase, value.to_s ] }.each do |name, value|
+      headers = payload.fetch("headers", {})
+      raise Destination::Unsendable, "Headers are an object of names and values." unless headers.is_a?(Hash)
+
+      headers.to_h { |name, value| [ name.to_s.downcase, value.to_s ] }.each do |name, value|
         raise Destination::Unsendable, "#{name.inspect} is not a header name." unless name.match?(HEADER_NAME)
         raise Destination::Unsendable, "postie sets #{name} itself." if name.match?(OWN_HEADERS)
         raise Destination::Unsendable, "The header #{name} must be one line." if value.match?(/[\r\n\0]/)

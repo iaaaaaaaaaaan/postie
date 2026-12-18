@@ -77,7 +77,7 @@ class Transform::CodeTest < ActiveSupport::TestCase
   end
 
   test "code that needs too much memory stops" do
-    assert_match(/out of memory|more than 32 MB/, run_code("const a = []; while (true) a.push('x'.repeat(1000) + a.length)").message)
+    assert_match(/out of memory|more than 32 MB/, run_code("return { body: 'x'.repeat(40_000_000) }").message)
   end
 
   test "a process that ends early is a failure in words, and the next event says why it did not run" do

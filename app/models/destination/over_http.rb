@@ -12,6 +12,7 @@ module Destination::OverHttp
   PLAIN_OR_ESCAPED_SLASH = %r{\\*/|%2F}i
   FILTERED = "[FILTERED]"
   MASK = "••••••••"
+  CREDENTIALS = /\A((proxy-)?authorization|cookie)\z/i
 
   def deliver(message)
     request = request_for(message)
@@ -61,7 +62,14 @@ module Destination::OverHttp
   private
     # The request as postie shows and keeps it.
     def shown(request)
-      { request_line: clean("#{request.method} #{request.uri}", MASK), request_headers: request.headers.transform_values { clean(it, MASK) }, request_body: clean(request.body) }
+      headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, MASK)) ] }
+
+      { request_line: clean("#{request.method} #{request.uri}", MASK), request_headers: headers, request_body: clean(request.body) }
+    end
+
+    # A transform can set a credential of its own, which is in no setup.
+    def masked(name, value)
+      name.match?(CREDENTIALS) && value.exclude?(MASK) ? MASK : value
     end
 
     def accepts?(response)

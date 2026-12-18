@@ -176,8 +176,8 @@
     }
   }
 
-  // Any URL that takes a request. A connection forwards the body of the event as it came, until its flow
-  // says otherwise. Only JavaScript sets the fields with `code`. What is checked here is checked again
+  // Any URL that takes a request. A connection forwards the body of the event, until its flow says
+  // otherwise. Only JavaScript sets the fields with `code`. What is checked here is checked again
   // where the request is made, in the Ruby class.
   const METHODS = [ "POST", "PUT", "PATCH", "DELETE" ]
   const http = {
