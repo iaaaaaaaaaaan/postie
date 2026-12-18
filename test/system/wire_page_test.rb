@@ -238,7 +238,7 @@ class WirePageTest < ApplicationSystemTestCase
     links = cdp("Accessibility.getFullAXTree")["nodes"].select { |node| node.dig("role", "value") == "link" }.map { |node| node.dig("name", "value") }
     assert_includes links, "1,280 failed"
     assert_operator page.evaluate_script("document.querySelector('.shell-alarm strong').offsetHeight"), :<, 30
-    assert_operator page.evaluate_script("document.querySelector('.shell-alarm').scrollWidth"), :<=, 56
+    assert_equal 56, page.evaluate_script("document.querySelector('.shell-alarm').offsetWidth")
   end
 
   test "every place is in reach from the navigation of a phone" do

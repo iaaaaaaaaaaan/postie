@@ -327,6 +327,7 @@
     .shell-alarm {
       flex-direction: column;
       gap: 0;
+      min-inline-size: var(--space-56);
       padding: var(--space-4);
     }
 
