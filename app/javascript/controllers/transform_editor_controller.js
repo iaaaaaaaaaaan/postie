@@ -1,38 +1,50 @@
 import { Controller } from "@hotwired/stimulus"
 import "transform/core"
 import "transform/edges"
-import { useIcons } from "editor/dom"
+import "transform/codegen"
+import { h, button, useIcons } from "editor/dom"
 import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
 import { FlowPane } from "editor/flow"
+import { CodePane } from "editor/code"
 import { OutputPane } from "editor/output"
 import { Popover } from "editor/menus"
+import { ask } from "editor/server"
 
-const { PostieCore: Core, PostieEdges: Edges } = globalThis
+const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen } = globalThis
 
 const FIELD_TYPE = "application/x-postie-field"
+const MAX_KB = 64
+const PAUSE = 300 // milliseconds without typing, before the server runs the code
 
 // The editor of a connection: the recent events of its source (Input), the flow (Transform) and what
 // the flow makes of the selected event (Output). The flow runs in the page on every change, with the
-// same files the server runs, and the hidden field holds it for Save.
+// same files the server runs, and the hidden field holds it for Save. The server runs a transform in
+// JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice" ]
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test" ]
   static values = { starter: Boolean }
 
   connect() {
     useIcons(this.iconsTarget)
     this.useDestination()
-    this.state = { flow: normalize(this.storedFlow(), this.destination.main), events: [], results: [], selected: 0, loading: true, pills: "values" }
-    this.starter = this.starterValue ? JSON.parse(this.fieldTarget.value) : null
+    const stored = JSON.parse(this.fieldTarget.value)
+    const code = stored && stored.mode === "javascript" && typeof stored.code === "string" ? stored.code : null
+    this.state = { mode: code === null ? "visual" : "javascript", code, flow: normalize(this.storedFlow(stored), this.destination.main), events: [], results: [], selected: 0, loading: true, pills: "values" }
+    if (code !== null) this.state.writtenFrom = compact(this.state.flow)
+    this.starter = this.starterValue ? stored : null
     this.popover = new Popover(this.popoverTarget)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
+    this.codePane = new CodePane(this, this.flowTarget)
     this.outputPane = new OutputPane(this, this.outputTarget)
     this.load()
   }
 
   disconnect() {
     this.request?.abort()
+    this.question?.abort()
+    clearTimeout(this.pause)
     this.flowPane.destroy()
     clearTimeout(this.noticeTimer)
   }
@@ -40,10 +52,14 @@ export default class extends Controller {
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
   // finalize turns it into markup or escapes it.
   useDestination() {
-    this.kind = this.destinationTarget.selectedOptions[0].dataset.kind
+    this.kind = this.chosen.dataset.kind
     this.edge = Edges.edge(this.kind, NONCE)
     this.destination = Edges.destinations[this.kind]
   }
+
+  get chosen() { return this.destinationTarget.selectedOptions[0] }
+  get isCode() { return this.state.mode === "javascript" }
+  get pane() { return this.isCode ? this.codePane : this.flowPane }
 
   // A short message about something the editor did not do.
   notice(text) {
@@ -54,8 +70,7 @@ export default class extends Controller {
 
   // The flow in the field. One that the editor cannot show, from a request that did not come from it,
   // gives way to the starter.
-  storedFlow() {
-    const flow = JSON.parse(this.fieldTarget.value)
+  storedFlow(flow) {
     return flow && Array.isArray(flow.steps) && !Core.validate(flow, this.edge) ? flow : Edges.starter(this.kind, Edges.sources.generic)
   }
 
@@ -82,7 +97,7 @@ export default class extends Controller {
 
   // A new connection that still has its first flow gets the starter of the source its events come from.
   offerStarter() {
-    if (!this.starter || !sameFlow(this.state.flow, this.starter)) return
+    if (this.isCode || !this.starter || !sameFlow(this.state.flow, this.starter)) return
     this.starter = Edges.starter(this.kind, this.sourceOf())
     this.state.flow = normalize(JSON.parse(JSON.stringify(this.starter)), this.destination.main)
     this.save()
@@ -102,10 +117,9 @@ export default class extends Controller {
 
   select(index) {
     this.state.selected = index
-    this.inputPane.paintResults()
     this.inputPane.paintEnvelope()
-    this.flowPane.paint()
-    this.outputPane.render()
+    this.askServer([ this.selectedEvent() ], 0)
+    this.paint()
   }
 
   // ---------- running ----------
@@ -113,7 +127,13 @@ export default class extends Controller {
   render() {
     this.run()
     this.inputPane.render()
-    this.flowPane.render()
+    this.pane.render()
+    this.outputPane.render()
+  }
+
+  paint() {
+    this.inputPane.paintResults()
+    this.pane.paint()
     this.outputPane.render()
   }
 
@@ -121,18 +141,112 @@ export default class extends Controller {
   changed({ rerender = false } = {}) {
     this.save()
     this.run()
-    if (rerender) this.flowPane.render()
-    else this.flowPane.paint()
+    if (rerender) this.pane.render()
+    else this.pane.paint()
     this.inputPane.paintResults()
     this.outputPane.render()
   }
 
   run() {
-    this.state.results = this.state.events.map((input) => Edges.deliver(this.kind, this.state.flow, input, NONCE, { preview: true }))
+    const { state } = this
+    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { preview: true }))
+    this.askServer(this.isCode ? state.events : state.events.slice(state.selected, state.selected + 1))
+    this.testTarget.disabled = !this.selectedEvent() || state.testing
   }
 
   save() {
-    this.fieldTarget.value = JSON.stringify(compact(this.state.flow))
+    this.fieldTarget.value = JSON.stringify(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow))
+    if (this.meter) this.meter.textContent = this.size()
+  }
+
+  // The results of these events on the server, for code, and the request of the selected one, for a
+  // destination that shows it. An answer that comes after the next question is dropped.
+  askServer(events, wait = PAUSE) {
+    this.question?.abort()
+    clearTimeout(this.pause)
+    const { state } = this
+    const selected = this.selectedEvent()
+    if (!selected || !(this.isCode || this.destination.frame === "request")) return
+    const question = this.question = new AbortController()
+    this.pause = setTimeout(async () => {
+      try {
+        const { results } = await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
+        state.unanswered = false
+        for (const { request, ...result } of results) {
+          if (request) state.request = { id: result.id, ...request }
+          if (this.isCode) state.results[state.events.findIndex(({ event }) => event.id === result.id)] = result
+        }
+      } catch (error) {
+        if (question.signal.aborted) return
+        state.unanswered = true
+      }
+      this.paint()
+    }, wait)
+  }
+
+  // ---------- steps or code ----------
+
+  // The flow becomes code once, and again only after the flow changed, so going back and forth loses nothing.
+  useMode(mode) {
+    const { state } = this
+    if (mode === state.mode) return
+    if (mode === "javascript" && !(state.writtenFrom && sameFlow(state.flow, state.writtenFrom))) {
+      const fault = Core.validate(compact(state.flow), this.edge)
+      if (fault) return this.notice(fault.message)
+      this.write()
+    }
+    if (mode === "visual" && !state.converted) this.notice("Code does not turn back into steps, so these start over. Until you save, JavaScript still has your code.")
+    Object.assign(state, { mode, results: [] })
+    this.changed({ rerender: true })
+    this.flowTarget.querySelector(`[data-mode="${mode}"]`).focus()
+  }
+
+  write() {
+    const { state } = this
+    state.writtenFrom = compact(state.flow)
+    Object.assign(state, { code: Codegen.generate(state.writtenFrom, this.edge), converted: true })
+  }
+
+  // The header of the Transform pane, with what is particular to steps at its end.
+  transformHeader(...tools) {
+    this.meter = h("span", { class: "editor-pane-note", title: `A transform takes at most ${MAX_KB} KB`, text: this.size() })
+    return h("header", { class: "editor-pane-header" },
+      h("h2", { class: "editor-pane-title", text: "Transform" }),
+      h("div", { class: "editor-segmented", role: "group", "aria-label": "Transform with" },
+        [ [ "visual", "Visual" ], [ "javascript", "JavaScript" ] ].map(([ mode, label ]) => button(label, { "data-mode": mode, "aria-pressed": String(this.state.mode === mode), onclick: () => this.useMode(mode) }))),
+      this.meter,
+      h("span", { class: "flow-spacer" }),
+      ...tools)
+  }
+
+  size() {
+    const bytes = new TextEncoder().encode(this.fieldTarget.value).length
+    return `${bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`} of ${MAX_KB} KB`
+  }
+
+  // ---------- Send test ----------
+
+  // What a test was made of, to tell when its result is about something else.
+  subject() {
+    return [ this.selectedEvent()?.event.id, this.destinationTarget.value, this.fieldTarget.value ].join(" ")
+  }
+
+  // Sends the selected event for real, through the transform as it is here, and shows the answer in Output.
+  async sendTest() {
+    const { state } = this
+    const subject = this.subject()
+    Object.assign(state, { testing: true, test: null })
+    this.testTarget.disabled = true
+    this.showPane({ currentTarget: this.tabTargets.find((tab) => tab.dataset.pane === "output") })
+    this.outputPane.render()
+    try {
+      state.test = { subject, ...await ask(this.chosen.dataset.testUrl, { transform: this.fieldTarget.value, event_id: this.selectedEvent().event.id }) }
+    } catch {
+      state.test = { subject, status: "error", title: "The test failed", text: "postie did not answer. Reload the page and try again." }
+    }
+    state.testing = false
+    this.testTarget.disabled = !this.selectedEvent()
+    this.outputPane.render()
   }
 
   // ---------- the form ----------
@@ -143,13 +257,18 @@ export default class extends Controller {
 
   // A flow for another kind of destination keeps what the new one can send. The first flow gives way to its starter.
   changeDestination() {
-    const from = this.destination
+    const { state, destination: from, edge } = this
+    const written = state.converted && sameFlow(state.flow, state.writtenFrom)
+    const asWritten = written && state.code === Codegen.generate(state.writtenFrom, edge)
     this.useDestination()
     if (this.destination !== from) {
-      const untouched = this.starter && sameFlow(this.state.flow, this.starter)
-      this.state.flow = convert(this.state.flow, from, this.destination)
-      if (untouched) this.starter = compact(this.state.flow)
+      const untouched = this.starter && sameFlow(state.flow, this.starter)
+      state.flow = convert(state.flow, from, this.destination)
+      if (untouched) this.starter = compact(state.flow)
       this.offerStarter()
+      if (asWritten) this.write()
+      else if (written) state.writtenFrom = compact(state.flow)
+      Object.assign(state, { results: [], request: null })
     }
     this.changed({ rerender: true })
   }
@@ -183,6 +302,7 @@ export default class extends Controller {
 
   dragField(event, path) {
     event.dataTransfer.setData(FIELD_TYPE, path)
+    if (this.isCode) event.dataTransfer.setData("text/plain", Codegen.path(path))
     event.dataTransfer.effectAllowed = "copy"
   }
 
@@ -196,14 +316,14 @@ export default class extends Controller {
 
   linkFromTree(path) {
     this.unlink()
-    this.flowPane.link(path)
+    this.pane.link(path)
     this.inputPane.markRow(path)
   }
 
   linkFromFlow(path) {
     this.unlink()
     this.inputPane.link(path)
-    this.flowPane.markPath(path)
+    this.pane.markPath(path)
   }
 
   unlink() {

@@ -53,9 +53,7 @@ export class FlowPane {
           h("span", { class: "flow-count", text: state.loading ? "" : `${state.events.length} event${state.events.length === 1 ? "" : "s"}` }))),
       ...this.steps(this.flow.steps, null))
     this.element.replaceChildren(
-      h("header", { class: "editor-pane-header" },
-        h("h2", { class: "editor-pane-title", text: "Transform" }),
-        h("span", { class: "flow-spacer" }),
+      this.editor.transformHeader(
         h("span", { class: "editor-pane-note", id: "pills-show", text: "Pills show" }),
         h("div", { class: "editor-segmented", role: "group", "aria-labelledby": "pills-show" },
           [ [ "values", "Values" ], [ "paths", "Fields" ] ].map(([ mode, label ]) => button(label, { "aria-pressed": String(state.pills === mode), onclick: () => { state.pills = mode; this.render() } })))),

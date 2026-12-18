@@ -46,6 +46,73 @@ class DestinationsTest < ApplicationSystemTestCase
       assert_selector "dialog"
       assert_design "edit destination #{label}, Delete dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
     end
+
+    test "the screens of an HTTP endpoint #{label} meet the design criteria" do
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+
+      visit new_destination_path
+      click_on "HTTP endpoint"
+      assert_field "Endpoint URL"
+      select "A header of its own", from: "Sign in"
+      fill_in "Name", with: LONG_NAME
+      fill_in "Endpoint URL", with: "https://api.example.com/#{"a" * 200}"
+      fill_in "Header name", with: "x api key"
+      fill_in "Header value", with: "secret"
+      click_on "Create destination"
+      assert_selector ".field-error", count: 1
+      assert_design "new endpoint #{label}, with an error", lacking: [ "scroll regions" ]
+
+      fill_in "Header name", with: "x-api-key"
+      fill_in "Header value", with: "secret"
+      click_on "Create destination"
+      assert_text "Created #{LONG_NAME}."
+      find("summary", text: "How the endpoint checks a request").click
+      assert_text "a retry keeps its id"
+      assert_design "edit endpoint #{label}", lacking: [ "scroll regions" ]
+
+      click_on "Replace signing secret"
+      assert_selector "dialog[open]"
+      assert_design "edit endpoint #{label}, Replace dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
+    end
+  end
+
+  test "a user creates an endpoint, changes how postie signs in, and replaces its signing secret" do
+    sign_in_as users(:one)
+    visit new_destination_path
+
+    click_on "HTTP endpoint"
+    assert_no_field "Token"
+    fill_in "Name", with: "billing"
+    fill_in "Endpoint URL", with: "https://api.example.com/hooks"
+    select "Bearer token", from: "Sign in"
+    fill_in "Token", with: "a-secret"
+    click_on "Create destination"
+    assert_text "Created billing."
+
+    destination = Destination::Http.find_by!(name: "billing")
+    secret = destination.signing_secret
+    assert_selector "code", text: secret
+    assert_field "Token", with: "", placeholder: "Saved. Paste a new one to replace it."
+
+    select "User and password", from: "Sign in"
+    assert_no_field "Token"
+    fill_in "User", with: "postie"
+    fill_in "Password", with: "another-secret"
+    click_on "Save"
+    assert_text "Updated billing."
+    assert_equal [ "basic", "postie", "another-secret", nil ], destination.reload.then { [ it.sign_in, it.user, it.password, it.token ] }
+    assert_equal secret, destination.signing_secret
+
+    click_on "billing"
+    click_on "Replace signing secret"
+    click_on "Cancel"
+    assert_selector "code", text: secret
+    click_on "Replace signing secret"
+    within("dialog") { click_on "Replace" }
+    assert_text "Replaced the signing secret of billing."
+    assert_no_selector "code", text: secret
+    assert_selector "code", text: destination.reload.signing_secret
   end
 
   test "a user creates a destination, changes it, and deletes it" do

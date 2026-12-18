@@ -106,7 +106,8 @@
       gets: "the message Slack would get", becomes: "postie would post this to Slack.", send: "Post a message, which ends the run.",
       part: "message", preview: "Slack preview", returns: '{ text: "…" }'
     },
-    helper: "slack", // the name of its helpers in JavaScript
+    helper: "slack", // the name of its helpers in JavaScript, and what they are called with
+    calls: [ "slack.link(url, label)", 'slack.mention("here")', "slack.date(value)" ],
     frame: "chat",
     fields: [ { name: "text", required: true } ],
     // `offer` is what the editor suggests for a value, from its type and the URLs near it. `js` writes the
@@ -185,6 +186,7 @@
       gets: "the request the endpoint would get", becomes: "This event becomes the request below.", send: "Send a request, which ends the run.",
       part: "body", preview: "Request", returns: "{ body }"
     },
+    calls: [],
     frame: "request",
     fields: [ { name: "body", required: true }, { name: "method", code: true }, { name: "path", code: true }, { name: "headers", code: true } ],
     fns: {},

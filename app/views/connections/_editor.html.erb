@@ -8,11 +8,13 @@
         <%= form.select :source_id, sources.map { [ it.name, it.id, { data: { events_url: source_events_path(it) } } ] }, {},
               form: "connection-form", data: { transform_editor_target: "source", action: "transform-editor#changeSource" } %>
         <%= ui_icon :chevron_right %>
-        <%= form.select :destination_id, destinations.map { [ it.name, it.id, { data: { kind: it.kind } } ] }, {},
+        <%= form.select :destination_id, destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it) } } ] }, {},
               form: "connection-form", data: { transform_editor_target: "destination", action: "transform-editor#changeDestination" } %>
       </div>
     <% end %>
     <div class="page-header-actions">
+      <%= ui_button "Send test", icon: :destinations, disabled: true, title: "Sends the selected event for real, through the transform as it is here",
+            data: { transform_editor_target: "test", action: "transform-editor#sendTest" } %>
       <%= ui_button submit, type: "submit", form: "connection-form", variant: :primary %>
       <%= render("connections/delete_dialog", connection:) if connection.persisted? %>
     </div>

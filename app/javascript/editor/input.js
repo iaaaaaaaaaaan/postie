@@ -7,6 +7,7 @@ const DOTS = {
   skip: [ "minus_circle", "Skips" ],
   error: [ "x_circle", "Fails" ]
 }
+const NOT_RUN = [ "minus_circle", "Not run yet" ]
 const ROOTS = [ "body", "headers", "event", "source" ]
 
 export class InputPane {
@@ -67,7 +68,7 @@ export class InputPane {
     const { state } = this.editor
     this.rows.forEach(({ row, dot }, i) => {
       const result = state.results[i]
-      const [ name, label ] = DOTS[result ? result.status : "skip"]
+      const [ name, label ] = result ? DOTS[result.status] : NOT_RUN
       dot.className = `editor-dot editor-dot-${result ? result.status : "skip"}`
       dot.replaceChildren(icon(name, label))
       row.setAttribute("aria-current", String(i === state.selected))

@@ -1,11 +1,13 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/slack_test_helper"
+require "test_helpers/endpoint_test_helper"
 require Rails.root.join("db/migrate/20261212091631_replace_template_with_transform_on_connections")
 
 class ConnectionsTest < ApplicationSystemTestCase
   include DesignAudit
   include SlackTestHelper
+  include EndpointTestHelper
 
   LONG_NAME = "billing" * 20
   EVENTS = JSON.parse(Rails.root.join("test/fixtures/files/github_events.json").read)
@@ -89,6 +91,147 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "No sources yet"
       assert_design "new connection #{label}, without a source", lacking: [ "controls", "scroll regions" ]
     end
+
+    test "a transform in JavaScript #{label} meets the design criteria" do
+      record_events
+      destination = forward(url: start_endpoint { [ 422, {}, [ "unknown field " * 40 ] ] }.url, sign_in: "bearer", token: "secret")
+      Connection.create!(source: sources(:github), destination:, transform: { mode: "javascript", code: "// #{LONG_NAME}\nconsole.log('#{LONG_NAME}')\nreturn { body }" })
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+
+      visit connections_path
+      find(".list a", text: "github").click
+      assert_field "JavaScript", with: /return \{ body \}/
+      assert_design "code #{label}", lacking: [ "scroll regions" ]
+      show_pane "Output", width
+      assert_selector "dt", text: "webhook-signature:"
+      click_on "Send test"
+      assert_selector "[data-test=error]", text: "The test was refused"
+      assert_design "code #{label}, Output", lacking: [ "scroll regions" ]
+
+      show_pane "Transform", width
+      fill_in "JavaScript", with: "return body.missing.value"
+      assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined"
+      assert_design "code #{label}, with an error", lacking: [ "scroll regions" ]
+
+    end
+  end
+
+  test "a user shapes the request of an endpoint in JavaScript, tests it, and saves it" do
+    record_events
+    endpoint = start_endpoint
+    destination = forward(url: "#{endpoint.url}/hooks", sign_in: "bearer", token: "a-secret")
+    push = sources(:github).events.newest_first.find { it.headers["x-github-event"] == "push" }
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "github", from: "Source"
+    select "billing", from: "Destination"
+    assert_selector ".editor-event", count: EVENTS.size
+    assert_selector ".output-request-line", text: "POST #{endpoint.url}/hooks"
+    assert_selector "dd", text: "Bearer ••••••••"
+    assert_no_text "a-secret"
+
+    click_on "JavaScript"
+    assert_field "JavaScript", with: /\Areturn \{ body: text\(body\) \}/
+    fill_in "JavaScript", with: 'return headers["x-github-event"] === "push" ? { body: { by: body.pusher.name }, path: `/${source.name}` } : null'
+    assert_selector ".output-summary .badge", text: "7 send"
+    assert_selector ".output-status", text: "The code returned null, so postie sends nothing."
+    find(".editor-event", text: "##{push.id} ").click
+    assert_selector ".output-request-line", text: "POST #{endpoint.url}/hooks/github"
+    shown = find(".output-body").text
+
+    assert_no_difference -> { Connection.count + Delivery.count } do
+      click_on "Send test"
+      assert_selector "[data-test=send]", text: "Test accepted"
+    end
+    assert_text "The endpoint answered 200 OK."
+    request = endpoint.requests.pop(true)
+    assert_equal [ "/hooks/github", JSON.parse(shown), "Bearer a-secret" ], [ request.path, JSON.parse(request.body), request.headers["authorization"] ]
+    assert signed?(request, destination.signing_secret)
+    assert_no_text "That was for an earlier version"
+
+    click_on "Create connection"
+    assert_text "Created github to billing."
+    perform_enqueued_jobs { post_hook push }
+    assert_equal [ "/hooks/github", JSON.parse(shown) ], endpoint.requests.pop(true).then { [ it.path, JSON.parse(it.body) ] }
+
+    click_on "github to billing"
+    assert_field "JavaScript", with: /\Areturn headers/
+    assert_selector ".output-summary .badge", text: "8 send"
+    click_on "Visual"
+    assert_text "Code does not turn back into steps"
+    assert_selector ".flow-send"
+    assert_text "That was for an earlier version", count: 0
+    click_on "JavaScript"
+    assert_field "JavaScript", with: /\Areturn headers/
+  end
+
+  test "Slack gets a test of a flow that is not saved, and the result says when it is about something else" do
+    record_events
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".output-message-body", text: "Saved"
+    find(".flow-gap").send_keys(" not yet")
+    click_on "Send test"
+    assert_selector "[data-test=send]", text: "Test delivered\nSlack answered 200 OK."
+    assert_equal [ "Saved not yet" ], texts_sent_to(slack)
+    assert_equal sending("Saved"), connection.reload.transform
+
+    find(".flow-gap").send_keys("!")
+    assert_selector "[data-test=send]", text: "That was for an earlier version or another event."
+
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/status/404")
+    click_on "Send test"
+    assert_selector "[data-test=error]", text: "The test was refused\nSlack answered 404 Not Found. Nothing is at this URL."
+  end
+
+  test "a flow and its code keep their changes when the user goes back and forth" do
+    record_events
+    forward(url: "https://api.example.com/hooks")
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "deploys", from: "Destination"
+    select "github", from: "Source"
+    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+    click_on "JavaScript"
+    assert_text "This flow became code."
+    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+
+    # Code that nobody changed follows the flow to another kind of destination.
+    select "billing", from: "Destination"
+    assert_field "JavaScript", with: /\Areturn \{ body: `/
+    select "deploys", from: "Destination"
+    assert_field "JavaScript", with: /\Areturn \{ text: `/
+
+    fill_in "JavaScript", with: "return { text: 'Mine' }"
+    assert_selector ".output-message-body", text: "Mine"
+    click_on "Back to the flow"
+    assert_selector ".output-message-body", text: "pull_request by mina"
+    click_on "JavaScript"
+    assert_field "JavaScript", with: "return { text: 'Mine' }"
+
+    click_on "Visual"
+    all(".flow-gap").last.send_keys("!")
+    click_on "JavaScript"
+    assert_field "JavaScript", with: /full_name\)\}!`/
+  end
+
+  test "Tab indents code, and Escape then Tab leaves it" do
+    connection = connect_github({ mode: "javascript", code: "return null" })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find_field("JavaScript").send_keys(:home, :tab)
+    assert_field "JavaScript", with: "  return null"
+    send_keys :escape, :tab
+    assert_not_equal "TEXTAREA", page.active_element.tag_name.upcase
+    assert_field "JavaScript", with: "  return null"
   end
 
   test "a user builds a flow from the starter, saves it, and Slack gets what the editor showed" do

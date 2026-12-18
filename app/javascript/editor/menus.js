@@ -17,7 +17,7 @@ export class Popover {
     this.close()
     this.anchor = anchor
     this.build = build
-    anchor.classList.add("editor-anchor")
+    anchor.toggleAttribute("data-anchor", true)
     // The menu opens on the side of its opener that has more room, and fits there.
     const place = anchor.getBoundingClientRect()
     this.element.classList.toggle("is-above", place.top > innerHeight - place.bottom)
@@ -47,7 +47,7 @@ export class Popover {
     const key = this.anchor.dataset.menu
     const again = key && root.querySelector(`[data-menu="${key}"]`)
     if (!again) return this.close()
-    again.classList.add("editor-anchor")
+    again.toggleAttribute("data-anchor", true)
     this.anchor = again
   }
 
@@ -61,7 +61,7 @@ export class Popover {
   }
 
   closed() {
-    this.anchor?.classList.remove("editor-anchor")
+    this.anchor?.removeAttribute("data-anchor")
     this.anchor = null
   }
 
