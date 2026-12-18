@@ -1,0 +1,20 @@
+module DeliveryTestHelper
+  def connect(source, name = "deploys")
+    Connection.create!(source:, destination: Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello"))
+  end
+
+  # An event with what became of it on each connection, such as { connection => :failed }. A try that is not over is :retrying.
+  def receive_event(source, outcomes = {}, body: "{}", headers: {}, at: Time.current)
+    source.events.create!(body:, headers:, created_at: at).tap do |event|
+      event.deliveries.destroy_all
+      outcomes.each do |connection, outcome|
+        status = { retrying: :pending, queued: :pending }.fetch(outcome, outcome)
+        delivery = event.deliveries.create!(connection:, status:, created_at: at, next_attempt_at: 5.minutes.from_now)
+        next if outcome.in?(%i[ queued skipped ])
+
+        answer = { delivered: [ 200, "ok" ], failed: [ 404, "no_service" ], retrying: [ 503, "busy" ] }.fetch(outcome)
+        delivery.attempts.create!(sent_at: at, duration: 81, request_body: "{}", response_code: answer.first, response_body: answer.last)
+      end
+    end
+  end
+end

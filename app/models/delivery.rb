@@ -8,6 +8,8 @@ class Delivery < ApplicationRecord
 
   enum :status, %w[ pending delivered skipped failed ].index_by(&:itself)
 
+  include Wired
+
   attribute :next_attempt_at, default: -> { Time.current }
 
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }

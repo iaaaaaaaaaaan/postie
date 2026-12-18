@@ -1,0 +1,43 @@
+require "test_helper"
+require "test_helpers/delivery_test_helper"
+
+class OpenPagesTest < ActionCable::TestCase
+  include DeliveryTestHelper
+
+  setup { @event = events(:push) }
+
+  test "an event that arrives is a signal to the wire, without a word about it" do
+    assert_broadcasts("wire", 1) { receive_event(sources(:github), body: '{"note":"private"}') }
+
+    assert_no_match "private", broadcasts("wire").last
+  end
+
+  test "a delivery that changes is a signal to the wire and to the page of its event" do
+    connection = connect(sources(:github))
+    delivery = @event.deliveries.create!(connection:)
+
+    assert_broadcasts("wire", 1) do
+      assert_broadcasts(@event.to_gid_param, 1) { delivery.update!(status: :delivered) }
+    end
+  end
+
+  test "nothing that is rolled back is a signal" do
+    assert_no_broadcasts("wire") do
+      Event.transaction do
+        receive_event(sources(:github))
+        raise ActiveRecord::Rollback
+      end
+    end
+  end
+
+  test "an event is kept when the open pages cannot be told" do
+    Turbo::StreamsChannel.define_singleton_method(:broadcast_refresh_to) { |*| raise "the cable database is down: secret" }
+    log = capture_log { receive_event(sources(:github)) }
+
+    assert_match "The open pages were not told of a change: RuntimeError", log
+    assert_no_match "secret", log
+    assert_equal 2, Event.count
+  ensure
+    Turbo::StreamsChannel.singleton_class.remove_method(:broadcast_refresh_to)
+  end
+end
