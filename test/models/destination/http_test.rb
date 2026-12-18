@@ -222,6 +222,23 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  %w[ POST PUT PATCH DELETE ].each do |method|
+    test "a #{method} that gets no answer in time goes out once" do
+      late = Queue.new
+      endpoint = start_endpoint { late.pop.then { [ 200, {}, [] ] } }
+
+      stub_const(Destination::OverHttp, :TIMEOUTS, { read_timeout: 0.3 }) do
+        outcome = forward(url: endpoint.url).deliver(sending_payload("body" => "a", "method" => method))
+
+        assert_instance_of Destination::Retry, outcome
+        assert_equal "The endpoint did not answer in time.", outcome.exchange.error
+      end
+      assert_equal [ method ], Array.new(endpoint.requests.size) { endpoint.requests.pop.method }
+    ensure
+      late.close
+    end
+  end
+
   test "an answer that never ends is read for a while, and then counts as it came" do
     endless = Enumerator.new { |chunks| loop { chunks << "more " * 1_000 } }
     endpoint = start_endpoint { [ 200, {}, endless ] }

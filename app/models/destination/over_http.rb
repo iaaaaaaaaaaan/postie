@@ -81,12 +81,13 @@ module Destination::OverHttp
       response.is_a?(Net::HTTPSuccess)
     end
 
-    # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over.
+    # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over. Without
+    # max_retries, Net::HTTP would send a PUT or a DELETE that got no answer a second time on its own.
     def send_out(request)
       uri = request.uri
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-      Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", **TIMEOUTS) do |http|
+      Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", max_retries: 0, **TIMEOUTS) do |http|
         http.request(Net::HTTPGenericRequest.new(request.method, true, true, uri.request_uri, request.headers), request.body) do |response|
           body = "".b
           response.read_body do |chunk|
