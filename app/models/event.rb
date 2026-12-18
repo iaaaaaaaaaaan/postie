@@ -1,13 +1,13 @@
 # A webhook that postie took. Its body is JSON, and raw_body is what came instead, when that was not JSON.
 class Event < ApplicationRecord
-  include JsonBody
+  include JsonBody, Repeat
 
   belongs_to :source
   has_many :deliveries
 
   validate -> { errors.add(:body, "must be JSON in UTF-8") unless json? }
 
-  after_create :deliver_later
+  after_create :deliver_later, unless: :repeat?
   after_create_commit -> { @stored_at = Time.current }
 
   scope :newest_first, -> { order(id: :desc) }
@@ -47,9 +47,10 @@ class Event < ApplicationRecord
   end
 
   private
+    # Returns how many connections take it.
     def deliver_later
-      source.connections.lock("FOR KEY SHARE SKIP LOCKED").each do |connection|
+      source.connections.lock("FOR KEY SHARE SKIP LOCKED").each { |connection|
         DeliveryJob.perform_later(deliveries.create!(connection:).id)
-      end
+      }.size
     end
 end

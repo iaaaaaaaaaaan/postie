@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_173431) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_174130) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -78,6 +78,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_173431) do
     t.string "read_as", default: "json", null: false
     t.text "raw_body"
     t.integer "answer_status", default: 202, null: false
+    t.bigint "repeat_of_id"
+    t.datetime "sent_anyway_at"
+    t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "(sender_id IS NOT NULL)"
     t.index ["source_id"], name: "index_events_on_source_id"
   end
 

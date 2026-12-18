@@ -1,4 +1,5 @@
 <%# locals: (event:) -%>
+<%= render "events/repeat", event: event if event.repeat? %>
 <% if event.request_method %>
   <p>
     <%= request_line event %><%= ", no query" if event.query_string.blank? %>.

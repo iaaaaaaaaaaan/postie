@@ -13,7 +13,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     @source.paste_signing_secret("whsec_wrong")
   end
 
-  teardown { [ RefusedRequest, Event, Source ].each(&:delete_all) }
+  teardown { [ RefusedRequest, Event, Destination, Source ].each(&:delete_all) }
 
   test "two presses at the same moment let a request in once" do
     @source.receive(signed_webhook)
@@ -87,6 +87,39 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
       assert_equal first.reload.sender.title, first.name
       Source.delete_all
     end
+  end
+
+  test "two copies of a webhook that arrive at the same moment make one delivery" do
+    @source.update!(signature_check: nil)
+    Connection.create!(source: @source, destination: Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello"))
+    copies = []
+
+    # The table lock stops both before either is in the database.
+    Event.transaction do
+      Event.lease_connection.execute "LOCK TABLE events IN SHARE MODE"
+      copies = Array.new(2) { Thread.new { Source.find(@source.id).receive(Webhook.new(headers: { "x-github-event" => "push", "x-github-delivery" => "72d3162e" }, body: "{}")) } }
+      wait_until_blocked copies.size
+    end
+
+    events = copies.map(&:value).sort_by(&:id)
+    assert_equal [ nil, events.first.id ], events.map(&:repeat_of_id)
+    assert_equal 1, Delivery.count
+  end
+
+  test "two presses of Send anyway at the same moment send a repeat once" do
+    @source.update!(signature_check: nil)
+    Connection.create!(source: @source, destination: Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello"))
+    _, repeat = Array.new(2) { @source.receive(Webhook.new(headers: { "x-github-event" => "push", "x-github-delivery" => "72d3162e" }, body: "{}")) }
+    presses = []
+
+    Event.transaction do
+      Event.lock.find(repeat.id)
+      presses = Array.new(2) { Thread.new { Event.find(repeat.id).send_anyway } }
+      wait_until_blocked presses.size
+    end
+
+    assert_equal [ 0, 1 ], presses.map(&:value).sort
+    assert_equal 1, repeat.deliveries.count
   end
 
   test "a secret that a person saves while another turns the check off is not kept" do
