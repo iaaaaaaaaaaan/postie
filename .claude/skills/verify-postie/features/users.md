@@ -9,11 +9,11 @@
 - `users-deactivate` turns off the access of a user at once. You cannot deactivate yourself.
 - `users-reactivate` turns the access back on.
 - `users-handles` keeps the names that a user has in other tools, such as a GitHub login. [Chats and mail](./chats.md) covers what they are for.
-- `users-phone` shows the list without horizontal scrolling, with the account in the **Menu**.
+- `users-phone` shows the list without horizontal scrolling, with the navigation at the bottom.
 
 ## How to get to it (user POV)
 
-- Click **Users** in the navigation. On a phone, click **Menu** first.
+- Click **Users** in the navigation. On a phone, the navigation is the bar at the bottom.
 - Click **Add user**, **Edit handles**, **Deactivate**, or **Reactivate** on **Users**.
 
 ## Driving it with verify
@@ -26,7 +26,7 @@ Preconditions:
 
 - **Add a user.** Try a taken email address, then a new one. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/users" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/users" "shot:users-before" "click:Add user" "path:/users/new" "fill:Email address=admin@example.com" "click:Add user" "see:Email address has already been taken" "shot:user-error" "fill:Email address=one@example.com" "click:Add user" "see:Added one@example.com." "path:/users" "see:No password" "shot:users-after" "mail:1" "shot:user-mail"`. Output ends `OK`. `user-mail.png` shows a mail to `one@example.com`.
 - **Turn access off and on.** Deactivate the new user, then reactivate them. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/users" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/users" "click:Deactivate one@example.com" "see:Deactivated one@example.com." "shot:user-deactivated" "click:Reactivate one@example.com" "see:Reactivated one@example.com." "shot:user-reactivated"`. `user-deactivated.png` shows the status **Deactivated** and only **Reactivate** next to `one@example.com`. `admin@example.com` has no **Deactivate**.
-- **Phone, light and dark.** Open the list and the menu at phone width. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "size:390x844" "scheme:light" "visit:/users" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/users" "nosee:Sign out" "click:Menu" "see:Sign out" "shot:users-phone-light" "scheme:dark" "shot:users-phone-dark"`. Output ends `OK title="Users · Postie"`.
+- **Phone, light and dark.** Open the list at phone width, and leave it by the bar at the bottom. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "size:390x844" "scheme:light" "visit:/users" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/users" "shot:users-phone-light" "scheme:dark" "shot:users-phone-dark" "click:Account" "path:/account" "see:You sign in with your password." "shot:account-phone-dark"`. Output ends `OK title="Your account · Postie"`.
 - **Stored value.** Read the users from the database of the run. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p User.order(:id).pluck(:email_address, :deactivated_at)'`. Output is `[["admin@example.com", nil], ["one@example.com", nil]]`.
 - **Proof.** Cite `users-*.png` and `user-*.png` in `tmp/verify-evidence/<RUN_ID>/`.
 

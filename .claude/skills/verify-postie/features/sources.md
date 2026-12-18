@@ -19,7 +19,7 @@
 
 ## How to get to it (user POV)
 
-- Click **Sources** in the navigation. On a phone, click **Menu** first.
+- Click **Sources** in the navigation. On a phone, the navigation is the bar at the bottom.
 - Click **New source** on **Sources**, or click the name of a source.
 - Click **Send a sample**, **Edit**, **Delete**, or **Replace URL** on a source.
 - Click **Stop it now** beside an old URL or secret on a source.
