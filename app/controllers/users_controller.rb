@@ -1,6 +1,6 @@
 class UsersController < ApplicationController
   def index
-    @users = User.order(:email_address)
+    @users = User.includes(:handles).order(:email_address)
   end
 
   def new

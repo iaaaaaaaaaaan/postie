@@ -20,8 +20,8 @@ class Delivery < ApplicationRecord
     return give_up if give_up_at.past?
 
     case Transform.run(connection.transform, event.envelope, connection.destination.kind)
-    in Transform::Sent(payload:)
-      post payload
+    in Transform::Sent(payload:, thread:)
+      post payload, thread
     in Transform::Skipped
       update!(status: :skipped, last_error: nil)
     in Transform::Failed(message:)
@@ -32,11 +32,11 @@ class Delivery < ApplicationRecord
   end
 
   private
-    def post(payload)
+    def post(payload, thread)
       message = Destination::Message.new(id: "postie-#{id}", payload:, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = connection.destination.deliver(message)
+      outcome = Conversation.join(connection, thread) { |conversation| connection.destination.deliver(message.with(conversation:)) }
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
       record(sent_at:, duration:, **outcome.exchange.to_h)
 

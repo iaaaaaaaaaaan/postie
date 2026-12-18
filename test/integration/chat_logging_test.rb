@@ -1,0 +1,62 @@
+require "test_helper"
+require "test_helpers/endpoint_test_helper"
+
+# Each kind from its form to a delivered message, and nothing on the way that keeps its secrets.
+class ChatLoggingTest < ActionDispatch::IntegrationTest
+  include EndpointTestHelper
+
+  TOKEN = "123456789:AAsecretsecretsecretsecretsecretsecret"
+
+  setup { @endpoint = start_endpoint { |request| [ 200, {}, [ { ok: true, said: "#{request.path} #{request.headers["authorization"]}" }.to_json ] ] } }
+
+  {
+    "discord" => { webhook_url: "/api/webhooks/1/secret" },
+    "teams" => { webhook_url: "/workflows/secret?sig=secret%2Bsig" },
+    "google_chat" => { webhook_url: "/v1/spaces/A/messages?key=secretkey&token=secret%2Btoken" },
+    "telegram" => { bot_token: TOKEN, chat_id: "-1001234567890" },
+    "matrix" => { homeserver: "", room_id: "!abc:example.org", access_token: "secret_token" },
+    "mattermost" => { webhook_url: "/hooks/secret" }
+  }.each do |kind, setup|
+    test "#{kind} delivers, and neither the log nor the attempt has its secret" do
+      sign_in_as users(:one)
+      setup = setup.to_h { |name, value| [ name, name.in?(%i[ webhook_url homeserver ]) ? "#{@endpoint.url}#{value}" : value ] }
+
+      log = capture_log { post destinations_path, params: { kind:, destination: { name: "team", **setup } } }
+      assert_redirected_to destinations_path
+      Connection.create!(source: sources(:github), destination: Destination.find_by!(name: "team"), transform: sending("a private note"))
+      log += capture_log do
+        post hook_path(sources(:github).token), params: +"{}"
+        stub_const(Destination::Telegram, :API, @endpoint.url) { perform_enqueued_jobs }
+      end
+
+      assert_match(/secret/, @endpoint.requests.pop(true).then { "#{it.path} #{it.headers}" })
+      attempt = Attempt.sole
+      assert_equal "delivered", attempt.delivery.status
+      assert_no_match(/secret/, attempt.attributes.to_json)
+      assert_match "INSERT INTO \"attempts\"", log
+      assert_no_match(/secret|private/, log)
+    end
+  end
+
+  test "a mail is delivered, and its text is not in the log" do
+    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
+    Connection.create!(source: sources(:github), destination:, transform: sending("a private note"))
+    post hook_path(sources(:github).token), params: +"{}"
+
+    log = capture_log { assert_emails(1) { perform_enqueued_jobs } }
+
+    assert_equal "delivered", Delivery.sole.status
+    assert_equal [ "a private note", "a private note" ], ActionMailer::Base.deliveries.last.then { [ it.subject, it.body.decoded ] }
+    assert_no_match(/private/, log)
+  end
+
+  test "without mail the delivery says why, and is not tried again" do
+    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
+    Connection.create!(source: sources(:github), destination:, transform: sending("Hello"))
+    post hook_path(sources(:github).token), params: +"{}"
+
+    without_mail { assert_no_emails { perform_enqueued_jobs } }
+
+    assert_equal [ "failed", Destination::Mail::OFF ], Delivery.sole.then { [ it.status, it.last_error ] }
+  end
+end

@@ -1,0 +1,202 @@
+require "application_system_test_case"
+require "test_helpers/design_audit"
+require "test_helpers/endpoint_test_helper"
+
+# The kinds of destination that take a message: their setup, the editor with each of them, threads and mentions.
+class ChatsTest < ApplicationSystemTestCase
+  include DesignAudit
+  include EndpointTestHelper
+
+  LONG_NAME = "billing" * 20
+  LONG_TITLE = "Fix <!here> @everyone *all* of it " * 8
+
+  setup do
+    users(:one).handles.create!(kind: "github", name: "mina")
+    { "google_chat" => "107394625510", "discord" => "80351110224678912", "slack" => "U04MINAPRK" }.each { |kind, name| users(:one).handles.create!(kind:, name:) }
+  end
+
+  teardown { stop_emulating }
+
+  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
+    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+
+    test "the setup of each kind and the handles of a person #{label} meet the design criteria" do
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+
+      without_mail do
+        %w[ telegram matrix mail ].each do |kind|
+          visit new_destination_path(kind:)
+          assert_field "Name"
+          assert_design "new #{kind} destination #{label}", lacking: [ "scroll regions" ]
+        end
+      end
+
+      visit users_path
+      assert_text "No handles yet, so a message cannot mention them."
+      assert_design "users #{label}, with handles", lacking: [ "controls", "scroll regions" ]
+      edit_handles_of users(:one)
+      fill_in "Discord user ID", with: "mina"
+      click_on "Save handles"
+      assert_selector ".field-error", count: 1
+      assert_design "handles #{label}, with an error", lacking: [ "scroll regions" ]
+    end
+
+    test "the editor of a chat and of a mail #{label} meets the design criteria" do
+      record pull_request("opened", 45, "jun"), pull_request("closed", 45, "mina")
+      google_chat "#{start_endpoint.url}/v1/spaces/a/messages?key=b&token=c"
+      teams = Destination::Teams.create!(name: "ops", webhook_url: "#{start_endpoint.url}/workflows/a")
+      mail = Destination::Mail.create!(name: LONG_NAME, address: "#{"team" * 10}@example.com")
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+
+      visit new_connection_path
+      select "eng", from: "Destination"
+      select "github", from: "Source"
+      mention "jun", event: 1, width: width
+      select "number matches (45 here)", from: "Same thread when"
+      assert_design "chat editor #{label}", lacking: [ "scroll regions" ]
+      show_pane "Output", width
+      assert_text "jun, so it stays plain text."
+      find(".editor-event", match: :first, visible: :all).execute_script("this.click()")
+      assert_text "This event replies in its thread"
+      assert_design "chat editor #{label}, Output with a thread", lacking: [ "scroll regions" ]
+
+      show_pane "Transform", width
+      select teams.name, from: "Destination"
+      assert_text "a follow-up has nothing to reply to"
+      add_field "title", "pull_request.title"
+      assert_design "Teams editor #{label}", lacking: [ "scroll regions" ]
+
+      without_mail { visit new_connection_path }
+      select mail.name, from: "Destination"
+      select "github", from: "Source"
+      show_pane "Output", width
+      assert_text "postie cannot send mail yet."
+      assert_selector ".output-subject"
+      assert_design "mail editor #{label}, Output while mail is off", lacking: [ "scroll regions" ]
+    end
+  end
+
+  test "a follow-up joins the thread of the first message, and a mention reaches its person" do
+    record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina"), pull_request("closed", 45, "mina")
+    endpoint = start_endpoint { [ 200, {}, [ { thread: { name: "spaces/a/threads/b" } }.to_json ] ] }
+    google_chat "#{endpoint.url}/v1/spaces/a/messages?key=b&token=c"
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "eng", from: "Destination"
+    select "github", from: "Source"
+    assert_no_text "replies in its thread"
+    mention "mina"
+    assert_selector ".flow-pill", text: "@mina"
+    select "number matches (45 here)", from: "Same thread when"
+    assert_text "The first message for 45, from event ##{sources(:github).events.order(:id).second.id}"
+    select "deploys", from: "Destination"
+    assert_text "a follow-up has nothing to reply to"
+    select "eng", from: "Destination"
+    assert_select "Same thread when", selected: "number matches (45 here)"
+    assert_selector ".output-reply .output-mention", exact_text: "@mina"
+    assert_selector ".output-payload", text: 'by <chat-user data-user=\"users/107394625510\">'
+    click_on "Create connection"
+    assert_text "Created github to eng."
+
+    click_on "github to eng"
+    assert_select "Same thread when", selected: "number matches (45 here)"
+    find(".editor-event", text: "##{sources(:github).events.order(:id).second.id} ").click
+    assert_selector ".output-warnings", text: "Nobody in Users has the handle jun, so it stays plain text."
+    assert_text "The first message for 45. The next ones go in its thread."
+    click_on "JavaScript"
+    assert_field "JavaScript", with: /googleChat\.person\(body\?\.sender\?\.login\)/
+    assert_selector ".output-warnings", text: "handle jun"
+
+    perform_enqueued_jobs { post_pull_requests [ "opened", 47 ], [ "opened", 48 ], [ "closed", 47 ] }
+    keys = Array.new(3) { JSON.parse(endpoint.requests.pop(true).body).dig("thread", "threadKey") }
+    assert_equal [ true, false ], [ keys.first == keys.last, keys.first == keys.second ]
+  end
+
+  test "a flow moved to another kind keeps its message, and the code that a person wrote goes along" do
+    record pull_request("closed", 45, "mina")
+    Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/a")
+    Destination::Teams.create!(name: "ops", webhook_url: "https://example.com/workflows/a")
+    Destination::Mail.create!(name: "team", address: "team@example.com")
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "team", from: "Destination"
+    select "github", from: "Source"
+    add_field "subject", "pull_request.title"
+    assert_selector ".output-subject", exact_text: LONG_TITLE.squish.truncate(200, omission: "…")
+    mention = "pull_request by mina in acme/site"
+    assert_selector ".output-message-body", text: mention
+
+    select "ops", from: "Destination"
+    assert_selector ".output-message-body strong", text: LONG_TITLE.squish
+    assert_selector ".output-message-body", text: mention
+    select "alerts", from: "Destination"
+    assert_selector ".output-message-body", text: /\A#{Regexp.escape(LONG_TITLE.squish)}\s+#{mention}\z/
+    assert_selector ".output-payload", text: "Fix \\\\<!here> \\\\@everyone \\\\*all\\\\*"
+    select "deploys", from: "Destination"
+    assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
+
+    click_on "JavaScript"
+    fill_in "JavaScript", with: 'return { text: `See slack.com, ${slack.person("mina")}` }'
+    assert_selector ".output-mention", exact_text: "@mina"
+    select "alerts", from: "Destination"
+    assert_field "JavaScript", with: 'return { text: `See slack.com, ${discord.person("mina")}` }'
+    assert_selector ".output-payload", text: "See slack.com, <@80351110224678912>"
+  end
+
+  test "a person gives a colleague a handle" do
+    sign_in_as users(:one)
+    click_on "Users"
+    edit_handles_of users(:two)
+    fill_in "GitHub login", with: "@mina"
+    click_on "Save handles"
+    assert_text "GitHub login belongs to another person"
+    fill_in "GitHub login", with: "@jun"
+    click_on "Save handles"
+    assert_text "Saved the handles of two@example.com."
+    assert_selector ".list-item", text: /two@example\.com.*GitHub login\s+jun/m
+  end
+
+  private
+    def google_chat(webhook_url) = Destination::GoogleChat.create!(name: "eng", webhook_url:)
+
+    def pull_request(action, number, login)
+      { action:, number:, pull_request: { title: LONG_TITLE, html_url: "https://example.com/#{number}" }, sender: { login: }, repository: { full_name: "acme/site" } }
+    end
+
+    def record(*bodies)
+      bodies.each { |body| sources(:github).events.create!(headers: { "content-type" => "application/json", "x-github-event" => "pull_request" }, body: body.to_json) }
+    end
+
+    def post_pull_requests(*all)
+      all.each { |action, number| record pull_request(action, number, "mina") }
+    end
+
+    def edit_handles_of(user)
+      find(".list-item", text: user.email_address).click_on "Edit handles"
+    end
+
+    def mention(login, event: 0, width: 1440)
+      show_pane "Input", width
+      all(".editor-event", minimum: event + 1)[event].click
+      show_pane "Transform", width
+      find(".flow-pill", exact_text: login).click
+      find(".editor-menu-row", text: "Mention in chat").click
+      send_keys :escape
+    end
+
+    def add_field(part, path)
+      click_on "Add a field to the #{part}"
+      fill_in "Search fields", with: path
+      find(".editor-menu-row", text: path, match: :first).click
+    end
+
+    def assert_select(label, selected:) = assert_field(label, type: "select") && assert_equal(selected, find_field(label).find("option:checked").text)
+
+    def show_pane(name, width)
+      find(".editor-tabs button", text: name).click if width < 900
+    end
+end

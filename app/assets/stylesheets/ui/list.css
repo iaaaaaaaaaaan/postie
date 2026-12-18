@@ -39,6 +39,28 @@
     grid-column: 1 / -1;
   }
 
+  /* What is known of an item: short names and values that share a line where they fit. */
+  .list-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-16);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--line-sm);
+    overflow-wrap: anywhere;
+
+    dt,
+    dd {
+      display: inline;
+    }
+
+    dd {
+      margin-inline-start: var(--space-4);
+      color: var(--color-text);
+      font-family: var(--font-mono);
+    }
+  }
+
   .list-actions {
     display: flex;
     flex-wrap: wrap;

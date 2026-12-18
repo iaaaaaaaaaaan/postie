@@ -1,0 +1,34 @@
+# What a person is called in one place: a login that events have, or the id that a kind of destination mentions them by.
+# A value of an event finds its person by any of them, or by their address.
+class Handle < ApplicationRecord
+  Kind = Data.define(:label, :example, :format, :rule)
+  GITHUB = Kind.new("GitHub login", "mina", /\A[a-z\d](?:-?[a-z\d]){0,38}\z/i, "is letters, digits and single dashes")
+
+  belongs_to :user
+
+  normalizes :name, with: ->(name) { name.strip }
+  before_validation { self.name = name&.delete_prefix("@") unless kind == "matrix" } # only there is it part of the name
+
+  validates :kind, inclusion: { in: ->(_) { kinds.keys } }
+  validates :name, uniqueness: { scope: :kind, case_sensitive: false, message: "belongs to another person" }
+  validate { errors.add(:name, definition.rule) if definition && !name.match?(definition.format) }
+
+  class << self
+    def kinds
+      @kinds ||= { "github" => GITHUB, **Destination.kinds.select(&:handle).to_h { [ it.kind, it.handle ] } }
+    end
+
+    # An error names the field as the form does.
+    def human_attribute_name(name, options = {})
+      (options[:base]&.definition&.label if name.to_s == "name") || super
+    end
+
+    # The names of everyone who can sign in, for the mentions of a transform.
+    def directory
+      User.active.joins(:handles).distinct.includes(:handles).map { |user| { email: user.email_address, **user.handles.to_h { [ it.kind, it.name ] } } }
+    end
+  end
+
+  def definition = self.class.kinds[kind]
+  def position = self.class.kinds.keys.index(kind)
+end

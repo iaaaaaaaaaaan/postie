@@ -48,6 +48,17 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "The test was refused", "Slack answered 403 Forbidden. It does not let postie in.", "invalid_token" ], response.parsed_body.values_at("title", "text", "answer")
   end
 
+  test "a chat says in its answer what is wrong, and a test starts no thread" do
+    endpoint = start_endpoint { [ 400, {}, [ '{"ok":false,"description":"Bad Request: chat not found"}' ] ] }
+    destination = Destination::Telegram.create!(name: "on call", bot_token: "123456789:#{"a" * 35}", chat_id: "-100123")
+
+    assert_no_difference -> { Conversation.count } do
+      stub_const(Destination::Telegram, :API, endpoint.url) { send_test destination, sending("Hello").merge("thread" => "body.ref") }
+    end
+
+    assert_equal "Telegram answered 400 Bad Request. The bot cannot find this chat. Check the chat ID, and add the bot to the chat.", response.parsed_body["text"]
+  end
+
   test "an endpoint that nobody runs" do
     endpoint = start_endpoint
     endpoint.stop

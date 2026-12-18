@@ -44,7 +44,8 @@ Rails.application.configure do
   # Set localhost to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "localhost", port: ENV.fetch("PORT", 3000) }
 
-  config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
+  config.x.destinations.stand_in = %r{http://127\.0\.0\.1:\d+/\S*}
+  config.x.destinations.telegram_api = ENV["TELEGRAM_API_URL"]
   config.x.sns.fake_url = ENV["SNS_FAKE_URL"]
 
   # A contributor has no key to the credentials, so development reads these secrets from the environment.

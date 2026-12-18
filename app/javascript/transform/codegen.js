@@ -76,7 +76,7 @@
   }
 
   // ---------- values ----------
-  // A piece of code is { code, type }, with the type "text", "number" or "any".
+  // A piece of code is { code, type }, with the type "text", "number", "any", or "written" by a helper of the destination.
 
   const ROOTS = [ "body", "headers", "event", "source" ]
   const NAME = /^[A-Za-z_$][\w$]*$/
@@ -119,7 +119,9 @@
     }
     const value = (v, from) => v.fns.reduce((x, f) => (FNS[f.fn]
       ? { code: FORMATS[f.fn](x, f), type: FNS[f.fn].out }
-      : { code: edge.fns[f.fn].js(x, f, (url) => value(url, from).code), type: "text" }), { code: read(from, segments(v.path)), type: "any" })
+      : { code: edge.fns[f.fn].js(x, f, (url) => value(url, from).code, edge.helper), type: "written" }), { code: read(from, segments(v.path)), type: "any" })
+    // A value as the message has it. Where a person can type markup, its helper keeps the value a plain text.
+    const written = (x) => (x.type === "written" ? x.code : edge.literal ? `${edge.helper}.text(${x.code})` : asText(x))
 
     // ---------- rules ----------
     // `x === "a"` is the same as `text(x) === "a"`, unless something other than a text reads as "a".
@@ -148,7 +150,7 @@
       const pieces = parts.filter((part) => part.t !== "text" || part.text !== "").map((part) => {
         if (part.t === "text") return { text: part.text }
         if (part.t === "token") return { code: edge.tokens[part.token].js }
-        if (part.t === "value") return { code: asText(value(part.value, from)) }
+        if (part.t === "value") return { code: written(value(part.value, from)) }
         return { code: `${call("list", value(part.list, from).code)}.map((item) => ${string(part.parts, "item")}).join(${json(part.sep)})` }
       })
       if (pieces.every((piece) => piece.text !== undefined)) return json(pieces.map((piece) => piece.text).join(""))

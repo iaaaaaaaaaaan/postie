@@ -1,26 +1,20 @@
+# An incoming webhook of Slack, which posts to the one channel it was made for.
+#
+# Slack takes about one message a second for each channel, and lets short bursts go over it.
+# https://docs.slack.dev/apis/web-api/rate-limits
 class Destination::Slack < Destination
-  include OverHttp
+  include IncomingWebhook
 
-  WEBHOOK_URL = %r{\A#{Regexp.union([ "https://hooks.slack.com/", Rails.configuration.x.slack.fake_url ].compact)}[\w/-]+\z}
-
-  setup :webhook_url, as: :url, label: "Webhook URL", secret: true,
-    hint: "In Slack, add an incoming webhook to a channel and copy its URL. Anyone who has the URL can post to the channel."
-
-  validates :webhook_url, format: { with: WEBHOOK_URL, message: "must start with https://hooks.slack.com/" }
+  takes_webhook_url %r{https://hooks\.slack\.com/[\w/-]+},
+    hint: "In Slack, add an incoming webhook to a channel and copy its URL.",
+    message: "must start with https://hooks.slack.com/"
 
   def self.title = "Slack"
   def self.who = "Slack"
+  def self.handle = Handle::Kind.new("Slack member ID", "U024BE7LH", /\A[UW][A-Z0-9]{2,}\z/, "starts with U or W, like U024BE7LH")
 
   private
-    def request_for(message)
-      Request.new("POST", URI(webhook_url), { "content-type" => "application/json" }, message.payload.to_json)
-    end
-
     def accepts?(response)
       response.is_a?(Net::HTTPOK)
-    end
-
-    def secrets
-      [ URI(webhook_url).path ]
     end
 end

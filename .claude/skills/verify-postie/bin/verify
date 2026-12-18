@@ -43,6 +43,7 @@ cmd_launch() {
   use_databases "$dir"
   bundle exec ruby "$SKILL_DIR/bin/fake_slack.rb" "$dir" > "$dir/fake_slack.log" 2>&1 &
   echo $! > "$dir/slack.pid"
+  for _ in $(seq 1 60); do [ -s "$dir/slack_url" ] && break; sleep 0.25; done
   port="$(free_port)"; echo "$port" > "$dir/port"
   POSTIE_ADMIN_EMAIL="$email" POSTIE_ADMIN_PASSWORD="$password" bin/rails db:prepare > "$dir/prepare.log" 2>&1 ||
     { cat "$dir/prepare.log" >&2; die "cannot prepare the database (run: $0 stop $id)"; }
@@ -55,7 +56,7 @@ start_server() {
   local dir port settings pid
   local as_group_leader=(perl -e 'setpgrp; exec @ARGV or die "$!"')
   dir="$(run_dir "$1")"; port="$(cat "$dir/port")"
-  settings=(PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" SCIM_TOKEN="$(cat "$dir/scim_token")")
+  settings=(PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" SCIM_TOKEN="$(cat "$dir/scim_token")" TELEGRAM_API_URL="$(cat "$dir/slack_url")")
   env "${settings[@]}" "${as_group_leader[@]}" \
     bin/rails server -b 127.0.0.1 -P "$dir/server.pid" >> "$dir/server.log" 2>&1 &
   pid=$!

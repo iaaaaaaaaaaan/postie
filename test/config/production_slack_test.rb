@@ -16,6 +16,17 @@ class ProductionSlackTest < ActiveSupport::TestCase
     assert_equal urls.first(1), JSON.parse(output.lines.last)
   end
 
+  test "no chat takes a server on this machine for its platform" do
+    output = run_in_production(<<~RUBY)
+      accepted = {
+        Discord: "http://127.0.0.1:3901/api/webhooks/1/a", Teams: "http://127.0.0.1:3901/workflows/a", GoogleChat: "http://127.0.0.1:3901/v1/spaces/a/messages?key=a&token=b"
+      }.select { |kind, webhook_url| Destination.const_get(kind).new(name: "deploys", webhook_url:).valid? }
+      puts({ accepted:, telegram: Destination::Telegram::API }.to_json)
+    RUBY
+
+    assert_equal({ "accepted" => {}, "telegram" => "https://api.telegram.org" }, JSON.parse(output.lines.last))
+  end
+
   test "postie runs a transform and sends its message with the libraries that production loads" do
     slack = start_slack
 
@@ -30,7 +41,7 @@ class ProductionSlackTest < ActiveSupport::TestCase
 
   private
     def run_in_production(script)
-      output, status = boot(script, { "DATABASE_URL" => database_url })
+      output, status = boot(script, { "DATABASE_URL" => database_url, "TELEGRAM_API_URL" => "http://127.0.0.1:3901" })
       assert status.success?, output
 
       output

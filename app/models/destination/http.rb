@@ -20,7 +20,7 @@ class Destination::Http < Destination
   setup :header_value, as: :password, label: "Header value", secret: true, only: { sign_in: "header" }
   store_accessor :config, :signing_secret
 
-  validate :url_names_a_host
+  validates :url, web_url: true
   validates :sign_in, inclusion: { in: SIGN_INS.keys }
   validates :token, presence: true, **ONE_LINE, if: -> { sign_in == "bearer" }
   validates :user, presence: true, format: { without: /[:\r\n\0]/, message: "must be one line without a colon" }, length: { maximum: 200 }, if: -> { sign_in == "basic" }
@@ -48,15 +48,6 @@ class Destination::Http < Destination
     # 24 random bytes in base64, as the libraries that check these headers read a secret.
     def new_signing_secret
       "whsec_#{SecureRandom.base64(24)}"
-    end
-
-    def url_names_a_host
-      uri = URI.parse(url.to_s)
-      errors.add(:url, "must be an https:// or http:// URL with a host") unless uri.is_a?(URI::HTTP) && uri.hostname.present?
-      errors.add(:url, "must not have a user and a password. Pick how postie signs in instead") if uri.userinfo
-      errors.add(:url, "must not have a part after #. No request carries it") if uri.fragment
-    rescue URI::InvalidURIError
-      errors.add(:url, "must be an https:// or http:// URL with a host")
     end
 
     # A transform can be JavaScript of a person, so this takes nothing for granted that edges.js checked.

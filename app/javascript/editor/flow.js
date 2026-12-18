@@ -3,7 +3,7 @@
 // "Everything else", and Send.
 import "transform/core"
 import { h, icon, button, iconButton } from "editor/dom"
-import { normText, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
+import { normText, shownFields, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
 import { menuHead, menuGroup, menuRow } from "editor/menus"
 
 const { PostieCore: Core } = globalThis
@@ -51,7 +51,8 @@ export class FlowPane {
           h("span", { class: "flow-note", text: `${state.sourceName} · every event starts here` }),
           h("span", { class: "flow-spacer" }),
           h("span", { class: "flow-count", text: state.loading ? "" : `${state.events.length} event${state.events.length === 1 ? "" : "s"}` }))),
-      ...this.steps(this.flow.steps, null))
+      ...this.steps(this.flow.steps, null),
+      this.editor.thread.element)
     this.element.replaceChildren(
       this.editor.transformHeader(
         h("span", { class: "editor-pane-note", id: "pills-show", text: "Pills show" }),
@@ -99,15 +100,11 @@ export class FlowPane {
     } else if (step.type === "send") {
       const sample = h("span", { class: "flow-note" })
       this.reg.samples.push({ element: sample, step: step.id })
-      const { main, words: { part } } = this.destination
+      const title = [ h("span", { class: "flow-icon" }, icon("destinations")), h("span", { class: "flow-send-label" }, h("h3", { class: "flow-title", text: `Send to ${this.destination.title}` }), sample) ]
+      const fields = shownFields(this.destination)
       element = h("div", { class: "flow-node flow-send", "data-step": step.id },
-        h("div", { class: "flow-send-row" },
-          h("span", { class: "flow-icon" }, icon("destinations")),
-          h("span", { class: "flow-send-label" }, h("h3", { class: "flow-title", text: `Send to ${this.destination.title}` }), sample),
-          this.textRow(step.fields[main], { key: `${step.id}.${main}`, step: step.id, scope: (e) => e, path: "" }),
-          h("span", { class: "flow-tools" },
-            iconButton("plus", `Add a field to the ${part}`, { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: `Add a field to the ${part}`, step: step.id, pick: (path) => this.insertAt(`${step.id}.${main}`, valuePart(path), this.lastGapIn(`${step.id}.${main}`)) }) }),
-            Object.keys(this.destination.tokens).length > 0 && this.mentionButton(step), remove)))
+        fields.length === 1 ? h("div", { class: "flow-send-row" }, title, this.sendField(step, fields[0], this.destination.words.part, remove))
+          : [ h("div", { class: "flow-head" }, title, this.headTools(remove)), ...fields.map((field) => h("div", { class: "flow-send-row" }, h("span", { class: "flow-field-label", text: field.label }), this.sendField(step, field, field.label.toLowerCase()))) ])
     } else {
       element = h("div", { class: "flow-node flow-route", "data-step": step.id, "data-drop": "case" },
         h("div", { class: "flow-head" },
@@ -122,6 +119,17 @@ export class FlowPane {
     }
     this.reg.steps[step.id] = element
     return element
+  }
+
+  // One text of a Send with its tools.
+  sendField(step, { name, hint, label }, part, ...tools) {
+    const key = `${step.id}.${name}`
+    return [
+      this.textRow(step.fields[name], { key, step: step.id, scope: (e) => e, path: "", hint, label }),
+      h("span", { class: "flow-tools" },
+        iconButton("plus", `Add a field to the ${part}`, { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: `Add a field to the ${part}`, step: step.id, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
+        name === this.destination.main && Object.keys(this.destination.tokens).length > 0 && this.mentionButton(step), ...tools)
+    ]
   }
 
   count(id, kind) {
@@ -293,7 +301,7 @@ export class FlowPane {
       else if (part.t === "each") row.append(this.each(parts, i, ctx))
     })
     // An empty text shows a hint, also once the user clears it.
-    const hint = ctx.item ? "Drag a field of each item here, or use + Item field" : "Write the message, or drag a field here."
+    const hint = ctx.item ? "Drag a field of each item here, or use + Item field" : ctx.hint || "Write the message, or drag a field here."
     const showHint = () => {
       if (parts.every((part) => part.t === "text" && part.text === "")) row.dataset.empty = hint
       else delete row.dataset.empty
@@ -311,7 +319,7 @@ export class FlowPane {
   }
 
   gap(parts, i, ctx) {
-    const element = h("span", { class: "flow-gap", contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-multiline": "true", "aria-label": ctx.item ? "Text of each line" : "Message text" })
+    const element = h("span", { class: "flow-gap", contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-multiline": "true", "aria-label": ctx.item ? "Text of each line" : ctx.label && ctx.label !== "Text" ? ctx.label : "Message text" })
     element.textContent = parts[i].text
     element.addEventListener("input", () => {
       parts[i].text = element.textContent
@@ -419,7 +427,7 @@ export class FlowPane {
   make(type, rest) {
     const id = nextId(this.flow, "s")
     if (type === "filter") return { id, type, match: "all", rules: [] }
-    if (type === "send") return { id, type, fields: { [this.destination.main]: [ { t: "text", text: "" } ] } }
+    if (type === "send") return { id, type, fields: Object.fromEntries(shownFields(this.destination).map(({ name }) => [ name, normText([]) ])) }
     return { id, type, cases: [], otherwise: rest }
   }
 

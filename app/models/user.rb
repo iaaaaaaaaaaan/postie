@@ -1,6 +1,10 @@
 class User < ApplicationRecord
   has_secure_password validations: false, reset_token: { expires_in: 24.hours }
   has_many :sessions, dependent: :destroy
+  has_many :handles, dependent: :destroy
+  accepts_nested_attributes_for :handles
+
+  before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 
@@ -28,6 +32,11 @@ class User < ApplicationRecord
           active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
       end
     end
+  end
+
+  # A handle for every kind, as a form needs them, with those that the user does not have yet.
+  def handle_of_each_kind
+    Handle.kinds.keys.map { |kind| handles.find { it.kind == kind } || handles.build(kind:) }
   end
 
   def deactivate

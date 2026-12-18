@@ -2,14 +2,15 @@
 //
 // A source is chosen per event by `match`. It names events in the editor (`describe`) and gives hints:
 // the first message of a new connection and the fields to suggest cases on.
-// A destination names the Send fields, adds formats (link, local time) and tokens (@here), turns an
-// output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
+// A destination names the Send fields, adds formats (link, local time, mention) and tokens (@here), turns
+// an output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
 // shows it (`frame`). Its name here is the kind of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
 
-  const { text, seconds, segments, run, validate: coreValidate } = root.PostieCore
+  const { text, seconds, segments, read, run, validate: coreValidate } = root.PostieCore
+  const RichText = root.PostieRichText, { utc } = RichText
   const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
   const web = (url) => /^https?:\/\//i.test(url)
   const pill = (path, ...fns) => ({ path, fns })
@@ -132,15 +133,54 @@
 
   // ---------- destinations ----------
 
+  const shortPath = (path) => segments(path).filter((key, i) => !(i === 0 && (key === "body" || key === "headers"))).join(".") || "the item"
+
+  // What every kind that takes a message offers for a value, so a flow that moves between them loses none.
+  // `offer` is what the editor suggests for a value, from its type and the URLs near it. `js` writes the
+  // format as code (codegen.js), with the name of the kind's helpers.
+  function formats(title, { localTime, mentions }) {
+    return {
+      localTime: {
+        title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
+        label: () => (localTime ? "Reader's local time" : `Time in UTC, since ${title} has no local time`),
+        offer: ({ date }) => localTime && date && { title: "Each reader's local time" },
+        run: (v, f, ctx) => ctx.helpers.date(v),
+        js: (x, f, value, helper) => `${helper}.date(${x.code})`
+      },
+      link: {
+        title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
+        label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
+        offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
+        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v),
+        js: (x, f, value, helper) => `${helper}.link(${value(f.url)}, ${f.text ? JSON.stringify(f.text) : x.code})`
+      },
+      person: {
+        title: "Mention in chat", short: "mention", out: "text", on: [ "text", "number" ], args: {},
+        label: () => "Mention in chat",
+        offer: ({ type }) => mentions && (type === "text" || type === "number") && { title: "Mention in chat" },
+        run: (v, f, ctx) => ctx.helpers.person(v),
+        js: (x, f, value, helper) => `${helper}.person(${x.code})`
+      }
+    }
+  }
+
+  // What the editor and an error say about a kind that takes a message.
+  const wordsOf = (title) => ({
+    gets: `the message ${title} would get`, becomes: `postie would post this to ${title}.`, send: "Post a message, which ends the run.",
+    part: "message", preview: `${title} preview`, returns: '{ text: "…" }'
+  })
+  const TEXT = { name: "text", label: "Text", required: true }
+  const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",")
+
   // Slack's helpers write Slack markup inside a marker that carries this run's nonce. finalize escapes
   // & < > in all the text and turns back only this run's markers, so text from a webhook (a commit
   // message with <!here>, say) can never become markup.
   const slackMark = (nonce, markup) => "\u0001" + nonce + ":" + markup + "\u0002"
   const slackEscape = (value) => clean(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  const utc = (at) => new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC"
 
-  function slackHelpers(nonce) {
+  function slackHelpers(nonce, find) {
     return {
+      text: clean, // what the other kinds need around a value, so that code moved from them still runs
       link(url, label) {
         const href = clean(url).trim(), shown = clean(label)
         if (!web(href)) return shown || href
@@ -149,6 +189,10 @@
       mention(who) {
         return slackMark(nonce, `<!${who}>`)
       },
+      person(value) {
+        const name = clean(value).trim(), id = find(name)
+        return id == null ? name : slackMark(nonce, `<@${id}>`)
+      },
       date(value) {
         const at = seconds(value)
         return at == null ? clean(value) : slackMark(nonce, `<!date^${at}^{date_short_pretty} at {time}|${utc(at)}>`)
@@ -156,36 +200,17 @@
     }
   }
 
-  const shortPath = (path) => segments(path).filter((key, i) => !(i === 0 && (key === "body" || key === "headers"))).join(".") || "the item"
-
   const slack = {
     title: "Slack",
-    words: {
-      gets: "the message Slack would get", becomes: "postie would post this to Slack.", send: "Post a message, which ends the run.",
-      part: "message", preview: "Slack preview", returns: '{ text: "…" }'
-    },
+    words: wordsOf("Slack"),
     helper: "slack", // the name of its helpers in JavaScript, and what they are called with
-    calls: [ "slack.link(url, label)", 'slack.mention("here")', "slack.date(value)" ],
+    calls: [ "slack.link(url, label)", 'slack.mention("here")', "slack.person(login)", "slack.date(value)" ],
     frame: "chat",
-    fields: [ { name: "text", required: true } ],
-    // `offer` is what the editor suggests for a value, from its type and the URLs near it. `js` writes the
-    // format as code (codegen.js).
-    fns: {
-      localTime: {
-        title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
-        label: () => "Reader's local time",
-        offer: ({ date }) => date && { title: "Each reader's local time" },
-        run: (v, f, ctx) => ctx.helpers.date(v),
-        js: (x) => `slack.date(${x.code})`
-      },
-      link: {
-        title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
-        label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
-        offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
-        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v),
-        js: (x, f, value) => `slack.link(${value(f.url)}, ${f.text ? JSON.stringify(f.text) : x.code})`
-      }
-    },
+    badge: "App",
+    mentions: "Slack member ID", // what Users calls the id that it mentions people by
+    threads: { cannot: "Slack does not tell a webhook which message it posted, so a follow-up has nothing to reply to." },
+    fields: [ TEXT ],
+    fns: formats("Slack", { localTime: true, mentions: true }),
     tokens: {
       here: { label: "@here", hint: "Notifies everyone active in the channel", run: (ctx) => ctx.helpers.mention("here"), js: 'slack.mention("here")' },
       channel: { label: "@channel", hint: "Notifies everyone in the channel", run: (ctx) => ctx.helpers.mention("channel"), js: 'slack.mention("channel")' }
@@ -223,7 +248,10 @@
       const token = (body) => {
         const date = /^!date\^(-?\d+)\^[^|]*\|(.*)$/.exec(body)
         if (date) return pieces.push({ t: "date", at: Number(date[1]), text: decode(date[2]) })
-        if (/^[!@]/.test(body)) return pieces.push({ t: "mention", text: "@" + decode(body.slice(1).split("|")[0]) })
+        if (/^[!@]/.test(body)) {
+          const id = decode(body.slice(1).split("|")[0])
+          return pieces.push({ t: "mention", id, text: `@${id}` })
+        }
         const [ url, label ] = body.split("|")
         const href = decode(url)
         if (web(href)) return pieces.push({ t: "link", href, text: decode(label === undefined ? url : label) })
@@ -233,6 +261,204 @@
       return pieces
     }
   }
+
+  // ---------- the other kinds of chat, and mail ----------
+
+  const MOST = 50_000 // characters. No kind takes a message this long.
+
+  // A kind whose `body` makes the payload of the pieces of its text (rich_text.js), and says the size that counts
+  // against `most`. A message that is too long is an error, since a cut one could lose the part that matters.
+  function messenger({ title, helper, body, most, unit = "characters", localTime = false, mentions, extra = [], ...kind }) {
+    const fields = [ ...extra, TEXT ]
+    return {
+      title, helper, fields, mentions, words: wordsOf(title), frame: "chat", tokens: {},
+      calls: [ "text(value)", "link(url, label)", ...(mentions ? [ "person(login)" ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
+      fns: formats(title, { localTime, mentions: Boolean(mentions) }),
+      literal: true,
+      helpers: RichText.helpers,
+      read: (markup) => [ JSON.parse(markup) ],
+      finalize(output, nonce) {
+        const more = Object.keys(output).filter((name) => !fields.some((field) => field.name === name))
+        if (more.length) return { error: `${title} takes ${fields.map((field) => field.name).join(" and ")}. Remove ${more.join(", ")}.` }
+        const pieces = RichText.parse(output.text, nonce, MOST)
+        if (pieces && RichText.visible(pieces).trim() === "") return { error: `${title} needs text, and the text is empty.` }
+        const heads = extra.map((field) => RichText.parse(output[field.name], nonce, MOST)).map((head) => (head ? RichText.visible(head).replace(/\s+/g, " ").trim() : ""))
+        const { payload, size } = pieces ? body(pieces, ...heads) : { size: Infinity }
+        if (size > most) return { error: `The message is too long. ${title} takes at most ${grouped(most)} ${unit}, and First characters shortens a long value.` }
+        return { payload, shown: heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces }
+      },
+      ...kind
+    }
+  }
+
+  function bytes(string) {
+    let n = 0
+    for (const c of string) n += c < "\u0080" ? 1 : c < "\u0800" ? 2 : c.length === 1 ? 3 : 4
+    return n
+  }
+
+  // Markdown with a backslash before every character that it could read. A line that starts like a heading, a
+  // quote or a list starts with something else, and a link after a ! would be an image.
+  const JOINER = "\u2060" // shows nothing, and keeps the characters around it from being read together
+  const markdown = (string) => string.replace(/[\\*_~`|[\]]/g, "\\$&").replace(/^([ \t]*)([#>+-])/gm, "$1\\$2").replace(/^([ \t]*\d+)([.)])/gm, "$1\\$2")
+    .replace(/^([ \t]*)=/gm, `$1${JOINER}=`).replace(/!$/, "\\!").replace(/w(?=ww\.)/gi, `$&${JOINER}`)
+  const encoded = (url, characters) => url.replace(characters, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  // An address or a link in the label of a link could be a link of its own, and end the first one early.
+  const labelled = (string) => string.replace(/:(?=\/\/)|@|\](?=\()/g, `$&${JOINER}`)
+  const markdownSyntax = (escape) => ({
+    text: ({ text: string }) => escape(string),
+    link: ({ href, text: label }) => (label === href ? `<${encoded(href, /[\\<>]/g)}>` : `[${escape(labelled(label))}](${encoded(href, /[\\()<>]/g)})`),
+    date: (piece) => piece.text,
+    code: (string) => (/[`\n]/.test(string) ? escape(string) : `\`${string}\``),
+    bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
+  })
+  // Four spaces or a tab at the start of a line are code too, so those are spaces of another kind.
+  const inMarkdown = (pieces, syntax) => RichText.write(pieces, syntax).replace(/(^|\n)( *\t[ \t]*| {4,})/g, (match, start, space) => start + "\u00a0".repeat(space.length))
+
+  // Discord pings only whom allowed_mentions names, so it names the people that the flow mentions and no one else.
+  // <> around a URL keeps Discord from unfolding the page under the message.
+  // https://docs.discord.com/developers/resources/webhook#execute-webhook
+  const discordText = (string) => markdown(string).replace(/[<@]/g, "\\$&")
+  const DISCORD = {
+    ...markdownSyntax(discordText),
+    link({ href, text: label }) {
+      const url = `<${encoded(href, /[\\<>]/g)}>`
+      return label === href ? url : `[${discordText(labelled(label))}](${url})`
+    },
+    date: ({ at }) => `<t:${at}:f>`,
+    mention: ({ id }) => `<@${id}>`
+  }
+  const discord = messenger({
+    title: "Discord", helper: "discord", badge: "App", localTime: true, mentions: "Discord user ID", most: 2000,
+    threads: { cannot: "A Discord webhook can start a thread only in a forum channel, and never under a message in a text channel." },
+    body(pieces) {
+      const content = inMarkdown(pieces, DISCORD)
+      const users = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ].slice(0, 100)
+      return { payload: { content, allowed_mentions: users.length ? { users } : { parse: [] } }, size: content.length }
+    }
+  })
+
+  // A card of plain runs of text: a TextRun knows no Markdown, so nothing that a webhook writes is read as markup.
+  // https://learn.microsoft.com/adaptive-cards/authoring-cards/text-features
+  const teams = messenger({
+    title: "Teams", helper: "teams", badge: "Workflow", most: 28 * 1024, unit: "bytes",
+    threads: { cannot: "Teams takes a message without saying where it went, so a follow-up has nothing to reply to." },
+    extra: [ { name: "title", label: "Title", heading: true, hint: "A title over the text, when it needs one." } ],
+    body(pieces, title) {
+      const run = (piece, string) => ({
+        type: "TextRun", text: string,
+        ...(piece.bold && { weight: "Bolder" }), ...(piece.italic && { italic: true }), ...(piece.strike && { strikethrough: true }), ...(piece.code && { fontType: "Monospace" }),
+        ...(piece.t === "link" && { selectAction: { type: "Action.OpenUrl", url: piece.href } })
+      })
+      // Each line is a block of its own, and an empty line is the space above the next one.
+      const lines = [ [] ]
+      for (const piece of pieces) {
+        piece.text.split("\n").forEach((string, k) => {
+          if (k) lines.push([])
+          if (string) lines[lines.length - 1].push(run(piece, string))
+        })
+      }
+      const blocks = lines.map((inlines, k) => ({ type: "RichTextBlock", spacing: k && lines[k - 1].length ? "None" : "Medium", inlines })).filter(({ inlines }) => inlines.length)
+      if (title) blocks.unshift({ type: "RichTextBlock", inlines: [ { type: "TextRun", text: title, weight: "Bolder", size: "Medium" } ] })
+      const content = { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4", msteams: { width: "Full" }, body: blocks }
+      const payload = { type: "message", attachments: [ { contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content } ] }
+      return { payload, size: bytes(JSON.stringify(payload)) }
+    }
+  })
+
+  // Google Chat reads Markdown when a message asks for it, and only Markdown can escape what it reads. The joiner
+  // after < also keeps <users/all> a text in the older syntax, which webhooks have unless a message says otherwise.
+  // https://developers.google.com/workspace/chat/format-messages
+  const GOOGLE_CHAT = {
+    ...markdownSyntax((string) => markdown(string).replace(/</g, `\\<${JOINER}`).replace(/&/g, "\\&")),
+    mention: ({ id }) => `<chat-user data-user="users/${id}">`
+  }
+  const googleChat = messenger({
+    title: "Google Chat", helper: "googleChat", badge: "App", mentions: "Google Chat user ID", most: 32_000, unit: "bytes",
+    threads: { by: "Follow-ups go under the first message with the same value. Google Chat keeps the thread by a key that postie makes of it." },
+    body(pieces) {
+      // Two spaces before a new line keep it a new line.
+      const string = inMarkdown(pieces, GOOGLE_CHAT).replace(/([^\n])\n(?=[^\n])/g, "$1  \n")
+      return { payload: { text: string, markupSyntax: "MARKUP_SYNTAX_MARKDOWN" }, size: bytes(string) }
+    }
+  })
+
+  const html = (string) => string.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+
+  // Telegram's HTML. It finds an @username in any text, so a joiner keeps the @ of a webhook apart from its word.
+  // https://core.telegram.org/bots/api#html-style
+  const telegramText = (string) => html(string).replace(/@(?=\w|$)/g, `@${JOINER}`)
+  const TELEGRAM = {
+    text: (piece) => telegramText(piece.text),
+    link: ({ href, text: label }) => `<a href="${html(href)}">${telegramText(label)}</a>`,
+    date: ({ at, text: fallback }) => `<tg-time unix="${at}" format="Dt">${fallback}</tg-time>`,
+    mention: ({ id, text: name }) => `<a href="tg://user?id=${id}">${telegramText(name)}</a>`,
+    code: (string) => `<code>${html(string)}</code>`,
+    bold: [ "<b>", "</b>" ], italic: [ "<i>", "</i>" ], strike: [ "<s>", "</s>" ]
+  }
+  const telegram = messenger({
+    title: "Telegram", helper: "telegram", badge: "Bot", localTime: true, mentions: "Telegram user ID", most: 4096,
+    threads: { by: "Follow-ups reply to the first message with the same value, by the ID that Telegram gave back for it." },
+    sends: "POST body. postie adds the chat ID",
+    // The limit counts the text that a reader sees, not its HTML.
+    body: (pieces) => ({ payload: { text: RichText.write(pieces, TELEGRAM), parse_mode: "HTML", link_preview_options: { is_disabled: true } }, size: RichText.visible(pieces).length })
+  })
+
+  // Matrix takes the same message twice, as plain text and as HTML. With m.mentions in it, clients ping only whom
+  // that names, and no longer look for @room and names in the text.
+  // https://spec.matrix.org/latest/client-server-api/#user-and-room-mentions
+  const matrixText = (string) => html(string.replace(/@(?=room)/gi, `@${JOINER}`)).replace(/\n/g, "<br>")
+  const MATRIX = {
+    text: (piece) => matrixText(piece.text),
+    link: ({ href, text: label }) => `<a href="${html(href)}">${matrixText(label)}</a>`,
+    date: (piece) => piece.text,
+    mention: ({ id, text: name }) => `<a href="https://matrix.to/#/${html(encodeURI(id))}">${html(name)}</a>`,
+    code: (string) => `<code>${matrixText(string)}</code>`,
+    bold: [ "<strong>", "</strong>" ], italic: [ "<em>", "</em>" ], strike: [ "<del>", "</del>" ]
+  }
+  const matrix = messenger({
+    title: "Matrix", helper: "matrix", badge: "Bot", mentions: "Matrix user ID",
+    most: 60_000, unit: "bytes", // of the 65,536 that an event takes with what the homeserver adds to it
+    sends: "PUT body",
+    threads: { by: "Follow-ups go in a thread under the first message with the same value, by the event ID that the homeserver gave back for it." },
+    body(pieces) {
+      const ids = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ]
+      const payload = {
+        msgtype: "m.text", body: RichText.plain(pieces).replace(/@(?=room)/gi, `@${JOINER}`),
+        format: "org.matrix.custom.html", formatted_body: RichText.write(pieces, MATRIX), "m.mentions": ids.length ? { user_ids: ids } : {}
+      }
+      return { payload, size: bytes(JSON.stringify(payload)) }
+    }
+  })
+
+  // Mattermost finds @names, #tags and ~channels in any text, and also reads <!channel> as Slack does. A joiner
+  // keeps each apart from its word. Its Markdown takes a backslash before a word as it is.
+  // https://developers.mattermost.com/integrate/webhooks/incoming/
+  const MATTERMOST = {
+    ...markdownSyntax((string) => markdown(string).replace(/\\\\(?=\w)/g, "\\").replace(/(?:\\[~#]|[<@#&])(?=\S|$)/g, `$&${JOINER}`)),
+    mention: ({ id }) => `@${id}`
+  }
+  const mattermost = messenger({
+    title: "Mattermost", helper: "mattermost", badge: "Bot", mentions: "Mattermost username", most: 16_383,
+    threads: { cannot: "Mattermost answers a webhook only with ok, so postie never learns which message a follow-up would reply to." },
+    body(pieces) {
+      const string = inMarkdown(pieces, MATTERMOST)
+      return { payload: { text: string }, size: string.length }
+    }
+  })
+
+  // Mail is plain text, so nothing in it is ever markup.
+  const mail = messenger({
+    title: "Mail", helper: "mail", frame: "mail", most: MOST,
+    words: { ...wordsOf("Mail"), gets: "the mail that goes out", becomes: "postie would send this mail.", send: "Send a mail, which ends the run.", part: "mail", returns: '{ subject: "…", text: "…" }' },
+    threads: { by: "Follow-ups answer the first mail with the same value and keep its subject, which is how mail programs find a thread." },
+    extra: [ { name: "subject", label: "Subject", heading: true, hint: "Without a subject, the first line of the text is the subject." } ],
+    body(pieces, subject) {
+      const string = RichText.plain(pieces)
+      const first = [ ...(subject || string.trim().split("\n", 1)[0].replace(/\s+/g, " ")) ]
+      return { payload: { subject: first.length > 200 ? `${first.slice(0, 199).join("")}…` : first.join(""), text: string }, size: string.length }
+    }
+  })
 
   // Any URL that takes a request. A connection forwards the body of the event, until its flow says
   // otherwise. Only JavaScript sets the fields with `code`. What is checked here is checked again
@@ -278,10 +504,12 @@
     }
   }
 
-  const destinations = { slack, http }
+  const destinations = { slack, discord, teams, google_chat: googleChat, telegram, matrix, mattermost, mail, http }
   for (const [ name, d ] of Object.entries(destinations)) {
     d.name = name
+    d.sends = d.sends || "POST body"
     d.main = d.fields.find((f) => f.required).name
+    d.heading = (d.fields.find((f) => f.heading) || {}).name
   }
 
   // The first flow of a new connection: one Send with the starter of the destination, or the source's message.
@@ -298,9 +526,26 @@
 
   // ---------- running ----------
 
-  function edge(name, nonce) {
-    const d = destinations[name]
-    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce), helper: d.helper, returns: d.words.returns }
+  // Finds the id that a destination mentions a person by, from any of their names: an address, or a handle in
+  // Users. `people` has their names by kind. What stays a plain text is said in `missing`.
+  function finder(people, d, missing) {
+    const bare = (name) => name.replace(/^@/, "").toLowerCase()
+    let known = null
+    return (name) => {
+      if (!name) return null
+      known = known || new Map(people.flatMap((person) => Object.values(person).map((one) => [ bare(one), person ])))
+      const person = known.get(bare(name)), shown = name.length > 60 ? `${name.slice(0, 59)}…` : name
+      if (d.mentions && person && person[d.name]) return person[d.name]
+      missing.add(!d.mentions ? `${d.title} has no mentions here, so ${shown} stays plain text.`
+        : person ? `${shown} has no ${d.mentions} in Users, so it stays plain text.`
+        : `Nobody in Users has the handle ${shown}, so it stays plain text.`)
+      return null
+    }
+  }
+
+  function edge(name, nonce, people = []) {
+    const d = destinations[name], missing = new Set()
+    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce, finder(people, d, missing)), helper: d.helper, literal: d.literal, returns: d.words.returns, missing }
   }
 
   // PostieCode (code.js) is only on the server.
@@ -311,14 +556,16 @@
     return coreValidate(transform, e) || (isCode(transform) ? root.PostieCode.fault(transform, e) : null)
   }
 
-  // One event through a transform to the payload the destination would post.
-  function deliver(name, transform, input, nonce, options) {
-    const e = edge(name, nonce)
+  // One event through a transform to the payload the destination would post. `shown` is its text in pieces, for
+  // a preview, `missing` is why a mention stays plain text, and `thread` is the value that keeps one thread.
+  function deliver(name, transform, input, nonce, { people, ...options } = {}) {
+    const e = edge(name, nonce, people)
     const result = isCode(transform) ? root.PostieCode.run(transform, input, e) : run(transform, input, e, options)
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)
     if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
-    return Object.assign({}, result, { payload: done.payload })
+    const thread = transform.thread === undefined ? "" : text(read(input, transform.thread)).slice(0, 1000)
+    return Object.assign({}, result, { payload: done.payload, shown: done.shown, missing: [ ...e.missing ].slice(0, 5), thread })
   }
 
   root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, shortPath }

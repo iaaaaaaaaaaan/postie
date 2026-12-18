@@ -26,11 +26,11 @@ class TestDelivery
       answer = exchange.response_body.presence&.truncate(500)
 
       if outcome.is_a?(Destination::Delivered)
-        Result.new(status: "send", title: "Test #{@destination.class.taken}", text: @destination.explain(exchange.response_code), answer:)
+        Result.new(status: "send", title: "Test #{@destination.class.taken}", text: @destination.explain(exchange.response_code, exchange.response_body), answer:)
       elsif exchange.error
         Result.new(status: "error", title: "The test failed", text: exchange.error)
       else
-        Result.new(status: "error", title: "The test was refused", text: @destination.explain(exchange.response_code), answer:)
+        Result.new(status: "error", title: "The test was refused", text: @destination.explain(exchange.response_code, exchange.response_body), answer:)
       end
     end
 end

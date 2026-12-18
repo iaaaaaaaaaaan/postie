@@ -14,9 +14,9 @@ class Destinations::PreviewsController < ApplicationController
       result = { id: event.id, logs: outcome.logs }
 
       case outcome
-      in Transform::Sent(payload:)
+      in Transform::Sent(payload:, shown:, missing:, thread:)
         request = destination.preview(Destination::Message.new(id: "postie-…", payload:, event:)) if event.id == params[:event_id].to_i
-        result.merge(status: "send", payload:, request:)
+        result.merge(status: "send", payload:, shown:, missing:, thread:, request:)
       in Transform::Skipped
         result.merge(status: "skip")
       in Transform::Failed(message:)

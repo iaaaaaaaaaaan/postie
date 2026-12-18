@@ -94,9 +94,10 @@ Prefer labels, button text, and headings over CSS. When you add a view, give its
 | `/status/<code>` | that status, such as `<SLACK>/status/404` |
 | `/slow/<seconds>` | `200 ok` after that many seconds, a whole number below postie's read timeout of 10 s |
 | `/limited` | `200 ok` to one message a second, and `429` with `Retry-After: 1` to the others |
+| `/v1/spaces/…`, `/_matrix/client/…`, `/bot<token>/sendMessage` | `200` and JSON that names the message, as Google Chat, Matrix and Telegram answer |
 | anything else | `200 ok` |
 
-The fake Slack writes each message to `tmp/verify/<RUN_ID>/slack.log` as one line of JSON once it answers, such as `{"at":"2026-12-12T15:10:37.044Z","status":200,"message":{"text":"Hello"}}`. A request that postie signed, for an HTTP endpoint, also has its `path`, `id`, `timestamp`, `signature`, `authorization` and raw `body`. Never give postie the URL of a real channel.
+The fake Slack writes each message to `tmp/verify/<RUN_ID>/slack.log` as one line of JSON once it answers, such as `{"at":"2026-12-12T15:10:37.044Z","status":200,"message":{"text":"Hello"}}`. A request that postie signed, for an HTTP endpoint, also has its `path`, `id`, `timestamp`, `signature`, `authorization` and raw `body`. A message for one of the three chats in the table has its `request` line. The server of a run reaches Telegram at the fake too, through `TELEGRAM_API_URL`, which only development reads. Never give postie the URL of a real channel.
 
 **HTTP (APIs, status codes, redirects, JSON):**
 

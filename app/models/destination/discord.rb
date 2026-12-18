@@ -1,0 +1,29 @@
+# A webhook of Discord, which posts to the one channel it was made for.
+# https://docs.discord.com/developers/resources/webhook#execute-webhook
+#
+# Discord counts the requests of each webhook, and tells its limit only in its answers: a 429 says in Retry-After
+# how long to wait. https://docs.discord.com/developers/topics/rate-limits
+class Destination::Discord < Destination
+  include IncomingWebhook
+
+  takes_webhook_url %r{https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/[\w-]+(?:\?thread_id=\d+)?},
+    placeholder: "https://discord.com/api/webhooks/…",
+    hint: "In Discord, open a channel's Integrations, make a webhook and copy its URL.",
+    message: "must start with https://discord.com/api/webhooks/"
+
+  def self.title = "Discord"
+  def self.who = "Discord"
+  def self.handle = Handle::Kind.new("Discord user ID", "80351110224678912", /\A\d{15,20}\z/, "is 15 to 20 digits")
+
+  private
+    # Without wait, Discord answers before it keeps the message, and says nothing when it does not.
+    def uri_for(message) = uri_with(wait: true)
+
+    def meaning(code, body)
+      case value_in(body, "code")
+      when 10015 then "Someone deleted this webhook or its channel. Make a new webhook."
+      when 220001 then "This webhook posts to a forum. Add ?thread_id= and the ID of one of its posts to the URL."
+      else super
+      end
+    end
+end
