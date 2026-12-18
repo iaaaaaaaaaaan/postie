@@ -70,6 +70,11 @@ export default class extends Controller {
     }
   }
 
+  // A form is on its way before Turbo says so with a visit. When it does not arrive, the person is still here.
+  stay(event) {
+    if (event.detail.success === false) this.leaving = false
+  }
+
   // A page that takes long to make is asked for less often.
   arrive() {
     this.leaving = false

@@ -15,6 +15,8 @@ module WireHelper
     tag.div(content, **options, data: { controller: "live", action: <<~ACTIONS.squish })
       turbo:before-stream-render@document->live#hear
       visibilitychange@document->live#look
+      turbo:submit-start@document->live#leave
+      turbo:submit-end@document->live#stay
       turbo:visit@document->live#leave
       turbo:load@document->live#arrive
       turbo:before-fetch-response@document->live#receive

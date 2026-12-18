@@ -127,6 +127,33 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Users", wait: 10
   end
 
+  test "the page does not read itself again while what a person chose is on its way" do
+    sign_in_as users(:one)
+    visit root_path
+    receive_event(@github)
+    assert_selector ".line", count: 2
+    slow_down 2500
+
+    find("[aria-label='How far back']").select "Last hour"
+    receive_event(@github)
+
+    assert_current_path root_path(find: "", range: "hour"), wait: 10
+  end
+
+  test "the page goes on after a form that did not arrive" do
+    sign_in_as users(:one)
+    visit root_path
+    page.execute_script "document.addEventListener('turbo:submit-end', () => document.title = 'Over')"
+    cdp "Network.enable"
+    cdp "Network.setBlockedURLs", urls: [ "*range=hour*" ]
+    find("[aria-label='How far back']").select "Last hour"
+    assert_title "Over"
+
+    receive_event(@github, body: '{"note":"after"}')
+
+    assert_selector ".line", text: "after"
+  end
+
   test "a page is busy while a person leaves it, and not while it reads itself again" do
     sign_in_as users(:one)
     visit root_path
