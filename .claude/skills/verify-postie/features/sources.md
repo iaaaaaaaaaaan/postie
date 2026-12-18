@@ -1,6 +1,6 @@
 # Sources
 
-`/sources` lists the sources of postie. A source stands for one service that sends webhooks, and has a secret URL that receives them. A signed-in user can create, edit, and delete sources, replace their URLs, and have postie check the signature of every webhook. postie keeps what it refuses, so that a wrong secret loses no webhook. [Events](./events.md) covers what a URL receives, and [Connections](./connections.md) covers where it goes.
+`/sources` lists the sources of postie. A source stands for one service that sends webhooks, and has a secret URL that receives them. A signed-in user can create, edit, and delete sources, replace their URLs, and have postie check the signature of every webhook. postie keeps the last 200 requests that it refused for 7 days, so that the user can let them in once the secret is right. [Events](./events.md) covers what a URL receives, and [Connections](./connections.md) covers where it goes.
 
 ## Sub-features
 

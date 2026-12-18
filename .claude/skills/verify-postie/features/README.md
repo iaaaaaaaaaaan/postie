@@ -50,5 +50,5 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [SCIM](./scim.md) covers `/scim/v2/Users`, where Okta, and other SCIM 2.0 clients such as authentik, add users, change their email addresses, and deactivate and reactivate them.
 - [Sign-in](./sign-in.md) covers `/session/new`, `/passwords/new`, the password links, and sign-out.
 - [Sign-in with SSO](./sso.md) covers **Sign in with SSO**, which signs in through one OpenID Connect provider, and the mock provider that stands in for Okta.
-- [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks, their URLs, the check of their signatures, and the requests that postie refused.
+- [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks, their URLs, the signature check of their webhooks, and the requests that postie refused.
 - [Users](./users.md) covers `/users`, where signed-in users add other users and turn off their access.

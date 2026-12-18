@@ -140,7 +140,7 @@ class SourcesTest < ApplicationSystemTestCase
     within(".panel", text: "Signature check") { click_on "Save" }
 
     click_on "Send one with a wrong signature"
-    assert_text "postie answered 401, kept no event, and kept the request."
+    assert_text "postie answered 401 and kept no event."
     assert_text "The signature did not match."
 
     click_on "Send a sample"

@@ -53,9 +53,10 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
       RefusedRequest.lease_connection.execute "LOCK TABLE refused_requests IN SHARE MODE"
       refusal = Thread.new { Source.find(@source.id).receive(Webhook.new(body: "hello")) }
       wait_until_blocked 1
-      receipt = Thread.new { Source.find(@source.id).events.create!(headers: {}, body: "{}") }
+      receipt = Thread.new { Source.find(@source.id).then { it.receive(it.sample(it.checker)) } }
 
       assert receipt.join(5), "the webhook waits"
+      assert_instance_of Event, receipt.value
     end
 
     assert_equal 400, refusal.value.status
@@ -69,15 +70,37 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     assert_equal 3, RefusedRequest.count
   end
 
-  test "two first webhooks at the same moment settle on one kind" do
+  test "two first webhooks at the same moment settle on one kind, and its name" do
     Source.delete_all
-    first = Source.create!(name: Source::FIRST_NAME)
-    stale = Source.find(first.id)
+    webhooks = [ { "x-github-event" => "push" }, { "x-shopify-topic" => "orders/create" } ].map { |headers| Webhook.new(headers:, body: "{}") }
 
-    first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
-    stale.receive(Webhook.new(headers: { "x-shopify-topic" => "orders/create" }, body: "{}"))
+    10.times do
+      first = Source.create!(name: Source::FIRST_NAME)
+      receipts = []
+      Source.transaction do
+        Source.lock("FOR NO KEY UPDATE").find(first.id)
+        receipts = webhooks.map { |webhook| Thread.new { Source.find(first.id).receive(webhook) } }
+        wait_until_blocked receipts.size
+      end
+      receipts.each(&:value)
 
-    assert_equal [ "github", "GitHub" ], [ first.reload.kind, first.name ]
+      assert_equal first.reload.sender.title, first.name
+      Source.delete_all
+    end
+  end
+
+  test "a secret that a person saves while another turns the check off is not kept" do
+    paste = nil
+
+    Source.transaction do
+      stale = Source.find(@source.id)
+      Source.find(@source.id).update!(signature_check: nil)
+      paste = Thread.new { stale.paste_signing_secret("whsec_late") }
+      wait_until_blocked 1
+    end
+
+    assert_not paste.value
+    assert_nil @source.reload.signing_secret
   end
 
   private

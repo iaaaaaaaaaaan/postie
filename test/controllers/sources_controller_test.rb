@@ -18,10 +18,11 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
   test "index says what sends to each source, and whether postie checks signatures" do
     @source.update!(signature_check: "github")
     sources(:shop).update_columns(kind: nil)
+    Source.create!(name: "store", kind: "shopify", signature_check: "shopify")
 
     get sources_path
 
-    assert_equal [ "github GitHub Signature checked", "shop Waits for its first webhook" ], css_select(".list-item").map { |item| item.text.squish }
+    assert_equal [ "github GitHub Signature checked", "shop Waits for its first webhook", "store Shopify Needs a secret" ], css_select(".list-item").map { |item| item.text.squish }
   end
 
   test "index without sources says what a source is for" do
@@ -115,7 +116,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     @source.update_columns(kind: nil)
     get source_path(@source)
-    assert_select ".panel p", /The first webhook that arrives tells postie/
+    assert_select ".panel p", /The first webhook that postie accepts tells it/
     assert_select ".menu form button", 5
   end
 

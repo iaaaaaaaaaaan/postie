@@ -20,7 +20,10 @@ class Source < ApplicationRecord
   validates :name, presence: true
   validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
-  validates :signing_secret, presence: true, on: :signing_secret
+  validate on: :signing_secret do
+    errors.add(:base, "Turn on a signature check first.") if checker.nil?
+    errors.add(:base, "Paste the secret first.") if signing_secret.nil?
+  end
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
   before_save :replace_signing_secret, if: :signature_check_changed?
@@ -43,10 +46,12 @@ class Source < ApplicationRecord
     Kind.find(signature_check)
   end
 
-  # Takes the secret that the sender made. Nobody can read it back.
+  # Takes the secret that the sender made. Nobody can read it back. The lock waits for a person who turns the check off.
   def paste_signing_secret(secret)
-    assign_attributes(signing_secret: secret, signing_secret_made: false)
-    save(context: :signing_secret)
+    with_lock("FOR NO KEY UPDATE") do
+      assign_attributes(signing_secret: secret, signing_secret_made: false)
+      save(context: :signing_secret)
+    end
   end
 
   private

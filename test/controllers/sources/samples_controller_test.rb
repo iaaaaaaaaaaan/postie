@@ -39,7 +39,7 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
 
     post source_samples_path(@source, forged: true)
 
-    assert_equal "Sent one with a wrong signature. postie answered 401, kept no event, and kept the request.", flash[:notice]
+    assert_equal "Sent one with a wrong signature. postie answered 401 and kept no event.", flash[:notice]
     assert_empty Event.all
     assert_equal "The signature did not match.", @source.refused_requests.sole.reason
   end

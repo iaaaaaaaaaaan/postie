@@ -177,6 +177,19 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal "shopify", first.reload.kind
   end
 
+  test "the first source has its name before its first event goes to a connection" do
+    Source.delete_all
+    first = Source.create!(name: Source::FIRST_NAME)
+    Connection.create!(source: first, destination: Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello"))
+    names = []
+
+    ActiveSupport::Notifications.subscribed(->(*) { names << Source.find(first.id).name }, "enqueue.active_job") do
+      first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
+    end
+
+    assert_equal [ "GitHub" ], names
+  end
+
   test "the first webhook keeps a name that a person gave" do
     Source.delete_all
     first = Source.create!(name: "billing")
