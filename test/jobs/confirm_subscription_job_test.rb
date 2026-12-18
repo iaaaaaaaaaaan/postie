@@ -12,7 +12,7 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
     ConfirmSubscriptionJob.perform_now(check.id)
 
     assert_equal [ "GET /?Action=ConfirmSubscription&Token=2336412f&TopicArn=arn%3Aaws%3Asns%3Aus-west-2%3A123456789012%3Adeploys" ], Array.new(@sns.visits.size) { @sns.visits.pop }
-    assert_equal [ true, nil, "postie confirms the subscription to deploys at AWS. Amazon SNS confirmed it." ], check.reload.values_at(:passed, :confirm_url, :note)
+    assert_equal [ true, nil, "It asked postie to confirm a subscription to deploys at AWS. postie confirmed it." ], check.reload.values_at(:passed, :confirm_url, :note)
   end
 
   { 403 => "answers no", 302 => "points to another address" }.each do |status, problem|
@@ -23,7 +23,7 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
 
       assert_equal 1, @sns.visits.size
       assert_no_enqueued_jobs
-      assert_equal [ false, nil, "postie confirms the subscription to deploys at AWS. It answered #{status}. Ask Amazon SNS to send the confirmation again." ], check.reload.values_at(:passed, :confirm_url, :note)
+      assert_equal [ false, nil, "It asked postie to confirm a subscription to deploys at AWS. postie tried, and the answer was #{status}. Ask Amazon SNS to send the confirmation again." ], check.reload.values_at(:passed, :confirm_url, :note)
     end
   end
 
@@ -44,7 +44,7 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
     5.times { perform_enqueued_jobs }
 
     assert_no_enqueued_jobs
-    assert_equal [ false, nil, "postie confirms the subscription to deploys at AWS. postie could not reach it. Ask Amazon SNS to send the confirmation again." ], check.reload.values_at(:passed, :confirm_url, :note)
+    assert_equal [ false, nil, "It asked postie to confirm a subscription to deploys at AWS. postie tried, and got no answer. Ask Amazon SNS to send the confirmation again." ], check.reload.values_at(:passed, :confirm_url, :note)
   end
 
   test "it leaves a check that is gone" do

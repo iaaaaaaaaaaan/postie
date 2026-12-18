@@ -21,7 +21,7 @@ module SourcesHelper
     unsigned = source.refused_requests.kept.unsigned.count
     safe_join([
       ("Another choice drops the secret for good, and so does turning the check off and on again." if source.signing_secret),
-      ("Off lets in #{unsigned == 1 ? "the request" : "all #{unsigned} requests"} that the check refused, forged ones too." if unsigned.positive?)
+      ("Off lets in #{unsigned == 1 ? "the request" : "all #{unsigned} requests"} that the check refused, even when forged." if unsigned.positive?)
     ].compact, " ").presence
   end
 

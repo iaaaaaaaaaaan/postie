@@ -36,6 +36,11 @@ class Source::Kind
     @sends, @names, @identifies, @sample = sends, names, identifies, sample
   end
 
+  # As in "an Asana source".
+  def with_article
+    "#{title.start_with?(/[AEIOU]/) ? "an" : "a"} #{title}"
+  end
+
   def makes_secret?
     secret_name.present?
   end
@@ -298,7 +303,7 @@ class Source::Kind
           confirm_url, topic = Source::SnsSubscription.of(*webhook.fields.values_at("TopicArn", "Token"))
 
           if confirm_url
-            { note: "postie confirms the subscription to #{topic} at AWS.", confirm_url: }
+            { note: "It asked postie to confirm a subscription to #{topic} at AWS.", confirm_url: }
           else
             { status: 400, note: "The confirmation names no topic of Amazon SNS with a token, so postie did not visit AWS." }
           end

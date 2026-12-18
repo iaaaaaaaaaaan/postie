@@ -1,9 +1,15 @@
 <%# locals: (event:) -%>
-<% original = Event.exists?(event.repeat_of_id) ? link_to("event #{event.repeat_of_id}", event_path(event.repeat_of_id)) : "event #{event.repeat_of_id}, which is gone" %>
+<% original_exists = Event.exists?(event.repeat_of_id) %>
+<% original = "event #{event.repeat_of_id}#{", which is gone" unless original_exists}" %>
 <% if event.held_back? %>
   <%= render "ui/alert", title: "A repeat, not sent again.",
-        body: safe_join([ "#{event.source.name} got the same id, #{event.sender_id}, within 7 days. This repeats ", original, "." ]) %>
-  <div><%= ui_button "Send anyway", href: event_release_path(event), method: :post %></div>
+        body: "#{event.source.name} got the same id, #{event.sender_id}, within 7 days. This repeats #{original}." %>
 <% else %>
   <p>This repeats <%= original %>. A person sent it anyway at <%= clock_time event.sent_anyway_at %>.</p>
+<% end %>
+<% if event.held_back? || original_exists %>
+  <div class="panel-actions">
+    <%= ui_button "Open event #{event.repeat_of_id}", href: event_path(event.repeat_of_id) if original_exists %>
+    <%= ui_button "Send anyway", href: event_release_path(event), method: :post if event.held_back? %>
+  </div>
 <% end %>

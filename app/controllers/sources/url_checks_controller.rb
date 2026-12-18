@@ -4,6 +4,6 @@ class Sources::UrlChecksController < ApplicationController
     raise ActionController::BadRequest unless source.sender&.handshake&.sample?
 
     answer = source.check_url
-    redirect_to source, status: :see_other, notice: "Sent the check of #{source.sender.title}. postie answered #{answer.status}."
+    redirect_to source, status: :see_other, notice: "Sent #{source.sender.title}'s check. postie answered #{answer.status}."
   end
 end

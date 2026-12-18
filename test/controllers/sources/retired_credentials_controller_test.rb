@@ -12,12 +12,16 @@ class Sources::RetiredCredentialsControllerTest < ActionDispatch::IntegrationTes
     old_url = @source.retired_credentials.sole
 
     get source_path(@source)
-    assert_select ".list-item", /The old URL works until 12:00 UTC on December 18\. Nothing came by it yet\./
+    assert_select ".list-item", /The old URL works until 12:00 UTC on December 18\. Nothing came by it yet\.\s+Quiet/
 
     2.times { @source.receive(Webhook.new(body: "{}", old_url_id: old_url.id)) }
     travel 5.minutes
     get source_path(@source)
-    assert_select ".list-item", /2 events came by it\. The last one came 5 minutes ago\./
+    assert_select ".list-item", /2 events came by it\. The last one came 5 minutes ago\.\s+Still used/
+
+    travel 1.hour
+    get source_path(@source)
+    assert_select ".list-item", /The last one came about 1 hour ago\.\s+Quiet/
 
     travel 7.days
     get source_path(@source)

@@ -12,7 +12,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(@repeat)
     assert_select ".alert", /A repeat, not sent again\. github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\./
-    assert_select ".alert a[href=?]", event_path(@original)
+    assert_select "a[href=?]", event_path(@original), "Open event #{@original.id}"
     assert_select "form[action=?] button", event_release_path(@repeat), "Send anyway"
 
     post event_release_path(@repeat)

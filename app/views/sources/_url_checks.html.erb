@@ -1,8 +1,8 @@
 <%# locals: (source:, url_checks:) -%>
 <% kind = source.sender %>
 <% handshake = kind&.handshake %>
-<%= render "ui/panel", title: "Check of the URL",
-      actions: (ui_button("Send the check of #{kind.title}", href: source_url_checks_path(source), method: :post, size: :sm) if handshake&.sample?) do %>
+<%= render "ui/panel", title: "URL check",
+      actions: (ui_button("Send #{kind.title}'s check", href: source_url_checks_path(source), method: :post, size: :sm) if handshake&.sample?) do %>
   <div class="stack">
     <% if handshake %>
       <p><%= handshake.says %> A check is never an event.</p>

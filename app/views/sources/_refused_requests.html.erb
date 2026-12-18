@@ -6,11 +6,11 @@
   <div class="stack">
     <p><%= pluralize total, "request" %> refused in the last 7 days. The newest came <%= time_ago_in_words latest.first.created_at %> ago. <%= latest.first.reason %></p>
 
-    <% kind = Source::Kind.find(latest.first.check_of) %>
+    <% kind = Source::Kind.find(latest.filter_map(&:check_of).first) %>
     <% if kind && kind != source.sender %>
       <%= render "ui/alert", tone: :warning, title: "#{kind.title} seems to check this URL.",
-            body: "postie answers its check only for a source that says so. Then make the webhook in #{kind.title} again." %>
-      <div><%= ui_button "Make it a source for #{kind.title}", href: source_path(source, source: { kind: kind.key }), method: :patch %></div>
+            body: "postie answers that check only for #{kind.with_article} source. Check the URL again in #{kind.title} once this is one." %>
+      <div><%= ui_button "Make it #{kind.with_article} source", href: source_path(source, source: { kind: kind.key }), method: :patch %></div>
     <% end %>
 
     <% if passing.positive? %>

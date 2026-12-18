@@ -136,7 +136,7 @@ class Source::ChecksTest < ActiveSupport::TestCase
     { Webhook.new(request_method: "HEAD") => "Trello", get("challenge" => "a") => "Dropbox", get("hub.mode" => "subscribe") => "Meta", hook_secret("a secret") => "Asana" }.each do |webhook, title|
       refusal = @source.receive(webhook)
 
-      assert_equal "This looks like the check of #{title}, which only a source for #{title} answers.", refusal.reason
+      assert_equal "This looks like #{title}'s check of the URL, which only #{title == "Asana" ? "an" : "a"} #{title} source answers.", refusal.reason
       assert_equal title.downcase, @source.refused_requests.newest_first.first.check_of
     end
     assert_empty @source.url_checks

@@ -54,7 +54,7 @@ module Source::Intake
 
     def unanswered_check(webhook)
       kind = Source::Kind.checking(webhook)
-      "This looks like the check of #{kind.title}, which only a source for #{kind.title} answers." if kind
+      "This looks like #{kind.title}'s check of the URL, which only #{kind.with_article} source answers." if kind
     end
 
     def signature_fault(webhook, at: nil)

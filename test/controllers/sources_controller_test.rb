@@ -172,7 +172,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     2.times { @source.receive(Webhook.new(body: "{}")) }
     @source.receive(Webhook.new(body: "hello"))
     get source_path(@source)
-    assert_select "#source_signature_check_hint", /Off lets in all 2 requests that the check refused, forged ones too\./
+    assert_select "#source_signature_check_hint", /Off lets in all 2 requests that the check refused, even when forged\./
     assert_select ".alert", text: /forged/, count: 0
 
     @source.update!(signature_check: nil)
@@ -182,11 +182,11 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
   test "show has what the sender checks the URL with, and how postie answered" do
     get source_path(@source)
-    assert_select ".panel-title", text: "Check of the URL", count: 0
+    assert_select ".panel-title", text: "URL check", count: 0
 
     @source.update!(kind: "meta")
     get source_path(@source)
-    assert_select ".panel", /Check of the URL.*Meta checks this URL with a GET request.*No check has come yet\./m
+    assert_select ".panel", /URL check.*Meta checks this URL with a GET request.*No check has come yet\./m
     assert_select ".code-block code", @source.verify_token
 
     @source.check_url
@@ -204,18 +204,19 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get source_path(@source)
 
-    assert_select ".list-item", /postie confirms the subscription to deploys at AWS\..*Waits/m
-    assert_select "button", text: /Send the check/, count: 0
+    assert_select ".list-item", /It asked postie to confirm a subscription to deploys at AWS\..*Waits/m
+    assert_select "button", text: /'s check/, count: 0
     assert_no_match "2336412f", response.body
   end
 
   test "show offers to make it the source whose check it refused" do
     @source.receive(Webhook.new(request_method: "HEAD"))
+    @source.receive(Webhook.new(request_method: "GET"))
 
     get source_path(@source)
     assert_select ".alert", /Trello seems to check this URL\./
     button = css_select("form[action^='#{source_path(@source)}?']").sole
-    assert_equal "Make it a source for Trello", button.text.squish
+    assert_equal "Make it a Trello source", button.text.squish
 
     patch button["action"]
     assert_equal "trello", @source.reload.kind
