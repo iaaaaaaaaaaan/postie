@@ -6,11 +6,11 @@ class Source::TimedSignature < Source::Signature
     @tolerance = tolerance
   end
 
-  def write(body, secret:, at: Time.current)
+  def write(body, secret:, url: nil, at: Time.current)
     "t=#{at.to_i},v1=#{hmac("#{at.to_i}.#{body}", secret)}"
   end
 
-  def fault(value, body, secret:, at: nil)
+  def fault(value, body, secret:, urls: [ nil ], at: nil)
     entries = value.split(",").map { |entry| entry.strip.split("=", 2) }
     made_at = entries.assoc("t")&.last.to_s
     expected = hmac("#{made_at}.#{body}", secret)

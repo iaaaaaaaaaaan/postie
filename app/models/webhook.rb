@@ -2,11 +2,19 @@
 class Webhook
   MAX_BODY_SIZE = 10.megabytes
 
-  attr_reader :request_method, :query_string, :headers, :body, :size
+  attr_reader :request_method, :url, :query_string, :headers, :body, :size
 
   # The names of the headers are in lower case. A body over MAX_BODY_SIZE is nil, and size says how large it was.
-  def initialize(request_method: "POST", query_string: "", headers: {}, body: nil, size: body.to_s.bytesize)
-    @request_method, @query_string, @headers, @body, @size = request_method, query_string, headers, body, size
+  def initialize(request_method: "POST", url: nil, query_string: "", headers: {}, body: nil, size: body.to_s.bytesize)
+    @request_method, @url, @query_string, @headers, @body, @size = request_method, url, query_string, headers, body, size
+  end
+
+  # The URLs that the sender can mean, for a signature that covers the URL: the one that the request names, and the one
+  # at the address that postie has in its configuration, which a proxy can hide.
+  def urls
+    configured = Rails.application.routes.url_helpers.root_url.chomp("/")
+
+    [ url, url&.sub(%r{\Ahttps?://[^/]+}, configured) ].uniq
   end
 
   # A Reading, or an Unreadable.
@@ -17,5 +25,12 @@ class Webhook
   # The keys of the body, when postie can read it and it has keys.
   def fields
     @fields ||= reading.is_a?(Reading) && reading.payload.is_a?(Hash) ? reading.payload : {}
+  end
+
+  # A value inside the body, or nil when there is none on this path.
+  def dig(*path)
+    path.reduce(fields) do |value, key|
+      value[key] if key.is_a?(Integer) ? value.is_a?(Array) : value.is_a?(Hash)
+    end
   end
 end

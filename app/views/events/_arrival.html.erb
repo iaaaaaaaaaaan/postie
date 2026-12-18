@@ -5,7 +5,7 @@
     <% if event.let_in? %>
       Refused at <%= clock_time event.refused_at %>, then let in and stored at <%= clock_time event.created_at %>.
     <% elsif event.answered_at %>
-      Stored at <%= clock_time event.stored_at %>, then answered 202 at <%= clock_time event.answered_at %>.
+      Stored at <%= clock_time event.stored_at %>, then answered <%= event.answer_status %> at <%= clock_time event.answered_at %>.
     <% else %>
       Stored at <%= clock_time event.created_at %>. postie has no record of its answer.
     <% end %>

@@ -70,7 +70,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get new_source_path
     assert_select "#source_name[value=Webhooks]"
     assert_select "#source_kind:not([required]) option:first-child[value='']", "Let the first webhook tell"
-    assert_equal [ "GitHub", "Stripe", "Shopify", "Uptime check", "Generic webhook" ], css_select("#source_kind option").drop(1).map(&:text)
+    assert_equal [ "GitHub", "Stripe", "Shopify", "Trello", "Dropbox", "Meta", "Asana", "Amazon SNS", "Twilio", "Uptime check", "Generic webhook" ], css_select("#source_kind option").drop(1).map(&:text)
   end
 
   test "show" do
@@ -110,14 +110,17 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "show says how to set up the sender, and offers the sample of its kind" do
+    sources(:shop).update!(kind: "twilio")
+    get source_path(sources(:shop))
+    assert_select ".panel p", /In the Twilio Console, set this URL/
+
     get source_path(@source)
-    assert_select ".panel p", /In GitHub, set Content type to application\/json/
     assert_select "form[action=?] button", source_samples_path(@source), "Send a sample"
 
     @source.update_columns(kind: nil)
     get source_path(@source)
     assert_select ".panel p", /The first webhook that postie accepts tells it/
-    assert_select ".menu form button", 5
+    assert_select ".menu form button", Source::Kind::ALL.size
   end
 
   test "show has the secret that postie made, and where to paste it" do

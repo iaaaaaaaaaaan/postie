@@ -5,6 +5,9 @@ class RefusedRequest < ApplicationRecord
 
   belongs_to :source
 
+  # The URL has the token of its source.
+  encrypts :url
+
   scope :kept, -> { where(created_at: KEPT_FOR.ago..) }
   # Passes with the secret that its source has now.
   scope :passing, -> { where(passes: true) }
@@ -17,6 +20,6 @@ class RefusedRequest < ApplicationRecord
   end
 
   def webhook
-    Webhook.new(request_method:, query_string:, headers:, size:, body: body&.dup&.force_encoding(Encoding::UTF_8))
+    Webhook.new(request_method:, url:, query_string:, headers:, size:, body: body&.dup&.force_encoding(Encoding::UTF_8))
   end
 end

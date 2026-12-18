@@ -102,6 +102,32 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "text", "Deploy 2.10 is done", "Deploy 2.10 is done" ], [ event.read_as, event.payload, event.raw_body ]
   end
 
+  test "a text message gets an empty answer, because Twilio sends any text back to the person who wrote" do
+    send_webhook "AccountSid=AC1&MessageSid=SM1&From=%2B14155550100&Body=Hello", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_response :ok
+    assert_equal [ "text/xml", "<Response/>" ], [ response.media_type, response.body ]
+    assert_equal [ 200, "SMS from +14155550100", "SM1" ], Event.sole.values_at(:answer_status, :name, :sender_id)
+  end
+
+  test "Dropbox gets a 200, because it sends a webhook again after any other answer" do
+    send_webhook '{"list_folder":{"accounts":["dbid:a"]}}'
+
+    assert_reply :ok, "Accepted.\n"
+  end
+
+  test "a signature over the URL matches behind a proxy that hides the address" do
+    @source.update!(signature_check: "twilio")
+    @source.paste_signing_secret("auth token")
+    signature = OpenSSL::HMAC.base64digest("SHA1", "auth token", "http://example.com/hooks/#{@source.token}?a=1Body2")
+
+    post "http://10.0.0.7:3000#{hook_path(@source.token)}?a=1", params: +"Body=2", headers: { "X-Twilio-Signature" => signature }
+    assert_response :accepted
+
+    post "http://10.0.0.7:3000#{hook_path(@source.token)}?a=2", params: +"Body=2", headers: { "X-Twilio-Signature" => signature }
+    assert_reply :unauthorized, "The signature did not match.\n"
+  end
+
   %i[ get head put patch delete options ].each do |verb|
     test "#{verb.upcase} is refused" do
       process verb, hook_path(@source.token)

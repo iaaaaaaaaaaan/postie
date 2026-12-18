@@ -18,11 +18,12 @@ module Source::Intake
   # A webhook as a sender of this kind sends it, signed with the secret of the source when it has one.
   def sample(kind, forged: false)
     example = kind.sample
-    body = JSON.generate(example.payload)
+    body = example.body
+    url = Rails.application.routes.url_helpers.hook_url(token)
     headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => "postie", **example.headers }
-    headers[checker.signature.header] = checker.signature.write(body, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
+    headers[checker.signature.header] = checker.signature.write(body, url:, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
 
-    Webhook.new(headers:, body:)
+    Webhook.new(url:, headers:, body:)
   end
 
   # Makes events of the refused requests that pass now, oldest first. Returns how many.
@@ -56,7 +57,7 @@ module Source::Intake
       elsif value.blank?
         "The #{signature.header} header is missing."
       else
-        signature.fault(value, webhook.body, secret: signing_secret, at:)
+        signature.fault(value, webhook.body, secret: signing_secret, urls: webhook.urls, at:)
       end
     end
 
@@ -66,7 +67,9 @@ module Source::Intake
 
       events.create!(
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
-        **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body), name: kind.event_name(webhook), sender_id: kind.sender_id(webhook), signature_check:, refused_at:
+        **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body),
+        name: kind.event_name(webhook), sender_id: kind.sender_id(webhook),
+        signature_check:, refused_at:, answer_status: kind.receipt.status
       )
     end
 
@@ -75,8 +78,8 @@ module Source::Intake
     def keep(webhook, refusal)
       with_lock("FOR NO KEY UPDATE", requires_new: true) do
         refused_requests.create!(
-          **refusal.to_h, request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
-          size: webhook.size, body: webhook.body, passes: refusal_of(webhook).nil?
+          **refusal.to_h, request_method: webhook.request_method, url: webhook.url, query_string: webhook.query_string,
+          headers: webhook.headers, size: webhook.size, body: webhook.body, passes: refusal_of(webhook).nil?
         )
         refused_requests.newest_first.offset(RefusedRequest::KEPT).delete_all
       end

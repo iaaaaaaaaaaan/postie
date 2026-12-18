@@ -85,6 +85,21 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert @source.refused_requests.sole.passes
   end
 
+  test "a refused request keeps its URL, which the right secret can need" do
+    @source.update!(signature_check: "trello")
+    @source.paste_signing_secret("right")
+    webhook = @source.sample(Source::Kind.find("trello"))
+    @source.paste_signing_secret("wrong")
+    @source.receive(webhook)
+    refused = @source.refused_requests.sole
+    assert_equal webhook.url, refused.url
+    assert_no_match @source.token, refused.ciphertext_for(:url)
+    assert_not refused.passes
+
+    @source.paste_signing_secret("right")
+    assert refused.reload.passes
+  end
+
   test "a source keeps its last 200 refused requests, and those of no other source" do
     other = sources(:shop)
     other.receive(Webhook.new(body: "other"))
