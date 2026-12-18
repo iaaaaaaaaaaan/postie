@@ -6,7 +6,7 @@
 
 - `destinations-list` links to each destination, or says what a destination is when there are none.
 - `destinations-create` creates a destination.
-- `destinations-refuse` refuses a URL that does not belong to Slack.
+- `destinations-refuse` refuses, for a Slack channel, a URL that does not belong to Slack.
 - `destinations-edit` shows the name of a destination, and changes its name or its URL. The URL of a Slack webhook is a secret, so the field only says that one is saved.
 - `destinations-delete` deletes a destination and its connections after a confirmation.
 - `destinations-secret` keeps the URL encrypted in the database and out of the server log.

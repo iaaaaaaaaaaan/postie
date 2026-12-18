@@ -112,9 +112,9 @@ class Transform::CodegenTest < ActiveSupport::TestCase
       JS
     end
 
-    # A number too large for JavaScript is JSON too.
+    # A number too large for JavaScript is JSON too. The text "Infinity" stays text.
     def json(value)
-      JSON.generate(value, allow_nan: true).gsub(/\bInfinity\b/, "1e400")
+      JSON.generate(value, allow_nan: true).gsub(/(?<!")\bInfinity\b(?!")/, "1e400")
     end
 
     def envelope_from(random)

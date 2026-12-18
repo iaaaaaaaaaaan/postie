@@ -3,7 +3,7 @@
 class Destinations::PreviewsController < ApplicationController
   def create
     destination = Destination.find(params[:destination_id])
-    events = Event.where(id: params.expect(event_ids: [])).newest_first.limit(Source::RECENT_EVENTS).includes(:source)
+    events = Event.where(id: params.expect(event_ids: []).first(Source::RECENT_EVENTS)).includes(:source).fitting(Source::RECENT_BYTES)
     outcomes = Transform.run_all(Transform.parse(params[:transform]), events.map(&:envelope), destination.kind)
 
     render json: { results: events.zip(outcomes).map { |event, outcome| result_of(destination, event, outcome) } }

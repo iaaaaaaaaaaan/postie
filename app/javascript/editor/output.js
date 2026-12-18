@@ -24,13 +24,23 @@ export class OutputPane {
     const count = (status) => state.results.filter((r) => r.status === status).length
     this.header.replaceChildren(...[
       h("h2", { class: "editor-pane-title", text: "Output" }),
-      h("span", { class: "editor-pane-note", text: destination.title }),
+      h("span", { class: "editor-pane-note", text: state.asking ? "Updating…" : destination.title }),
       h("span", { class: "flow-spacer" }),
       state.events.length ? h("span", { class: "output-summary" },
         h("span", { class: "badge tone-success", title: "Recent events the flow sends", text: `${count("send")} send` }),
         h("span", { class: "badge tone-neutral", title: "Recent events the flow skips", text: `${count("skip")} skip` }),
         h("span", { class: "badge tone-danger", title: "Recent events that fail", text: `${count("error")} error` })) : null ].filter(Boolean))
+    this.output.setAttribute("aria-busy", String(state.asking))
     this.output.replaceChildren(...this.body())
+    this.tell()
+  }
+
+  // A screen reader says whatever changes here, so only news does.
+  tell() {
+    const { testing, test } = this.editor.state
+    const news = [ testing, test, test?.subject === this.editor.subject() ]
+    if (this.told && news.every((part, i) => part === this.told[i])) return
+    this.told = news
     this.test.replaceChildren(...this.tested())
   }
 
@@ -73,13 +83,15 @@ export class OutputPane {
     const { state: { request }, destination, chosen } = this.editor
     if (!request || request.id !== input.event.id) return [ h("p", { class: "editor-note", text: "Preparing the request…" }) ]
     const [ method, ...url ] = request.request_line.split(" ")
+    const body = pretty(request.request_body)
     return [
       h("h3", { class: "output-title", text: destination.words.preview }),
       h("div", { class: "output-request" },
         h("p", { class: "output-request-line" }, h("strong", { text: method }), ` ${url.join(" ")}`),
         h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => h("div", null, h("dt", { text: `${name}:` }), h("dd", { text: value })))),
-        h("pre", { class: "output-body", tabindex: "0", text: pretty(request.request_body) }),
-        h("p", { class: "editor-muted" }, "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), "."))
+        h("pre", { class: "output-body", tabindex: "0", text: body }),
+        h("p", { class: "editor-muted" }, "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), ".",
+          body !== request.request_body && " The body is laid out here for reading. The signature is of the body as postie sends it."))
     ]
   }
 

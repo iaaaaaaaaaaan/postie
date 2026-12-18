@@ -12,7 +12,8 @@ module Destination::OverHttp
   PLAIN_OR_ESCAPED_SLASH = %r{\\*/|%2F}i
   FILTERED = "[FILTERED]"
   MASK = "••••••••"
-  CREDENTIALS = /\A((proxy-)?authorization|cookie)\z/i
+  CREDENTIALS = /authorization|\bauth\b|cookie|token|secret|password|(?<!idempotency-)key\b/
+  SHORT = 4 # characters. A shorter secret is in too many other texts to take it out of all of them.
 
   def deliver(message)
     request = request_for(message)
@@ -67,9 +68,13 @@ module Destination::OverHttp
       { request_line: clean("#{request.method} #{request.uri}", MASK), request_headers: headers, request_body: clean(request.body) }
     end
 
-    # A transform can set a credential of its own, which is in no setup.
     def masked(name, value)
-      name.match?(CREDENTIALS) && value.exclude?(MASK) ? MASK : value
+      credential?(name) && value.exclude?(MASK) ? MASK : value
+    end
+
+    # A transform can set a credential of its own, which is in no setup.
+    def credential?(name)
+      name.match?(CREDENTIALS)
     end
 
     def accepts?(response)
@@ -112,7 +117,7 @@ module Destination::OverHttp
 
     # The secrets as they are, and as JSON and a URL write them.
     def kept_out
-      forms = secrets.compact_blank.flat_map { [ it, JSON.generate(it)[1..-2], ERB::Util.url_encode(it) ] }.uniq.sort_by { -it.size }
+      forms = secrets.compact_blank.reject { it.size < SHORT }.flat_map { [ it, JSON.generate(it)[1..-2], ERB::Util.url_encode(it) ] }.uniq.sort_by { -it.size }
 
       Regexp.union(forms.map { |form| Regexp.new(form.split("/", -1).map { Regexp.escape(it) }.join(PLAIN_OR_ESCAPED_SLASH.to_s)) })
     end

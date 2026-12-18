@@ -11,7 +11,7 @@ export class CodePane {
     const { state, destination } = this.editor
     const word = (text) => h("code", { text })
     this.input = h("textarea", { class: "code-input", id: "code-input", "aria-describedby": "code-help", spellcheck: "false", autocapitalize: "off", autocomplete: "off",
-      oninput: () => this.typed(), onkeydown: (e) => this.indent(e) })
+      oninput: () => this.typed(), onkeydown: (e) => this.indent(e), onblur: () => { this.leaving = false } })
     this.input.value = state.code
     this.error = h("p", { class: "code-error", role: "status" })
     this.element.replaceChildren(

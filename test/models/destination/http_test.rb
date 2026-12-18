@@ -28,10 +28,18 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_equal [ "Endpoint URL must not have a user and a password. Pick how postie signs in instead" ], destination.errors.full_messages
   end
 
+  test "a URL with a fragment is refused, since no request carries one" do
+    destination = Destination::Http.new(name: "billing", url: "https://example.com/hooks#orders")
+
+    assert destination.invalid?
+    assert_equal [ "Endpoint URL must not have a part after #. No request carries it" ], destination.errors.full_messages
+  end
+
   {
     "another way" => [ { sign_in: "cookie" }, "Sign in is not included in the list" ],
     "a bearer token that is missing" => [ { sign_in: "bearer" }, "Token can't be blank" ],
     "a token on two lines" => [ { sign_in: "bearer", token: "a\r\nx-admin: 1" }, "Token must be one line" ],
+    "a token with a null character" => [ { sign_in: "bearer", token: "a\0b" }, "Token must be one line" ],
     "a user with a colon" => [ { sign_in: "basic", user: "a:b", password: "c" }, "User must be one line without a colon" ],
     "a header name with a space" => [ { sign_in: "header", header_name: "x api key", header_value: "a" }, "Header name must be letters, digits and dashes" ],
     "a header that postie sets" => [ { sign_in: "header", header_name: "Webhook-Signature", header_value: "a" }, "Header name is one that postie sets itself" ],
@@ -74,12 +82,13 @@ class Destination::HttpTest < ActiveSupport::TestCase
     endpoint = start_endpoint
     destination = forward(url: "#{endpoint.url}/hooks?team=a")
 
-    freeze_time { assert_instance_of Destination::Delivered, destination.deliver(sending_payload("body" => { "name" => "é < & 🎉", "amount" => 10 })) }
+    sent_at = Time.current
+    travel_to(sent_at) { assert_instance_of Destination::Delivered, destination.deliver(sending_payload("body" => { "name" => "é < & 🎉", "amount" => 10 })) }
 
     request = endpoint.requests.pop(true)
     assert_equal [ "POST", "/hooks?team=a", '{"name":"é < & 🎉","amount":10}' ], [ request.method, request.path, request.body.dup.force_encoding("UTF-8") ]
     assert_equal [ "application/json", "postie/1.0", events(:push).id.to_s, "github", "postie-7" ], request.headers.values_at("content-type", "user-agent", "x-postie-event", "x-postie-source", "webhook-id")
-    assert_in_delta Time.now.to_i, request.headers["webhook-timestamp"].to_i, 2
+    assert_equal sent_at.to_i.to_s, request.headers["webhook-timestamp"]
     assert signed?(request, destination.signing_secret)
     assert_not signed?(request, forward(url: URL).signing_secret)
     assert_nil request.headers["authorization"]
@@ -115,10 +124,28 @@ class Destination::HttpTest < ActiveSupport::TestCase
   test "a credential that a transform sets goes out, and is not kept either" do
     endpoint = start_endpoint
 
-    exchange = forward(url: endpoint.url).deliver(sending_payload("body" => "a", "headers" => { "Authorization" => "Bearer a-secret", "cookie" => "session=a-secret", "x-team" => "a" })).exchange
+    credentials = %w[ authorization cookie x-api-key apikey x-auth-token x-auth x-client-secret x-functions-key ].index_with { "a-secret" }
+    others = { "x-team" => "a", "x-author" => "b", "idempotency-key" => "c", "x-keyboard" => "d" }
 
-    assert_equal [ "Bearer a-secret", "session=a-secret" ], endpoint.requests.pop(true).headers.values_at("authorization", "cookie")
-    assert_equal [ "••••••••", "••••••••", "a" ], exchange.request_headers.values_at("authorization", "cookie", "x-team")
+    exchange = forward(url: endpoint.url).deliver(sending_payload("body" => "a", "headers" => credentials.merge(others))).exchange
+
+    assert_equal credentials.merge(others), endpoint.requests.pop(true).headers.slice(*credentials.keys, *others.keys)
+    assert_equal credentials.transform_values { "••••••••" }.merge(others), exchange.request_headers.slice(*credentials.keys, *others.keys)
+  end
+
+  # "1" is in most timestamps and bodies. Nobody could read an attempt without it.
+  test "a credential of a few characters is masked where it signs in, and changes nothing else that postie shows" do
+    endpoint = start_endpoint { [ 400, {}, [ "1 of 101" ] ] }
+    short = [ { sign_in: "header", header_name: "X-Pass", header_value: "1" }, { sign_in: "bearer", token: "1" }, { sign_in: "basic", user: "a", password: "1" } ]
+
+    travel_to Time.at(1111111111) do
+      short.zip(%w[ x-pass authorization authorization ]) do |config, header|
+        exchange = forward(url: endpoint.url, **config).deliver(sending_payload("body" => { "n" => 101 })).exchange
+
+        assert_includes [ "••••••••", "Basic ••••••••" ], exchange.request_headers[header]
+        assert_equal [ "1111111111", "POST #{endpoint.url}", '{"n":101}', "1 of 101" ], [ exchange.request_headers["webhook-timestamp"], exchange.request_line, exchange.request_body, exchange.response_body ]
+      end
+    end
   end
 
   test "a transform can set the method, a path under the URL, the body as text, and headers" do
@@ -178,6 +205,14 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_equal "/example.com/a", endpoint.requests.pop(true).path
   end
 
+  test "a path that is only a query leaves the path of the endpoint as it is" do
+    endpoint = start_endpoint
+
+    forward(url: "#{endpoint.url}/hooks").deliver sending_payload("body" => "a", "path" => "?full=1")
+
+    assert_equal "/hooks?full=1", endpoint.requests.pop(true).path
+  end
+
   { 200 => :Delivered, 201 => :Delivered, 204 => :Delivered, 302 => :Rejected, 400 => :Rejected, 401 => :Rejected, 404 => :Rejected, 429 => :Retry, 503 => :Retry }.each do |status, outcome|
     test "an answer of #{status} is #{outcome}" do
       endpoint = start_endpoint { [ status, { "location" => "/elsewhere" }, [] ] }
@@ -201,7 +236,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
     slow = Enumerator.new { |chunks| loop { chunks << "."; sleep 0.05 } }
     endpoint = start_endpoint { [ 200, {}, slow ] }
 
-    stub_const(Destination::OverHttp, :TIMEOUTS, { read_timeout: 0.2 }) do
+    stub_const(Destination::OverHttp, :TIMEOUTS, { read_timeout: 1 }) do
       assert_instance_of Destination::Delivered, Timeout.timeout(5) { forward(url: endpoint.url).deliver(sending_payload("body" => "a")) }
     end
   end

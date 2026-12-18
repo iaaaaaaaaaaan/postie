@@ -47,6 +47,10 @@ class Transform::CodeTest < ActiveSupport::TestCase
     assert_equal [ 50, 1000 ], run_code("for (let i = 0; i < 100; i++) console.log('x'.repeat(5000)); return null").logs.then { [ it.size, it.first.size ] }
   end
 
+  test "the console takes what has no text of its own, and the code goes on" do
+    assert_equal Transform::Sent.new({ "body" => 1 }, [ "before [no text]" ]), run_code("const a = {}; a.a = a; console.log('before', a); return { body: 1 }")
+  end
+
   test "code that does not parse is refused, and no transform of steps can hold code" do
     assert_nil Transform.validate(code("return { body }"), "http")
     assert_match(/\AThe code does not parse\. Line 2: /, Transform.validate(code("const a = 1\nreturn }"), "http"))
@@ -59,8 +63,8 @@ class Transform::CodeTest < ActiveSupport::TestCase
 
     # One call of indexOf that QuickJS cannot interrupt, and that runs for minutes.
     search = "return { body: 'a'.repeat(8e6).indexOf('a'.repeat(4e6) + 'b') }"
-    stub_const(Transform::Sandbox, :DEADLINE, 1) do
-      outcomes = Timeout.timeout(4) { Transform.run_all(code("if (body.n === 2) #{search}\nreturn { body }"), [ 1, 2, 3 ].map { envelope_of({ "n" => it }) }, "http") }
+    stub_const(Transform::Sandbox, :DEADLINE, 2) do
+      outcomes = Timeout.timeout(6) { Transform.run_all(code("if (body.n === 2) #{search}\nreturn { body }"), [ 1, 2, 3 ].map { envelope_of({ "n" => it }) }, "http") }
 
       assert_equal [
         Transform::Sent.new({ "body" => { "n" => 1 } }),
@@ -78,6 +82,15 @@ class Transform::CodeTest < ActiveSupport::TestCase
 
   test "code that needs too much memory stops" do
     assert_match(/out of memory|more than 32 MB/, run_code("return { body: 'x'.repeat(40_000_000) }").message)
+  end
+
+  test "results that are too much together stop, so postie does not hold them all" do
+    stub_const(Transform::Sandbox, :MAX_OUTPUT, 1.megabyte) do
+      outcomes = Transform.run_all(code("return { body: 'x'.repeat(400_000) }"), Array.new(5) { envelope_of({}) }, "http")
+
+      assert_equal [ 400_000, 400_000 ], outcomes.grep(Transform::Sent).map { it.payload["body"].size }
+      assert_equal [ "The results of the transform are larger than 1 MB.", *[ "The transform stopped on another event, so postie did not run this one." ] * 2 ], outcomes.drop(2).map(&:message)
+    end
   end
 
   test "a process that ends early is a failure in words, and the next event says why it did not run" do

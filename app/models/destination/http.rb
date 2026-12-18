@@ -6,7 +6,7 @@ class Destination::Http < Destination
   METHODS = %w[ POST PUT PATCH DELETE ]
   HEADER_NAME = /\A[a-z0-9-]{1,64}\z/i
   OWN_HEADERS = /\A(webhook-(id|timestamp|signature)|x-postie-.*|host|connection|content-length|transfer-encoding)\z/i
-  ONE_LINE = { format: { without: /[\r\n]/, message: "must be one line" }, length: { maximum: 4096 } }
+  ONE_LINE = { format: { without: /[\r\n\0]/, message: "must be one line" }, length: { maximum: 4096 } }
   PATH = "The path goes under the endpoint URL, like /orders/42."
 
   setup :url, as: :url, label: "Endpoint URL", placeholder: "https://api.example.com/webhooks",
@@ -22,7 +22,7 @@ class Destination::Http < Destination
   validate :url_names_a_host
   validates :sign_in, inclusion: { in: SIGN_INS.keys }
   validates :token, presence: true, **ONE_LINE, if: -> { sign_in == "bearer" }
-  validates :user, presence: true, format: { without: /[:\r\n]/, message: "must be one line without a colon" }, length: { maximum: 200 }, if: -> { sign_in == "basic" }
+  validates :user, presence: true, format: { without: /[:\r\n\0]/, message: "must be one line without a colon" }, length: { maximum: 200 }, if: -> { sign_in == "basic" }
   validates :password, presence: true, **ONE_LINE, if: -> { sign_in == "basic" }
   with_options if: -> { sign_in == "header" } do
     validates :header_name, format: { with: HEADER_NAME, message: "must be letters, digits and dashes" }
@@ -53,6 +53,7 @@ class Destination::Http < Destination
       uri = URI.parse(url.to_s)
       errors.add(:url, "must be an https:// or http:// URL with a host") unless uri.is_a?(URI::HTTP) && uri.hostname.present?
       errors.add(:url, "must not have a user and a password. Pick how postie signs in instead") if uri.userinfo
+      errors.add(:url, "must not have a part after #. No request carries it") if uri.fragment
     rescue URI::InvalidURIError
       errors.add(:url, "must be an https:// or http:// URL with a host")
     end
@@ -124,11 +125,15 @@ class Destination::Http < Destination
       path, query = path.to_s.split("?", 2)
       raise Destination::Unsendable, PATH if path.match?(/\A\w+:/) || URI.decode_uri_component(path).split(%r{[/\\]}).include?("..")
 
-      uri.path = "#{uri.path.chomp("/")}/#{path.sub(%r{\A/+}, "")}"
+      uri.path = "#{uri.path.chomp("/")}/#{path.sub(%r{\A/+}, "")}" if path.present?
       uri.query = [ uri.query, query ].compact_blank.join("&").presence
       uri
     rescue URI::Error, ArgumentError
       raise Destination::Unsendable, PATH
+    end
+
+    def credential?(name)
+      super || name == header_name&.downcase
     end
 
     def secrets

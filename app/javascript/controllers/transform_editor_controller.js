@@ -166,13 +166,13 @@ export default class extends Controller {
     clearTimeout(this.pause)
     const { state } = this
     const selected = this.selectedEvent()
-    if (!selected || !(this.isCode || this.destination.frame === "request")) return
+    Object.assign(state, { asking: Boolean(selected) && (this.isCode || this.destination.frame === "request"), unanswered: false })
+    if (!state.asking) return
     const question = this.question = new AbortController()
     const version = this.version()
     this.pause = setTimeout(async () => {
       try {
         const { results } = await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
-        state.unanswered = false
         if (events === state.events) state.ranWith = version
         for (const { request, ...result } of results) {
           if (request) state.request = { id: result.id, ...request }
@@ -182,6 +182,7 @@ export default class extends Controller {
         if (question.signal.aborted) return
         state.unanswered = true
       }
+      state.asking = false
       this.paint()
     }, wait)
   }

@@ -25,13 +25,18 @@
     return null
   }
 
+  // What console.log shows of a value. Logging ends no code, whatever it gets.
+  function shown(value) {
+    try { return value == null ? String(value) : text(value) } catch { return "[no text]" }
+  }
+
   function run(transform, input, edge) {
     const bad = fault(transform, edge)
     if (bad) return { status: "error", message: bad.message }
 
     const logs = []
     const log = (...values) => {
-      if (logs.length < LOG_LINES) logs.push(values.map((value) => (value == null ? String(value) : text(value))).join(" ").slice(0, LOG_CHARS))
+      if (logs.length < LOG_LINES) logs.push(values.map(shown).join(" ").slice(0, LOG_CHARS))
     }
     const console = { log, info: log, warn: log, error: log, debug: log }
     try {

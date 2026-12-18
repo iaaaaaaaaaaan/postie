@@ -113,6 +113,7 @@ module Transform
       in { fault: "time" } then raise Fault, "The transform took longer than #{TIME_LIMIT} ms."
       in { fault: "memory" } then raise Fault, "The transform needed more than #{MEMORY_LIMIT / 1.megabyte} MB."
       in { fault: "crash" } then raise Fault, "The transform ended without a result. It may need more than #{MEMORY_LIMIT / 1.megabyte} MB."
+      in { fault: "size" } then raise Fault, "The results of the transform are larger than #{Sandbox::MAX_OUTPUT / 1.megabyte} MB."
       in { fault: "unreached" } then raise Fault, "The transform stopped on another event, so postie did not run this one."
       in { fault: } then raise Fault, "The transform failed inside postie (#{fault})."
       end

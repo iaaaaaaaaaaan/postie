@@ -139,6 +139,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     find(".editor-event", text: "##{push.id} ").click
     assert_selector ".output-request-line", text: "POST #{endpoint.url}/hooks/github"
     shown = find(".output-body").text
+    assert_text "The body is laid out here for reading. The signature is of the body as postie sends it."
 
     assert_no_difference -> { Connection.count + Delivery.count } do
       click_on "Send test"
@@ -183,6 +184,10 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     find(".flow-gap").send_keys("!")
     assert_selector "[data-test=send]", text: "That was for an earlier version or another event."
+    execute_script "document.querySelector('[data-test]').heard = true"
+    find(".flow-gap").send_keys("!")
+    assert_selector ".output-message-body", text: "Saved not yet!!"
+    assert evaluate_script("document.querySelector('[data-test]').heard"), "a screen reader hears the same result again"
 
     destinations(:deploys).update!(webhook_url: "#{slack.url}/status/404")
     click_on "Send test"
@@ -245,6 +250,34 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :escape, :tab
     assert_not_equal "TEXTAREA", page.active_element.tag_name.upcase
     assert_field "JavaScript", with: "  return null"
+    find_field("JavaScript").send_keys(:tab)
+    assert_field "JavaScript", with: "  return null  "
+  end
+
+  test "Output says when it waits for the server, and forgets that postie did not answer" do
+    record_events
+    forward(url: "https://api.example.com/hooks")
+    connection = connect_github({ mode: "javascript", code: "return { text: 'First' }" })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".output-message-body", text: "First"
+    assert_no_text "Updating…"
+    execute_script "window.asked = window.fetch; window.fetch = () => new Promise((_, fail) => { window.fail = fail })"
+    fill_in "JavaScript", with: "return { text: 'Second' }"
+    assert_selector ".output[aria-busy=true] .output-message-body", text: "First"
+    assert_text "Updating…"
+    assert evaluate_async_script("const done = arguments[0]; const wait = () => window.fail ? done(true) : setTimeout(wait, 20); wait()")
+    execute_script "window.fail(new Error())"
+    assert_text "postie could not run this. Reload the page to try again."
+    assert_no_text "Updating…"
+
+    click_on "Visual"
+    assert_selector ".output-message-body", text: "New event from github"
+    click_on "JavaScript"
+    execute_script "window.fetch = window.asked"
+    fill_in "JavaScript", with: "return { text: 'Third' }"
+    assert_selector ".output[aria-busy=false] .output-message-body", text: "Third"
   end
 
   test "a user builds a flow from the starter, saves it, and Slack gets what the editor showed" do

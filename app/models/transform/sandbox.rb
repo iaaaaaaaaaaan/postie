@@ -6,6 +6,7 @@
 # in a while, crash the process it runs in.
 class Transform::Sandbox
   DEADLINE = 5 # seconds, to start the process and run every piece of code
+  MAX_OUTPUT = 16.megabytes # of all results together, which postie holds at once
 
   # Ruby without gems starts in a few hundredths of a second. It gets no environment, so nothing of postie's.
   COMMAND = [
@@ -18,7 +19,7 @@ class Transform::Sandbox
   end
 
   # What Transform::Engine#evaluate gives for each piece of code. Code that outlives the deadline has the fault
-  # "time", code that ends the process "crash", and the code after it, which never ran, "unreached".
+  # "time", code that ends the process "crash", code with too large a result "size", and the code after it "unreached".
   def evaluate_all(codes)
     results, fault = run({ engine: @engine, codes: }.to_json)
     missing = codes.size - results.size
@@ -36,6 +37,7 @@ class Transform::Sandbox
         process.close_write
         while (left = deadline - now).positive? && process.wait_readable(left)
           output << process.read_nonblock(64.kilobytes)
+          break fault = "size" if output.bytesize > MAX_OUTPUT
         end
       rescue EOFError, Errno::EPIPE
         fault = "crash"

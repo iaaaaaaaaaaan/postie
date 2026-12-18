@@ -29,15 +29,8 @@ class Source < ApplicationRecord
   before_save :replace_signing_secret, if: :signature_check_changed?
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
-  # Of the newest events, the ones whose envelopes fit in RECENT_BYTES together, as the JSON that the
-  # editor of a connection gets, where < > & take six bytes each. One that does not fit is skipped, and
-  # a body that is too large on its own is not even loaded.
   def recent_events
-    budget = RECENT_BYTES
-    newest_events.where("octet_length(body) <= ?", RECENT_BYTES).find_each(order: :desc, batch_size: 10).select do |event|
-      size = event.envelope.to_json.bytesize
-      budget -= size if size <= budget
-    end
+    newest_events.fitting(RECENT_BYTES)
   end
 
   def newest_events

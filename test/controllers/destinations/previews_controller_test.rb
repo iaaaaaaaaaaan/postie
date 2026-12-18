@@ -36,6 +36,14 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "POST http://127.0.0.1:9••••••••", response.parsed_body["results"].last.dig("request", "request_line")
   end
 
+  test "events that are too much together are left out before they load" do
+    large = sources(:github).events.create!(headers: {}, body: { pad: "x" * Source::RECENT_BYTES }.to_json)
+
+    post destination_preview_path(destinations(:deploys)), params: { transform: Transform.starter("slack").to_json, event_id: @event.id, event_ids: [ @event.id, large.id ] }, as: :json
+
+    assert_equal [ @event.id ], response.parsed_body["results"].map { it["id"] }
+  end
+
   test "text that is no transform is an error in words" do
     post destination_preview_path(destinations(:deploys)), params: { transform: "{", event_id: @event.id, event_ids: [ @event.id ] }, as: :json
 
