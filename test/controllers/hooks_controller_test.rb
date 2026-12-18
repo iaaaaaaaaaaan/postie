@@ -50,17 +50,17 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "caf�", "Zürich" ], Event.sole.headers.values_at("x-name", "x-city")
   end
 
-  test "a body of 1 MiB is accepted" do
-    send_webhook json_of(1.megabyte)
+  test "a body of 10 MiB is accepted" do
+    send_webhook json_of(10.megabytes)
 
     assert_response :accepted
-    assert_equal 1.megabyte, Event.sole.body.bytesize
+    assert_equal 10.megabytes, Event.sole.body.bytesize
   end
 
   test "a larger body is refused" do
-    send_webhook json_of(1.megabyte + 1)
+    send_webhook json_of(10.megabytes + 1)
 
-    assert_refused :content_too_large, "The body is larger than 1 MiB.\n"
+    assert_refused :content_too_large, "The body is larger than 10 MiB.\n"
   end
 
   {

@@ -35,7 +35,7 @@ Preconditions:
 - **Receive a form.** Send JSON with the content type of a form, which is the default of curl. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-form --data '{"note":"a private form"}'`. Stdout is `202`.
 - **Unknown URL.** Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> /hooks/unknown event-unknown --json '{}'`. Stdout is `404`.
 - **Not POST.** Open the URL of the source as a browser does. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-get`. Stdout is `405`.
-- **Too large.** Send one byte more than 1 MiB. Run `head -c 1048577 /dev/zero | .claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-too-large --data-binary @-`. Stdout is `413`.
+- **Too large.** Send one byte more than 10 MiB. Run `head -c 10485761 /dev/zero | .claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-too-large --data-binary @-`. Stdout is `413`.
 - **Not JSON.** Send a form, as GitHub does without `application/json`. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-not-json --data 'payload=a+private+note'`. Stdout is `400`.
 - **Log.** Count the lines of the server log that have the URL or the JSON. Run `grep -cE "$(cat tmp/verify/<RUN_ID>/hook)|private" tmp/verify/<RUN_ID>/server.log`. Stdout is `0`.
 - **Stored value.** Read the events from the database of the run. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p Event.order(:id).pluck(:body)'`. Output is `["{\"note\":\"a private note\"}", "{\"note\":\"a private form\"}"]`.

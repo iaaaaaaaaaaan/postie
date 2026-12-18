@@ -1,6 +1,6 @@
 # ActionController::Base parses the body first, so Rails would log it and refuse JSON sent as a form. So would a call to params.
 class HooksController < ActionController::Metal
-  MAX_BODY_SIZE = 1.megabyte
+  MAX_BODY_SIZE = 10.megabytes
 
   SKIPPED_HEADERS = %w[ HTTP_AUTHORIZATION HTTP_PROXY_AUTHORIZATION HTTP_COOKIE ]
 
@@ -13,7 +13,7 @@ class HooksController < ActionController::Metal
       headers["allow"] = "POST"
       reply :method_not_allowed, "Send the webhook with POST."
     elsif request.content_length > MAX_BODY_SIZE
-      reply :content_too_large, "The body is larger than 1 MiB."
+      reply :content_too_large, "The body is larger than #{MAX_BODY_SIZE / 1.megabyte} MiB."
     elsif source.events.new(headers: received_headers, body: utf8(request.raw_post)).save
       reply :accepted, "Accepted."
     else
