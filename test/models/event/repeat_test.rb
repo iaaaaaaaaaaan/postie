@@ -30,6 +30,14 @@ class Event::RepeatTest < ActiveSupport::TestCase
     assert_not receive(nil).repeat?
   end
 
+  test "no two samples of a kind are repeats" do
+    Source::Kind::ALL.each do |kind|
+      @source.update!(kind: kind.key)
+
+      assert_empty Array.new(2) { @source.receive(@source.sample(kind)) }.select(&:repeat?), kind.key
+    end
+  end
+
   test "an id counts again 7 days after the last time it came" do
     original = travel_to(9.days.ago) { receive("72d3162e") }
     repeat = travel_to(3.days.ago) { receive("72d3162e") }

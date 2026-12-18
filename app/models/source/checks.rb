@@ -19,9 +19,10 @@ module Source::Checks
     # The kind whose check of the URL a webhook is, when this source answers it. A source that does not know its sender yet
     # answers each kind, but one that needs its verify token, which only a source of that kind shows.
     def checked_by(webhook)
-      kind = sender || Source::Kind.checking(webhook)
+      kind = sender || Source::Kind.checking(webhook) || checker
+      return unless handshake = kind&.handshake
 
-      kind if kind&.handshake&.asks?(webhook) && (sender || !kind.handshake.verify_token?)
+      kind if handshake.beats?(webhook) || handshake.asks?(webhook) && (sender || !handshake.verify_token?)
     end
 
     # The lock makes a second check wait, so that the source takes the secret of one.

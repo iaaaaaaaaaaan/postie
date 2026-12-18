@@ -265,7 +265,8 @@ class Source::Kind
       receipt: OK,
       handshake: Source::Handshake.new(
         says: "Asana checks this URL with a POST request that has a secret, and waits 10 seconds for postie to send it back. postie keeps the secret, and checks each webhook with it. A heartbeat comes every 8 hours.",
-        asks: ->(webhook) { webhook.request_method == "POST" && (webhook.headers["x-hook-secret"].present? || webhook.fields == { "events" => [] }) },
+        asks: ->(webhook) { webhook.request_method == "POST" && webhook.headers["x-hook-secret"].present? },
+        beats: ->(webhook) { webhook.request_method == "POST" && webhook.fields == { "events" => [] } },
         answers: ->(webhook, source) {
           secret = webhook.headers["x-hook-secret"]
 

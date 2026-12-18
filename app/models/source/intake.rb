@@ -45,8 +45,11 @@ module Source::Intake
       elsif webhook.size > Webhook::MAX_BODY_SIZE
         over = ActiveSupport::NumberHelper.number_to_human_size(webhook.size - Webhook::MAX_BODY_SIZE)
         Refusal.new(413, "The body is #{over} over the limit of #{Webhook::MAX_BODY_SIZE / 1.megabyte} MiB.")
+      # An event of it would send the secret or the token of the check on.
+      elsif reason = unanswered_check(webhook)
+        Refusal.new(400, reason)
       elsif webhook.reading in Webhook::Unreadable(status:, reason:)
-        Refusal.new(status, unanswered_check(webhook) || reason)
+        Refusal.new(status, reason)
       elsif fault = signature_fault(webhook, at:)
         Refusal.new(401, fault)
       end

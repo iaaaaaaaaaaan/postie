@@ -100,6 +100,9 @@ class Source::ChecksTest < ActiveSupport::TestCase
     assert_answer 200, "", @source.receive(Webhook.new(body: '{"events": []}'))
     assert_empty Event.all
     assert_equal 2, @source.url_checks.count
+
+    @source.update!(kind: "github", signature_check: nil)
+    assert_instance_of Event, @source.receive(Webhook.new(body: '{"events": []}'))
   end
 
   test "postie confirms a subscription of Amazon SNS in a job, at the address that it makes itself" do
@@ -133,13 +136,18 @@ class Source::ChecksTest < ActiveSupport::TestCase
   end
 
   test "a source answers no check of another kind, and says whose it was" do
-    { Webhook.new(request_method: "HEAD") => "Trello", get("challenge" => "a") => "Dropbox", get("hub.mode" => "subscribe") => "Meta", hook_secret("a secret") => "Asana" }.each do |webhook, title|
+    {
+      Webhook.new(request_method: "HEAD") => "Trello", get("challenge" => "a") => "Dropbox", get("hub.mode" => "subscribe") => "Meta",
+      hook_secret("a secret") => "Asana", Webhook.new(headers: { "x-hook-secret" => "a secret" }, body: "{}") => "Asana",
+      confirmation => "Amazon SNS"
+    }.each do |webhook, title|
       refusal = @source.receive(webhook)
 
-      assert_equal "This looks like #{title}'s check of the URL, which only #{title == "Asana" ? "an" : "a"} #{title} source answers.", refusal.reason
-      assert_equal title.downcase, @source.refused_requests.newest_first.first.check_of
+      assert_equal "This looks like #{title}'s check of the URL, which only #{title.start_with?("A") ? "an" : "a"} #{title} source answers.", refusal.reason
+      assert_equal title, Source::Kind.find(@source.refused_requests.newest_first.first.check_of).title
     end
-    assert_empty @source.url_checks
+    assert_empty @source.refused_requests.passing
+    assert_empty @source.url_checks + Event.all
     assert_not_includes @source.refused_requests.map(&:headers).to_s, "a secret"
   end
 
@@ -152,7 +160,8 @@ class Source::ChecksTest < ActiveSupport::TestCase
     assert_equal 405, @source.receive(get("hub.mode" => "subscribe")).status
     assert_equal 200, @source.receive(hook_secret("first")).status
     assert_equal [ nil, "asana" ], @source.reload.values_at(:kind, :signature_check)
-    assert_equal %w[ trello sns asana ], @source.url_checks.order(:id).map(&:kind)
+    assert_equal 200, @source.receive(Webhook.new(body: '{"events": []}')).status
+    assert_equal %w[ trello sns asana asana ], @source.url_checks.order(:id).map(&:kind)
   end
 
   test "a source keeps its last 20 checks" do

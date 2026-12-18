@@ -211,9 +211,12 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
   test "show offers to make it the source whose check it refused" do
     @source.receive(Webhook.new(request_method: "HEAD"))
-    @source.receive(Webhook.new(request_method: "GET"))
-
     get source_path(@source)
+    assert_select ".panel", /None of them can come in now\. It was a check of the URL, not a webhook\./
+
+    @source.receive(Webhook.new(request_method: "GET"))
+    get source_path(@source)
+    assert_select ".panel", /None of them can come in now\. The sender must send with POST\./
     assert_select ".alert", /Trello seems to check this URL\./
     button = css_select("form[action^='#{source_path(@source)}?']").sole
     assert_equal "Make it a Trello source", button.text.squish

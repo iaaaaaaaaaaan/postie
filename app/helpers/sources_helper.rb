@@ -49,6 +49,8 @@ module SourcesHelper
   end
 
   def refusal_advice(refused_request)
+    return "It was a check of the URL, not a webhook." if refused_request.check_of
+
     case refused_request.status
     when 400 then "The body is not one that postie can read."
     when 401 then "If the sender signs with a secret of its own, paste it in the signature check."
