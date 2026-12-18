@@ -200,6 +200,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
     "a header of postie" => [ { "headers" => { "Webhook-Id" => "1" } }, "postie sets webhook-id itself." ],
     "a header name that is none" => [ { "headers" => { "a: b" => "1" } }, '"a: b" is not a header name.' ],
     "a header on two lines" => [ { "headers" => { "x-a" => "1\r\nx-b: 2" } }, "The header x-a must be one line." ],
+    "more headers than a server takes" => [ { "headers" => { "x-a" => "a" * 40_000, "x-b" => "b" * 40_000 } }, "The headers are larger than 64 KB." ],
     "a path that climbs" => [ { "path" => "/orders/../admin" }, "The path goes under the endpoint URL, like /orders/42." ],
     "a path that climbs in disguise" => [ { "path" => "/orders/%2e%2E%2fadmin" }, "The path goes under the endpoint URL, like /orders/42." ],
     "another host as the path" => [ { "path" => "https://example.com/" }, "The path goes under the endpoint URL, like /orders/42." ],

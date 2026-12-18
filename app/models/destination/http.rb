@@ -6,6 +6,7 @@ class Destination::Http < Destination
   METHODS = %w[ POST PUT PATCH DELETE ]
   HEADER_NAME = /\A[a-z0-9-]{1,64}\z/i
   OWN_HEADERS = /\A(webhook-(id|timestamp|signature)|x-postie-.*|host|connection|content-length|transfer-encoding)\z/i
+  HEADERS_LIMIT = 64.kilobytes # of all that a transform sets, since postie looks for its credentials in every text it keeps
   ONE_LINE = { format: { without: /[\r\n\0]/, message: "must be one line" }, length: { maximum: 4096 } }
   PATH = "The path goes under the endpoint URL, like /orders/42."
 
@@ -110,7 +111,10 @@ class Destination::Http < Destination
       headers = payload.fetch("headers", {})
       raise Destination::Unsendable, "Headers are an object of names and values." unless headers.is_a?(Hash)
 
-      headers.to_h { |name, value| [ name.to_s.downcase, value.to_s ] }.each do |name, value|
+      headers = headers.to_h { |name, value| [ name.to_s.downcase, value.to_s ] }
+      raise Destination::Unsendable, "The headers are larger than #{HEADERS_LIMIT / 1.kilobyte} KB." if headers.sum { |name, value| name.bytesize + value.bytesize } > HEADERS_LIMIT
+
+      headers.each do |name, value|
         raise Destination::Unsendable, "#{name.inspect} is not a header name." unless name.match?(HEADER_NAME)
         raise Destination::Unsendable, "postie sets #{name} itself." if name.match?(OWN_HEADERS)
         raise Destination::Unsendable, "The header #{name} must be one line." if value.match?(/[\r\n\0]/)
