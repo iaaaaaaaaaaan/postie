@@ -14,7 +14,12 @@ Rails.application.routes.draw do
 
   resources :events, only: %i[ index show ]
   resources :connections, except: :show
-  resources :destinations, except: :show
+  resources :destinations, except: :show do
+    scope module: :destinations do
+      resource :signing_secret, only: :update
+      resource :preview, :test, only: :create
+    end
+  end
   resources :sources do
     scope module: :sources do
       resource :token, only: :update

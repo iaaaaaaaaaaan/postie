@@ -1,0 +1,56 @@
+require "test_helper"
+
+class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    sign_in_as users(:one)
+    @event = events(:push)
+    @other = sources(:github).events.create!(headers: {}, body: '{"ref":null}')
+  end
+
+  test "each event gets its outcome, and the open one the request that postie would send" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks?key=1", sign_in: "bearer", token: "a-secret")
+
+    preview destination, { mode: "javascript", code: "console.log(body.ref); return body.ref ? { body: { ref: body.ref }, path: '/pushes' } : null" }
+
+    other, push = response.parsed_body["results"]
+    assert_equal({ "id" => @other.id, "logs" => [ "null" ], "status" => "skip" }, other)
+    assert_equal [ @event.id, "send", [ "refs/heads/main" ], { "body" => { "ref" => "refs/heads/main" }, "path" => "/pushes" } ], push.values_at("id", "status", "logs", "payload")
+    assert_equal [ "POST https://api.example.com/hooks/pushes?key=1", '{"ref":"refs/heads/main"}' ], push["request"].values_at("request_line", "request_body")
+    assert_equal [ "Bearer ••••••••", "postie-…" ], push.dig("request", "request_headers").values_at("authorization", "webhook-id")
+    assert_match(/\Av1,/, push.dig("request", "request_headers", "webhook-signature"))
+    assert_no_match "a-secret", response.body
+  end
+
+  test "a request that postie does not send is an error" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/")
+
+    preview destination, { mode: "javascript", code: "return { body, headers: { 'webhook-id': '1' } }" }
+
+    assert_equal [ "error", "postie sets webhook-id itself." ], response.parsed_body["results"].last.values_at("status", "message")
+  end
+
+  test "a flow of steps and Slack go the same way" do
+    preview destinations(:deploys), Transform.starter("slack")
+
+    assert_equal %w[ send send ], response.parsed_body["results"].map { it["status"] }
+    assert_equal "POST http://127.0.0.1:9••••••••", response.parsed_body["results"].last.dig("request", "request_line")
+  end
+
+  test "text that is no transform is an error in words" do
+    post destination_preview_path(destinations(:deploys)), params: { transform: "{", event_id: @event.id, event_ids: [ @event.id ] }, as: :json
+
+    assert_match(/\AA transform is /, response.parsed_body["results"].sole["message"])
+  end
+
+  test "preview needs a session" do
+    sign_out
+    preview destinations(:deploys), Transform.starter("slack")
+
+    assert_redirected_to new_session_path
+  end
+
+  private
+    def preview(destination, transform)
+      post destination_preview_path(destination), params: { transform: transform.to_json, event_id: @event.id, event_ids: [ @event.id, @other.id ] }, as: :json
+    end
+end

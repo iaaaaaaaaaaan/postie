@@ -4,7 +4,7 @@
 class Destination < ApplicationRecord
   include Setup
 
-  KINDS = %w[ Slack ]
+  KINDS = %w[ Slack Http ]
 
   # What a delivery sends: an id that stays the same on every try, the payload, and the event it came from.
   Message = Data.define(:id, :payload, :event)
@@ -30,5 +30,11 @@ class Destination < ApplicationRecord
     def model_name = equal?(Destination) ? super : Destination.model_name
   end
 
+  # What a good answer means: the message is there, unless a kind knows only that the other side took it.
+  def self.taken = "delivered"
+
   delegate :kind, :title, :who, to: :class
+
+  # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
+  def signed? = false
 end

@@ -13,7 +13,7 @@ class DestinationsController < ApplicationController
     @destination = kind.new(destination_params(kind))
 
     if @destination.save
-      redirect_to destinations_path, notice: "Created #{@destination.name}."
+      redirect_to @destination.signed? ? edit_destination_path(@destination) : destinations_path, notice: "Created #{@destination.name}."
     else
       render :new, status: :unprocessable_content
     end

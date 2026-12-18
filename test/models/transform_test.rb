@@ -113,7 +113,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   {
-    "not a flow" => [ "nope", 'A transform is { "mode": "visual", "steps": [...] }.' ],
+    "not a flow" => [ "nope", 'A transform is { "mode": "visual", "steps": [...] } or { "mode": "javascript", "code": "..." }.' ],
     "a step postie does not know" => [ { mode: "visual", steps: [ { id: "s1", type: "code" } ] }, '"code" is not a step. A step is filter, route or send.' ],
     "an id that every object has" => [ { mode: "visual", steps: [ { id: "__proto__", type: "send", fields: {} } ] }, "A step has a wrong id." ],
     "a step after Send" => [ { mode: "visual", steps: [ { id: "s1", type: "send", fields: {} }, { id: "s2", type: "send", fields: {} } ] }, "A Send ends the run, so no step can follow it." ],
@@ -126,7 +126,7 @@ class TransformTest < ActiveSupport::TestCase
       Build.send_flow({ t: "each", list: { path: "body.url", fns: [ { fn: "link", url: { path: "body.url", fns: [] } } ] }, sep: "", parts: [ Build.value("", { fn: "replace", find: "https://example.com", with: "!channel" }) ] }),
       "Link cannot format the list of a For each."
     ],
-    "a flow larger than 64 KB" => [ Build.send_flow({ t: "text", text: "x" * 64.kilobytes }), "The flow is larger than 64 KB." ]
+    "a flow larger than 64 KB" => [ Build.send_flow({ t: "text", text: "x" * 64.kilobytes }), "The transform is larger than 64 KB." ]
   }.each do |name, (flow, message)|
     test "#{name} is refused" do
       assert_equal message, validate_flow(flow)

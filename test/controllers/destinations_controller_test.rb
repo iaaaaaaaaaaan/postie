@@ -74,6 +74,45 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "releases", "http://127.0.0.1:9/services/deploys" ], Destination.find(@destination.id).then { [ it.name, it.webhook_url ] }
   end
 
+  test "a new endpoint leads to its signing secret, and to how the endpoint checks it" do
+    assert_difference -> { Destination::Http.count } => 1 do
+      post destinations_path, params: { kind: "http", destination: { name: "billing", url: "https://api.example.com/hooks", sign_in: "none", token: "left over" } }
+    end
+
+    destination = Destination::Http.find_by!(name: "billing")
+    assert_redirected_to edit_destination_path(destination)
+    assert_nil destination.token
+
+    follow_redirect!
+    assert_select "#destination_url[value=?]", "https://api.example.com/hooks"
+    assert_select "code", destination.signing_secret
+    assert_select "details", /How the endpoint checks a request/
+  end
+
+  test "edit says only that a credential is saved" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks", sign_in: "bearer", token: "a-secret")
+
+    get edit_destination_path(destination)
+
+    assert_select "fieldset:not([disabled]) #destination_token:not([value])[placeholder=?]", "Saved. Paste a new one to replace it."
+    assert_select "fieldset[disabled] #destination_password"
+    assert_select "#destination_sign_in option[selected]", "Bearer token"
+    assert_no_match "a-secret", response.body
+  end
+
+  test "replacing the signing secret of an endpoint" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks")
+
+    assert_changes -> { destination.reload.signing_secret } do
+      patch destination_signing_secret_path(destination)
+    end
+    assert_redirected_to edit_destination_path(destination)
+    assert_equal "Replaced the signing secret of billing.", flash[:notice]
+
+    patch destination_signing_secret_path(@destination)
+    assert_response :not_found
+  end
+
   test "a kind that postie does not have is not found" do
     get new_destination_path(kind: "delivery")
     assert_response :not_found

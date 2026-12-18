@@ -9,7 +9,7 @@
 (function (root) {
   "use strict"
 
-  const { text, seconds, segments, run } = root.PostieCore
+  const { text, seconds, segments, run, validate: coreValidate } = root.PostieCore
   const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
   const web = (url) => /^https?:\/\//i.test(url)
   const pill = (path, ...fns) => ({ path, fns })
@@ -104,35 +104,41 @@
     title: "Slack",
     words: {
       gets: "the message Slack would get", becomes: "postie would post this to Slack.", send: "Post a message, which ends the run.",
-      part: "message", preview: "Slack preview"
+      part: "message", preview: "Slack preview", returns: '{ text: "…" }'
     },
+    helper: "slack", // the name of its helpers in JavaScript
     frame: "chat",
     fields: [ { name: "text", required: true } ],
-    // `offer` is what the editor suggests for a value, from its type and the URLs near it.
+    // `offer` is what the editor suggests for a value, from its type and the URLs near it. `js` writes the
+    // format as code (codegen.js).
     fns: {
       localTime: {
         title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
         label: () => "Reader's local time",
         offer: ({ date }) => date && { title: "Each reader's local time" },
-        run: (v, f, ctx) => ctx.helpers.date(v)
+        run: (v, f, ctx) => ctx.helpers.date(v),
+        js: (x) => `slack.date(${x.code})`
       },
       link: {
         title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
         label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
         offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
-        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
+        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v),
+        js: (x, f, value) => `slack.link(${value(f.url)}, ${f.text ? JSON.stringify(f.text) : x.code})`
       }
     },
     tokens: {
-      here: { label: "@here", hint: "Notifies everyone active in the channel", run: (ctx) => ctx.helpers.mention("here") },
-      channel: { label: "@channel", hint: "Notifies everyone in the channel", run: (ctx) => ctx.helpers.mention("channel") }
+      here: { label: "@here", hint: "Notifies everyone active in the channel", run: (ctx) => ctx.helpers.mention("here"), js: 'slack.mention("here")' },
+      channel: { label: "@channel", hint: "Notifies everyone in the channel", run: (ctx) => ctx.helpers.mention("channel"), js: 'slack.mention("channel")' }
     },
     helpers: slackHelpers,
 
     finalize(output, nonce) {
       const pattern = new RegExp("\u0001" + nonce + ":([^\u0001\u0002]*)\u0002|[&<>\u0001\u0002]", "g")
       const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
-      const out = output.text.replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
+      const more = Object.keys(output).filter((name) => name !== "text")
+      if (more.length) return { error: `Slack takes text. Remove ${more.join(", ")}.` }
+      const out = text(output.text).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
       if (out.trim() === "") return { error: "Slack needs text, and the text is empty." }
       if (out.length > 40000) return { error: "Slack takes at most 40,000 characters." }
       return { payload: { text: out } }
@@ -169,15 +175,58 @@
     }
   }
 
-  const destinations = { slack }
+  // Any URL that takes a request. A connection forwards the body of the event as it came, until its flow
+  // says otherwise. Only JavaScript sets the fields with `code`. What is checked here is checked again
+  // where the request is made, in the Ruby class.
+  const METHODS = [ "POST", "PUT", "PATCH", "DELETE" ]
+  const http = {
+    title: "HTTP endpoint",
+    words: {
+      gets: "the request the endpoint would get", becomes: "This event becomes the request below.", send: "Send a request, which ends the run.",
+      part: "body", preview: "Request", returns: "{ body }"
+    },
+    frame: "request",
+    fields: [ { name: "body", required: true }, { name: "method", code: true }, { name: "path", code: true }, { name: "headers", code: true } ],
+    fns: {},
+    tokens: {},
+    helpers: () => ({}),
+    starter: { format: "{body}", values: { body: pill("body") } },
+
+    finalize(output) {
+      const more = Object.keys(output).filter((name) => !http.fields.some((f) => f.name === name))
+      if (more.length) return { error: `An endpoint takes a body, a method, a path and headers. Remove ${more.join(", ")}.` }
+
+      // A text goes as it is, and as JSON when it reads as JSON. Anything else is written as JSON.
+      const { body } = output
+      if (body == null || (typeof body === "string" && body.trim() === "")) return { error: "The body is empty." }
+
+      const payload = { body }
+      if (output.method != null) {
+        payload.method = text(output.method).trim().toUpperCase()
+        if (!METHODS.includes(payload.method)) return { error: "The method is POST, PUT, PATCH or DELETE." }
+      }
+      if (output.path != null) {
+        payload.path = text(output.path).trim()
+        if (/\s|^\w+:/.test(payload.path)) return { error: "The path goes under the endpoint URL, like /orders/42." }
+      }
+      if (output.headers != null) {
+        if (typeof output.headers !== "object" || Array.isArray(output.headers)) return { error: "Headers are an object of names and values." }
+        payload.headers = {}
+        for (const name of Object.keys(output.headers)) payload.headers[name.toLowerCase()] = text(output.headers[name])
+      }
+      return { payload }
+    }
+  }
+
+  const destinations = { slack, http }
   for (const [ name, d ] of Object.entries(destinations)) {
     d.name = name
     d.main = d.fields.find((f) => f.required).name
   }
 
-  // The first flow of a new connection: one Send with the source's starter message.
+  // The first flow of a new connection: one Send with the starter of the destination, or the source's message.
   function starter(destination, source) {
-    const { format, values } = source.hints.starter
+    const { format, values } = destinations[destination].starter || source.hints.starter
     const parts = []
     for (const piece of format.split(/(\{\w+\})/)) {
       const name = /^\{(\w+)\}$/.exec(piece)
@@ -191,17 +240,26 @@
 
   function edge(name, nonce) {
     const d = destinations[name]
-    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce) }
+    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce), helper: d.helper, returns: d.words.returns }
   }
 
-  // One event through a flow to the payload the destination would post.
-  function deliver(name, flow, input, nonce, options) {
-    const result = run(flow, input, edge(name, nonce), options)
+  // PostieCode (code.js) is only on the server.
+  const isCode = (transform) => transform != null && transform.mode === "javascript"
+
+  function validate(name, transform) {
+    const e = edge(name, "")
+    return coreValidate(transform, e) || (isCode(transform) ? root.PostieCode.fault(transform, e) : null)
+  }
+
+  // One event through a transform to the payload the destination would post.
+  function deliver(name, transform, input, nonce, options) {
+    const e = edge(name, nonce)
+    const result = isCode(transform) ? root.PostieCode.run(transform, input, e) : run(transform, input, e, options)
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)
-    if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace.stop.step })
+    if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
     return Object.assign({}, result, { payload: done.payload })
   }
 
-  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, deliver, shortPath }
+  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, shortPath }
 })(globalThis)

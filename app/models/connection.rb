@@ -12,11 +12,8 @@ class Connection < ApplicationRecord
     Transform.starter(destination.kind)
   end
 
-  # The editor sends the flow as JSON text.
-  def transform=(flow)
-    super(flow.is_a?(String) ? JSON.parse(flow) : flow)
-  rescue JSON::ParserError
-    super(flow)
+  def transform=(transform)
+    super(Transform.parse(transform))
   end
 
   private

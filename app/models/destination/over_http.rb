@@ -34,12 +34,36 @@ module Destination::OverHttp
     end
   end
 
-  # The request as postie shows and keeps it.
-  def shown(request)
-    { request_line: clean("#{request.method} #{request.uri}", MASK), request_headers: request.headers.transform_values { clean(it, MASK) }, request_body: clean(request.body) }
+  # The request that would go out now, as postie shows it.
+  def preview(message)
+    shown(request_for(message))
+  end
+
+  # An answer in words: what it was, and what it means when it is not a good one.
+  def explain(code)
+    answer = "#{[ who.upcase_first, "answered", code, Rack::Utils::HTTP_STATUS_CODES[code] ].compact.join(" ")}."
+    meaning =
+      case code
+      when 200..299 then nil
+      when 300..399 then "It points to another URL, and postie follows no redirect. Use the URL that it points to."
+      when 400, 422 then "It does not take this message."
+      when 401 then "It refused postie's credentials."
+      when 403 then "It does not let postie in."
+      when 404, 410 then "Nothing is at this URL. The route moved or is gone."
+      when 429 then "It asked postie to slow down."
+      when 500..599 then "It failed on its side."
+      else "It refused the message."
+      end
+
+    [ answer, meaning ].compact.join(" ")
   end
 
   private
+    # The request as postie shows and keeps it.
+    def shown(request)
+      { request_line: clean("#{request.method} #{request.uri}", MASK), request_headers: request.headers.transform_values { clean(it, MASK) }, request_body: clean(request.body) }
+    end
+
     def accepts?(response)
       response.is_a?(Net::HTTPSuccess)
     end
