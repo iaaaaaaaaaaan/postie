@@ -62,6 +62,19 @@ class Transform::CodeTest < ActiveSupport::TestCase
     assert_equal "The transform is larger than 64 KB.", Transform.validate(code("//#{"x" * 64.kilobytes}"), "http")
   end
 
+  test "a null character, which the database refuses, is refused in words, and code can still write one" do
+    assert_equal "The transform has a null character, which postie cannot store.", Transform.validate(code("return { body } // \0"), "http")
+    assert_nil Transform.validate(code('return { body: "\u0000", path: "\\\\u0000" }'), "http")
+  end
+
+  test "what code returns is in no error of its process, whose stderr is the log" do
+    broken = "JSON.stringify = () => '\\ud800 a-secret'; return { body: 1 }"
+
+    out, err = capture_subprocess_io { assert_instance_of Transform::Failed, run_code(broken) }
+
+    assert_empty out + err
+  end
+
   test "code that never ends stops, in and between the calls of the engine" do
     assert_equal Transform::Failed.new("The transform took longer than 100 ms."), run_code("while (true) {}")
 

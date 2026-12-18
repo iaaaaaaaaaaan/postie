@@ -133,6 +133,24 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_equal credentials.transform_values { "••••••••" }.merge(others), exchange.request_headers.slice(*credentials.keys, *others.keys)
   end
 
+  {
+    "Authorization" => [ "Bearer a/secret\"1", "a/secret\"1" ],
+    "authorization" => [ "Basic #{Base64.strict_encode64("postie:a-secret")}", "a-secret" ],
+    "Proxy-Authorization" => [ "Token token=\"a-secret\"", "a-secret" ],
+    "cookie" => [ "team=a; session=a-secret", "a-secret" ],
+    "x-api-key" => [ "a-secret", "a-secret" ]
+  }.each do |header, (value, part)|
+    test "a credential that a transform sets in #{header} is taken out of an answer that repeats it, whole or in part" do
+      endpoint = start_endpoint { |request| [ 400, {}, [ { got: request.headers, again: part }.to_json ] ] }
+
+      exchange = forward(url: endpoint.url).deliver(sending_payload("body" => { "said" => part }, "headers" => { header => value })).exchange
+
+      assert_equal value, endpoint.requests.pop(true).headers[header.downcase]
+      assert_match "[FILTERED]", exchange.response_body
+      assert_no_match(/secret|#{Base64.strict_encode64("postie:a-secret")}/, exchange.to_h.to_json)
+    end
+  end
+
   # "1" is in most timestamps and bodies. Nobody could read an attempt without it.
   test "a credential of a few characters is masked where it signs in, and changes nothing else that postie shows" do
     endpoint = start_endpoint { [ 400, {}, [ "1 of 101" ] ] }

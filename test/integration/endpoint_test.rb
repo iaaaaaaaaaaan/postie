@@ -50,6 +50,38 @@ class EndpointTest < ActionDispatch::IntegrationTest
     assert_no_match(/secret-\d|whsec_|private|#{Regexp.escape(Destination.find_by!(name: "billing").signing_secret.delete_prefix("whsec_"))}/, log)
   end
 
+  test "the log has no credential that a transform holds, whether it runs, fails or is refused" do
+    sign_in_as users(:one)
+    event = events(:push)
+    endpoint = start_endpoint { |request| [ 401, {}, [ "no #{request.headers["authorization"]}" ] ] }
+    destination = forward(url: endpoint.url)
+    code = ->(text) { { mode: "javascript", code: text }.to_json }
+    deliver = -> { post hook_path(sources(:github).token), params: BODY.dup; perform_enqueued_jobs }
+    works, fails, stored_never = [ "'Bearer a-secret'", "a_secret", "'Bearer a-secret' } } // \0" ].map { code.("return { body, headers: { Authorization: #{it} } }") }
+
+    log = capture_log do
+      post destination_preview_path(destination), params: { transform: works, event_id: event.id, event_ids: [ event.id ] }, as: :json
+      assert_equal "Bearer ••••••••", response.parsed_body.dig("results", 0, "request", "request_headers", "authorization")
+      post destination_test_path(destination), params: { transform: works, event_id: event.id }, as: :json
+      assert_equal "no Bearer [FILTERED]", response.parsed_body["answer"]
+
+      post connections_path, params: { connection: { source_id: sources(:github).id, destination_id: destination.id, transform: works } }
+      assert_redirected_to connections_path
+      deliver.call
+      assert_equal "no Bearer [FILTERED]", Attempt.sole.response_body
+
+      patch connection_path(Connection.sole), params: { connection: { transform: stored_never } }
+      assert_response :unprocessable_content
+      patch connection_path(Connection.sole), params: { connection: { transform: fails } }
+      assert_redirected_to connections_path
+      deliver.call
+      assert_equal "Line 1: 'a_secret' is not defined", Delivery.last.last_error
+    end
+
+    [ "PreviewsController#create", "TestsController#create", "INSERT INTO \"connections\"", "UPDATE \"connections\"", "INSERT INTO \"attempts\"", "\"last_error\"" ].each { assert_match it, log }
+    assert_no_match(/a.secret/, log)
+  end
+
   private
     def connect_to(url, **config)
       forward(url:, **config).tap { |destination| Connection.create!(source: sources(:github), destination:, transform: Transform.starter("http")) }

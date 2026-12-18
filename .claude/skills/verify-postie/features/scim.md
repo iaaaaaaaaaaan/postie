@@ -70,7 +70,7 @@ Preconditions:
 - postie answers every `DELETE` of a user with `204` and keeps the user, so a `GET` of the user still answers `200`. RFC 7644 §3.6 asks for `404` after a delete. postie differs on purpose, because it never deletes a user.
 - The link in the mail leads to `localhost`. A sign-in there does not carry over to `127.0.0.1`, so **Session ends** visits `/` before it signs in.
 - To test with a real Okta, expose the run over HTTPS with a tunnel such as ngrok. Development refuses an unknown host with `403 Blocked hosts`, so launch with `SCIM_TOKEN=<token> RAILS_DEVELOPMENT_HOSTS=.ngrok-free.app .claude/skills/verify-postie/bin/verify launch`. The leading dot allows every subdomain, so you can start the tunnel after the launch prints the port. Then give Okta `https://<tunnel host>/scim/v2` and the same token.
-- In development, the password link and sign-in write the email address to the server log, in SQL and in the mail. Run **Log** before **Session ends**.
+- In development, the mail with the password link is in the server log, with the email address. Run **Log** before **Session ends**.
 - The **Log** recipe covers the log of Rails. A proxy in front of postie, such as Thruster in the Docker image or a tunnel, can log the query of the exists check, which holds the email address.
 - The server log has no line about a SCIM request. Read the answer that the client shows, such as the provisioning errors in the Okta Admin Console or the tasks of the SCIM provider in authentik, or the evidence of `okta-scim`.
 - The exception is a request that fails with `500`. For that request, the server log has the class, the message, and the backtrace of the error, and no line about the request itself. The message of an error can hold a value from the request.

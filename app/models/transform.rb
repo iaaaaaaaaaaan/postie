@@ -34,6 +34,8 @@ module Transform
   JS
   CODE = script("code")
 
+  NULL = /(?<!\\)(?:\\\\)*\\u0000/ # in JSON, and not the text \u0000 that code can have
+
   UNREADABLE = "The transform gave a result that postie cannot read."
 
   class Fault < StandardError; end
@@ -77,7 +79,10 @@ module Transform
     end
 
     def json_of(transform)
-      transform.to_json.tap { |json| raise Fault, "The transform is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE }
+      transform.to_json.tap do |json|
+        raise Fault, "The transform is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE
+        raise Fault, "The transform has a null character, which postie cannot store." if json.match?(NULL)
+      end
     end
 
     # Every argument goes into the code as a JSON string, which is also a JavaScript string.

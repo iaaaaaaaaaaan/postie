@@ -8,7 +8,8 @@ class Transform::Sandbox
   DEADLINE = 5 # seconds, to start the process and run every piece of code
   MAX_OUTPUT = 16.megabytes # of all results together, which postie holds at once
 
-  # Ruby without gems starts in a few hundredths of a second. It gets no environment, so nothing of postie's.
+  # Ruby without gems starts in a few hundredths of a second. It gets no environment, so nothing of postie's, and
+  # no stderr, since an error of Ruby can quote what the code returned, and stderr is in postie's log.
   COMMAND = [
     RbConfig.ruby, "--disable-gems", "-EUTF-8", *Gem.loaded_specs.fetch("quickjs").full_require_paths.map { "-I#{it}" },
     "-rjson", "-rquickjs", "-r#{File.expand_path("engine.rb", __dir__)}", "-e", "Transform::Engine.serve($stdin, $stdout)"
@@ -32,7 +33,7 @@ class Transform::Sandbox
       deadline = now + DEADLINE
       output, fault = +"", "time"
 
-      IO.popen(COMMAND, "r+", unsetenv_others: true, rlimit_cpu: DEADLINE + 1) do |process|
+      IO.popen(COMMAND, "r+", err: File::NULL, unsetenv_others: true, rlimit_cpu: DEADLINE + 1) do |process|
         process.write request
         process.close_write
         while (left = deadline - now).positive? && process.wait_readable(left)

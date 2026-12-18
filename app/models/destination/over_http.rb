@@ -20,7 +20,7 @@ module Destination::OverHttp
 
     begin
       response, body = send_out(request)
-      exchange = exchange(request, response_code: response.code.to_i, response_body: clean(body))
+      exchange = exchange(request, response_code: response.code.to_i, response_body: clean(body, kept_out(request)))
 
       case response
       when Net::HTTPTooManyRequests then Destination::Retry.new(exchange, retry_after(response["retry-after"]))
@@ -63,9 +63,10 @@ module Destination::OverHttp
   private
     # The request as postie shows and keeps it.
     def shown(request)
-      headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, MASK)) ] }
+      kept_out = kept_out(request)
+      headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, kept_out, MASK)) ] }
 
-      { request_line: clean("#{request.method} #{request.uri}", MASK), request_headers: headers, request_body: clean(request.body) }
+      { request_line: clean("#{request.method} #{request.uri}", kept_out, MASK), request_headers: headers, request_body: clean(request.body, kept_out) }
     end
 
     def masked(name, value)
@@ -104,7 +105,7 @@ module Destination::OverHttp
     end
 
     def unanswered(request, error)
-      exchange(request, error: clean(error).squish.truncate(300))
+      exchange(request, error: clean(error, kept_out(request)).squish.truncate(300))
     end
 
     def retry_after(header)
@@ -112,14 +113,26 @@ module Destination::OverHttp
     end
 
     # PostgreSQL stores only UTF-8 without null characters.
-    def clean(text, filtered = FILTERED)
+    def clean(text, kept_out, filtered = FILTERED)
       text.dup.force_encoding(Encoding::UTF_8).scrub.delete("\0").gsub(kept_out, filtered)
     end
 
     # The secrets as they are, and as JSON and a URL write them.
-    def kept_out
-      forms = secrets.compact_blank.reject { it.size < SHORT }.flat_map { [ it, JSON.generate(it)[1..-2], ERB::Util.url_encode(it) ] }.uniq.sort_by { -it.size }
+    def kept_out(request)
+      forms = [ *secrets, *credentials_in(request.headers) ].compact_blank.reject { it.size < SHORT }.flat_map { [ it, JSON.generate(it)[1..-2], ERB::Util.url_encode(it) ] }.uniq.sort_by { -it.size }
 
       Regexp.union(forms.map { |form| Regexp.new(form.split("/", -1).map { Regexp.escape(it) }.join(PLAIN_OR_ESCAPED_SLASH.to_s)) })
+    end
+
+    # The credentials that a request carries. An endpoint can also repeat a part of one: the token after "Bearer",
+    # the password in "Basic", or the value of a cookie.
+    def credentials_in(headers)
+      headers.select { |name, _| credential?(name) }.flat_map do |name, value|
+        scheme, credential = value.split(/ +/, 2) if name.end_with?("authorization")
+        credential ||= value
+        password = credential.unpack1("m").force_encoding(Encoding::UTF_8).scrub.split(":", 2).last if scheme&.casecmp?("basic")
+
+        [ credential, password, *credential.scan(/=\s*"?([^;,\s"]+)/).flatten ]
+      end
     end
 end
