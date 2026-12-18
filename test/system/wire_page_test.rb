@@ -184,10 +184,11 @@ class WirePageTest < ApplicationSystemTestCase
     visit users_path
     emulate(scheme: "light", width: 1440, touch: false, javascript: false)
     click_on "The wire"
-    assert_selector "h1", text: "The wire"
+    assert_current_path root_path # Before any element, because each step loads another document.
 
     fill_in "Find in events", with: "needle"
     click_on "Find"
+    assert_current_path(/find=needle/)
 
     assert_selector ".line", count: 1
     assert_selector ".line", text: "needle"
