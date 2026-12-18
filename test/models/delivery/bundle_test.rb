@@ -1,0 +1,128 @@
+require "test_helper"
+require "test_helpers/slack_test_helper"
+require "test_helpers/endpoint_test_helper"
+require "test_helpers/queue_test_helper"
+
+class Delivery::BundleTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include SlackTestHelper
+  include EndpointTestHelper
+  include QueueTestHelper
+
+  setup do
+    freeze_time
+    @start, @answers, @got = Time.current, [], []
+    @slack = start_slack do
+      @got << [ (Time.current - @start).round, @slack.messages.pop(true)["text"] ]
+      @answers.shift || [ 200, {}, [ "ok" ] ]
+    end
+    @connection = connect(sources(:github), "#{@slack.url}/services/eng", transform: sending("push ", path: "body.n"))
+    @connection.update!(bundle_over: 5)
+  end
+
+  test "past 5 events within a minute, the rest of that time goes as one message" do
+    receive 1..17
+    run_jobs_for 2.minutes
+
+    assert_equal [ [ 0, "push 1" ], [ 1, "push 2" ], [ 2, "push 3" ], [ 3, "push 4" ], [ 4, "push 5" ], [ 60, <<~TEXT.chomp ] ], @got
+      12 events from github in 1 min:
+      • push 6
+      • push 7
+      • push 8
+      • push 9
+      • push 10
+      • push 11
+      • push 12
+      • push 13
+      • push 14
+      • push 15
+      …and 2 more
+    TEXT
+    assert_equal 17, Delivery.delivered.count
+    bundle = Delivery.where.not(bundle_at: nil)
+    assert_equal [ 12, 1 ], [ bundle.count, bundle.map { it.attempts.sole.request_body }.uniq.size ]
+  end
+
+  test "a burst that goes on is one message a minute" do
+    12.times do
+      receive 1..5
+      run_jobs_for 10.seconds
+    end
+    run_jobs_for 2.minutes
+
+    assert_equal [ 0, 1, 2, 3, 4, 60, 120 ], @got.map(&:first)
+    assert_equal 60, Delivery.delivered.count
+  end
+
+  test "events that do not come in a burst go one by one" do
+    8.times do
+      receive 1..1
+      run_jobs_for 15.seconds
+    end
+
+    assert_equal [ "push 1" ] * 8, @got.map(&:last)
+  end
+
+  test "a bundle of one is a message of its own" do
+    receive 1..6
+    run_jobs_for 2.minutes
+
+    assert_equal [ 60, "push 6" ], @got.last
+    assert_nil Delivery.last.bundle_at
+  end
+
+  test "an event that the flow does not send is in no bundle" do
+    @connection.update!(transform: sending("push ", path: "body.n").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "is not", "right" => "7" } ]) })
+    receive 1..8
+    run_jobs_for 2.minutes
+
+    assert_equal "2 events from github in 1 min:\n• push 6\n• push 8", @got.last.last
+    assert Delivery.skipped.sole.event.body.include?("7")
+  end
+
+  test "a bundle that Slack does not take goes again as it was, and each of its deliveries keeps the try" do
+    receive 1..8
+    run_jobs_for 30.seconds
+    @answers = [ [ 503, {}, [ "busy" ] ] ]
+    run_jobs_for 5.minutes
+
+    first, second = @got.last(2)
+    assert_equal first.last, second.last
+    assert_equal [ 60, 120 ], [ first, second ].map(&:first)
+    assert_equal [ [ 503, 200 ] ] * 3, Delivery.where.not(bundle_at: nil).map { it.attempts.map(&:response_code) }
+  end
+
+  test "what waited while the connection was paused goes as one message too" do
+    @connection.pause
+    receive 1..20
+    run_due_jobs
+    travel 3.hours
+    receive 21..30
+    @connection.resume
+    run_jobs_for 2.minutes
+
+    assert_equal 6, @got.size
+    assert_match(/\A25 events from github in 3 h:\n• push 6\n/, @got.last.last)
+  end
+
+  test "without a bundle, or for a destination that takes none, each event goes by itself" do
+    @connection.update!(bundle_over: nil)
+    receive 1..8
+    run_jobs_for 2.minutes
+    assert_equal (1..8).map { "push #{it}" }, @got.map(&:last)
+
+    @connection.update!(bundle_over: 5)
+    receive 1..9
+    run_jobs_for 10.seconds
+    assert_equal 4, Delivery.pending.where.not(bundle_at: nil).count
+    endpoint = start_endpoint
+    @connection.update!(destination: forward(url: endpoint.url), transform: Transform.starter("http"))
+    run_jobs_for 2.minutes
+    assert_equal 4, endpoint.requests.size
+  end
+
+  private
+    def receive(numbers)
+      numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
+    end
+end

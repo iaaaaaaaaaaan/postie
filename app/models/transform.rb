@@ -19,6 +19,7 @@ module Transform
   TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the transform
   MEMORY_LIMIT = 32.megabytes
   MAX_SIZE = 64.kilobytes
+  LISTED = 10 # events in a bundle, as in edges.js
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
@@ -34,6 +35,12 @@ module Transform
     }
     function postieStarter(kind) {
       return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources.generic))
+    }
+    function postieBundles(kind) {
+      return JSON.stringify(Boolean(PostieEdges.destinations[kind].bundle))
+    }
+    function postieBundle(kind, payloads, about, nonce) {
+      return JSON.stringify(PostieEdges.bundle(kind, JSON.parse(payloads), JSON.parse(about), nonce))
     }
   JS
   CODE = script("code")
@@ -76,6 +83,18 @@ module Transform
   # The first flow of a new connection to a destination of this kind.
   def starter(kind)
     ((@starters ||= {})[kind] ||= read(evaluate([ [ "postieStarter", kind ] ]).sole)).deep_dup
+  end
+
+  # Whether this kind of destination takes a burst of events as one message.
+  def bundles?(kind)
+    (@bundles ||= {}).fetch(kind) { @bundles[kind] = read(evaluate([ [ "postieBundles", kind ] ]).sole) }
+  end
+
+  # The payload of one message that stands for these, which it lists. It has no room for more than LISTED.
+  def bundle(payloads, kind, source:, seconds:)
+    about = { count: payloads.size, source:, seconds: }
+
+    read evaluate([ [ "postieBundle", kind, payloads.first(LISTED).to_json, about.to_json, SecureRandom.hex(8) ] ]).sole
   end
 
   private

@@ -1,7 +1,4 @@
 # An incoming webhook of Slack, which posts to the one channel it was made for.
-#
-# Slack takes about one message a second for each channel, and lets short bursts go over it.
-# https://docs.slack.dev/apis/web-api/rate-limits
 class Destination::Slack < Destination
   include IncomingWebhook
 
@@ -12,6 +9,9 @@ class Destination::Slack < Destination
   def self.title = "Slack"
   def self.who = "Slack"
   def self.handle = Handle::Kind.new("Slack member ID", "U024BE7LH", /\A[UW][A-Z0-9]{2,}\z/, "starts with U or W, like U024BE7LH")
+
+  # "1 per second" for an incoming webhook: https://docs.slack.dev/apis/web-api/rate-limits
+  def rate = 1
 
   private
     def accepts?(response)

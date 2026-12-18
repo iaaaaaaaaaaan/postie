@@ -44,8 +44,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Arrivals](./arrivals.md) covers what reaches `/hooks/<token>` in another way than one webhook with JSON: form fields, plain text, repeats, and the checks that some senders make of the URL.
 - [Chats and mail](./chats.md) covers the destinations that take a message besides Slack, with their threads and mentions.
 - [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.
-- [Connections](./connections.md) covers `/connections`, where signed-in users decide which webhooks go to which destination, and the messages that arrive there.
-- [Deliveries](./deliveries.md) covers what becomes of the messages of a webhook when Slack cannot take them yet, or when the server dies while it sends them.
+- [Connections](./connections.md) covers `/connections`, where signed-in users decide which webhooks go to which destination, pause that, and bundle bursts, and the messages that arrive there.
+- [Deliveries](./deliveries.md) covers what becomes of the messages of a webhook when a destination is down, slow, or flooded, or when the server dies while it sends them.
 - [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the channels, mail addresses and HTTP endpoints that receive messages.
 - [HTTP endpoints](./endpoints.md) covers what an HTTP endpoint gets: its signed request, **Send test**, and a transform in JavaScript.
 - [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and `/events`, where signed-in users read them.

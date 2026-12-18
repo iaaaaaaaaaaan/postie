@@ -12,7 +12,7 @@ module DestinationsHelper
   # A field of the setup of a destination. A secret is never in the page, only that it is saved.
   def setup_field(form, field)
     saved = form.object.saved?(field)
-    options = { hint: field.hint, required: !(field.secret && saved), autocomplete: "off", spellcheck: "false", placeholder: field.placeholder }
+    options = { hint: field.hint, required: !(field.optional || (field.secret && saved)), autocomplete: "off", spellcheck: "false", placeholder: field.placeholder }
     options.merge!(value: nil, placeholder: (SAVED if saved) || field.placeholder) if field.secret
 
     case field.as

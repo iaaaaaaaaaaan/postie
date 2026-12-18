@@ -133,8 +133,9 @@ module Destination::OverHttp
     # How long the other side asks to wait, or nil when it does not say.
     def wait_for(response, body) = seconds(response["retry-after"])
 
+    # A wait that is longer than postie keeps a delivery is as good as none.
     def seconds(text)
-      [ text.to_i, 1 ].max.seconds if text&.match?(/\A\d+\z/)
+      [ text.to_i, 1 ].max.seconds if text&.match?(/\A\d+\z/) && text.to_i <= Delivery::GIVE_UP_AFTER
     end
 
     # PostgreSQL stores only UTF-8 without null characters.

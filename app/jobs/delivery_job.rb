@@ -1,9 +1,9 @@
 class DeliveryJob < ApplicationJob
   queue_as :default
 
+  discard_on ActiveRecord::RecordNotFound
+
   def perform(id)
-    Delivery.transaction do
-      Delivery.due.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.deliver
-    end
+    Delivery.waiting.due.find_by(id:)&.deliver_or_line_up
   end
 end
