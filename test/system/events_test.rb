@@ -123,19 +123,29 @@ class EventsTest < ApplicationSystemTestCase
     assert_text '"pusher": {'
   end
 
-  test "the page of an event follows its deliveries, and leaves open what a person opened" do
+  test "the page of an event follows its deliveries, and leaves closed what a person closed" do
     delivery = create_delivery(@event, [ BUSY ], status: :pending, next_attempt_at: 5.minutes.from_now)
     sign_in_as users(:one)
     visit event_path(@event)
     assert_text "Next try: again in"
-    page.execute_script "window.firstDocument = true"
+    find("summary", text: "Slack answered 503").click
+    assert_no_text "busy"
+
+    # The page reads itself again when it starts to listen. Only then does a change prove that it hears.
+    page.execute_script <<~JS
+      const stream = document.querySelector("turbo-cable-stream-source")
+      document.addEventListener("turbo:load", () => document.title = "Caught up")
+      stream.toggleAttribute("connected")
+      stream.toggleAttribute("connected")
+    JS
+    assert_title "Caught up"
+    assert_no_text "busy"
 
     delivery.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 200, response_body: "ok")
     delivery.update!(status: :delivered)
 
     assert_selector "summary", text: "Slack answered 200"
     assert_no_text "Next try"
-    assert page.evaluate_script("window.firstDocument")
   end
 
   private
