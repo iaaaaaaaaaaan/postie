@@ -299,11 +299,14 @@ class Source::Kind
       identifies: ->(webhook) { webhook.headers["x-amz-sns-message-id"] },
       handshake: Source::Handshake.new(
         says: "Amazon SNS sends a confirmation to this URL, and nothing else until postie has confirmed the subscription at AWS. postie does that by itself.",
-        asks: ->(webhook) { webhook.request_method == "POST" && webhook.headers["x-amz-sns-message-type"] == "SubscriptionConfirmation" },
+        asks: ->(webhook) { webhook.request_method == "POST" && webhook.headers["x-amz-sns-message-type"].in?(%w[ SubscriptionConfirmation UnsubscribeConfirmation ]) },
         answers: ->(webhook, _) {
           confirm_url, topic = Source::SnsSubscription.of(*webhook.fields.values_at("TopicArn", "Token"))
 
-          if confirm_url
+          # Its token would start the subscription again.
+          if webhook.headers["x-amz-sns-message-type"] == "UnsubscribeConfirmation"
+            { note: "It says that the subscription#{" to #{topic}" if topic} ended, so nothing more comes from it." }
+          elsif confirm_url
             { note: "It asked postie to confirm a subscription to #{topic} at AWS.", confirm_url: }
           else
             { status: 400, note: "The confirmation names no topic of Amazon SNS with a token, so postie did not visit AWS." }

@@ -1,6 +1,8 @@
 require "test_helper"
 
 class RetiredCredentialTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup { @source = sources(:github) }
 
   test "an old URL works until its time, and an event says that it came by it" do
@@ -78,6 +80,21 @@ class RetiredCredentialTest < ActiveSupport::TestCase
 
     @source.retired_credentials.sole.destroy!
     assert_not refused.reload.passes
+  end
+
+  test "a job drops an old secret when its time is over, so that no request counts as passing with it any longer" do
+    @source.update!(signature_check: "stripe")
+    @source.paste_signing_secret("whsec_wrong")
+    @source.receive(Webhook.new(headers: { "stripe-signature" => Source::Kind.find("stripe").signature.write("{}", secret: "whsec_right") }, body: "{}"))
+    @source.paste_signing_secret("whsec_right")
+
+    assert_enqueued_with(job: ExpireRetiredCredentialsJob, at: 1.hour.from_now) { freeze_time { @source.paste_signing_secret("whsec_new", keep: 1.hour) } }
+    assert_equal 1, @source.refused_requests.passing.count
+
+    travel 1.hour + 1.second
+    perform_enqueued_jobs only: ExpireRetiredCredentialsJob
+    assert_empty @source.refused_requests.passing
+    assert_equal 0, @source.let_in_refused_requests
   end
 
   test "another check drops the old secrets, and no old URL" do

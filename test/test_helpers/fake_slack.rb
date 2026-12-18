@@ -28,7 +28,8 @@ class FakeSlack
   private
     def receive(env)
       body = env["rack.input"].read.force_encoding(Encoding::UTF_8)
-      message = JSON.parse(body) unless body.empty?
+      # A request that only asks has no body, and an HTTP endpoint takes any text.
+      message = env["CONTENT_TYPE"].to_s.include?("json") ? JSON.parse(body) : body unless body.empty?
       @messages << message
 
       @answer.call(env.merge("message" => message)).tap do |status, *|

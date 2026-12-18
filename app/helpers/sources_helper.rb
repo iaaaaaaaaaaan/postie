@@ -53,7 +53,9 @@ module SourcesHelper
 
     case refused_request.status
     when 400 then "The body is not one that postie can read."
-    when 401 then "If the sender signs with a secret of its own, paste it in the signature check."
+    when 401
+      checker = refused_request.source.checker
+      checker&.brings_secret? ? checker.secret_advice : "If the sender signs with a secret of its own, paste it in the signature check."
     when 405 then "The sender must send with POST."
     when 413 then "postie keeps only the headers of a body this large."
     when 415 then "Ask the sender for JSON, form fields or plain text."

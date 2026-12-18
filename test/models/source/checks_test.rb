@@ -126,13 +126,14 @@ class Source::ChecksTest < ActiveSupport::TestCase
     end
   end
 
-  test "a message that someone unsubscribed is an event, because its SubscribeURL would subscribe again" do
+  test "a message that someone unsubscribed is no event, and its token goes nowhere" do
     become "sns"
 
     assert_no_enqueued_jobs do
-      event = @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "UnsubscribeConfirmation" }, body: { "TopicArn" => TOPIC, "Token" => "a" }.to_json))
-      assert_equal "UnsubscribeConfirmation", event.name
+      assert_answer 200, "", @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "UnsubscribeConfirmation" }, body: { "TopicArn" => TOPIC, "Token" => "2336412f" }.to_json))
     end
+    assert_empty Event.all
+    assert_equal [ "It says that the subscription to deploys ended, so nothing more comes from it.", nil ], @source.url_checks.sole.values_at(:note, :confirm_url)
   end
 
   test "a source answers no check of another kind, and says whose it was" do

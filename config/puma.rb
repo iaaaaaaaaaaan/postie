@@ -34,6 +34,13 @@ port ENV.fetch("PORT", 3000)
 # Rails answers 405 to a method that it does not know. Puma would answer 501, and log the URL of a source with its token.
 supported_http_methods :any
 
+# Puma writes the URL of a request that it cannot read to its log. That of a source has its token, and so has a password link.
+Puma::ErrorLogger.prepend(Module.new do
+  def title(...)
+    super.gsub(%r{(/(?:hooks|passwords)/)[^\s"]+}, '\1[FILTERED]')
+  end
+end)
+
 # Allow puma to be restarted by `bin/rails restart` command.
 plugin :tmp_restart
 
