@@ -82,6 +82,7 @@ class DestinationsTest < ApplicationSystemTestCase
     visit new_destination_path
 
     click_on "HTTP endpoint"
+    assert_field "Endpoint URL"
     assert_no_field "Token"
     fill_in "Name", with: "billing"
     fill_in "Endpoint URL", with: "https://api.example.com/hooks"
