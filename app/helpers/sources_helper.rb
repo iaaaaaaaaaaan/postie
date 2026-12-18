@@ -3,8 +3,11 @@ module SourcesHelper
     Source::Kind::ALL.map { |kind| [ kind.title, kind.key ] }
   end
 
-  def signature_check_options
-    [ [ "Off: the secret URL is the only check", "" ], *Source::Kind.signing.map { |kind| [ "#{kind.check} (#{kind.signature.header})", kind.key ] } ]
+  # A check whose secret comes with the check of the URL is only for a source that answers that.
+  def signature_check_options(source)
+    kinds = Source::Kind.signing.reject { |kind| kind.brings_secret? && [ source.sender, source.checker ].exclude?(kind) }
+
+    [ [ "Off: the secret URL is the only check", "" ], *kinds.map { |kind| [ "#{kind.check} (#{kind.signature.header})", kind.key ] } ]
   end
 
   def keep_options
@@ -33,6 +36,16 @@ module SourcesHelper
 
   def refused_request_badge(refused_request)
     refused_request.passes? ? ui_badge("Passes", tone: :success, icon: :check_circle) : ui_badge("Fails", tone: :danger, icon: :x_circle)
+  end
+
+  def url_check_badge(url_check)
+    if url_check.confirm_url
+      ui_badge "Waits", tone: :neutral, icon: :clock
+    elsif url_check.passed?
+      ui_badge "Passed", tone: :success, icon: :check_circle
+    else
+      ui_badge "Failed", tone: :danger, icon: :x_circle
+    end
   end
 
   def refusal_advice(refused_request)

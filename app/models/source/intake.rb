@@ -3,9 +3,11 @@ module Source::Intake
   # What the sender gets instead of an event.
   Refusal = Data.define(:status, :reason)
 
-  # Returns an Event or a Refusal.
+  # Returns an Event, a Refusal, or the Answer to a check of the URL.
   def receive(webhook)
-    if refusal = refusal_of(webhook, at: Time.current)
+    if kind = checked_by(webhook)
+      answer_check webhook, kind
+    elsif refusal = refusal_of(webhook, at: Time.current)
       refusal.tap { keep webhook, refusal }
     else
       transaction { accept webhook }
@@ -39,15 +41,20 @@ module Source::Intake
     # Without at, the age of a signature does not count.
     def refusal_of(webhook, at: nil)
       if webhook.request_method != "POST"
-        Refusal.new(405, "Send the webhook with POST.")
+        Refusal.new(405, unanswered_check(webhook) || "Send the webhook with POST.")
       elsif webhook.size > Webhook::MAX_BODY_SIZE
         over = ActiveSupport::NumberHelper.number_to_human_size(webhook.size - Webhook::MAX_BODY_SIZE)
         Refusal.new(413, "The body is #{over} over the limit of #{Webhook::MAX_BODY_SIZE / 1.megabyte} MiB.")
       elsif webhook.reading in Webhook::Unreadable(status:, reason:)
-        Refusal.new(status, reason)
+        Refusal.new(status, unanswered_check(webhook) || reason)
       elsif fault = signature_fault(webhook, at:)
         Refusal.new(401, fault)
       end
+    end
+
+    def unanswered_check(webhook)
+      kind = Source::Kind.checking(webhook)
+      "This looks like the check of #{kind.title}, which only a source for #{kind.title} answers." if kind
     end
 
     def signature_fault(webhook, at: nil)
@@ -56,7 +63,7 @@ module Source::Intake
       signature = checker.signature
 
       if signing_secret.nil?
-        "postie has no secret to check #{signature.header} with yet. Paste #{checker.secret_name} in the signature check of this source."
+        "postie has no secret to check #{signature.header} with yet. #{checker.secret_advice}"
       elsif webhook.headers[signature.header].blank?
         "The #{signature.header} header is missing."
       else
@@ -81,7 +88,7 @@ module Source::Intake
       reading = webhook.reading
 
       events.create!(
-        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
+        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers_to_keep,
         **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body),
         name: kind.event_name(webhook), sender_id: kind.sender_id(webhook),
         signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && fault_with(signing_secret, webhook)),
@@ -95,7 +102,8 @@ module Source::Intake
       with_lock("FOR NO KEY UPDATE", requires_new: true) do
         refused_requests.create!(
           **refusal.to_h, request_method: webhook.request_method, url: webhook.url, old_url_id: webhook.old_url_id,
-          query_string: webhook.query_string, headers: webhook.headers, size: webhook.size, body: webhook.body, passes: refusal_of(webhook).nil?
+          query_string: webhook.query_string, headers: webhook.headers_to_keep, size: webhook.size, body: webhook.body,
+          passes: refusal_of(webhook).nil?, check_of: Source::Kind.checking(webhook)&.key
         )
         refused_requests.newest_first.offset(RefusedRequest::KEPT).delete_all
       end

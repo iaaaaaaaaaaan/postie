@@ -10,6 +10,7 @@
 #   names         what to call a webhook, in one or two parts
 #   identifies    the id that the sender gave a webhook, and gives it again when it repeats the webhook
 #   receipt       what the sender gets for a webhook that became an event
+#   handshake     how the sender checks the URL before it sends webhooks, or nil when it does not
 #   sample        a webhook as the sender sends it: what to call it, its headers and its payload
 class Source::Kind
   Receipt = Data.define(:status, :content_type, :body)
@@ -24,19 +25,28 @@ class Source::Kind
   # For a sender that takes only a 200 for a success, and sends the webhook again after a 202.
   OK = ACCEPTED.with(status: 200)
 
-  attr_reader :key, :title, :setup, :signature, :check, :secret_name, :secret_hint, :receipt
+  attr_reader :key, :title, :setup, :signature, :check, :secret_name, :secret_hint, :receipt, :handshake
 
   def initialize(
     key:, title:, sends:, sample:, setup: nil, signature: nil, check: title, secret_name: nil, secret_hint: nil,
-    names: ->(_) { }, identifies: ->(_) { }, receipt: ACCEPTED
+    names: ->(_) { }, identifies: ->(_) { }, receipt: ACCEPTED, handshake: nil
   )
-    @key, @title, @setup, @receipt = key, title, setup, receipt
+    @key, @title, @setup, @receipt, @handshake = key, title, setup, receipt, handshake
     @signature, @check, @secret_name, @secret_hint = signature, check, secret_name, secret_hint
     @sends, @names, @identifies, @sample = sends, names, identifies, sample
   end
 
   def makes_secret?
     secret_name.present?
+  end
+
+  # The sender gives its secret with its check of the URL, and a person never has it.
+  def brings_secret?
+    handshake.present? && handshake.secret?
+  end
+
+  def secret_advice
+    brings_secret? ? "Make the webhook in #{title} again, and postie takes its secret." : "Paste #{secret_name} in the signature check of this source."
   end
 
   def sends?(webhook)
@@ -158,6 +168,12 @@ class Source::Kind
       names: ->(webhook) { [ webhook.dig("action", "type"), webhook.dig("action", "data", "card", "name") ] },
       identifies: ->(webhook) { webhook.dig("action", "id") },
       receipt: OK,
+      handshake: Source::Handshake.new(
+        says: "Trello checks this URL with a HEAD request, and makes the webhook only after a 200.",
+        asks: ->(webhook) { webhook.request_method == "HEAD" },
+        answers: ->(_, _) { { note: "Trello can make the webhook." } },
+        sample: ->(_) { { request_method: "HEAD" } }
+      ),
       sample: -> {
         board = { id: SecureRandom.hex(12), name: "Platform" }
         {
@@ -185,6 +201,12 @@ class Source::Kind
       sends: ->(webhook) { webhook.dig("list_folder", "accounts").is_a?(Array) },
       names: ->(webhook) { webhook.dig("list_folder", "accounts").size.then { |size| "files changed for #{size} #{size == 1 ? "account" : "accounts"}" } },
       receipt: OK,
+      handshake: Source::Handshake.new(
+        says: "Dropbox checks this URL with a GET request that has a challenge, and waits 10 seconds for postie to send it back.",
+        asks: ->(webhook) { webhook.request_method == "GET" && webhook.query["challenge"].is_a?(String) },
+        answers: ->(webhook, _) { { note: "postie sent the challenge back.", body: webhook.query["challenge"] } },
+        sample: ->(_) { { request_method: "GET", query_string: { challenge: SecureRandom.hex }.to_query } }
+      ),
       sample: -> {
         {
           name: "A Dropbox change",
@@ -204,6 +226,19 @@ class Source::Kind
       sends: ->(webhook) { webhook.fields["object"].is_a?(String) && webhook.fields["entry"].is_a?(Array) },
       names: ->(webhook) { [ webhook.fields["object"], webhook.dig("entry", 0, "changes", 0, "field") ] },
       receipt: OK,
+      handshake: Source::Handshake.new(
+        says: "Meta checks this URL with a GET request that has a challenge and the verify token. postie sends the challenge back only when the token is the one below.",
+        asks: ->(webhook) { webhook.request_method == "GET" && webhook.query["hub.mode"] == "subscribe" },
+        answers: ->(webhook, source) {
+          if ActiveSupport::SecurityUtils.secure_compare(webhook.query["hub.verify_token"].to_s, source.verify_token)
+            { note: "The verify token was right, so postie sent the challenge back.", body: webhook.query["hub.challenge"].to_s }
+          else
+            { status: 403, note: "The verify token was not the one of this source. Paste the one above into Meta, and verify again." }
+          end
+        },
+        sample: ->(source) { { request_method: "GET", query_string: { "hub.mode": "subscribe", "hub.challenge": rand(10**9).to_s, "hub.verify_token": source.verify_token }.to_query } },
+        verify_token: true
+      ),
       sample: -> {
         comment = { item: "comment", verb: "add", message: "Is the store open on Sunday?", from: { id: "5810201", name: "Ben Okafor" } }
         {
@@ -223,6 +258,23 @@ class Source::Kind
       sends: ->(webhook) { webhook.dig("events", 0, "action").is_a?(String) && webhook.dig("events", 0, "resource").is_a?(Hash) },
       names: ->(webhook) { [ webhook.dig("events", 0, "resource", "resource_type"), webhook.dig("events", 0, "action") ] },
       receipt: OK,
+      handshake: Source::Handshake.new(
+        says: "Asana checks this URL with a POST request that has a secret, and waits 10 seconds for postie to send it back. postie keeps the secret, and checks each webhook with it. A heartbeat comes every 8 hours.",
+        asks: ->(webhook) { webhook.request_method == "POST" && (webhook.headers["x-hook-secret"].present? || webhook.fields == { "events" => [] }) },
+        answers: ->(webhook, source) {
+          secret = webhook.headers["x-hook-secret"]
+
+          if secret.blank?
+            { note: "A heartbeat, which has no events." }
+          # Or anyone who has the URL could replace the secret.
+          elsif source.signing_secret || [ nil, "asana" ].exclude?(source.signature_check)
+            { status: 403, note: "This source has the secret of another webhook. Make a source for this one, or turn the signature check off first, and make the webhook in Asana again." }
+          else
+            { note: "postie took the secret, and sent it back.", headers: { "x-hook-secret" => secret }, secret: }
+          end
+        },
+        secret: true
+      ),
       sample: -> {
         event = {
           user: { gid: "1201", resource_type: "user" }, created_at: Time.current.utc.iso8601(3), action: "changed",
@@ -239,6 +291,19 @@ class Source::Kind
       sends: ->(webhook) { webhook.headers.key?("x-amz-sns-message-type") },
       names: ->(webhook) { webhook.fields["Subject"] || webhook.headers["x-amz-sns-message-type"] },
       identifies: ->(webhook) { webhook.headers["x-amz-sns-message-id"] },
+      handshake: Source::Handshake.new(
+        says: "Amazon SNS sends a confirmation to this URL, and nothing else until postie has confirmed the subscription at AWS. postie does that by itself.",
+        asks: ->(webhook) { webhook.request_method == "POST" && webhook.headers["x-amz-sns-message-type"] == "SubscriptionConfirmation" },
+        answers: ->(webhook, _) {
+          confirm_url, topic = Source::SnsSubscription.of(*webhook.fields.values_at("TopicArn", "Token"))
+
+          if confirm_url
+            { note: "postie confirms the subscription to #{topic} at AWS.", confirm_url: }
+          else
+            { status: 400, note: "The confirmation names no topic of Amazon SNS with a token, so postie did not visit AWS." }
+          end
+        }
+      ),
       sample: -> {
         id, topic = SecureRandom.uuid, "arn:aws:sns:us-west-2:123456789012:deploys"
         {
@@ -315,6 +380,11 @@ class Source::Kind
   # The first kind that a webhook looks like.
   def self.of(webhook)
     ALL.find { |kind| kind.sends?(webhook) }
+  end
+
+  # The first kind whose check of the URL a request looks like.
+  def self.checking(webhook)
+    ALL.find { |kind| kind.handshake&.asks?(webhook) }
   end
 
   def self.signing

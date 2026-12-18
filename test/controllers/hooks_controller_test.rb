@@ -137,6 +137,34 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "Trello's check of the URL gets a 200" do
+    @source.update!(kind: "trello")
+
+    head hook_path(@source.token)
+
+    assert_response :ok
+    assert_empty Event.all
+  end
+
+  test "Dropbox gets its challenge back as plain text, which no browser runs" do
+    @source.update!(kind: "dropbox")
+
+    get hook_path(@source.token, challenge: "<script>alert(1)</script>")
+
+    assert_response :ok
+    assert_equal [ "<script>alert(1)</script>", "text/plain", "nosniff" ], [ response.body, response.media_type, response.headers["x-content-type-options"] ]
+  end
+
+  test "Asana gets its secret back in the header" do
+    @source.update!(kind: "asana")
+
+    send_webhook "", "X-Hook-Secret" => "b537207f"
+
+    assert_response :ok
+    assert_equal [ "", "b537207f" ], [ response.body, response.headers["x-hook-secret"] ]
+    assert_equal "b537207f", @source.reload.signing_secret
+  end
+
   test "an event keeps the method and the query, and when postie stored it and answered" do
     post hook_path(@source.token, params: { a: "1 2" }), params: +"{}"
 

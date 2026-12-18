@@ -1,0 +1,32 @@
+<%# locals: (source:, url_checks:) -%>
+<% kind = source.sender %>
+<% handshake = kind&.handshake %>
+<%= render "ui/panel", title: "Check of the URL",
+      actions: (ui_button("Send the check of #{kind.title}", href: source_url_checks_path(source), method: :post, size: :sm) if handshake&.sample?) do %>
+  <div class="stack">
+    <% if handshake %>
+      <p><%= handshake.says %> A check is never an event.</p>
+      <% if handshake.verify_token? %>
+        <%= render "ui/code_block", title: "Verify token", code: source.verify_token %>
+        <p>Paste it into <%= kind.title %> as the Verify token, beside this URL. A new URL has a new one.</p>
+      <% end %>
+    <% end %>
+
+    <% if url_checks.any? %>
+      <ul class="list">
+        <% url_checks.each do |url_check| %>
+          <li class="list-item">
+            <div>
+              <p class="list-title"><%= url_check.sender.title %>: <%= url_check.request_method %>, answered <%= url_check.status %></p>
+              <p><%= url_check.note %></p>
+            </div>
+            <span><%= received_at url_check %></span>
+            <span><%= url_check_badge url_check %></span>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p>No check has come yet.</p>
+    <% end %>
+  </div>
+<% end %>

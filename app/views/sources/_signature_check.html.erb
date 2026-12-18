@@ -3,18 +3,22 @@
 <%= render "ui/panel", title: "Signature check" do %>
   <div class="stack">
     <%= form_with model: source, url: source_signature_check_path(source), class: "form-narrow" do |form| %>
-      <%= form.select :signature_check, signature_check_options, label: "Check each webhook", hint: signature_check_warning(source) %>
+      <%= form.select :signature_check, signature_check_options(source), label: "Check each webhook", hint: signature_check_warning(source) %>
       <%= form.submit "Save", variant: :secondary %>
     <% end %>
 
     <% if checker && source.signing_secret.nil? %>
       <%= render "ui/alert", tone: :warning, title: "postie has no secret yet.",
-            body: "Paste #{checker.secret_name} below. Until then postie answers 401 to every webhook, and keeps the request." %>
+            body: "#{checker.secret_advice} Until then postie answers 401 to every webhook, and keeps the request." %>
     <% elsif checker %>
       <p>postie answers 401 to a webhook whose <code><%= checker.signature.header %></code> does not match. It makes no event, and keeps the request for 7 days.</p>
     <% end %>
 
-    <% if checker&.makes_secret? %>
+    <% if checker&.brings_secret? %>
+      <% if source.signing_secret %>
+        <p>postie has the secret from the check of the URL, and takes no other one. To take the secret of another webhook, turn the signature check off first.</p>
+      <% end %>
+    <% elsif checker&.makes_secret? %>
       <%= render "sources/signing_secret_form", source:, name: checker.secret_name.upcase_first, hint: checker.secret_hint %>
     <% elsif checker %>
       <% if source.signing_secret_made? %>

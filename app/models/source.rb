@@ -1,5 +1,5 @@
 class Source < ApplicationRecord
-  include Intake, Rotation
+  include Checks, Intake, Rotation
 
   RECENT_EVENTS = 50
   RECENT_BYTES = 2.megabytes
@@ -26,7 +26,7 @@ class Source < ApplicationRecord
   end
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
-  before_save :replace_signing_secret, if: :signature_check_changed?
+  before_save :replace_signing_secret, if: -> { signature_check_changed? && !signing_secret_changed? }
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
   def recent_events

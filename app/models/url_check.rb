@@ -1,0 +1,45 @@
+require "net/http"
+
+# A sender that checked the URL of a source before it sent anything, and what postie answered. It is no event.
+class UrlCheck < ApplicationRecord
+  KEPT = 20
+  TIMEOUTS = { open_timeout: 5, read_timeout: 10, write_timeout: 10 }
+
+  class Unconfirmed < StandardError; end
+
+  belongs_to :source
+
+  # It has a token. postie visits it once, to say that the source wants what the sender has.
+  encrypts :confirm_url
+
+  after_create_commit -> { ConfirmSubscriptionJob.perform_later(id) }, if: :confirm_url
+
+  scope :newest_first, -> { order(id: :desc) }
+
+  def sender
+    Source::Kind.find(kind)
+  end
+
+  # Raises Unconfirmed when another try can help.
+  def confirm
+    uri = URI(confirm_url)
+    response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", **TIMEOUTS) { |http| http.get(uri.request_uri) }
+
+    case response
+    when Net::HTTPOK then settle passed: true, with: "#{sender.title} confirmed it."
+    when Net::HTTPServerError then raise Unconfirmed, "It answered #{response.code}."
+    else settle passed: false, with: "It answered #{response.code}. Ask #{sender.title} to send the confirmation again."
+    end
+  rescue Timeout::Error, SystemCallError, SocketError, IOError, OpenSSL::SSL::SSLError
+    raise Unconfirmed, "postie could not reach it."
+  end
+
+  def give_up_confirming(error)
+    settle passed: false, with: "#{error.message} Ask #{sender.title} to send the confirmation again."
+  end
+
+  private
+    def settle(passed:, with:)
+      update!(passed:, note: "#{note} #{with}", confirm_url: nil)
+    end
+end

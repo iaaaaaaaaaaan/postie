@@ -22,6 +22,10 @@
   </div>
 <% end %>
 
+<% if @source.sender&.handshake || @url_checks.any? %>
+  <%= render "sources/url_checks", source: @source, url_checks: @url_checks %>
+<% end %>
+
 <%= render "sources/signature_check", source: @source %>
 
 <% if @refused_requests.any? %>

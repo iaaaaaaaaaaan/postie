@@ -12,6 +12,9 @@ class HooksController < ActionController::Metal
       in Event => event
         @event = event
         reply(**Source::Kind.of(webhook).receipt.to_h)
+      in Source::Handshake::Answer(status:, body:, headers: answered)
+        headers.merge!(answered)
+        reply status:, body:
       in Source::Intake::Refusal(status:, reason:)
         headers["allow"] = "POST" if status == 405
         reply status:, body: "#{reason}\n"

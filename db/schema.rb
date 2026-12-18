@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_174411) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_174825) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -102,6 +102,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_174411) do
     t.datetime "updated_at", null: false
     t.text "url"
     t.bigint "old_url_id"
+    t.string "check_of"
     t.index ["source_id"], name: "index_refused_requests_on_source_id"
   end
 
@@ -138,6 +139,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_174411) do
     t.index ["token"], name: "index_sources_on_token", unique: true
   end
 
+  create_table "url_checks", force: :cascade do |t|
+    t.bigint "source_id", null: false
+    t.string "kind", null: false
+    t.string "request_method", null: false
+    t.integer "status", null: false
+    t.boolean "passed", null: false
+    t.string "note", null: false
+    t.text "confirm_url"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["source_id"], name: "index_url_checks_on_source_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "password_digest"
@@ -159,4 +173,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_174411) do
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
+  add_foreign_key "url_checks", "sources", on_delete: :cascade
 end

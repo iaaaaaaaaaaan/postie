@@ -45,6 +45,7 @@ Rails.application.configure do
   config.action_mailer.default_url_options = { host: "localhost", port: ENV.fetch("PORT", 3000) }
 
   config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
+  config.x.sns.fake_url = ENV["SNS_FAKE_URL"]
 
   # A contributor has no key to the credentials, so development reads these secrets from the environment.
   config.x.oidc.client_secret = ENV.fetch("OIDC_CLIENT_SECRET") if config.x.oidc.issuer

@@ -180,6 +180,65 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".alert", /postie cannot tell which ones are forged\. They pass only because the signature check is off\./
   end
 
+  test "show has what the sender checks the URL with, and how postie answered" do
+    get source_path(@source)
+    assert_select ".panel-title", text: "Check of the URL", count: 0
+
+    @source.update!(kind: "meta")
+    get source_path(@source)
+    assert_select ".panel", /Check of the URL.*Meta checks this URL with a GET request.*No check has come yet\./m
+    assert_select ".code-block code", @source.verify_token
+
+    @source.check_url
+    @source.receive(Webhook.new(request_method: "GET", query_string: "hub.mode=subscribe&hub.verify_token=another"))
+    get source_path(@source)
+    assert_equal [
+      "Meta: GET, answered 403 The verify token was not the one of this source. Paste the one above into Meta, and verify again. Failed",
+      "Meta: GET, answered 200 Sent from this page. The verify token was right, so postie sent the challenge back. Passed"
+    ], css_select(".list-item").map { |item| item.css("p, .badge").map { it.text.squish }.join(" ") }
+  end
+
+  test "show says when postie has not confirmed a subscription yet" do
+    @source.update!(kind: "sns")
+    @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: { TopicArn: "arn:aws:sns:us-west-2:123456789012:deploys", Token: "2336412f" }.to_json))
+
+    get source_path(@source)
+
+    assert_select ".list-item", /postie confirms the subscription to deploys at AWS\..*Waits/m
+    assert_select "button", text: /Send the check/, count: 0
+    assert_no_match "2336412f", response.body
+  end
+
+  test "show offers to make it the source whose check it refused" do
+    @source.receive(Webhook.new(request_method: "HEAD"))
+
+    get source_path(@source)
+    assert_select ".alert", /Trello seems to check this URL\./
+    button = css_select("form[action^='#{source_path(@source)}?']").sole
+    assert_equal "Make it a source for Trello", button.text.squish
+
+    patch button["action"]
+    assert_equal "trello", @source.reload.kind
+    get source_path(@source)
+    assert_select ".alert", text: /seems to check this URL/, count: 0
+  end
+
+  test "show offers the check of Asana only to a source that takes its secret, and asks for no secret" do
+    get source_path(@source)
+    assert_select "#source_signature_check option", text: /Asana/, count: 0
+
+    @source.update!(kind: "asana", signature_check: "asana")
+    get source_path(@source)
+    assert_select "#source_signature_check option[selected]", "Asana (x-hook-signature)"
+    assert_select ".alert", /postie has no secret yet\. Make the webhook in Asana again, and postie takes its secret\./
+    assert_select "input[type=password]", false
+
+    @source.receive(Webhook.new(headers: { "x-hook-secret" => "b537207f" }, body: ""))
+    get source_path(@source)
+    assert_select ".panel p", /postie has the secret from the check of the URL, and takes no other one\./
+    assert_no_match "b537207f", response.body
+  end
+
   test "show has no refused requests until there is one" do
     get source_path(@source)
     assert_select ".panel-title", text: "Refused requests", count: 0

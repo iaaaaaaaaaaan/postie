@@ -19,6 +19,17 @@ class Webhook
     [ url, url&.sub(%r{\Ahttps?://[^/]+}, configured) ].uniq
   end
 
+  def query
+    @query ||= Rack::Utils.parse_query(query_string)
+  rescue Rack::QueryParser::InvalidParameterError, Rack::QueryParser::QueryLimitError
+    @query = {}
+  end
+
+  # Without the secret that some senders give with their check of the URL.
+  def headers_to_keep
+    headers.except("x-hook-secret")
+  end
+
   # A Reading, or an Unreadable.
   def reading
     @reading ||= Reading.of(body.to_s, headers["content-type"])
