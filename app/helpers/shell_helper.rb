@@ -5,7 +5,7 @@ module ShellHelper
     [
       { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events ]), live: wire_now },
       { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), **connections_now },
-      { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: pluralize(Destination.count, "destination") },
+      { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: how_many(Destination) },
       { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), live: sources_now },
       { label: "Users", href: users_path, icon: :users, current: at?(users_path), live: pluralize(User.active.count, "person", plural: "people") },
       { label: "Your account", short: "Account", href: account_path, icon: :person, current: at?(account_path), live: Current.user.email_address, foot: true }
@@ -47,11 +47,18 @@ module ShellHelper
       end
     end
 
+    def how_many(model)
+      count = model.count
+      name = model.model_name.human.downcase
+
+      count.positive? ? pluralize(count, name) : "No #{name} yet"
+    end
+
     def sources_now
       idle = Source.where.missing(:connections).limit(2).pluck(:name)
 
       case idle.size
-      when 0 then pluralize(Source.count, "source")
+      when 0 then how_many(Source)
       when 1 then "#{idle.first} goes nowhere yet"
       else "Some go nowhere yet"
       end

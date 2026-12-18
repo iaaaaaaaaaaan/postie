@@ -17,6 +17,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "h1", "Name a source to get its URL"
     assert_select "form[action='#{sources_path}'] input[name='source[name]']"
+    assert_select ".shell-place", /No source yet/
   end
 
   test "without an event, the wire has the URL of a source and a way to try it" do

@@ -18,6 +18,7 @@ postie is a young Rails 8.1 app. It has users who sign in with a password or wit
 - Use `verify browse` for anything a user sees, and `verify http` for status codes, headers, and machine endpoints.
 - Find elements by visible text, labels, and titles, not CSS paths or position.
 - Treat every command as literal. Keep quoted text unchanged.
+- The navigation names the connections in trouble. After a click on a place, wait with `path:` before the click on a row.
 - Run `verify stop <RUN_ID>` when done. Evidence in `tmp/verify-evidence/<RUN_ID>/` is kept.
 
 ## Proof and skip reporting

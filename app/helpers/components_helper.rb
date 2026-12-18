@@ -45,7 +45,7 @@ module ComponentsHelper
       { label: "Destinations", short: "Targets", href: "#", icon: :destinations, live: "3 destinations" },
       { label: "Sources", href: "#", icon: :sources, live: "4 sources" },
       { label: "Components", short: "Parts", href: components_path, icon: :grid, current: current_page?(components_path) },
-      { label: "Your account", short: "Account", href: "#", icon: :person, live: "octocat@example.com", foot: true }
+      { label: "Your account", short: "Account", href: "#", icon: :person, live: "demo@example.com", foot: true }
     ]
   end
 
