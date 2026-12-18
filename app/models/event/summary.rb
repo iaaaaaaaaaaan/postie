@@ -21,7 +21,9 @@ class Event::Summary
 
   private
     def github
-      [ @headers["x-github-event"], (text(@body["action"]) if @body.is_a?(Hash)) ].compact.join(" · ") if @headers["x-github-event"]
+      kind = text(@headers["x-github-event"])
+
+      [ kind, (text(@body["action"]) if @body.is_a?(Hash)) ].compact.join(" · ") if kind
     end
 
     def type
@@ -30,7 +32,7 @@ class Event::Summary
 
     def first_values
       values = enum_for(:each_value, @body).first(2) unless @body.nil?
-      values&.map { |path, value| [ path, value.to_s.truncate(18) ].compact_blank.join(" ") }&.join(" · ").presence
+      values&.map { |path, value| [ path&.truncate(40), value.to_s.truncate(18) ].compact_blank.join(" ") }&.join(" · ").presence
     end
 
     def each_value(value, path = nil, &)

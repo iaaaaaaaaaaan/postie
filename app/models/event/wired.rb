@@ -17,6 +17,11 @@ module Event::Wired
     @summary ||= Event::Summary.new(headers, has_attribute?(:described_body) ? described_body : (shown_body if size <= DESCRIBED))
   end
 
+  # PostgreSQL cuts after so many characters, and these can have 4 bytes each.
+  def shown_start
+    shown_body.byteslice(0, SHOWN).scrub("")
+  end
+
   def shown_whole?
     size <= SHOWN
   end

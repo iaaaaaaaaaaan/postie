@@ -10,7 +10,10 @@ class WirePageTest < ApplicationSystemTestCase
   PLACES = [ "/", "/connections", "/destinations", "/sources", "/users", "/account" ]
 
   setup { @github = sources(:github) }
-  teardown { stop_emulating }
+  teardown do
+    stop_emulating
+    cdp "Network.disable"
+  end
 
   %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
     label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
@@ -99,6 +102,47 @@ class WirePageTest < ApplicationSystemTestCase
     assert_equal "needle", Rack::Utils.parse_query(URI(current_url).query)["find"]
   end
 
+  test "a page that is slow to load still follows a busy wire" do
+    sign_in_as users(:one)
+    visit root_path
+    slow_down 1500
+
+    20.times { receive_event(@github); sleep 0.3 }
+
+    assert_selector ".line", minimum: 3, wait: 0
+  end
+
+  test "the page does not read itself again while a person leaves it" do
+    sign_in_as users(:one)
+    visit root_path
+    receive_event(@github)
+    assert_selector ".line", count: 2
+    slow_down 2500
+
+    receive_event(@github)
+    click_on "Users"
+
+    assert_selector "h1", text: "Users", wait: 10
+  end
+
+  test "the name of a source stays while the page reads itself again" do
+    Source.delete_all
+    sign_in_as users(:one)
+    visit root_path
+    fill_in "What will send you webhooks?", with: "github"
+    find("h1").click
+
+    page.execute_script <<~JS
+      const stream = document.querySelector("turbo-cable-stream-source")
+      document.addEventListener("turbo:load", () => document.title = "Caught up")
+      stream.toggleAttribute("connected")
+      stream.toggleAttribute("connected")
+    JS
+
+    assert_title "Caught up"
+    assert_field "What will send you webhooks?", with: "github"
+  end
+
   test "a person narrows the wire, opens an event and comes back to the same wire" do
     failed = receive_event(@github, { connect(@github) => :failed }, body: '{"note":"broken"}')
     receive_event(sources(:shop), body: '{"note":"fine"}')
@@ -135,9 +179,10 @@ class WirePageTest < ApplicationSystemTestCase
   test "the wire works without JavaScript" do
     receive_event(@github, body: '{"note":"needle"}')
     sign_in_as users(:one)
+    visit users_path
     emulate(scheme: "light", width: 1440, touch: false, javascript: false)
     click_on "The wire"
-    assert_button "Find"
+    assert_selector "h1", text: "The wire"
 
     fill_in "Find in events", with: "needle"
     click_on "Find"
@@ -170,6 +215,32 @@ class WirePageTest < ApplicationSystemTestCase
     end
   end
 
+  test "the bar of a phone covers nothing at the end of the page" do
+    Event.insert_all!(Array.new(60) { { source_id: @github.id, headers: {}, body: "1" } })
+    emulate(scheme: "light", width: 320, touch: true)
+    sign_in_as users(:one)
+    assert_selector ".line", count: 50
+    page.execute_script "scrollTo(0, document.documentElement.scrollHeight)"
+
+    bottom, bar = page.evaluate_script(<<~JS)
+      [ document.querySelector(".shell-main").lastElementChild.getBoundingClientRect().bottom, document.querySelector(".shell-nav").getBoundingClientRect().top ]
+    JS
+    assert_operator bottom, :<=, bar
+  end
+
+  test "the count of failed deliveries fits in the narrow navigation, and has its words" do
+    connection = connect(@github)
+    Event.insert_all!(Array.new(1280) { { source_id: @github.id, headers: {}, body: "1" } })
+    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current } })
+    emulate(scheme: "light", width: 1024, touch: false)
+    sign_in_as users(:one)
+
+    links = cdp("Accessibility.getFullAXTree")["nodes"].select { |node| node.dig("role", "value") == "link" }.map { |node| node.dig("name", "value") }
+    assert_includes links, "1,280 failed"
+    assert_operator page.evaluate_script("document.querySelector('.shell-alarm strong').offsetHeight"), :<, 30
+    assert_operator page.evaluate_script("document.querySelector('.shell-alarm').scrollWidth"), :<=, 56
+  end
+
   test "every place is in reach from the navigation of a phone" do
     emulate(scheme: "light", width: 320, touch: true)
     sign_in_as users(:one)
@@ -179,4 +250,10 @@ class WirePageTest < ApplicationSystemTestCase
       assert_selector "h1", text: title
     end
   end
+
+  private
+    def slow_down(milliseconds)
+      cdp "Network.enable"
+      cdp "Network.emulateNetworkConditions", offline: false, latency: milliseconds, downloadThroughput: -1, uploadThroughput: -1
+    end
 end

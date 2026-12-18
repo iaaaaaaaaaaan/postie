@@ -84,13 +84,16 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "six strips are on the wire, and the rest is a click away" do
-    8.times { |number| connect(@github, "channel #{number}") }
-    receive_event(@github)
+    failing, *, busy = Array.new(8) { |number| connect(@github, "channel #{number}") }
+    receive_event(@github, { failing => :failed })
+    Array.new(5) { |number| connect(@shop, "a#{number}") }.each { |connection| receive_event(@shop, { connection => :failed }) }
+    4.times { receive_event(@github, { busy => :delivered }) }
 
     get root_path
 
     assert_select ".strip", 6
-    assert_select ".strips a[href='#{connections_path}']", "2 more in Connections"
+    assert_equal [ "20.0" ], css_select(".hour-bar-troubled").pluck("height").uniq
+    assert_select ".strips a[href='#{connections_path}']", "7 more in Connections"
   end
 
   test "the filters keep each other, and start again from the newest" do

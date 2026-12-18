@@ -8,7 +8,7 @@ module EventsHelper
 
   # JSON::Fragment keeps a number as it was sent, such as 10.00.
   def pretty_payload(event)
-    return pretty_start(event.shown_body) unless event.shown_whole?
+    return pretty_start(event.shown_start) unless event.shown_whole?
 
     JSON.pretty_generate(JSON.parse(event.shown_body, allow_duplicate_key: true, decimal_class: JSON::Fragment))
   rescue JSON::NestingError

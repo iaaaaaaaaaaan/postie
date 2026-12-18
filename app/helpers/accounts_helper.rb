@@ -4,8 +4,12 @@ module AccountsHelper
 
     if sso && user.password_digest?
       "You sign in with SSO, or with your password."
+    elsif sso
+      "You sign in with SSO."
+    elsif user.password_digest?
+      "You sign in with your password."
     else
-      sso ? "You sign in with SSO." : "You sign in with your password."
+      "You have no password. To sign in again, ask for a link with “Forgot password?”."
     end
   end
 end

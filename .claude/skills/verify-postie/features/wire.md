@@ -1,11 +1,11 @@
 # The wire
 
-`/` is the first screen. Above, one strip for each connection says how it does: **Failing**, **Retrying**, **Healthy** or **Quiet**, with the last hour in twelve bars of 5 minutes. Below, each event is one line: what it was, where it came from, and what became of it. The page updates itself. The navigation is beside it, as on every screen, and says what happens in each place.
+`/` is the first screen. Above, one strip for each of the first six connections says how it does: **Failing**, **Retrying**, **Healthy** or **Quiet**, with the last hour in twelve bars of 5 minutes. Below, each event is one line: what it was, where it came from, and what became of it. The page updates itself. The navigation is beside it, as on every screen, and says what happens in each place.
 
 ## Sub-features
 
 - `wire-first-run` asks for the name of a source, and then shows its URL until the first event comes.
-- `wire-strips` has a strip for each connection, those that need a person first, with the last answer of those.
+- `wire-strips` has a strip for each of six connections, those that need a person first, with the last answer of those, and a link to the rest.
 - `wire-lines` lists the events, newest first, 50 at a time.
 - `wire-live` adds events and changes their statuses without a reload.
 - `wire-filters` leaves the events of one source, those that need attention, those of a time, or those with some text.
@@ -15,7 +15,7 @@
 ## How to get to it (user POV)
 
 - Sign in. Or click **The wire** in the navigation, which is **Wire** on a narrow screen.
-- Click the red count above the navigation to see only what needs attention.
+- Click the count of trouble above the navigation to see only what needs attention.
 - On an event, click **Back to the wire**.
 
 ## Driving it with verify

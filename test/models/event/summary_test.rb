@@ -4,6 +4,9 @@ class Event::SummaryTest < ActiveSupport::TestCase
   {
     "a GitHub event with an action" => [ { "X-GitHub-Event" => "pull_request" }, { action: "opened", pull_request: { title: "Add the wire" } }, "pull_request · opened", "Add the wire" ],
     "a GitHub event without one" => [ { "x-github-event" => "push" }, { ref: "refs/heads/main" }, "push", "refs/heads/main" ],
+    "an empty GitHub header" => [ { "x-github-event" => "" }, { type: "invoice.paid" }, "invoice.paid", nil ],
+    "a long GitHub header" => [ { "x-github-event" => "a" * 100 }, {}, "#{"a" * 77}...", nil ],
+    "a long key" => [ {}, { "k" * 100 => 1 }, "#{"k" * 37}... 1", nil ],
     "a type" => [ {}, { id: "evt_1", type: "invoice.paid" }, "invoice.paid", "evt_1" ],
     "a type that is no text" => [ {}, { type: 3, level: nil }, "type 3 · level null", nil ],
     "values" => [ {}, { check: { name: "api", up: false }, region: "eu" }, "check.name api · check.up false", "eu" ],

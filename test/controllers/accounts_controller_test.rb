@@ -7,6 +7,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     "a password" => [ {}, "You sign in with your password." ],
     "SSO" => [ { password_digest: nil, oidc_issuer: ISSUER, oidc_subject: "1" }, "You sign in with SSO." ],
     "SSO and a password" => [ { oidc_issuer: ISSUER, oidc_subject: "1" }, "You sign in with SSO, or with your password." ],
+    "only the SSO of before" => [ { password_digest: nil, oidc_issuer: "https://old.example.com", oidc_subject: "1" }, "You have no password. To sign in again, ask for a link with “Forgot password?”." ],
     "a password and the SSO of before" => [ { oidc_issuer: "https://old.example.com", oidc_subject: "1" }, "You sign in with your password." ]
   }.each do |ways, (attributes, words)|
     test "the account of a person with #{ways}" do

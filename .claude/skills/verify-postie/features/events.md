@@ -1,6 +1,6 @@
 # Events
 
-A service sends a webhook by POSTing JSON, form fields, or plain text to the URL of a [source](./sources.md). postie stores each webhook as an event, and signed-in users read the events on [the wire](./wire.md), and each on a page of its own. Unless the source checks signatures, the URL is the only credential, so neither the URL nor the body reaches a server log. [Arrivals](./arrivals.md) covers forms, plain text, repeats, and the checks that some senders make of the URL.
+A service sends a webhook by POSTing JSON, form fields, or plain text to the URL of a [source](./sources.md). postie stores each webhook as an event, and signed-in users read the events on [the wire](./wire.md). Each event has a page of its own. Unless the source checks signatures, the URL is the only credential, so neither the URL nor the body reaches a server log. [Arrivals](./arrivals.md) covers forms, plain text, repeats, and the checks that some senders make of the URL.
 
 ## Sub-features
 

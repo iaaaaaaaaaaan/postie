@@ -28,7 +28,7 @@ Preconditions:
 - **Navigation.** See it at phone width and at 1024 px. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "size:390x844" "visit:/components/explorer" "see:Targets" "nosee:Destinations" "shot:navigation-phone" "size:1024x900" "see:Targets" "shot:navigation-narrow" "size:1440x900" "see:Destinations" "shot:navigation-wide"`. Output ends `OK title="Events · Postie"`.
 - **Menu.** Open a filter. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/components/explorer" "nosee:Last 7 days" "toggle:24 hours" "see:Last 7 days" "shot:menu"`. `menu.png` shows a list with a check mark next to **Last 24 hours**.
 - **Event details.** Open a row, then the dialog. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/components/explorer" "nosee:octocat" "click:Details for evt_0001" "see:octocat" "shot:row" "click:Export" "see:Export events" "shot:dialog" "click:Cancel" "nosee:Export events"`. Output ends `OK title="Events · Postie"`.
-- **Proof.** Cite the `explorer-*.png`, `components-*.png`, `navigation-phone.png`, `menu.png`, `row.png`, and `dialog.png` files in `tmp/verify-evidence/<RUN_ID>/`.
+- **Proof.** Cite the `explorer-*.png`, `components-*.png`, `navigation-*.png`, `menu.png`, `row.png`, and `dialog.png` files in `tmp/verify-evidence/<RUN_ID>/`.
 
 ## Gotchas
 

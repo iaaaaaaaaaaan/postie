@@ -106,6 +106,14 @@
         ] %>
   <% end %>
 
+  <%= render "components/section", title: "Filter chips" do %>
+    <nav class="chips" aria-label="Show events from">
+      <%= wire_chip "All sources", "#", on: true, count: "1,018" %>
+      <%= wire_chip "github", "#", on: false, count: "912" %>
+      <%= wire_chip "Needs attention", "#", on: false, icon: :x_circle %>
+    </nav>
+  <% end %>
+
   <%= render "components/section", title: "Panel and bar chart" do %>
     <%= render "ui/panel",
           title: "Events received",

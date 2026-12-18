@@ -225,6 +225,16 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".alert", /Here are the first 128 KB of its #{ActiveSupport::NumberHelper.number_to_human_size(body.bytesize)}/
   end
 
+  test "show cuts a payload of wide characters after as many bytes" do
+    event = create_event({ text: "é" * 128.kilobytes }.to_json)
+
+    get event_path(event)
+
+    shown = css_select(".code-block code").text
+    assert_in_delta 128.kilobytes, shown.bytesize, 10
+    assert_match(/é\z/, shown)
+  end
+
   test "show leads back to the wire that the person came from" do
     event = create_event
     get root_path(source_id: @source.id, find: "a b")

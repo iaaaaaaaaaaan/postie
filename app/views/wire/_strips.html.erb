@@ -1,6 +1,6 @@
 <%# locals: (strips:, idle:) -%>
 <% shown = strips.first(6) %>
-<% ceiling = strips.flat_map(&:bars).map(&:total).max.to_i.clamp(1..) %>
+<% ceiling = shown.flat_map(&:bars).map(&:total).max.to_i.clamp(1..) %>
 <section class="strips" aria-label="Connections, the last hour">
   <% if strips.any? %>
     <ul class="strips-list">

@@ -50,15 +50,18 @@ export default class extends Controller {
   refresh() {
     this.timer = null
     if (document.hidden) return
-    if (this.leaving) return this.ask()
+    if (this.leaving || this.started) return this.ask()
 
     this.started = performance.now()
+    this.refreshing = true
     Turbo.visit(window.location.href, { action: "replace" })
+    this.refreshing = false
   }
 
-  // A visit of the person comes first.
+  // A visit of the person comes first, and cancels one of this page.
   leave() {
-    this.leaving = !this.started
+    this.leaving = !this.refreshing
+    if (this.leaving) this.started = null
   }
 
   // A page that takes long to make is asked for less often.
@@ -88,7 +91,10 @@ export default class extends Controller {
 
   // What a person types or opens is theirs.
   spareElement(event) {
-    if (event.target === document.activeElement && event.target.matches("input, select")) event.preventDefault()
+    const field = event.target
+    const typed = this.started && field.matches("input") && field.value !== field.defaultValue
+
+    if (typed || (field === document.activeElement && field.matches("input, select"))) event.preventDefault()
   }
 
   spareAttribute(event) {
