@@ -64,7 +64,7 @@
     text-decoration: none;
 
     &:hover {
-      background: var(--color-hover);
+      background: var(--color-raised);
       color: var(--color-text);
     }
 
@@ -87,6 +87,10 @@
 
     .button {
       justify-content: start;
+
+      &:hover:not(:active) {
+        background: var(--color-raised);
+      }
     }
   }
 

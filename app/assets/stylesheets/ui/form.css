@@ -44,7 +44,7 @@
     padding: var(--space-4) var(--space-12);
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-md);
-    background: var(--color-canvas);
+    background: var(--color-raised);
 
     &::placeholder {
       color: var(--color-text-muted);
@@ -129,7 +129,7 @@
 
     &::before {
       border: 1px solid var(--color-border-control);
-      background: var(--color-canvas);
+      background: var(--color-raised);
     }
 
     &:checked::before {
