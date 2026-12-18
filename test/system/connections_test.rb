@@ -226,6 +226,61 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_field "JavaScript", with: /full_name\)\}!`/
   end
 
+  test "each kind of destination gives back what the user made for it" do
+    record_events
+    forward(url: "https://api.example.com/hooks")
+    value = ->(path, *fns) { { "path" => path, "fns" => fns } }
+    transform = { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => [
+      { "t" => "token", "token" => "here" }, { "t" => "text", "text" => " " },
+      { "t" => "value", "value" => value.("body.repository.full_name", { "fn" => "link", "url" => value.("body.repository.html_url") }) }, { "t" => "text", "text" => " at " },
+      { "t" => "value", "value" => value.("event.received_at", { "fn" => "localTime" }) }
+    ] } } ] }
+    connection = connect_github(transform)
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    message = find(".output-message-body", text: "@here acme/rd-site at ").text
+
+    select "billing", from: "Destination"
+    assert_selector ".output-body", text: "acme/rd-site at "
+    assert_no_selector ".output-message-body"
+    select "deploys", from: "Destination"
+    assert_selector ".output-message-body", exact_text: message
+    assert_no_text "This is the transform you had"
+
+    select "billing", from: "Destination"
+    all(".flow-gap").last.send_keys(" for billing")
+    assert_selector ".output-body", text: "for billing"
+    select "deploys", from: "Destination"
+    assert_text "This is the transform you had for Slack. Switch back to HTTP endpoint for the one you just left."
+    assert_selector ".output-message-body", exact_text: message
+    select "billing", from: "Destination"
+    assert_selector ".output-body", text: "for billing"
+
+    select "deploys", from: "Destination"
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_equal transform, connection.reload.transform
+  end
+
+  test "each kind of destination gives back its code" do
+    record_events
+    forward(url: "https://api.example.com/hooks")
+    connection = connect_github({ "mode" => "javascript", "code" => "return { text: slack.mention('here') }" })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".output-message-body", text: "@here"
+    select "billing", from: "Destination"
+    assert_selector ".code-error", text: "slack"
+    fill_in "JavaScript", with: "return { body }"
+    select "deploys", from: "Destination"
+    assert_field "JavaScript", with: "return { text: slack.mention('here') }"
+    assert_selector ".output-message-body", text: "@here"
+    select "billing", from: "Destination"
+    assert_field "JavaScript", with: "return { body }"
+  end
+
   test "every event gets its result when the user opens one before the code ran" do
     record_events
     connection = connect_github({ mode: "javascript", code: "return headers['x-github-event'] === 'push' ? { text: 'A push' } : null" })

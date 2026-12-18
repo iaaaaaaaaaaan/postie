@@ -33,6 +33,7 @@ export default class extends Controller {
     this.state = { mode: code === null ? "visual" : "javascript", code, flow: normalize(this.storedFlow(stored), this.destination.main), events: [], results: [], selected: 0, loading: true, pills: "values" }
     if (code !== null) this.state.writtenFrom = compact(this.state.flow)
     this.starter = this.starterValue ? stored : null
+    this.left = {} // by kind of destination, what the user made for it
     this.popover = new Popover(this.popoverTarget)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
@@ -264,6 +265,7 @@ export default class extends Controller {
   }
 
   // A flow for another kind of destination keeps what the new one can send. The first flow gives way to its starter.
+  // What the user made for a kind comes back with that kind, since a flow does not survive the way there and back.
   changeDestination() {
     const { state, destination: from, edge } = this
     const written = state.converted && sameFlow(state.flow, state.writtenFrom)
@@ -271,12 +273,23 @@ export default class extends Controller {
     this.useDestination()
     if (this.destination !== from) {
       const untouched = this.starter && sameFlow(state.flow, this.starter)
-      state.flow = convert(state.flow, from, this.destination)
-      if (untouched) this.starter = compact(state.flow)
-      this.offerStarter()
-      if (asWritten) this.write()
-      else if (written) state.writtenFrom = compact(state.flow)
+      const own = this.fieldTarget.value !== this.carried && !(untouched && (!this.isCode || asWritten))
+      const { mode, flow, code, writtenFrom, converted } = state
+      if (own) this.left[from.name] = structuredClone({ mode, flow, code, writtenFrom, converted })
+      const left = this.left[this.kind]
+      if (left) {
+        Object.assign(state, structuredClone(left))
+        if (own) this.notice(`This is the transform you had for ${this.destination.title}. Switch back to ${from.title} for the one you just left.`)
+      } else {
+        state.flow = convert(state.flow, from, this.destination)
+        if (untouched) this.starter = compact(state.flow)
+        this.offerStarter()
+        if (asWritten) this.write()
+        else if (written) state.writtenFrom = compact(state.flow)
+      }
       Object.assign(state, { results: [], ranWith: null, request: null })
+      this.save()
+      this.carried = left ? null : this.fieldTarget.value
     }
     this.changed({ rerender: true })
   }
