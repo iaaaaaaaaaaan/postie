@@ -2,7 +2,7 @@
 <% long_text = "Payment webhooks from the European billing account to #billing-alerts-emea-escalations" %>
 <% long_url = "https://postie.example/webhooks/#{"0f7c1b9a4d2e" * 10}" %>
 
-<%= render "ui/shell", nav: sample_nav do %>
+<%= render "ui/shell", nav: sample_nav, needs: sample_needs do %>
   <%= render "ui/page_header", title: "Components", actions: ui_button("Open the event explorer", href: components_explorer_path, variant: :primary) %>
 
   <%= render "components/section", title: "Buttons" do %>
@@ -116,6 +116,17 @@
     <%= render "ui/panel" do %>
       A panel without a header or a footer.
     <% end %>
+  <% end %>
+
+  <%= render "components/section", title: "Bars of the last hour" do %>
+    <div class="gallery-row">
+      <% ComponentsHelper::SAMPLE_HOURS.each do |title, bars| %>
+        <figure>
+          <%= render "ui/hour_bars", bars:, ceiling: 9 %>
+          <figcaption><%= title %></figcaption>
+        </figure>
+      <% end %>
+    </div>
   <% end %>
 
   <%= render "components/section", title: "Log table" do %>

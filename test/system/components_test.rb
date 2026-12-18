@@ -23,13 +23,6 @@ class ComponentsTest < ApplicationSystemTestCase
         summary.send_keys :escape
       end
 
-      if width == 320
-        click_on "Menu"
-        assert_selector ".shell-nav"
-        assert_design "#{label}, navigation open"
-        click_on "Menu"
-      end
-
       click_on "Export"
       assert_design "#{label}, dialog open", within: "dialog[open]"
       click_on "Cancel"
@@ -155,17 +148,6 @@ class ComponentsTest < ApplicationSystemTestCase
     assert_no_text "Copied"
   end
 
-  test "after Back, the navigation of a phone is closed" do
-    emulate(scheme: "light", width: 320, touch: true)
-    visit components_explorer_path
-    click_on "Menu"
-    assert_selector ".shell-nav"
-
-    leave_and_go_back
-
-    assert_no_selector ".shell-nav"
-  end
-
   test "the fields of a form have space between them" do
     visit components_path
     gaps = evaluate_script(<<~JS)
@@ -214,9 +196,8 @@ class ComponentsTest < ApplicationSystemTestCase
     emulate(scheme: "light", width: 320, touch: false, javascript: false)
     visit components_explorer_path
 
-    assert_link "Destinations"
+    assert_link "Targets"
     assert_text '"pusher": "octocat"'
-    assert_no_button "Menu"
     assert_no_button "Copy"
   end
 

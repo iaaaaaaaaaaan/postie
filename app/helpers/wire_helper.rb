@@ -1,0 +1,122 @@
+module WireHelper
+  HEALTHS = {
+    failing: { label: "Failing", tone: :danger, icon: :x_circle },
+    retrying: { label: "Retrying", tone: :warning, icon: :refresh },
+    healthy: { label: "Healthy", tone: :success, icon: :check_circle },
+    quiet: { label: "Quiet", tone: :neutral, icon: :clock }
+  }.freeze
+
+  RANGES = { "hour" => "Last hour", "6_hours" => "Last 6 hours", "day" => "Last day", "week" => "Last 7 days" }.freeze
+
+  # A page that reads itself again on each signal of the stream.
+  def live_page(stream, **options, &)
+    content = safe_join([ turbo_stream_from(stream, data: { live_target: "stream" }), capture(&) ])
+
+    tag.div(content, **options, data: { controller: "live", action: <<~ACTIONS.squish })
+      turbo:before-stream-render@document->live#hear
+      visibilitychange@document->live#look
+      turbo:visit@document->live#leave
+      turbo:load@document->live#arrive
+      turbo:before-fetch-response@document->live#receive
+      turbo:fetch-request-error@document->live#miss
+      turbo:before-morph-element->live#spareElement
+      turbo:before-morph-attribute->live#spareAttribute
+      click->live#touch
+    ACTIONS
+  end
+
+  def wire_rate
+    minute = Event.where(created_at: 1.minute.ago..).count
+
+    minute.positive? ? "#{pluralize(number_with_delimiter(minute), "event")} in the last minute" : "Last event #{ago(Event.maximum(:created_at))}"
+  end
+
+  # Each kind of line draws itself with its own partial.
+  def wire_line(line)
+    kind = line.model_name.element
+
+    render "wire/lines/#{kind}", kind.to_sym => line
+  end
+
+  def wire_chip(label, href, on:, count: nil, icon: nil)
+    link_to href, class: "chip", aria: { current: ("true" if on) }, data: { turbo_action: "replace" } do
+      safe_join([ (ui_icon(icon) if icon), tag.span(label), (tag.span(count, class: "chip-count") if count) ].compact, " ")
+    end
+  end
+
+  def ago(time)
+    seconds = (Time.current - time).round
+
+    seconds < 5 ? "now" : "#{span(seconds)} ago"
+  end
+
+  def span(seconds)
+    case seconds.round
+    when ...60 then "#{seconds.round.clamp(1..)} s"
+    when ...3600 then "#{(seconds / 60.0).round} min"
+    when ...86_400 then "#{(seconds / 3600.0).round} h"
+    else "#{(seconds / 86_400.0).round} d"
+    end
+  end
+
+  def milliseconds(duration)
+    duration < 1000 ? "#{duration} ms" : "#{(duration / 1000.0).round(1)} s"
+  end
+
+  def trouble_count(trouble)
+    "#{number_with_delimiter trouble.count} #{trouble.failed.positive? ? "failed" : "retrying"}"
+  end
+
+  # An answer is worth repeating when it is a few words, such as no_service, and not a page or a JSON document.
+  def answer_in_words(attempt)
+    return attempt.error unless attempt.response_code
+
+    body = attempt.response_body.to_s.squish
+    [ attempt.response_code, (body if body.size <= 60 && !body.start_with?("<", "{", "[")) ].compact_blank.join(" ")
+  end
+
+  def delivery_reason(delivery)
+    case delivery.state
+    when :retrying
+      delivery.next_attempt_at.past? ? "trying now" : "again in #{span(delivery.next_attempt_at - Time.current)}"
+    when :failed
+      [ delivery.last_error&.delete_suffix("."), (answer_in_words(delivery.last_attempt) if delivery.last_attempt) ].compact.join(" · ").presence
+    end
+  end
+
+  def counted(sources)
+    capped = sources.any? { it.events_count > Wire::COUNTED }
+
+    "#{number_with_delimiter sources.sum { [ it.events_count, Wire::COUNTED ].min }}#{"+" if capped}"
+  end
+
+  def bar_time(index)
+    from = (Wire::Strip::BARS - index) * 5
+
+    from == 5 ? "The last 5 min" : "#{from} to #{from - 5} min ago"
+  end
+
+  def bar_words(bar)
+    [
+      pluralize(bar.total, "event"),
+      ("#{bar.troubled} failed or retrying" if bar.troubled.positive?),
+      ("#{bar.unsent} not sent" if bar.unsent.positive?)
+    ].compact.join(", ")
+  end
+
+  def empty_wire(wire)
+    if wire.find
+      { title: "No event here has “#{wire.find}”#{" in this time" if wire.range}.", body: ("postie looked through the newest #{number_with_delimiter Wire::SEARCHED} events." if wire.last_searched),
+        action: ui_button("Clear the search", href: root_path(wire.with(find: nil)), data: { turbo_action: "replace" }) }
+    elsif wire.range
+      { title: "No event in this time.", action: ui_button("Any time", href: root_path(wire.with(range: nil)), data: { turbo_action: "replace" }) }
+    elsif wire.attention?
+      { title: "Nothing needs you.", body: "Every delivery here was delivered or skipped.", icon: :check_circle,
+        action: ui_button("Show every event", href: root_path(wire.with(attention: nil)), data: { turbo_action: "replace" }) }
+    elsif wire.before
+      { title: "There is no older event." }
+    else
+      { title: "No event from this source yet.", action: ui_button("See its URL", href: source_path(wire.source)) }
+    end
+  end
+end

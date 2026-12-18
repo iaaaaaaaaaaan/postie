@@ -1,0 +1,34 @@
+<%# locals: (strip:, ceiling:) -%>
+<% health = WireHelper::HEALTHS.fetch(strip.health) %>
+<% trouble, connection = strip.trouble, strip.connection %>
+<li class="strip" id="<%= dom_id connection, :strip %>">
+  <%= link_to trouble ? event_path(trouble.event_id) : edit_connection_path(connection), class: "strip-link" do %>
+    <span class="<%= token_list "strip-health", UiHelper::TONES.fetch(health[:tone])[:class] %>">
+      <%= ui_icon health[:icon] %>
+      <strong><%= health[:label] %></strong>
+      <% if trouble %>
+        <span><%= trouble_count trouble %></span>
+      <% end %>
+    </span>
+    <span class="strip-path">
+      <span><%= connection.source.name %></span>
+      <%= ui_icon :arrow_right, label: "to" %>
+      <span><%= connection.destination.name %></span>
+    </span>
+  <% end %>
+
+  <div class="strip-hour">
+    <%= render "ui/hour_bars", bars: strip.bars, ceiling: %>
+    <span><strong><%= number_with_delimiter strip.total %></strong> in the last hour</span>
+  </div>
+
+  <% if delivery = trouble&.delivery %>
+    <p class="strip-answer">
+      <% if attempt = delivery.last_attempt %>
+        Last answer <strong><%= answer_in_words attempt %></strong> in <%= milliseconds attempt.duration %>, <%= ago attempt.sent_at %>
+      <% else %>
+        <%= delivery.last_error %>
+      <% end %>
+    </p>
+  <% end %>
+</li>

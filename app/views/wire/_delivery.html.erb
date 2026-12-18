@@ -1,0 +1,10 @@
+<%# locals: (delivery:) -%>
+<% status = UiHelper::STATUSES.fetch(delivery.state) %>
+<li class="<%= token_list "line-end", "line-end-#{delivery.state}", UiHelper::TONES.fetch(status[:tone])[:class] %>">
+  <%= ui_icon status[:icon] %>
+  <strong><%= delivery.connection.destination.name %></strong>
+  <span class="line-end-word"><%= status[:label] %></span>
+  <% if reason = delivery_reason(delivery) %>
+    <span class="line-end-why"><%= reason %></span>
+  <% end %>
+</li>

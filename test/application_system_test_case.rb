@@ -29,6 +29,6 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     fill_in "Email address", with: user.email_address
     fill_in "Password", with: password
     click_on "Sign in"
-    assert_selector "h1", text: "Events"
+    assert_selector ".shell-place[aria-current=page]"
   end
 end

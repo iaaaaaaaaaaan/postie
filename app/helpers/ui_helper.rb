@@ -2,6 +2,7 @@ module UiHelper
   ICONS = {
     alert: "M8 2.5 14.5 13.5h-13ZM8 6.5v3M8 11.5v.01",
     arrow_down: "M8 3v10M4 9l4 4 4-4",
+    arrow_right: "M2 8h12M10.5 4.5 14 8l-3.5 3.5",
     arrow_up: "M8 13V3M4 7l4-4 4 4",
     check: "m3 8.5 3.5 3.5L13 4.5",
     check_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8.2l1.8 1.8 3.2-3.6",
@@ -21,6 +22,7 @@ module UiHelper
     info: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM8 7.5V11M8 5v.01",
     menu: "M2.5 4h11M2.5 8h11M2.5 12h11",
     minus_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8h5",
+    person: "M10.8 5.5a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0ZM2.5 14c0-3 2.5-5 5.5-5s5.5 2 5.5 5",
     plus: "M8 3v10M3 8h10",
     refresh: "M13 8a5 5 0 1 1-1.5-3.5M13.5 2v3h-3",
     route: "M4 2.5v11M4 10c0-3 2-4.5 5-4.5h4M11 3.5l2 2-2 2",
@@ -28,6 +30,7 @@ module UiHelper
     sign_out: "M6.5 2.5H3v11h3.5M6.5 8H14M10.5 4.5 14 8l-3.5 3.5",
     sources: "M2.5 8H10M6.5 4.5 10 8l-3.5 3.5M9 2.5h4.5v11H9",
     users: "M8.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM1.5 13.5a4.5 4.5 0 0 1 9 0M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 9.4a4.5 4.5 0 0 1 2.5 4.1",
+    wire: "M6 4h8M6 8h8M6 12h8M2.5 4v.01M2.5 8v.01M2.5 12v.01",
     x_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM6 6l4 4M10 6l-4 4"
   }.freeze
 
@@ -53,7 +56,8 @@ module UiHelper
   }.freeze
 
   STATUSES = {
-    pending: { label: "Pending", tone: :info, icon: :clock },
+    queued: { label: "Queued", tone: :info, icon: :clock },
+    retrying: { label: "Retrying", tone: :warning, icon: :refresh },
     delivered: { label: "Delivered", tone: :success, icon: :check_circle },
     skipped: { label: "Skipped", tone: :neutral, icon: :minus_circle },
     failed: { label: "Failed", tone: :danger, icon: :x_circle }

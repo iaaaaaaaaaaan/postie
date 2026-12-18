@@ -12,8 +12,12 @@ Rails.application.routes.draw do
   match "passwords/*token", to: "passwords#edit", via: :all, format: false
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
+  resource :account, only: :show
   resources :events, only: %i[ index show ] do
-    resource :release, only: :create, module: :events
+    scope module: :events do
+      resource :body, only: :show
+      resource :release, only: :create
+    end
   end
   resources :connections, except: :show
   resources :destinations, except: :show do
@@ -72,5 +76,5 @@ Rails.application.routes.draw do
   # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
 
   # Defines the root path route ("/")
-  root to: redirect("/events", status: 302)
+  root "wire#show"
 end

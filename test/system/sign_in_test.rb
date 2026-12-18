@@ -54,11 +54,10 @@ class SignInTest < ApplicationSystemTestCase
       assert_emulated(scheme:, width:, touch:)
       assert_design "users #{label}", lacking: [ "controls", "scroll regions" ]
 
-      if width == 320
-        click_on "Menu"
-        assert_button "Sign out"
-        assert_design "users #{label}, menu open", lacking: [ "controls", "scroll regions" ]
-      end
+      visit account_path
+      assert_text "You sign in with your password."
+      assert_design "account #{label}", lacking: [ "controls", "scroll regions" ]
+      visit users_path
 
       click_on "Deactivate", match: :first
       assert_text "Deactivated no-password@example.com."
@@ -104,16 +103,17 @@ class SignInTest < ApplicationSystemTestCase
       assert_text "Password has been set."
 
       sign_in_as User.find_by!(email_address: "new@example.com"), password: "a new password"
-      assert_selector ".shell-account", text: "new@example.com"
+      assert_selector ".shell-foot", text: "new@example.com"
     end
   end
 
-  test "the account is in the menu on a phone" do
+  test "a phone signs out from the page of the account" do
     emulate(scheme: "light", width: 320, touch: true)
     sign_in_as users(:one)
     assert_no_button "Sign out"
 
-    click_on "Menu"
+    click_on "Account"
+    assert_selector "main", text: "one@example.com"
     click_on "Sign out"
 
     assert_button "Sign in"

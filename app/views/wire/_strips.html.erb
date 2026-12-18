@@ -1,0 +1,19 @@
+<%# locals: (strips:, idle:) -%>
+<% shown = strips.first(6) %>
+<% ceiling = strips.flat_map(&:bars).map(&:total).max.to_i.clamp(1..) %>
+<section class="strips" aria-label="Connections, the last hour">
+  <% if strips.any? %>
+    <ul class="strips-list">
+      <%= render partial: "wire/strip", collection: shown, locals: { ceiling: } %>
+    </ul>
+  <% end %>
+  <% if strips.size > shown.size %>
+    <%= link_to "#{strips.size - shown.size} more in Connections", connections_path, class: "strips-more" %>
+  <% end %>
+  <% idle.each do |source| %>
+    <div class="strips-idle">
+      <p><strong><%= source.name %></strong> sends events that go nowhere yet.</p>
+      <%= ui_button "Send it somewhere", href: new_connection_path, size: :sm %>
+    </div>
+  <% end %>
+</section>

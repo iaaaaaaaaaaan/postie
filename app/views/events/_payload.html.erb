@@ -1,0 +1,9 @@
+<%# locals: (event:) -%>
+<% if event.shown_whole? %>
+  <%= render "ui/code_block", title: "Payload", code: pretty_payload(event) %>
+<% else %>
+  <%= render "ui/alert", tone: :info, title: "This payload is large",
+        body: "Here are the first #{number_to_human_size Event::Wired::SHOWN} of its #{number_to_human_size event.size}. The download has all of it." %>
+  <%= render "ui/code_block", title: "Start of the payload", code: pretty_payload(event) %>
+<% end %>
+<div><%= ui_button "Download the raw payload", href: event_body_path(event), icon: :download, size: :sm, data: { turbo: false } %></div>

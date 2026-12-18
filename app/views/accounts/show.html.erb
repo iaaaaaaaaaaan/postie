@@ -1,0 +1,7 @@
+<% content_for :title, "Your account" %>
+<%= render "ui/page_header", title: "Your account", actions: ui_button("Sign out", href: session_path, method: :delete, icon: :sign_out) %>
+
+<%= render "ui/panel" do %>
+  <p class="list-title"><%= Current.user.email_address %></p>
+  <p><%= sign_in_words Current.user %></p>
+<% end %>

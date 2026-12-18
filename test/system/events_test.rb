@@ -27,25 +27,9 @@ class EventsTest < ApplicationSystemTestCase
       sources(:github).update!(name: LONG_NAME)
       event = sources(:github).events.create!(body: LONG_PAYLOAD, headers: { "x-signature" => "sha256=#{"ab" * 100}" })
       Delivery.statuses.each_key { |status| create_delivery event, ATTEMPTS.fetch(status, []), status:, last_error: ("Slack answered 404 #{LONG_NAME}" if status == "failed") }
-      50.times { sources(:shop).events.create!(body: "{}", headers: {}) }
+      sources(:shop).events.create!(body: { list: [ "a" * 300 ] * 1000 }.to_json, headers: {})
 
-      visit events_path(page: 2)
-      assert_text "51 to 52 of 52 events"
-      assert_design "events #{label}", lacking: [ "controls" ]
-
-      find("summary", text: "All sources").click
-      assert_selector "details[open]"
-      assert_design "events #{label}, menu open", within: "details[open]", lacking: [ "controls" ]
-      click_on LONG_NAME
-      assert_selector "summary", text: LONG_NAME
-      assert_design "events #{label}, of a source with a long name", lacking: [ "controls" ]
-
-      within(".log-row", text: LONG_PAYLOAD.first(20)) { find(".log-toggle").click }
-      assert_text "x-signature"
-      assert_attempts_open
-      assert_design "events #{label}, row expanded", lacking: [ "controls" ]
-
-      within(".log-row", text: LONG_PAYLOAD.first(20)) { click_on event.created_at.to_fs(:db) }
+      visit event_path(event)
       assert_selector "h1", text: "Event #{event.id}"
       assert_attempts_open
       assert_design "event #{label}", lacking: [ "controls", "scroll regions" ]
@@ -55,21 +39,23 @@ class EventsTest < ApplicationSystemTestCase
 
       visit event_path(sources(:shop).events.last)
       assert_text "No connection sent this event."
-      assert_design "event #{label}, without deliveries", lacking: [ "controls", "scroll regions" ]
+      assert_text "Here are the first 128 KB of its 296 KB."
+      assert_design "event #{label}, large and without deliveries", lacking: [ "controls", "scroll regions" ]
 
       visit source_path(event.source)
       assert_text "Latest events"
       assert_design "source with events #{label}"
 
-      Event.delete_all
-      visit events_path
-      assert_text "No events yet"
-      assert_design "events #{label}, empty", lacking: [ "controls", "scroll regions" ]
+      within(".log-row", text: LONG_PAYLOAD.first(20)) { find(".log-toggle").click }
+      assert_text "x-signature"
+      assert_attempts_open
+      assert_design "source with events #{label}, row expanded", lacking: [ "controls" ]
     end
   end
 
   test "an expanded row loads the event, and its links leave the row" do
     sign_in_as users(:one)
+    visit source_path(@event.source)
     assert_no_text "x-github-event"
 
     expand_row
@@ -79,11 +65,11 @@ class EventsTest < ApplicationSystemTestCase
       click_on "github"
     end
 
+    assert_no_selector ".log-details"
     assert_current_path source_path(@event.source)
-    assert_selector "h1", text: "github"
   end
 
-  { "on its page" => -> { visit event_path(@event) }, "in its row" => -> { expand_row } }.each do |place, open|
+  { "on its page" => -> { visit event_path(@event) }, "in its row" => -> { visit source_path(@event.source); expand_row } }.each do |place, open|
     test "the keyboard opens the earlier tries of an event #{place}" do
       create_delivery @event, [ BUSY ] * 4, status: :delivered
       sign_in_as users(:one)
@@ -103,6 +89,7 @@ class EventsTest < ApplicationSystemTestCase
 
   test "the time of an event leads to it" do
     sign_in_as users(:one)
+    visit source_path(@event.source)
 
     within(".log-row") { find("a").click }
 
@@ -113,7 +100,7 @@ class EventsTest < ApplicationSystemTestCase
   test "a row leads to the event without JavaScript" do
     sign_in_as users(:one)
     emulate(scheme: "light", width: 1440, touch: false, javascript: false)
-    visit events_path
+    visit source_path(@event.source)
 
     click_on "Open event #{@event.id}"
 
@@ -123,6 +110,7 @@ class EventsTest < ApplicationSystemTestCase
 
   test "a row expanded after the session ended leads to sign-in, and then to the event" do
     sign_in_as users(:one)
+    visit source_path(@event.source)
     Session.destroy_all
 
     expand_row
@@ -135,6 +123,21 @@ class EventsTest < ApplicationSystemTestCase
     assert_text '"pusher": {'
   end
 
+  test "the page of an event follows its deliveries, and leaves open what a person opened" do
+    delivery = create_delivery(@event, [ BUSY ], status: :pending, next_attempt_at: 5.minutes.from_now)
+    sign_in_as users(:one)
+    visit event_path(@event)
+    assert_text "Next try: again in"
+    page.execute_script "window.firstDocument = true"
+
+    delivery.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 200, response_body: "ok")
+    delivery.update!(status: :delivered)
+
+    assert_selector "summary", text: "Slack answered 200"
+    assert_no_text "Next try"
+    assert page.evaluate_script("window.firstDocument")
+  end
+
   private
     def create_delivery(event, attempts, **)
       destination = Destination::Slack.create!(name: LONG_NAME, webhook_url: "http://127.0.0.1:9/a")
@@ -142,6 +145,7 @@ class EventsTest < ApplicationSystemTestCase
 
       delivery = event.deliveries.create!(connection:, **)
       attempts.each { |attempt| delivery.attempts.create!(sent_at: Time.current, duration: 212, request_body: '{"text":"Hello"}', **attempt) }
+      delivery
     end
 
     def assert_attempts_open

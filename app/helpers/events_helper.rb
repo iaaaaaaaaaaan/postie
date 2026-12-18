@@ -8,9 +8,33 @@ module EventsHelper
 
   # JSON::Fragment keeps a number as it was sent, such as 10.00.
   def pretty_payload(event)
-    JSON.pretty_generate(event.payload(decimal_class: JSON::Fragment))
+    return pretty_start(event.shown_body) unless event.shown_whole?
+
+    JSON.pretty_generate(JSON.parse(event.shown_body, allow_duplicate_key: true, decimal_class: JSON::Fragment))
   rescue JSON::NestingError
-    event.body
+    event.shown_body
+  end
+
+  # The start of a JSON document, which no parser takes, with the line breaks that pretty_generate gives a whole one.
+  def pretty_start(json)
+    depth = 0
+
+    json.gsub(/"(?:[^"\\]|\\.)*"?|\s+|\[\s*\]|\{\s*\}|[\[\]{},:]/m) do |token|
+      case token[0]
+      when '"' then token
+      when "[", "{" then token.size > 1 ? token.gsub(/\s/, "") : "#{token}\n#{"  " * (depth += 1)}"
+      when "]", "}" then "\n#{"  " * (depth -= 1)}#{token}"
+      when "," then ",\n#{"  " * depth}"
+      when ":" then ": "
+      end
+    end
+  end
+
+  # The wire as the person left it, with its filters.
+  def back_to_wire_path
+    wire, query = request.referer.to_s.split("?", 2)
+
+    wire == root_url && query ? "#{root_path}?#{query}" : root_path
   end
 
   def pretty_json(json)
@@ -28,7 +52,7 @@ module EventsHelper
     safe_join [
       time_tag(attempt.sent_at, attempt.sent_at.to_fs(:db), class: "disclosure-note"),
       tag.span(attempt.error || "#{attempt.delivery.connection.destination.who.upcase_first} answered #{attempt.response_code}"),
-      tag.span(attempt.duration < 1000 ? "#{attempt.duration} ms" : "#{(attempt.duration / 1000.0).round(1)} s", class: "disclosure-note")
+      tag.span(milliseconds(attempt.duration), class: "disclosure-note")
     ], " "
   end
 end

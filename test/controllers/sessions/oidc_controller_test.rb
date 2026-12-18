@@ -121,7 +121,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     def assert_signed_in_as(email_address)
       get users_path
       assert_response :success
-      assert_select ".shell-account", /\A#{Regexp.escape(email_address)}\b/
+      assert_select ".shell-foot .shell-place-live", email_address
     end
 
     def assert_refused

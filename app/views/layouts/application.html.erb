@@ -1,17 +1,7 @@
-<% nav = [
-     { label: "Events", href: events_path, icon: :events },
-     { label: "Connections", href: connections_path, icon: :connections },
-     { label: "Destinations", href: destinations_path, icon: :destinations },
-     { label: "Sources", href: sources_path, icon: :sources },
-     { label: "Users", href: users_path, icon: :users }
-   ].map { |item| { **item, current: request.path.start_with?(item[:href]) } } %>
-<% account = capture do %>
-  <p class="shell-email"><%= Current.user.email_address %></p>
-  <%= ui_button "Sign out", href: session_path, method: :delete, variant: :ghost, icon: :sign_out %>
-<% end %>
+<% foot = ui_button("Sign out", href: session_path, method: :delete, variant: :ghost, icon: :sign_out, class: "shell-sign-out") %>
 
 <% content_for :content do %>
-  <%= render "ui/shell", nav:, account: do %>
+  <%= render "ui/shell", nav: places, alarm: render("layouts/alarm", troubles:), needs:, foot: do %>
     <%= render "application/flash" %>
     <%= yield %>
   <% end %>

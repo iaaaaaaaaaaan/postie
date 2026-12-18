@@ -1,0 +1,24 @@
+<%# locals: (bars:, ceiling:) -%>
+<% busiest = bars.each_index.max_by { |index| bars[index].total } %>
+<% troubled = bars.sum(&:troubled) %>
+<% words = [
+     "Events every 5 minutes, the last hour.",
+     ("Most #{bars[busiest].total}, #{bar_time(busiest).downcase}." if bars[busiest].total.positive?),
+     ("#{troubled} failed or retrying." if troubled.positive?)
+   ].compact.join(" ") %>
+<%= tag.svg class: "hour-bars", role: "img", width: 96, height: 24, viewBox: "0 0 96 24", aria: { label: words } do %>
+  <line class="hour-bars-base" x1="0" x2="96" y1="23.5" y2="23.5" />
+  <% bars.each_with_index do |bar, index| %>
+    <g class="hour-bar">
+      <title><%= bar_time(index) %>: <%= bar_words(bar) %></title>
+      <rect class="hour-bar-hit" x="<%= index * 8 %>" y="0" width="8" height="24" />
+      <% top = 24.0 %>
+      <% bar.to_h.each do |part, count| %>
+        <% next if count.zero? %>
+        <% height = [ 20.0 * count / ceiling, 2 ].max %>
+        <% top -= height %>
+        <%= tag.rect class: "hour-bar-#{part}", x: index * 8 + 1, y: top.round(2), width: 6, height: height.round(2) %>
+      <% end %>
+    </g>
+  <% end %>
+<% end %>

@@ -1,0 +1,32 @@
+<%# locals: (event:) -%>
+<% state = event.state %>
+<% status = state ? UiHelper::STATUSES.fetch(state) : { label: "Not connected", tone: :neutral, icon: :minus_circle } %>
+<li class="line" id="<%= dom_id event, :line %>">
+  <%= link_to event_path(event), class: "line-link" do %>
+    <%= time_tag event.created_at, event.created_at.strftime("%T"), class: "line-time" %>
+    <span class="<%= token_list "line-bead", UiHelper::TONES.fetch(status[:tone])[:class] %>"><%= ui_icon status[:icon], label: status[:label] %></span>
+    <span class="line-words">
+      <strong><%= event.source.name %></strong>
+      <span><%= event.summary.title %></span>
+      <% if event.summary.detail %>
+        <span class="line-detail"><%= event.summary.detail %></span>
+      <% end %>
+      <% if event.size > 1.megabyte %>
+        <span class="line-size"><%= number_to_human_size event.size %></span>
+      <% end %>
+    </span>
+  <% end %>
+
+  <ul class="line-ends">
+    <%= render partial: "wire/delivery", collection: event.deliveries.sort_by(&:id) %>
+    <% if state.nil? %>
+      <li class="line-end line-end-none">
+        <% if event.source.connections.any? %>
+          Arrived before its connection
+        <% else %>
+          Not connected
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+</li>

@@ -24,6 +24,12 @@ module ComponentsHelper
     { label: format("%02d:%02d", *minutes.divmod(60)), value: }
   end.freeze
 
+  SAMPLE_HOURS = {
+    "A quiet hour" => [ [ 0, 0, 0 ] ] * 12,
+    "Every delivery arrived" => [ 3, 5, 2, 8, 6, 4, 7, 9, 5, 3, 6, 4 ].map { |delivered| [ delivered, 0, 0 ] },
+    "Deliveries started to fail" => [ [ 4, 0, 1 ], [ 6, 0, 0 ], [ 5, 0, 2 ], [ 7, 0, 0 ], [ 3, 2, 0 ], [ 1, 5, 0 ], *[ [ 0, 6, 1 ] ] * 6 ]
+  }.transform_values { |bars| bars.map { |bar| Wire::Strip::Bar.new(*bar) } }.freeze
+
   EVENT_COLUMNS = [
     { label: "Received", href: "?sort=received_at", sort: :descending },
     { label: "Status", href: "?sort=status" },
@@ -34,13 +40,17 @@ module ComponentsHelper
 
   def sample_nav
     [
-      { label: "Events", href: components_explorer_path, icon: :events, current: current_page?(components_explorer_path) },
-      { label: "Deliveries", href: "#", icon: :deliveries },
-      { label: "Connections", href: "#", icon: :connections },
-      { label: "Sources", href: "#", icon: :sources },
-      { label: "Destinations", href: "#", icon: :destinations },
-      { label: "Components", href: components_path, icon: :grid, current: current_page?(components_path) }
+      { label: "Events", href: components_explorer_path, icon: :wire, live: "1,018 in 24 hours", current: current_page?(components_explorer_path) },
+      { label: "Connections", short: "Connect", href: "#", icon: :connections, live: "1 of 4 failing", tone: :danger },
+      { label: "Destinations", short: "Targets", href: "#", icon: :destinations, live: "3 destinations" },
+      { label: "Sources", href: "#", icon: :sources, live: "4 sources" },
+      { label: "Components", short: "Parts", href: components_path, icon: :grid, current: current_page?(components_path) },
+      { label: "Your account", short: "Account", href: "#", icon: :person, live: "octocat@example.com", foot: true }
     ]
+  end
+
+  def sample_needs
+    [ { label: "stripe to #billing-alerts", href: "#", count: "3 failed", tone: :danger, icon: :x_circle } ]
   end
 
   def sample_filters

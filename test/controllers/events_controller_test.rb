@@ -7,85 +7,12 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     @source = sources(:github)
   end
 
-  test "index lists the newest events first" do
-    older = create_event('{"number":1}', created_at: "2026-12-11 12:00:01 UTC")
-    newer = create_event('{"number":2}', source: sources(:shop), created_at: "2026-12-11 12:00:02 UTC")
-
+  test "the address that the wire had leads to it, with the source" do
     get events_path
+    assert_redirected_to root_path
 
-    assert_equal [
-      [ "2026-12-11 12:00:02", event_path(newer), "shop", '{"number":2}' ],
-      [ "2026-12-11 12:00:01", event_path(older), "github", '{"number":1}' ]
-    ], listed_events
-    assert_select ".pagination", false
-  end
-
-  test "index shows the start of a long payload" do
-    create_event "\"#{"é" * 199}END\""
-
-    get events_path
-
-    assert_equal "\"#{"é" * 199}", listed_events.sole.last
-  end
-
-  test "index has pages of 50 events" do
-    51.times { |number| create_event number.to_s }
-
-    get events_path
-    assert_equal 49.downto(0).map { |number| (number + 1).to_s }, listed_events.map(&:last)
-    assert_select ".pagination-summary", "1 to 50 of 51 events"
-    assert_equal [ nil, events_path(page: 2) ], page_links
-
-    get events_path(page: 2)
-    assert_equal [ "0" ], listed_events.map(&:last)
-    assert_select ".pagination-summary", "51 to 51 of 51 events"
-    assert_equal [ events_path(page: 1), nil ], page_links
-  end
-
-  test "index shows the nearest page when a page does not exist" do
-    51.times { |number| create_event number.to_s }
-
-    { "0" => "1 to 50", "-1" => "1 to 50", "first" => "1 to 50", [ "2" ] => "1 to 50", "3" => "51 to 51", "9" * 30 => "51 to 51" }.each do |page, summary|
-      get events_path(page:)
-      assert_select ".pagination-summary", "#{summary} of 51 events"
-    end
-  end
-
-  test "index filters by source, on every page" do
-    51.times { create_event }
-    create_event source: sources(:shop)
-
-    get events_path(source_id: @source)
-
-    assert_equal [ "github" ], listed_events.map(&:third).uniq
-    assert_select ".pagination-summary", "1 to 50 of 51 events"
-    assert_equal [ nil, events_path(source_id: @source, page: 2) ], page_links
-    assert_equal [ [ "All sources", events_path, nil ], [ "github", events_path(source_id: @source), "true" ], [ "shop", events_path(source_id: sources(:shop)), nil ] ],
-      css_select(".menu a").map { |link| [ link.text.strip, link["href"], link["aria-current"] ] }
-  end
-
-  test "index filters only by a source that exists" do
-    get events_path(source_id: 0)
-    assert_response :not_found
-
-    get events_path(source_id: [ @source.id ])
-    assert_response :bad_request
-  end
-
-  test "index without events leads to the sources" do
-    get events_path
-
-    assert_select ".empty-state", /No events yet/
-    assert_select ".empty-state a[href=?]", sources_path
-  end
-
-  test "index without sources leads to a new source" do
-    Source.delete_all
-
-    get events_path
-
-    assert_select ".empty-state a[href=?]", new_source_path
-    assert_select ".menu", false
+    get events_path(source_id: @source.id, page: 2)
+    assert_redirected_to root_path(source_id: @source.id)
   end
 
   test "show" do
@@ -158,10 +85,11 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     event = create_event
     create_delivery event, :delivered, name: "deploys"
     create_delivery event, :failed, name: "alerts", last_error: "Slack answered 404 no_service"
+    create_delivery event, :pending, name: "new"
 
     get event_path(event)
 
-    assert_equal [ "deploys Delivered", "alerts Slack answered 404 no_service Failed" ], css_select(".list-item").map { |item| item.text.squish }
+    assert_equal [ "deploys Delivered", "alerts Slack answered 404 no_service Failed", "new Queued" ], css_select(".list-item").map { |item| item.text.squish }
     assert_select ".panel", text: /No connection sent this event/, count: 0
     assert_select ".panel-footer", false
   end
@@ -188,6 +116,15 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       [ "Slack answered 200 OK.", [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer has no body." ]
     ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
     assert_select ".panel-footer", "Times are UTC. postie keeps the last 12 tries of each delivery."
+  end
+
+  test "show has the time of the next try" do
+    event = create_event
+    create_delivery event, :pending, [ { response_code: 503, response_body: "busy" } ], next_attempt_at: 5.minutes.from_now
+
+    get event_path(event)
+
+    assert_select ".list-item", /deploys\s+Next try: again in 5 min\.\s+Retrying/
   end
 
   test "show folds 3 or more tries in a row with the same answer, all but the last" do
@@ -275,6 +212,31 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show has only the start of a large payload, and says so" do
+    commits = Array.new(2000) { { id: "ab" * 20, message: "Say \"hi\" to C:\\", files: [], author: {} } }
+    body = { ref: "refs/heads/main", commits: }.to_json
+    event = create_event(body)
+
+    get event_path(event)
+
+    shown = css_select(".code-block code").text
+    assert_equal JSON.pretty_generate(JSON.parse(body)).first(shown.size), shown
+    assert_operator shown.delete(" \n").size, :<=, 128.kilobytes
+    assert_select ".alert", /Here are the first 128 KB of its #{ActiveSupport::NumberHelper.number_to_human_size(body.bytesize)}/
+  end
+
+  test "show leads back to the wire that the person came from" do
+    event = create_event
+    get root_path(source_id: @source.id, find: "a b")
+    wire = request.url
+
+    { wire => root_path(source_id: @source.id, find: "a b"), request.base_url + "/" => "/", nil => "/", "http://evil.example/?find=x" => "/", request.base_url + users_path(a: 1) => "/" }.each do |referer, path|
+      get event_path(event), headers: { "Referer" => referer }.compact
+
+      assert_equal [ path ], css_select("#back-to-wire a").pluck("href"), referer
+    end
+  end
+
   private
     def create_event(body = "{}", source: @source, headers: {}, **)
       source.events.create!(body:, headers:, **)
@@ -284,16 +246,5 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       destination = Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a")
       delivery = event.deliveries.create!(connection: Connection.create!(source: @source, destination:, transform: sending("Hello")), status:, **)
       attempts.each { |attempt| delivery.attempts.create!(sent_at: Time.current, duration: 212, request_body: '{"text":"Hello"}', **attempt) }
-    end
-
-    def listed_events
-      css_select(".log-row").map do |row|
-        received, source, payload = row.css("td").drop(1)
-        [ received.text, received.at_css("a")["href"], source.text, payload.text ]
-      end
-    end
-
-    def page_links
-      css_select(".pagination .button").map { |button| button["href"] }
     end
 end

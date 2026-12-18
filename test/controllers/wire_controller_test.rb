@@ -1,0 +1,183 @@
+require "test_helper"
+require "test_helpers/delivery_test_helper"
+
+class WireControllerTest < ActionDispatch::IntegrationTest
+  include DeliveryTestHelper
+
+  setup do
+    sign_in_as users(:one)
+    Event.delete_all
+    @github, @shop = sources(:github), sources(:shop)
+  end
+
+  test "without a source, the wire asks for the name of one" do
+    Source.delete_all
+
+    get root_path
+
+    assert_select "h1", "Name a source to get its URL"
+    assert_select "form[action='#{sources_path}'] input[name='source[name]']"
+  end
+
+  test "without an event, the wire has the URL of a source and a way to try it" do
+    get root_path
+
+    assert_select "h1", "Send a webhook here"
+    assert_equal hook_url(@github.token), css_select(".code-block code").first.text
+    assert_match "curl -X POST '#{hook_url(@github.token)}'", css_select(".code-block code").last.text
+  end
+
+  test "a line says what the event was, where it came from and what became of it" do
+    freeze_time
+    eng, deploys = connect(@github, "eng"), connect(@github, "deploys")
+    body = { action: "opened", pull_request: { title: "<b>Retry</b>" } }.to_json
+    headers = { "x-github-event" => "pull_request" }
+    skipped = receive_event(@github, { eng => :skipped }, at: "2026-12-11 12:00:01 UTC")
+    event = receive_event(@github, { eng => :delivered, deploys => :retrying }, body:, headers:)
+    failed = receive_event(@github, { eng => :queued, deploys => :failed }, body:, headers:)
+    failed.deliveries.last.update!(last_error: "postie gave up.")
+
+    get root_path
+
+    clock = Time.current.utc.strftime("%T")
+    assert_equal [
+      [ event_path(failed), clock, "github pull_request · opened <b>Retry</b>", [ "eng Queued", "deploys Failed postie gave up · 404 no_service" ] ],
+      [ event_path(event), clock, "github pull_request · opened <b>Retry</b>", [ "eng Delivered", "deploys Retrying again in 5 min" ] ],
+      [ event_path(skipped), "12:00:01", "github event", [ "eng Skipped" ] ]
+    ], lines
+    assert_select ".lines-day", "Dec 11"
+    assert_equal [ "Failed", "Retrying", "Skipped" ], css_select(".line-bead svg").pluck("aria-label")
+  end
+
+  test "a line of an event that went nowhere says why" do
+    receive_event(@github)
+    receive_event(@shop)
+    connect(@shop)
+
+    get root_path
+
+    assert_equal [ [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
+    assert_select ".strips-idle", count: 1, text: /github sends events that go nowhere yet/
+  end
+
+  test "a strip says how a connection does, and leads to what needs a person" do
+    healthy, failing = connect(@github, "eng"), connect(@shop, "ops")
+    event = receive_event(@shop, { failing => :failed }, at: 2.hours.ago)
+    2.times { receive_event(@github, { healthy => :delivered }) }
+
+    get root_path
+
+    assert_equal [
+      [ event_path(event), "Failing 1 failed shop ops", "0 in the last hour", "Last answer 404 no_service in 81 ms, 2 h ago" ],
+      [ edit_connection_path(healthy), "Healthy github eng", "2 in the last hour", nil ]
+    ], css_select(".strip").map { |strip| [ strip.at_css("a")["href"], strip.at_css("a").text.squish, strip.at_css(".strip-hour > span").text, strip.at_css(".strip-answer")&.text&.squish ] }
+  end
+
+  test "a strip of a transform that stopped says so" do
+    connection = connect(@github)
+    receive_event(@github, { connection => :queued }).deliveries.sole.update!(status: :failed, last_error: "The transform stopped: no text.")
+
+    get root_path
+
+    assert_select ".strip-answer", "The transform stopped: no text."
+  end
+
+  test "six strips are on the wire, and the rest is a click away" do
+    8.times { |number| connect(@github, "channel #{number}") }
+    receive_event(@github)
+
+    get root_path
+
+    assert_select ".strip", 6
+    assert_select ".strips a[href='#{connections_path}']", "2 more in Connections"
+  end
+
+  test "the filters keep each other, and start again from the newest" do
+    receive_event(@github)
+
+    get root_path(source_id: @github.id, find: "a", range: "day", limit: 100)
+
+    chips = css_select(".chip").to_h { |chip| [ chip.text.squish, [ chip["href"], chip["aria-current"] ] ] }
+    assert_equal [ root_path(find: "a", range: "day"), nil ], chips["All sources 1"]
+    assert_equal [ root_path(source_id: @github.id, find: "a", range: "day"), "true" ], chips["github 1"]
+    assert_equal [ root_path(source_id: @github.id, find: "a", range: "day", attention: 1), nil ], chips["Needs attention"]
+    assert_equal [ [ "source_id", @github.id.to_s ] ], css_select(".wire-find input[type=hidden]").map { [ it["name"], it["value"] ] }
+    assert_select ".wire-find input[name=find][value=a]"
+    assert_select ".wire-find option[selected]", "Last day"
+  end
+
+  {
+    { find: "<b>" } => [ "No event here has “<b>”.", "Clear the search", {} ],
+    { find: "x", range: "hour" } => [ "No event here has “x” in this time.", "Clear the search", { range: "hour" } ],
+    { range: "hour" } => [ "No event in this time.", "Any time", {} ],
+    { attention: 1 } => [ "Nothing needs you.", "Show every event", {} ]
+  }.each do |filters, (title, action, others)|
+    test "an empty wire with #{filters.keys.to_sentence} says why, and leads out" do
+      receive_event(@github, at: 2.days.ago)
+
+      get root_path(filters)
+
+      assert_select ".empty-state-title", title
+      assert_equal [ [ action, root_path(others) ] ], css_select(".empty-state a").map { [ it.text, it["href"] ] }
+    end
+  end
+
+  test "an empty wire of one source leads to its URL" do
+    receive_event(@github)
+
+    get root_path(source_id: @shop.id)
+
+    assert_select ".empty-state a[href='#{source_path(@shop)}']", "See its URL"
+  end
+
+  test "the wire filters only by a source that exists" do
+    get root_path(source_id: 0)
+    assert_response :not_found
+
+    get root_path(source_id: [ @github.id ])
+    assert_response :bad_request
+  end
+
+  test "a wire with odd filters is the whole wire" do
+    event = receive_event(@github)
+
+    get root_path(find: [ "a" ], range: { a: 1 }, before: "x", limit: "-1")
+
+    assert_equal [ event_path(event) ], lines.map(&:first)
+  end
+
+  test "the navigation says what is happening in each place" do
+    connection = connect(@github)
+    event = receive_event(@github, { connection => :failed })
+
+    get users_path
+
+    assert_equal [
+      [ root_path, "The wire Wire 1 in the last hour" ], [ connections_path, "Connections Connect 1 of 1 failing" ], [ destinations_path, "Destinations Targets 2 destinations" ],
+      [ sources_path, "Sources Sources shop goes nowhere yet" ], [ users_path, "Users Users 3 people" ], [ account_path, "Your account Account one@example.com" ]
+    ], css_select(".shell-place").map { [ it["href"], it.text.squish ] }
+    assert_select ".shell-place[aria-current=page]", count: 1, text: /Users/
+    assert_equal [ [ root_path(attention: 1), "1 failed Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
+    assert_select ".shell-need[href='#{event_path(event)}']", /github to deploys\s+1 failed/
+  end
+
+  test "the navigation has no alarm while nothing needs a person" do
+    receive_event(@github, { connect(@github) => :delivered })
+
+    get root_path
+
+    assert_select ".shell-alarm, .shell-need, .shell-place-dot", false
+    assert_select ".shell-place", /1 connection, no trouble/
+  end
+
+  test "an event is at home on the wire" do
+    get event_path(receive_event(@github))
+
+    assert_select ".shell-place[aria-current=page]", count: 1, text: /The wire/
+  end
+
+  private
+    def lines
+      css_select(".line").map { |line| [ line.at_css("a")["href"], line.at_css("time").text, line.at_css(".line-words").text.squish, line.css(".line-end").map { it.text.squish } ] }
+    end
+end

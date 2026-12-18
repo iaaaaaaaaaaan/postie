@@ -23,9 +23,12 @@ module DesignAudit
   AXE_AUDIT = <<~JS
     const [ context, options, done ] = arguments
 
-    // axe cannot tell that a menu or a dialog covers the page, and mixes the page into its background.
+    // axe cannot tell that a menu or a dialog covers the page, and mixes the page into its background. Nor can it tell
+    // that a person scrolls what is under the navigation of a phone.
     const cover = new CSSStyleSheet()
-    if (context !== "html") cover.replaceSync(`body * { visibility: hidden } ${context}, ${context} * { visibility: visible }`)
+    cover.replaceSync(context === "html"
+      ? ".shell-nav { position: static }"
+      : `body * { visibility: hidden } ${context}, ${context} * { visibility: visible }`)
     document.adoptedStyleSheets = [ cover ]
 
     const nodes = (rules, ids) => rules
