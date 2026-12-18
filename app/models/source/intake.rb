@@ -8,10 +8,7 @@ module Source::Intake
     if refusal = refusal_of(webhook, at: Time.current)
       refusal.tap { keep webhook, refusal }
     else
-      transaction do
-        settle_kind webhook
-        accept webhook
-      end
+      transaction { accept webhook }
     end
   end
 
@@ -62,6 +59,7 @@ module Source::Intake
     end
 
     def accept(webhook, refused_at: nil)
+      settle_kind webhook
       kind = Source::Kind.of(webhook)
       reading = webhook.reading
 
@@ -110,7 +108,7 @@ module Source::Intake
 
     # Only a signature can turn out to be right later.
     def recheck_refused_requests
-      refused_requests.where(status: 401).find_each(batch_size: 10) do |request|
+      refused_requests.unsigned.find_each(batch_size: 10) do |request|
         request.update!(passes: signature_fault(request.webhook).nil?)
       end
     end

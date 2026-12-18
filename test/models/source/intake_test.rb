@@ -240,14 +240,14 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ "stripe", "billing" ], [ first.reload.kind, first.name ]
   end
 
-  test "a request that a person lets in does not say what sends to a source" do
+  test "a request that a person lets in says what sends to the first source too" do
     Source.delete_all
     first = Source.create!(name: Source::FIRST_NAME, signature_check: "github")
-    first.receive(Webhook.new(body: "{}"))
+    first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
     first.update!(signature_check: nil)
 
     assert_equal 1, first.let_in_refused_requests
-    assert_nil first.reload.kind
+    assert_equal [ "github", "GitHub" ], [ first.reload.kind, first.name ]
   end
 
   test "a webhook does not change the kind that a person picked" do

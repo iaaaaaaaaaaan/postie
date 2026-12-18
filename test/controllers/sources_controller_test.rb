@@ -147,6 +147,39 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select "button", "Send one with a wrong signature"
   end
 
+  test "show says what keeps strangers out: the URL, or the signature check" do
+    get source_path(@source)
+    assert_select ".panel p", /Keep the URL secret, because anyone who has it can send events\./
+
+    @source.update!(signature_check: "github")
+    get source_path(@source)
+    assert_select ".panel p", text: /anyone who has it can send events/, count: 0
+    assert_select ".panel p", /The signature check refuses a webhook that the sender did not sign\./
+  end
+
+  test "show warns of what another signature check drops, and of what it lets in" do
+    get source_path(@source)
+    assert_select "#source_signature_check_hint", false
+
+    @source.update!(signature_check: "stripe")
+    get source_path(@source)
+    assert_select "#source_signature_check_hint", false
+
+    @source.paste_signing_secret("whsec_test")
+    get source_path(@source)
+    assert_select "#source_signature_check_hint", "Another choice drops the secret for good, and so does turning the check off and on again."
+
+    2.times { @source.receive(Webhook.new(body: "{}")) }
+    @source.receive(Webhook.new(body: "hello"))
+    get source_path(@source)
+    assert_select "#source_signature_check_hint", /Off lets in all 2 requests that the check refused, forged ones too\./
+    assert_select ".alert", text: /forged/, count: 0
+
+    @source.update!(signature_check: nil)
+    get source_path(@source)
+    assert_select ".alert", /postie cannot tell which ones are forged\. They pass only because the signature check is off\./
+  end
+
   test "show has no refused requests until there is one" do
     get source_path(@source)
     assert_select ".panel-title", text: "Refused requests", count: 0

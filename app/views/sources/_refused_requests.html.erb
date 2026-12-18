@@ -9,6 +9,9 @@
     <% if passing.positive? %>
       <%= render "ui/alert", tone: :success, title: "#{passing} of #{total} can come in now.",
             body: "They become events, oldest first, through the same intake as any webhook. The ones that still fail stay here." %>
+      <% if source.checker.nil? && refused_requests.passing.unsigned.any? %>
+        <%= render "ui/alert", tone: :warning, title: "postie cannot tell which ones are forged.", body: "They pass only because the signature check is off." %>
+      <% end %>
       <div><%= ui_button "Let #{passing} in", href: source_admission_path(source), method: :post, variant: :primary %></div>
     <% else %>
       <p>None of them can come in now. <%= refusal_advice latest.first %></p>

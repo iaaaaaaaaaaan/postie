@@ -7,6 +7,17 @@ module SourcesHelper
     [ [ "Off: the secret URL is the only check", "" ], *Source::Kind.signing.map { |kind| [ "#{kind.check} (#{kind.signature.header})", kind.key ] } ]
   end
 
+  # What a person loses with another choice, before they make it.
+  def signature_check_warning(source)
+    return unless source.checker
+
+    unsigned = source.refused_requests.kept.unsigned.count
+    safe_join([
+      ("Another choice drops the secret for good, and so does turning the check off and on again." if source.signing_secret),
+      ("Off lets in #{unsigned == 1 ? "the request" : "all #{unsigned} requests"} that the check refused, forged ones too." if unsigned.positive?)
+    ].compact, " ").presence
+  end
+
   def sample_control(source)
     if source.sender
       ui_button "Send a sample", href: source_samples_path(source), method: :post

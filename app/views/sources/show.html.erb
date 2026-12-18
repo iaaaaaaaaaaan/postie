@@ -8,7 +8,10 @@
 <%= render "ui/panel", title: "Webhook URL", actions: render("sources/replace_url_dialog", source: @source) do %>
   <div class="stack">
     <%= render "ui/code_block", title: "URL", code: hook_url(@source.token) %>
-    <p>Send JSON, form fields or plain text to this URL with POST. Keep the URL secret, because anyone who has it can send events.</p>
+    <p>
+      Send JSON, form fields or plain text to this URL with POST.
+      <%= @source.checker ? "The signature check refuses a webhook that the sender did not sign." : "Keep the URL secret, because anyone who has it can send events." %>
+    </p>
     <% if @source.sender.nil? %>
       <p>The first webhook that postie accepts tells it what sends to this source.</p>
     <% elsif @source.sender.setup %>

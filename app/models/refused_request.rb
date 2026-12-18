@@ -11,6 +11,8 @@ class RefusedRequest < ApplicationRecord
   scope :kept, -> { where(created_at: KEPT_FOR.ago..) }
   # Passes with the secret that its source has now.
   scope :passing, -> { where(passes: true) }
+  # Those of the signature check.
+  scope :unsigned, -> { where(status: 401) }
   scope :newest_first, -> { order(id: :desc) }
   # A body can be large, and a list does not show it.
   scope :without_bodies, -> { select(column_names - %w[ body ]) }
