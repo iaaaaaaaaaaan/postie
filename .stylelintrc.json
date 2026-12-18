@@ -1,4 +1,5 @@
 {
+  "extends": ["@addmargins/stylelint-plugin/recommended"],
   "rules": {
     "declaration-property-unit-disallowed-list": {
       "/^(margin|padding|inset|gap|row-gap|column-gap|top|right|bottom|left|width|height|min-|max-|inline-size|block-size|flex|grid|line-height)/": ["px", "rem", "em", "pt", "ch", "ex", "lh", "rlh"],
