@@ -1,55 +1,140 @@
 class Delivery < ApplicationRecord
-  GIVE_UP_AFTER = 3.hours
+  GIVE_UP_AFTER = 3.days
   LOST_AFTER = 5.minutes
+  GAVE_UP = "postie gave up after #{GIVE_UP_AFTER.inspect}."
+  BUNDLED = 200 # deliveries in one message, at most. Each can need a process for its transform, all within one turn.
 
   belongs_to :event
   belongs_to :connection
   has_many :attempts, -> { order(:id) }, inverse_of: :delivery
+  delegate :destination, to: :connection
 
   enum :status, %w[ pending delivered skipped failed ].index_by(&:itself)
 
   include Wired
 
   attribute :next_attempt_at, default: -> { Time.current }
+  attribute :give_up_at, default: -> { GIVE_UP_AFTER.from_now }
 
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }
 
-  def self.recover
-    pending.where(next_attempt_at: ...LOST_AFTER.ago).find_each { DeliveryJob.perform_later(it.id) }
-  end
+  # A paused connection keeps its deliveries pending. They are in no line, and postie does not give up on them.
+  scope :waiting, -> { pending.where.not(connection: Connection.paused) }
 
-  def deliver
-    return give_up if give_up_at.past?
+  class << self
+    def recover
+      Destination.where(next_turn_at: ..Time.current).ids.each { LineJob.perform_later(it) }
 
-    case Transform.run(connection.transform, event.envelope, connection.destination.kind)
-    in Transform::Sent(payload:, thread:)
-      post payload, thread
-    in Transform::Skipped
-      update!(status: :skipped, last_error: nil)
-    in Transform::Failed(message:)
-      update!(status: :failed, last_error: message)
+      waiting.where(next_attempt_at: ...LOST_AFTER.ago).joins(connection: :destination).where(destinations: { next_turn_at: nil })
+        .find_each { DeliveryJob.perform_later(it.id) }
     end
-  rescue Destination::Unsendable => error
-    update!(status: :failed, last_error: error.message)
+
+    # One that is on its way right now is left to its answer.
+    def make_due(deliveries, **changes)
+      where(id: deliveries.pending.lock("FOR UPDATE SKIP LOCKED").select(:id)).update_all(next_attempt_at: Time.current, **changes)
+    end
   end
 
-  private
-    def post(payload, thread)
-      message = Destination::Message.new(id: "postie-#{id}", payload:, event:)
+  # Why it waits, when that is not for its own next_attempt_at. See Connection#hold.
+  def hold
+    connection.hold if pending?
+  end
+
+  # Sends it now, or lets it wait for its turn. Only the first of a bundle has a job, so it brings the others along.
+  def deliver_or_line_up
+    if destination.line? || connection.bundles? || bundle_at
+      destination.line_up
+    else
+      outcome, sent_at = deliver
+      destination.hear(outcome, sent_at) if outcome
+    end
+  end
+
+  # Sends it, and gives the outcome and when it went out, or nil when there was no request. The lock on its row
+  # lasts until the answer is kept. So when another job sends it, or just did, this one does nothing.
+  def deliver
+    transaction { Delivery.waiting.lock("FOR UPDATE SKIP LOCKED").find_by(id:, next_attempt_at:)&.run }
+  end
+
+  def put_off
+    update_columns(next_attempt_at: backoff.from_now)
+  end
+
+  protected
+    def run
+      return end_as(:failed, GAVE_UP) if give_up_at.past?
+      return run_bundle if bundle_at && connection.bundles?
+
+      sent = settle(Transform.run(connection.transform, event.envelope, destination.kind)) or return
+      (time = connection.next_bundle_at) ? wait_for_bundle(time) : post(sent)
+    rescue Destination::Unsendable => error
+      end_as :failed, error.message
+    end
+
+    # What there is to send. Any other result of the transform ends the delivery.
+    def settle(result)
+      case result
+      in Transform::Sent then result
+      in Transform::Skipped then end_as :skipped
+      in Transform::Failed(message:) then end_as :failed, message
+      end
+    end
+
+    # Sends one message for these deliveries. Each keeps the try and the answer as its own.
+    def post(sent, deliveries = [ self ])
+      self.bundle_at = nil if deliveries.one?
+      message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = Conversation.join(connection, thread) { |conversation| connection.destination.deliver(message.with(conversation:)) }
+      outcome = Conversation.join(connection, sent.thread) { |conversation| destination.deliver(message.with(conversation:)) }
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
-      record(sent_at:, duration:, **outcome.exchange.to_h)
+      again_at = Time.current + (outcome.wait || backoff) if outcome.is_a?(Destination::Retry)
+
+      deliveries.each { it.keep(outcome, again_at:, sent_at:, duration:) }
+      deliveries.find(&:pending?)&.then { DeliveryJob.set(wait_until: again_at).perform_later(it.id) }
+      [ outcome, sent_at ]
+    end
+
+    def keep(outcome, again_at:, **attempt)
+      record(**attempt, **outcome.exchange.to_h)
 
       case outcome
-      in Destination::Delivered
-        update!(status: :delivered, delivered_at: Time.current, last_error: nil)
-      in Destination::Rejected
-        update!(status: :failed, last_error: nil)
-      in Destination::Retry(wait:)
-        retry_at Time.current + (wait || backoff)
+      in Destination::Delivered then update!(status: :delivered, delivered_at: Time.current, last_error: nil)
+      in Destination::Rejected then end_as :failed
+      in Destination::Retry then again_at > give_up_at ? end_as(:failed, GAVE_UP) : update!(next_attempt_at: again_at, last_error: nil)
       end
+    end
+
+  private
+    def end_as(status, error = nil)
+      update!(status:, last_error: error)
+      nil
+    end
+
+    def wait_for_bundle(time)
+      opens = connection.deliveries.pending.where(bundle_at: time).none?
+      update!(bundle_at: time, next_attempt_at: time)
+      DeliveryJob.set(wait_until: time).perform_later(id) if opens
+      nil
+    end
+
+    # Every delivery that waits for the same moment goes in one message. Events can be large, so one at a time is in memory.
+    def run_bundle
+      bundle = connection.deliveries.pending.where(bundle_at:).order(:id).limit(BUNDLED).lock("FOR UPDATE SKIP LOCKED")
+      going = bundle.filter_map do |delivery|
+        sent = delivery.settle(Transform.run(connection.transform, delivery.event.envelope, destination.kind))
+        delivery.association(:event).reset
+        [ delivery, sent ] if sent
+      end
+      return if going.empty?
+
+      deliveries, all_sent = going.transpose
+      deliveries.first.post(deliveries.one? ? all_sent.first : one_for_all(all_sent, deliveries), deliveries)
+    end
+
+    # It stands for events of any thread, so it joins none.
+    def one_for_all(all_sent, deliveries)
+      Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:payload), destination.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
     end
 
     # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
@@ -62,24 +147,8 @@ class Delivery < ApplicationRecord
       logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
     end
 
-    def retry_at(time)
-      if time > give_up_at
-        give_up
-      else
-        update!(next_attempt_at: time, last_error: nil)
-        DeliveryJob.set(wait_until: time).perform_later(id)
-      end
-    end
-
-    def give_up
-      update!(status: :failed, last_error: "postie gave up.")
-    end
-
+    # A minute first, then as long as it waited so far, up to 30 minutes.
     def backoff
-      (Time.current - created_at).seconds.clamp(1.minute, 30.minutes)
-    end
-
-    def give_up_at
-      created_at + GIVE_UP_AFTER
+      (Time.current - (give_up_at - GIVE_UP_AFTER)).seconds.clamp(1.minute, 30.minutes)
     end
 end

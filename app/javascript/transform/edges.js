@@ -219,6 +219,13 @@
     },
     helpers: slackHelpers,
 
+    // Slack takes 40,000 characters, and splits a message after about 4,000. A link or a mention goes whole.
+    bundle: {
+      max: 4000,
+      line: (message) => firstLine(message.replace(/<[^<>]*>/g, (markup) => markup.replace(/\s+/g, " "))),
+      plain: (line) => slackEscape(cut(slack.read(line).map((piece) => piece.text).join("")))
+    },
+
     finalize(output, nonce) {
       const pattern = new RegExp("\u0001" + nonce + ":([^\u0001\u0002]*)\u0002|[&<>\u0001\u0002]", "g")
       const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
@@ -660,6 +667,38 @@
     return { mode: "visual", steps: [ { id: "s1", type: "send", fields: { [destinations[destination].main]: parts } } ] }
   }
 
+  // ---------- bursts ----------
+
+  // A kind with `bundle` takes a burst of events as one message, with a line for each. `max` is the most
+  // characters of that message, `line` gives the line for a message, and `plain` the line without markup, for a
+  // line that is too long and has to be cut. A kind without markup needs only `max`.
+  const LISTED = 10, LINE = 300
+  const firstLine = (message) => (message.split("\n").find((line) => line.trim() !== "") || "").trim()
+  const cut = (line) => (line.length > LINE ? `${line.slice(0, LINE - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : line) // no half of an emoji
+
+  function took(seconds) {
+    const minutes = Math.max(1, Math.round(seconds / 60))
+    if (minutes < 120) return `${minutes} min`
+    return minutes < 48 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} d`
+  }
+
+  // The payload of one message for `count` events, of which these are the first payloads.
+  function bundle(name, payloads, { count, source, seconds }, nonce) {
+    const d = destinations[name]
+    const { max, line = firstLine, plain = cut } = d.bundle
+    const title = d.finalize({ [d.main]: `${count} events from ${cut(clean(source).replace(/\s+/g, " "))} in ${took(seconds)}:` }, nonce).payload
+    const more = (listed) => (listed < count ? `\n…and ${count - listed} more` : "")
+    let text = title[d.main], listed = 0
+    for (const payload of payloads.slice(0, LISTED)) {
+      const whole = line(payload[d.main])
+      const next = `${text}\n• ${whole.length > LINE ? plain(whole) : whole}`
+      if (next.length + more(listed + 1).length > max) break
+      text = next
+      listed += 1
+    }
+    return Object.assign(title, { [d.main]: text + more(listed) })
+  }
+
   // ---------- running ----------
 
   // Finds the id that a destination mentions a person by, from a value that names them: an address, or a handle in
@@ -723,5 +762,5 @@
     return Object.assign({}, result, { payload: done.payload, shown: done.shown, missing: [ ...e.missing ].slice(0, 5), thread })
   }
 
-  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, shortPath }
+  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, bundle, shortPath }
 })(globalThis)

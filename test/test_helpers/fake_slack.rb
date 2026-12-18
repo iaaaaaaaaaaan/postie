@@ -16,6 +16,7 @@ class FakeSlack
     @messages = Queue.new
     @limit = Mutex.new
     @github, @linear, @objects = FakeGithub.new, FakeLinear.new, {}
+    @refused = Hash.new(0)
     @server = Puma::Server.new(method(:receive), nil, log_writer: Puma::LogWriter.null)
     @url = "http://127.0.0.1:#{@server.add_tcp_listener("127.0.0.1", 0).local_address.ip_port}"
     @server.run
@@ -63,6 +64,7 @@ class FakeSlack
       when %r{\A/slow/(\d+)\z} then sleep($1.to_i).then { ok }
       when THREADED then named
       when RECORDS then recorded(env).then { |status, answer, headers| [ status, headers || {}, [ answer.is_a?(String) ? answer : JSON.generate(answer) ] ] }
+      when %r{\A/down/(\d+)/[\w-]+\z} then refuse(env["PATH_INFO"], $1.to_i) ? [ 503, {}, [ "no_service" ] ] : ok
       when %r{\A/limited\z} then take_one_a_second ? ok : [ 429, { "retry-after" => "1" }, [ "rate_limited" ] ]
       else ok
       end
@@ -92,6 +94,10 @@ class FakeSlack
 
       @objects[env["PATH_INFO"]] = { "x-amz-meta-postie-event" => env["HTTP_X_AMZ_META_POSTIE_EVENT"], "x-amz-meta-postie-delivery" => env["HTTP_X_AMZ_META_POSTIE_DELIVERY"] }
       [ 200, "" ]
+    end
+
+    def refuse(path, times)
+      @limit.synchronize { (@refused[path] += 1) <= times }
     end
 
     def take_one_a_second

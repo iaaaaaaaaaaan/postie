@@ -63,6 +63,17 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  test "the most requests a second is a whole number up to 1000, or empty" do
+    assert_equal [ nil, 1, 40, 1000 ], [ "", "1", "40", "1000" ].map { forward(url: URL, most_per_second: it).rate }
+
+    %w[ 0 1001 2.5 -1 many ].each do |given|
+      destination = Destination::Http.new(name: "billing", url: URL, most_per_second: given)
+
+      assert destination.invalid?
+      assert_equal [ "Most requests a second must be a whole number from 1 to 1000, or empty for no limit" ], destination.errors.full_messages
+    end
+  end
+
   test "each endpoint gets its own signing secret, which can be replaced" do
     first, second = Array.new(2) { forward(url: URL) }
 
