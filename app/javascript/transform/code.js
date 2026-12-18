@@ -15,9 +15,10 @@
   // What an error says, with its line in the code. Anything can be thrown. Code that lacks its end fails
   // after its last line.
   function said(error, code) {
-    const message = error != null && error.message ? String(error.message) : text(error)
+    const message = error != null && error.message ? String(error.message) : error instanceof Error ? String(error) : text(error)
+    const words = message.trim() ? message : `The code threw ${error == null ? error : "an empty text"}.`
     const at = /<input>:(\d+)/.exec(error != null && error.stack)
-    return at ? `Line ${Math.min(at[1] - LINES_BEFORE, code.split("\n").length)}: ${message}` : message
+    return at ? `Line ${Math.min(at[1] - LINES_BEFORE, code.split("\n").length)}: ${words}` : words
   }
 
   function fault(transform, edge) {
