@@ -14,6 +14,15 @@ class Sources::EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "issues", response.parsed_body["events"].first.dig("headers", "x-github-event")
   end
 
+  test "index gives no webhook URL of a source that watches a URL" do
+    sign_in_as users(:one)
+    watch = Watch.for_new_source(name: "Deploys", url: "https://deploys.example.com").tap(&:save!)
+
+    get source_events_path(watch.source)
+
+    assert_nil response.parsed_body.fetch("hook_url")
+  end
+
   test "index says how many recent events it left out, because they are too large" do
     sign_in_as users(:one)
     source = sources(:github)

@@ -17,6 +17,8 @@
       It came by a URL that was replaced, while that one still worked.
     <% end %>
   </p>
+<% elsif event.source.sender == Source::Kind::WATCHED %>
+  <p>postie found it at the URL that it watches, and stored it at <%= clock_time event.created_at %>.</p>
 <% end %>
 <% if reading = SourcesHelper::READINGS[event.read_as] %>
   <p><%= reading %></p>

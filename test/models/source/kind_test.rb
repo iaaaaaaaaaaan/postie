@@ -88,7 +88,7 @@ class Source::KindTest < ActiveSupport::TestCase
     vm = Quickjs::VM.new
     vm.eval_code(Transform::SOURCE)
 
-    assert_equal Source::Kind::ALL.map(&:key), JSON.parse(vm.eval_code("JSON.stringify(Object.keys(PostieEdges.sources))"))
+    assert_equal [ *Source::Kind::ALL, Source::Kind::WATCHED ].map(&:key).sort, JSON.parse(vm.eval_code("JSON.stringify(Object.keys(PostieEdges.sources))")).sort
     webhooks = Source::Kind::ALL.map { |kind| webhook_of(kind.sample) } + NAMES.values.flatten(1).map { |_, headers, payload| Webhook.new(headers:, body: payload.to_json) }
     webhooks.each do |webhook|
       kind = Source::Kind.of(webhook)
@@ -112,6 +112,20 @@ class Source::KindTest < ActiveSupport::TestCase
       Transform.run(flow, event.envelope, "slack") => Transform::Sent(payload:)
       assert_no_match(/undefined|null|\[object|: \z|\A:/, payload["text"], kind.key)
     end
+  end
+
+  test "the editor of a connection names an item of a watched URL the same, and its first message has the title and the link" do
+    vm = Quickjs::VM.new
+    vm.eval_code(Transform::SOURCE)
+    item = Watch::Item.new("7") { { id: "7", title: "Version 2", link: "https://example.com/v2" } }
+    source = Watch.for_new_source(name: "Releases", url: "https://example.com/feed").tap(&:save!).source
+    event = source.add(item)
+    input = event.envelope.to_json
+
+    assert_equal [ event.name, "Watched URL" ], JSON.parse(vm.eval_code("((source, input) => JSON.stringify([ source.describe(input), source.title ]))(PostieEdges.sourceOf(#{input}), #{input})"))
+    flow = JSON.parse(vm.eval_code("JSON.stringify(PostieEdges.starter('slack', PostieEdges.sourceOf(#{input})))"))
+    Transform.run(flow, event.envelope, "slack") => Transform::Sent(payload:)
+    assert_equal "Version 2 https://example.com/v2", payload["text"]
   end
 
   private

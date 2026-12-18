@@ -22,6 +22,15 @@ Rails.application.routes.draw do
       resource :preview, :test, only: :create
     end
   end
+  # What postie looks at itself, for a source that gets no webhooks.
+  resources :watches, path: "sources/watches", only: %i[ new create edit update ] do
+    collection { resource :preview, only: :create, module: :watches, as: :watches_preview }
+    scope module: :watches do
+      resource :preview, only: :update
+      resource :look, only: :create
+      resource :newest_item, only: :create
+    end
+  end
   resources :sources do
     scope module: :sources do
       resource :token, only: :update

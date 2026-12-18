@@ -10,7 +10,9 @@
   <%= render "events/arrival", event: @event %>
   <%= render "events/deliveries", deliveries: @deliveries %>
   <%= render "ui/code_block", title: "Payload", code: pretty_payload(@event) %>
-  <%= render "ui/panel", title: "Headers" do %>
-    <%= render "ui/attributes", items: @event.headers.sort %>
+  <% if @event.headers.any? %>
+    <%= render "ui/panel", title: "Headers" do %>
+      <%= render "ui/attributes", items: @event.headers.sort %>
+    <% end %>
   <% end %>
 <% end %>

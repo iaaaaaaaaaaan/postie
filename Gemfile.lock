@@ -485,6 +485,8 @@ DEPENDENCIES
   jbuilder
   kamal
   letter_opener_web
+  loofah (~> 2.25)
+  nokogiri (~> 1.19)
   omniauth-rails_csrf_protection (~> 2.0)
   omniauth_openid_connect (>= 0.8.2)
   pg (~> 1.1)

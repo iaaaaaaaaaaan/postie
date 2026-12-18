@@ -14,10 +14,10 @@
 <% else %>
   <%= render "ui/panel" do %>
     <% if @sources.any? %>
-      <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "Send a webhook to the URL of a source, then reload this page.",
+      <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "Send a webhook to the URL of a source, or the newest item of a watched one, then reload this page.",
             action: ui_button("Open sources", href: sources_path) %>
     <% else %>
-      <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "A source gives you a URL that receives webhooks.",
+      <%= render "ui/empty_state", icon: :events, title: "No events yet", body: "A source gives you a URL that receives webhooks, or watches a URL for you.",
             action: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
     <% end %>
   <% end %>

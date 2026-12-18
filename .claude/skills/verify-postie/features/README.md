@@ -2,7 +2,7 @@
 
 This directory is the maintained source for verifying postie's user-facing behavior. Read this index before driving the app, then follow the matching feature file as the recipe.
 
-postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to chats such as Slack, to mail addresses and to HTTP endpoints, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
+postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks or watch a URL, the events they receive, connections that send them to chats such as Slack, to mail addresses and to HTTP endpoints, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
 
 ## Baseline preconditions
 
@@ -55,3 +55,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Sign-in with SSO](./sso.md) covers **Sign in with SSO**, which signs in through one OpenID Connect provider, and the mock provider that stands in for Okta.
 - [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks, their URLs, the signature check of their webhooks, the old URLs and secrets that still work, and the requests that postie refused.
 - [Users](./users.md) covers `/users`, where signed-in users add other users, give them handles, and turn off their access.
+- [Watched URLs](./watches.md) covers **Watch a URL**, where signed-in users point postie at a feed or an API that sends no webhooks, and each new item there becomes an event.

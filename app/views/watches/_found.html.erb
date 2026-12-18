@@ -1,0 +1,11 @@
+<%# locals: (preview:) -%>
+<%= render "ui/alert", tone: :success, title: "postie found #{pluralize number_with_delimiter(preview.items.size), "item"}.", body: what_comes_next(preview) %>
+<% if preview.items.any? %>
+  <ul class="list">
+    <% preview.items.first(3).each do |item| %>
+      <li class="list-item"><span class="list-title"><%= item_title item %></span></li>
+    <% end %>
+  </ul>
+  <% body = JSON.pretty_generate(preview.items.first.payload) %>
+  <%= render "ui/code_block", title: "The newest item as an event", code: body.truncate(2_000) %>
+<% end %>

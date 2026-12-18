@@ -27,4 +27,14 @@
 #       "yes": yup
 #       enabled: "ON"
 
-en: {}
+en:
+  activerecord:
+    attributes:
+      watch:
+        every: "Minutes between checks"
+        header_name: "Header name"
+        header_value: "Header value"
+        id_path: "Path to the id of an item"
+        items_path: "Path to the items"
+        sign_in: "Sign in"
+        url: "URL"
