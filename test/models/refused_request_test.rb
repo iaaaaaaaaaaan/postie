@@ -8,7 +8,7 @@ class RefusedRequestTest < ActiveSupport::TestCase
     @source.receive(Webhook.new(body:))
 
     assert_equal body, RefusedRequest.sole.webhook.body
-    assert_not RefusedRequest.sole.webhook.json?
+    assert_instance_of Webhook::Unreadable, RefusedRequest.sole.webhook.reading
   end
 
   test "requests expire after 7 days" do

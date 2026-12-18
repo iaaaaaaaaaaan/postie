@@ -32,7 +32,10 @@ class HookLoggingTest < ActionDispatch::IntegrationTest
       post "http://www.example.com//hooks/#{@token}", params: { note: "a private note" }.to_json
       assert_response :accepted
 
-      post hook_path(@token), params: +"a private note"
+      post hook_path(@token), params: { note: "a private note" }
+      assert_response :accepted
+
+      post hook_path(@token), params: +"{a private note"
       assert_response :bad_request
 
       get hook_path(@token)

@@ -120,6 +120,26 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show says how postie read a body that is not JSON, and has the body as it came" do
+    {
+      { read_as: "form", body: '{"a":["1","2"]}', raw_body: "a=1&a=2" } => [ "It came as form fields. postie read each one into the payload, and a name that came more than once into a list.", "Body", "a=1&a=2" ],
+      { read_as: "payload", body: "{}", raw_body: "payload=%7B%7D" } => [ "It came as a form with JSON in its payload field. postie read that JSON.", "Body", "payload=%7B%7D" ],
+      { read_as: "text", body: '"<b>"', raw_body: "<b>#{"a" * 10_000}" } => [ "It came as plain text. postie read it as one string.", "Its first 10,000 characters", "<b>#{"a" * 9_997}" ]
+    }.each do |attributes, (reading, title, raw_body)|
+      get event_path(create_event(**attributes))
+
+      assert_select "main p", reading
+      assert_select ".disclosure", 1 do
+        assert_select "summary", /The body as it came/
+        assert_select "figcaption", /#{title}/
+        assert_select "code", raw_body
+      end
+    end
+
+    get event_path(create_event)
+    assert_select ".disclosure", false
+  end
+
   test "show does not say how an event arrived before postie kept it" do
     get event_path(create_event)
 

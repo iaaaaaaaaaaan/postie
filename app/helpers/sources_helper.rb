@@ -26,12 +26,19 @@ module SourcesHelper
     when 401 then "If the sender signs with a secret of its own, paste it in the signature check."
     when 405 then "The sender must send with POST."
     when 413 then "postie keeps only the headers of a body this large."
+    when 415 then "Ask the sender for JSON, form fields or plain text."
     end
   end
 
   def clock_time(time)
     time_tag time, time.strftime("%H:%M:%S.%L")
   end
+
+  READINGS = {
+    "form" => "It came as form fields. postie read each one into the payload, and a name that came more than once into a list.",
+    "payload" => "It came as a form with JSON in its payload field. postie read that JSON.",
+    "text" => "It came as plain text. postie read it as one string."
+  }.freeze
 
   def request_line(request)
     "#{request.request_method}#{" ?#{request.query_string}" if request.query_string.present?}"

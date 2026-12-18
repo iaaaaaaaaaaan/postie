@@ -14,7 +14,7 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
 
     assert_reply :accepted, "Accepted.\n"
     event = Event.sole
-    assert_equal [ @source, body, Time.current ], [ event.source, event.body, event.created_at ]
+    assert_equal [ @source, body, Time.current, "json", nil ], [ event.source, event.body, event.created_at, event.read_as, event.raw_body ]
   end
 
   [ "application/json", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=a", "", nil ].each do |content_type|
@@ -67,16 +67,39 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "empty" => "",
-    "not JSON" => "hello",
-    "a form" => "payload=%7B%7D",
-    "not UTF-8" => "\"\xFF\""
-  }.each do |problem, body|
+    "empty" => [ "", "The body is not JSON in UTF-8.\n" ],
+    "broken JSON" => [ "{hello", "The body is not JSON in UTF-8.\n" ],
+    "not UTF-8" => [ "\"\xFF\"", "The body is not in UTF-8.\n" ],
+    "a text with a null character" => [ "hello\0", "The body has a null character.\n" ]
+  }.each do |problem, (body, reason)|
     test "a body that is #{problem} is refused" do
       send_webhook body
 
-      assert_refused :bad_request, "The body is not JSON in UTF-8.\n"
+      assert_refused :bad_request, reason
     end
+  end
+
+  test "a body of another type is refused" do
+    send_webhook "<a/>", "CONTENT_TYPE" => "application/xml"
+
+    assert_refused :unsupported_media_type, "The body came as application/xml. postie reads JSON, form fields and plain text.\n"
+  end
+
+  test "form fields become an event, and the raw body is kept" do
+    send_webhook "Body=On+my+way&From=%2B14155550100&To=a&To=b", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_reply :accepted, "Accepted.\n"
+    event = Event.sole
+    assert_equal({ "Body" => "On my way", "From" => "+14155550100", "To" => %w[ a b ] }, event.payload)
+    assert_equal [ "form", "Body=On+my+way&From=%2B14155550100&To=a&To=b" ], [ event.read_as, event.raw_body ]
+  end
+
+  test "plain text becomes an event" do
+    send_webhook "Deploy 2.10 is done", "CONTENT_TYPE" => "text/plain"
+
+    assert_response :accepted
+    event = Event.sole
+    assert_equal [ "text", "Deploy 2.10 is done", "Deploy 2.10 is done" ], [ event.read_as, event.payload, event.raw_body ]
   end
 
   %i[ get head put patch delete options ].each do |verb|

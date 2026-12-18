@@ -61,7 +61,7 @@ class Source::KindTest < ActiveSupport::TestCase
     assert_equal Source::Kind::ALL.map(&:key), JSON.parse(vm.eval_code("JSON.stringify(Object.keys(PostieEdges.sources))"))
     Source::Kind::ALL.each do |kind|
       webhook = webhook_of(kind.sample)
-      input = { headers: webhook.headers, body: webhook.payload }.to_json
+      input = { headers: webhook.headers, body: webhook.reading.payload }.to_json
       name = vm.eval_code("JSON.stringify(PostieEdges.sources.#{kind.key} === PostieEdges.sourceOf(#{input}) && PostieEdges.sourceOf(#{input}).describe(#{input}))")
 
       assert_equal kind.event_name(webhook).to_json, name, kind.key

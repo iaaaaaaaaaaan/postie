@@ -1,3 +1,4 @@
+# A webhook that postie took. Its body is JSON, and raw_body is what came instead, when that was not JSON.
 class Event < ApplicationRecord
   include JsonBody
 

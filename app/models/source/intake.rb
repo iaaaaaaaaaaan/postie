@@ -38,8 +38,8 @@ module Source::Intake
       elsif webhook.size > Webhook::MAX_BODY_SIZE
         over = ActiveSupport::NumberHelper.number_to_human_size(webhook.size - Webhook::MAX_BODY_SIZE)
         Refusal.new(413, "The body is #{over} over the limit of #{Webhook::MAX_BODY_SIZE / 1.megabyte} MiB.")
-      elsif !webhook.json?
-        Refusal.new(400, "The body is not JSON in UTF-8.")
+      elsif webhook.reading in Webhook::Unreadable(status:, reason:)
+        Refusal.new(status, reason)
       elsif fault = signature_fault(webhook, at:)
         Refusal.new(401, fault)
       end
@@ -62,10 +62,11 @@ module Source::Intake
 
     def accept(webhook, refused_at: nil)
       kind = Source::Kind.of(webhook)
+      reading = webhook.reading
 
       events.create!(
-        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers, body: webhook.body,
-        name: kind.event_name(webhook), sender_id: kind.sender_id(webhook), signature_check:, refused_at:
+        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
+        **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body), name: kind.event_name(webhook), sender_id: kind.sender_id(webhook), signature_check:, refused_at:
       )
     end
 
