@@ -96,7 +96,7 @@ Prefer labels, button text, and headings over CSS. When you add a view, give its
 | `/limited` | `200 ok` to one message a second, and `429` with `Retry-After: 1` to the others |
 | anything else | `200 ok` |
 
-The fake Slack writes each message to `tmp/verify/<RUN_ID>/slack.log` as one line of JSON once it answers, such as `{"at":"2026-12-12T15:10:37.044Z","status":200,"message":{"text":"Hello"}}`. Never give postie the URL of a real channel.
+The fake Slack writes each message to `tmp/verify/<RUN_ID>/slack.log` as one line of JSON once it answers, such as `{"at":"2026-12-12T15:10:37.044Z","status":200,"message":{"text":"Hello"}}`. A request that postie signed, for an HTTP endpoint, also has its `path`, `id`, `timestamp`, `signature`, `authorization` and raw `body`. Never give postie the URL of a real channel.
 
 **HTTP (APIs, status codes, redirects, JSON):**
 

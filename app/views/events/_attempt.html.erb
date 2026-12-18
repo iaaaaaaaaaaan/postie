@@ -2,6 +2,9 @@
 <%= render "ui/disclosure", title: attempt_title(attempt), open: do %>
   <div class="stack">
     <%= render "ui/code_block", title: "Request", code: pretty_json(attempt.request_body) %>
+    <% if attempt.request_line %>
+      <%= render "ui/code_block", title: "Request headers", code: request_head(attempt) %>
+    <% end %>
     <% if attempt.response_code.nil? %>
       <p>There was no answer.</p>
     <% elsif attempt.response_body.blank? %>

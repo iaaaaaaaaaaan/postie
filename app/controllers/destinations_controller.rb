@@ -6,14 +6,14 @@ class DestinationsController < ApplicationController
   end
 
   def new
-    @destination = Destination::Slack.new
+    @destination = kind.new
   end
 
   def create
-    @destination = Destination::Slack.new(destination_params)
+    @destination = kind.new(destination_params(kind))
 
     if @destination.save
-      redirect_to destinations_path, notice: "Created #{@destination.name}."
+      redirect_to @destination.signed? ? edit_destination_path(@destination) : destinations_path, notice: "Created #{@destination.name}."
     else
       render :new, status: :unprocessable_content
     end
@@ -23,7 +23,7 @@ class DestinationsController < ApplicationController
   end
 
   def update
-    if @destination.update(destination_params)
+    if @destination.update(destination_params(@destination.class))
       redirect_to destinations_path, status: :see_other, notice: "Updated #{@destination.name}."
     else
       render :edit, status: :unprocessable_content
@@ -40,7 +40,11 @@ class DestinationsController < ApplicationController
       @destination = Destination.find(params[:id])
     end
 
-    def destination_params
-      params.expect(destination: [ :name, :webhook_url ])
+    def kind
+      params[:kind] ? Destination.find_kind(params[:kind]) : Destination.kinds.first
+    end
+
+    def destination_params(kind)
+      params.expect(destination: [ :name, *kind.fields.map(&:name) ])
     end
 end

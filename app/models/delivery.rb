@@ -4,7 +4,7 @@ class Delivery < ApplicationRecord
 
   belongs_to :event
   belongs_to :connection
-  has_many :attempts, -> { order(:id) }
+  has_many :attempts, -> { order(:id) }, inverse_of: :delivery
 
   enum :status, %w[ pending delivered skipped failed ].index_by(&:itself)
 
@@ -19,7 +19,7 @@ class Delivery < ApplicationRecord
   def deliver
     return give_up if give_up_at.past?
 
-    case Transform.run(connection.transform, event.envelope)
+    case Transform.run(connection.transform, event.envelope, connection.destination.kind)
     in Transform::Sent(payload:)
       post payload
     in Transform::Skipped
@@ -27,14 +27,16 @@ class Delivery < ApplicationRecord
     in Transform::Failed(message:)
       update!(status: :failed, last_error: message)
     end
+  rescue Destination::Unsendable => error
+    update!(status: :failed, last_error: error.message)
   end
 
   private
     def post(payload)
-      destination = connection.destination
+      message = Destination::Message.new(id: "postie-#{id}", payload:, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = destination.deliver(payload)
+      outcome = connection.destination.deliver(message)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
       record(sent_at:, duration:, **outcome.exchange.to_h)
 

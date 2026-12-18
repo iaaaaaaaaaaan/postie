@@ -1,9 +1,17 @@
 <%# locals: (destination:, submit:) -%>
 <%= render "ui/panel" do %>
-  <%= form_with model: destination, class: "form-narrow" do |form| %>
+  <%= form_with model: destination, class: "form-narrow", data: { controller: "setup" } do |form| %>
+    <%= hidden_field_tag :kind, destination.kind, id: nil if destination.new_record? %>
     <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off" %>
-    <%= form.url_field :webhook_url, required: true, autocomplete: "off",
-          hint: "In Slack, add an incoming webhook to a channel and copy its URL. Anyone who has the URL can post to the channel." %>
+    <% destination.fields.each do |field| %>
+      <% if field.only.any? %>
+        <%= tag.fieldset class: "field-only", disabled: !field.for?(destination), data: { setup_target: "only", setup_only: destination.model_name.param_key.then { |key| field.only.transform_keys { "#{key}[#{it}]" } } } do %>
+          <%= setup_field form, field %>
+        <% end %>
+      <% else %>
+        <%= setup_field form, field %>
+      <% end %>
+    <% end %>
     <%= form.submit submit %>
   <% end %>
 <% end %>

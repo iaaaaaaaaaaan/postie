@@ -7,6 +7,7 @@ const DOTS = {
   skip: [ "minus_circle", "Skips" ],
   error: [ "x_circle", "Fails" ]
 }
+const NOT_RUN = [ "minus_circle", "Not run yet" ]
 const ROOTS = [ "body", "headers", "event", "source" ]
 
 export class InputPane {
@@ -57,6 +58,7 @@ export class InputPane {
     })
     this.paintResults()
     return h("div", { class: "editor-scroll editor-events", tabindex: "0", role: "region", "aria-label": "Recent events" },
+      state.leftOut > 0 && h("p", { class: "editor-note", text: this.tooLarge() }),
       h("ul", null, this.rows.map(({ row }) => h("li", null, row))))
   }
 
@@ -66,18 +68,25 @@ export class InputPane {
     const { state } = this.editor
     this.rows.forEach(({ row, dot }, i) => {
       const result = state.results[i]
-      const [ name, label ] = DOTS[result ? result.status : "skip"]
+      const [ name, label ] = result ? DOTS[result.status] : NOT_RUN
       dot.className = `editor-dot editor-dot-${result ? result.status : "skip"}`
       dot.replaceChildren(icon(name, label))
       row.setAttribute("aria-current", String(i === state.selected))
     })
   }
 
+  tooLarge() {
+    const { leftOut } = this.editor.state
+    return `${leftOut} recent event${leftOut === 1 ? " was" : "s were"} too large to show. The editor loads up to 2 MB of events.`
+  }
+
   empty() {
     const { state } = this.editor
+    const hidden = state.leftOut > 0
     return h("div", { class: "editor-empty" },
-      h("p", { class: "editor-empty-title", text: "No events yet" }),
-      h("p", { text: `Send a webhook to the URL of ${state.sourceName}. Its events will appear here, and the flow runs on each of them.` }),
+      h("p", { class: "editor-empty-title", text: hidden ? "No events to show" : "No events yet" }),
+      hidden && h("p", { text: this.tooLarge() }),
+      h("p", { text: `Send a ${hidden ? "smaller " : ""}webhook to the URL of ${state.sourceName}. Its events will appear here, and the flow runs on each of them.` }),
       h("figure", { class: "code-block", "data-controller": "clipboard" },
         h("figcaption", { class: "code-block-header" }, "Webhook URL",
           h("span", { class: "code-block-copy" },

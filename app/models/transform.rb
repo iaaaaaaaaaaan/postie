@@ -1,76 +1,128 @@
-# Runs the flow of a connection on the envelope of an event, in QuickJS, with the same files that the
-# editor runs in the browser: app/javascript/transform/core.js and edges.js. Each run has a VM of its
-# own with a time limit, a memory limit, and a new nonce for the markup of Slack.
+# Runs the transform of a connection on the envelope of an event, in QuickJS, with the same files that the
+# editor loads in the browser: app/javascript/transform/core.js and edges.js. Each run has a VM of its own
+# with a time limit, a memory limit, and a new nonce for the markup of the destination, whose kind says
+# what the transform may send.
+#
+# A transform is a flow of steps, or the body of a JavaScript function. Only the server runs the second, with
+# code.js, and in a process of its own (Transform::Sandbox). A flow goes there only with a large event.
 module Transform
   extend self
 
-  Sent = Data.define(:payload)
-  Skipped = Data.define
-  Failed = Data.define(:message)
+  Sent = Data.define(:payload, :logs) { def initialize(payload:, logs: []) = super }
+  Skipped = Data.define(:logs) { def initialize(logs: []) = super }
+  Failed = Data.define(:message, :logs) { def initialize(message:, logs: []) = super }
 
-  TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the flow
+  TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the transform
   MEMORY_LIMIT = 32.megabytes
   MAX_SIZE = 64.kilobytes
+  LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
 
-  SOURCE = [ *%w[ core edges ].map { Rails.root.join("app/javascript/transform/#{it}.js").read }, <<~JS ].join(";\n")
-    // Slack is postie's only destination.
-    function postieRun(flow, input, nonce) {
-      const result = PostieEdges.deliver("slack", JSON.parse(flow), JSON.parse(input), nonce)
-      return JSON.stringify({ status: result.status, payload: result.payload, message: result.message })
+  def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
+
+  SOURCE = [ script("core"), script("edges"), <<~JS ].join(";\n")
+    function postieRun(kind, transform, input, nonce) {
+      const result = PostieEdges.deliver(kind, JSON.parse(transform), JSON.parse(input), nonce)
+      return JSON.stringify({ status: result.status, payload: result.payload, message: result.message, logs: result.logs })
     }
-    function postieValidate(flow) {
-      const fault = PostieCore.validate(JSON.parse(flow), PostieEdges.edge("slack", ""))
+    function postieValidate(kind, transform) {
+      const fault = PostieEdges.validate(kind, JSON.parse(transform))
       return JSON.stringify(fault && fault.message)
     }
-    function postieStarter() {
-      return JSON.stringify(PostieEdges.starter("slack", PostieEdges.sources.generic))
+    function postieStarter(kind) {
+      return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources.generic))
     }
   JS
+  CODE = script("code")
+
+  NULL = /(?<!\\)(?:\\\\)*\\u0000/ # in JSON, and not the text \u0000 that code can have
+
+  UNREADABLE = "The transform gave a result that postie cannot read."
 
   class Fault < StandardError; end
 
-  def run(flow, envelope)
-    result = evaluate("postieRun", flow_json(flow), envelope.to_json, SecureRandom.hex(8))
-
-    case result["status"]
-    when "send" then Sent.new(result["payload"])
-    when "skip" then Skipped.new
-    else Failed.new(result["message"])
-    end
-  rescue Fault => fault
-    Failed.new(fault.message)
+  # The editor sends a transform as JSON text. Other text stays text, and validate says what is wrong with it.
+  def parse(transform)
+    transform.is_a?(String) ? JSON.parse(transform) : transform
+  rescue JSON::ParserError
+    transform
   end
 
-  # Why a flow cannot run, or nil.
-  def validate(flow)
-    evaluate("postieValidate", flow_json(flow))
+  def run(transform, envelope, kind)
+    run_all(transform, [ envelope ], kind).sole
+  end
+
+  # The outcome of a transform for each envelope.
+  def run_all(transform, envelopes, kind)
+    json = json_of(transform)
+    calls = envelopes.map { [ "postieRun", kind, json, it.to_json, SecureRandom.hex(8) ] }
+
+    evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
+  rescue Fault => fault
+    envelopes.map { Failed.new(fault.message) }
+  end
+
+  # Why a transform cannot run, or nil.
+  def validate(transform, kind)
+    read evaluate([ [ "postieValidate", kind, json_of(transform) ] ], code: code?(transform)).sole
   rescue Fault => fault
     fault.message
   end
 
-  # The first flow of a new connection: "New event from *<source>*: View", with View a link to the event.
-  def starter
-    (@starter ||= evaluate("postieStarter")).deep_dup
+  # The first flow of a new connection to a destination of this kind.
+  def starter(kind)
+    ((@starters ||= {})[kind] ||= read(evaluate([ [ "postieStarter", kind ] ]).sole)).deep_dup
   end
 
   private
-    def flow_json(flow)
-      flow.to_json.tap { |json| raise Fault, "The flow is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE }
+    def code?(transform)
+      transform.is_a?(Hash) && transform["mode"] == "javascript"
     end
 
-    # vm.call would hold Ruby's lock while JavaScript runs, and eval_code does not, so every argument
-    # goes into the code as a JSON string, which is also a JavaScript string.
-    def evaluate(function, *arguments)
-      vm = Quickjs::VM.new(timeout_msec: TIME_LIMIT, memory_limit: MEMORY_LIMIT)
-      vm.eval_code(SOURCE)
-      JSON.parse(vm.eval_code("#{function}(#{arguments.map(&:to_json).join(", ")})"))
-    rescue Quickjs::InterruptedError
-      raise Fault, "The transform took longer than #{TIME_LIMIT} ms."
-    rescue Quickjs::RuntimeError => error
-      raise Fault, vm&.memory_poisoned? ? "The transform needed more than #{MEMORY_LIMIT / 1.megabyte} MB." : "The transform failed inside postie (#{error.class.name.demodulize})."
-    rescue JSON::ParserError # its message quotes the result, and so the event
-      raise Fault, "The transform gave a result that postie cannot read."
-    ensure
-      vm&.dispose!
+    def json_of(transform)
+      transform.to_json.tap do |json|
+        raise Fault, "The transform is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE
+        raise Fault, "The transform has a null character, which postie cannot store." if json.match?(NULL)
+      end
+    end
+
+    # Every argument goes into the code as a JSON string, which is also a JavaScript string.
+    def evaluate(calls, code: false)
+      codes = calls.map { |function, *arguments| "#{function}(#{arguments.map(&:to_json).join(", ")})" }
+      limits = { time_limit: TIME_LIMIT, memory_limit: MEMORY_LIMIT }
+
+      if code || codes.any? { it.bytesize > LARGE_EVENT }
+        Sandbox.new(source: "#{SOURCE};\n#{CODE}", **limits).evaluate_all(codes)
+      else
+        Engine.new(source: SOURCE, **limits).then { |engine| codes.map { engine.evaluate(it) } }
+      end
+    end
+
+    def outcome_of(evaluated)
+      result = read(evaluated)
+      raise Fault, UNREADABLE unless result.is_a?(Hash) && (result["status"] != "send" || result["payload"].is_a?(Hash))
+
+      logs = Array(result["logs"]).map(&:to_s)
+
+      case result["status"]
+      when "send" then Sent.new(payload: result["payload"], logs:)
+      when "skip" then Skipped.new(logs:)
+      else Failed.new(message: result["message"].to_s.truncate(500), logs:)
+      end
+    rescue Fault => fault
+      Failed.new(fault.message)
+    end
+
+    def read(evaluated)
+      case evaluated
+      in { json: } then JSON.parse(json)
+      in { fault: "time" } then raise Fault, "The transform took longer than #{TIME_LIMIT} ms."
+      in { fault: "memory" } then raise Fault, "The transform needed more than #{MEMORY_LIMIT / 1.megabyte} MB."
+      in { fault: "crash" } then raise Fault, "The transform ended without a result. It may need more than #{MEMORY_LIMIT / 1.megabyte} MB."
+      in { fault: "size" } then raise Fault, "The results of the transform are larger than #{Sandbox::MAX_OUTPUT / 1.megabyte} MB."
+      in { fault: "unreached" } then raise Fault, "The transform stopped on another event, so postie did not run this one."
+      in { fault: } then raise Fault, "The transform failed inside postie (#{fault})."
+      end
+    rescue JSON::ParserError, TypeError # the message of the first quotes the result, and so the event
+      raise Fault, UNREADABLE
     end
 end

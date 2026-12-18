@@ -52,11 +52,96 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "label", "Webhook URL"
   end
 
-  test "edit shows the name and the URL" do
+  test "edit shows the name, and only that the URL is saved" do
     get edit_destination_path(@destination)
 
     assert_select "#destination_name[value=deploys]"
-    assert_select "#destination_webhook_url[value=?]", @destination.webhook_url
+    assert_select "#destination_webhook_url:not([value]):not([required])[placeholder=?]", "Saved. Paste a new one to replace it."
+    assert_no_match @destination.webhook_url, response.body
+  end
+
+  test "a URL that postie refuses is not in the page either" do
+    post destinations_path, params: { destination: { name: "alerts", webhook_url: "#{URL}?" } }
+
+    assert_select "#destination_webhook_url[required]:not([value]):not([placeholder])"
+    assert_no_match "secret", response.body
+  end
+
+  test "update without a new URL keeps the saved one" do
+    patch destination_path(@destination), params: { destination: { name: "releases", webhook_url: "" } }
+
+    assert_redirected_to destinations_path
+    assert_equal [ "releases", "http://127.0.0.1:9/services/deploys" ], Destination.find(@destination.id).then { [ it.name, it.webhook_url ] }
+  end
+
+  test "a new endpoint leads to its signing secret, and to how the endpoint checks it" do
+    assert_difference -> { Destination::Http.count } => 1 do
+      post destinations_path, params: { kind: "http", destination: { name: "billing", url: "https://api.example.com/hooks", sign_in: "none", token: "left over" } }
+    end
+
+    destination = Destination::Http.find_by!(name: "billing")
+    assert_redirected_to edit_destination_path(destination)
+    assert_nil destination.token
+
+    follow_redirect!
+    assert_select "#destination_url[value=?]", "https://api.example.com/hooks"
+    assert_select "code", destination.signing_secret
+    assert_select "details", /How the endpoint checks a request/
+  end
+
+  test "edit says only that a credential is saved" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks", sign_in: "bearer", token: "a-secret")
+
+    get edit_destination_path(destination)
+
+    assert_select "fieldset:not([disabled]) #destination_token:not([value])[placeholder=?]", "Saved. Paste a new one to replace it."
+    assert_select "fieldset[disabled] #destination_password"
+    assert_select "#destination_sign_in option[selected]", "Bearer token"
+    assert_no_match "a-secret", response.body
+  end
+
+  test "replacing the signing secret of an endpoint" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks")
+
+    assert_changes -> { destination.reload.signing_secret } do
+      patch destination_signing_secret_path(destination)
+    end
+    assert_redirected_to edit_destination_path(destination)
+    assert_equal "Replaced the signing secret of billing.", flash[:notice]
+
+    patch destination_signing_secret_path(@destination)
+    assert_response :not_found
+  end
+
+  test "a kind that postie does not have is not found" do
+    get new_destination_path(kind: "delivery")
+    assert_response :not_found
+
+    assert_no_difference -> { Destination.count } do
+      post destinations_path, params: { kind: "Destination::Slack", destination: { name: "alerts", webhook_url: URL } }
+    end
+    assert_response :not_found
+  end
+
+  test "the form and the list draw a kind from its class alone" do
+    pager = Class.new(Destination) do
+      def self.title = "Pager"
+      setup :number, as: :text, label: "Number", hint: "Where it rings."
+      setup :mode, as: :select, label: "Mode", choices: { "quiet" => "Quiet", "loud" => "Loud" }
+      setup :pin, as: :password, label: "PIN", secret: true, only: { mode: "loud" }
+    end
+
+    stub_const(Destination, :Pager, pager, exists: false) do
+      stub_const(Destination, :KINDS, %w[ Slack Pager ]) { get new_destination_path(kind: "pager") }
+    end
+
+    assert_select ".tab[aria-current=page]", "Pager"
+    assert_select ".tab", "Slack"
+    assert_select "input[name=kind][value=pager]"
+    assert_select "label[for=destination_number]", "Number"
+    assert_select "#destination_number_hint", "Where it rings."
+    assert_select "#destination_mode option", 2
+    assert_select "fieldset[disabled] input[type=password]#destination_pin"
   end
 
   test "update changes a destination" do

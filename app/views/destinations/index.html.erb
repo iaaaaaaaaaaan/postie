@@ -5,10 +5,13 @@
   <% if @destinations.any? %>
     <ul class="list">
       <% @destinations.each do |destination| %>
-        <li class="list-item"><%= link_to destination.name, edit_destination_path(destination), class: "list-title" %></li>
+        <li class="list-item">
+          <%= link_to destination.name, edit_destination_path(destination), class: "list-title" %>
+          <span><%= destination.title %></span>
+        </li>
       <% end %>
     </ul>
   <% else %>
-    <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A destination is a Slack channel that receives messages." %>
+    <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A destination is where postie sends: a Slack channel that receives messages, for example." %>
   <% end %>
 <% end %>

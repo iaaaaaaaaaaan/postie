@@ -1,0 +1,156 @@
+require "test_helper"
+
+class Transform::CodeTest < ActiveSupport::TestCase
+  test "code returns what to send, and reads the parts of the event" do
+    envelope = envelope_of({ "title" => "Hi", "items" => [ { "id" => 1 }, { "id" => 2 } ] }, headers: { "x-kind" => "a" })
+
+    assert_equal Transform::Sent.new({ "body" => { "title" => "Hi", "ids" => [ 1, 2 ], "kind" => "a", "from" => "Hooks", "event" => 1, "same" => true } }),
+      run_code("return { body: { title: body.title, ids: body.items.map((item) => item.id), kind: headers['x-kind'], from: source.name, event: event.id, same: input.body === body } }", envelope)
+  end
+
+  test "code that returns null or nothing skips" do
+    assert_equal [ Transform::Skipped.new ] * 2, [ "return null", "" ].map { run_code(it) }
+  end
+
+  test "code for Slack gets its helpers, and the text of a webhook stays text" do
+    code = "return { text: `${slack.mention('here')} ${slack.link(body.url, body.title)} ${body.title} <!channel>` }"
+
+    assert_equal Transform::Sent.new({ "text" => "<!here> <https://example.com|&lt;!channel&gt;> &lt;!channel&gt; &lt;!channel&gt;" }),
+      run_code(code, envelope_of({ "url" => "https://example.com", "title" => "<!channel>" }), "slack")
+  end
+
+  {
+    "return [ 1 ]" => "Return an object such as { body }, or null to skip. The code returned a list.",
+    "return 'a'" => "Return an object such as { body }, or null to skip. The code returned a string.",
+    "return {" => "The code does not parse. Line 1: ",
+    "const a = 1\nreturn body.missing.value" => "Line 2: cannot read property 'value' of undefined",
+    "throw new Error('No amount')" => "Line 1: No amount",
+    "throw 'No amount'" => "No amount",
+    "throw null" => "The code threw null.",
+    "throw undefined" => "The code threw undefined.",
+    "throw ''" => "The code threw an empty text.",
+    "throw new Error()" => "Line 1: Error",
+    "return { body: 1n }" => "Do not know how to serialize a BigInt",
+    "return { body: '' }" => "The body is empty.",
+    "return { body: 1, query: 2 }" => "An endpoint takes a body, a method, a path and headers. Remove query.",
+    "return { body: 1, method: 'GET' }" => "The method is POST, PUT, PATCH or DELETE.",
+    "return { body: 1, path: 'https://example.com' }" => "The path goes under the endpoint URL, like /orders/42.",
+    "return { body: 1, headers: [] }" => "Headers are an object of names and values."
+  }.each do |code, message|
+    test "#{code.inspect} fails in words" do
+      outcome = run_code(code)
+
+      assert_instance_of Transform::Failed, outcome
+      assert_operator outcome.message, :start_with?, message
+    end
+  end
+
+  test "the console of code comes back with its outcome, up to 50 lines" do
+    assert_equal [ 'a {"b":1} undefined' ], run_code("console.log('a', { b: 1 }, undefined); return null").logs
+    assert_equal [ "before" ], run_code("console.log('before'); throw new Error('a')").logs
+    assert_equal [ 50, 1000 ], run_code("for (let i = 0; i < 100; i++) console.log('x'.repeat(5000)); return null").logs.then { [ it.size, it.first.size ] }
+  end
+
+  test "the console takes what has no text of its own, and the code goes on" do
+    assert_equal Transform::Sent.new({ "body" => 1 }, [ "before [no text]" ]), run_code("const a = {}; a.a = a; console.log('before', a); return { body: 1 }")
+  end
+
+  test "code that does not parse is refused, and no transform of steps can hold code" do
+    assert_nil Transform.validate(code("return { body }"), "http")
+    assert_match(/\AThe code does not parse\. Line 2: /, Transform.validate(code("const a = 1\nreturn }"), "http"))
+    assert_match(/\AA transform is /, Transform.validate({ "mode" => "javascript" }, "http"))
+    assert_equal "The transform is larger than 64 KB.", Transform.validate(code("//#{"x" * 64.kilobytes}"), "http")
+  end
+
+  test "a null character, which the database refuses, is refused in words, and code can still write one" do
+    assert_equal "The transform has a null character, which postie cannot store.", Transform.validate(code("return { body } // \0"), "http")
+    assert_nil Transform.validate(code('return { body: "\u0000", path: "\\\\u0000" }'), "http")
+  end
+
+  test "what code returns is in no error of its process, whose stderr is the log" do
+    broken = "JSON.stringify = () => '\\ud800 a-secret'; return { body: 1 }"
+
+    out, err = capture_subprocess_io { assert_instance_of Transform::Failed, run_code(broken) }
+
+    assert_empty out + err
+  end
+
+  test "code that never ends stops, in and between the calls of the engine" do
+    assert_equal Transform::Failed.new("The transform took longer than 100 ms."), run_code("while (true) {}")
+
+    # One call of indexOf that QuickJS cannot interrupt, and that runs for minutes.
+    search = "return { body: 'a'.repeat(8e6).indexOf('a'.repeat(4e6) + 'b') }"
+    stub_const(Transform::Sandbox, :DEADLINE, 2) do
+      outcomes = Timeout.timeout(6) { Transform.run_all(code("if (body.n === 2) #{search}\nreturn { body }"), [ 1, 2, 3 ].map { envelope_of({ "n" => it }) }, "http") }
+
+      assert_equal [
+        Transform::Sent.new({ "body" => { "n" => 1 } }),
+        Transform::Failed.new("The transform took longer than 100 ms."),
+        Transform::Failed.new("The transform stopped on another event, so postie did not run this one.")
+      ], outcomes
+    end
+  end
+
+  test "code that never ends while it is checked stops too" do
+    stub_const(Transform::Sandbox, :DEADLINE, 1) do
+      assert_equal "The transform took longer than 100 ms.", Timeout.timeout(4) { Transform.validate(code("}); 'a'.repeat(8e6).indexOf('a'.repeat(4e6) + 'b'); (function () {"), "http") }
+    end
+  end
+
+  test "code that needs too much memory stops" do
+    assert_match(/out of memory|more than 32 MB/, run_code("return { body: 'x'.repeat(40_000_000) }").message)
+  end
+
+  test "results that are too much together stop, so postie does not hold them all" do
+    stub_const(Transform::Sandbox, :MAX_OUTPUT, 1.megabyte) do
+      outcomes = Transform.run_all(code("return { body: 'x'.repeat(400_000) }"), Array.new(5) { envelope_of({}) }, "http")
+
+      assert_equal [ 400_000, 400_000 ], outcomes.grep(Transform::Sent).map { it.payload["body"].size }
+      assert_equal [ "The results of the transform are larger than 1 MB.", *[ "The transform stopped on another event, so postie did not run this one." ] * 2 ], outcomes.drop(2).map(&:message)
+    end
+  end
+
+  test "a process that ends early is a failure in words, and the next event says why it did not run" do
+    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", '$stdin.read; puts %({"json":"null"}); exit 1' ]) do
+      assert_equal [ "The transform gave a result that postie cannot read.", "The transform ended without a result. It may need more than 32 MB.", "The transform stopped on another event, so postie did not run this one." ],
+        Transform.run_all(code("return null"), Array.new(3) { envelope_of({}) }, "http").map(&:message)
+    end
+  end
+
+  test "a flow of steps gets a process of its own too when its event is large" do
+    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "exit 1" ]) do
+      small, large = [ 1.kilobyte, 2.megabytes ].map { Transform.run(Transform.starter("http"), envelope_of("x" * it), "http") }
+
+      assert_instance_of Transform::Sent, small
+      assert_match(/\AThe transform ended without a result/, large.message)
+    end
+    assert_instance_of Transform::Sent, Transform.run(Transform.starter("http"), envelope_of("x" * 2.megabytes), "http")
+  end
+
+  test "code can reach nothing of postie: no process, no files, no environment and no network" do
+    names = %w[ process require fetch XMLHttpRequest std os Ruby ENV setTimeout ]
+
+    assert_equal [ "undefined" ], run_code("return { body: [ #{names.map { "typeof #{it}" }.join(", ")} ] }").payload["body"].uniq
+  end
+
+  test "code that breaks the functions around it cannot send what postie does not send" do
+    broken = "JSON.stringify = () => '[1]'; return { body: 1 }"
+
+    assert_equal Transform::Failed.new("The transform gave a result that postie cannot read."), run_code(broken)
+  end
+
+  test "the flow of steps never runs in the process that code needs, and code never outside it" do
+    stub_const(Transform, :CODE, "throw new Error()") do
+      assert_instance_of Transform::Sent, Transform.run(Transform.starter("http"), envelope_of({ "a" => 1 }), "http")
+      assert_instance_of Transform::Failed, run_code("return { body }")
+    end
+  end
+
+  private
+    def code(text) = { "mode" => "javascript", "code" => text }
+    def run_code(text, envelope = envelope_of({}), kind = "http") = Transform.run(code(text), envelope, kind)
+
+    def envelope_of(body, headers: {})
+      { body:, headers:, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
+    end
+end

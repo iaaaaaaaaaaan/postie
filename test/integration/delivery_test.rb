@@ -12,7 +12,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   end
 
   test "a webhook arrives in Slack" do
-    connect_with Transform.starter
+    connect_with Transform.starter("slack")
 
     receive
 

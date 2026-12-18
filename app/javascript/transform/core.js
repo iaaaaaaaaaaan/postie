@@ -1,7 +1,7 @@
 // The transform: one received webhook (the envelope) through a flow of steps to an output, or a skip.
 //
 //   Envelope = { body, headers: { lowercase name: text }, event: { id, url, received_at }, source: { name } }
-//   Flow     = { mode: "visual", steps: Step[] }
+//   Flow     = { mode: "visual", steps: Step[] }, or { mode: "javascript", code }, which code.js runs
 //   Step     = filter { id, match, rules } | route { id, cases, otherwise } | send { id, fields }
 //   Case     = { id, label, match, rules, steps: (filter | send)[] }
 //   Rule     = { value: Value, op, right? }       Value = { path, fns: Fn[] }       Text = Part[]
@@ -316,7 +316,7 @@
         } else if (step.type === "send") {
           if (!isObject(step.fields)) return fault(step.id, "A Send has no fields.")
           for (const name of Object.keys(step.fields)) {
-            if (!edge.fields.some((f) => f.name === name)) return fault(step.id, `${where} has no field ${name}.`)
+            if (!edge.fields.some((f) => f.name === name && !f.code)) return fault(step.id, `${where} has no field ${name}.`)
             const bad = parts(step.fields[name], step.id, 0)
             if (bad) return bad
           }
@@ -335,7 +335,8 @@
       return null
     }
 
-    if (!isObject(flow) || flow.mode !== "visual") return fault(null, 'A transform is { "mode": "visual", "steps": [...] }.')
+    if (isObject(flow) && flow.mode === "javascript" && isText(flow.code)) return null
+    if (!isObject(flow) || flow.mode !== "visual") return fault(null, 'A transform is { "mode": "visual", "steps": [...] } or { "mode": "javascript", "code": "..." }.')
     return steps(flow.steps, false)
   }
 

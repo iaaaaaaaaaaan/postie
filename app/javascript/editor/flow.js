@@ -8,7 +8,7 @@ import { menuHead, menuGroup, menuRow } from "editor/menus"
 
 const { PostieCore: Core } = globalThis
 const ROOTS = [ "body", "headers", "event", "source" ]
-const FN_SHORT = { first: (f) => `first ${f.n}`, after: () => "text after", before: () => "text before", replace: () => "replace", upper: () => "upper", lower: () => "lower", count: () => "count", fallback: () => "if empty", date: () => "date", link: () => "link", localTime: () => "local time" }
+const FN_SHORT = { first: (f) => `first ${f.n}`, after: () => "text after", before: () => "text before", replace: () => "replace", upper: () => "upper", lower: () => "lower", count: () => "count", fallback: () => "if empty", date: () => "date" }
 const SEPARATORS = [ [ "\n", "new line" ], [ ", ", "comma" ], [ " ", "space" ], [ "", "nothing" ] ]
 const STYLES = [ [ "datetime", "Date and time in UTC" ], [ "date", "Date only" ], [ "relative", "Relative to when postie got it" ] ]
 
@@ -53,9 +53,7 @@ export class FlowPane {
           h("span", { class: "flow-count", text: state.loading ? "" : `${state.events.length} event${state.events.length === 1 ? "" : "s"}` }))),
       ...this.steps(this.flow.steps, null))
     this.element.replaceChildren(
-      h("header", { class: "editor-pane-header" },
-        h("h2", { class: "editor-pane-title", text: "Transform" }),
-        h("span", { class: "flow-spacer" }),
+      this.editor.transformHeader(
         h("span", { class: "editor-pane-note", id: "pills-show", text: "Pills show" }),
         h("div", { class: "editor-segmented", role: "group", "aria-labelledby": "pills-show" },
           [ [ "values", "Values" ], [ "paths", "Fields" ] ].map(([ mode, label ]) => button(label, { "aria-pressed": String(state.pills === mode), onclick: () => { state.pills = mode; this.render() } })))),
@@ -101,15 +99,15 @@ export class FlowPane {
     } else if (step.type === "send") {
       const sample = h("span", { class: "flow-note" })
       this.reg.samples.push({ element: sample, step: step.id })
-      const main = this.destination.main
+      const { main, words: { part } } = this.destination
       element = h("div", { class: "flow-node flow-send", "data-step": step.id },
         h("div", { class: "flow-send-row" },
           h("span", { class: "flow-icon" }, icon("destinations")),
           h("span", { class: "flow-send-label" }, h("h3", { class: "flow-title", text: `Send to ${this.destination.title}` }), sample),
           this.textRow(step.fields[main], { key: `${step.id}.${main}`, step: step.id, scope: (e) => e, path: "" }),
           h("span", { class: "flow-tools" },
-            iconButton("plus", "Add a field to the message", { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: "Add a field to the message", step: step.id, pick: (path) => this.insertAt(`${step.id}.${main}`, valuePart(path), this.lastGapIn(`${step.id}.${main}`)) }) }),
-            this.mentionButton(step), remove)))
+            iconButton("plus", `Add a field to the ${part}`, { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: `Add a field to the ${part}`, step: step.id, pick: (path) => this.insertAt(`${step.id}.${main}`, valuePart(path), this.lastGapIn(`${step.id}.${main}`)) }) }),
+            Object.keys(this.destination.tokens).length > 0 && this.mentionButton(step), remove)))
     } else {
       element = h("div", { class: "flow-node flow-route", "data-step": step.id, "data-drop": "case" },
         h("div", { class: "flow-head" },
@@ -277,7 +275,7 @@ export class FlowPane {
   }
 
   pillLabel(value, ctx) {
-    const fns = (value.fns || []).map((f) => (FN_SHORT[f.fn] ? FN_SHORT[f.fn](f) : f.fn)).join(" · ")
+    const fns = (value.fns || []).map((f) => (FN_SHORT[f.fn] ? FN_SHORT[f.fn](f) : this.destination.fns[f.fn].short)).join(" · ")
     const name = ctx.item ? (value.path === "" ? "item" : value.path) : shortPath(value.path)
     return { name, fns }
   }
@@ -485,7 +483,7 @@ export class FlowPane {
     for (const rule of this.reg.rules) {
       const live = trace.rules[rule.key]
       const seen = live || preview.rules[rule.key]
-      const shown = seen ? show(seen.left, 24) : null
+      const shown = seen ? show(seen.left, this.destination, 24) : null
       const [ name, label, kind ] = live ? (live.ok ? [ "check", "Matches this event", "ok" ] : [ "close", "Does not match this event", "no" ]) : [ null, "Not checked for this event: the run did not get here", "unchecked" ]
       rule.mark.className = `flow-mark flow-mark-${kind}`
       rule.mark.title = label
@@ -510,11 +508,11 @@ export class FlowPane {
         pill.element.className = `flow-pill flow-pill-name${pill.ctx.where === "list" ? " flow-pill-list" : ""}`
         pill.element.replaceChildren(...[ h("span", { class: "flow-pill-text", text: label.name }), label.fns && h("span", { class: "flow-pill-fns", text: label.fns }) ].filter(Boolean))
       } else {
-        const shown = show(value, 40)
+        const shown = show(value, this.destination, 40)
         pill.element.className = `flow-pill flow-kind-${shown.kind}`
         pill.element.replaceChildren(...[ h("span", { class: "flow-pill-text", text: shown.text }), label.fns && h("span", { class: "flow-pill-fx", title: label.fns, text: "ƒ" }) ].filter(Boolean))
       }
-      const long = show(value, 300)
+      const long = show(value, this.destination, 300)
       pill.element.title = `${pill.ctx.item ? "Each item's " : ""}${label.name}${label.fns ? " · " + label.fns : ""}\n${event && event !== input ? `From #${event.event.id}: ` : ""}${pill.ctx.item ? "first item: " : ""}${event ? long.title : ""}\nClick for formats.`
     }
     for (const c of this.reg.eachCounts) {
@@ -577,7 +575,7 @@ export class FlowPane {
     const endsAfter = list.slice(index).some(isEnd)
     const options = [ [ "filter", "Only continue if", "Skip the events that do not match its rules." ] ]
     if (owner === null && !list.some((step) => step.type === "route")) options.push([ "route", "Route", endsAfter ? "Different messages for different events. The steps below move to Everything else." : "Different messages for different events." ])
-    if (!endsAfter) options.push([ "send", `Send to ${this.destination.title}`, "Post a message, which ends the run." ])
+    if (!endsAfter) options.push([ "send", `Send to ${this.destination.title}`, this.destination.words.send ])
     this.editor.popover.open(anchor, "Add a step", () => [
       menuHead("Add a step"),
       ...options.map(([ type, title, hint ]) => menuRow({ class: "editor-menu-row-two", "data-add": type, onclick: () => { this.editor.popover.close(); this.addStep(type, list, index) } },
@@ -665,7 +663,7 @@ export class FlowPane {
         search,
         h("div", { class: "editor-menu-list" },
           rows.slice(0, 120).map((row) => {
-            const shown = show(row.value, 28)
+            const shown = show(row.value, this.destination, 28)
             return menuRow({ class: "editor-menu-row-split", "data-field": row.path, onclick: () => { this.editor.popover.close(); options.pick(row.path) } },
               h("span", { class: "editor-mono", text: options.item ? row.path || "the item itself" : shortPath(row.path) }), h("span", { class: `editor-muted flow-kind-${shown.kind}`, text: shown.text }))
           }),
@@ -681,7 +679,7 @@ export class FlowPane {
     const change = (fn) => { fn(); this.editor.changed({ rerender: true }); this.editor.popover.refresh() }
     const isCore = (name) => Object.hasOwn(Core.FNS, name)
     this.editor.popover.open(anchor, "Formats", () => {
-      const current = show(result(value.fns), 48)
+      const current = show(result(value.fns), this.destination, 48)
       const label = this.pillLabel(value, ctx)
       const out = [ h("div", { class: "editor-menu-head" }, h("strong", { class: "editor-mono", text: (ctx.item ? "each item's " : "") + label.name }), h("span", { class: `flow-result flow-kind-${current.kind}`, text: current.text })) ]
       if (event() && event() !== this.editor.selectedEvent()) out.push(h("p", { class: "editor-menu-note", text: `Results for #${event().event.id}, the first event that reaches this Send.` }))
@@ -689,8 +687,8 @@ export class FlowPane {
         out.push(menuGroup("Applied, in order"))
         value.fns.forEach((f, j) => out.push(this.appliedRow(value, f, j, change, ctx)))
       }
-      // Text formats work on the value, so they go before a Slack format (a link or a local time),
-      // whose result is Slack's markup. Each offer shows the result it would give.
+      // Text formats work on the value, so they go before a format of the destination (a link or a local
+      // time), whose result is its markup. Each offer shows the result it would give.
       let k = value.fns.findIndex((f) => !isCore(f.fn))
       if (k < 0) k = value.fns.length
       const plain = value.fns.slice(0, k)
@@ -704,7 +702,7 @@ export class FlowPane {
         if (!isCore(f.fn) && ended) return
         const at = isCore(f.fn) ? k : value.fns.length
         const fns = [ ...value.fns.slice(0, at), f, ...value.fns.slice(at) ]
-        const shown = show(result(fns), 30)
+        const shown = show(result(fns), this.destination, 30)
         offers.push({ group, row: menuRow({ class: "editor-menu-row-split", "data-fn": f.fn, onclick: () => change(() => value.fns.splice(at, 0, f)) }, h("span", { text: title }), h("span", { class: `flow-result flow-kind-${shown.kind}`, text: shown.text })) })
       }
       const type = info.type
@@ -722,11 +720,11 @@ export class FlowPane {
       if (ctx.where !== "list") add("If empty, use…", { fn: "fallback", value: "none" }, "Format")
       if (info.date) {
         for (const [ style, title ] of STYLES) add(title, { fn: "date", style }, "Date")
-        add("Each reader's local time", { fn: "localTime" }, this.destination.title)
       }
-      if (ctx.where !== "list" && (type === "text" || type === "number")) {
-        const urls = this.urlCandidates(value.path, ctx)
-        if (urls.length) add(`Link to ${ctx.item ? urls[0] : shortPath(urls[0])}`, { fn: "link", url: { path: urls[0], fns: [] } }, this.destination.title)
+      const urls = ctx.where === "list" ? [] : this.urlCandidates(value.path, ctx)
+      for (const [ name, def ] of Object.entries(this.destination.fns)) {
+        const offer = def.offer({ type, date: info.date, urls, name: (path) => (ctx.item ? path : shortPath(path)) })
+        if (offer) add(offer.title, { fn: name, ...offer.args }, this.destination.title)
       }
       let group = null
       for (const offer of offers) {

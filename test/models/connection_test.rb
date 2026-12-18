@@ -15,8 +15,8 @@ class ConnectionTest < ActiveSupport::TestCase
   end
 
   {
-    "nothing" => [ nil, 'Transform is invalid. A transform is { "mode": "visual", "steps": [...] }.' ],
-    "text that is not JSON" => [ "{", 'Transform is invalid. A transform is { "mode": "visual", "steps": [...] }.' ],
+    "nothing" => [ nil, 'Transform is invalid. A transform is { "mode": "visual", "steps": [...] } or { "mode": "javascript", "code": "..." }.' ],
+    "text that is not JSON" => [ "{", 'Transform is invalid. A transform is { "mode": "visual", "steps": [...] } or { "mode": "javascript", "code": "..." }.' ],
     "a step after Send" => [ { "mode" => "visual", "steps" => sending("a")["steps"] * 2 }, "Transform is invalid. A Send ends the run, so no step can follow it." ],
     "a format postie does not know" => [ sending("a").tap { it["steps"][0]["fields"]["text"] = [ { "t" => "value", "value" => { "path" => "body", "fns" => [ { "fn" => "eval" } ] } } ] }, 'Transform is invalid. "eval" is not a format for Slack.' ]
   }.each do |problem, (transform, message)|

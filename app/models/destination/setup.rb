@@ -1,0 +1,39 @@
+# The fields that a kind of destination asks for, kept in its encrypted config:
+#
+#   setup :webhook_url, as: :url, label: "Webhook URL", secret: true
+#
+# The form draws them in this order. A secret is written and never shown, so an empty one keeps what is
+# saved. A field with `only` belongs to one choice of another field, and is forgotten with that choice.
+module Destination::Setup
+  extend ActiveSupport::Concern
+
+  Field = Data.define(:name, :as, :label, :hint, :placeholder, :choices, :secret, :only) do
+    def initialize(hint: nil, placeholder: nil, choices: nil, secret: false, only: {}, **) = super
+
+    def for?(destination)
+      only.all? { |other, choice| destination.public_send(other) == choice }
+    end
+  end
+
+  included do
+    class_attribute :fields, default: [], instance_writer: false
+
+    before_validation { fields.each { |field| config.delete(field.name.to_s) unless field.for?(self) } }
+  end
+
+  class_methods do
+    def setup(name, **options)
+      self.fields += [ Field.new(name:, **options) ]
+      store_accessor :config, name
+      define_method("#{name}=") { |value| super(value) if value.present? } if options[:secret]
+    end
+
+    def human_attribute_name(name, ...)
+      fields.find { it.name == name.to_sym }&.label || super
+    end
+  end
+
+  def saved?(field)
+    config_in_database[field.name.to_s].present?
+  end
+end

@@ -1,13 +1,13 @@
 # Destinations
 
-`/destinations` lists the destinations of postie. A destination stands for one Slack channel, and holds the URL of its incoming webhook. A signed-in user can create, edit, and delete destinations. [Connections](./connections.md) covers what postie sends to them.
+`/destinations` lists the destinations of postie. A destination is of a kind. One kind stands for one Slack channel, and holds the URL of its incoming webhook. The other is an [HTTP endpoint](./endpoints.md). A signed-in user can create, edit, and delete destinations. [Connections](./connections.md) covers what postie sends to them.
 
 ## Sub-features
 
 - `destinations-list` links to each destination, or says what a destination is when there are none.
 - `destinations-create` creates a destination.
-- `destinations-refuse` refuses a URL that does not belong to Slack.
-- `destinations-edit` shows the name and the URL of a destination, and changes them.
+- `destinations-refuse` refuses, for a Slack channel, a URL that does not belong to Slack.
+- `destinations-edit` shows the name of a destination, and changes its name or its URL. The URL of a Slack webhook is a secret, so the field only says that one is saved.
 - `destinations-delete` deletes a destination and its connections after a confirmation.
 - `destinations-secret` keeps the URL encrypted in the database and out of the server log.
 
@@ -26,7 +26,7 @@ Preconditions:
 - `verify launch` printed `EMAIL=admin@example.com` and `PASSWORD=postie-development`.
 - The run has no destinations.
 
-- **Create and edit.** Open the empty list, try the URL of another site, create a destination, and rename it. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/destinations" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/destinations" "see:No destinations yet" "shot:destinations-empty" "click:New destination" "fill:Name=alerts" "fill:Webhook URL=https://example.com/services/secret" "click:Create destination" "see:Webhook URL must start with https://hooks.slack.com/" "shot:destination-error" "fill:Webhook URL=https://hooks.slack.com/services/secret" "click:Create destination" "see:Created alerts." "shot:destination-created" "click:alerts" "shot:destination-edit" "fill:Name=deploys" "click:Save" "see:Updated deploys." "shot:destination-updated"`. Output ends `OK title="Destinations · Postie"`. `destination-edit.png` shows the URL.
+- **Create and edit.** Open the empty list, try the URL of another site, create a destination, and rename it. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/destinations" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/destinations" "see:No destinations yet" "shot:destinations-empty" "click:New destination" "fill:Name=alerts" "fill:Webhook URL=https://example.com/services/secret" "click:Create destination" "see:Webhook URL must start with https://hooks.slack.com/" "shot:destination-error" "fill:Webhook URL=https://hooks.slack.com/services/secret" "click:Create destination" "see:Created alerts." "shot:destination-created" "click:alerts" "shot:destination-edit" "fill:Name=deploys" "click:Save" "see:Updated deploys." "shot:destination-updated"`. Output ends `OK title="Destinations · Postie"`. `destination-edit.png` shows an empty **Webhook URL** with "Saved. Paste a new one to replace it.", and **Save** keeps the URL.
 - **Log.** Count the lines of the server log that have a URL. Run `grep -cE 'hooks.slack.com|services/secret' tmp/verify/<RUN_ID>/server.log`. Stdout is `0`.
 - **Stored value.** Read the destination from the database of the run, as postie reads it and as it is stored. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'puts Destination.sole.webhook_url, Destination.connection.select_value("SELECT config FROM destinations")'`. The first line of the output is `https://hooks.slack.com/services/secret`. The second line does not have the URL.
 - **Delete.** Start to delete the destination, cancel, then delete it. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/destinations" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "click:deploys" "click:Delete" "see:Delete deploys?" "shot:destination-delete" "click:Cancel" "nosee:Delete deploys?" "click:Delete" "click:Delete destination" "see:Deleted deploys." "see:No destinations yet" "shot:destination-deleted"`. Output ends `OK title="Destinations · Postie"`.

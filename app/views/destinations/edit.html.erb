@@ -1,3 +1,4 @@
 <% content_for :title, "Edit destination" %>
 <%= render "ui/page_header", title: "Edit destination", actions: render("destinations/delete_dialog", destination: @destination) %>
 <%= render "destinations/form", destination: @destination, submit: "Save" %>
+<%= render "destinations/signing_secret", destination: @destination if @destination.signed? %>

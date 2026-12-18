@@ -21,12 +21,20 @@ class FakeSlack
 
   private
     def receive(env)
-      message = JSON.parse(env["rack.input"].read)
+      body = env["rack.input"].read.force_encoding(Encoding::UTF_8)
+      message = JSON.parse(body)
       @messages << message
 
       @answer.call(env).tap do |status, *|
-        @log&.puts JSON.generate(at: Time.now.utc.iso8601(3), status:, message:)
+        @log&.puts JSON.generate(at: Time.now.utc.iso8601(3), status:, message:, **signed(env, body))
       end
+    end
+
+    # What an HTTP endpoint needs to check a request of postie, which Slack does not get.
+    def signed(env, body)
+      return {} unless env.key?("HTTP_WEBHOOK_ID")
+
+      { path: env["PATH_INFO"], id: env["HTTP_WEBHOOK_ID"], timestamp: env["HTTP_WEBHOOK_TIMESTAMP"], signature: env["HTTP_WEBHOOK_SIGNATURE"], authorization: env["HTTP_AUTHORIZATION"], body: }
     end
 
     def answer_by_path(env)

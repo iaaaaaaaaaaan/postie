@@ -179,6 +179,19 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
+  test "an attempt keeps 2 KB of its request line and of each header" do
+    slack = start_slack
+    attempt = deliver_to("#{slack.url}/services/deploys", transform: sending("Hello")).attempts.sole
+
+    attempt.update!(request_line: "POST https://example.com/#{"é" * 2_000}", request_headers: { "x-a" => "é" * 500_000, "x-b" => "b" })
+
+    assert_equal "b", attempt.reload.request_headers["x-b"]
+    [ attempt.request_line, attempt.request_headers["x-a"] ].each do |kept|
+      assert_includes 2_046..2_048, kept.bytesize
+      assert_operator kept, :end_with?, "é…"
+    end
+  end
+
   [ "/", "\\/", "%2F", "%2f" ].each do |slash|
     test "no attempt has the webhook path, which Slack repeats with #{slash}" do
       path = "/services/T000/B000/secret"
@@ -318,7 +331,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     gate = Queue.new
     slack = start_slack { [ 200, {}, [ gate.pop(timeout: 5).to_s ] ] }
 
-    stub_const(Destination::Slack, :TIMEOUTS, { read_timeout: 0.1 }) do
+    stub_const(Destination::OverHttp, :TIMEOUTS, { read_timeout: 0.1 }) do
       assert_retried "Slack did not answer in time.", deliver_to("#{slack.url}/services/deploys")
     end
     assert_no_answer

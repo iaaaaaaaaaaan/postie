@@ -2,7 +2,7 @@
 
 This directory is the maintained source for verifying postie's user-facing behavior. Read this index before driving the app, then follow the matching feature file as the recipe.
 
-postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to Slack destinations, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
+postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to Slack and to HTTP endpoints, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
 
 ## Baseline preconditions
 
@@ -42,9 +42,10 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 ## Features
 
 - [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.
-- [Connections](./connections.md) covers `/connections`, where signed-in users decide which webhooks go to which Slack channel, and the messages that arrive there.
+- [Connections](./connections.md) covers `/connections`, where signed-in users decide which webhooks go to which destination, and the messages that arrive there.
 - [Deliveries](./deliveries.md) covers what becomes of the messages of a webhook when Slack cannot take them yet, or when the server dies while it sends them.
-- [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the Slack channels that receive messages.
+- [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the Slack channels and the HTTP endpoints that receive messages.
+- [HTTP endpoints](./endpoints.md) covers what an HTTP endpoint gets: its signed request, **Send test**, and a transform in JavaScript.
 - [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and `/events`, where signed-in users read them.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
 - [SCIM](./scim.md) covers `/scim/v2/Users`, where Okta, and other SCIM 2.0 clients such as authentik, add users, change their email addresses, and deactivate and reactivate them.
