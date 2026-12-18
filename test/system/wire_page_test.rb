@@ -25,12 +25,14 @@ class WirePageTest < ApplicationSystemTestCase
 
       sources(:shop).update!(name: LONG_NAME)
       eng, deploys, ops = connect(@github, "eng"), connect(@github, "deploys"), connect(sources(:shop), LONG_NAME)
-      headers = { "x-github-event" => "pull_request" }
+      name = "pull_request · opened"
       receive_event(@github, at: 2.days.ago)
-      receive_event(@github, { eng => :delivered, deploys => :retrying }, headers:, body: { action: "opened", pull_request: { title: "Retry with backoff" } }.to_json)
-      receive_event(@github, { eng => :queued, deploys => :skipped }, headers:)
+      receive_event(@github, { eng => :delivered, deploys => :retrying }, name:, refused_at: 1.hour.ago, body: { action: "opened", pull_request: { title: "Retry with backoff" } }.to_json)
+      receive_event(@github, { eng => :queued, deploys => :skipped }, name:)
       receive_event(sources(:shop), { ops => :failed }, body: { LONG_NAME => LONG_NAME, name: "x" * 40 }.to_json)
       50.times { receive_event(@github, at: 1.day.ago) }
+      Source.find_each { |source| source.receive(Webhook.new(body: "hello")) }
+      @github.refused_requests.update_all(passes: true)
 
       visit root_path
       assert_link "Show older events"

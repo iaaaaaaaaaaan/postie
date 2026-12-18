@@ -11,7 +11,7 @@
     <%= link_to "#{strips.size - shown.size} more in Connections", connections_path, class: "strips-more" %>
   <% end %>
   <% idle.each do |source| %>
-    <div class="strips-idle">
+    <div class="wire-note">
       <p><strong><%= source.name %></strong> sends events that go nowhere yet.</p>
       <%= ui_button "Send it somewhere", href: new_connection_path, size: :sm %>
     </div>

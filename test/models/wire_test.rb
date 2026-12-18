@@ -36,8 +36,8 @@ class WireTest < ActiveSupport::TestCase
     assert_equal [ retrying, failed ], Wire.new(attention: "1").lines
   end
 
-  test "find looks in the body, in what GitHub calls it and in the name of the source" do
-    push = receive_event(@github, body: '{"ref":"Refs/heads/100%_main"}', headers: { "x-github-event" => "push" })
+  test "find looks in the body, in the name of the event and in the name of the source" do
+    push = receive_event(@github, body: '{"ref":"Refs/heads/100%_main"}', name: "push")
     order = receive_event(@shop, body: '{"total":100}')
 
     { "refs/HEADS" => [ push ], "push" => [ push ], "SHOP" => [ order ], "100" => [ order, push ], "100%_m" => [ push ], "%" => [ push ], "nothing" => [], "  " => [ order, push ] }.each do |find, events|

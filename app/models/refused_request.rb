@@ -8,6 +8,8 @@ class RefusedRequest < ApplicationRecord
   # The URL has the token of its source.
   encrypts :url
 
+  after_create_commit -> { OpenPages.refresh(:wire) }
+
   scope :kept, -> { where(created_at: KEPT_FOR.ago..) }
   # Passes with the secret that its source has now.
   scope :passing, -> { where(passes: true) }

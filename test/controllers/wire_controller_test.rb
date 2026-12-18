@@ -32,10 +32,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     freeze_time
     eng, deploys = connect(@github, "eng"), connect(@github, "deploys")
     body = { action: "opened", pull_request: { title: "<b>Retry</b>" } }.to_json
-    headers = { "x-github-event" => "pull_request" }
+    name = "pull_request · opened"
     skipped = receive_event(@github, { eng => :skipped }, at: "2026-12-11 12:00:01 UTC")
-    event = receive_event(@github, { eng => :delivered, deploys => :retrying }, body:, headers:)
-    failed = receive_event(@github, { eng => :queued, deploys => :failed }, body:, headers:)
+    event = receive_event(@github, { eng => :delivered, deploys => :retrying }, body:, name:)
+    failed = receive_event(@github, { eng => :queued, deploys => :failed }, body:, name:)
     failed.deliveries.last.update!(last_error: "postie gave up.")
 
     get root_path
@@ -58,7 +58,33 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_equal [ [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
-    assert_select ".strips-idle", count: 1, text: /github sends events that go nowhere yet/
+    assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
+  end
+
+  test "a line of an event that was refused first says so" do
+    receive_event(@github, at: 5.minutes.ago, refused_at: 3.hours.ago)
+
+    get root_path
+
+    assert_select ".line-note", "Let in, sent 3 h ago"
+  end
+
+  test "the wire says what postie refused, and leads to it" do
+    @github.receive(Webhook.new(body: "note=1"))
+    2.times { @shop.receive(Webhook.new(request_method: "GET", body: "")) }
+    @shop.refused_requests.first.update!(passes: true)
+    refused = [
+      [ "2 requests refused at shop, the newest now. 1 can come in now.", source_path(@shop) ],
+      [ "1 request refused at github, the newest now. The body is not JSON in UTF-8.", source_path(@github) ]
+    ]
+
+    get root_path
+    assert_select "h1", "Send a webhook here"
+    assert_equal refused, notes
+
+    receive_event(@github, { connect(@github) => :delivered })
+    get root_path
+    assert_equal refused, notes
   end
 
   test "a strip says how a connection does, and leads to what needs a person" do
@@ -181,6 +207,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def notes
+      css_select(".wire-note").map { [ it.at_css("p").text.squish, it.at_css("a")["href"] ] }
+    end
+
     def lines
       css_select(".line").map { |line| [ line.at_css("a")["href"], line.at_css("time").text, line.at_css(".line-words").text.squish, line.css(".line-end").map { it.text.squish } ] }
     end

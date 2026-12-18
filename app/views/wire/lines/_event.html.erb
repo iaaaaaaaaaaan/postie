@@ -11,8 +11,11 @@
       <% if event.summary.detail %>
         <span class="line-detail"><%= event.summary.detail %></span>
       <% end %>
+      <% if event.let_in? %>
+        <span class="line-note">Let in, sent <%= ago event.refused_at %></span>
+      <% end %>
       <% if event.size > 1.megabyte %>
-        <span class="line-size"><%= number_to_human_size event.size %></span>
+        <span class="line-note"><%= number_to_human_size event.size %></span>
       <% end %>
     </span>
   <% end %>

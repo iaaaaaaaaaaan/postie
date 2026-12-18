@@ -67,6 +67,11 @@ module WireHelper
     "#{number_with_delimiter trouble.count} #{trouble.failed.positive? ? "failed" : "retrying"}"
   end
 
+  # A source keeps only so many of them.
+  def refused_count(refusal)
+    refusal.count < RefusedRequest::KEPT ? pluralize(refusal.count, "request") : "#{RefusedRequest::KEPT}+ requests"
+  end
+
   # An answer is worth repeating when it is a few words, such as no_service, and not a page or a JSON document.
   def answer_in_words(attempt)
     return attempt.error unless attempt.response_code

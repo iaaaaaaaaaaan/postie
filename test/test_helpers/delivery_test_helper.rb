@@ -4,8 +4,8 @@ module DeliveryTestHelper
   end
 
   # An event with what became of it on each connection, such as { connection => :failed }. A try that is not over is :retrying.
-  def receive_event(source, outcomes = {}, body: "{}", headers: {}, at: Time.current)
-    source.events.create!(body:, headers:, created_at: at).tap do |event|
+  def receive_event(source, outcomes = {}, body: "{}", at: Time.current, **attributes)
+    source.events.create!(body:, headers: {}, created_at: at, **attributes).tap do |event|
       event.deliveries.destroy_all
       outcomes.each do |connection, outcome|
         status = { retrying: :pending, queued: :pending }.fetch(outcome, outcome)

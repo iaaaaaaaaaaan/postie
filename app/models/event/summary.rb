@@ -3,13 +3,13 @@
 class Event::Summary
   UNTELLING = %r{\Ahttps?:|\A\h{20,}\z|\A\d{4}-\d\d-\d\dT}i
 
-  def initialize(headers, body)
-    @headers = headers.transform_keys(&:downcase)
+  def initialize(name, body)
+    @name = name
     @body = JSON.parse(body, allow_duplicate_key: true) if body
   end
 
   def title
-    @title ||= github || type || first_values || "event"
+    @title ||= @name&.truncate(80) || type || first_values || "event"
   end
 
   def detail
@@ -20,14 +20,8 @@ class Event::Summary
   end
 
   private
-    def github
-      kind = text(@headers["x-github-event"])
-
-      [ kind, (text(@body["action"]) if @body.is_a?(Hash)) ].compact.join(" · ") if kind
-    end
-
     def type
-      text(@body["type"]) if @body.is_a?(Hash)
+      @body["type"].truncate(80) if @body.is_a?(Hash) && @body["type"].is_a?(String) && @body["type"].present?
     end
 
     def first_values
@@ -41,10 +35,6 @@ class Event::Summary
       when Array then value.each_with_index { |inner, index| each_value(inner, [ path, index ].compact.join("."), &) }
       else yield path, value.nil? ? "null" : value
       end
-    end
-
-    def text(value)
-      value.truncate(80) if value.is_a?(String) && value.present?
     end
 
     def telling?(value)

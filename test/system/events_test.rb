@@ -49,7 +49,7 @@ class EventsTest < ApplicationSystemTestCase
       within(".log-row", text: LONG_PAYLOAD.first(20)) { find(".log-toggle").click }
       assert_text "x-signature"
       assert_attempts_open
-      assert_design "source with events #{label}, row expanded", lacking: [ "controls" ]
+      assert_design "source with events #{label}, row expanded"
     end
   end
 

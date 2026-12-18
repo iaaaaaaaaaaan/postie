@@ -12,6 +12,10 @@ class OpenPagesTest < ActionCable::TestCase
     assert_no_match "private", broadcasts("wire").last
   end
 
+  test "a request that is refused is a signal to the wire" do
+    assert_broadcasts("wire", 1) { sources(:github).receive(Webhook.new(body: "private")) }
+  end
+
   test "a delivery that changes is a signal to the wire and to the page of its event" do
     connection = connect(sources(:github))
     delivery = @event.deliveries.create!(connection:)

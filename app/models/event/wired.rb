@@ -10,11 +10,11 @@ module Event::Wired
 
     scope :described, -> { without_body("CASE WHEN octet_length(events.body) <= #{DESCRIBED} THEN events.body END AS described_body") }
     scope :shown, -> { without_body("CASE WHEN octet_length(events.body) <= #{SHOWN} THEN events.body ELSE left(events.body, #{SHOWN}) END AS shown_body") }
-    scope :without_body, ->(*columns) { select(:id, :source_id, :headers, :created_at, "octet_length(events.body) AS size", *columns) }
+    scope :without_body, ->(*columns) { select(column_names - %w[ body ], "octet_length(events.body) AS size", *columns) }
   end
 
   def summary
-    @summary ||= Event::Summary.new(headers, has_attribute?(:described_body) ? described_body : (shown_body if size <= DESCRIBED))
+    @summary ||= Event::Summary.new(name, has_attribute?(:described_body) ? described_body : (shown_body if size <= DESCRIBED))
   end
 
   # PostgreSQL cuts after so many characters, and these can have 4 bytes each.
