@@ -7,7 +7,7 @@ class IndexForWire < ActiveRecord::Migration[8.1]
     index :events, %i[ source_id id ]
     index :deliveries, :created_at
     index :deliveries, %i[ connection_id status created_at ], include: :event_id
-    index :deliveries, :event_id, where: "status IN ('pending', 'failed')", name: "index_deliveries_on_event_id_unless_settled"
+    index :deliveries, :event_id, where: "status = 'pending' OR status = 'failed'", name: "index_deliveries_on_event_id_unless_settled"
 
     unindex :events, "index_events_on_source_id"
     unindex :deliveries, "index_deliveries_on_connection_id"
