@@ -21,6 +21,57 @@ class SourceTest < ActiveSupport::TestCase
     assert_equal source, Source.find_by(token: source.token)
   end
 
+  test "a source after the first has a kind, generic unless a person picks another" do
+    assert_equal [ "generic", "stripe" ], [ nil, "stripe" ].map { |kind| Source.create!(name: "new", kind:).kind }
+    Source.delete_all
+    assert_nil Source.create!(name: "first", kind: "").kind
+  end
+
+  test "a source has only a kind and a check that postie knows" do
+    assert_equal [ :kind ], Source.new(name: "a", kind: "other").tap(&:validate).errors.attribute_names
+    assert_equal [ :signature_check ], Source.new(name: "a", signature_check: "uptime").tap(&:validate).errors.attribute_names
+  end
+
+  test "postie makes the secret of a check, unless the sender makes it" do
+    source = sources(:github)
+
+    secrets = %w[ github generic ].map do |check|
+      source.update!(signature_check: check)
+      assert source.signing_secret_made?
+      source.signing_secret
+    end
+    assert_operator secrets.map(&:size).min, :>=, 32
+    assert_equal secrets.uniq, secrets
+
+    %w[ stripe shopify ].each do |check|
+      source.update!(signature_check: check)
+      assert_equal [ nil, false ], [ source.signing_secret, source.signing_secret_made? ]
+    end
+  end
+
+  test "a pasted secret replaces the one that postie made, and goes when the check goes" do
+    source = sources(:github)
+    source.update!(signature_check: "github")
+
+    assert source.paste_signing_secret(" a pasted secret\n")
+    assert_equal [ "a pasted secret", false ], [ source.reload.signing_secret, source.signing_secret_made? ]
+    assert_not source.paste_signing_secret(" ")
+    assert_equal "a pasted secret", source.reload.signing_secret
+
+    source.update!(name: "renamed")
+    assert_equal "a pasted secret", source.reload.signing_secret
+    source.update!(signature_check: "")
+    assert_equal [ nil, nil ], [ source.reload.signature_check, source.signing_secret ]
+  end
+
+  test "the database has no readable signing secret" do
+    source = sources(:github)
+    source.update!(signature_check: "stripe")
+    source.paste_signing_secret("whsec_readable")
+
+    assert_no_match "whsec_readable", Source.connection.select_value("SELECT signing_secret FROM sources WHERE id = #{source.id}")
+  end
+
   test "recent events are the newest ones, as many as fit in the budget as the editor gets them" do
     source = sources(:github)
     events = Array.new(3) { |i| source.events.create!(headers: {}, body: { n: i, pad: "x" * 100 }.to_json) }

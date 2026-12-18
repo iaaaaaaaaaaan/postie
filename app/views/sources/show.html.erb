@@ -1,6 +1,7 @@
 <% content_for :title, @source.name %>
 <%= render "ui/page_header", title: @source.name, actions: safe_join([
-      ui_button("Rename", href: edit_source_path(@source)),
+      sample_control(@source),
+      ui_button("Edit", href: edit_source_path(@source)),
       render("sources/delete_dialog", source: @source)
     ]) %>
 
@@ -8,8 +9,19 @@
   <div class="stack">
     <%= render "ui/code_block", title: "URL", code: hook_url(@source.token) %>
     <p>Send JSON to this URL with POST. Keep the URL secret, because anyone who has it can send events.</p>
-    <p>In GitHub, set <strong>Content type</strong> to <code>application/json</code>.</p>
+    <% if @source.sender.nil? %>
+      <p>The first webhook that arrives tells postie what sends to this source.</p>
+    <% elsif @source.sender.setup %>
+      <p><%= @source.sender.setup %></p>
+    <% end %>
+    <p>A sample is an event like any other, so the connections of this source send it on.</p>
   </div>
+<% end %>
+
+<%= render "sources/signature_check", source: @source %>
+
+<% if @refused_requests.any? %>
+  <%= render "sources/refused_requests", source: @source, refused_requests: @refused_requests %>
 <% end %>
 
 <%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: events_path(source_id: @source), size: :sm) if @events.any?) do %>

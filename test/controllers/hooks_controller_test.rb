@@ -57,10 +57,13 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal 10.megabytes, Event.sole.body.bytesize
   end
 
-  test "a larger body is refused" do
-    send_webhook json_of(10.megabytes + 1)
+  test "a larger body is refused, and only its headers are kept" do
+    send_webhook json_of(10.megabytes + 1), "X-Name" => "large"
 
-    assert_refused :content_too_large, "The body is larger than 10 MiB.\n"
+    assert_refused :content_too_large, "The body is 1 Byte over the limit of 10 MiB.\n"
+    refused = RefusedRequest.sole
+    assert_nil refused.body
+    assert_equal [ 10.megabytes + 1, "large" ], [ refused.size, refused.headers["x-name"] ]
   end
 
   {
@@ -85,6 +88,48 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an event keeps the method and the query, and when postie stored it and answered" do
+    post hook_path(@source.token, params: { a: "1 2" }), params: +"{}"
+
+    event = Event.sole
+    assert_equal [ "POST", "a=1+2" ], [ event.request_method, event.query_string ]
+    assert_operator event.created_at, :<=, event.stored_at
+    assert_operator event.stored_at, :<=, event.answered_at
+  end
+
+  test "an event has no answer until the server has sent it" do
+    status, _, body = app.call(Rack::MockRequest.env_for(hook_path(@source.token), method: "POST", input: +"{}"))
+    assert_equal [ 202, nil ], [ status, Event.sole.answered_at ]
+
+    body.close
+    assert Event.sole.answered_at
+  end
+
+  test "only a webhook with the right signature becomes an event" do
+    @source.update!(signature_check: "github")
+    signature = "sha256=#{OpenSSL::HMAC.hexdigest("SHA256", @source.signing_secret, "{}")}"
+
+    send_webhook "{ }", "X-Hub-Signature-256" => signature
+    assert_refused :unauthorized, "The signature did not match.\n"
+
+    send_webhook "{}"
+    assert_refused :unauthorized, "The x-hub-signature-256 header is missing.\n"
+
+    send_webhook "{}", "X-Hub-Signature-256" => signature
+    assert_reply :accepted, "Accepted.\n"
+    assert_equal 2, @source.refused_requests.count
+  end
+
+  test "a refused request is kept without its credentials" do
+    cookies[:session_id] = "secret"
+    put hook_path(@source.token, a: 1), params: +"hello", headers: { "Authorization" => "Bearer secret", "X-Name" => "caf\xE9".b }
+
+    refused = @source.refused_requests.sole
+    assert_equal [ 405, "PUT", "a=1", "hello", 5, "caf�" ],
+      [ refused.status, refused.request_method, refused.query_string, refused.body, refused.size, refused.headers["x-name"] ]
+    assert_no_match "secret", refused.headers.to_json
+  end
+
   test "an unknown URL is refused" do
     [ "unknown", "#{@source.token}/more", "#{@source.token}.json", @source.token.swapcase ].each do |token|
       send_webhook("{}", token:)
@@ -93,6 +138,7 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
       get hook_path(token)
       assert_response :not_found
     end
+    assert_empty RefusedRequest.all
   end
 
   test "a new URL replaces the old one" do

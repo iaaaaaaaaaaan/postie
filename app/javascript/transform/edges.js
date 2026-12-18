@@ -29,6 +29,36 @@
         cases: [ "headers.x-github-event", "body.action" ]
       }
     },
+    stripe: {
+      title: "Stripe",
+      match: (input) => Boolean(input.body) && [ "event", "v2.core.event" ].includes(input.body.object),
+      describe: (input) => (typeof input.body.type === "string" && input.body.type ? input.body.type : null),
+      hints: {
+        starter: { format: "Stripe {type} · {id}", values: { type: pill("body.type"), id: pill("body.id") } },
+        cases: [ "body.type" ]
+      }
+    },
+    shopify: {
+      title: "Shopify",
+      match: (input) => typeof input.headers["x-shopify-topic"] === "string",
+      describe: (input) => {
+        const topic = input.headers["x-shopify-topic"]
+        return input.body && typeof input.body.name === "string" && input.body.name ? `${topic} · ${input.body.name}` : topic
+      },
+      hints: {
+        starter: { format: "{topic} {name} · {total} {currency}", values: { topic: pill("headers.x-shopify-topic"), name: pill("body.name"), total: pill("body.total_price"), currency: pill("body.currency") } },
+        cases: [ "headers.x-shopify-topic" ]
+      }
+    },
+    uptime: {
+      title: "Uptime check",
+      match: (input) => Boolean(input.body) && typeof input.body.monitor === "string" && [ "down", "up" ].includes(input.body.status),
+      describe: (input) => `${input.body.monitor} · ${input.body.status}`,
+      hints: {
+        starter: { format: "{monitor} is {status}", values: { monitor: pill("body.monitor"), status: pill("body.status") } },
+        cases: [ "body.status" ]
+      }
+    },
     generic: {
       title: "Webhook",
       match: () => true,
@@ -39,7 +69,7 @@
       }
     }
   }
-  const sourceOf = (input) => (sources.github.match(input) ? sources.github : sources.generic)
+  const sourceOf = (input) => Object.values(sources).find((source) => source.match(input))
 
   // ---------- destinations ----------
 

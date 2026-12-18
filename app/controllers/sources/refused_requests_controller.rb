@@ -1,0 +1,11 @@
+class Sources::RefusedRequestsController < ApplicationController
+  before_action -> { @source = Source.find(params[:source_id]) }
+
+  def index
+    @refused_requests = @source.refused_requests.kept.without_bodies.newest_first
+  end
+
+  def show
+    @refused_request = @source.refused_requests.kept.find(params[:id])
+  end
+end

@@ -1,7 +1,9 @@
 github:
   name: github
+  kind: github
   token: githubTokengithubToken12
 
 shop:
   name: shop
+  kind: generic
   token: shopTokenshopTokenshop12

@@ -1,0 +1,12 @@
+class Sources::AdmissionsController < ApplicationController
+  def create
+    source = Source.find(params[:source_id])
+    count = source.let_in_refused_requests
+
+    if count.zero?
+      redirect_to source, status: :see_other, alert: "None of the refused requests pass now."
+    else
+      redirect_to source, status: :see_other, notice: "Let #{helpers.pluralize count, "request"} in, oldest first."
+    end
+  end
+end

@@ -59,7 +59,7 @@ class EventsTest < ApplicationSystemTestCase
 
       visit source_path(event.source)
       assert_text "Latest events"
-      assert_design "source with events #{label}", lacking: [ "controls" ]
+      assert_design "source with events #{label}"
 
       Event.delete_all
       visit events_path

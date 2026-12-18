@@ -1,0 +1,111 @@
+# What a source does with a webhook: it makes an event of it, or refuses it and keeps the request.
+module Source::Intake
+  # What the sender gets instead of an event.
+  Refusal = Data.define(:status, :reason)
+
+  # Returns an Event or a Refusal.
+  def receive(webhook)
+    if refusal = refusal_of(webhook, at: Time.current)
+      refusal.tap { keep webhook, refusal }
+    else
+      accept(webhook).tap { settle_kind webhook }
+    end
+  end
+
+  # A webhook as a sender of this kind sends it, signed with the secret of the source when it has one.
+  def sample(kind, forged: false)
+    example = kind.sample
+    body = JSON.generate(example.payload)
+    headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => "postie", **example.headers }
+    headers[checker.signature.header] = checker.signature.write(body, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
+
+    Webhook.new(headers:, body:)
+  end
+
+  # Makes events of the refused requests that pass now, oldest first. Returns how many.
+  def let_in_refused_requests
+    refused_requests.kept.passing.order(:id).ids.count { |id| let_in id }
+  end
+
+  private
+    # Without at, the age of a signature does not count.
+    def refusal_of(webhook, at: nil)
+      if webhook.request_method != "POST"
+        Refusal.new(405, "Send the webhook with POST.")
+      elsif webhook.size > Webhook::MAX_BODY_SIZE
+        over = ActiveSupport::NumberHelper.number_to_human_size(webhook.size - Webhook::MAX_BODY_SIZE)
+        Refusal.new(413, "The body is #{over} over the limit of #{Webhook::MAX_BODY_SIZE / 1.megabyte} MiB.")
+      elsif !webhook.json?
+        Refusal.new(400, "The body is not JSON in UTF-8.")
+      elsif fault = signature_fault(webhook, at:)
+        Refusal.new(401, fault)
+      end
+    end
+
+    def signature_fault(webhook, at: nil)
+      return unless checker
+
+      signature = checker.signature
+      value = webhook.headers[signature.header]
+
+      if signing_secret.nil?
+        "postie has no secret to check #{signature.header} with yet. Paste #{checker.secret_name} in the signature check of this source."
+      elsif value.blank?
+        "The #{signature.header} header is missing."
+      else
+        signature.fault(value, webhook.body, secret: signing_secret, at:)
+      end
+    end
+
+    def accept(webhook, refused_at: nil)
+      kind = Source::Kind.of(webhook)
+
+      events.create!(
+        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers, body: webhook.body,
+        name: kind.event_name(webhook), sender_id: kind.sender_id(webhook), signature_check:, refused_at:
+      )
+    end
+
+    # The lock makes a new secret wait, so that no request is kept without a check against it. An error here must not change
+    # the answer that the sender gets.
+    def keep(webhook, refusal)
+      with_lock("FOR NO KEY UPDATE", requires_new: true) do
+        refused_requests.create!(
+          **refusal.to_h, request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
+          size: webhook.size, body: webhook.body, passes: refusal_of(webhook).nil?
+        )
+        refused_requests.newest_first.offset(RefusedRequest::KEPT).delete_all
+      end
+    rescue => error
+      logger.error "A refused request of source #{id} was not kept: #{error.class}"
+    end
+
+    # The lock makes a second press wait, and then the request is gone.
+    def let_in(id)
+      transaction do
+        request = refused_requests.lock.find_by(id:)
+
+        if request && refusal_of(request.webhook).nil?
+          request.destroy!
+          accept request.webhook, refused_at: request.created_at
+        end
+      end
+    end
+
+    # A person need not say what sends to their first source. The first webhook that arrives does.
+    def settle_kind(webhook)
+      return if kind
+
+      sender = Source::Kind.of(webhook)
+      unsettled = Source.where(id:, kind: nil)
+      unsettled.where(name: Source::FIRST_NAME).update_all(name: sender.title)
+      unsettled.update_all(kind: sender.key)
+    end
+
+    # Only a signature can turn out to be right later.
+    def recheck_refused_requests
+      refused_requests.where(status: 401).find_each(batch_size: 10) do |request|
+        request.update!(passes: signature_fault(request.webhook).nil?)
+      end
+    end
+end

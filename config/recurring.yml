@@ -13,9 +13,13 @@ development:
   recover_deliveries: &recover_deliveries
     command: "Delivery.recover"
     schedule: every 5 minutes
+  expire_refused_requests: &expire_refused_requests
+    command: "RefusedRequest.expire"
+    schedule: every hour at minute 42
 
 production:
   recover_deliveries: *recover_deliveries
+  expire_refused_requests: *expire_refused_requests
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12

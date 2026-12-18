@@ -1,24 +1,26 @@
 # ActionController::Base parses the body first, so Rails would log it and refuse JSON sent as a form. So would a call to params.
 class HooksController < ActionController::Metal
-  MAX_BODY_SIZE = 10.megabytes
-
   SKIPPED_HEADERS = %w[ HTTP_AUTHORIZATION HTTP_PROXY_AUTHORIZATION HTTP_COOKIE ]
 
   def create
-    source = Source.find_by(token: request.path_parameters[:token])
-
-    if source.nil?
-      reply :not_found, "No source has this URL."
-    elsif !request.post?
-      headers["allow"] = "POST"
-      reply :method_not_allowed, "Send the webhook with POST."
-    elsif request.content_length > MAX_BODY_SIZE
-      reply :content_too_large, "The body is larger than #{MAX_BODY_SIZE / 1.megabyte} MiB."
-    elsif source.events.new(headers: received_headers, body: utf8(request.raw_post)).save
-      reply :accepted, "Accepted."
+    if source = Source.find_by(token: request.path_parameters[:token])
+      case source.receive(webhook)
+      in Event => event
+        @event = event
+        reply :accepted, "Accepted."
+      in Source::Intake::Refusal(status:, reason:)
+        headers["allow"] = "POST" if status == 405
+        reply status, reason
+      end
     else
-      reply :bad_request, "The body is not JSON in UTF-8."
+      reply :not_found, "No source has this URL."
     end
+  end
+
+  # The server closes the body once it has sent the answer.
+  def to_a
+    status, headers, body = super
+    [ status, headers, @event ? Rack::BodyProxy.new(body) { Rails.error.handle { @event.answered } } : body ]
   end
 
   private
@@ -26,6 +28,16 @@ class HooksController < ActionController::Metal
       self.status = status
       self.content_type = "text/plain"
       self.response_body = "#{message}\n"
+    end
+
+    # A body over the limit is not read.
+    def webhook
+      size = request.content_length
+
+      Webhook.new(
+        request_method: request.request_method, query_string: utf8(request.query_string).scrub, headers: received_headers,
+        size:, body: (utf8(request.raw_post.to_s) unless size > Webhook::MAX_BODY_SIZE)
+      )
     end
 
     def received_headers
