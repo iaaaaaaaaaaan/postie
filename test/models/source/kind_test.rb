@@ -109,7 +109,7 @@ class Source::KindTest < ActiveSupport::TestCase
       input = event.envelope.to_json
       flow = JSON.parse(vm.eval_code("JSON.stringify(PostieEdges.starter('slack', PostieEdges.sourceOf(#{input})))"))
 
-      Transform.run(flow, event.envelope) => Transform::Sent(payload:)
+      Transform.run(flow, event.envelope, "slack") => Transform::Sent(payload:)
       assert_no_match(/undefined|null|\[object|: \z|\A:/, payload["text"], kind.key)
     end
   end
