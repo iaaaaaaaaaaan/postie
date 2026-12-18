@@ -109,7 +109,7 @@ export default class extends Controller {
       Object.assign(this.state, { loading: false, failed: true })
     }
     this.offerStarter()
-    this.render()
+    this.render({ loaded: true })
   }
 
   // A new connection that still has its first flow gets the starter of the source its events come from.
@@ -141,10 +141,12 @@ export default class extends Controller {
 
   // ---------- running ----------
 
-  render() {
+  // Code says nothing about the events, so its box stays when they arrive, with the focus of whoever types in it.
+  render({ loaded = false } = {}) {
     this.run()
     this.inputPane.render()
-    this.pane.render()
+    if (loaded && this.isCode) this.pane.paint()
+    else this.pane.render()
     this.thread.render()
     this.outputPane.render()
   }

@@ -62,6 +62,10 @@ class Transform::CodeTest < ActiveSupport::TestCase
     assert_equal "The transform is larger than 64 KB.", Transform.validate(code("//#{"x" * 64.kilobytes}"), "http")
   end
 
+  test "the size of a transform counts each character as the editor does" do
+    assert_nil Transform.validate(code("//#{"<" * 60.kilobytes}"), "http")
+  end
+
   test "a null character, which the database refuses, is refused in words, and code can still write one" do
     assert_equal "The transform has a null character, which postie cannot store.", Transform.validate(code("return { body } // \0"), "http")
     assert_nil Transform.validate(code('return { body: "\u0000", path: "\\\\u0000" }'), "http")

@@ -1006,7 +1006,6 @@
     }
 
     dt {
-      margin-inline-end: var(--space-8);
       color: var(--color-text-muted);
       white-space: nowrap;
     }

@@ -11,16 +11,19 @@ module Destination::OverHttp
   READ_LIMIT = 64.kilobytes
   PLAIN_OR_ESCAPED_SLASH = %r{\\*/|%2F}i
   FILTERED = "[FILTERED]"
+  UNSEARCHED = "[postie did not keep this text, because it took too long to look for credentials in it.]"
   MASK = "••••••••"
   CREDENTIALS = /authorization|\bauth\b|cookie|token|secret|password|(?<!idempotency-)key\b/
   SHORT = 4 # characters. A shorter secret is in too many other texts to take it out of all of them.
 
   def deliver(message)
     request = request_for(message)
+    kept_out = kept_out(request)
+    shown = shown(request, kept_out) # before it goes out, so that it goes out once whatever this takes
 
     begin
       response, body = send_out(request)
-      exchange = exchange(request, response_code: response.code.to_i, response_body: clean(body, kept_out(request)))
+      exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
 
       case response
       when Net::HTTPTooManyRequests then Destination::Retry.new(exchange, wait_for(response, body))
@@ -28,11 +31,11 @@ module Destination::OverHttp
       else accepts?(response) ? Destination::Delivered.new(exchange, root_in(body)) : Destination::Rejected.new(exchange)
       end
     rescue Timeout::Error
-      Destination::Retry.new(unanswered(request, "#{who.upcase_first} did not answer in time."), nil)
+      Destination::Retry.new(unanswered(shown, "#{who.upcase_first} did not answer in time."), nil)
     rescue SystemCallError, SocketError, IOError => error
-      Destination::Retry.new(unanswered(request, "The request to #{who} failed. #{error.message}"), nil)
+      Destination::Retry.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)), nil)
     rescue => error
-      Destination::Rejected.new(unanswered(request, "The request to #{who} failed. #{error.message}"))
+      Destination::Rejected.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)))
     end
   end
 
@@ -84,8 +87,7 @@ module Destination::OverHttp
     end
 
     # The request as postie shows and keeps it.
-    def shown(request)
-      kept_out = kept_out(request)
+    def shown(request, kept_out = kept_out(request))
       headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, kept_out, MASK)) ] }
 
       { request_line: clean("#{request.method} #{request.uri}", kept_out, MASK), request_headers: headers, request_body: clean(request.body, kept_out) }
@@ -122,12 +124,8 @@ module Destination::OverHttp
       end
     end
 
-    def exchange(request, response_code: nil, response_body: nil, error: nil)
-      Destination::Exchange.new(**shown(request), response_code:, response_body:, error:)
-    end
-
-    def unanswered(request, error)
-      exchange(request, error: clean(error, kept_out(request)).squish.truncate(300))
+    def unanswered(shown, error)
+      Destination::Exchange.new(**shown, response_code: nil, response_body: nil, error: error.squish.truncate(300))
     end
 
     # How long the other side asks to wait, or nil when it does not say.
@@ -137,9 +135,12 @@ module Destination::OverHttp
       [ text.to_i, 1 ].max.seconds if text&.match?(/\A\d+\z/)
     end
 
-    # PostgreSQL stores only UTF-8 without null characters.
+    # PostgreSQL stores only UTF-8 without null characters. A text that takes too long to search is not kept at all,
+    # since a credential can be in it.
     def clean(text, kept_out, filtered = FILTERED)
       text.dup.force_encoding(Encoding::UTF_8).scrub.delete("\0").gsub(kept_out, filtered)
+    rescue Regexp::TimeoutError
+      UNSEARCHED
     end
 
     # The secrets as they are, and as JSON and a URL write them.

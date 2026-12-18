@@ -56,7 +56,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     get edit_destination_path(@destination)
 
     assert_select "#destination_name[value=deploys]"
-    assert_select "#destination_webhook_url:not([value]):not([required])[placeholder=?]", "Saved. Paste a new one to replace it."
+    assert_select "#destination_webhook_url:not([value]):not([required])[placeholder=?]", "Saved. Paste to replace it."
     assert_no_match @destination.webhook_url, response.body
   end
 
@@ -118,7 +118,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     get edit_destination_path(destination)
 
-    assert_select "fieldset:not([disabled]) #destination_token:not([value])[placeholder=?]", "Saved. Paste a new one to replace it."
+    assert_select "fieldset:not([disabled]) #destination_token:not([value])[placeholder=?]", "Saved. Paste to replace it."
     assert_select "fieldset[disabled] #destination_password"
     assert_select "#destination_sign_in option[selected]", "Bearer token"
     assert_no_match "a-secret", response.body

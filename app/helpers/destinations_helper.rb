@@ -7,7 +7,7 @@ module DestinationsHelper
     ok = signature.split(" ").includes("v1," + mac)
   CODE
 
-  SAVED = "Saved. Paste a new one to replace it."
+  SAVED = "Saved. Paste to replace it."
 
   # A field of the setup of a destination. A secret is never in the page, only that it is saved.
   def setup_field(form, field)

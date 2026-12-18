@@ -91,7 +91,7 @@ export class OutputPane {
       h("h3", { class: "output-title", text: destination.words.preview }),
       h("div", { class: "output-request" },
         h("p", { class: "output-request-line" }, h("strong", { text: method }), ` ${url.join(" ")}`),
-        h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => h("div", null, h("dt", { text: `${name}:` }), h("dd", { text: value })))),
+        h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => entry(`${name}:`, value))),
         h("pre", { class: "output-body", tabindex: "0", text: body }),
         h("p", { class: "editor-muted" }, "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), ".",
           body !== request.request_body && " The body is laid out here for reading. The signature is of the body as postie sends it."))
@@ -138,7 +138,6 @@ export class OutputPane {
     if (!request || request.id !== input.event.id) return [ h("p", { class: "editor-note", text: "Preparing the mail…" }) ]
     const { subject, ...headers } = request.request_headers
     const first = this.firstOf(result)
-    const entry = (name, value) => h("div", null, h("dt", { text: name }), h("dd", { text: value }))
     return [
       h("h3", { class: "output-title", text: this.editor.destination.words.preview }),
       h("div", { class: "output-request" },
@@ -176,6 +175,8 @@ export class OutputPane {
     })
   }
 }
+
+const entry = (name, value) => h("div", null, h("dt", { text: name }), " ", h("dd", { text: value }))
 
 // A body that is JSON, with its fields on lines of their own. A very long one is cut, since nobody reads it here.
 const SHOWN = 50_000
