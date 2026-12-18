@@ -19,6 +19,7 @@
       <%= render("connections/delete_dialog", connection:) if connection.persisted? %>
     </div>
   </header>
+  <%= render("connections/state", connection: connection.changed? ? Connection.find(connection.id) : connection) if connection.persisted? %>
 
   <%= form_with model: connection, id: "connection-form", class: "editor-form" do |form| %>
     <%= form.hidden_field :transform, value: (connection.transform.is_a?(Hash) ? connection.transform : starter).to_json, data: { transform_editor_target: "field" } %>
@@ -36,7 +37,9 @@
   </div>
   <div class="editor-panes">
     <% %i[ input flow output ].each do |pane| %>
-      <%= tag.section id: "editor-#{pane}", class: [ "editor-pane", "editor-#{pane}" ], role: "tabpanel", aria: { labelledby: "editor-tab-#{pane}" }, data: { transform_editor_target: pane } %>
+      <%= tag.section id: "editor-#{pane}", class: [ "editor-pane", "editor-#{pane}" ], role: "tabpanel", aria: { labelledby: "editor-tab-#{pane}" }, data: { transform_editor_target: pane } do %>
+        <%= render("connections/bursts", connection:) if pane == :output %>
+      <% end %>
     <% end %>
   </div>
 
