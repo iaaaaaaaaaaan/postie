@@ -8,8 +8,10 @@ module Source::Intake
     if refusal = refusal_of(webhook, at: Time.current)
       refusal.tap { keep webhook, refusal }
     else
-      settle_kind webhook
-      accept webhook
+      transaction do
+        settle_kind webhook
+        accept webhook
+      end
     end
   end
 
@@ -93,17 +95,13 @@ module Source::Intake
       end
     end
 
-    # A person need not say what sends to their first source. The first webhook that it accepts does, and two at once agree.
+    # A person need not say what sends to their first source. The first webhook that it accepts does. One statement, so that
+    # two at once agree.
     def settle_kind(webhook)
       return if kind
 
-      with_lock("FOR NO KEY UPDATE") do
-        next if kind
-
-        sender = Source::Kind.of(webhook)
-        self.name = sender.title if name == Source::FIRST_NAME
-        update!(kind: sender.key)
-      end
+      sender = Source::Kind.of(webhook)
+      Source.where(id:, kind: nil).update_all([ "kind = ?, name = CASE name WHEN ? THEN ? ELSE name END", sender.key, Source::FIRST_NAME, sender.title ])
     end
 
     # Only a signature can turn out to be right later.

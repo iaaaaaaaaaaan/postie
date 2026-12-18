@@ -190,6 +190,23 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ "GitHub" ], names
   end
 
+  test "a webhook that postie fails to store does not say what sends to the first source" do
+    Source.delete_all
+    first = Source.create!(name: Source::FIRST_NAME)
+
+    assert_raises(ArgumentError) { first.receive(Webhook.new(query_string: "\0", headers: { "x-github-event" => "push" }, body: "{}")) }
+
+    assert_equal [ nil, Source::FIRST_NAME ], [ first.reload.kind, first.name ]
+  end
+
+  test "an event does not claim a check that a person turned on after the webhook passed" do
+    Source.delete_all
+    first = Source.create!(name: Source::FIRST_NAME)
+    Source.find(first.id).update!(signature_check: "github")
+
+    assert_nil first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}")).signature_check
+  end
+
   test "the first webhook keeps a name that a person gave" do
     Source.delete_all
     first = Source.create!(name: "billing")
