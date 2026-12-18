@@ -636,6 +636,20 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-status", text: "Send · push"
   end
 
+  test "a phone shows the result of a test, wherever the user is" do
+    record_events
+    destinations(:deploys).update!(webhook_url: "#{start_slack.url}/services/deploys")
+    emulate(scheme: "light", width: 390, touch: true)
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    assert_selector ".flow-node", text: "On webhook"
+    click_on "Send test"
+    result = find("[data-test=send]", text: "Test delivered")
+    assert_selector "[role=tab][aria-selected=true]", text: "Output"
+    assert evaluate_script("(box => box.top >= 0 && box.bottom <= innerHeight)(arguments[0].getBoundingClientRect())", result), "the result is out of view"
+  end
+
   test "the keyboard moves between the panes of a narrow screen as tabs" do
     record_events
     emulate(scheme: "light", width: 800, touch: false)

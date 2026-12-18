@@ -247,6 +247,7 @@ export default class extends Controller {
     state.testing = false
     this.testTarget.disabled = !this.selectedEvent()
     this.outputPane.render()
+    this.outputPane.test.scrollIntoView({ block: "nearest" })
   }
 
   // ---------- the form ----------

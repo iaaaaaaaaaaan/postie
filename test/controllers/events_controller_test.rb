@@ -141,7 +141,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   test "show has the tries of a delivery, oldest first, with what went out and what came back" do
     event = create_event
     create_delivery event, :delivered, [
-      { sent_at: "2026-12-11 12:00:01 UTC", duration: 10_020, request_body: '{"text":"\u003cb\u003e"}', error: "Slack did not answer <in time>." },
+      { sent_at: "2026-12-11 12:00:01 UTC", duration: 10_020, request_line: "POST ••••••••", request_headers: { "content-type" => "application/json" }, request_body: '{"text":"\u003cb\u003e"}', error: "Slack did not answer <in time>." },
       { sent_at: "2026-12-11 12:01:01 UTC", duration: 999, request_body: "{\"text\":\"a\n[postie kept only the first 16 KB.]", response_code: 503, response_body: "<b>busy</b>\n later" },
       { sent_at: "2026-12-11 12:02:01 UTC", duration: 1000, response_code: 200, response_body: "" }
     ]
@@ -155,7 +155,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     ], css_select("summary").map { |summary| summary.text.squish }
     assert_equal [ "2026-12-11T12:00:01Z", "2026-12-11T12:01:01Z", "2026-12-11T12:02:01Z" ], css_select("summary time").pluck("datetime")
     assert_equal [
-      [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], "There was no answer." ],
+      [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], [ "Request headers", "POST ••••••••\ncontent-type: application/json" ], "There was no answer." ],
       [ [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503", "<b>busy</b>\n later" ] ],
       [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer has no body." ]
     ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
