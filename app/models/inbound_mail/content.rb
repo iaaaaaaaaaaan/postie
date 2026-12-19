@@ -60,7 +60,7 @@ class InboundMail::Content
 
       {
         from: list(:from), from_name: name_of_sender, to: list(:to), cc: list(:cc), reply_to: list(:reply_to), date:,
-        subject:, text: text_in(texts).presence || text_of(html), html:,
+        subject:, text: text_in(texts).presence || @clean.call(text_of(html)), html:,
         attachments: files.map { { name: @clean.call(it.filename).presence, type: type_of(it), size: bytes_of(it).bytesize } }
       }
     end

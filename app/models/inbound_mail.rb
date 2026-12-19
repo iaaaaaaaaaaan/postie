@@ -1,7 +1,7 @@
 # A mail, before postie knows whether it becomes an event. A stranger wrote it, so nothing in it can make postie fail, or keep
 # postie busy for long. Its event has its headers, and its Content as JSON.
 class InboundMail
-  METHOD = "MAIL" # where a webhook has that of its request
+  METHOD = "MAIL" # in place of the method of a request
   MAX_SIZE = Webhook::MAX_BODY_SIZE
   LONGEST_HEAD = 64.kilobytes # that postie reads. A longer one only takes time.
   MOST_RECIPIENTS = 20
@@ -72,7 +72,7 @@ class InboundMail
     end
 
     def own?
-      headers["x-loop"] == ApplicationMailer.host
+      headers["x-loop"].to_s.split(", ").include?(ApplicationMailer.host)
     end
 
     # RFC 3834 and RFC 3464. An alert is auto-generated, which is no answer.
@@ -94,7 +94,7 @@ class InboundMail
 
     # An encoding can hide a token until now.
     def clean(text)
-      without_tokens(Content.utf8(text)).delete("\0")
+      without_tokens(Content.utf8(text).delete("\0"))
     end
 
     def without_tokens(text)
