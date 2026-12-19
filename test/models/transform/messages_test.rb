@@ -194,6 +194,14 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     end
   end
 
+  test "where a kind has no code for a value, such as one of several lines, the value goes out as it would without the backticks" do
+    event = envelope("log" => "a_b | `c`\nhttps://example.com/a_b?c=1|2")
+
+    %w[ discord google_chat mattermost ].each do |kind|
+      assert_equal text_of(send_to(kind, sending(value("body.log")), event)), text_of(send_to(kind, sending(text("`"), value("body.log"), text("`")), event)), kind
+    end
+  end
+
   test "a URL can be typed up to the value that ends it, and a style goes around values of several lines" do
     event = envelope("id" => 7, "text" => " a_b\n\nc ")
 

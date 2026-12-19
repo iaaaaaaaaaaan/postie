@@ -36,7 +36,7 @@ class RecordsTest < ApplicationSystemTestCase
       add_field "labels", "reason"
       assert_design "issue editor #{label}", lacking: [ "scroll regions" ]
       show_pane "Output", width
-      assert_text "Opens an issue."
+      assert_text "This event opens an issue."
       assert_design "issue editor #{label}, Output", lacking: [ "scroll regions" ]
 
       %w[ orders archive ].zip([ "Deduplication ID", "Type" ]).each do |name, about|
@@ -76,21 +76,20 @@ class RecordsTest < ApplicationSystemTestCase
     add_field "body", "reason"
     add_field "labels", "status"
     add_field "same issue for", "dispute"
-    assert_text "Opens an issue for dp_1. Later events with this value comment on it."
+    assert_text "This event opens an issue for dp_1. Later events with this value comment on it."
     assert_selector ".output-tags", exact_text: "Open needs_response", normalize_ws: true
     assert_selector ".output-payload", text: "\\\\<!here> @\u2060octocat"
     assert_empty @tracker.requests
 
     click_on "Send test"
     assert_text "GitHub answered 201 Created. It opened issue #214."
-    find(".editor-event", match: :first).click
-    assert_text "Comments on #214."
+    assert_text "This event comments on #214."
     assert_no_selector ".output-tags"
     click_on "Create connection"
     assert_text "Created github to disputes."
 
     click_on "github to disputes"
-    assert_text "Comments on #214."
+    assert_text "This event comments on #214."
     assert_selector ".output-request-line", text: "/repos/acme/billing/issues/214/comments"
 
     perform_enqueued_jobs { record({ dispute: "dp_1", reason: "Evidence is due", status: "open" }) }
@@ -113,15 +112,15 @@ class RecordsTest < ApplicationSystemTestCase
     select "github", from: "Source"
     add_field "title", "reason"
     add_field "same issue for", "dispute"
-    assert_text "Opens an issue for dp_1."
+    assert_text "This event opens an issue for dp_1."
     select "eng", from: "Destination"
     assert_selector ".output-subject", exact_text: "Paid back"
-    assert_text "Opens an issue for dp_1."
+    assert_text "This event opens an issue for dp_1."
     assert_selector ".output-payload", text: "(the ID of team ENG)"
 
     click_on "JavaScript"
     fill_in "JavaScript", with: "return { body: body.reason, key: body.dispute, state: body.status === 'won' ? 'closed' : '' }"
-    assert_text "Opens an issue for dp_1 and closes it, since there is none yet."
+    assert_text "This event opens an issue for dp_1 and closes it, since there is none yet."
     assert_selector ".output-tags", exact_text: "Closed"
 
     select "archive", from: "Destination"

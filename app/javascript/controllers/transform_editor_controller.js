@@ -135,8 +135,13 @@ export default class extends Controller {
   select(index) {
     this.state.selected = index
     this.inputPane.paintEnvelope()
-    this.askServer(this.isCode && this.state.ranWith !== this.version() ? this.state.events : [ this.selectedEvent() ], 0)
+    this.askAgain()
     this.paint()
+  }
+
+  // The selected event, and all of them when the code has not run on them yet.
+  askAgain() {
+    this.askServer(this.isCode && this.state.ranWith !== this.version() ? this.state.events : [ this.selectedEvent() ], 0)
   }
 
   // ---------- running ----------
@@ -281,6 +286,7 @@ export default class extends Controller {
     }
     state.testing = false
     this.testTarget.disabled = !this.selectedEvent()
+    this.askAgain() // since a test can open the issue that this event comments on from now on
     this.outputPane.render()
     this.outputPane.test.scrollIntoView({ block: "nearest" })
   }

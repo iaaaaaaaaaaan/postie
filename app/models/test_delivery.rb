@@ -29,6 +29,8 @@ class TestDelivery
 
       if outcome.is_a?(Destination::Delivered)
         Result.new(status: "send", title: "Test #{@destination.class.taken}", text: @destination.explain(exchange.response_code, exchange.response_body), answer:)
+      elsif @destination.has_event?(message, exchange)
+        Result.new(status: "skip", title: "Nothing #{@destination.class.taken}", text: "#{@destination.who.upcase_first} let postie in. It has this event at the same key already, and postie writes over nothing.")
       elsif exchange.error
         Result.new(status: "error", title: "The test failed", text: exchange.error)
       else

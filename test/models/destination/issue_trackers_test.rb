@@ -259,13 +259,13 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
 
       preview = destination.preview(a_message(id: "dp_1"))
       assert_match "Dispute", preview[:request_body]
-      assert_equal [ true, "Opens an issue for dp_1. Later events with this value comment on it." ], [ preview[:opens], preview[:about]["This event"] ]
+      assert_equal [ true, "opens an issue for dp_1. Later events with this value comment on it." ], [ preview[:opens], preview[:about]["This event"] ]
 
       receive(id: "dp_1")
       requests_to_tracker
-      assert_equal "Comments on #{name_of(tracker, 0)}.", destination.preview(a_message(id: "dp_1"))[:about]["This event"]
+      assert_equal "comments on #{name_of(tracker, 0)}.", destination.preview(a_message(id: "dp_1"))[:about]["This event"]
       closing = destination.preview(a_message(id: "dp_1", state: "closed"))
-      assert_equal [ false, "Closes #{name_of(tracker, 0)}." ], [ closing[:opens], closing[:about]["This event"] ]
+      assert_equal [ false, "closes #{name_of(tracker, 0)}." ], [ closing[:opens], closing[:about]["This event"] ]
       assert_empty @tracker.requests
     end
   end
@@ -442,6 +442,18 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
     delivery = receive(id: "dp_1")
 
     assert_equal [ "failed", "Linear made nothing of this. You do not have permission" ], [ delivery.status, delivery.attempts.sole.error ]
+  end
+
+  # The type by which Linear's own SDK tells such an error: https://github.com/linear/linear/blob/master/packages/sdk/src/error.ts
+  test "linear: a refusal for want of a permission says which ones the key needs, whatever its status" do
+    connect :linear
+    refusal = { errors: [ { message: "Invalid scope: `write` required", extensions: { type: "forbidden", userError: true } } ] }.to_json
+
+    @refuse = ->(_) { [ 200, {}, [ refusal ] ] }
+    assert_equal "Linear made nothing of this. Invalid scope: `write` required. The API key needs Read, Create and update issues, and Create comments.", receive(id: "dp_1").attempts.sole.error
+
+    @refuse = ->(_) { [ 400, {}, [ refusal ] ] }
+    assert_equal "Linear answered 400 Bad Request. The API key may not do this. It needs Read, Create and update issues, and Create comments.", said(receive(id: "dp_1"))
   end
 
   # ---------- answers ----------

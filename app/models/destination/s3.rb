@@ -26,17 +26,24 @@ class Destination::S3 < Destination
     stored = super
     return stored unless stored.exchange.response_code == 412
 
-    case look_at_object(message)
+    case look_at_object(message) { |response| response["x-amz-meta-postie-delivery"] == message.id }
     in Destination::Retry => again then again
     in Destination::Delivered then Destination::Delivered.new(stored.exchange.with(error: "An earlier try had stored it already."))
     in Destination::Rejected then stored
     end
   end
 
+  # From another delivery to the same key, or from an earlier test.
+  def has_event?(message, exchange)
+    exchange.response_code == 412 && look_at_object(message) { |response| response["x-amz-meta-postie-event"] == message.event.id.to_s }.is_a?(Destination::Delivered)
+  end
+
   def preview(message)
     request = request_for(message)
+    shown = super
 
-    { **super, about: { "Bucket" => bucket_url, "Key" => key_for(message), "Type" => request.headers["content-type"] } }
+    # A preview writes … in the ID of a delivery that is still to come, and a URL would show that as %E2%80%A6.
+    { **shown, request_line: shown[:request_line].sub(ERB::Util.url_encode(message.id), message.id), about: { "Bucket" => bucket_url, "Key" => key_for(message), "Type" => request.headers["content-type"] } }
   end
 
   private
@@ -56,10 +63,10 @@ class Destination::S3 < Destination
     end
 
     # What is at the key, when something is. Only this delivery writes under a key that postie made, so that one is its own.
-    def look_at_object(message)
+    def look_at_object(message, &expected)
       return Destination::Delivered.new(nil) if message.payload["key"].blank?
 
-      outcome_of(signed_for_object("HEAD", message, {}, "")) { |response| response["x-amz-meta-postie-delivery"] == message.id }
+      outcome_of(signed_for_object("HEAD", message, {}, ""), &expected)
     end
 
     def object_uri(key)
@@ -102,7 +109,7 @@ class Destination::S3 < Destination
       when "AuthorizationHeaderMalformed", "PermanentRedirect", "TemporaryRedirect" then "The bucket is in #{body[%r{<Region>([\w-]+)</Region>}, 1] || "another region"}, and the URL or Region here says something else."
       else
         case code
-        when 200..299 then "Your consumer reads it from there."
+        when 200..299 then "It stored the object."
         when 409 then "Another write to this key was under way."
         when 501 then "This store cannot write only where no object is yet (If-None-Match), and postie writes over nothing."
         when 412 then "An object is at this key already, and postie writes over nothing. Give each event a key of its own."

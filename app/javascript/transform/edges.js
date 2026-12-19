@@ -299,11 +299,11 @@
   // The names that a text has with commas between them, or a list of JavaScript. A list of the event is in a text as JSON,
   // and an item of it can be an object with a name, as GitHub sends its labels.
   function listOf(value, nonce) {
-    const named = (items) => [].concat(items).map((item) => text(item && item.name ? item.name : item)).join(",")
+    const named = (items) => [ items ].flat(Infinity).map((item) => text(item && item.name ? item.name : item)).join(",")
     const read = (string) => {
       try { return /^[[{]/.test(string) ? named(JSON.parse(string)) : string } catch (e) { return string }
     }
-    return RichText.line(Array.isArray(value) ? named(value) : value, nonce, read).split(",").map((name) => name.trim()).filter(Boolean)
+    return RichText.line(typeof value === "object" ? named(value) : value, nonce, read).split(",").map((name) => name.trim()).filter(Boolean)
   }
 
   const listed = (names) => (names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and "))
@@ -335,7 +335,7 @@
     text: ({ text: string }) => escape(string),
     link: ({ href, text: label }) => (label === href ? `<${address(href)}>` : `[${escape(labelled(label))}](${address(href).replace(/[()]/g, percent)})`),
     date: (piece) => piece.text,
-    code: (string) => (/[`\n]/.test(string) ? escape(string) : `\`${string}\``),
+    code: (string) => (/[`\n]/.test(string) ? null : `\`${string}\``),
     bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
   })
   // Four spaces or a tab at the start of a line are code too, so those are spaces of another kind.
@@ -462,7 +462,7 @@
   const mattermostSyntax = markdownSyntax(mattermostText, (url) => encoded(url).replace(/@/g, percent))
   const MATTERMOST = {
     ...mattermostSyntax,
-    code: (string) => (string.includes("|") ? mattermostText(string) : mattermostSyntax.code(string)),
+    code: (string) => (string.includes("|") ? null : mattermostSyntax.code(string)),
     mention: ({ id }) => `${JOINER}@${id}${JOINER}` // else the text before or after it could make it another name
   }
   const mattermost = messenger({
@@ -521,12 +521,13 @@
   // webhook apart from what is next to them, also after a mention, and a URL goes to the address that GitHub has for a
   // link without a note. Two $ make a formula, which can hold a link of its own, and only a tag around each keeps them
   // apart. A backslash before < and & leaves no HTML of a webhook, so none can write the comment that postie knows its own
-  // issues by. Nothing of this holds in a title: GitHub tells of mentions in a body and of references in a conversation,
-  // and a title makes neither.
+  // issues by. A bare URL would take the backslash along, so a joiner keeps GitHub from reading ftp:// as one. Nothing of
+  // this holds in a title: GitHub tells of mentions in a body and of references in a conversation, and a title makes
+  // neither.
   // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls
   // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
   // https://docs.github.com/en/rest/using-the-rest-api/issue-event-types#mentioned
-  const githubText = (string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/(^|\W)@(?=\w|$)/g, `$1@${JOINER}`)
+  const githubText = (string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/ftp:(?=\/\/)/gi, `$&${JOINER}`).replace(/(^|\W)@(?=\w|$)/g, `$1@${JOINER}`)
     .replace(/(?:#|\bGH-|\/(?:issues|pull|discussions)\/)(?=\d|$)/gi, `$&${JOINER}`)
   // Both trackers also read &#49; in a URL as a 1.
   const addressed = (url) => encoded(url).replace(/&(?=#?\w+;)/g, "&amp;")

@@ -79,13 +79,14 @@ module Destination::IssueTracker
       OpenSSL::HMAC.hexdigest("SHA256", SECRET, text)
     end
 
+    # Goes on after "This event".
     def move(issue, message)
       value = message.payload["key"]
 
-      if issue then "#{closing?(message) ? "Closes" : "Comments on"} #{name_of(issue)}."
-      elsif value.blank? then "Opens an issue#{" and closes it" if closing?(message)}."
-      elsif closing?(message) then "Opens an issue for #{value} and closes it, since there is none yet."
-      else "Opens an issue for #{value}. Later events with this value comment on it."
+      if issue then "#{closing?(message) ? "closes" : "comments on"} #{name_of(issue)}."
+      elsif value.blank? then "opens an issue#{" and closes it" if closing?(message)}."
+      elsif closing?(message) then "opens an issue for #{value} and closes it, since there is none yet."
+      else "opens an issue for #{value}. Later events with this value comment on it."
       end
     end
 end

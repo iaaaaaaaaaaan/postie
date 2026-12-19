@@ -32,7 +32,7 @@ class Transform::RecordsTest < ActiveSupport::TestCase
   # A list of the event is in a text as JSON, and GitHub's own labels are objects.
   test "a list of the event gives a label for each item" do
     flow = ->(*parts) { sending(body: [ text("a") ], labels: parts) }
-    event = { "labels" => [ "bug", "p1", " good  first issue", nil ], "objects" => [ { "id" => 1, "name" => "bug" }, { "id" => 2, "name" => "p1" } ], "label" => { "name" => "bug" }, "none" => [], "odd" => "[bug" }
+    event = { "labels" => [ "bug", "p1", " good  first issue", nil ], "objects" => [ { "id" => 1, "name" => "bug" }, { "id" => 2, "name" => "p1" } ], "label" => { "name" => "bug" }, "none" => [], "odd" => "[bug", "nested" => [ "bug", [ "p1", { "name" => "p2" } ] ] }
 
     {
       flow.(value("labels")) => [ "bug", "p1", "good first issue" ],
@@ -40,8 +40,11 @@ class Transform::RecordsTest < ActiveSupport::TestCase
       flow.(value("objects"), text(",billing")) => [ "bug", "p1", "billing" ],
       flow.(value("label"), text(","), value("odd")) => [ "bug", "[bug" ],
       flow.(value("none")) => nil,
+      flow.(value("nested")) => [ "bug", "p1", "p2" ],
       code("return { body: 'a', labels: body.labels }") => [ "bug", "p1", "good first issue" ],
       code("return { body: 'a', labels: body.objects }") => [ "bug", "p1" ],
+      code("return { body: 'a', labels: body.label }") => [ "bug" ],
+      code("return { body: 'a', labels: [ body.objects, 'billing' ] }") => [ "bug", "p1", "billing" ],
       code("return { body: 'a', labels: 'billing, ' + github.text(body.objects) }") => [ "billing", "bug", "p1" ]
     }.each { |transform, labels| assert_equal [ labels ], [ send_to("github_issues", transform, event).payload["labels"] ], transform }
   end
@@ -69,6 +72,7 @@ class Transform::RecordsTest < ActiveSupport::TestCase
     "[a](https://evil.example) <https://evil.example|b>" => TRACKERS.index_with { "\\[a\\](<https://evil.example>) \\<<https://evil.example%7Cb>\\>" },
     "[a][b]\n\n[b]: https://evil.example" => TRACKERS.index_with { "\\[a\\]\\[b\\]\n\n\\[b\\]: <https://evil.example>" },
     "<!-- postie a b --> <img src=x> &lt;" => TRACKERS.index_with { "\\<!-- postie a b --> \\<img src=x> \\&lt;" },
+    "ftp://a_b.example<img src=x> FTP://a<!-- postie a b -->" => { "github_issues" => "ftp:#{J}//a\\_b.example\\<img src=x> FTP:#{J}//a\\<!-- postie a b -->" },
     "$\\href{//evil.example}{a}$" => { "github_issues" => "<span>$</span>\\\\href{//evil.example}{a}<span>$</span>" },
     "$5" => { "github_issues" => "$5" },
     "+++ a\n# b" => { "github_issues" => "\\+++ a\n\\# b", "linear" => "\\+++ a  \n\\# b" },
@@ -125,7 +129,14 @@ class Transform::RecordsTest < ActiveSupport::TestCase
     flow = sending body: [ text("`"), value("text"), text("`") ]
 
     assert_equal "a  \nhttps:#{J}//linear.#{J}app/acme/issue/ENG-1", send_to("linear", flow, "text" => "a\nhttps://linear.app/acme/issue/ENG-1").payload["body"]
-    assert_equal "a\nhttps://github.com/acme/billing/issues/#{J}5", send_to("github_issues", flow, "text" => "a\nhttps://github.com/acme/billing/issues/5").payload["body"]
+    assert_equal "a\n<https://redirect.github.com/acme/billing/issues/5>", send_to("github_issues", flow, "text" => "a\nhttps://github.com/acme/billing/issues/5").payload["body"]
+  end
+
+  # GitHub takes a backslash right after a URL into its link, and then reads the < after it as HTML.
+  test "a URL in code of several lines ends before the HTML of a webhook" do
+    flow = sending body: [ text("`"), value("text"), text("`") ]
+
+    assert_equal "a\n<https://example.com/a_b>\\<img src=x>", send_to("github_issues", flow, "text" => "a\nhttps://example.com/a_b<img src=x>").payload["body"]
   end
 
   test "GitHub mentions a person by their address or their login, and never by a name that they have elsewhere" do

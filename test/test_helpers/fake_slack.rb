@@ -87,10 +87,10 @@ class FakeSlack
     # A bucket keeps the first object at a key, as If-None-Match asks for.
     def object_at(env)
       there = @objects[env["PATH_INFO"]]
-      return there ? [ 200, "", { "x-amz-meta-postie-delivery" => there } ] : [ 404, "" ] if env["REQUEST_METHOD"] == "HEAD"
+      return there ? [ 200, "", there ] : [ 404, "" ] if env["REQUEST_METHOD"] == "HEAD"
       return [ 412, "<Error><Code>PreconditionFailed</Code></Error>" ] if there
 
-      @objects[env["PATH_INFO"]] = env["HTTP_X_AMZ_META_POSTIE_DELIVERY"]
+      @objects[env["PATH_INFO"]] = { "x-amz-meta-postie-event" => env["HTTP_X_AMZ_META_POSTIE_EVENT"], "x-amz-meta-postie-delivery" => env["HTTP_X_AMZ_META_POSTIE_DELIVERY"] }
       [ 200, "" ]
     end
 
