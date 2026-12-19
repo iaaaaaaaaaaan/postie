@@ -44,6 +44,14 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Created gitlab.", flash[:notice]
   end
 
+  test "create leads to the wire while no event has ever come" do
+    Event.delete_all
+
+    post sources_path, params: { source: { name: "gitlab", kind: "stripe" } }
+
+    assert_redirected_to root_path
+  end
+
   test "create does not set the token or the secret" do
     post sources_path, params: { source: { name: "gitlab", token: "a chosen token", signing_secret: "a chosen secret" } }
 

@@ -107,6 +107,10 @@
         ] %>
   <% end %>
 
+  <%= render "components/section", title: "Progress" do %>
+    <%= render "ui/progress", title: "From nothing to a first message", items: [ "What sends", "First event", "Where it goes", "First message" ], done: 2 %>
+  <% end %>
+
   <%= render "components/section", title: "Filter chips" do %>
     <div class="chips" role="group" aria-label="Show events from">
       <%= wire_chip "All sources", radio_button_tag(:chip, "all", true), count: "1,018" %>

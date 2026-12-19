@@ -1,0 +1,62 @@
+@layer components {
+  .progress {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    inline-size: 100%;
+    margin: 0;
+    padding: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--line-sm);
+    text-align: center;
+    list-style: none;
+  }
+
+  .progress-step {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: var(--space-4);
+
+    /* The wire from the step before. */
+    &:not(:first-child)::before {
+      position: absolute;
+      inset-block-start: var(--space-12);
+      inset-inline: calc(-50% + var(--space-16)) calc(50% + var(--space-16));
+      border-block-start: 2px solid var(--color-border);
+      translate: 0 -50%;
+      content: "";
+    }
+
+    &:is(.is-done, [aria-current])::before {
+      border-color: var(--color-accent);
+    }
+
+    &[aria-current] {
+      color: var(--color-text);
+      font-weight: 600;
+    }
+  }
+
+  .progress-bead {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-24);
+    block-size: var(--space-24);
+    border: 1px solid var(--color-border-control);
+    border-radius: var(--radius-full);
+    background: var(--color-raised);
+
+    .is-done > & {
+      border-color: var(--color-accent);
+      background: var(--color-selected);
+      color: var(--color-accent-text);
+    }
+
+    [aria-current] > & {
+      border: 2px solid var(--color-accent);
+    }
+  }
+}

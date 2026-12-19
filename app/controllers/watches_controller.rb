@@ -12,7 +12,7 @@ class WatchesController < ApplicationController
 
     if @watch.save
       Watch.look_at(@watch.id)
-      redirect_to @watch.source, notice: "Created #{@watch.name}."
+      redirect_to (FirstRun.new.step == :event ? root_path : @watch.source), notice: "Created #{@watch.name}."
     else
       render :new, status: :unprocessable_content
     end
@@ -24,7 +24,7 @@ class WatchesController < ApplicationController
   def update
     if @watch.change(watch_params)
       Watch.due.look_at(@watch.id)
-      redirect_to @watch.source, status: :see_other, notice: "Saved #{@watch.name}."
+      redirect_to (FirstRun.new.step == :event ? root_path : @watch.source), status: :see_other, notice: "Saved #{@watch.name}."
     else
       render :edit, status: :unprocessable_content
     end

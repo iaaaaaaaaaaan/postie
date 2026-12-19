@@ -13,7 +13,7 @@
   <% idle.each do |source| %>
     <div class="wire-note">
       <p><strong><%= source.name %></strong> sends events that go nowhere yet.</p>
-      <%= ui_button "Send it somewhere", href: new_connection_path, size: :sm %>
+      <%= ui_button "Send it somewhere", href: new_connection_path(source_id: source), size: :sm %>
     </div>
   <% end %>
 </section>

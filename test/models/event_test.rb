@@ -1,6 +1,8 @@
 require "test_helper"
 
 class EventTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   {
     "an object" => [ '{"a":[1,"é"]}', { "a" => [ 1, "é" ] } ],
     "a number" => [ "1", 1 ],
@@ -52,6 +54,23 @@ class EventTest < ActiveSupport::TestCase
     event = sources(:github).events.create!(headers: {}, body: "{}", refused_at: "2026-12-11 09:37:00 UTC")
 
     assert_equal "2026-12-11T09:37:00.000Z", event.envelope.dig(:event, :received_at)
+  end
+
+  test "an event that came before the connections of its source goes out once" do
+    event = events(:push)
+    assert_equal 0, event.send_late
+
+    2.times { |number| Connection.create!(source: event.source, destination: Destination::Slack.create!(name: number, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
+
+    assert_enqueued_jobs(2) { assert_equal 2, event.send_late }
+    assert_no_enqueued_jobs { assert_equal 0, Event.find(event.id).send_late }
+  end
+
+  test "an event is a sample when postie made it" do
+    source = sources(:github)
+
+    assert_predicate source.receive(source.sample(source.sender)), :sample?
+    assert_not_predicate source.receive(Webhook.new(headers: { "user-agent" => "GitHub-Hookshot/1" }, body: "{}")), :sample?
   end
 
   test "deleting a source deletes its events, and no others" do

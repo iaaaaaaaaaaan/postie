@@ -1,0 +1,27 @@
+<% connection, delivery, event = first_run.connection, first_run.delivery, first_run.event %>
+<% source, destination = connection.source, connection.destination %>
+<%= render layout: "wire/guide", locals: { title: first_message_title(source, destination, delivery), done: 3 } do %>
+  <% if first_run.stuck? %>
+    <p role="status">
+      <%= delivery.state == :skipped ? "The flow of the connection left this event out." : answer_in_full(delivery) %>
+      <%= "postie tries again by itself." if delivery.state == :retrying %>
+      Change what is wrong, and then send one more.
+    </p>
+    <div class="guide-actions">
+      <%= ui_button "Edit #{destination.name}", href: edit_destination_path(destination), variant: delivery.last_attempt ? :primary : :secondary unless delivery.state == :skipped %>
+      <%= ui_button "Edit the connection", href: edit_connection_path(connection), variant: delivery.last_attempt ? :secondary : :primary %>
+      <%= another_event_control source %>
+    </div>
+  <% elsif delivery %>
+    <p role="status">postie sends <strong><%= event.summary.title %></strong> to <strong><%= destination.name %></strong>. This page says when it is there.</p>
+  <% elsif event %>
+    <p>Each new event goes there by itself from now on. The one that is here, <strong><%= event.summary.title %></strong>, came before. Send it too, and watch it arrive.</p>
+    <div class="guide-actions"><%= ui_button "Send it now", href: event_release_path(event), method: :post, icon: :destinations, variant: :primary %></div>
+  <% else %>
+    <p>The next event from <strong><%= source.name %></strong> goes there by itself.</p>
+    <div class="guide-actions">
+      <%= another_event_control source %>
+      <%= ui_button source.watch ? "See its checks" : "See its URL", href: source_path(source) %>
+    </div>
+  <% end %>
+<% end %>

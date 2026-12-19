@@ -39,6 +39,16 @@ class Event < ApplicationRecord
     refused_at?
   end
 
+  # Whether postie made it itself, see Source::Intake#sample.
+  def sample?
+    headers["user-agent"] == Source::Intake::SAMPLED_BY
+  end
+
+  # Sends an event that came before its source had a connection, once. Returns how many connections took it.
+  def send_late
+    with_lock { repeat? || deliveries.exists? ? 0 : deliver_later }
+  end
+
   # What a transform reads. The editor gets the same JSON as the server.
   def envelope
     {

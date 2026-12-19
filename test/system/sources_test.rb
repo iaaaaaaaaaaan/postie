@@ -33,6 +33,8 @@ class SourcesTest < ApplicationSystemTestCase
       fill_in "Name", with: LONG_NAME
       click_on "Create source"
       assert_text "Created #{LONG_NAME}."
+      click_on "Name, signature check and more"
+      assert_selector "h1", text: LONG_NAME
       assert_design "source #{label}, with a long name", lacking: [ "scroll regions" ]
 
       find("summary", text: "Send a sample").click
@@ -163,6 +165,7 @@ class SourcesTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     visit new_source_path
     click_on "Create source"
+    click_on "Name, signature check and more"
     assert_selector "h1", text: "Webhooks"
 
     find("summary", text: "Send a sample").click
