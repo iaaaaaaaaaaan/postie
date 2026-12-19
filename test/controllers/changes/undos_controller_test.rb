@@ -108,6 +108,16 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a watched URL that goes says so on its page and in its form" do
+    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
+    watch.source.delete_later
+
+    [ source_path(watch.source), edit_watch_path(watch) ].each do |page|
+      get page
+      assert_select "turbo-frame#newest-change:not([hidden]) .going .alert-title", /\AReleases is deleted in \d+ s\.\z/
+    end
+  end
+
   test "a press that comes after the end says so where the log has it" do
     @source.delete_later
     deletion = Change.last

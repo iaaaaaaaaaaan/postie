@@ -45,6 +45,35 @@ class Source < ApplicationRecord
     connections.includes(:source, :destination)
   end
 
+  # A watch is a part of its source, and a watched source takes no webhooks at a URL of its own.
+  def setup_values
+    return super unless kind == Kind::WATCHED.key
+
+    { **super.except("token"), **watch&.setup_values.to_h.transform_keys { "watch.#{it}" } }
+  end
+
+  def side_of(name, value)
+    name.start_with?("watch.") ? watch_as_it_was.side_of(name.delete_prefix("watch."), value) : super
+  end
+
+  def label_for(name)
+    name.start_with?("watch.") ? watch_as_it_was.label_for(name.delete_prefix("watch.")) : super
+  end
+
+  # Also the name goes through the watch then, as it does on the page.
+  def put_back(values)
+    watched = values.select { |name, _| name.start_with?("watch.") }
+    return super if watched.empty?
+
+    changed = reload_watch # The lock reads this source again, and that forgets its watch.
+    changed.change(values.transform_keys { it.delete_prefix("watch.") }).tap { errors.merge!(changed.errors) unless it }
+  end
+
+  # The address of its watch leads here too.
+  def change_places
+    [ change_place, ("watch:#{watch.id}" if watch&.id) ].compact
+  end
+
   def why_not_back(name, side)
     "Its next webhook would say again what sends to it." if name == "kind" && side.value.nil?
   end
@@ -60,6 +89,9 @@ class Source < ApplicationRecord
   end
 
   private
+    # Gone with the source, when the log writes down what that was.
+    def watch_as_it_was = watch || Watch.new
+
     def words_for(name, value)
       case name
       when "kind" then Kind.find(value)&.title || super

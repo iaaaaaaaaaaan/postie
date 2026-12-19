@@ -25,6 +25,13 @@ en:
         token:
           leads: true
           changed: { did: "replaced the URL of", done: "URL replaced" }
+        watch:
+          changed: { did: "changed the setup of", done: "Setup changed" }
+          url:
+            leads: true
+            changed: { did: "changed the watched URL of", done: "Watched URL changed" }
+          every:
+            changed: { did: "changed how often postie checks", done: "Time between checks changed" }
         signature_check:
           leads: true
           set: { did: "turned on signature checks for", done: "Signature checks turned on" }

@@ -22,9 +22,17 @@ class ChangeTest < ActiveSupport::TestCase
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     person = User.create!(email_address: "mina@example.com")
+    watch = watching
 
     {
       -> { Source.create!(name: "Shop") } => "added the source",
+      -> { Watch.for_new_source(name: "Deploys", url: "https://status.example.com/feed.xml").save! } => "added the source",
+      -> { watch.change(name: "Releases of today") } => "renamed",
+      -> { watch.change(url: "https://status.example.com/other.xml") } => "changed the watched URL of",
+      -> { watch.change(every: 60) } => "changed how often postie checks",
+      -> { watch.change(sign_in: "bearer", token: "canary") } => "changed the setup of",
+      -> { watch.change(items_path: "data.deploys") } => "changed the setup of",
+      -> { watch.change(url: "https://other.example.com/feed.xml", sign_in: "none") } => "changed the watched URL of",
       -> { @source.update!(kind: "stripe") } => "changed the kind of",
       -> { @source.replace_token } => "replaced the URL of",
       -> { @source.replace_token(keep: 1.hour) } => "replaced the URL of",
@@ -124,6 +132,34 @@ class ChangeTest < ActiveSupport::TestCase
     assert_equal [ "postie", nil, "set the kind of", "Stripe" ], Change.last.then { [ it.actor_name, it.actor_id, it.did, it.subject_name ] }
   end
 
+  test "a watched URL is a part of its source, and the log says of a text in it only that it changed" do
+    watch = watching(sign_in: "header", header_name: "x-api-key", header_value: "canary")
+    created = Change.last
+    assert_equal [ "added the source", "Releases" ], [ created.did, created.subject_name ]
+    assert_equal [ [ "Name", "none", "Releases" ], [ "Kind", "none", "Watched URL" ], [ "URL", "none", "at example.com" ], [ "Minutes between checks", "none", "15" ],
+      [ "Sign in", "none", "A header of its own" ], [ "Header name", "none", "saved" ], [ "Header value", "none", "saved" ] ], read(created)
+
+    watch.change(name: "Deploys", url: "https://status.example.org/feed.xml", every: 60, sign_in: "basic", user: "canary", password: "canary", items_path: "data.canary", id_path: "canary")
+    assert_equal [ [ "Name", "Releases", "Deploys" ], [ "URL", "at example.com", "at example.org" ], [ "Minutes between checks", "15", "60" ],
+      [ "Path to the items", "none", "saved" ], [ "Path to the id of an item", "none", "saved" ], [ "Sign in", "A header of its own", "User and password" ],
+      [ "Header name", "saved", "none" ], [ "Header value", "saved", "none" ], [ "User", "none", "saved" ], [ "Password", "none", "saved" ] ], read(Change.last)
+
+    watch.source.reload.destroy!
+    assert_equal [ [ "Name", "Deploys", "none" ], [ "Kind", "Watched URL", "none" ], [ "URL", "at example.org", "none" ] ], read(Change.last).first(3)
+    assert_not_includes Change.where(subject_id: watch.source_id).map { it.aspects.to_json }.join, "canary"
+  end
+
+  test "a check of a watched URL, and what it finds, is no change" do
+    watch = watching(url: "http://127.0.0.1:1/feed.xml")
+
+    assert_no_difference -> { Change.count } do
+      assert_not Watch.look_at(watch.id).passed
+      Watch.find(watch.id).update!(etag: "an etag", last_modified: "today", looked_at: Time.current, failures: 0)
+      watch.reload.seen_items.create!(key: "1")
+      watch.change(every: watch.every)
+    end
+  end
+
   test "a change shows at everything that it touches, and at both ends of a move" do
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     @connection.update!(destination: other)
@@ -174,7 +210,8 @@ class ChangeTest < ActiveSupport::TestCase
   end
 
   test "a long value and many connections take little room" do
-    @source.update!(name: "n" * 5000)
+    @source.update_columns(name: "n" * 5000) # from before a name had a limit
+    @source.update!(name: "m")
     assert_operator Change.last.then { it.subject_name.length + it.aspects.to_json.length }, :<, 500
 
     15.times { Connection.create!(source: @source, destination: @destination, transform: sending("A push")) }
@@ -196,6 +233,10 @@ class ChangeTest < ActiveSupport::TestCase
   end
 
   private
+    def watching(**)
+      Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml", **).tap(&:save!)
+    end
+
     def read(change)
       change.reload.aspects.map { [ it.label, it.was.text, it.is.text ] }
     end

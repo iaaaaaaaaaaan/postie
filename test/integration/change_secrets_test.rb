@@ -38,6 +38,35 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "whatever is typed for a watched URL is in no change and on no page of the log, and an undo brings none of it back" do
+    Watch::SignIn::KINDS.each_key do |sign_in|
+      typed = ->(i) do
+        { url: "http://127.0.0.1:1/canary#{i}?canary#{i}k=1", every: "15", items_path: "canary#{i}i", id_path: "canary#{i}d", sign_in:, **Watch::SignIn::FIELDS.values.flatten.index_with { |name| "canary#{i}-#{name.to_s.dasherize}" } }
+      end
+
+      log = capture_log do
+        post watches_path, params: { watch: { name: "Releases", **typed[1] } }
+        assert_response :redirect, css_select(".field-error").text
+        patch watch_path(Watch.last), params: { watch: typed[2] }
+        patch watch_path(Watch.last), params: { watch: { items_path: "", id_path: "", sign_in: "none" } }
+        Change.ids.each { post change_undo_path(it) }
+        get changes_path(at: "source")
+      end
+
+      watch = Watch.last
+      assert_equal [ "http://127.0.0.1:1/canary2?canary2k=1", nil, nil ], [ watch.url, watch.items_path, watch.id_path ], "no undo of a typed text"
+      changes = Change.where(subject: watch.source)
+      assert_equal 3, changes.count
+      assert_select ".change", minimum: 3
+      assert_no_match(/canary/, changes.map { it.aspects.to_json }.join, sign_in)
+      assert_no_match(/canary/, response.body, sign_in)
+      assert_no_match(/canary/, log, sign_in)
+
+      watch.source.destroy!
+      assert_no_match(/canary/, Change.last.aspects.to_json, sign_in)
+    end
+  end
+
   # On a page they would be a correction: the key goes to the field that it belongs in.
   test "a key that a person put into the wrong field is gone from every page once it is corrected" do
     key = "7f3a9c1e5b8d2046a1c3e5f7092b4d6f"
