@@ -102,9 +102,9 @@ class Destination::LineTest < ActiveSupport::TestCase
   test "one event that the endpoint always stumbles over holds up no other, for 3 days" do
     @answers = { 1 => 500 }
     receive 1..1
-    run_jobs_for 2.hours
+    run_jobs_for 5.hours
     assert @destination.reload.up?
-    assert_operator @got.size, :>, 3
+    assert_operator @got.size, :>, Attempt::KEPT
 
     receive 2..2
     run_due_jobs
@@ -124,6 +124,39 @@ class Destination::LineTest < ActiveSupport::TestCase
     receive 3..4
     run_jobs_for 10.minutes
     assert_equal [ 3, 4 ], Delivery.delivered.map { number_of(it) }.sort
+  end
+
+  test "tries from before a move to this destination say nothing about it" do
+    @answers = { 1 => 500 }
+    receive 1..1
+    run_jobs_for 90.seconds
+    broken = start_endpoint { [ 503, {}, [] ] }
+    other = Connection.create!(source: sources(:shop), destination: forward(url: broken.url), transform: Transform.starter("http"))
+    3.times { other.source.events.create!(headers: {}, body: { n: 2 + it }.to_json) }
+    run_jobs_for 30.seconds - 1
+    assert_equal 3, broken.requests.size
+
+    travel 1.second
+    other.update!(destination: @destination)
+    run_due_jobs
+
+    assert_equal [ 1, 1, 1, 2, 3, 4 ], numbers
+    assert @destination.reload.up?
+    assert_equal 3, other.deliveries.delivered.count
+  end
+
+  test "a burst in one message that a chat always stumbles over counts as one" do
+    got = []
+    slack = start_endpoint do |request|
+      got << JSON.parse(request.body)["text"]
+      [ got.last.include?("events from") ? 500 : 200, {}, [] ]
+    end
+    @connection.update!(destination: Destination::Slack.create!(name: "deploys", webhook_url: "#{slack.url}/services/a"), transform: sending("push ", path: "body.n"), bundle_over: 3)
+    receive 1..8
+    run_jobs_for 5.minutes
+
+    assert_operator got.count { it.include?("5 events from") }, :>=, 3
+    assert @connection.reload.destination.up?
   end
 
   test "an event that makes no request does not cost a try" do
@@ -175,8 +208,8 @@ class Destination::LineTest < ActiveSupport::TestCase
     receive 1..1
     run_due_jobs
 
-    @destination.hear(Destination::Delivered.new(exchange: nil), Time.current)
-    @destination.hear(Destination::Retry.new(exchange: nil, wait: 5.seconds), Time.current)
+    @destination.hear(Delivery.last, Destination::Delivered.new(exchange: nil), Time.current)
+    @destination.hear(Delivery.last, Destination::Retry.new(exchange: nil, wait: 5.seconds), Time.current)
 
     assert @destination.reload.throttled?
     assert_equal @start + 30.seconds, @destination.next_turn_at

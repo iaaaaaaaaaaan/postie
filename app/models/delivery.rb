@@ -46,7 +46,7 @@ class Delivery < ApplicationRecord
       destination.line_up
     else
       outcome, sent_at = deliver
-      destination.hear(outcome, sent_at) if outcome
+      destination.hear(self, outcome, sent_at) if outcome
     end
   end
 

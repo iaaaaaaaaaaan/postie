@@ -78,8 +78,8 @@ module Destination::Line
   end
 
   # What the answer to a delivery outside of the line says about the destination.
-  def hear(outcome, sent_at)
-    change_line { learn(outcome, sent_at) }
+  def hear(delivery, outcome, sent_at)
+    change_line { learn(delivery, outcome, sent_at) }
   end
 
   private
@@ -94,7 +94,7 @@ module Destination::Line
       outcome, sent_at = down? ? try_out(delivery) : try_one(delivery)
 
       with_lock(LOCK) do
-        learn(outcome, sent_at) if outcome
+        learn(delivery, outcome, sent_at) if outcome
         next_turn time_after(sent_at) unless outcome && (throttled? || down?)
       end
       true
@@ -130,21 +130,21 @@ module Destination::Line
 
     # A refusal shows that the destination works, but not while it is down. What answers then can be a proxy with
     # a 404, or the destination without its old token, and everything that waits would fail too.
-    def learn(outcome, sent_at)
+    def learn(delivery, outcome, sent_at)
       case outcome
-      in Destination::Retry(wait: nil, exchange:) then miss(exchange, sent_at)
+      in Destination::Retry(wait: nil, exchange:) then miss(delivery, exchange, sent_at)
       in Destination::Retry(wait:) then throttle(wait)
-      in Destination::Rejected(exchange:) if down? then miss(exchange, sent_at)
+      in Destination::Rejected(exchange:) if down? then miss(delivery, exchange, sent_at)
       in Destination::Delivered | Destination::Rejected then get_up
       end
     end
 
     # One that comes during a wait is to a request from before it.
-    def miss(exchange, sent_at)
+    def miss(delivery, exchange, sent_at)
       return if throttled?
 
       update_columns(failures: failures + 1, failing_since: failing_since || sent_at, last_answer: exchange.error || status_line(exchange))
-      if down? || (failures >= STREAK && several_failed?)
+      if down? || (failures >= STREAK && others_failed?(delivery))
         update_columns(health: "down")
         next_turn TRY_EVERY.from_now
       end
@@ -167,9 +167,10 @@ module Destination::Line
       end
     end
 
-    # Tries of a single delivery say more about that delivery than about the destination.
-    def several_failed?
-      Attempt.where(delivery: waiting, sent_at: failing_since..).distinct.count(:delivery_id) > 1
+    # Tries of a single message say more about that message than about the destination. So there must be more failures in
+    # this row than tries of this one, of which postie keeps only the last.
+    def others_failed?(delivery)
+      [ failures, Attempt::KEPT ].min > delivery.attempts.where(sent_at: failing_since..).count
     end
 
     def time_after(sent_at)
