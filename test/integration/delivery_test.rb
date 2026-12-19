@@ -76,6 +76,9 @@ class DeliveryTest < ActionDispatch::IntegrationTest
       delete instance_exec(&path)
 
       assert_response :see_other
+
+      travel 31.seconds
+      perform_enqueued_jobs only: DeletionJob
       assert_empty Delivery.all
       perform_enqueued_jobs
       assert_empty @slack.messages

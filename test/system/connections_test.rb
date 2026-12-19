@@ -823,7 +823,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete connection"
-    assert_text "Deleted shop to deploys."
+    assert_text "Deleting shop to deploys. Undo takes that back."
+    assert_selector ".going", text: "shop to deploys is deleted in"
+
+    travel 31.seconds
+    perform_enqueued_jobs only: DeletionJob
+    refresh
     assert_text "No connections yet"
   end
 

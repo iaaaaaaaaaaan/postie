@@ -5,7 +5,10 @@ class Handle < ApplicationRecord
   Kind = Data.define(:label, :example, :format, :rule)
   GITHUB = Kind.new("GitHub login", "mina", /\A[a-z\d](?:-?[a-z\d]){0,38}\z/i, "is letters, digits and single dashes")
 
+  include Recorded
+
   belongs_to :user
+  records_changes of: :user, names: %i[ name ], skips: %i[ kind user_id ]
 
   normalizes :name, with: ->(name) { name.strip }
   before_validation { self.name = name&.delete_prefix("@") unless kind == "matrix" } # only there is it part of the name
@@ -35,4 +38,12 @@ class Handle < ApplicationRecord
 
   def definition = self.class.kinds[kind]
   def position = self.class.kinds.keys.index(kind)
+
+  def label_for(_) = definition&.label || kind
+  def side_of(_, name) = name ? Change::Side.whole(name) : Change::Side::NOTHING
+
+  # One for each kind, whichever row has it.
+  def setup_values
+    { kind => name }
+  end
 end

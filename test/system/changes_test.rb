@@ -1,0 +1,138 @@
+require "application_system_test_case"
+require "test_helpers/design_audit"
+
+class ChangesTest < ApplicationSystemTestCase
+  include DesignAudit
+
+  LONG_NAME = "billing" * 20
+  COUNTDOWN = /in \d+ s\b|any moment now/
+
+  teardown { stop_emulating }
+
+  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
+    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+
+    test "the changes #{label} meet the design criteria" do
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+      Change.delete_all
+
+      visit changes_path
+      assert_emulated(scheme:, width:, touch:)
+      assert_text "No change yet."
+      assert_design "changes #{label}, empty", lacking: [ "scroll regions" ]
+
+      source, destination = sources(:github), Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
+      connection = Connection.create!(source:, destination:, transform: { "mode" => "javascript", "code" => "return {}" })
+      source.update!(name: LONG_NAME)
+      destination.update!(url: "https://api.example.com/#{"orders/" * 30}", sign_in: "bearer", token: "a-token")
+      users(:two).deactivate
+      Change::Undo.new(Change.last, by: users(:one)).run
+      connection.destroy!
+      source.delete_later
+
+      visit changes_path
+      assert_selector ".change", count: 8
+      assert_design "changes #{label}", lacking: [ "scroll regions" ]
+
+      { sources_path => ".going", destinations_path => ".last-change", users_path => ".last-change" }.each do |path, newest|
+        visit path
+        assert_selector newest
+        assert_design "#{path} #{label}, with the newest change", lacking: [ "controls", "scroll regions" ]
+      end
+    end
+  end
+
+  test "a person finds out who changed a source, and takes it back" do
+    Current.set(actor: users(:two)) { sources(:github).update!(name: "GitHub main") }
+    destinations(:deploys).update!(name: "releases")
+    sign_in_as users(:one)
+
+    click_on "Sources"
+    click_on "Renamed by two@example.com"
+    assert_selector "h1", text: "Changes"
+    assert_equal "GitHub main", find_field("Where").find("option:checked").text
+    assert_selector ".change", count: 1
+
+    select "Anywhere", from: "Where"
+    assert_selector ".change", count: 2
+    assert_equal "Where", page.evaluate_script("document.activeElement.labels[0].textContent")
+    select "two@example.com", from: "Who"
+    assert_selector ".change", count: 1
+    assert_selector "button[aria-label='Undo: two@example.com renamed GitHub main']"
+    click_on "Undo"
+    assert_text "Undid “Renamed by two@example.com” on GitHub main."
+    assert_text "Undone by one@example.com"
+
+    refresh
+    assert_text "Undone by one@example.com"
+    click_on "Sources"
+    assert_link "github"
+    assert_no_link "GitHub main"
+  end
+
+  test "every open page of what is about to go counts down, and ends where the log says that it went" do
+    source, destination = sources(:github), destinations(:deploys)
+    connection = Connection.create!(source:, destination:, transform: sending("A push"))
+    sign_in_as users(:one)
+    pages = [ source_path(source), edit_source_path(source), edit_connection_path(connection), changes_path, connections_path ]
+
+    stub_const(Deletable, :TIME_TO_TAKE_BACK, 12.seconds) { source.delete_later }
+    windows = pages.to_h { |path| [ path, open_new_window.tap { |window| within_window(window) { visit path } } ] }
+    windows.each do |path, window|
+      within_window(window) { assert_text COUNTDOWN, wait: 5 }
+    end
+
+    within_window windows[edit_source_path(source)] do
+      assert_text "github is deleted any moment now", wait: 15
+      fill_in "Name", with: "typed while postie is late"
+      sleep 5 # longer than the page waits before it asks again
+      assert_field "Name", with: "typed while postie is late"
+      assert_text "github is deleted any moment now"
+    end
+
+    Change.finish_deletions
+    perform_enqueued_jobs only: DeletionJob
+    windows.each do |path, window|
+      within_window window do
+        assert_no_text COUNTDOWN, wait: 10
+        assert_text path == connections_path ? "No connections yet" : "No undo: Its events and connections went with it."
+      end
+    end
+  end
+
+  test "an open page forgets a deletion that somebody else takes back, and keeps what a person types" do
+    source = sources(:github)
+    sign_in_as users(:one)
+    stub_const(Deletable, :TIME_TO_TAKE_BACK, 6.seconds) { source.delete_later }
+    visit edit_source_path(source)
+    assert_text "github is deleted in"
+    fill_in "Name", with: "GitHub main"
+
+    Change::Undo.new(Change.last, by: users(:two)).run
+    assert_no_text "github is deleted", wait: 12
+    assert_field "Name", with: "GitHub main"
+    click_on "Save"
+    assert_text "Saved GitHub main."
+  end
+
+  test "a list counts down to a deletion, and shows that it happened, also when postie is late" do
+    stub_const(Deletable, :TIME_TO_TAKE_BACK, 8.seconds) do
+      sign_in_as users(:one)
+      visit source_path(sources(:shop))
+      click_on "Delete"
+      click_on "Delete source"
+
+      left = find(".going [data-controller=countdown]", text: /\Ain \d s\z/).text
+      assert_no_selector ".going", text: left
+      assert_text "shop is deleted any moment now.", wait: 15
+      sleep 5 # longer than the page waits before it asks again
+      assert_text "shop is deleted any moment now."
+
+      Change.finish_deletions
+      perform_enqueued_jobs only: DeletionJob
+      assert_no_text "shop"
+      assert_selector "h1", text: "Sources"
+    end
+  end
+end

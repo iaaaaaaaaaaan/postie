@@ -15,7 +15,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get connections_path
 
     assert_equal [ [ "github to alerts", edit_connection_path(github) ], [ "github to deploys", edit_connection_path(@connection) ], [ "shop to alerts", edit_connection_path(shop) ] ],
-      css_select(".list a").map { |link| [ link.text, link["href"] ] }
+      css_select(".list-title").map { |link| [ link.text, link["href"] ] }
     assert_select ".empty-state", false
     assert_select "nav [aria-current=page]", /Connections/
   end
@@ -122,7 +122,11 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     delete connection_path(@connection)
 
     assert_redirected_to connections_path
-    assert_equal "Deleted github to deploys.", flash[:notice]
+    assert_equal "Deleting github to deploys. Undo takes that back.", flash[:notice]
+    assert_equal 2, Connection.count
+
+    travel 31.seconds
+    perform_enqueued_jobs
     assert_equal [ [ other ], 2, 1 ], [ Connection.all, Source.count, Destination.count ]
   end
 

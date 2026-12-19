@@ -1,0 +1,115 @@
+# The words of the change log. A change reads as "<person> <did> <thing>", and as "<Done> by <person>" at the thing itself.
+# What has no words of its own here reads as "changed the setup of", with what it was and is.
+#
+#   labels    what a page calls a column, where its own name does not say it
+#   aspects   the words when one thing changed: `set` when there was none, `cleared` when there is none, and else `changed`.
+#             With `leads`, what changed along with it needs no words. The first one here leads.
+#   no_undo   why a change cannot be taken back: after one that made or deleted the thing, or that changed this aspect
+en:
+  changes:
+    source:
+      created: { did: "added the source", done: "Added" }
+      updated: { did: "changed the setup of", done: "Setup changed" }
+      deleted: { did: "deleted the source", done: "Deleted" }
+      labels:
+        token: "URL"
+        signature_check: "Signature check"
+        signing_secret: "Signing secret"
+      aspects:
+        name:
+          changed: { did: "renamed", done: "Renamed" }
+        kind:
+          leads: true
+          set: { did: "set the kind of", done: "Kind set" }
+          changed: { did: "changed the kind of", done: "Kind changed" }
+        token:
+          leads: true
+          changed: { did: "replaced the URL of", done: "URL replaced" }
+        watch:
+          changed: { did: "changed the setup of", done: "Setup changed" }
+          url:
+            leads: true
+            changed: { did: "changed the watched URL of", done: "Watched URL changed" }
+          every:
+            changed: { did: "changed how often postie checks", done: "Time between checks changed" }
+        signature_check:
+          leads: true
+          set: { did: "turned on signature checks for", done: "Signature checks turned on" }
+          cleared: { did: "turned off signature checks for", done: "Signature checks turned off" }
+          changed: { did: "changed the signature check of", done: "Signature check changed" }
+        signing_secret:
+          leads: true
+          set: { did: "saved the signing secret of", done: "Signing secret saved" }
+          changed: { did: "replaced the signing secret of", done: "Signing secret replaced" }
+        retired_credential:
+          url:
+            changed: { did: "stopped the old URL of", done: "Old URL stopped" }
+          secret:
+            changed: { did: "stopped the old secret of", done: "Old secret stopped" }
+      no_undo:
+        created: "It may have events by now. Delete it on its page instead."
+        deleted: "Its events and connections went with it."
+        token: "postie never keeps an old URL, because whoever has it can send events."
+        retired_credential: "What stopped cannot work again."
+    destination:
+      created: { did: "added the destination", done: "Added" }
+      updated: { did: "changed the setup of", done: "Setup changed" }
+      deleted: { did: "deleted the destination", done: "Deleted" }
+      labels:
+        type: "Kind"
+      aspects:
+        name:
+          changed: { did: "renamed", done: "Renamed" }
+        signing_secret:
+          changed: { did: "replaced the signing secret of", done: "Signing secret replaced" }
+      no_undo:
+        created: "It may have messages by now. Delete it on its page instead."
+        deleted: "Its secrets and connections went with it."
+    connection:
+      created: { did: "connected", done: "Connected" }
+      updated: { did: "changed the setup of", done: "Setup changed" }
+      deleted: { did: "deleted the connection", done: "Deleted" }
+      labels:
+        source_id: "Source"
+        destination_id: "Destination"
+        transform: "Message"
+      aspects:
+        source_id:
+          changed: { did: "moved", done: "Moved" }
+        destination_id:
+          changed: { did: "moved", done: "Moved" }
+        transform:
+          changed: { did: "changed the message of", done: "Message changed" }
+      no_undo:
+        created: "It may have sent by now. Delete it on its page instead."
+        deleted: "Its deliveries went with it."
+        transform: "postie keeps no old message here, because its code can have a key in it."
+    user:
+      created: { did: "added the user", done: "Added" }
+      updated: { did: "changed the setup of", done: "Setup changed" }
+      deleted: { did: "deleted the user", done: "Deleted" }
+      labels:
+        email_address: "Email address"
+        deactivated_at: "Access"
+        password_digest: "Password"
+        oidc_subject: "SSO"
+      aspects:
+        email_address:
+          changed: { did: "changed the email address of", done: "Email address changed" }
+        deactivated_at:
+          leads: true
+          set: { did: "deactivated", done: "Deactivated" }
+          cleared: { did: "reactivated", done: "Reactivated" }
+        password_digest:
+          set: { did: "set the password of", done: "Password set" }
+          changed: { did: "changed the password of", done: "Password changed" }
+        oidc_subject:
+          changed: { did: "linked SSO to", done: "SSO linked" }
+        handle:
+          changed: { did: "changed the handles of", done: "Handles changed" }
+      no_undo:
+        created: "Deactivate them instead. postie deletes nobody."
+        deleted: "postie does not know what they could do."
+        email_address: "The address comes from your identity provider. Change it there."
+        password_digest: "postie never keeps a password."
+        oidc_subject: "Their next sign-in with SSO would link it again."

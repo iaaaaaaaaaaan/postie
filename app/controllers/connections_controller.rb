@@ -1,9 +1,12 @@
 class ConnectionsController < ApplicationController
+  include DeletionKnown
+
   before_action :set_connection, only: %i[ edit update destroy ]
   before_action :set_ends, except: %i[ index destroy ]
 
   def index
     @connections = Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id)
+    @changes = Change.newest_of(@connections)
   end
 
   def new
@@ -33,8 +36,8 @@ class ConnectionsController < ApplicationController
   end
 
   def destroy
-    @connection.destroy!
-    redirect_to connections_path, status: :see_other, notice: "Deleted #{@connection.name}."
+    @connection.delete_later
+    redirect_to connections_path, status: :see_other, notice: "Deleting #{@connection.name}. Undo takes that back."
   end
 
   private

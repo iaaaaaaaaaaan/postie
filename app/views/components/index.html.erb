@@ -43,7 +43,7 @@
     <% UiHelper::TONES.each_key do |tone| %>
       <%= render "ui/alert", title: "#{tone.to_s.humanize} alert", body: "Postie posted 3 of 4 deliveries to Slack.", tone: %>
     <% end %>
-    <%= render "ui/alert", title: long_text, body: long_url, tone: :warning %>
+    <%= render "ui/alert", title: long_text, body: long_url, tone: :warning, actions: safe_join([ ui_button("Use the new field instead", size: :sm), ui_button("Got it", variant: :ghost, size: :sm) ]) %>
   <% end %>
 
   <%= render "components/section", title: "Form controls" do %>
