@@ -169,10 +169,9 @@ chown postie /usr/local/etc/to-postie.conf && chmod 600 /usr/local/etc/to-postie
 postfix reload
 ```
 
-An event of a mail has the headers, the sender, the recipients, the subject, the text and the HTML, and the name, the type and the size of each attached file. postie keeps neither the mail nor the files. It refuses a mail over 10 MiB, one with more than 500 parts, an automatic answer such as an out-of-office note, and its own mail. The page of the source shows what it refused, for 7 days, and nobody else is told.
+An event of a mail has the headers, the sender, the recipients, the subject, the text and the HTML, and the name, the type and the size of each attached file. It has the first 512 KiB of a longer text, and of longer HTML. postie keeps neither the mail nor the files. It refuses a mail over 10 MiB, one with more than 500 parts or with over 128 KiB of headers in its parts, an automatic answer such as an out-of-office note, and its own mail. The page of the source shows what it refused, for 7 days, and nobody else is told.
 
 - The address of a source is a secret, because anyone who has it can send events. postie does not log it, and an event says `hidden` in its place. The log of your mail server has it.
-- Some services send each mail as a form, such as Mailgun and Mandrill, and postie reads at most 4 MiB of a form. Add `RACK_QUERY_PARSER_BYTESIZE_LIMIT=33554432` to `postie.env` to take larger mails from them.
 - postie does not learn from Mandrill which address a mail came to. A mail through it must name the address in its `To` or `Cc`, or postie drops it.
 
 ### Required variables

@@ -24,26 +24,35 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
       relay "X-Original-To: #{@source.mail_address}\r\n#{@mail}"
     end
 
-    assert_response :no_content
+    assert_response :ok
     assert_equal "Très bien", @source.events.sole.payload["text"]
   end
 
   test "the mail services that Rails knows hand a mail over" do
     address = @source.mail_address
     named = mail_to(@source, "Très bien")
-    @via = 0
 
-    via(:mailgun) do
-      time, token = Time.current.to_i, "a-token"
-      post rails_mailgun_inbound_emails_path, params: { timestamp: time, token:, signature: OpenSSL::HMAC.hexdigest("SHA256", "a signing key", "#{time}#{token}"), recipient: address, "body-mime": @mail }
-    end
-    via(:mandrill) do
-      events = [ { event: "inbound", msg: { raw_msg: named.dup.force_encoding("UTF-8") } } ].to_json
-      signature = Base64.strict_encode64(OpenSSL::HMAC.digest("SHA1", "an API key", "#{rails_mandrill_inbound_emails_url}mandrill_events#{events}"))
-      post rails_mandrill_inbound_emails_path, params: { mandrill_events: events }, headers: { "X-Mandrill-Signature" => signature }
-    end
+    via(:mailgun) { mailgun @mail }
+    via(:mandrill) { mandrill named }
     via(:postmark) { post rails_postmark_inbound_emails_path, params: { RawEmail: @mail.dup.force_encoding("UTF-8"), OriginalRecipient: address }, headers: BASIC, as: :json }
-    via(:sendgrid) { post rails_sendgrid_inbound_emails_path, params: { email: @mail, envelope: { to: [ address ], from: "a@example.com" }.to_json }, headers: BASIC }
+    via(:sendgrid) { sendgrid @mail }
+  end
+
+  test "a mail of a service becomes an event up to the limit, and over it the source says so" do
+    file = "\r\n--b\r\nContent-Type: application/zip; name=a.zip\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+    mail = ->(size) { mail_to(@source, "--b\r\n\r\nTrès bien#{file}#{"UEsDB+/=\r\n" * (size / 10)}--b--", "Message-ID": "<#{size}@example.com>", "Content-Type": "multipart/mixed; boundary=b") }
+
+    { mailgun: 25, mandrill: 25, sendgrid: 30 }.each do |ingress, largest|
+      via(ingress) { send ingress, mail[9.megabytes] }
+
+      assert_difference(-> { @source.refused_requests.where("reason LIKE '%over the limit of 10 MiB.'").count }, 1, ingress) { send ingress, mail[largest * 1_000_000] }
+      assert_response :ok
+    end
+  end
+
+  test "a service can send what it read of a mail in another charset" do
+    via(:mailgun) { mailgun @mail, subject: "Caf\xE9", "X-List[a": "x", "X-List": "x" }
+    via(:sendgrid) { sendgrid @mail, subject: "Caf\xE9" }
   end
 
   test "nobody hands a mail over without the password, or by another way than the one that is set" do
@@ -63,7 +72,7 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
     assert_empty @source.events
 
     relay mail_to(@source)
-    assert_response :no_content
+    assert_response :ok
     assert_not @source.events.sole.held_back?
   end
 
@@ -73,17 +82,42 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
 
     webhooks = Source.create!(name: "Deploys", kind: "github")
     relay mail_to(@source, To: "#{webhooks.token}@in.example.com")
-    assert_response :no_content
+    assert_response :ok
     assert_empty Event.where(source: [ @source, webhooks ])
+  end
+
+  test "a request that Rails cannot read leaves nothing of it in the log" do
+    details = Rails.application.env_config["action_dispatch.show_detailed_exceptions"]
+    Rails.application.env_config["action_dispatch.show_detailed_exceptions"] = false # as in production
+
+    _, error = capture_subprocess_io_and_log do
+      # What curl says of a body when nobody tells it otherwise.
+      relay "a private note 100% #{@source.mail_address}", headers: { **BASIC, "Content-Type" => "application/x-www-form-urlencoded" }
+      assert_response :unsupported_media_type
+      relay "a private note to #{@source.mail_address}", headers: { **BASIC, "Content-Type" => "multipart/form-data; boundary=b" }
+
+      ActionMailbox.ingress = :postmark
+      post rails_postmark_inbound_emails_path, params: %({"a private note": #{@source.mail_address}), headers: { **BASIC, "Content-Type" => "application/json" }
+      assert_response :bad_request
+
+      ActionMailbox.ingress = :sendgrid
+      sendgrid @mail, envelope: "a private address \xFF #{@source.mail_address}"
+      assert_response :bad_request
+    end
+
+    assert_no_match(/private|#{@source.token}/i, "#{@log}#{error}")
+    assert_empty @source.events
+  ensure
+    Rails.application.env_config["action_dispatch.show_detailed_exceptions"] = details
   end
 
   test "neither the log nor the standard error has the address, or what a mail says" do
     _, error = capture_subprocess_io_and_log do
       relay mail_to(@source, "a private note", "X-Original-To": @source.mail_address, "Content-Type": "a private header #{@source.mail_address}", Date: "a private date #{@source.token}")
-      assert_response :no_content
+      assert_response :ok
       post "http://www.example.com//rails//action_mailbox/relay/inbound_emails", params: "a private note #{@source.token}", headers: { **BASIC, "Content-Type" => "message/rfc822" }
       relay mail_to(@source, "x", "A private name": "a private value #{@source.token}")
-      assert_response :no_content
+      assert_response :ok
       ActionMailbox.ingress = :mailgun
       post rails_mailgun_inbound_emails_path, params: { recipient: @source.mail_address, "body-mime": "Subject: a private subject", timestamp: "1", token: "a-token", signature: "a-signature" }
       assert_response :unauthorized
@@ -99,13 +133,35 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
       post rails_relay_inbound_emails_path, params: raw, headers: { "Content-Type" => "message/rfc822", **headers }
     end
 
+    def mailgun(mail, **fields)
+      time, token = Time.current.to_i, "a-token"
+      signature = OpenSSL::HMAC.hexdigest("SHA256", "a signing key", "#{time}#{token}")
+      post rails_mailgun_inbound_emails_path, params: form(timestamp: time, token:, signature:, recipient: @source.mail_address, "body-mime": mail, **fields)
+    end
+
+    def mandrill(mail)
+      events = [ { event: "inbound", msg: { raw_msg: mail.dup.force_encoding("UTF-8") } } ].to_json
+      signature = Base64.strict_encode64(OpenSSL::HMAC.digest("SHA1", "an API key", "#{rails_mandrill_inbound_emails_url}mandrill_events#{events}"))
+      post rails_mandrill_inbound_emails_path, params: form(mandrill_events: events), headers: { "X-Mandrill-Signature" => signature }
+    end
+
+    # Rails needs seconds to make this of a large mail.
+    def form(fields)
+      fields.map { |name, value| "#{name}=#{CGI.escape(value.to_s)}" }.join("&")
+    end
+
+    # It sends a form with parts, and each field in the charset that it came in.
+    def sendgrid(mail, **fields)
+      body = { email: mail, envelope: { to: [ @source.mail_address ], from: "a@example.com" }.to_json, **fields }.map { |name, value| "--part\r\nContent-Disposition: form-data; name=\"#{name}\"\r\n\r\n".b + value.b + "\r\n".b }.join + "--part--\r\n"
+      post rails_sendgrid_inbound_emails_path, params: body, headers: { **BASIC, "Content-Type" => "multipart/form-data; boundary=part" }
+    end
+
     def via(ingress)
       ActionMailbox.ingress = ingress
 
-      yield
-      assert_includes 200..204, response.status, ingress
+      assert_difference(-> { @source.events.count }, 1, ingress) { yield }
+      assert_equal 200, response.status, ingress
       assert_equal "Très bien", @source.events.order(:id).last.payload["text"], ingress
-      assert_equal @via += 1, @source.events.count, ingress
     end
 
     def capture_subprocess_io_and_log(&)
