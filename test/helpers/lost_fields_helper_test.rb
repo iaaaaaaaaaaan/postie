@@ -42,9 +42,10 @@ class LostFieldsHelperTest < ActionView::TestCase
   test "a message that the destination did not take did not fail because of the blank" do
     refused, failed = Array.new(2) { events(:push).dup.tap(&:save!).deliveries.sole.tap(&:failed!) }
     2.times { refused.attempts.create!(sent_at: Time.current, duration: 1, request_body: "{}", response_code: 404) }
-    lost = [ lost("body.sender.login", event_ids: [ refused, failed ].map(&:event_id)) ]
+    words = ->(*deliveries) { shape_effect([ lost("body.sender.login", event_ids: deliveries.map(&:event_id)) ], who: "This message") }
 
-    assert_match "so 1 message with a blank did not arrive and 1 message failed.", shape_effect(lost, who: "This message")
+    assert_dom_equal "This message reads <code>sender.login</code>, so 1 message failed. 1 message with a blank did not arrive.", words.(refused, failed)
+    assert_dom_equal "This message reads <code>sender.login</code>. 1 message with a blank did not arrive.", words.(refused)
   end
 
   test "nothing went out blank yet" do
