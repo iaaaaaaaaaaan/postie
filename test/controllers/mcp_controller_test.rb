@@ -17,9 +17,9 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       assert_equal [ "Bearer", "" ], [ response.headers["www-authenticate"], response.body ]
     end
 
-    post mcp_path, params: "{"
+    post mcp_path, params: +"{"
     assert_response :unauthorized
-    post mcp_path(token: @agent.new_access_token), params: "{}"
+    post mcp_path(token: @agent.new_access_token), params: +"{}"
     assert_response :unauthorized, "a token in the URL would be in many logs"
   end
 
