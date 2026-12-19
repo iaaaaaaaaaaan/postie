@@ -133,6 +133,17 @@ class DeadlineTest < ActiveJob::TestCase
     assert_equal :answer, Deadline.enforce { :answer }
   end
 
+  test "a request that has no time left does not go out, and the attempt says so" do
+    @server = RawServer.new { |client| client.write(OK) }
+    destination = Destination::Http.create!(name: "billing", url: @server.url)
+
+    outcome = Deadline.within(0) { destination.deliver(Destination::Message.new(id: "postie-7", payload: { "body" => "a" }, event: events(:push))) }
+
+    assert_instance_of Destination::Retry, outcome
+    assert_equal "The requests before this one took all the time of this try, so postie did not send it.", outcome.exchange.error
+    assert_equal 0, @server.clients.size
+  end
+
   private
     def stub_limits(http, mail: http)
       @limits ||= { http: Deadline::LIMIT, mail: ApplicationMailer::TIME_LIMIT }

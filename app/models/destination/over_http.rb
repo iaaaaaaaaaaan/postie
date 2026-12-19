@@ -61,6 +61,8 @@ module Destination::OverHttp
         elsif accepts.call(response, body) then Destination::Delivered.new(exchange, root_in(body))
         else Destination::Rejected.new(exchange)
         end
+      rescue Deadline::Over
+        Destination::Retry.new(unanswered(shown, "The requests before this one took all the time of this try, so postie did not send it."), nil)
       rescue Timeout::Error
         Destination::Retry.new(unanswered(shown, "#{who.upcase_first} did not answer in time."), nil)
       rescue SystemCallError, SocketError, IOError => error
