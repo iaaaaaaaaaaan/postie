@@ -5,6 +5,7 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
   TEXT = "text/plain; charset=UTF-8"
   NOT_JSON = "The body is not JSON in UTF-8."
   TOO_DEEP = "The JSON has more than 90 levels inside each other, which is all that postie reads."
+  LONG_NUMBER = "The JSON has a number of more than 1,000 digits, which is more than postie reads."
 
   [
     [ '{"a":1}', nil, "json", { "a" => 1 } ],
@@ -25,9 +26,15 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "Deploy 2.10\nis done", FORM, "text", "Deploy 2.10\nis done" ],
     [ "a=1", TEXT, "text", "a=1" ],
     [ "2.10", TEXT, "text", "2.10" ],
-    [ "{a", TEXT, "text", "{a" ]
+    [ "{a", TEXT, "text", "{a" ],
+    [ "[#{"7" * 1000}]", "application/json", "json", [ ("7" * 1000).to_i ] ],
+    [ "[0.#{"7" * 1000}e-5]", "application/json", "json", [ 7.fdiv(9) / 100_000 ] ],
+    [ "[\"\\\" #{"7" * 1001}\"]", "application/json", "json", [ "\" #{"7" * 1001}" ] ],
+    [ "[\"\\u#{"0" * 3}4#{"7" * 2_000}\"]", "application/json", "json", [ "\u0004#{"7" * 2_000}" ] ],
+    [ "[#{"7" * 1001}]", TEXT, "text", "[#{"7" * 1001}]" ],
+    [ "[" * 1_000_001, TEXT, "text", "[" * 1_000_001 ]
   ].each do |body, content_type, read_as, payload|
-    test "#{body.inspect} that came as #{content_type.inspect} is read as #{read_as}" do
+    test "#{body.inspect.truncate(30)} that came as #{content_type.inspect} is read as #{read_as}" do
       reading = Webhook::Reading.of(body, content_type)
 
       assert_equal [ read_as, payload ], [ reading.read_as, reading.payload ]
@@ -44,6 +51,14 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "[" * 100 + "]" * 100, "application/json", 400, TOO_DEEP ],
     [ "[" * 100 + "]" * 100, FORM, 400, TOO_DEEP ],
     [ "payload=#{"[" * 100 + "]" * 100}", FORM, 400, TOO_DEEP ],
+    [ "[-#{"7" * 1001}]", "application/json", 400, LONG_NUMBER ],
+    [ "{\"a\":#{"7" * 1001}.5}", FORM, 400, LONG_NUMBER ],
+    [ "[0.#{"7" * 2002}e-#{"7" * 1001}]", "application/json", 400, LONG_NUMBER ],
+    [ "payload=[#{"7" * 1001}]", FORM, 400, LONG_NUMBER ],
+    [ "#{"[" * 91}#{"7" * 1001}#{"]" * 91}", "application/json", 400, TOO_DEEP ],
+    [ "[#{"{}," * 1_000_000}{}]", "application/json", 400, "The JSON has more than 1,000,000 [ and {, which is more than postie reads." ],
+    [ "[\"#{"[" * 1_000_001}\"]", "application/json", 400, "The JSON has more than 1,000,000 [ and {, which is more than postie reads." ],
+    [ "[#{"7" * 1001}\"#{"\\\"" * 32_000}\\", "application/json", 400, NOT_JSON ],
     [ "a\0", TEXT, 400, "The body has a null character." ],
     [ "a=\0", FORM, 400, "The body has a null character." ],
     [ "a=%FF", FORM, 400, "The form is not in UTF-8." ],

@@ -25,8 +25,8 @@ class Webhook::Reading < Data.define(:read_as, :body)
         json
       elsif loose && body.include?("\0")
         unreadable "The body has a null character."
-      elsif type != TEXT && like_json?(body) && json.too_deep?
-        too_deep
+      elsif type != TEXT && like_json?(body) && (excess = json.excess)
+        unreadable excess
       elsif body.blank? || type.match?(JSON_TYPE) || type == FORM && like_json?(body)
         unreadable "The body is not JSON in UTF-8."
       # curl says that every body is a form, unless it is told otherwise.
@@ -51,17 +51,13 @@ class Webhook::Reading < Data.define(:read_as, :body)
 
         return payload if payload&.json?
 
-        payload&.too_deep? ? too_deep : new("form", JSON.generate(fields))
+        (excess = payload&.excess) ? unreadable(excess) : new("form", JSON.generate(fields))
       rescue Rack::QueryParser::QueryLimitError
         unreadable "The form is too large. postie reads at most 4,096 fields, in 4 MiB."
       rescue Rack::QueryParser::InvalidParameterError
         unreadable "The form has a % that stands for no character."
       rescue JSON::GeneratorError
         unreadable "The form is not in UTF-8."
-      end
-
-      def too_deep
-        unreadable "The JSON has more than #{JsonBody::DEEPEST} levels inside each other, which is all that postie reads."
       end
 
       def unreadable(reason, status: 400)
