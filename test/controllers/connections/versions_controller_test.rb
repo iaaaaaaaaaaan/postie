@@ -41,6 +41,18 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".history-version [data-made-for]", 3
   end
 
+  test "a connection with one version, or with none from before postie kept them, has no history to show" do
+    sign_in_as users(:one)
+
+    [ 1, 0 ].each do |kept|
+      @connection.versions.offset(kept).delete_all
+      get edit_connection_path(@connection)
+
+      assert_response :success
+      assert_select ".editor-history", false
+    end
+  end
+
   test "a form that comes back with an error does not take the draft for the saved version" do
     sign_in_as users(:one)
 

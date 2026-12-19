@@ -3,7 +3,7 @@ class Shape::Losses
   def initialize(connection, judge)
     @connection, @judge = connection, judge
     @transform, @kind = connection.transform, connection.destination.kind
-    @written_at = connection.versions.first.created_at
+    @written_at = connection.versions.first&.created_at || connection.updated_at
     @text = JSON.generate(@transform)
     @lost = connection.lost_fields.index_by(&:path)
     @returned, @values = [], {}
