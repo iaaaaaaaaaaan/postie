@@ -22,10 +22,12 @@ class Destination::Linear < Destination
   COMMENT = "mutation Comment($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { issue { identifier url } } } }"
   CLOSE = "mutation Close($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success issue { identifier url } } }"
 
+  PERMISSIONS = "Read, Create and update issues, and Create comments"
+
   setup :team, as: :text, label: "Team key", placeholder: "ENG",
     hint: "The letters before the number of its issues, as in ENG-123."
   setup :api_key, as: :password, label: "API key", secret: true, placeholder: "lin_api_…",
-    hint: "From Settings, Security & access. It needs Read, Create and update issues, and Create comments, for this team alone."
+    hint: "From Settings, Security & access. It needs #{PERMISSIONS}, for this team and for each team that its issues may move to. Where the key cannot see an issue, postie opens a new one."
 
   validates :team, format: { with: /\A[A-Z][A-Z0-9]{0,6}\z/, message: "must be a few capital letters, like ENG" }
   validates :api_key, format: { with: /\Alin_api_\w{20,}\z/, message: "must start with lin_api_" }
@@ -126,7 +128,9 @@ class Destination::Linear < Destination
       outcome = super
       return outcome unless outcome.is_a?(Destination::Rejected) && outcome.exchange.response_code == 200
 
-      reason = value_in(outcome.exchange.response_body, "errors", 0, "message").presence || "It gave no reason."
+      body = outcome.exchange.response_body
+      reason = value_in(body, "errors", 0, "message").presence || "It gave no reason."
+      reason = "#{reason.chomp(".")}. The API key needs #{PERMISSIONS}." if forbidden?(body)
       outcome.with(exchange: outcome.exchange.with(error: "Linear made nothing of this. #{reason}".truncate(300)))
     end
 
@@ -140,13 +144,19 @@ class Destination::Linear < Destination
       super || value_in(body, "errors", 0, "extensions", "code") == "RATELIMITED"
     end
 
+    # https://github.com/linear/linear/blob/master/packages/sdk/src/error.ts
+    def forbidden?(body)
+      value_in(body, "errors", 0, "extensions", "type") == "forbidden"
+    end
+
     def secrets = [ api_key ]
 
     def meaning(code, body)
+      return "The API key may not do this. It needs #{PERMISSIONS}." if code == 403 || forbidden?(body)
+
       case code
       when 200..299 then done(body)
       when 401 then "It does not take this API key. It may be cut short, or someone revoked it."
-      when 403 then "The API key may not do this. It needs Read, Create and update issues, and Create comments."
       else super
       end
     end

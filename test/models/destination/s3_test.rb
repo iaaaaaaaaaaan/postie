@@ -10,7 +10,7 @@ class Destination::S3Test < ActiveSupport::TestCase
     @readable = true
     @store = start_endpoint do |request|
       there = @objects[request.path]
-      if request.method == "HEAD" then !@readable ? [ 403, {}, [] ] : there ? [ 200, { **there.headers.slice("x-amz-meta-postie-delivery"), "content-length" => there.body.bytesize.to_s }, [] ] : [ 404, {}, [] ]
+      if request.method == "HEAD" then !@readable ? [ 403, {}, [] ] : there ? [ 200, { **there.headers.slice("x-amz-meta-postie-event", "x-amz-meta-postie-delivery"), "content-length" => there.body.bytesize.to_s }, [] ] : [ 404, {}, [] ]
       elsif there then [ 412, {}, [ "<Error><Code>PreconditionFailed</Code></Error>" ] ]
       else @objects[request.path] = request and [ @answer || 200, {}, [] ]
       end
@@ -124,6 +124,35 @@ class Destination::S3Test < ActiveSupport::TestCase
     assert_instance_of Destination::Rejected, bucket.deliver(a_message({ "body" => "a", "key" => "a.json" }))
   end
 
+  test "Send test of an event that the bucket has at the key of the flow already writes nothing, and is no failure" do
+    destination = bucket.tap(&:save!)
+    event = sources(:github).events.create!(headers: {}, body: '{"id":7}')
+    destination.deliver a_message({ "body" => "a", "key" => "orders/7.json" }, event:)
+
+    result = try_out(destination, event)
+    assert_equal [ "skip", "Nothing stored", "The bucket let postie in. It has this event at the same key already, and postie writes over nothing." ], [ result.status, result.title, result.text ]
+    assert_equal "a", @objects["/acme-events/orders/7.json"].body
+  end
+
+  test "Send test stores an object, and fails at the key of another event or where postie cannot read what is there" do
+    destination = bucket.tap(&:save!)
+    event, other = Array.new(2) { sources(:github).events.create!(headers: {}, body: '{"id":7}') }
+
+    assert_equal [ "Test stored", "The bucket answered 200 OK. It stored the object." ], try_out(destination, event).then { [ it.title, it.text ] }
+    assert_equal "Nothing stored", try_out(destination, event).title
+    assert_equal [ "error", "The bucket answered 412 Precondition Failed. An object is at this key already, and postie writes over nothing. Give each event a key of its own." ], try_out(destination, other).then { [ it.status, it.text ] }
+    @readable = false
+    assert_equal "error", try_out(destination, event).status
+  end
+
+  test "a preview shows an ID that is still to come as it is, and any other character as the URL has it" do
+    event = sources(:github).events.create!(headers: {}, body: "{}", created_at: Time.utc(2026, 12, 19))
+    line = ->(payload) { build.preview(a_message({ "body" => "a", **payload }, id: "postie-…", event:))[:request_line] }
+
+    assert_equal "PUT https://acme-events.s3.us-east-1.amazonaws.com/source-#{event.source_id}/2026-12-19/#{event.id}-postie-….json", line.({})
+    assert_equal "PUT https://acme-events.s3.us-east-1.amazonaws.com/orders/%C3%A9%E2%80%A6.json", line.({ "key" => "orders/é….json" })
+  end
+
   {
     "a missing name" => [ "orders/", "The key ends with /, so the name of the object is missing." ],
     "a way up" => [ "orders/../a", "A key has no . or .. between its slashes, and no control characters." ],
@@ -163,4 +192,5 @@ class Destination::S3Test < ActiveSupport::TestCase
   private
     def build(**setup) = Destination::S3.new(name: "archive", bucket_url: "https://acme-events.s3.us-east-1.amazonaws.com", **ACCESS_KEY, **setup)
     def bucket = build(bucket_url: "#{@store.url}/acme-events")
+    def try_out(destination, event) = TestDelivery.new(destination:, event:, transform: { "mode" => "javascript", "code" => "return { body, key: `orders/${body.id}.json` }" }).deliver
 end

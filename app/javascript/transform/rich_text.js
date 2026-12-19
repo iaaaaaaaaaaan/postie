@@ -135,15 +135,18 @@
 
   // ---------- from the pieces to the syntax of a kind ----------
 
-  // `syntax` has a function for each type of piece and for code, and what goes around each other style. The
-  // markup goes around the characters of one line, since few kinds take a space or a new line right inside it.
+  // `syntax` has a function for each type of piece and for code, and what goes around each other style. Code for which
+  // it gives null, such as one of several lines, goes out as the text that it would be without that style. The markup
+  // goes around the characters of one line, since few kinds take a space or a new line right inside it.
   function write(pieces, syntax) {
     const around = (string, [ open, close = open ]) => string.split("\n").map((line) => {
       const inner = line.trim()
       return inner && line.slice(0, line.length - line.trimStart().length) + open + inner + close + line.slice(line.trimEnd().length)
     }).join("\n")
+    const written = (piece) => syntax[piece.t](piece)
+    const code = (piece) => syntax.code(piece.text) || linked({ t: "text", text: piece.text }).map(written).join("")
     const level = (list, styles) => {
-      if (!styles.length) return list.map((piece) => (piece.code ? syntax.code(piece.text) : syntax[piece.t](piece))).join("")
+      if (!styles.length) return list.map((piece) => (piece.code ? code(piece) : written(piece))).join("")
       const [ style, ...rest ] = styles
       let out = ""
       for (let from = 0, to = 0; from < list.length; from = to) {

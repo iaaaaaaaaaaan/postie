@@ -51,6 +51,9 @@ class Destination < ApplicationRecord
 
   delegate :kind, :title, :who, to: :class
 
+  # Whether the other side refused a message only because it has that event already.
+  def has_event?(message, exchange) = false
+
   # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
   def signed? = false
 end
