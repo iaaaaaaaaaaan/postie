@@ -10,7 +10,7 @@ class Source < ApplicationRecord
   has_secure_token
   encrypts :token, deterministic: true
   encrypts :signing_secret
-  records_changes shows: %i[ name kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made ]
+  records_changes names: %i[ name ], shows: %i[ kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made ]
   has_many :events
   has_many :connections
   has_many :refused_requests

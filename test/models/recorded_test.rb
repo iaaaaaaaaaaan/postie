@@ -21,18 +21,36 @@ class RecordedTest < ActiveSupport::TestCase
     assert_equal tables.sort, (SetupWatch.models.map(&:table_name) + NO_SETUP.keys).sort
   end
 
-  test "every column of the setup is shown, hidden or skipped in the change log, and is in one of them only" do
+  test "every column of the setup has its place in records_changes, and only one" do
     columns = SetupWatch.models.to_h { [ it.name, (it.column_names - Recorded::OWN_COLUMNS).sort ] }
-    said = SetupWatch.models.to_h { [ it.name, (it.columns_shown + it.columns_hidden + it.columns_skipped).sort ] }
+    said = SetupWatch.models.to_h { [ it.name, (it.columns_named + it.columns_shown + it.columns_typed + it.columns_hidden + it.columns_skipped).sort ] }
 
     assert_equal columns, said, "each model says it in records_changes"
+  end
+
+  test "of all that a person types, the change log keeps only names, which every page shows" do
+    names = SetupWatch.models.to_h { [ it.name, it.columns_named ] }.compact_blank
+
+    assert_equal({ "Source" => %w[ name ], "Destination" => %w[ name ], "User" => %w[ email_address ], "Handle" => %w[ name ] }, names)
+  end
+
+  test "no text that a person makes up can be a value that the change log shows" do
+    SetupWatch.models.each do |model|
+      (model.columns_shown - [ model.inheritance_column ]).each do |column|
+        record = model.new.tap { it[column] = "canary" }
+        next if record[column] != "canary" # a number, a time or another record
+
+        record.validate
+        assert record.errors.details[column.to_sym].any? { it[:error] == :inclusion }, "#{model}##{column} is in no list, so it belongs in types"
+      end
+    end
   end
 
   test "the change log shows no column that is encrypted, or that postie keeps out of its own log" do
     filtered = ->(name) { ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters).filter(name => "shown")[name] != "shown" }
 
     secret = SetupWatch.models.flat_map do |model|
-      model.columns_shown.select { model.type_for_attribute(it).is_a?(ActiveRecord::Encryption::EncryptedAttributeType) || filtered[it] }.map { "#{model}##{it}" }
+      (model.columns_named + model.columns_shown).select { model.type_for_attribute(it).is_a?(ActiveRecord::Encryption::EncryptedAttributeType) || filtered[it] }.map { "#{model}##{it}" }
     end
 
     assert_equal [ "User#email_address" ], secret, "the page Users shows the address, and nothing else that is filtered"

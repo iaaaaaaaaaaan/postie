@@ -8,7 +8,7 @@ class Handle < ApplicationRecord
   include Recorded
 
   belongs_to :user
-  records_changes of: :user, shows: %i[ name ], skips: %i[ kind user_id ]
+  records_changes of: :user, names: %i[ name ], skips: %i[ kind user_id ]
 
   normalizes :name, with: ->(name) { name.strip }
   before_validation { self.name = name&.delete_prefix("@") unless kind == "matrix" } # only there is it part of the name

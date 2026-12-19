@@ -40,15 +40,15 @@ class Change::Undo
 
     # A secret that came with the change goes with the rest, by the rules of the thing itself.
     def values
-      aspects.reject { it.is.word? }.to_h { [ it.name, it.was.value ] }
+      aspects.reject { it.is.secret? }.to_h { [ it.name, it.was.value ] }
     end
 
     def not_kept
       lost = aspects.find { !it.was.whole? }
 
       aspects.filter_map { no_undo(it.name) }.first ||
-        if lost&.was&.word? then "postie never keeps a secret, so it cannot put the old one back (#{lost.label})."
-        elsif lost then "postie did not keep all of the old one, because it is long or can have a key in it (#{lost.label})."
+        if lost&.was&.secret? then "postie never keeps a secret, so it cannot put the old one back (#{lost.label})."
+        elsif lost then "postie did not keep the old one, because it is long or can have a key in it (#{lost.label})."
         elsif values.empty? then "postie does not take a secret away (#{aspects.first.label})."
         end
     end
@@ -101,7 +101,8 @@ class Change::Undo
       nil
     end
 
+    # An error of a handle is in the errors of its user, and only the handle knows which one it is.
     def words_of(errors)
-      errors.full_messages.map { "#{it.delete_suffix(".")}." }.join(" ")
+      errors.map { (it.try(:inner_error) || it).full_message }.uniq.map { "#{it.delete_suffix(".")}." }.join(" ")
     end
 end

@@ -22,7 +22,7 @@ class Destination < ApplicationRecord
 
   serialize :config, coder: JSON, type: Hash
   encrypts :config
-  records_changes shows: %i[ name type ], hides: %i[ config ]
+  records_changes names: %i[ name ], shows: %i[ type ], hides: %i[ config ]
 
   class << self
     def kinds = KINDS.map { const_get(it) }
@@ -65,26 +65,21 @@ class Destination < ApplicationRecord
     { **super.except("config"), **config.compact_blank }
   end
 
-  # Of the config, the log shows a field that the form shows, unless postie keeps it out of its own log: that can be a
-  # credential, as an access key ID is. What is no field, such as a signing_secret, stays hidden too.
+  # Of the config, the log keeps what a person picked from a list, and nothing that they typed, whatever the field is for.
+  # That holds for the fields of a new kind too.
   def side_of(name, value)
     field = fields.find { it.name.to_s == name }
-    return super if field.nil? || field.secret || field.as == :password || value.nil?
+    return super if field.nil? || field.secret || value.nil?
 
     case field.as
+    when :select then field.choices.key?(value) ? Change::Side.whole(value, field.choices[value]) : Change::Side::TYPED
     when :url, :email then Change::Side.address(value)
-    when :select then Change::Side.whole(value, field.choices.fetch(value, value))
-    else filtered?(name) ? Change::Side::SECRET : Change::Side.whole(value)
+    else Change::Side::TYPED
     end
   end
 
   private
     def words_for(name, value)
       name == "type" ? title : super
-    end
-
-    def filtered?(name)
-      filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
-      filter.filter("destination" => { name => "shown" }) != { "destination" => { name => "shown" } }
     end
 end

@@ -1,4 +1,6 @@
 class ConnectionsController < ApplicationController
+  include DeletionKnown
+
   before_action :set_connection, only: %i[ edit update destroy ]
   before_action :set_ends, except: %i[ index destroy ]
 

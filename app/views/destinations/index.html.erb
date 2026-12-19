@@ -9,7 +9,7 @@
         <li class="list-item">
           <%= link_to destination.name, edit_destination_path(destination), class: "list-title" %>
           <span><%= destination.title %></span>
-          <div class="list-details"><%= render "changes/newest", thing: destination, change: @changes[destination], reload: true %></div>
+          <div class="list-details"><%= render "changes/newest", thing: destination, change: @changes[destination] %></div>
         </li>
       <% end %>
     </ul>

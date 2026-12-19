@@ -1,5 +1,5 @@
-# What one thing was before a change, or is after it. The log keeps the value, or a part of it when the rest can be a key or
-# is too long, or nothing but a word when it is a secret.
+# What one thing was before a change, or is after it. The log keeps the value only where postie knows that there is no key
+# in it, because a person picked it and did not type it, or where it is a name. Else it keeps a word.
 class Change::Side < Data.define(:kept, :text, :value)
   LONGEST = 1000 # characters. It bounds the table, and nobody reads more on one line.
 
@@ -7,21 +7,22 @@ class Change::Side < Data.define(:kept, :text, :value)
 
   class << self
     def whole(value, text = value.to_s)
-      text.length > LONGEST ? new(kept: "part", text: "#{text.first(80)}…") : new(kept: "whole", text:, value:)
+      text.length > LONGEST ? word("#{text.first(80)}…") : new(kept: "whole", text:, value:)
     end
 
     def word(text) = new(kept: "word", text:)
 
     def address(text)
-      shown = Change::Address.without_keys(text)
-      shown == text ? whole(text) : whole(shown).with(kept: "part", value: nil)
+      place = Change::Place.of(text)
+      place ? word("at #{place}") : TYPED
     end
   end
 
   NOTHING = whole(nil, "none")
-  SECRET = word("saved")
+  SECRET = new(kept: "secret", text: "saved")
+  TYPED = word("saved")
 
   def whole? = kept == "whole"
-  def word? = kept == "word"
+  def secret? = kept == "secret"
   def nothing? = whole? && value.nil?
 end

@@ -1,4 +1,6 @@
 class SourcesController < ApplicationController
+  include DeletionKnown
+
   before_action :set_source, only: %i[ show edit update destroy ]
 
   def index

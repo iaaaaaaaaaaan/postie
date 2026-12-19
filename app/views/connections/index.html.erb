@@ -8,7 +8,7 @@
       <% @connections.each do |connection| %>
         <li class="list-item">
           <%= link_to connection.name, edit_connection_path(connection), class: "list-title" %>
-          <div class="list-details"><%= render "changes/newest", thing: connection, change: @changes[connection], reload: true %></div>
+          <div class="list-details"><%= render "changes/newest", thing: connection, change: @changes[connection] %></div>
         </li>
       <% end %>
     </ul>

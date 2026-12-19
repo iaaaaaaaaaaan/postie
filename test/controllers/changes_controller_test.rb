@@ -92,6 +92,38 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".change-note", /No undo: Its events and connections went with it\./
   end
 
+  test "a row says what was undone there" do
+    @source.update!(name: "GitHub main")
+    Current.set(actor: users(:two)) { Change::Undo.new(Change.last, by: users(:two)).run }
+
+    get sources_path
+    assert_select ".last-change", "“Renamed by one@example.com” undone by two@example.com now"
+    Change.first.delete
+    get sources_path
+    assert_select ".last-change", "A change undone by two@example.com now"
+  end
+
+  test "the pages of something that is gone lead to who deleted it" do
+    connection = connect(@source, @destination)
+    @source.destroy!
+
+    { source_path(@source) => "source", edit_source_path(@source) => "source", edit_connection_path(connection) => "connection" }.each do |page, thing|
+      get page
+
+      assert_redirected_to changes_path(at: "#{thing}:#{page[/\d+/]}")
+      follow_redirect!
+      assert_select ".alert", "This #{thing} is deleted."
+      assert_select ".change", /one@example\.com deleted the source github/
+    end
+
+    patch connection_path(connection), params: { connection: { transform: "{}" } }
+    assert_redirected_to changes_path(at: connection.change_place)
+    get edit_destination_path(@destination)
+    assert_response :ok
+    get source_path(0)
+    assert_response :not_found
+  end
+
   test "older changes are a press away" do
     stub_const(Change, :PAGE, 2) do
       3.times { |i| @source.update!(name: "name #{i}") }
@@ -107,6 +139,10 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       get changes_path(before: "x" * 10)
       assert_response :ok
       get changes_path(before: "9" * 30)
+      assert_response :ok
+      get "/changes?before[]=1&at[]=source&by[]=1"
+      assert_response :ok
+      get "/changes?before[a]=1&at[a]=source&by[a]=1"
       assert_response :ok
     end
   end
