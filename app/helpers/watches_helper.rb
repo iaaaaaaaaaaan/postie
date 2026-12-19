@@ -1,10 +1,10 @@
 module WatchesHelper
   def sign_in_field(form, field)
     options = { required: true, autocomplete: "off", spellcheck: "false", data: { action: "preview#clear" } }
-    return form.text_field field, **options unless field.to_sym.in?(Watch::SignIn::SECRETS.values)
+    return form.text_field field, **options unless field.in?(Watch::SignIn::SECRETS.values.flatten)
 
     saved = form.object.saved?(field)
-    form.password_field field, **options, value: nil, autocomplete: "new-password", required: !saved, placeholder: ("Saved. Paste a new one to replace it." if saved)
+    form.password_field field, **options, value: nil, autocomplete: "new-password", required: !saved, placeholder: (DestinationsHelper::SAVED if saved)
   end
 
   def watch_badge(watch)
