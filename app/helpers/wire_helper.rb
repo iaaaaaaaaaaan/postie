@@ -19,11 +19,15 @@ module WireHelper
       turbo:submit-end@document->live#stay
       turbo:visit@document->live#leave
       turbo:load@document->live#arrive
+      turbo:before-fetch-request@document->live#reach
       turbo:before-fetch-response@document->live#receive
       turbo:fetch-request-error@document->live#miss
+      turbo:before-render@document->live#hold
       turbo:before-morph-element->live#spareElement
       turbo:before-morph-attribute->live#spareAttribute
       click->live#touch
+      pointermove->live#point
+      focusin->live#point
     ACTIONS
   end
 

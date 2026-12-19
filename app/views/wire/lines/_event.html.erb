@@ -1,7 +1,7 @@
 <%# locals: (event:) -%>
 <% state = event.state %>
 <% status = state ? UiHelper::STATUSES.fetch(state) : { label: "Not connected", tone: :neutral, icon: :minus_circle } %>
-<li class="line" id="<%= dom_id event, :line %>">
+<li class="line" id="<%= dom_id event, :line %>" data-live-target="line">
   <%= link_to event_path(event), class: "line-link" do %>
     <%= time_tag event.created_at, event.created_at.strftime("%T"), class: "line-time" %>
     <span class="<%= token_list "line-bead", UiHelper::TONES.fetch(status[:tone])[:class] %>"><%= ui_icon status[:icon], label: status[:label] %></span>

@@ -31,7 +31,7 @@
 
     <footer class="wire-footer">
       <% if older = @wire.older %>
-        <%= ui_button "Show older events", href: root_path(older), data: { turbo_action: ("replace" if older[:before] == @wire.before) } %>
+        <%= ui_button "Show older events", href: root_path(older), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
       <% end %>
       <p>Times are UTC.</p>
     </footer>

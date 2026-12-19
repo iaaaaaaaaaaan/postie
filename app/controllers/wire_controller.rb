@@ -3,6 +3,7 @@ class WireController < ApplicationController
     source = Source.find(params.expect(:source_id)) if params[:source_id].present?
 
     @wire = Wire.new(source:, **params.permit(:find, :range, :attention, :before, :limit).to_h.symbolize_keys)
+    @wire = @wire.down_to(params[:last].to_i) if params[:last]
     @sources = Wire.sources.to_a
   end
 end

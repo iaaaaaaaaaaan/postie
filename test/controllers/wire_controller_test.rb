@@ -122,6 +122,16 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".strips a[href='#{connections_path}']", "7 more in Connections"
   end
 
+  test "the page of someone who reads it still ends with its last line" do
+    Event.insert_all!(Array.new(60) { { source_id: @github.id, headers: {}, body: "1" } })
+    last = Event.order(:id).ids[4]
+
+    get root_path(last:)
+
+    lines = css_select(".line").pluck("id")
+    assert_equal [ 56, "line_event_#{last}" ], [ lines.size, lines.last ]
+  end
+
   test "the filters keep each other, and start again from the newest" do
     receive_event(@github)
 

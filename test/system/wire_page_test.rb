@@ -240,6 +240,141 @@ class WirePageTest < ApplicationSystemTestCase
     assert_no_link "Show older events"
   end
 
+  [ 1440, 320 ].each do |width|
+    test "a line stays where a person reads it at #{width}px while events arrive and the line above it grows" do
+      eng = connect(@github, "eng")
+      fill_wire 20
+      above = receive_event(@github, { eng => :queued })
+      fill_wire 20
+      emulate(scheme: "light", width:, touch: width < 768)
+      sign_in_as users(:one)
+      page.execute_script "document.getElementById(arguments[0]).scrollIntoView(); scrollBy(0, 20)", "line_event_#{above.id}"
+
+      assert_stays line_at(0) do
+        3.times { |index| arrives "push #{index}" }
+        above.deliveries.sole.update!(status: :failed, last_error: "The request to the endpoint failed. #{LONG_NAME}")
+        assert_selector ".line-end", text: "Failed"
+      end
+    end
+  end
+
+  test "a line stays under the mouse of a person at the top, and opens, while events come in above it" do
+    fill_wire 4
+    sign_in_as users(:one)
+    line = line_at(250)
+    point_at line
+
+    assert_stays line do
+      2.times { |index| arrives "push #{index}" }
+      assert_equal "push 1", find(".line:first-child .line-words").text.split.last(2).join(" ")
+    end
+    page.driver.browser.action.click.perform
+
+    assert_current_path event_path(line[/\d+/])
+  end
+
+  test "a line stays where the keyboard is" do
+    fill_wire
+    sign_in_as users(:one)
+    page.driver.browser.action.move_to(find(".wire-header").native).perform
+    page.execute_script "document.querySelector('.line:nth-child(3) a').focus()"
+
+    assert_stays page.evaluate_script("document.activeElement.closest('.line').id") do
+      arrives "above"
+    end
+    assert_selector ".line:nth-child(4) a:focus"
+  end
+
+  test "a line stays under the mouse of a person at the top when what is above it grows and shrinks" do
+    delivery = receive_event(@github, { connect(@github, "eng") => :queued }).deliveries.sole
+    sign_in_as users(:one)
+    point_at line = line_at(250)
+
+    assert_stays line do
+      delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 404, response_body: "no_service")
+      delivery.update!(status: :failed, last_error: LONG_NAME)
+      assert_selector ".strip-answer"
+      delivery.update!(status: :delivered, last_error: nil)
+      assert_no_selector ".strip-answer"
+    end
+    delivery.update!(status: :failed, last_error: LONG_NAME)
+    assert_selector ".strip-answer"
+    page.execute_script "scrollTo(0, 0)"
+    point_at line = line_at(250)
+
+    assert_stays line do
+      delivery.update!(status: :delivered, last_error: nil)
+      assert_no_selector ".strip-answer"
+    end
+  end
+
+  test "the lines of a person at the end of the page stay when more events arrive than a page has" do
+    fill_wire
+    sign_in_as users(:one)
+    page.execute_script "scrollTo(0, document.documentElement.scrollHeight)"
+    last = page.evaluate_script("[...document.querySelectorAll('.line')].at(-1).id")
+
+    assert_stays last do
+      fill_wire 70
+      arrives "burst"
+      assert_selector ".line", count: 121
+      fill_wire 170
+      receive_event(@github)
+      assert_selector ".line", count: Wire::LONGEST, wait: 10
+    end
+    assert_link "Back to the newest"
+  end
+
+  test "a settled line stays under the mouse on a wire of what needs attention" do
+    eng = connect(@github, "eng")
+    shop = receive_event(sources(:shop), { connect(sources(:shop)) => :retrying })
+    lines = Array.new(3) { receive_event(@github, { eng => :retrying }) }
+    sign_in_as users(:one)
+    visit root_path(attention: 1)
+    point_at line = "line_event_#{lines[1].id}"
+
+    assert_stays line do
+      lines[1].deliveries.sole.update!(status: :delivered)
+      arrives "other", { eng => :retrying }
+    end
+    choose "shop"
+    assert_filters source_id: sources(:shop).id, attention: 1
+    assert_equal [ "line_event_#{shop.id}" ], all(".line").pluck("id")
+  end
+
+  test "a line stays when events arrive while older ones are on their way" do
+    fill_wire 70
+    sign_in_as users(:one)
+    page.execute_script "scrollTo(0, document.documentElement.scrollHeight)"
+    line = line_at(400)
+    slow_down 1500
+
+    assert_stays line do
+      click_on "Show older events"
+      assert_selector "html[aria-busy]"
+      fill_wire 5
+      assert_selector ".line", count: 76, wait: 10
+    end
+  end
+
+  test "a person at the top sees each event come in, also with a mouse that rests" do
+    fill_wire
+    sign_in_as users(:one)
+    point_at line_at(500)
+    arrives "while the mouse points"
+    assert_operator page.evaluate_script("scrollY"), :>, 0
+
+    page.driver.browser.action.move_to(find(".wire-find").native).perform
+    drifted = page.evaluate_script("scrollY")
+    arrives "on the way to the filters"
+    assert_equal drifted, page.evaluate_script("scrollY")
+
+    page.execute_script "const now = performance.now(); performance.now = () => now + 60_000"
+    arrives "while the mouse rests"
+    assert_equal 0, page.evaluate_script("scrollY")
+    assert_selector ".line", count: 50
+  end
+
   test "the wire works without JavaScript" do
     receive_event(@github, body: '{"note":"needle"}')
     sign_in_as users(:one)
@@ -317,8 +452,35 @@ class WirePageTest < ApplicationSystemTestCase
   end
 
   private
+    def fill_wire(count = 60)
+      Event.insert_all!(Array.new(count) { { source_id: @github.id, headers: {}, body: "1" } })
+    end
+
+    def arrives(note, outcomes = {})
+      receive_event(@github, outcomes, body: { note: }.to_json)
+      assert_selector ".line", text: note, wait: 10 # The more lines a page has, the less often it reads itself again.
+    end
+
     def assert_filters(**filters)
       assert_current_path "/?#{URI.encode_www_form({ source_id: "", attention: nil, find: "", range: "", **filters }.compact)}", wait: 10
+    end
+
+    # The first line that is whole below this height of the window.
+    def line_at(height)
+      assert_selector ".line"
+      page.evaluate_script("[...document.querySelectorAll('.line')].find((line) => line.getBoundingClientRect().top > arguments[0]).id", height)
+    end
+
+    def point_at(line)
+      page.driver.browser.action.move_to(find("##{line} .line-link").native).perform
+    end
+
+    def assert_stays(line)
+      top = -> { page.evaluate_script("document.getElementById(arguments[0]).getBoundingClientRect().top", line) }
+      before = top.call
+      yield
+
+      assert_in_delta before, top.call, 1
     end
 
     def slow_down(milliseconds)

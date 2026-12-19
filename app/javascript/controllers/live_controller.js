@@ -4,16 +4,18 @@ import { Turbo } from "@hotwired/turbo-rails"
 const SHORTEST = 1000
 const LONGEST = 30_000
 const MINUTE = 60_000
+const RESTING = 30_000
 
 // Keeps an open page true: on each signal, and every minute for the times on it, it asks for the same page again and
 // Turbo morphs it. Turbo's own refresh waits until the signals pause, which on a busy postie they never do, and drops
 // one that comes during another visit.
 export default class extends Controller {
-  static targets = [ "stream" ]
+  static targets = [ "stream", "line", "older" ]
 
   connect() {
     this.pause = SHORTEST
     this.touched = new WeakSet()
+    this.top = 0
     this.clock = setInterval(() => this.ask(), MINUTE)
 
     this.observer = new MutationObserver(() => this.catchUp())
@@ -60,8 +62,9 @@ export default class extends Controller {
 
   // A visit of the person comes first, and cancels one of this page. Nobody waits for one of this page, so it takes back
   // what Turbo says for each visit, that the page is busy. A screen reader can skip a busy page.
-  leave() {
+  leave(event) {
     this.leaving = !this.refreshing
+    this.extending = this.hasOlderTarget && event.detail.url === this.olderTarget.href
 
     if (this.leaving) {
       this.started = null
@@ -100,12 +103,75 @@ export default class extends Controller {
     this.ask()
   }
 
-  // What a person types or opens is theirs.
-  spareElement(event) {
-    const field = event.target
-    const typed = this.started && field.matches("input") && field.value !== field.defaultValue
+  // A page with a line that a person holds still has to end with its last one.
+  reach({ detail: { url } }) {
+    if (this.refreshing && this.heldLine()) url.searchParams.set("last", this.lineTargets.at(-1).id.match(/\d+$/))
+  }
 
-    if (typed || (field === document.activeElement && field.matches("input, select"))) event.preventDefault()
+  // Keeps the line of a person where it is, whatever comes in or changes above it. Browsers do that for the first line
+  // on the screen, which is not always the one that a person points at, and never at the top of a page.
+  hold({ detail }) {
+    if (!this.started && !this.extending) return
+
+    const { render } = detail
+
+    detail.render = (page, newPage) => {
+      const atTop = scrollY <= this.top
+      const line = this.line = this.heldLine(newPage)
+      const before = line?.getBoundingClientRect().top
+
+      render(page, newPage)
+
+      if (line) {
+        this.scroll(line.getBoundingClientRect().top - before)
+      } else if (atTop && scrollY > 0 && !this.pointing) {
+        scrollTo(0, 0)
+      }
+      this.top = atTop ? scrollY : 0
+    }
+  }
+
+  // Scrolls also where the page is too short for it.
+  scroll(distance) {
+    const { style } = this.element
+
+    style.minBlockSize = `${innerHeight + distance - this.element.getBoundingClientRect().top}px`
+    style.marginBlockStart = `${Math.max(0, -distance - scrollY)}px`
+    if (distance) scrollBy(0, distance)
+  }
+
+  // The line that a person points at, has focused or reads. A person at the top of the page reads what comes in, and
+  // is still there after postie scrolled.
+  heldLine(newPage = document) {
+    const lines = this.lineTargets.filter((line) => {
+      const { top, bottom } = line.getBoundingClientRect()
+      return bottom > 0 && top < innerHeight
+    })
+    const chosen = this.pointing && (lines.find((line) => line.matches(":hover")) ?? lines.find((line) => line.contains(document.activeElement)))
+    if (chosen) return chosen
+    if (scrollY <= this.top) return null
+
+    const staying = lines.filter((line) => newPage.querySelector(`#${line.id}`))
+    return staying.find((line) => line.getBoundingClientRect().top >= 0) ?? staying[0]
+  }
+
+  // With the mouse or the keyboard. After a while without either, a person only watches.
+  point() {
+    this.pointed = performance.now()
+  }
+
+  get pointing() {
+    return performance.now() - this.pointed < RESTING
+  }
+
+  // What a person types, opens or points at is theirs.
+  spareElement(event) {
+    const element = event.target
+    const focused = element === document.activeElement && element.matches("input, select")
+    const typed = element.matches("input") && element.value !== element.defaultValue
+    const held = element === this.line && !event.detail.newElement
+
+    if (focused || (this.started && (typed || held))) event.preventDefault()
   }
 
   spareAttribute(event) {

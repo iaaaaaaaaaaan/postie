@@ -78,6 +78,30 @@ class WireTest < ActiveSupport::TestCase
     assert_nil wires[5].older
   end
 
+  test "a page that someone reads still ends with its last event, and leaves out the newest when there are too many" do
+    receive_event(@shop)
+    first = receive_event(@github)
+    fill = ->(count) { Event.insert_all!(Array.new(count) { { source_id: @github.id, headers: {}, body: "1" } }) }
+    page = -> { Wire.new(source: @github).down_to(first.id) }
+
+    fill.(9)
+    assert_equal [ first, 50, nil ], [ page.call.lines.last, page.call.limit, page.call.before ]
+
+    fill.(110)
+    assert_equal [ first, 120, nil ], [ page.call.lines.last, page.call.lines.size, page.call.before ]
+
+    fill.(130)
+    ids = @github.events.order(:id).ids
+    assert_equal ids.first(200), page.call.lines.map(&:id).reverse
+    assert_equal({ source_id: @github.id, before: ids[200], limit: 200 }, page.call.with)
+  end
+
+  test "a page that someone reads keeps its filters and its length" do
+    wire = Wire.new(source: @github, find: "a", range: "day", attention: "1", before: 9, limit: 100)
+
+    assert_equal wire.with, wire.down_to(1).with
+  end
+
   test "a page has at least 50 events and at most 200, whatever the address says" do
     assert_equal [ 50, 50, 50, 120, 200 ], [ nil, "0", "x", "120", "9" * 30 ].map { Wire.new(limit: it).limit }
     assert_nil Wire.new(before: "x").before

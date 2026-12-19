@@ -2,6 +2,7 @@
   .wire {
     display: grid;
     grid-template-columns: minmax(0, calc(var(--space-768) + var(--space-224)));
+    align-content: start;
     justify-content: center;
     gap: var(--space-24);
   }
