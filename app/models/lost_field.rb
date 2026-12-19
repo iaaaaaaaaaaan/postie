@@ -9,7 +9,6 @@ class LostField < ApplicationRecord
   enum :read_as, %w[ text rule thread ].index_by(&:itself), prefix: true
 
   scope :open, -> { where(closed_at: nil) }
-  scope :unsettled, -> { open.where(settled_at: nil) }
 
   def close
     update!(closed_at: Time.current)
@@ -17,15 +16,25 @@ class LostField < ApplicationRecord
 
   def settled? = settled_at?
 
+  def settle
+    update!(settled_at: Time.current) unless settled?
+  end
+
+  # When the message misses it after a save had settled it, also a person who closed it has to know. The messages that went
+  # out before that save are over.
+  def unsettle
+    assign_attributes(settled_at: nil, closed_at: nil, event_ids: []) if settled?
+  end
+
   # Whether another event tells anything new.
   def counting?
-    closed_at.nil? && event_ids.size < COUNTED
+    settled? || closed_at.nil? && event_ids.size < COUNTED
   end
 
   # Takes an event whose message misses the field. `sent` is false for one that came before the message was written, when
   # another message went out.
   def add(one, read_as, sent: true)
-    self.settled_at = nil
+    unsettle
     self.topics |= [ one.topic ]
     self.first_event_id = [ first_event_id, one.event.id ].compact.min
     self.last_event_id = [ last_event_id, one.event.id ].compact.max

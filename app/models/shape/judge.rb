@@ -5,12 +5,14 @@ class Shape::Judge
   SLICE = 20
   LARGEST = 512.kilobytes
   SETTLED = 5.seconds # An event gets its id before it is stored, so others can still come before one that is younger.
+  LOOKED_BACK = 100
 
   # A field that an event lacks: the id and the time of the first event without it, and the fields that are as new as that.
   Gone = Data.define(:since, :since_at, :arrived)
 
   def initialize(source)
     @source = source
+    @last_values = {}
   end
 
   def judge
@@ -46,15 +48,15 @@ class Shape::Judge
     end
   end
 
-  # What was in these fields when an event last had them.
+  # What was in these fields when an event last had them, and rather a few events earlier than an empty text.
   def last_values(paths, before:)
-    values = {}
-    events.where(id: ...before).newest_first.limit(EVENTS).ids.each_slice(SLICE) do |ids|
-      break if paths.all? { values.key?(it) }
-      seen(ids).reverse_each { |one| paths.each { |path| values[path] ||= one.fields[path] if one.fields[path].present? } }
+    unknown = paths - @last_values.keys
+    events.where(id: ...before).newest_first.limit(unknown.any? ? EVENTS : 0).ids.each_slice(SLICE).with_index(1) do |ids, n|
+      seen(ids).reverse_each { |one| unknown.each { |path| @last_values[path] = one.fields[path] if @last_values[path].blank? && one.fields.include?(path) } }
+      break if unknown.all? { @last_values[it].present? || @last_values.key?(it) && n * SLICE >= LOOKED_BACK }
     end
 
-    paths.index_with { values[it] }
+    paths.index_with { @last_values[it] }
   end
 
   private

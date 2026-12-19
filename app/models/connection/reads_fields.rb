@@ -11,10 +11,10 @@ module Connection::ReadsFields
 
   # Settles the lost fields that the message no longer misses in the last event without them.
   def check_lost_fields
-    lost_fields.open.group_by(&:last_event_id).each do |id, lost|
+    lost_fields.scope.group_by(&:last_event_id).each do |id, lost|
       event = source.events.find_by(id:) or next
       missed = missed_fields(event, lost)
-      lost.each { it.update!(settled_at: missed.include?(it.path) ? nil : it.settled_at || Time.current) }
+      lost.each { missed.include?(it.path) ? it.tap(&:unsettle).save! : it.settle }
     end
   end
 

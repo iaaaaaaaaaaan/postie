@@ -215,6 +215,55 @@ class ShapeTest < ActiveSupport::TestCase
     assert connection.lost_fields.reload.sole.settled_at
   end
 
+  test "a message that goes back to what it was opens the alarm that a person closed, and counts from there" do
+    connection = connect("sender.login")
+    stream_to(@source, :github, 60, random: Random.new(1), only: %w[ push ]) { |payload, n| n < 54 ? payload : payload.except(:sender) }
+    judge
+    lost = connection.lost_fields.sole
+    assert_equal 6, lost.event_ids.size
+
+    lost.close
+    connection.update!(transform: reading("sender.login", "ref"))
+    assert lost.reload.closed_at
+
+    connection.update!(transform: reading("ref"))
+    assert lost.reload.closed_at
+    connection.update!(transform: reading("sender.login"))
+    assert_equal [ nil, nil, [] ], lost.reload.values_at(:settled_at, :closed_at, :event_ids)
+
+    send_next(2, %w[ push ]) { |payload, _| payload.except(:sender) }
+    judge
+    assert_equal 2, lost.reload.event_ids.size
+  end
+
+  test "a message that was corrected for some kinds of events only opens the alarm with the first of the others" do
+    connection = connect("sender.login")
+    without = ->(payload, _) { payload.except(:sender) }
+    send_next(40, %w[ push ], %w[ star created ])
+    send_next(4, %w[ star created ], %w[ push ], &without)
+    judge
+    connection.update!(transform: { mode: "javascript", code: "return { text: headers['x-github-event'] === 'push' ? body.ref : `By ${body.sender.login}` }" })
+    lost = connection.lost_fields.sole.tap(&:close)
+    assert lost.settled_at
+
+    send_next(1, %w[ push ], &without)
+    judge
+    assert lost.reload.closed_at
+
+    send_next(1, %w[ star created ], &without)
+    judge
+    assert_equal [ nil, nil, [ Event.maximum(:id) ] ], lost.reload.values_at(:settled_at, :closed_at, :event_ids)
+  end
+
+  test "the last value of a field is rather an earlier one than an empty one, without a look at every event" do
+    stream_to(@source, :github, 300, random: Random.new(1)) { |payload, n| { note: n == 250 ? "Leave it" : "", draft: false, ref: n } }
+    values, newest = nil, Event.maximum(:id)
+
+    assert_queries_count(6) { values = Shape::Judge.new(@source).last_values(%w[ body.note body.draft body.ref ], before: newest) }
+
+    assert_equal({ "body.note" => "Leave it", "body.draft" => false, "body.ref" => 298 }, values)
+  end
+
   test "a connection that moves to another source forgets what the first one lost" do
     connection = connect("sender.login")
     stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender) }
