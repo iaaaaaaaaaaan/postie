@@ -38,5 +38,6 @@ Preconditions:
 - postie looks at an event five seconds after it came, and once a minute, so wait more than a minute before you look.
 - Only the events since the last save of the message count as blanks.
 - A field that comes back takes its alarm away, also one that nobody closed.
+- **Got it** is for the message as it is. When a save brings the missing field back into the message, the alarm opens again and counts from zero.
 - **Send a sample** and repeats of a webhook teach postie nothing about a shape.
 - The server runs code after the page, so wait for its result with `wait:`.

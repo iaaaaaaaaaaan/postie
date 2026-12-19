@@ -6,7 +6,7 @@ class Shape::Losses
     @written_at = connection.versions.first&.created_at || connection.updated_at
     @text = JSON.generate(@transform)
     @lost = connection.lost_fields.index_by(&:path)
-    @returned, @values = [], {}
+    @returned = []
   end
 
   # Forgets each field for which the block, given its path and its topics, says that it is back.
@@ -59,14 +59,13 @@ class Shape::Losses
     end
 
     def values(gone)
-      unknown = gone.except(*@values.keys)
-      @values.merge!(@judge.last_values(unknown.keys, before: unknown.values.map(&:since).min)) if unknown.any?
-      @values.slice(*gone.keys)
+      @judge.last_values(gone.keys, before: gone.values.map(&:since).min)
     end
 
     # Once, when the first event shows that the message misses these fields.
     def look_back(one, first)
-      moves = first.filter_map { |path, left| [ path, Shape::Move.of(path, @values[path], one.fields, left.arrived) ] }.to_h.compact
+      last = values(first)
+      moves = first.filter_map { |path, left| [ path, Shape::Move.of(path, last[path], one.fields, left.arrived) ] }.to_h.compact
       moves.each { |path, moved_to| @lost[path].moved_to = moved_to } if moves.any? && whole?(one, first.slice(*moves.keys), moves)
 
       @judge.earlier(one, first) do |lacking|
