@@ -98,6 +98,16 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/\ANothing went out\./, flash[:alert])
   end
 
+  test "an event that went out twice is there once to choose, as the one that went last" do
+    delivery = receive_event(@github, { @eng => :delivered }).deliveries.sole
+    post resends_path, params: { second: [ delivery.id ] }
+    second = delivery.reload.resend
+    second.update!(status: :delivered)
+
+    get new_resend_path(event_ids: [ delivery.event_id ])
+    assert_equal second.id.to_s, css_select("input[type=checkbox]").sole["value"]
+  end
+
   test "all that the filters leave goes to the next page, without what came since" do
     mine = receive_event(@github, { @deploys => :failed }, body: { customer: "cus_1" }.to_json)
     receive_event(@github, { @deploys => :failed }, body: { customer: "cus_2" }.to_json)

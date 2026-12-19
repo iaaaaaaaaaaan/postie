@@ -138,6 +138,16 @@ class CauseTest < ActiveSupport::TestCase
     assert_equal [ 1 ], @got
   end
 
+  test "a check whose job comes again after postie stopped in the middle of it sends no second message" do
+    fail_with 401, 1..2
+    cause.check(by: @user)
+    Cause::Check.sole.update!(delivery: first_delivery)
+
+    run_jobs_for 1.minute
+    assert_empty @got
+    assert Cause::Check.sole.running?, "recover ends it, and says that the message may have arrived"
+  end
+
   test "a check that postie forgot ends without another message, and says whether one can be there" do
     fail_with 401, 1..2
     cause.check(by: @user)
@@ -207,10 +217,9 @@ class CauseTest < ActiveSupport::TestCase
     assert Cause.sole.settled_at?
   end
 
-  test "a check waits for its turn in a line with a pace, and the rest keeps that pace" do
-    @destination.update!(most_per_second: "1")
+  test "the rest keeps the pace of the destination from when the message of the check really went" do
     fail_with 401, 1..3
-    @got.clear
+    @destination.update!(most_per_second: "1")
     @answer, times = ->(_) { times << Time.current; [ 200, {}, [] ] }, []
 
     cause.check(by: @user)
