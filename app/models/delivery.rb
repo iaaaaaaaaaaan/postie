@@ -60,7 +60,7 @@ class Delivery < ApplicationRecord
   # and what is still too much for that makes a new burst.
   def put_off
     if bundle_at
-      connection.deliveries.pending.where(bundle_at:).update_all(bundle_at: nil)
+      Delivery.pending.where(connection_id:, bundle_at:).update_all(bundle_at: nil)
     else
       update_columns(next_attempt_at: Time.current + backoff)
     end

@@ -122,6 +122,16 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     deletion.join
   end
 
+  test "a job whose connection a person deletes at that moment has nothing to do" do
+    waiting = Delivery.method(:waiting)
+    Delivery.define_singleton_method(:waiting) { waiting.call.extending { def find_by(...) = super.tap { it&.then { Connection.destroy_all } } } }
+
+    assert_nothing_raised { DeliveryJob.perform_now(@delivery.id) }
+    assert_empty @slack.messages
+  ensure
+    Delivery.define_singleton_method(:waiting, waiting)
+  end
+
   private
     def destination = @delivery.connection.destination
 
