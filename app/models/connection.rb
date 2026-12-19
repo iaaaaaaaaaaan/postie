@@ -57,11 +57,11 @@ class Connection < ApplicationRecord
   end
 
   # When the next message may go, if a burst is on: as many as a person wants to see one by one went out a short
-  # time ago. What comes until then goes together.
+  # time ago. What comes until then goes together. A destination with a slow pace needs its own time for that many.
   def next_bundle_at
     return unless bundles?
 
-    within = bundle_within.seconds
+    within = [ bundle_within, destination.seconds_for(bundle_over) ].max.seconds
     deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at) ||
       deliveries.where(delivered_at: within.ago..).order(delivered_at: :desc).offset(bundle_over - 1).pick(:delivered_at)&.+(within)
   end

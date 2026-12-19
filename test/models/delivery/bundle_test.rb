@@ -54,6 +54,19 @@ class Delivery::BundleTest < ActiveSupport::TestCase
     assert_equal 60, Delivery.delivered.count
   end
 
+  # Teams takes 5 cards a minute, so 10 one by one take longer than the minute that a person picked.
+  test "a burst for a destination with a slow pace goes as one message once its first events went one by one" do
+    times = []
+    endpoint = start_endpoint { times << (Time.current - @start) and [ 202, {}, [] ] }
+    @connection.update!(destination: Destination::Teams.create!(name: "ops", webhook_url: "#{endpoint.url}/workflows/a"), bundle_over: 10)
+    receive 1..40
+    run_jobs_for 20.minutes
+
+    assert_equal (0..9).map { it * 12 }, times.first(10).map(&:round)
+    assert_equal 11, times.size
+    assert_equal 40, Delivery.delivered.count
+  end
+
   test "events that do not come in a burst go one by one" do
     8.times do
       receive 1..1
@@ -103,6 +116,24 @@ class Delivery::BundleTest < ActiveSupport::TestCase
 
     assert_equal 6, @got.size
     assert_match(/\A25 events from github in 3 h:\n• push 6\n/, @got.last.last)
+  end
+
+  test "a bundle that waits when its connection gets another kind of chat goes there, in its syntax and within its limit" do
+    receive 1..5
+    sources(:github).events.create!(headers: {}, body: { n: "*#{"x" * 1_500}*" }.to_json)
+    receive 7..30
+    run_jobs_for 10.seconds
+    assert_equal 25, Delivery.pending.where.not(bundle_at: nil).count
+
+    endpoint = start_endpoint { [ 200, {}, [ "{}" ] ] }
+    @connection.update!(destination: Destination::Discord.create!(name: "eng", webhook_url: "#{endpoint.url}/api/webhooks/1/a"))
+    run_jobs_for 2.minutes
+
+    content = JSON.parse(endpoint.requests.pop(true).body)["content"]
+    assert_empty endpoint.requests
+    assert_operator content.size, :<=, 2_000
+    assert_match(/\A25 events from github in 1 min:\n• push \\\*x{293}…\n• push 7\n.*• push 15\n…and 15 more\z/m, content)
+    assert_equal 30, Delivery.delivered.count
   end
 
   test "without a bundle, or for a destination that takes none, each event goes by itself" do

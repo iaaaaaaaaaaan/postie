@@ -2,8 +2,7 @@
 # host, and the workflow says nothing of what came after, so a good answer means only that Teams took the message.
 # https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook
 #
-# Teams slows down more than four requests in a second, and takes 28 KB a message.
-# https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/connectors-using
+# Teams takes about 28 KB a message. https://learn.microsoft.com/connectors/teams/#known-issues-and-limitations-with-actions
 class Destination::Teams < Destination
   include IncomingWebhook
 
@@ -14,6 +13,10 @@ class Destination::Teams < Destination
   def self.title = "Microsoft Teams"
   def self.who = "Teams"
   def self.taken = "accepted"
+
+  # A workflow may post 25 cards in 300 seconds. It answers before it posts, so nobody would hear of those over that.
+  # https://learn.microsoft.com/connectors/teams/#throttling-limits
+  def rate = 25.0 / 300
 
   private
     def meaning(code, body)

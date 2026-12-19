@@ -39,6 +39,11 @@ module Destination::Line
   # The most requests a second that this destination may get, or nil. A kind says what its platform allows.
   def rate = nil
 
+  # How long its pace takes for that many messages, with the time until the queue looks for each job.
+  def seconds_for(messages)
+    rate ? messages * (gap + SOON) : 0
+  end
+
   def line?
     rate.present? || next_turn_at.present? || !up?
   end
@@ -113,7 +118,7 @@ module Destination::Line
     def miss(exchange, sent_at)
       return if throttled?
 
-      update_columns(failures: failures + 1, failing_since: failing_since || sent_at, last_answer: answer_in_words(exchange))
+      update_columns(failures: failures + 1, failing_since: failing_since || sent_at, last_answer: exchange.error || status_line(exchange))
       if down? || (failures >= STREAK && several_failed?)
         update_columns(health: "down")
         next_turn TRY_EVERY.from_now
@@ -146,10 +151,6 @@ module Destination::Line
       return sent_at + gap if sent_at
 
       down? && @fault ? TRY_EVERY.from_now : Time.current
-    end
-
-    def answer_in_words(exchange)
-      exchange.error || [ exchange.response_code, Rack::Utils::HTTP_STATUS_CODES[exchange.response_code] ].compact.join(" ")
     end
 
     def gap

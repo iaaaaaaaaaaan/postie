@@ -1,7 +1,5 @@
-# A bot of Telegram, which posts to one chat. https://core.telegram.org/bots/api#sendmessage
-#
-# Telegram takes about one message a second for each chat, 20 a minute for a group, and 30 a second for the bot. A 429
-# says in its body how long to wait. https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
+# A bot of Telegram, which posts to one chat. A 429 says in its body how long to wait.
+# https://core.telegram.org/bots/api#sendmessage
 class Destination::Telegram < Destination
   include OverHttp
 
@@ -19,6 +17,10 @@ class Destination::Telegram < Destination
   def self.who = "Telegram"
   def self.threads? = true
   def self.handle = Handle::Kind.new("Telegram user ID", "531027746", /\A\d{5,15}\z/, "is digits")
+
+  # One message a second in a chat with a person, whose ID is a plain number, and 20 a minute in a group:
+  # https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this
+  def rate = chat_id.match?(/\A\d/) ? 1 : 20.0 / 60
 
   private
     def request_for(message)
