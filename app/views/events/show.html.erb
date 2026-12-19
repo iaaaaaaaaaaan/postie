@@ -2,7 +2,7 @@
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
 <%= live_page @event, class: "stack" do %>
-  <div id="back-to-wire" data-turbo-permanent><%= ui_button "Back to the wire", href: back_to_wire_path, icon: :chevron_left, size: :sm %></div>
+  <div id="back-to-wire" data-turbo-permanent><%= ui_button "Back to the wire", href: back_to_wire_path, icon: :chevron_left, size: :sm, data: { controller: "back", action: "turbo:click->back#follow" } %></div>
   <%= render "ui/page_header", title: "Event #{@event.id}" %>
   <p class="line-words">
     <strong><%= @event.source.name %></strong>

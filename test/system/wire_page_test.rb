@@ -173,14 +173,8 @@ class WirePageTest < ApplicationSystemTestCase
     fill_in "What will send you webhooks?", with: "github"
     find("h1").click
 
-    page.execute_script <<~JS
-      const stream = document.querySelector("turbo-cable-stream-source")
-      document.addEventListener("turbo:load", () => document.title = "Caught up")
-      stream.toggleAttribute("connected")
-      stream.toggleAttribute("connected")
-    JS
+    read_again
 
-    assert_title "Caught up"
     assert_field "What will send you webhooks?", with: "github"
   end
 
@@ -333,6 +327,47 @@ class WirePageTest < ApplicationSystemTestCase
     assert_link "Back to the newest"
   end
 
+  {
+    "nothing changed" => -> { },
+    "the page read itself again" => -> { read_again },
+    "older events came" => -> { click_on "Show older events"; assert_selector ".line", count: 71 },
+    "a person chose a filter" => -> { choose "github"; assert_filters source_id: @github.id }
+  }.each do |change, act|
+    test "a person goes back from an event to the same place after #{change}" do
+      fill_wire 70
+      sign_in_as users(:one)
+      page.execute_script "document.querySelector('.line:last-child').scrollIntoView({ block: 'center' })"
+      instance_exec(&act)
+      line = line_at(400)
+
+      assert_stays line do
+        find("##{line} .line-link").click
+        assert_selector "h1", text: "Event"
+        receive_event(@github, body: '{"note":"meanwhile"}')
+        page.go_back
+        assert_selector ".line", text: "meanwhile"
+      end
+    end
+  end
+
+  test "the button of an event goes back to the place on the wire that a person came from" do
+    fill_wire
+    sign_in_as users(:one)
+    page.execute_script "document.querySelector('.line:last-child').scrollIntoView({ block: 'center' })"
+    line = line_at(400)
+
+    assert_stays line do
+      find("##{line} .line-link").click
+      click_on "Back to the wire"
+      assert_selector "##{line}"
+    end
+
+    visit users_path
+    visit event_path(line[/\d+/])
+    click_on "Back to the wire"
+    assert_selector ".line"
+  end
+
   test "a settled line stays under the mouse on a wire of what needs attention" do
     eng = connect(@github, "eng")
     shop = receive_event(sources(:shop), { connect(sources(:shop)) => :retrying })
@@ -481,6 +516,16 @@ class WirePageTest < ApplicationSystemTestCase
 
     def point_at(line)
       page.driver.browser.action.move_to(find("##{line} .line-link").native).perform
+    end
+
+    def read_again
+      page.execute_script <<~JS
+        const stream = document.querySelector("turbo-cable-stream-source")
+        document.addEventListener("turbo:load", () => document.title = "Read again", { once: true })
+        stream.toggleAttribute("connected")
+        stream.toggleAttribute("connected")
+      JS
+      assert_title "Read again"
     end
 
     def assert_stays(line)

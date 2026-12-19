@@ -17,7 +17,7 @@
 
 - Sign in. Or click **The wire** in the navigation, which is **Wire** on a narrow screen.
 - Click the count of trouble above the navigation to see only what needs attention.
-- On an event, click **Back to the wire**.
+- On an event, click **Back to the wire**, or go back in the browser. Both lead to the place that you left.
 
 ## Driving it with verify
 

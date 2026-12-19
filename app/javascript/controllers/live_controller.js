@@ -78,9 +78,12 @@ export default class extends Controller {
     if (event.detail.success === false) this.leaving = false
   }
 
+  // Turbo forgets the place of a page with each visit, also with one of this page, and saves it only when the page
+  // scrolls. Without this, Back leads to the top.
   // A page that takes long to make is asked for less often.
   arrive() {
     this.leaving = false
+    dispatchEvent(new Event("scroll"))
     if (!this.started) return
 
     this.pause = Math.min(Math.max(5 * (performance.now() - this.started), SHORTEST), LONGEST)
