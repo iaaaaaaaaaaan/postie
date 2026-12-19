@@ -159,6 +159,12 @@ class Watch::RequestTest < ActiveSupport::TestCase
     server.close
   end
 
+  test "a header that is too long is said in words" do
+    site = start_endpoint { [ 200, { "x-trace" => "a" * 70_000 }, [ "[]" ] ] }
+
+    assert_equal "The answer has a header that is too long, or that HTTP does not allow.", assert_raises(Watch::Unreadable) { answer_of(site.url) }.message
+  end
+
   test "it asks once, also when nobody answers" do
     server = TCPServer.new("127.0.0.1", 0)
     asked = 0

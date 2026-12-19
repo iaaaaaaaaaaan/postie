@@ -55,6 +55,9 @@ class Watch::Request
     raise unreadable("postie could not connect to the server.")
   rescue IOError, Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error
     raise unreadable("The answer broke off, or is not HTTP.")
+  rescue ArgumentError => error # Net::HTTP says in this way what is wrong with a header.
+    raise unless error.message.include?("header")
+    raise unreadable("The answer has a header that is too long, or that HTTP does not allow.")
   end
 
   # The request as a person may see it.
