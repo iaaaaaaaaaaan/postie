@@ -13,6 +13,10 @@ class InboundMail
   # What stands for the token of a source, so that an event does not give its address away to whoever reads the message.
   HIDDEN = "hidden"
 
+  TOKEN = /(?<![a-zA-Z0-9])[a-zA-Z0-9]{#{Source::TOKEN_LENGTH}}/
+  # What follows it in an address. Many mail servers take one with a tag, as in token+tag@example.com.
+  AT = /(?:\+(?>[^\s@]{0,64}))?@/
+
   class << self
     # Makes an event of a mail in each source that it is for, or refuses it there. One to nobody makes nothing. Everything is in
     # the database when this returns. When it raises, nothing is, and the mail server sends the mail again.
@@ -38,7 +42,7 @@ class InboundMail
   end
 
   def initialize(raw, request_method: METHOD)
-    @request_method, @size = request_method, raw.bytesize
+    @raw, @request_method, @size = raw, request_method, raw.bytesize
     head, @rest = raw.b.lstrip.split(/\r?\n\r?\n/, 2)
     @head = head.to_s.byteslice(0, LONGEST_HEAD)
   end
@@ -63,7 +67,7 @@ class InboundMail
 
   # The mail as what a webhook has. One that postie does not read, or sent itself, has no body.
   def webhook(old_address: nil)
-    Webhook.new(request_method: @request_method, old_url_id: old_address&.id, headers:, body: (content.json unless too_large? || own?), size: @size)
+    Webhook.new(request_method: @request_method, old_url_id: old_address&.id, headers:, body: (content.json unless too_large? || own?), size: @size, checksum:)
   end
 
   private
@@ -81,24 +85,35 @@ class InboundMail
         headers["content-type"].to_s.match?(/report-type\s*=\s*"?(delivery-status|disposition-notification)\b/i)
     end
 
-    # Read one by one, so that one that the gem cannot read hides no other. A name can come more than once.
+    # Without the gem, which takes seconds for many addresses. A name can come more than once.
     def headers
       @headers ||= lines.group_by { |name, _| name.downcase }.transform_values do |fields|
-        fields.map { |name, value| clean Content.value_of(Mail::Field.new(name, without_tokens(value).strip)) }.join(", ")
+        fields.map { |_, value| clean Text.header(value.strip) }.join(", ")
       end
     end
 
+    # What a mail without an id is known by, when the mail server sends it again.
+    def checksum
+      @checksum ||= OpenSSL::Digest::SHA256.hexdigest(@raw) unless too_large?
+    end
+
     def content
-      @content ||= Content.new(without_tokens("#{@head}\r\n\r\n#{@rest}"), clean: method(:clean))
+      @content ||= Content.new(@head, @rest.to_s, clean: method(:clean))
     end
 
-    # An encoding can hide a token until now.
+    # One secret after another, because one pattern for all takes seconds.
     def clean(text)
-      without_tokens(Content.utf8(text).delete("\0"))
+      secrets.reduce(text.delete("\0")) { |rest, secret| rest.gsub(secret, HIDDEN) }
     end
 
-    def without_tokens(text)
-      known.any? ? text.gsub(/#{known.keys.join("|")}/i, HIDDEN) : text
+    # The tokens that the mail came to, and the one of any other address that a source has, or had until a person stopped it.
+    def secrets
+      @secrets ||= [ *known.keys.map { /#{it}/i }, token_at(Rails.configuration.x.inbound_mail.domain) ].compact
+    end
+
+    # With the two cases of each letter, because a pattern that ignores the case takes seconds for many @.
+    def token_at(domain)
+      /#{TOKEN}(?=#{AT}#{Regexp.escape(domain).gsub(/[a-z]/i) { "[#{it.downcase}#{it.upcase}]" }})/ if domain
     end
 
     # The tokens that the mail names, each with its source, and with its old address when it is one.
@@ -108,7 +123,7 @@ class InboundMail
 
     def tokens_in(names)
       values = lines.filter_map { |name, value| value if names.include?(name.downcase) }
-      values.flat_map { it.scan(/(?<![[:alnum:]])[[:alnum:]]{#{Source::TOKEN_LENGTH}}(?=@)/) }.map(&:downcase).uniq.first(MOST_RECIPIENTS)
+      values.flat_map { it.scan(/#{TOKEN}(?=#{AT})/) }.map(&:downcase).uniq.first(MOST_RECIPIENTS)
     end
 
     # The name and the value of each header.

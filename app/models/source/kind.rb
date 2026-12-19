@@ -423,7 +423,8 @@ class Source::Kind
       subject, from = mail.fields.values_at("subject", "from")
       [ subject, ("from #{from}" if from) ]
     },
-    identifies: ->(mail) { mail.headers["message-id"] },
+    # A mail without an id comes again to the byte as it was.
+    identifies: ->(mail) { mail.headers["message-id"].presence || mail.checksum },
     sample: -> {
       device = "iPad-#{rand(10..99)}"
       {

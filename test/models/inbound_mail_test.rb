@@ -31,19 +31,25 @@ class InboundMailTest < ActiveSupport::TestCase
   end
 
   test "a mail that breaks the rules becomes an event all the same" do
-    deep = (1..19).map { "--b#{it - 1}\r\nContent-Type: multipart/mixed; boundary=b#{it}\r\n\r\n" }.join + "--b19\r\n\r\ndeep"
+    deep = (1..9).map { "--b#{it - 1}\r\nContent-Type: multipart/mixed; boundary=b#{it}\r\n\r\n" }.join + "--b9\r\n\r\ndeep"
     two = "--b\r\nContent-Type: text/plain\r\n\r\none\r\n--b\r\nContent-Type: text/plain\r\n\r\ntwo\r\n--b--"
+    named = "--b\r\nContent-Type: text/plain; name=a.txt\r\n\r\none\r\n--b\r\nContent-Type: text/html; name=a.html\r\n\r\n<p>one</p>\r\n--b--"
 
     [
       [ "Latin that says nothing of itself", { Subject: "Caf\xE9 \x97 ferm\xE9" }, "\x80 10", { "subject" => "Café — fermé", "text" => "€ 10" } ],
       [ "UTF-8 that says nothing of itself", { Subject: "Café" }, "✓", { "subject" => "Café", "text" => "✓" } ],
       [ "a charset that nobody knows", { "Content-Type": "text/plain; charset=x-odd" }, "plain", { "text" => "plain" } ],
+      [ "Latin in a charset that nobody knows", { "Content-Type": "text/plain; charset=x-odd" }, "Tr\xE8s", { "text" => "Très" } ],
+      [ "UTF-8 that a program cut", { "Content-Type": "text/plain; charset=utf-8" }, "Très bien \xE2\x82", { "text" => "Très bien \u{FFFD}" } ],
+      [ "Latin as Windows has it", { Subject: "=?iso-8859-1?Q?=8010?=", "Content-Type": "text/plain; charset=ISO-8859-1" }, "\x93Hi\x94", { "subject" => "€10", "text" => "“Hi”" } ],
       [ "UTF-8 that says ASCII", { "Content-Type": "text/plain; charset=us-ascii" }, "✓", { "text" => "✓" } ],
       [ "another charset", { "Content-Type": "text/plain; charset=iso-8859-2" }, "\xB1", { "text" => "ą" } ],
+      [ "a charset with shifts", { "Content-Type": "text/plain; charset=iso-2022-jp" }, "2 \e$B!_\e(B 3", { "text" => "2 × 3" } ],
       [ "a charset that is not true", { "Content-Type": "text/plain; charset=utf-8" }, "caf\xE9", { "text" => "café" } ],
       [ "an encoding that nobody knows", { "Content-Transfer-Encoding": "x-odd" }, "plain", { "text" => "plain" } ],
       [ "quoted-printable with bytes that are not", { Subject: "=?utf-8?Q?H=C\xE2\x823=A9?=" }, "x", { "subject" => "H=Câ‚3=A9", "text" => "x" } ],
-      [ "an encoded word next to bytes that are not", { Subject: "=?utf-8?Q?Caf=C3=A9?= \xE9" }, "x", { "subject" => "=?utf-8?Q?Caf=C3=A9?= é", "text" => "x" } ],
+      [ "an encoded word next to bytes that are not", { Subject: "=?utf-8?Q?Caf=C3=A9?= \xE9" }, "x", { "subject" => "Café é", "text" => "x" } ],
+      [ "a character in two encoded words", { Subject: "=?utf-8?Q?OK_=E2=9C?=\r\n =?UTF-8?B?kw==?= =?x-odd?Q?=3F?=" }, "x", { "subject" => "OK ✓?", "text" => "x" } ],
       [ "a name that no header has", { "Bad name": "x" }, "x", { "text" => "x" } ],
       [ "two senders and two subjects", { From: "Ada <ada@example.com>\r\nFrom: Bob <bob@example.com>", Subject: "One\r\nSubject: Two" }, "x",
         { "from" => "bob@example.com", "from_name" => "Bob", "subject" => "Two", "text" => "x" } ],
@@ -53,6 +59,9 @@ class InboundMailTest < ActiveSupport::TestCase
       [ "a date that is none", { Date: "yesterday" }, "x", { "text" => "x" } ],
       [ "a date that no clock shows", { Date: "Thu, 99 Foo 999999999 99:99:99 +9999" }, "x", { "text" => "x" } ],
       [ "parts without a boundary", { "Content-Type": "multipart/mixed" }, "x", { "text" => "x" } ],
+      [ "a boundary that comes nowhere", { "Content-Type": "multipart/mixed; boundary=b" }, "x", { "text" => "x" } ],
+      [ "a part without the empty line", { "Content-Type": "multipart/mixed; boundary=b" }, "--b\r\nAll is well\r\n--b--", { "text" => "All is well" } ],
+      [ "an empty part before the text, and words after the end", { "Content-Type": "multipart/mixed; boundary=b" }, "--b\r\n\r\n--b \r\n\r\nx\r\n--b--\r\nThe end", { "text" => "x" } ],
       [ "parts that nothing ends", { "Content-Type": "multipart/mixed; boundary=b" }, "--b\r\n\r\nx", { "text" => "x" } ],
       [ "two texts", { "Content-Type": "multipart/mixed; boundary=b" }, two, { "text" => "one\n\ntwo" } ],
       [ "parts in parts", { "Content-Type": "multipart/mixed; boundary=b0" }, deep, { "text" => "deep" } ],
@@ -60,6 +69,11 @@ class InboundMailTest < ActiveSupport::TestCase
         { "text" => "One\n\nTwo & <b>", "html" => "<style>p{}</style><p>One</p><script>x()</script><p>Two &amp; &lt;b&gt;</p>" } ],
       [ "HTML over many lines", { "Content-Type": "text/html" }, "<p>It\n  did&nbsp;<b>not</b>\n  end.</p><pre>a\n  b</pre>",
         { "text" => "It did not end.\n\na\n  b", "html" => "<p>It\n  did&nbsp;<b>not</b>\n  end.</p><pre>a\n  b</pre>" } ],
+      [ "a text with a name", { "Content-Type": "text/plain; name=message.txt" }, "x", { "text" => "x" } ],
+      [ "a text with the name of a file that a mail program shows", { "Content-Disposition": "inline; filename=message.txt" }, "x", { "text" => "x" } ],
+      [ "two ways to read a text, with names", { "Content-Type": "multipart/alternative; boundary=b" }, named, { "text" => "one", "html" => "<p>one</p>" } ],
+      [ "a log after the text", { "Content-Type": "multipart/mixed; boundary=b" }, two.sub("plain\r\n\r\ntwo", "plain; name==?utf-8?Q?=C3=A9t=C3=A9.log?=\r\n\r\ntwo"),
+        { "text" => "one", "attachments" => [ { "name" => "été.log", "type" => "text/plain", "size" => 3 } ] } ],
       [ "a file alone", { "Content-Type": "application/pdf; name=a.pdf", "Content-Transfer-Encoding": "base64" }, "JVBERg==",
         { "text" => "", "attachments" => [ { "name" => "a.pdf", "type" => "application/pdf", "size" => 4 } ] } ],
       [ "a text as a file", { "Content-Disposition": "attachment; filename=a.txt" }, "x", { "text" => "", "attachments" => [ { "name" => "a.txt", "type" => "text/plain", "size" => 1 } ] } ]
@@ -71,6 +85,14 @@ class InboundMailTest < ActiveSupport::TestCase
     end
   end
 
+  test "an event has the first part of a long text, and of long HTML" do
+    parts = { "plain" => 200_000, "PLAIN" => 200_000, "html" => 300_000 }.map { |type, size| "--b\r\nContent-Type: text/#{type}\r\n\r\n#{"é" * size}\r\n" }
+    event = receive(@source, parts.join, "Content-Type": "multipart/mixed; boundary=b")
+
+    assert_equal [ 512.kilobytes + 2, 512.kilobytes ], event.payload.values_at("text", "html").map(&:bytesize)
+    assert_match(/\Aé+\n\né+\z/, event.payload["text"])
+  end
+
   test "a mail that postie does not read is refused, and kept with the reason" do
     many = "--b\r\n\r\n\r\n" * 501
     deep = (1..30).map { "--b#{it - 1}\r\nContent-Type: multipart/mixed; boundary=b#{it}\r\n\r\n" }.join
@@ -78,9 +100,10 @@ class InboundMailTest < ActiveSupport::TestCase
 
     [
       [ { "Content-Type": "multipart/mixed; boundary=b" }, many, /more than 500 parts/, false ],
-      [ { "Content-Type": "multipart/mixed; boundary=b0" }, deep, /more than 20 inside each other/, false ],
+      [ { "Content-Type": "multipart/mixed; boundary=b0" }, deep, /more than 10 inside each other/, false ],
+      [ { "Content-Type": "multipart/mixed; boundary=b" }, "--b\r\nX-Long: #{"a" * 43.kilobytes}\r\n\r\n\r\n" * 3, /\AThe headers of the parts of the mail are over the limit of 128 KiB\.\z/, false ],
+      [ { "Content-Type": "multipart/mixed; boundary=#{"b" * 201}" }, "x", /\AThe boundary between the parts of the mail is over the limit of 200 characters\.\z/, false ],
       [ {}, "a" * 10.megabytes, /\AThe mail is \d+ Bytes over the limit of 10 MiB/, false ],
-      [ {}, "\u0001" * 2.megabytes, /\AThe text of the mail is over the limit of 10 MiB/, false ],
       [ { Date: "1 " * 200 }, "x", /\Apostie cannot read this mail\.\z/, false ],
       [ { "X-Loop": "lists.example.com\r\nX-Loop: #{ApplicationMailer.host}" }, "x", /postie sent this mail itself/, false ],
       [ { "Auto-Submitted": "auto-replied (vacation)" }, "I am away.", /automatic answer/, true ],
@@ -116,11 +139,36 @@ class InboundMailTest < ActiveSupport::TestCase
     assert_equal first.id, again.repeat_of_id
   end
 
-  test "mails with ids that break the rules, or without one, are no repeats" do
-    events = [ "a b 1", "a b 2", nil, nil ].map { receive(@source, "Message-ID": it) }
+  test "mails with ids that break the rules are no repeats" do
+    events = [ "a b 1", "a b 2" ].map { receive(@source, "Message-ID": it) }
 
-    assert_equal [ "a b 1", "a b 2", nil, nil ], events.map(&:sender_id)
+    assert_equal [ "a b 1", "a b 2" ], events.map(&:sender_id)
     assert_empty events.select(&:held_back?)
+  end
+
+  test "a mail without an id that comes again goes on once, and another one like it goes on too" do
+    times = [ "10:00:00", "10:00:00", "10:05:00" ].map { "Sat, 19 Dec 2026 #{it} +0000" }
+    first, again, later = times.map { receive(@source, "The disk is full.", "Message-ID": nil, Date: it) }
+
+    assert_equal [ false, true, false ], [ first, again, later ].map(&:held_back?)
+    assert_equal first.id, again.repeat_of_id
+  end
+
+  test "no mail keeps postie busy" do
+    file = "--b\r\nContent-Type: application/zip; name=\"#{"=?utf-8?Q?a?= " * 450_000}\"\r\n\r\nx\r\n--b--"
+
+    {
+      "many addresses" => [ { Cc: "a@b.c, " * 9_000 }, "x" ],
+      "many words in the name of a file" => [ { "Content-Type": "multipart/mixed; boundary=b" }, file ],
+      "odd charsets in an encoding" => [ { "Content-Transfer-Encoding": "=?a?Q?a?= =?b?Q?a?= " * 3_000 }, "x" ],
+      "tags that nothing ends" => [ { "Content-Type": "text/html" }, "<b><p>a" * 100_000 ]
+    }.each do |label, (headers, body)|
+      mail = mail_to(@source, body, **headers)
+      started = Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID)
+      InboundMail.receive(mail).sole
+
+      assert_operator Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) - started, :<, 2, label
+    end
   end
 
   test "a mail goes to each source that the mail server says, or else to each one that it names" do
@@ -134,6 +182,7 @@ class InboundMailTest < ActiveSupport::TestCase
     assert_equal [ other ], InboundMail.receive(mail_to(@source, To: "team@example.com", "Delivered-To": other.mail_address)).map(&:source)
     assert_equal [ @source ], InboundMail.receive(mail_to(@source, To: "team@example.com", Cc: "\r\n\t<#{@source.mail_address.upcase}>", **from)).map(&:source)
     assert_equal [ @source ], InboundMail.receive(mail_to(@source, To: "#{@source.mail_address}, #{@source.mail_address}")).map(&:source)
+    assert_equal [ @source ], InboundMail.receive(mail_to(@source, To: "Ada <#{@source.mail_address.sub("@", "+disk.alerts@")}>")).map(&:source)
     assert_empty InboundMail.receive(mail_to(@source, To: "team@example.com", "X-Original-To": "#{webhooks.token}@in.example.com"))
   end
 
@@ -148,6 +197,15 @@ class InboundMailTest < ActiveSupport::TestCase
     assert_equal [ "hidden@in.example.com", "hidden" ], [ html.payload["text"], html.headers["x-null"] ]
     kept = [ event, @source.refused_requests.sole ].map { it.attributes.to_s }.join
     assert_no_match(/#{@source.token}|#{Regexp.escape(encoded)}/i, kept)
+  end
+
+  test "no event says what another address is, or one that a person stopped" do
+    other, stopped = mail_source(name: "Backups").mail_address, @source.mail_address
+    @source.replace_token
+    event = receive(@source, "> To: #{stopped}", Cc: other, "X-Original-To": @source.mail_address, Subject: "Re: #{stopped.sub("@", "+disk@")}")
+
+    assert_equal [ "> To: hidden@in.example.com", "hidden@in.example.com", "Re: hidden+disk@in.example.com" ], event.payload.values_at("text", "cc", "subject")
+    assert_no_match(/#{stopped.first(24)}|#{other.first(24)}/, event.attributes.to_s)
   end
 
   test "a replaced address takes mail until its time, and the event says that it came by it" do
