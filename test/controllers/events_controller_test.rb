@@ -111,13 +111,41 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     at, answered_at = [ 120_000, 135_000 ].map { Time.utc(2026, 12, 11, 12, 0, 1, it) }
     {
       { query_string: "", stored_at: at, answered_at: } => "POST, no query. Stored at 12:00:01.120, then answered 202 at 12:00:01.135.",
+      { query_string: "", stored_at: at, answered_at:, answer_status: 200 } => "POST, no query. Stored at 12:00:01.120, then answered 200 at 12:00:01.135.",
       { query_string: "a=<b>" } => "POST ?a=<b>. Stored at 12:00:01.120. postie has no record of its answer.",
-      { query_string: "", refused_at: at - 3600, signature_check: "generic" } => "POST, no query. Refused at 11:00:01.120, then let in and stored at 12:00:01.120. The signature matched (Shared secret)."
+      { query_string: "", refused_at: at - 3600, signature_check: "generic" } => "POST, no query. Refused at 11:00:01.120, then let in and stored at 12:00:01.120. The signature matched (Shared secret).",
+      { query_string: "", signature_check: "generic", old_secret_id: 1, old_url_id: 2 } => "POST, no query. Stored at 12:00:01.120. postie has no record of its answer. The signature matched (Shared secret), made with a secret that was replaced. It came by a URL that was replaced, while that one still worked."
     }.each do |attributes, text|
       get event_path(create_event(created_at: at, request_method: "POST", **attributes))
 
       assert_includes css_select("main p").map { |line| line.text.squish }, text
     end
+  end
+
+  test "show says how postie read a body that is not JSON, and has the body as it came" do
+    {
+      { read_as: "form", body: '{"a":["1","2"]}', raw_body: "a=1&a=2" } => [ "It came as form fields. postie read each one into the payload, and a name that came more than once into a list.", "Body", "a=1&a=2" ],
+      { read_as: "payload", body: "{}", raw_body: "payload=%7B%7D" } => [ "It came as a form with JSON in its payload field. postie read that JSON.", "Body", "payload=%7B%7D" ],
+      { read_as: "text", body: '"<b>"', raw_body: "<b>#{"a" * 10_000}" } => [ "It came as plain text. postie read it as one string.", "Its first 10,000 characters", "<b>#{"a" * 9_997}" ]
+    }.each do |attributes, (reading, title, raw_body)|
+      get event_path(create_event(**attributes))
+
+      assert_select "main p", reading
+      assert_select ".disclosure", 1 do
+        assert_select "summary", /The body as it came/
+        assert_select "figcaption", /#{title}/
+        assert_select "code", raw_body
+      end
+    end
+
+    get event_path(create_event)
+    assert_select ".disclosure", false
+  end
+
+  test "show says when a request that a person let in first came" do
+    get event_path(create_event(created_at: "2026-12-11 12:00:01 UTC", refused_at: "2026-12-11 09:00:01 UTC"))
+
+    assert_select ".attributes time", "2026-12-11 09:00:01"
   end
 
   test "show does not say how an event arrived before postie kept it" do

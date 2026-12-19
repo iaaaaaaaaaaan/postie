@@ -16,5 +16,12 @@ class RecurringTest < ActiveSupport::TestCase
       assert_equal "RefusedRequest.expire", task["command"]
       assert_equal "42 * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
     end
+
+    test "the queue deletes old URLs and secrets that stopped working every hour in #{environment}" do
+      task = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).dig(environment, "expire_retired_credentials")
+
+      assert_equal "RetiredCredential.expire", task["command"]
+      assert_equal "47 * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
+    end
   end
 end

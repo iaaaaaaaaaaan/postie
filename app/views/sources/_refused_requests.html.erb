@@ -6,9 +6,19 @@
   <div class="stack">
     <p><%= pluralize total, "request" %> refused in the last 7 days. The newest came <%= time_ago_in_words latest.first.created_at %> ago. <%= latest.first.reason %></p>
 
+    <% kind = Source::Kind.find(latest.filter_map(&:check_of).first) %>
+    <% if kind && kind != source.sender %>
+      <%= render "ui/alert", tone: :warning, title: "#{kind.title} seems to check this URL.",
+            body: "postie answers that check only for #{kind.with_article} source. Check the URL again in #{kind.title} once this is one." %>
+      <div><%= ui_button "Make it #{kind.with_article} source", href: source_path(source, source: { kind: kind.key }), method: :patch %></div>
+    <% end %>
+
     <% if passing.positive? %>
       <%= render "ui/alert", tone: :success, title: "#{passing} of #{total} can come in now.",
             body: "They become events, oldest first, through the same intake as any webhook. The ones that still fail stay here." %>
+      <% if source.checker.nil? && refused_requests.passing.unsigned.any? %>
+        <%= render "ui/alert", tone: :warning, title: "postie cannot tell which ones are forged.", body: "They pass only because the signature check is off." %>
+      <% end %>
       <div><%= ui_button "Let #{passing} in", href: source_admission_path(source), method: :post, variant: :primary %></div>
     <% else %>
       <p>None of them can come in now. <%= refusal_advice latest.first %></p>

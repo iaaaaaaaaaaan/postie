@@ -12,7 +12,9 @@ Rails.application.routes.draw do
   match "passwords/*token", to: "passwords#edit", via: :all, format: false
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
-  resources :events, only: %i[ index show ]
+  resources :events, only: %i[ index show ] do
+    resource :release, only: :create, module: :events
+  end
   resources :connections, except: :show
   resources :destinations, except: :show do
     scope module: :destinations do
@@ -24,8 +26,10 @@ Rails.application.routes.draw do
     scope module: :sources do
       resource :token, only: :update
       resource :signature_check, only: :update
-      resource :signing_secret, only: :update
+      resource :signing_secret, only: %i[ create update ]
+      resources :retired_credentials, only: :destroy
       resources :samples, only: :create
+      resources :url_checks, only: :create
       resources :refused_requests, only: %i[ index show ]
       resource :admission, only: :create
       resources :events, only: :index

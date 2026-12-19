@@ -1,6 +1,9 @@
 module EventsHelper
-  def received_at(event)
-    time_tag event.created_at, event.created_at.to_fs(:db)
+  # A request that a person let in came before its event was made. Lists do not load when.
+  def received_at(record)
+    at = (record.refused_at if record.has_attribute?(:refused_at)) || record.created_at
+
+    time_tag at, at.to_fs(:db)
   end
 
   # JSON::Fragment keeps a number as it was sent, such as 10.00.

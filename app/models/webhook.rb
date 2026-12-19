@@ -1,22 +1,49 @@
 # One request to the URL of a source, before postie knows whether it becomes an event.
 class Webhook
-  include JsonBody
-
   MAX_BODY_SIZE = 10.megabytes
 
-  attr_reader :request_method, :query_string, :headers, :body, :size
+  attr_reader :request_method, :url, :old_url_id, :query_string, :headers, :body, :size
 
-  # The names of the headers are in lower case. A body over MAX_BODY_SIZE is nil, and size says how large it was.
-  def initialize(request_method: "POST", query_string: "", headers: {}, body: nil, size: body.to_s.bytesize)
-    @request_method, @query_string, @headers, @body, @size = request_method, query_string, headers, body, size
+  # The names of the headers are in lower case. A body over MAX_BODY_SIZE is nil, and size says how large it was. A webhook
+  # to a URL that its source replaced has the id of that RetiredCredential.
+  def initialize(request_method: "POST", url: nil, old_url_id: nil, query_string: "", headers: {}, body: nil, size: body.to_s.bytesize)
+    @request_method, @url, @old_url_id, @query_string = request_method, url, old_url_id, query_string
+    @headers, @body, @size = headers, body, size
   end
 
-  def payload
-    @payload ||= super
+  # The URLs that the sender can mean, for a signature that covers the URL: the one that the request names, and the one
+  # at the address that postie has in its configuration, which a proxy can hide.
+  def urls
+    configured = Rails.application.routes.url_helpers.root_url.chomp("/")
+
+    [ url, url&.sub(%r{\Ahttps?://[^/]+}, configured) ].uniq
   end
 
-  # The keys of the payload, when it has keys.
+  def query
+    @query ||= Rack::Utils.parse_query(query_string)
+  rescue Rack::QueryParser::InvalidParameterError, Rack::QueryParser::QueryLimitError
+    @query = {}
+  end
+
+  # Without the secret that some senders give with their check of the URL.
+  def headers_to_keep
+    headers.except("x-hook-secret")
+  end
+
+  # A Reading, or an Unreadable.
+  def reading
+    @reading ||= Reading.of(body.to_s, headers["content-type"])
+  end
+
+  # The keys of the body, when postie can read it and it has keys.
   def fields
-    payload.is_a?(Hash) ? payload : {}
+    @fields ||= reading.is_a?(Reading) && reading.payload.is_a?(Hash) ? reading.payload : {}
+  end
+
+  # A value inside the body, or nil when there is none on this path.
+  def dig(*path)
+    path.reduce(fields) do |value, key|
+      value[key] if key.is_a?(Integer) ? value.is_a?(Array) : value.is_a?(Hash)
+    end
   end
 end

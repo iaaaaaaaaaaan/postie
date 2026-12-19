@@ -18,6 +18,15 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_empty RefusedRequest.all
   end
 
+  test "an event holds the JSON of a GitHub webhook that came as a form" do
+    body = URI.encode_www_form(payload: '{"action":"opened"}')
+    webhook = Webhook.new(headers: { "content-type" => "application/x-www-form-urlencoded", "x-github-event" => "issues" }, body:)
+
+    event = @source.receive(webhook)
+
+    assert_equal [ "issues · opened", "payload", '{"action":"opened"}', body ], event.values_at(:name, :read_as, :body, :raw_body)
+  end
+
   test "an event is stored before it is answered" do
     event = @source.receive(Webhook.new(body: "{}"))
     event.answered
@@ -40,7 +49,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
     "another method" => [ { request_method: "PUT", body: "hello" }, 405, "Send the webhook with POST." ],
     "a large body" => [ { body: nil, size: 10.megabytes + 512.kilobytes }, 413, "The body is 512 KB over the limit of 10 MiB." ],
     "a body that is not JSON" => [ { body: "hello" }, 400, "The body is not JSON in UTF-8." ],
-    "a body that is not UTF-8" => [ { body: "\"\xFF\"" }, 400, "The body is not JSON in UTF-8." ],
+    "a body that is not UTF-8" => [ { body: "\"\xFF\"" }, 400, "The body is not in UTF-8." ],
     "no signature" => [ { body: "{}" }, 401, "The x-hub-signature-256 header is missing." ],
     "a blank signature" => [ { body: "{}", headers: { "x-hub-signature-256" => "" } }, 401, "The x-hub-signature-256 header is missing." ],
     "a wrong signature" => [ { body: "{}", headers: { "x-hub-signature-256" => "sha256=00" } }, 401, "The signature did not match." ]
@@ -74,6 +83,21 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
     assert_equal [ 401, "The signature is more than 5 minutes old." ], @source.receive(webhook).to_h.values
     assert @source.refused_requests.sole.passes
+  end
+
+  test "a refused request keeps its URL, which the right secret can need" do
+    @source.update!(signature_check: "trello")
+    @source.paste_signing_secret("right")
+    webhook = @source.sample(Source::Kind.find("trello"))
+    @source.paste_signing_secret("wrong")
+    @source.receive(webhook)
+    refused = @source.refused_requests.sole
+    assert_equal webhook.url, refused.url
+    assert_no_match @source.token, refused.ciphertext_for(:url)
+    assert_not refused.passes
+
+    @source.paste_signing_secret("right")
+    assert refused.reload.passes
   end
 
   test "a source keeps its last 200 refused requests, and those of no other source" do
@@ -216,14 +240,14 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ "stripe", "billing" ], [ first.reload.kind, first.name ]
   end
 
-  test "a request that a person lets in does not say what sends to a source" do
+  test "a request that a person lets in says what sends to the first source too" do
     Source.delete_all
     first = Source.create!(name: Source::FIRST_NAME, signature_check: "github")
-    first.receive(Webhook.new(body: "{}"))
+    first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
     first.update!(signature_check: nil)
 
     assert_equal 1, first.let_in_refused_requests
-    assert_nil first.reload.kind
+    assert_equal [ "github", "GitHub" ], [ first.reload.kind, first.name ]
   end
 
   test "a webhook does not change the kind that a person picked" do

@@ -3,26 +3,26 @@ module Source::Intake
   # What the sender gets instead of an event.
   Refusal = Data.define(:status, :reason)
 
-  # Returns an Event or a Refusal.
+  # Returns an Event, a Refusal, or the Answer to a check of the URL.
   def receive(webhook)
-    if refusal = refusal_of(webhook, at: Time.current)
+    if kind = checked_by(webhook)
+      answer_check webhook, kind
+    elsif refusal = refusal_of(webhook, at: Time.current)
       refusal.tap { keep webhook, refusal }
     else
-      transaction do
-        settle_kind webhook
-        accept webhook
-      end
+      transaction { accept webhook }
     end
   end
 
   # A webhook as a sender of this kind sends it, signed with the secret of the source when it has one.
   def sample(kind, forged: false)
     example = kind.sample
-    body = JSON.generate(example.payload)
+    body = example.body
+    url = Rails.application.routes.url_helpers.hook_url(token)
     headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => "postie", **example.headers }
-    headers[checker.signature.header] = checker.signature.write(body, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
+    headers[checker.signature.header] = checker.signature.write(body, url:, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
 
-    Webhook.new(headers:, body:)
+    Webhook.new(url:, headers:, body:)
   end
 
   # Makes events of the refused requests that pass now, oldest first. Returns how many.
@@ -30,42 +30,72 @@ module Source::Intake
     refused_requests.kept.passing.order(:id).ids.count { |id| let_in id }
   end
 
+  # Only a signature can turn out to be right later, or wrong.
+  def recheck_refused_requests
+    refused_requests.unsigned.find_each(batch_size: 10) do |request|
+      request.update!(passes: signature_fault(request.webhook).nil?)
+    end
+  end
+
   private
     # Without at, the age of a signature does not count.
     def refusal_of(webhook, at: nil)
       if webhook.request_method != "POST"
-        Refusal.new(405, "Send the webhook with POST.")
+        Refusal.new(405, unanswered_check(webhook) || "Send the webhook with POST.")
       elsif webhook.size > Webhook::MAX_BODY_SIZE
         over = ActiveSupport::NumberHelper.number_to_human_size(webhook.size - Webhook::MAX_BODY_SIZE)
         Refusal.new(413, "The body is #{over} over the limit of #{Webhook::MAX_BODY_SIZE / 1.megabyte} MiB.")
-      elsif !webhook.json?
-        Refusal.new(400, "The body is not JSON in UTF-8.")
+      # An event of it would send the secret or the token of the check on.
+      elsif reason = unanswered_check(webhook)
+        Refusal.new(400, reason)
+      elsif webhook.reading in Webhook::Unreadable(status:, reason:)
+        Refusal.new(status, reason)
       elsif fault = signature_fault(webhook, at:)
         Refusal.new(401, fault)
       end
+    end
+
+    def unanswered_check(webhook)
+      kind = Source::Kind.checking(webhook)
+      "This looks like #{kind.title}'s check of the URL, which only #{kind.with_article} source answers." if kind
     end
 
     def signature_fault(webhook, at: nil)
       return unless checker
 
       signature = checker.signature
-      value = webhook.headers[signature.header]
 
       if signing_secret.nil?
-        "postie has no secret to check #{signature.header} with yet. Paste #{checker.secret_name} in the signature check of this source."
-      elsif value.blank?
+        "postie has no secret to check #{signature.header} with yet. #{checker.secret_advice}"
+      elsif webhook.headers[signature.header].blank?
         "The #{signature.header} header is missing."
       else
-        signature.fault(value, webhook.body, secret: signing_secret, at:)
+        fault = fault_with(signing_secret, webhook, at:)
+        fault unless fault && old_secret_of(webhook, at:)
       end
     end
 
+    def fault_with(secret, webhook, at: nil)
+      signature = checker.signature
+      signature.fault(webhook.headers[signature.header], webhook.body, secret:, urls: webhook.urls, at:)
+    end
+
+    # The old secret that the signature was made with, while it works.
+    def old_secret_of(webhook, at: nil)
+      retired_credentials.working.secrets.find { fault_with(it.signing_secret, webhook, at:).nil? }
+    end
+
     def accept(webhook, refused_at: nil)
+      settle_kind webhook
       kind = Source::Kind.of(webhook)
+      reading = webhook.reading
 
       events.create!(
-        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers, body: webhook.body,
-        name: kind.event_name(webhook), sender_id: kind.sender_id(webhook), signature_check:, refused_at:
+        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers_to_keep,
+        **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body),
+        name: kind.event_name(webhook), sender_id: kind.sender_id(webhook),
+        signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && fault_with(signing_secret, webhook)),
+        refused_at:, answer_status: kind.receipt.status
       )
     end
 
@@ -74,8 +104,9 @@ module Source::Intake
     def keep(webhook, refusal)
       with_lock("FOR NO KEY UPDATE", requires_new: true) do
         refused_requests.create!(
-          **refusal.to_h, request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
-          size: webhook.size, body: webhook.body, passes: refusal_of(webhook).nil?
+          **refusal.to_h, request_method: webhook.request_method, url: webhook.url, old_url_id: webhook.old_url_id,
+          query_string: webhook.query_string, headers: webhook.headers_to_keep, size: webhook.size, body: webhook.body,
+          passes: refusal_of(webhook).nil?, check_of: Source::Kind.checking(webhook)&.key
         )
         refused_requests.newest_first.offset(RefusedRequest::KEPT).delete_all
       end
@@ -102,12 +133,5 @@ module Source::Intake
 
       sender = Source::Kind.of(webhook)
       Source.where(id:, kind: nil).update_all([ "kind = ?, name = CASE name WHEN ? THEN ? ELSE name END", sender.key, Source::FIRST_NAME, sender.title ])
-    end
-
-    # Only a signature can turn out to be right later.
-    def recheck_refused_requests
-      refused_requests.where(status: 401).find_each(batch_size: 10) do |request|
-        request.update!(passes: signature_fault(request.webhook).nil?)
-      end
     end
 end

@@ -3,17 +3,24 @@ class HooksController < ActionController::Metal
   SKIPPED_HEADERS = %w[ HTTP_AUTHORIZATION HTTP_PROXY_AUTHORIZATION HTTP_COOKIE ]
 
   def create
-    if source = Source.find_by(token: request.path_parameters[:token])
+    source, old_url = Source.at(request.path_parameters[:token])
+
+    if source
+      webhook = received_webhook(old_url_id: old_url&.id)
+
       case source.receive(webhook)
       in Event => event
         @event = event
-        reply :accepted, "Accepted."
+        reply(**Source::Kind.of(webhook).receipt.to_h)
+      in Source::Handshake::Answer(status:, body:, headers: answered)
+        headers.merge!(answered)
+        reply status:, body:
       in Source::Intake::Refusal(status:, reason:)
         headers["allow"] = "POST" if status == 405
-        reply status, reason
+        reply status:, body: "#{reason}\n"
       end
     else
-      reply :not_found, "No source has this URL."
+      reply status: :not_found, body: "No source has this URL.\n"
     end
   end
 
@@ -24,19 +31,20 @@ class HooksController < ActionController::Metal
   end
 
   private
-    def reply(status, message)
+    def reply(status:, body:, content_type: "text/plain")
       self.status = status
-      self.content_type = "text/plain"
-      self.response_body = "#{message}\n"
+      self.content_type = content_type
+      self.response_body = body
     end
 
     # A body over the limit is not read.
-    def webhook
+    def received_webhook(**)
       size = request.content_length
 
       Webhook.new(
-        request_method: request.request_method, query_string: utf8(request.query_string).scrub, headers: received_headers,
-        size:, body: (utf8(request.raw_post.to_s) unless size > Webhook::MAX_BODY_SIZE)
+        request_method: request.request_method, url: utf8(request.original_url).scrub,
+        query_string: utf8(request.query_string).scrub, headers: received_headers,
+        size:, body: (utf8(request.raw_post.to_s) unless size > Webhook::MAX_BODY_SIZE), **
       )
     end
 

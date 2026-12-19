@@ -1,0 +1,47 @@
+require "test_helper"
+
+class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    sign_in_as users(:one)
+    @source = sources(:github)
+    @original, @repeat = Array.new(2) { @source.receive(Webhook.new(headers: { "x-github-event" => "push", "x-github-delivery" => "72d3162e" }, body: "{}")) }
+  end
+
+  test "a person sends a repeat anyway" do
+    2.times { |number| Connection.create!(source: @source, destination: Destination::Slack.create!(name: number, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
+
+    get event_path(@repeat)
+    assert_select ".alert", /A repeat, not sent again\. github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\./
+    assert_select "a[href=?]", event_path(@original), "Open event #{@original.id}"
+    assert_select "form[action=?] button", event_release_path(@repeat), "Send anyway"
+
+    post event_release_path(@repeat)
+    assert_redirected_to @repeat
+    assert_equal "Sent event #{@repeat.id} to 2 connections.", flash[:notice]
+
+    get event_path(@repeat)
+    assert_select "p", /This repeats event #{@original.id}\. A person sent it anyway at /
+    assert_select "button", text: "Send anyway", count: 0
+
+    post event_release_path(@repeat)
+    assert_equal "postie sent this event already.", flash[:alert]
+    assert_equal 2, @repeat.deliveries.count
+  end
+
+  test "a repeat without a connection stays held back" do
+    post event_release_path(@repeat)
+
+    assert_redirected_to @repeat
+    assert_equal "github has no connection that can send it.", flash[:alert]
+    assert @repeat.reload.held_back?
+  end
+
+  test "a repeat does not link to an event that is gone" do
+    @original.destroy!
+
+    get event_path(@repeat)
+
+    assert_select ".alert", /This repeats event #{@original.id}, which is gone\./
+    assert_select "a[href=?]", event_path(@original.id), count: 0
+  end
+end

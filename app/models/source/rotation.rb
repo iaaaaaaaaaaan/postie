@@ -1,0 +1,57 @@
+# A new URL or a new signing secret for a source. The old one stops at once, or works for some time still.
+module Source::Rotation
+  extend ActiveSupport::Concern
+
+  KEEPS = { "hour" => 1.hour, "day" => 1.day, "week" => 7.days, "none" => nil }
+
+  included do
+    has_many :retired_credentials
+  end
+
+  class_methods do
+    # The source of a URL, and the old URL of the source when it is one.
+    def at(token)
+      source = find_by(token:)
+      old_url = RetiredCredential.working.find_by(token:) unless source
+
+      [ source || old_url&.source, old_url ]
+    end
+  end
+
+  def replace_token(keep: nil)
+    with_lock("FOR NO KEY UPDATE") do
+      retire({ token: }, keep)
+      regenerate_token
+    end
+  end
+
+  # Takes the secret that the sender made. Nobody can read it back. The lock waits for a person who turns the check off.
+  def paste_signing_secret(secret, keep: nil)
+    with_lock("FOR NO KEY UPDATE") do
+      assign_attributes(signing_secret: secret, signing_secret_made: false)
+      next false unless valid?(:signing_secret)
+
+      retire({ signing_secret: signing_secret_in_database }, keep) if signing_secret_changed?
+      save!
+    end
+  end
+
+  # Makes another secret in place of one that postie made.
+  def remake_signing_secret(keep: nil)
+    with_lock("FOR NO KEY UPDATE") do
+      next false unless signing_secret_made?
+
+      retire({ signing_secret: }, keep)
+      update!(signing_secret: new_signing_secret)
+    end
+  end
+
+  private
+    def retire(credential, keep)
+      retired_credentials.create!(works_until: keep.from_now, **credential) if keep && credential.values.all?
+    end
+
+    def new_signing_secret
+      SecureRandom.base58(32)
+    end
+end

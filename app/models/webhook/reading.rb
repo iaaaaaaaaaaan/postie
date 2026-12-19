@@ -1,0 +1,63 @@
+# The body of a webhook as JSON, and how postie read it. An event holds JSON, whatever its sender sends.
+#
+#   json     the body is JSON, whatever its content type says
+#   form     form fields, each name with its value, or with a list when it came more than once
+#   payload  a form with one field, payload, that holds the JSON. GitHub can send this.
+#   text     plain text, as one string
+class Webhook::Reading < Data.define(:read_as, :body)
+  include JsonBody
+
+  FORM = "application/x-www-form-urlencoded"
+  TEXT = "text/plain"
+  JSON_TYPE = %r{\A(application/([\w.-]+\+)?json)?\z}
+
+  class << self
+    # A Reading, or a Webhook::Unreadable.
+    def of(body, content_type)
+      type = content_type.to_s[/\A[^;\s]*/].downcase
+      json = new("json", body)
+      loose = type.in?([ FORM, TEXT ])
+
+      if !body.valid_encoding?
+        unreadable "The body is not in UTF-8."
+      # A number in a text stays text, or the version 2.10 would become 2.1.
+      elsif (!loose || like_json?(body)) && json.json?
+        json
+      elsif loose && body.include?("\0")
+        unreadable "The body has a null character."
+      elsif body.blank? || type.match?(JSON_TYPE) || type == FORM && like_json?(body)
+        unreadable "The body is not JSON in UTF-8."
+      # curl says that every body is a form, unless it is told otherwise.
+      elsif type == FORM && body.include?("=")
+        form body
+      elsif loose
+        new("text", JSON.generate(body))
+      else
+        unreadable "The body came as #{type.truncate(100)}. postie reads JSON, form fields and plain text.", status: 415
+      end
+    end
+
+    private
+      def like_json?(body)
+        body.match?(/\A\s*[\[{"]/)
+      end
+
+      # Rack reads at most 4096 fields, in 4 MiB. More would keep postie busy for seconds.
+      def form(body)
+        fields = Rack::Utils.parse_query(body).transform_values { |value| value.is_a?(Array) ? value.map(&:to_s) : value.to_s }
+        payload = new("payload", fields["payload"]) if fields.one? && fields["payload"].is_a?(String) && like_json?(fields["payload"])
+
+        payload&.json? ? payload : new("form", JSON.generate(fields))
+      rescue Rack::QueryParser::QueryLimitError
+        unreadable "The form is too large. postie reads at most 4,096 fields, in 4 MiB."
+      rescue Rack::QueryParser::InvalidParameterError
+        unreadable "The form has a % that stands for no character."
+      rescue JSON::GeneratorError
+        unreadable "The form is not in UTF-8."
+      end
+
+      def unreadable(reason, status: 400)
+        Webhook::Unreadable.new(status, reason)
+      end
+  end
+end

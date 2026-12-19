@@ -68,12 +68,21 @@ class SourcesTest < ApplicationSystemTestCase
       source = sources(:github)
 
       visit source_path(source)
-      select "GitHub (x-hub-signature-256)", from: "Check each webhook"
+      select "GitHub", from: "Check each webhook"
       within(".panel", text: "Signature check") { click_on "Save" }
       assert_text "postie checks signatures now."
       find("summary", text: "The sender has a secret already").click
       assert_field "Secret of the sender"
-      assert_design "source #{label}, with a secret that postie made"
+      find("summary", text: "Replace the secret").click
+      select "Works for 7 days more", from: "made_keep"
+      click_on "Make a new secret"
+      assert_text "Made a new secret. The old one works for 7 days more."
+      source.replace_token(keep: 7.days)
+      visit source_path(source)
+      find("summary", text: "Replace the secret").click
+      find("summary", text: "The sender has a secret already").click
+      assert_text "The old URL works until"
+      assert_design "source #{label}, with a secret that postie made, and an old URL and secret"
 
       source.reload.update!(signature_check: "stripe")
       source.receive(Webhook.new(request_method: "PUT", query_string: LONG_NAME, headers: { "x-name" => LONG_NAME }, body: "\"#{LONG_NAME * 5}\""))
@@ -108,7 +117,7 @@ class SourcesTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     source = sources(:shop)
     visit source_path(source)
-    select "Stripe (stripe-signature)", from: "Check each webhook"
+    select "Stripe", from: "Check each webhook"
     within(".panel", text: "Signature check") { click_on "Save" }
     assert_text "postie has no secret yet."
 
@@ -136,7 +145,7 @@ class SourcesTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     source = sources(:github)
     visit source_path(source)
-    select "GitHub (x-hub-signature-256)", from: "Check each webhook"
+    select "GitHub", from: "Check each webhook"
     within(".panel", text: "Signature check") { click_on "Save" }
 
     click_on "Send one with a wrong signature"
@@ -175,10 +184,17 @@ class SourcesTest < ApplicationSystemTestCase
 
     old_url = find("code", text: "/hooks/").text
     click_on "Replace URL"
-    click_on "Replace"
-    assert_text "Replaced the URL of gitlab."
+    assert_select "The old URL", selected: "Works for 1 day more"
+    within("dialog[open]") { click_on "Replace" }
+    assert_text "Replaced the URL of gitlab. The old one works for 1 day more."
     assert_selector "code", text: "/hooks/"
     assert_no_text old_url
+    assert_text(/The old URL works until \d\d:\d\d UTC on \w+ \d+\.\s+Nothing came by it yet\./)
+
+    click_on "Stop it now"
+    click_on "Stop it"
+    assert_text "The old URL stopped working."
+    assert_no_text "The old URL works until"
 
     click_on "Edit"
     fill_in "Name", with: "gitlab.com"

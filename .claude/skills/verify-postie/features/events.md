@@ -1,11 +1,11 @@
 # Events
 
-A service sends a webhook by POSTing JSON to the URL of a [source](./sources.md). postie stores each webhook as an event, and signed-in users read the events at `/events`, the first screen. Unless the source checks signatures, the URL is the only credential, so neither the URL nor the JSON reaches a server log.
+A service sends a webhook by POSTing JSON, form fields, or plain text to the URL of a [source](./sources.md). postie stores each webhook as an event, and signed-in users read the events at `/events`, the first screen. Unless the source checks signatures, the URL is the only credential, so neither the URL nor the body reaches a server log. [Arrivals](./arrivals.md) covers forms, plain text, repeats, and the checks that some senders make of the URL.
 
 ## Sub-features
 
 - `events-receive` stores the JSON, whatever its content type, and answers `202`.
-- `events-refuse` answers any other request with `404`, `405`, `413`, `400`, or `401` and one sentence, and stores no event. [Sources](./sources.md) covers the refused requests that a source keeps.
+- `events-refuse` answers any other request with `404`, `405`, `413`, `415`, `400`, or `401` and one sentence, and stores no event. [Sources](./sources.md) covers the refused requests that a source keeps.
 - `events-log` keeps the URL and the JSON out of the server log.
 - `events-list` lists the events, newest first, 50 on a page, with the start of each payload.
 - `events-row` opens the details of an event under its row.
@@ -36,7 +36,8 @@ Preconditions:
 - **Unknown URL.** Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> /hooks/unknown event-unknown --json '{}'`. Stdout is `404`.
 - **Not POST.** Open the URL of the source as a browser does. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-get`. Stdout is `405`.
 - **Too large.** Send one byte more than 10 MiB. Run `head -c 10485761 /dev/zero | .claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-too-large --data-binary @-`. Stdout is `413`.
-- **Not JSON.** Send a form, as GitHub does without `application/json`. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-not-json --data 'payload=a+private+note'`. Stdout is `400`.
+- **Not JSON.** Send JSON that ends too early. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-not-json --json '{"note":"a private'`. Stdout is `400`.
+- **Another type.** Send XML. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-xml --header 'Content-Type: text/xml' --data '<note>private</note>'`. Stdout is `415`.
 - **Log.** Count the lines of the server log that have the URL or the JSON. Run `grep -cE "$(cat tmp/verify/<RUN_ID>/hook)|private" tmp/verify/<RUN_ID>/server.log`. Stdout is `0`.
 - **Stored value.** Read the events from the database of the run. Run `DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p Event.order(:id).pluck(:body)'`. Output is `["{\"note\":\"a private note\"}", "{\"note\":\"a private form\"}"]`.
 - **Read.** Open the details of an event under its row, leave them for the source, and open the event on its own. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/events" "see:a private form" "nosee:x-github-event" "shot:events" "click:Details for event 1" "wait:x-github-event" "see:No connection sent this event." "shot:event-row" "click:github" "title:github · Postie" "see:Latest events" "shot:event-source-latest" "visit:/events/1" "see:a private note" "see:POST, no query. Stored at" "see:, then answered 202 at" "shot:event"`. Output ends `OK title="Event 1 · Postie"`.

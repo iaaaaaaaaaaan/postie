@@ -1,5 +1,5 @@
 class Source < ApplicationRecord
-  include Intake
+  include Checks, Intake, Rotation
 
   RECENT_EVENTS = 50
   RECENT_BYTES = 2.megabytes
@@ -26,7 +26,7 @@ class Source < ApplicationRecord
   end
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
-  before_save :replace_signing_secret, if: :signature_check_changed?
+  before_save :replace_signing_secret, if: -> { signature_check_changed? && !signing_secret_changed? }
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
   def recent_events
@@ -47,17 +47,11 @@ class Source < ApplicationRecord
     Kind.find(signature_check)
   end
 
-  # Takes the secret that the sender made. Nobody can read it back. The lock waits for a person who turns the check off.
-  def paste_signing_secret(secret)
-    with_lock("FOR NO KEY UPDATE") do
-      assign_attributes(signing_secret: secret, signing_secret_made: false)
-      save(context: :signing_secret)
-    end
-  end
-
   private
+    # Another check has another secret, and no old one.
     def replace_signing_secret
       self.signing_secret_made = checker.present? && !checker.makes_secret?
-      self.signing_secret = (SecureRandom.base58(32) if signing_secret_made)
+      self.signing_secret = (new_signing_secret if signing_secret_made)
+      retired_credentials.secrets.delete_all
     end
 end

@@ -3,8 +3,26 @@ module SourcesHelper
     Source::Kind::ALL.map { |kind| [ kind.title, kind.key ] }
   end
 
-  def signature_check_options
-    [ [ "Off: the secret URL is the only check", "" ], *Source::Kind.signing.map { |kind| [ "#{kind.check} (#{kind.signature.header})", kind.key ] } ]
+  # A check whose secret comes with the check of the URL is only for a source that answers that.
+  def signature_check_options(source)
+    kinds = Source::Kind.signing.reject { |kind| kind.brings_secret? && [ source.sender, source.checker ].exclude?(kind) }
+
+    [ [ "Off: only the URL", "" ], *kinds.map { |kind| [ kind.check, kind.key ] } ]
+  end
+
+  def keep_options
+    Source::Rotation::KEEPS.map { |key, time| [ time ? "Works for #{time.inspect} more" : "Stops now", key ] }
+  end
+
+  # What a person loses with another choice, before they make it.
+  def signature_check_warning(source)
+    return unless source.checker
+
+    unsigned = source.refused_requests.kept.unsigned.count
+    safe_join([
+      ("Another choice drops the secret for good, and so does turning the check off and on again." if source.signing_secret),
+      ("Off lets in #{unsigned == 1 ? "the request" : "all #{unsigned} requests"} that the check refused, even when forged." if unsigned.positive?)
+    ].compact, " ").presence
   end
 
   def sample_control(source)
@@ -20,18 +38,37 @@ module SourcesHelper
     refused_request.passes? ? ui_badge("Passes", tone: :success, icon: :check_circle) : ui_badge("Fails", tone: :danger, icon: :x_circle)
   end
 
+  def url_check_badge(url_check)
+    if url_check.confirm_url
+      ui_badge "Waits", tone: :neutral, icon: :clock
+    elsif url_check.passed?
+      ui_badge "Passed", tone: :success, icon: :check_circle
+    else
+      ui_badge "Failed", tone: :danger, icon: :x_circle
+    end
+  end
+
   def refusal_advice(refused_request)
+    return "It was a check of the URL, not a webhook." if refused_request.check_of
+
     case refused_request.status
     when 400 then "The body is not one that postie can read."
     when 401 then "If the sender signs with a secret of its own, paste it in the signature check."
     when 405 then "The sender must send with POST."
     when 413 then "postie keeps only the headers of a body this large."
+    when 415 then "Ask the sender for JSON, form fields or plain text."
     end
   end
 
   def clock_time(time)
     time_tag time, time.strftime("%H:%M:%S.%L")
   end
+
+  READINGS = {
+    "form" => "It came as form fields. postie read each one into the payload, and a name that came more than once into a list.",
+    "payload" => "It came as a form with JSON in its payload field. postie read that JSON.",
+    "text" => "It came as plain text. postie read it as one string."
+  }.freeze
 
   def request_line(request)
     "#{request.request_method}#{" ?#{request.query_string}" if request.query_string.present?}"

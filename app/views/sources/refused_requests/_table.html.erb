@@ -1,13 +1,13 @@
 <%# locals: (source:, refused_requests:) -%>
-<%= render "ui/log_table", title: "Refused requests", columns: [ { label: "Received (UTC)" }, { label: "Answer" }, { label: "Now" }, { label: "Size" }, { label: "Reason" } ] do %>
+<%= render "ui/log_table", title: "Refused requests", columns: [ { label: "Now" }, { label: "Received (UTC)" }, { label: "Answer" }, { label: "Size" }, { label: "Reason" } ] do %>
   <% refused_requests.each do |refused_request| %>
     <%= render "ui/log_row",
           id: dom_id(refused_request, :row),
           title: "refused request #{refused_request.id}",
           cells: [
+            refused_request_badge(refused_request),
             link_to(received_at(refused_request), source_refused_request_path(source, refused_request)),
             refused_request.status,
-            refused_request_badge(refused_request),
             number_to_human_size(refused_request.size),
             refused_request.reason
           ] do %>

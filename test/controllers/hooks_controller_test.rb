@@ -14,7 +14,7 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
 
     assert_reply :accepted, "Accepted.\n"
     event = Event.sole
-    assert_equal [ @source, body, Time.current ], [ event.source, event.body, event.created_at ]
+    assert_equal [ @source, body, Time.current, "json", nil ], [ event.source, event.body, event.created_at, event.read_as, event.raw_body ]
   end
 
   [ "application/json", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=a", "", nil ].each do |content_type|
@@ -67,16 +67,65 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "empty" => "",
-    "not JSON" => "hello",
-    "a form" => "payload=%7B%7D",
-    "not UTF-8" => "\"\xFF\""
-  }.each do |problem, body|
+    "empty" => [ "", "The body is not JSON in UTF-8.\n" ],
+    "broken JSON" => [ "{hello", "The body is not JSON in UTF-8.\n" ],
+    "not UTF-8" => [ "\"\xFF\"", "The body is not in UTF-8.\n" ],
+    "a text with a null character" => [ "hello\0", "The body has a null character.\n" ]
+  }.each do |problem, (body, reason)|
     test "a body that is #{problem} is refused" do
       send_webhook body
 
-      assert_refused :bad_request, "The body is not JSON in UTF-8.\n"
+      assert_refused :bad_request, reason
     end
+  end
+
+  test "a body of another type is refused" do
+    send_webhook "<a/>", "CONTENT_TYPE" => "application/xml"
+
+    assert_refused :unsupported_media_type, "The body came as application/xml. postie reads JSON, form fields and plain text.\n"
+  end
+
+  test "form fields become an event, and the raw body is kept" do
+    send_webhook "Body=On+my+way&From=%2B14155550100&To=a&To=b", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_reply :accepted, "Accepted.\n"
+    event = Event.sole
+    assert_equal({ "Body" => "On my way", "From" => "+14155550100", "To" => %w[ a b ] }, event.payload)
+    assert_equal [ "form", "Body=On+my+way&From=%2B14155550100&To=a&To=b" ], [ event.read_as, event.raw_body ]
+  end
+
+  test "plain text becomes an event" do
+    send_webhook "Deploy 2.10 is done", "CONTENT_TYPE" => "text/plain"
+
+    assert_response :accepted
+    event = Event.sole
+    assert_equal [ "text", "Deploy 2.10 is done", "Deploy 2.10 is done" ], [ event.read_as, event.payload, event.raw_body ]
+  end
+
+  test "a text message gets an empty answer, because Twilio sends any text back to the person who wrote" do
+    send_webhook "AccountSid=AC1&MessageSid=SM1&From=%2B14155550100&Body=Hello", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_response :ok
+    assert_equal [ "text/xml", "<Response/>" ], [ response.media_type, response.body ]
+    assert_equal [ 200, "SMS from +14155550100", "SM1" ], Event.sole.values_at(:answer_status, :name, :sender_id)
+  end
+
+  test "Dropbox gets a 200, because it sends a webhook again after any other answer" do
+    send_webhook '{"list_folder":{"accounts":["dbid:a"]}}'
+
+    assert_reply :ok, "Accepted.\n"
+  end
+
+  test "a signature over the URL matches behind a proxy that hides the address" do
+    @source.update!(signature_check: "twilio")
+    @source.paste_signing_secret("auth token")
+    signature = OpenSSL::HMAC.base64digest("SHA1", "auth token", "http://example.com/hooks/#{@source.token}?a=1Body2")
+
+    post "http://10.0.0.7:3000#{hook_path(@source.token)}?a=1", params: +"Body=2", headers: { "X-Twilio-Signature" => signature }
+    assert_response :accepted
+
+    post "http://10.0.0.7:3000#{hook_path(@source.token)}?a=2", params: +"Body=2", headers: { "X-Twilio-Signature" => signature }
+    assert_reply :unauthorized, "The signature did not match.\n"
   end
 
   %i[ get head put patch delete options ].each do |verb|
@@ -86,6 +135,34 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
       assert_refused :method_not_allowed, ("Send the webhook with POST.\n" unless verb == :head)
       assert_equal "POST", response.headers["allow"]
     end
+  end
+
+  test "Trello's check of the URL gets a 200" do
+    @source.update!(kind: "trello")
+
+    head hook_path(@source.token)
+
+    assert_response :ok
+    assert_empty Event.all
+  end
+
+  test "Dropbox gets its challenge back as plain text, which no browser runs" do
+    @source.update!(kind: "dropbox")
+
+    get hook_path(@source.token, challenge: "<script>alert(1)</script>")
+
+    assert_response :ok
+    assert_equal [ "<script>alert(1)</script>", "text/plain", "nosniff" ], [ response.body, response.media_type, response.headers["x-content-type-options"] ]
+  end
+
+  test "Asana gets its secret back in the header" do
+    @source.update!(kind: "asana")
+
+    send_webhook "", "X-Hook-Secret" => "b537207f"
+
+    assert_response :ok
+    assert_equal [ "", "b537207f" ], [ response.body, response.headers["x-hook-secret"] ]
+    assert_equal "b537207f", @source.reload.signing_secret
   end
 
   test "an event keeps the method and the query, and when postie stored it and answered" do

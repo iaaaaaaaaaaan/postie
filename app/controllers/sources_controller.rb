@@ -8,6 +8,7 @@ class SourcesController < ApplicationController
   def show
     @events = @source.events.previews.newest_first.limit(10)
     @refused_requests = @source.refused_requests.kept
+    @url_checks = @source.url_checks.newest_first.limit(5)
   end
 
   def new

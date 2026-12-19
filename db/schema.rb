@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_162428) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_174825) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -75,6 +75,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_162428) do
     t.datetime "refused_at"
     t.datetime "stored_at"
     t.datetime "answered_at"
+    t.string "read_as", default: "json", null: false
+    t.text "raw_body"
+    t.integer "answer_status", default: 202, null: false
+    t.bigint "repeat_of_id"
+    t.datetime "sent_anyway_at"
+    t.bigint "old_url_id"
+    t.bigint "old_secret_id"
+    t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "(old_secret_id IS NOT NULL)"
+    t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "(old_url_id IS NOT NULL)"
+    t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "(sender_id IS NOT NULL)"
     t.index ["source_id"], name: "index_events_on_source_id"
   end
 
@@ -90,7 +100,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_162428) do
     t.binary "body"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "url"
+    t.bigint "old_url_id"
+    t.string "check_of"
     t.index ["source_id"], name: "index_refused_requests_on_source_id"
+  end
+
+  create_table "retired_credentials", force: :cascade do |t|
+    t.bigint "source_id", null: false
+    t.string "token"
+    t.text "signing_secret"
+    t.datetime "works_until", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["source_id"], name: "index_retired_credentials_on_source_id"
+    t.index ["token"], name: "index_retired_credentials_on_token", unique: true
+    t.check_constraint "num_nonnulls(token, signing_secret) = 1", name: "retired_credentials_is_one"
   end
 
   create_table "sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -114,6 +139,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_162428) do
     t.index ["token"], name: "index_sources_on_token", unique: true
   end
 
+  create_table "url_checks", force: :cascade do |t|
+    t.bigint "source_id", null: false
+    t.string "kind", null: false
+    t.string "request_method", null: false
+    t.integer "status", null: false
+    t.boolean "passed", null: false
+    t.string "note", null: false
+    t.text "confirm_url"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["source_id"], name: "index_url_checks_on_source_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "password_digest"
@@ -133,5 +171,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_162428) do
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
+  add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
+  add_foreign_key "url_checks", "sources", on_delete: :cascade
 end
