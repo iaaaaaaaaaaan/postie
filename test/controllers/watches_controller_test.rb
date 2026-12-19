@@ -64,6 +64,20 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/k3y-of-ada/, response.body)
   end
 
+  test "edit says that a user and a password are saved, and shows neither" do
+    watch = watching(sign_in: "basic", user: "k3y-of-ada", password: "pass-of-ada")
+
+    get edit_watch_path(watch)
+    %w[ user password ].each { assert_select "#watch_#{it}[type=password][placeholder=?]:not([required]):not([value])", "Saved. Paste a new one to replace it." }
+    patch watch_path(watch), params: { watch: { name: "", url: @site.url, every: "15", sign_in: "basic", user: "k3y-of-bob", password: "" } }
+    assert_select "#watch_name_error"
+    assert_no_match(/k3y-of|pass-of/, response.body)
+
+    get source_path(watch.source)
+    assert_select "code", /authorization: Basic ••••••••$/
+    assert_no_match(/k3y-of|pass-of|#{[ "k3y-of-ada:pass-of-ada" ].pack("m0")}/, response.body)
+  end
+
   test "update changes the watch and looks at once" do
     watch = watching
 

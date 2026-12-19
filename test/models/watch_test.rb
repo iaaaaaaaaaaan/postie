@@ -260,6 +260,24 @@ class WatchTest < ActiveSupport::TestCase
         else
           [ 200, { "etag" => etag }, [ JSON.generate(@ids.map { |id| { id:, title: "Deploy #{id}" } }) ] ]
         end
+  test "a user is as secret as a password, because it can be a key" do
+    watch = watching(sign_in: "basic", user: "k3y", password: "x")
+
+    assert watch.change(url: "#{@site.url}/other", user: "", password: "")
+    assert_equal [ "k3y", "x" ], [ watch.user, watch.password ]
+
+    { { user: "", password: "another" } => "User", { user: "another", password: "" } => "Password" }.each do |pasted, missing|
+      changed = Watch.find(watch.id)
+      assert_not changed.change(url: "https://example.com/", **pasted)
+      assert_equal [ "#{missing} must be pasted again, because postie gives the saved one to no other place" ], changed.errors.full_messages
+    end
+    assert Watch.find(watch.id).change(url: "https://example.com/", user: "another", password: "another")
+  end
+
+  test "a user can be as long as a key" do
+    assert_predicate Watch.for_new_source(name: "Releases", url: "https://example.com/feed", sign_in: "basic", user: "k" * 4096, password: "x"), :valid?
+  end
+
       end
 
       Watch.for_new_source(name: "Releases", url: @site.url, **attributes).tap(&:save!)

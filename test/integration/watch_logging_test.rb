@@ -23,7 +23,7 @@ class WatchLoggingTest < ActionDispatch::IntegrationTest
       assert_equal 1, watch.source.events.count
 
       patch watch_preview_path(watch), params: { watch: attributes.merge(sign_in: "header", header_name: "x-api-key", header_value: "private-value") }
-      patch watch_path(watch), params: { watch: attributes.merge(url: "#{url}/gone", sign_in: "basic", user: "ada", password: "private-password") }
+      patch watch_path(watch), params: { watch: attributes.merge(url: "#{url}/gone", sign_in: "basic", user: "private-user", password: "private-password") }
       assert_predicate watch.reload, :failing?
     end
 

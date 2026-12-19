@@ -79,6 +79,9 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
     def attributes(**changes)
       { name: "Releases", url: @site.url, every: "15", sign_in: "none" }.merge(changes)
     end
+    watch.change(sign_in: "basic", user: "k3y", password: "x")
+    preview_change watch, attributes(url: other.url, sign_in: "basic", user: "", password: "another")
+    assert_select ".alert", /User must be pasted again/
 
     def preview_change(watch, attributes)
       patch watch_preview_path(watch), params: { watch: attributes }
