@@ -1,8 +1,10 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
+require "test_helpers/live_page_test_helper"
 
 class EventsTest < ApplicationSystemTestCase
   include DesignAudit
+  include LivePageTestHelper
 
   LONG_NAME = "billing" * 20
   LONG_PAYLOAD = { url: "https://example.com/#{"0f7c1b9a4d2e" * 40}" }.to_json
@@ -132,19 +134,13 @@ class EventsTest < ApplicationSystemTestCase
     assert_no_text "busy"
 
     # The page reads itself again when it starts to listen. Only then does a change prove that it hears.
-    page.execute_script <<~JS
-      const stream = document.querySelector("turbo-cable-stream-source")
-      document.addEventListener("turbo:load", () => document.title = "Caught up")
-      stream.toggleAttribute("connected")
-      stream.toggleAttribute("connected")
-    JS
-    assert_title "Caught up"
+    read_again
     assert_no_text "busy"
 
     delivery.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 200, response_body: "ok")
     delivery.update!(status: :delivered)
 
-    assert_selector "summary", text: "Slack answered 200"
+    assert_selector "summary", text: "Slack answered 200", wait: CATCH_UP
     assert_no_text "Next try"
   end
 

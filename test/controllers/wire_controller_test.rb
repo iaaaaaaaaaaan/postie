@@ -144,13 +144,16 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
   test "an answer that starts with its own code says it once" do
     delivery = receive_event(@github, { connect(@github) => :failed }).deliveries.sole
-    { 451 => "451 4.7.1 Come back later", 404 => "404 page not found\n" }.each do |response_code, response_body|
-      delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code:, response_body:)
+    {
+      "451 4.7.1 Come back later" => "451 4.7.1 Come back later", "451-4.7.1 Come back later" => "451 4.7.1 Come back later", "404 page not found\n" => "404 page not found",
+      "400: bad thing" => "400 bad thing", "410" => "410", "4100 is no channel" => "410 4100 is no channel"
+    }.each do |response_body, answer|
+      delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code: response_body.first(3), response_body:)
 
       get root_path
 
-      assert_select ".strip-answer strong", response_body.chomp
-      assert_select ".line-end-why", response_body.chomp
+      assert_select ".strip-answer strong", answer
+      assert_select ".line-end-why", answer
     end
   end
 
@@ -180,7 +183,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     Event.insert_all!(Array.new(60) { { source_id: @github.id, headers: {}, body: "1" } })
     last = Event.order(:id).ids[4]
 
-    get root_path(last:)
+    get root_path, headers: { "X-Wire-Last" => last }
 
     lines = css_select(".line").pluck("id")
     assert_equal [ 56, "line_event_#{last}" ], [ lines.size, lines.last ]
