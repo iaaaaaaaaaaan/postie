@@ -1,9 +1,10 @@
 <%# locals: (event:) -%>
 <% original_exists = Event.exists?(event.repeat_of_id) %>
 <% original = "event #{event.repeat_of_id}#{", which is gone" unless original_exists}" %>
+<% same = event.source.mail? && event.headers["message-id"].blank? ? "the same mail" : "the same id, #{event.sender_id}," %>
 <% if event.held_back? %>
   <%= render "ui/alert", title: "A repeat, not sent again.",
-        body: "#{event.source.name} got the same id, #{event.sender_id}, within 7 days. This repeats #{original}." %>
+        body: "#{event.source.name} got #{same} within 7 days. This repeats #{original}." %>
 <% else %>
   <p>This repeats <%= original %>. A person sent it anyway at <%= clock_time event.sent_anyway_at %>.</p>
 <% end %>

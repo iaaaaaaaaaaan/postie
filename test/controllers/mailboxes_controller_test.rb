@@ -95,6 +95,16 @@ class MailboxesControllerTest < ActionDispatch::IntegrationTest
     assert_select "main", /postie made this sample itself, and stored it at/
   end
 
+  test "an event says that it is a repeat, also when its mail has no id" do
+    source = mail_source
+
+    get event_path([ receive(source), receive(source) ].last)
+    assert_select "main", /got the same id, <1@mdm\.example\.com>, within 7 days/
+
+    get event_path([ receive(source, "Message-ID": nil), receive(source, "Message-ID": nil) ].last)
+    assert_select "main", /got the same mail within 7 days/
+  end
+
   test "a person replaces the address, and the old one works for as long as they say" do
     source = mail_source
     old = source.mail_address

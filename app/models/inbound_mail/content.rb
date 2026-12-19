@@ -3,49 +3,28 @@
 #   from, from_name        who it says that it is from, which anyone can write
 #   to, cc, reply_to       addresses, with commas between them
 #   date                   when it says that it was sent
-#   subject, text, html    html is null without HTML. A mail with only HTML has a text that postie makes from it.
+#   subject, text, html    html is null without HTML. A mail with only HTML has a text that postie makes from it. Of a long
+#                          text, and of long HTML, only the first part is here.
 #   attachments            the name, the type and the size of each file. postie does not keep the files.
 class InboundMail::Content
   MOST_PARTS = 500
-  DEEPEST = 20 # parts inside each other
-  MOST_HTML = 128.kilobytes # that postie makes text from, because that can take it a second
+  DEEPEST = 10 # parts inside each other
+  LONGEST_HEADS = 128.kilobytes # of all parts together
+  LONGEST_BOUNDARY = 200 # A sender that keeps to the rules has 70 at most.
+  MOST_TEXT = 512.kilobytes # of the plain text, and of the HTML. With more, a transform may not be able to take the event.
 
-  TooManyParts = Class.new(StandardError)
-
-  class << self
-    # A text that does not say how it is written is in UTF-8, or in what Windows calls Latin.
-    def utf8(text)
-      # A copy of the bytes, because unpack("M"), which the gem decodes with, calls each of its strings ASCII.
-      text = text.to_s.unpack1("a*").force_encoding(text.to_s.encoding)
-      text.force_encoding(Encoding::UTF_8) if text.encoding == Encoding::BINARY
-      text.force_encoding(Encoding::WINDOWS_1252) unless text.valid_encoding?
-
-      text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
-    end
-
-    # As a person reads it. The gem reads only the start of an id that breaks the rules, and two ids can start the same.
-    def value_of(field)
-      field.name == "Message-ID" ? field.unparsed_value : field.decoded
-    rescue StandardError
-      field.unparsed_value
-    end
-  end
+  TooMuch = Class.new(StandardError)
+  MANY_PARTS = "The mail has more than #{MOST_PARTS} parts, or more than #{DEEPEST} inside each other."
 
   # The content, or nil with a fault that says why postie does not read it.
   attr_reader :json, :fault
 
   # Everything that goes into the content goes through clean.
-  def initialize(raw, clean:)
-    @mail, @clean, @parts = Mail.new(raw), clean, 0
-    json = JSON.generate(fields)
-
-    if json.bytesize > InboundMail::MAX_SIZE
-      @fault = "The text of the mail is over the limit of #{InboundMail::MAX_SIZE / 1.megabyte} MiB."
-    else
-      @json = json
-    end
-  rescue TooManyParts
-    @fault = "The mail has more than #{MOST_PARTS} parts, or more than #{DEEPEST} inside each other."
+  def initialize(head, body, clean:)
+    @mail, @body, @clean, @parts, @heads = Mail.new(head), body, clean, 0, 0
+    @json = JSON.generate(fields)
+  rescue TooMuch => error
+    @fault = error.message
   rescue StandardError => error
     Rails.logger.error "postie could not read a mail: #{error.class}"
     @fault = "postie cannot read this mail."
@@ -53,77 +32,95 @@ class InboundMail::Content
 
   private
     def fields
-      leaves = leaves_of(@mail)
-      texts, others = leaves.partition { !it.attachment? && type_of(it) == "text/plain" }
-      htmls, files = others.partition { !it.attachment? && type_of(it) == "text/html" }
-      html = text_in(htmls).presence
+      files, texts = leaves_of(@mail, @body).partition(&:file?)
+      plain, html = texts.partition { it.type == "text/plain" }.map { text_in(it) }
 
       {
         from: list(:from), from_name: name_of_sender, to: list(:to), cc: list(:cc), reply_to: list(:reply_to), date:,
-        subject:, text: text_in(texts).presence || @clean.call(text_of(html)), html:,
-        attachments: files.map { { name: @clean.call(it.filename).presence, type: type_of(it), size: bytes_of(it).bytesize } }
+        subject: header(@mail[:subject]).squish, text: plain.presence || @clean.call(text_of(html)), html: html.presence,
+        attachments: files.map { { name: @clean.call(it.name).presence, type: @clean.call(it.type), size: it.bytes.bytesize } }
       }
     end
 
-    def subject
-      field = @mail[:subject]
-      field ? @clean.call(InboundMail::Content.value_of(field)).squish : ""
+    # The parts that have no parts. The gem reads only the headers, because it takes seconds for some bodies.
+    def leaves_of(part, body, depth = 0, shown: true)
+      boundary = boundary_of(part)
+      return [ InboundMail::Leaf.new(part, body, shown:) ] unless boundary && body.include?("--#{boundary}")
+      raise TooMuch, MANY_PARTS if depth == DEEPEST
+
+      sections_of(body, boundary).flat_map.with_index do |section, index|
+        head, inner = head_and_body(section)
+        leaves_of(Mail::Part.new(head), inner, depth + 1, shown: index.zero? || part.sub_type.casecmp?("alternative"))
+      end
     end
 
-    # The parts that have no parts. The gem takes seconds for many, so this counts them first.
-    def leaves_of(part, depth = 0)
-      return [ part ] unless part.multipart? && part.boundary
+    def boundary_of(part)
+      boundary = part.boundary&.b if part.multipart?
+      raise TooMuch, "The boundary between the parts of the mail is over the limit of #{LONGEST_BOUNDARY} characters." if boundary.to_s.size > LONGEST_BOUNDARY
 
-      @parts += part.raw_source.scan("--#{part.boundary}").size
-      raise TooManyParts if @parts > MOST_PARTS || depth == DEEPEST
-
-      part.parts.flat_map { leaves_of(it, depth + 1) }
+      boundary
     end
 
-    def type_of(part)
-      part.multipart? ? "text/plain" : part.mime_type || "text/plain"
+    # What is between the boundaries: https://www.rfc-editor.org/rfc/rfc2046#section-5.1.1
+    def sections_of(body, boundary)
+      _, *pieces = "\n#{body}".split("\n--#{boundary}", MOST_PARTS + 2)
+      raise TooMuch, MANY_PARTS if (@parts += pieces.size) > MOST_PARTS
+
+      sections = pieces.each_with_object([]) do |piece, all|
+        case piece
+        when /\A--[ \t]*\r?(\n|\z)/ then break all
+        when /\A[ \t]*\r?(\n|\z)/ then all << $'
+        else all.last&.concat("\n--#{boundary}", piece) # The boundary of an inner part can begin like the one of the outer part.
+        end
+      end
+      sections.map { it.delete_suffix("\r") }.grep(/\S/)
     end
 
-    def text_in(parts)
-      parts.map { @clean.call(decoded(it)).delete_prefix("\u{FEFF}").gsub(/\r\n?/, "\n").strip }.compact_blank.join("\n\n")
+    # Some parts have no headers, also without the empty line that says so.
+    def head_and_body(section)
+      head, body = section.split(/(?:\A|\n)[ \t]*\r?\n/, 2)
+      return [ "", section ] unless head&.match?(/\A[!-9;-~]+[ \t]*:/)
+
+      @heads += head.bytesize
+      raise TooMuch, "The headers of the parts of the mail are over the limit of #{LONGEST_HEADS / 1.kilobyte} KiB." if @heads > LONGEST_HEADS
+
+      [ head, body.to_s ]
     end
 
+    def text_in(leaves)
+      room = MOST_TEXT
+
+      texts = leaves.map do |leaf|
+        text = leaf.text(room)
+        room = [ room - text.bytesize, 0 ].max
+        @clean.call(text).strip
+      end
+
+      texts.compact_blank.join("\n\n")
+    end
+
+    # A line of HTML ends anywhere, but for what is in a <pre>.
     def text_of(html)
-      return "" unless html
-
-      document = Loofah.html4_document(html.byteslice(0, MOST_HTML).scrub(""))
-      document.css("head, script, style").remove
-      document.xpath("//text()[not(ancestor::pre)]").each { it.content = it.content.gsub(/[[:space:]]+/, " ") }
-      document.to_text(encode_special_chars: false).gsub(/^ (?! )| $/, "").strip
+      html = html.gsub(%r{(<pre\b.*?(?:</pre>|\z))|[[:space:]]+}im) { $1 || " " }
+      Watch::Listing::Entry::Html.new(html).to_s.tr("\u00A0", " ").gsub(/^ (?! )| $/, "").strip
     end
 
-    # Many say ASCII, or nothing, and send UTF-8 or Latin. The gem puts a question mark for what it does not expect.
-    def decoded(part)
-      part.charset.to_s.match?(/\A(us-ascii|utf-?8)?\z/i) ? bytes_of(part) : part.decoded
-    rescue Mail::UnknownEncodingType, EncodingError
-      part.body.raw_source
-    end
-
-    def bytes_of(part)
-      part.body.decoded
-    rescue Mail::UnknownEncodingType
-      part.body.raw_source
+    def header(field)
+      @clean.call(InboundMail::Text.header(field&.unparsed_value.to_s))
     end
 
     # What a sender wrote instead of an address stays as it is.
     def list(name)
-      return unless field = @mail[name]
-
-      @clean.call(addresses(field).map(&:address).join(", ").presence || InboundMail::Content.value_of(field)).presence
+      (@clean.call(addresses(name).map(&:address).join(", ")).presence || header(@mail[name])).presence
     end
 
     def name_of_sender
-      name = @mail[:from] && addresses(@mail[:from]).first&.display_name
-      @clean.call(name).presence if name
+      header_name = addresses(:from).first&.display_name(:encode)
+      @clean.call(InboundMail::Text.header(header_name)).presence if header_name
     end
 
-    def addresses(field)
-      field.respond_to?(:addrs) ? field.addrs : []
+    def addresses(name)
+      @mail[name].respond_to?(:addrs) ? @mail[name].addrs : []
     end
 
     def date
