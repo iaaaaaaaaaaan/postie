@@ -5,7 +5,7 @@ module LostFieldsHelper
   STANDINGS = { "failing" => "but it fails for some events", "silent" => "but it sends nothing for these events", "blank" => "but it goes out with a blank where it had none" }.freeze
 
   def missing_fields(lost, source)
-    count = innermost(lost).map(&:path).uniq.size
+    count = LostField.innermost(lost).map(&:path).uniq.size
 
     "#{count == 1 ? "A field is" : "#{count} fields are"} missing from the events of #{source.name}"
   end
@@ -13,7 +13,7 @@ module LostFieldsHelper
   # "For 3 hours, push and star · created events have come without sender.login, and with actor.login instead." Fields that
   # left other events, or at another time, get a sentence of their own.
   def shape_change(lost)
-    fields = innermost(lost).group_by(&:path).values.map { |some| { path: some.first.path, moved_to: some.filter_map(&:moved_to).first, topics: some.flat_map(&:topics).uniq.sort, since: some.map(&:since).min } }
+    fields = LostField.innermost(lost).group_by(&:path).values.map { |some| { path: some.first.path, moved_to: some.filter_map(&:moved_to).first, topics: some.flat_map(&:topics).uniq.sort, since: some.map(&:since).min } }
 
     safe_join fields.group_by { [ it[:topics], time_ago_in_words(it[:since]) ] }.map { |(topics, time), some|
       moved = some.filter_map { it[:moved_to] }
@@ -27,11 +27,11 @@ module LostFieldsHelper
     missed = lost.select(&:missed?)
     return standing_of(lost, who) if missed.empty?
 
-    many = innermost(missed).many?
+    many = LostField.innermost(missed).many?
     words, refused = effects_on(missed, many)
     words = words.any? ? ", so #{words.to_sentence}" : (", and has not missed #{many ? "them" : "it"} yet" if refused.nil?)
 
-    safe_join [ "#{who} reads ", field_names(innermost(missed).map(&:path)), words, ".", *refused, *(" Choose another field, or a text to use when it is empty." if moves_of(missed).nil?) ]
+    safe_join [ "#{who} reads ", field_names(LostField.innermost(missed).map(&:path)), words, ".", *refused, *(" Choose another field, or a text to use when it is empty." if moves_of(missed).nil?) ]
   end
 
   def field_names(paths)
@@ -43,21 +43,16 @@ module LostFieldsHelper
     lost.filter_map { it.fix.presence }.first
   end
 
-  # A message that misses a field misses the object around it as well, which tells a person nothing more.
-  def innermost(lost)
-    lost.reject { |outer| lost.any? { it.path.start_with?("#{outer.path}.") } }
-  end
-
   # The names of the new places.
   def new_places(lost)
-    innermost(lost).map { short_path(it.moved_to) }.uniq.to_sentence
+    LostField.innermost(lost).map { short_path(it.moved_to) }.uniq.to_sentence
   end
 
   def use_instead(lost) = "Use #{new_places lost} instead"
 
   private
     def standing_of(lost, who)
-      it_or_them = innermost(lost).many? ? "them" : "it"
+      it_or_them = LostField.innermost(lost).many? ? "them" : "it"
       _, words = STANDINGS.find { |standing, _| lost.any? { it.standing == standing } }
 
       words ? "#{who} no longer reads #{it_or_them}, #{words}." : "#{who} no longer misses #{it_or_them}."

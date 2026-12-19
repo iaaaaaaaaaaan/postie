@@ -15,7 +15,19 @@ class LostField < ApplicationRecord
 
   enum :standing, %w[ missed silent failing blank settled ].index_by(&:itself), default: :missed
 
+  after_commit -> { OpenPages.refresh(:wire) }
+
   scope :open, -> { where(closed_at: nil) }
+
+  # A message that misses a field misses the object around it as well, which tells a person nothing more.
+  def self.innermost(lost)
+    lost.reject { |outer| lost.any? { it.path.start_with?("#{outer.path}.") } }
+  end
+
+  # What a person has to know of the open fields of a message: those that it misses, or how it does without the others.
+  def self.news(open)
+    open.select(&:missed?).presence || open
+  end
 
   def close
     update!(closed_at: Time.current)

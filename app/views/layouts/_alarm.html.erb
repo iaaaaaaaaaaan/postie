@@ -1,10 +1,7 @@
-<%# locals: (troubles:) -%>
-<% failed, retrying = troubles.sum(&:failed), troubles.sum(&:retrying) %>
-<% if troubles.any? %>
-  <%= link_to root_path(attention: 1), class: token_list("shell-alarm", failed.positive? ? "tone-danger" : "tone-warning") do %>
-    <%= ui_icon failed.positive? ? :x_circle : :refresh %>
-    <strong><%= number_with_delimiter failed.positive? ? failed : retrying %></strong>
-    <span class="shell-alarm-word"><%= failed.positive? ? "failed" : "retrying" %></span>
-    <span class="shell-alarm-go">Show them</span>
-  <% end %>
+<%# locals: (count:, word:, href:, tone:, icon:) -%>
+<%= link_to href, class: token_list("shell-alarm", UiHelper::TONES.fetch(tone)[:class]) do %>
+  <%= ui_icon icon %>
+  <strong><%= number_with_delimiter count %></strong>
+  <span class="shell-alarm-word"><%= word %></span>
+  <span class="shell-alarm-go">Show them</span>
 <% end %>

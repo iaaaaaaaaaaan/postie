@@ -15,6 +15,7 @@
       <p class="wire-rate"><%= wire_rate %></p>
     </header>
 
+    <%= render partial: "wire/changed_shape", collection: changed_shapes %>
     <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected } %>
     <%= render "wire/failing_watches", watches: failing_watches %>
     <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>

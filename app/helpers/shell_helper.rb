@@ -21,14 +21,35 @@ module ShellHelper
     @failing_watches ||= Watch.failing.includes(:source).order(:id).to_a
   end
 
-  # The connections in trouble and the URLs that postie cannot read, as the navigation lists them.
+  def changed_shapes
+    @changed_shapes ||= Wire::ChangedShape.all
+  end
+
+  # What needs a person most, or nil.
+  def alarm
+    failed, retrying, lost = troubles.sum(&:failed), troubles.sum(&:retrying), changed_shapes.sum { it.unsettled.size }
+
+    if failed.positive?
+      { count: failed, word: "failed", href: root_path(attention: 1), tone: :danger, icon: :x_circle }
+    elsif retrying.positive?
+      { count: retrying, word: "retrying", href: root_path(attention: 1), tone: :warning, icon: :refresh }
+    elsif lost.positive?
+      { count: lost, word: "#{"field".pluralize(lost)} gone", href: root_path, tone: :warning, icon: :alert }
+    end
+  end
+
+  # The connections in trouble, the URLs that postie cannot read, and then the connections whose messages read fields that
+  # are gone, as the navigation lists them.
   def needs
     connections = troubles.first(3).map do |trouble|
       { label: trouble.connection.name, href: event_path(trouble.event_id), count: trouble_count(trouble), **WireHelper::HEALTHS.fetch(trouble.health).slice(:tone, :icon) }
     end
     watches = failing_watches.first(3).map { |watch| { label: watch.name, href: source_path(watch.source), count: "unreadable", tone: :danger, icon: :x_circle } }
+    missing = lost_by_connection.except(*troubles.map(&:connection)).first(3).map do |connection, lost|
+      { label: connection.name, href: edit_connection_path(connection), count: "#{pluralize lost.size, "field"} gone", tone: :warning, icon: :alert }
+    end
 
-    (connections + watches).first(3)
+    [ *connections, *watches, *missing ].first(3)
   end
 
   private
@@ -50,9 +71,15 @@ module ShellHelper
         { live: "#{failing} of #{total} failing", tone: :danger }
       elsif troubles.any?
         { live: "#{troubles.size} of #{total} retrying", tone: :warning }
+      elsif lost_by_connection.any?
+        { live: "#{lost_by_connection.size} of #{total} missing a field", tone: :warning }
       else
         { live: total.positive? ? "#{pluralize(total, "connection")}, no trouble" : "No connection yet" }
       end
+    end
+
+    def lost_by_connection
+      changed_shapes.flat_map(&:unsettled).group_by(&:connection)
     end
 
     def how_many(model)

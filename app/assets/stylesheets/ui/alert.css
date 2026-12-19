@@ -11,6 +11,11 @@
       block-size: var(--line-md);
       color: var(--tone-text);
     }
+
+    & > div {
+      flex: 1;
+      min-inline-size: 0;
+    }
   }
 
   .alert-title {

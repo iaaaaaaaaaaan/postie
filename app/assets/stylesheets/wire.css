@@ -152,6 +152,26 @@
     }
   }
 
+  /* The connections that read a field which is gone. */
+  .wire-readers {
+    display: grid;
+    gap: var(--space-8);
+    margin-block: var(--space-8);
+
+    & > li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8) var(--space-12);
+    }
+
+    p {
+      flex: 1 1 var(--space-224);
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
   .wire-filters {
     display: flex;
     flex-wrap: wrap;
