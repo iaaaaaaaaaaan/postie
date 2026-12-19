@@ -1,5 +1,6 @@
 # What a person is called in one place: a login that events have, or the id that a kind of destination mentions them by.
-# A value of an event finds its person by any of them, or by their address.
+# A value of an event finds its person by one of them, or by their address, unless it could be someone else's too
+# (finder in edges.js). A handle belongs to one person only within its kind.
 class Handle < ApplicationRecord
   Kind = Data.define(:label, :example, :format, :rule)
   GITHUB = Kind.new("GitHub login", "mina", /\A[a-z\d](?:-?[a-z\d]){0,38}\z/i, "is letters, digits and single dashes")
@@ -25,7 +26,7 @@ class Handle < ApplicationRecord
 
     # The names of everyone who can sign in, for the mentions of a transform.
     def directory
-      User.active.joins(:handles).distinct.includes(:handles).map { |user| { email: user.email_address, **user.handles.to_h { [ it.kind, it.name ] } } }
+      User.active.joins(:handles).distinct.order(:id).includes(:handles).map { |user| { email: user.email_address, **user.handles.to_h { [ it.kind, it.name ] } } }
     end
   end
 

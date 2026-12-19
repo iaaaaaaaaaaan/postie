@@ -4,11 +4,11 @@ A [destination](./destinations.md) can be a channel, chat or room of Discord, Mi
 
 ## Sub-features
 
-- `chats-setup` creates a destination of each kind, and refuses a URL, token or address that cannot be one.
+- `chats-setup` creates a destination of each kind, and refuses a URL, token or address that cannot be one. That covers a URL with a character that no request can carry.
 - `chats-thread` puts a follow-up in the thread of the first message on Google Chat, Telegram, Matrix and in mail. For the other kinds the editor says why it cannot.
-- `chats-mention` mentions the user who has the handle, and says who has none.
+- `chats-mention` mentions the user who has the handle, and says who has none. A value of a GitHub event is a GitHub login. In other events, a name that two users have in two places mentions neither, and the editor says so.
 - `chats-escape` shows the text of a webhook as text. No markup and no `@everyone` in it has an effect.
-- `chats-move` keeps the message of a flow when the user picks another kind of destination.
+- `chats-move` keeps the message of a flow when the user picks another kind of destination, and says when that kind has no `@here`.
 - `chats-mail` sends a mail, with the subject as the title. Without SMTP settings, postie says that mail is off.
 
 ## How to get to it (user POV)
@@ -35,6 +35,9 @@ Preconditions:
 - **Follow-ups.** Send two webhooks for one pull request. Run `for n in 1 2; do .claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" chats-follow-$n --json '{"number":46,"title":"<b>Fix</b> *it* @everyone","sender":{"login":"mina"}}'; sleep 3; done`. Stdout is `202` twice.
 - **Arrived.** Read what the chats got. Run `tee tmp/verify-evidence/<RUN_ID>/chats-slack.log < tmp/verify/<RUN_ID>/slack.log`. The two lines of Google Chat have the same `threadKey`, a backslash before each `<` and `*` of the title, and `<chat-user data-user=\"users/107394625510\">`. The second line of Telegram has `reply_parameters` with the `message_id` of the first.
 - **Mail.** Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/events" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "mail:2" "shot:chats-letters"`. The newest mail has the subject `Re: <b>Fix</b> *it* @everyone`.
+- **Refused URL.** Try a URL that no request can use. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/destinations/new?kind=teams" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/destinations/new?kind=teams" "fill:Name=ops" "fill:Webhook URL=https://example.com/a|b?key=secret" "click:Create destination" "see:Webhook URL is not a URL that a request can use." "nosee:key=secret" "shot:chats-refused"`. Output ends `OK title="New destination · Postie"`.
+- **Two people.** Give another user the same name in Mattermost, and open the connection again. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/users/new" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/users/new" "fill:Email address=bob@example.com" "click:Add user" "see:Added bob@example.com." "click:Edit handles of bob@example.com" "fill:Mattermost username=mina" "click:Save handles" "see:Saved the handles of bob@example.com." "visit:/connections" "click:github to eng" "see:mina is the GitHub login of admin@example.com and the Mattermost username of bob@example.com, so it stays plain text." "shot:chats-two-people"`. Output ends `OK title="Edit connection · Postie"`.
+- **No @here.** Put `@here` in a message for Slack, then pick Google Chat. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/destinations/new" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/destinations/new" "fill:Name=alerts" "fill:Webhook URL=<SLACK>/services/a" "click:Create destination" "see:Created alerts." "visit:/connections/new" "select:alerts@Destination" "see:3 events" "click:Insert a mention" "click:@here" "select:eng@Destination" "see:Google Chat has no @here, so the message goes without." "shot:chats-no-here"`. Output ends `OK title="New connection · Postie"`.
 - **Log.** Count the secrets in the server log. Run `grep -cE 'AAsecret|key=secret' tmp/verify/<RUN_ID>/server.log`. Stdout is `0`.
 - **Proof.** Cite `chats-*.png`, `chats-slack.log` and the output of **Log**.
 

@@ -42,7 +42,7 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     preview destination, { mode: "javascript", code: "return { text: `${discord.person(body.pusher?.name)} *pushed*` }", thread: "body.ref" }
 
     push = response.parsed_body["results"].last
-    assert_equal [ "Nobody in Users has the handle octocat, so it stays plain text." ], push["missing"]
+    assert_equal [ "Nobody in Users has the GitHub login octocat, so it stays plain text." ], push["missing"]
     assert_equal [ { "t" => "text", "text" => "octocat " }, { "t" => "text", "text" => "pushed", "bold" => true } ], push["shown"]
     assert_equal "refs/heads/main", push["thread"]
     assert_no_match "secret", response.body

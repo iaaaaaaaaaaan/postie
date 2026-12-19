@@ -1,7 +1,8 @@
 // What is particular to a source or a destination. The core (core.js) knows none of it.
 //
-// A source is chosen per event by `match`. It names events in the editor (`describe`) and gives hints:
-// the first message of a new connection and the fields to suggest cases on.
+// A source is chosen per event by `match`. It names events in the editor (`describe`), gives hints, which are
+// the first message of a new connection and the fields to suggest cases on, and says whose handles its values
+// are (`people`), where they are always of one kind.
 // A destination names the Send fields, adds formats (link, local time, mention) and tokens (@here), turns
 // an output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
 // shows it (`frame`). Its name here is the kind of its Ruby class, which sends the payload.
@@ -30,6 +31,7 @@
         const action = input.body && typeof input.body.action === "string" ? input.body.action : null
         return action ? `${kind} · ${action}` : kind
       },
+      people: { kind: "github", called: "GitHub login" },
       hints: {
         starter: { format: "{event} by {user} in {repo}", values: { event: pill("headers.x-github-event"), user: pill("body.sender.login"), repo: pill("body.repository.full_name") } },
         cases: [ "headers.x-github-event", "body.action" ]
@@ -302,12 +304,15 @@
   const JOINER = "\u2060" // shows nothing, and keeps the characters around it from being read together
   const markdown = (string) => string.replace(/[\\*_~`|[\]]/g, "\\$&").replace(/^([ \t]*)([#>+-])/gm, "$1\\$2").replace(/^([ \t]*\d+)([.)])/gm, "$1\\$2")
     .replace(/^([ \t]*)=/gm, `$1${JOINER}=`).replace(/!$/, "\\!").replace(/w(?=ww\.)/gi, `$&${JOINER}`)
-  const encoded = (url, characters) => url.replace(characters, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  // Whatever no URL has as it is could end a link early, and the rest of a webhook's text would be out of it. So could a
+  // * or ~~ that closes the style around the link.
+  const percent = (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`
+  const encoded = (url) => url.replace(/[^\w.~:/?#[\]@!$&'()+,;=%\u0080-\uffff-]|~(?=~)/g, percent)
   // An address or a link in the label of a link could be a link of its own, and end the first one early.
   const labelled = (string) => string.replace(/:(?=\/\/)|@|\](?=\()/g, `$&${JOINER}`)
-  const markdownSyntax = (escape) => ({
+  const markdownSyntax = (escape, address = encoded) => ({
     text: ({ text: string }) => escape(string),
-    link: ({ href, text: label }) => (label === href ? `<${encoded(href, /[\\<>]/g)}>` : `[${escape(labelled(label))}](${encoded(href, /[\\()<>]/g)})`),
+    link: ({ href, text: label }) => (label === href ? `<${address(href)}>` : `[${escape(labelled(label))}](${address(href).replace(/[()]/g, percent)})`),
     date: (piece) => piece.text,
     code: (string) => (/[`\n]/.test(string) ? escape(string) : `\`${string}\``),
     bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
@@ -321,10 +326,7 @@
   const discordText = (string) => markdown(string).replace(/[<@]/g, "\\$&")
   const DISCORD = {
     ...markdownSyntax(discordText),
-    link({ href, text: label }) {
-      const url = `<${encoded(href, /[\\<>]/g)}>`
-      return label === href ? url : `[${discordText(labelled(label))}](${url})`
-    },
+    link: ({ href, text: label }) => (label === href ? `<${encoded(href)}>` : `[${discordText(labelled(label))}](<${encoded(href).replace(/[()]/g, percent)}>)`),
     date: ({ at }) => `<t:${at}:f>`,
     mention: ({ id }) => `<@${id}>`
   }
@@ -431,12 +433,16 @@
     }
   })
 
-  // Mattermost finds @names, #tags and ~channels in any text, and also reads <!channel> as Slack does. A joiner
-  // keeps each apart from its word. Its Markdown takes a backslash before a word as it is.
+  // Mattermost finds @names, #tags and ~channels in any text, and in a URL that it does not take for a link. It also
+  // reads <!channel> as Slack does, and makes a link of any <a|b>, even with a backslash before the |. A joiner keeps
+  // each apart from its word, and no | goes out as it is. Its Markdown takes a backslash before a word as it is.
   // https://developers.mattermost.com/integrate/webhooks/incoming/
+  const mattermostText = (string) => markdown(string).replace(/\\\\(?=\w)/g, "\\").replace(/(?:\\[~#]|[<@#&])(?=\S|$)/g, `$&${JOINER}`).replace(/\\\|/g, "&#124;")
+  const mattermostSyntax = markdownSyntax(mattermostText, (url) => encoded(url).replace(/@/g, percent))
   const MATTERMOST = {
-    ...markdownSyntax((string) => markdown(string).replace(/\\\\(?=\w)/g, "\\").replace(/(?:\\[~#]|[<@#&])(?=\S|$)/g, `$&${JOINER}`)),
-    mention: ({ id }) => `@${id}`
+    ...mattermostSyntax,
+    code: (string) => (string.includes("|") ? mattermostText(string) : mattermostSyntax.code(string)),
+    mention: ({ id }) => `@${id}${JOINER}` // else the text after it could make it another name
   }
   const mattermost = messenger({
     title: "Mattermost", helper: "mattermost", badge: "Bot", mentions: "Mattermost username", most: 16_383,
@@ -526,26 +532,41 @@
 
   // ---------- running ----------
 
-  // Finds the id that a destination mentions a person by, from any of their names: an address, or a handle in
-  // Users. `people` has their names by kind. What stays a plain text is said in `missing`.
-  function finder(people, d, missing) {
+  // Finds the id that a destination mentions a person by, from a value that names them: an address, or a handle in
+  // Users. `people` has their names by kind. A handle is one person's only within its kind, so where the source says
+  // of which kind its values are, no other counts, and where two people fit, neither is mentioned. Why a value stays
+  // plain text is said in `missing`.
+  function finder(people, d, missing, { people: own } = {}) {
     const bare = (name) => name.replace(/^@/, "").toLowerCase()
-    let known = null
+    const called = (kind) => (kind === "email" ? "address" : kind === sources.github.people.kind ? sources.github.people.called : destinations[kind].mentions)
+    let known = null // who has a name, and as what
     return (name) => {
       if (!name) return null
-      known = known || new Map(people.flatMap((person) => Object.values(person).map((one) => [ bare(one), person ])))
-      const person = known.get(bare(name)), shown = name.length > 60 ? `${name.slice(0, 59)}…` : name
-      if (d.mentions && person && person[d.name]) return person[d.name]
+      if (!known) {
+        known = new Map()
+        for (const person of people) {
+          for (const kind of Object.keys(person)) {
+            const key = bare(person[kind])
+            if (!own || kind === own.kind || kind === "email") known.set(key, [ ...(known.get(key) || []), { person, kind } ])
+          }
+        }
+      }
+      const found = known.get(bare(name)) || [], { person } = found[0] || {}, shown = name.length > 60 ? `${name.slice(0, 59)}…` : name
+      const doubtful = found.some((one) => one.person !== person)
+      if (d.mentions && person && !doubtful && person[d.name]) return person[d.name]
       missing.add(!d.mentions ? `${d.title} has no mentions here, so ${shown} stays plain text.`
+        : doubtful ? `${shown} is ${found.map((one) => `the ${called(one.kind)} of ${one.person.email}`).join(" and ")}, so it stays plain text.`
         : person ? `${shown} has no ${d.mentions} in Users, so it stays plain text.`
-        : `Nobody in Users has the handle ${shown}, so it stays plain text.`)
+        : `Nobody in Users has the ${own ? own.called : "handle"} ${shown}, so it stays plain text.`)
       return null
     }
   }
 
-  function edge(name, nonce, people = []) {
+  // `input` is the event whose values go through the helpers, if any do.
+  function edge(name, nonce, people = [], input = null) {
     const d = destinations[name], missing = new Set()
-    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce, finder(people, d, missing)), helper: d.helper, literal: d.literal, returns: d.words.returns, missing }
+    const find = finder(people, d, missing, input ? sourceOf(input) : undefined)
+    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce, find), helper: d.helper, literal: d.literal, returns: d.words.returns, missing }
   }
 
   // PostieCode (code.js) is only on the server.
@@ -559,7 +580,7 @@
   // One event through a transform to the payload the destination would post. `shown` is its text in pieces, for
   // a preview, `missing` is why a mention stays plain text, and `thread` is the value that keeps one thread.
   function deliver(name, transform, input, nonce, { people, ...options } = {}) {
-    const e = edge(name, nonce, people)
+    const e = edge(name, nonce, people, input)
     const result = isCode(transform) ? root.PostieCode.run(transform, input, e) : run(transform, input, e, options)
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)

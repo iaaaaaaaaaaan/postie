@@ -16,7 +16,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
       "google_chat" => "Deployed **billing-api** by <chat-user data-user=\"users/107394625510\"> at 2026-12-11 09:30 UTC  \n*See* [Fix it](https://example.com/1?a=1&b=2) ~~old~~ `v1`",
       "telegram" => "Deployed <b>billing-api</b> by <a href=\"tg://user?id=531027746\">@#{J}mina</a> at <tg-time unix=\"1796981400\" format=\"Dt\">2026-12-11 09:30 UTC</tg-time>\n<i>See</i> <a href=\"https://example.com/1?a=1&amp;b=2\">Fix it</a> <s>old</s> <code>v1</code>",
       "matrix" => "Deployed <strong>billing-api</strong> by <a href=\"https://matrix.to/#/@mina:example.org\">@mina</a> at 2026-12-11 09:30 UTC<br><em>See</em> <a href=\"https://example.com/1?a=1&amp;b=2\">Fix it</a> <del>old</del> <code>v1</code>",
-      "mattermost" => "Deployed **billing-api** by @mina.p at 2026-12-11 09:30 UTC\n*See* [Fix it](https://example.com/1?a=1&b=2) ~~old~~ `v1`",
+      "mattermost" => "Deployed **billing-api** by @mina.p#{J} at 2026-12-11 09:30 UTC\n*See* [Fix it](https://example.com/1?a=1&b=2) ~~old~~ `v1`",
       "mail" => "Deployed billing-api by mina at 2026-12-11 09:30 UTC\nSee Fix it (https://example.com/1?a=1&b=2) old v1"
     }, (KINDS - [ "teams" ]).to_h { [ it, text_of(send_to(it, flow, event)) ] })
   end
@@ -43,7 +43,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
   HOSTILE = {
     "@everyone @here" => { "discord" => "\\@everyone \\@here", "telegram" => "@#{J}everyone @#{J}here", "mattermost" => "@#{J}everyone @#{J}here" },
     "<@123> <@&9> <#5>" => { "discord" => "\\<\\@123> \\<\\@&9> \\<#5>" },
-    "<!channel> <!here|here>" => { "mattermost" => "<#{J}!channel> <#{J}!here\\|here>", "telegram" => "&lt;!channel&gt; &lt;!here|here&gt;" },
+    "<!channel> <!here|here>" => { "mattermost" => "<#{J}!channel> <#{J}!here&#124;here>", "telegram" => "&lt;!channel&gt; &lt;!here|here&gt;" },
     "@channel @all ~town #tag" => { "mattermost" => "@#{J}channel @#{J}all \\~#{J}town \##{J}tag" },
     "<users/all> <chat-user data-user=\"users/all\">" => { "google_chat" => "\\<#{J}users/all> \\<#{J}chat-user data-user=\"users/all\">" },
     "@room @mina:example.org" => { "matrix" => "@#{J}room @mina:example.org" },
@@ -51,6 +51,9 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     "*a* _b_ ~c~ `d` ||e||" => %w[ discord google_chat ].to_h { [ it, "\\*a\\* \\_b\\_ \\~c\\~ \\`d\\` \\|\\|e\\|\\|" ] }.merge("telegram" => "*a* _b_ ~c~ `d` ||e||", "mail" => "*a* _b_ ~c~ `d` ||e||"),
     "[a](https://evil.example)" => { "discord" => "\\[a\\](<https://evil.example>)", "google_chat" => "\\[a\\](<https://evil.example>)", "mattermost" => "\\[a\\](<https://evil.example>)" },
     "![a](b) !https://evil.example" => { "mattermost" => "!\\[a\\](b) \\!<https://evil.example>" },
+    "https://x.example|@channel" => %w[ discord google_chat ].to_h { [ it, "<https://x.example%7C@channel>" ] }.merge("mattermost" => "<https://x.example%7C%40channel>", "telegram" => "<a href=\"https://x.example|@channel\">https://x.example|@#{J}channel</a>"),
+    "https://x.example/\u0007[a](https://evil.example)" => %w[ discord google_chat mattermost ].to_h { [ it, "<https://x.example/%07[a](https://evil.example)>" ] },
+    "https://x.example/a*b\\c`d{e}^f~g~~h" => %w[ discord google_chat mattermost ].to_h { [ it, "<https://x.example/a%2Ab%5Cc%60d%7Be%7D%5Ef~g%7E~h>" ] },
     "# a\n> b\n- c\n1. d\n  ===" => %w[ discord google_chat ].to_h { |kind| [ kind, "\\# a\n\\> b\n\\- c\n1\\. d\n  #{J}===".then { kind == "google_chat" ? it.gsub("\n", "  \n") : it } ] },
     "a\n    b\n\tc" => { "discord" => "a\n#{"\u00a0" * 4}b\n\u00a0c" },
     "C:\\temp \\* &lt;" => { "discord" => "C:\\\\temp \\\\\\* &lt;", "google_chat" => "C:\\\\temp \\\\\\* \\&lt;", "mattermost" => "C:\\temp \\\\\\* &#{J}lt;", "telegram" => "C:\\temp \\* &amp;lt;" }
@@ -71,8 +74,48 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     label = "\\]#{J}(https:#{J}//evil.example)!\\[x\\]#{J}(https:#{J}//evil.example/a.png) a@#{J}b.example w#{J}ww.evil.example"
 
     assert_equal "[#{label}](https://example.com/%28a%29)", text_of(send_to("google_chat", flow, event))
-    assert_equal "[#{label.gsub("@", "\\@")}](<https://example.com/(a)>)", text_of(send_to("discord", flow, event))
+    assert_equal "[#{label.gsub("@", "\\@")}](<https://example.com/%28a%29>)", text_of(send_to("discord", flow, event))
     assert_no_match(/<a [^>]*>[^<]*<a /, text_of(send_to("matrix", flow, event)))
+  end
+
+  # The server of Mattermost turns this into [label](target) in every text of a webhook, before it reads the Markdown.
+  # https://github.com/mattermost/mattermost/blob/master/server/channels/app/webhook.go
+  SLACK_LINK = /<([^\n<|>]+)\|([^|\n>]+)>/
+
+  test "Mattermost finds no link of Slack's in what a webhook writes, wherever it stands" do
+    label, url, title = value("body.text"), value("body.text", link("body.url")), value("body.title", link("body.text"))
+    flow = sending(label, text(" *"), label, text("* ~"), label, text("~ `"), label, text("` "), url, text(" "), title)
+
+    [ "<evil.example/a|Click here>", "https://evil.example|Click", "<mailto:a@b.example|Click>", "<a`|b>", "<a", "b|c>" ].each do |hostile|
+      [ flow, code("return { text: body.text + ' `' + body.text + '` ' + mattermost.link(body.text, body.text) }") ].each do |transform|
+        written = text_of(send_to("mattermost", transform, envelope("text" => hostile, "title" => "Fix", "url" => "https://example.com/1")))
+        assert_no_match SLACK_LINK, written, hostile
+      end
+    end
+    assert_equal "`a` b&#124;c", text_of(send_to("mattermost", sending(text("`a` `b|c`")), envelope({})))
+  end
+
+  test "Mattermost finds no mention in a URL, also in one that it does not take for a link" do
+    event = envelope("text" => "https://a_b.example/@channel", "title" => "Fix")
+
+    assert_equal "<https://a_b.example/%40channel> [Fix](https://a_b.example/%40channel)", text_of(send_to("mattermost", sending(value("body.text"), text(" "), value("body.title", link("body.text"))), event))
+  end
+
+  test "a URL cannot close the style around it, and let a link of its own out" do
+    { "*" => "**", "~" => "~~" }.each do |typed, mark|
+      event = envelope("text" => "https://x.example/#{mark}[Click](https://evil.example)")
+
+      %w[ discord google_chat mattermost ].each do |kind|
+        written = text_of(send_to(kind, sending(text(typed), value("body.text"), text(typed)), event))
+        assert_equal [ 0, written.length - 2 ], (0...written.length).select { written[it, 2] == mark }, "#{kind} #{written}"
+      end
+    end
+  end
+
+  test "the text of a webhook right after a mention cannot make it the name of someone else" do
+    mention_mina
+
+    assert_equal "@mina.p#{J}.k", text_of(send_to("mattermost", sending(value("body.by", { fn: "person" }), value("body.text")), envelope("by" => "mina", "text" => ".k")))
   end
 
   test "Discord and Matrix ping only whom the flow mentions, whatever the text says" do
@@ -210,7 +253,48 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_equal "mina", text_of(send_to("discord", flow, envelope("by" => "mina")))
   end
 
+  MENTIONING = %w[ slack discord google_chat telegram matrix mattermost ]
+  FROM_GITHUB = { "x-github-event" => "pull_request" }
+
+  test "a name that two people have in two places reaches the one that a GitHub event means, and nobody in any other event" do
+    mention_mina
+    { "github" => "bobby", "mattermost" => "mina", "slack" => "U04BOB", "discord" => "555555555555555555", "google_chat" => "5555555", "telegram" => "5555555", "matrix" => "@bob:example.org" }
+      .each { |kind, name| users(:two).handles.create!(kind:, name:) }
+    flow = ->(kind) { [ sending(value("body.by", { fn: "person" })), code("return { text: #{kind.camelize(:lower)}.person(body.by) }") ] }
+    fits = { users(:one) => "GitHub login", users(:two) => "Mattermost username" }.sort_by { |user, _| user.id }.map { |user, name| "the #{name} of #{user.email_address}" }
+    why = "mina is #{fits.join(" and ")}, so it stays plain text."
+
+    MENTIONING.each do |kind|
+      id = users(:one).handles.find_by!(kind:).name
+      flow.(kind).each do |transform|
+        assert_match id, text_of(send_to(kind, transform, envelope({ "by" => "mina" }, FROM_GITHUB))), kind
+        assert_equal [ "mina", [ why ] ], send_to(kind, transform, envelope("by" => "mina")).then { [ text_of(it), it.missing ] }, kind
+      end
+    end
+  end
+
+  test "nobody is mentioned by a handle that the value of a GitHub event cannot be" do
+    users(:two).handles.create!(kind: "mattermost", name: "mina")
+    users(:two).handles.create!(kind: "telegram", name: "531027746")
+    flow = sending value("body.by", { fn: "person" })
+
+    [ "mina", "531027746" ].each do |by|
+      assert_equal [ by, [ "Nobody in Users has the GitHub login #{by}, so it stays plain text." ] ], send_to("mattermost", flow, envelope({ "by" => by }, FROM_GITHUB)).then { [ text_of(it), it.missing ] }
+    end
+    assert_equal "@mina#{J}", text_of(send_to("mattermost", flow, envelope({ "by" => "two@example.com" }, FROM_GITHUB)))
+  end
+
+  test "a person who has one name in two places is still one person" do
+    mention_mina
+    users(:one).handles.find_by!(kind: "mattermost").update!(name: "mina")
+
+    assert_equal [ "<@80351110224678912>", [] ], send_to("discord", sending(value("body.by", { fn: "person" })), envelope("by" => "mina")).then { [ text_of(it), it.missing ] }
+  end
+
   test "the editor and Users call the id of a person the same" do
+    github = JSON.parse(Transform::Engine.new(source: Transform::SOURCE, time_limit: 1000, memory_limit: 32.megabytes).evaluate("JSON.stringify(PostieEdges.sources.github.people)")[:json])
+    assert_equal({ "kind" => "github", "called" => Handle::GITHUB.label }, github)
+
     labels = JSON.parse(Transform::Engine.new(source: Transform::SOURCE, time_limit: 1000, memory_limit: 32.megabytes).evaluate("JSON.stringify(PostieEdges.destinations)")[:json])
     kinds = Destination.kinds.index_by(&:kind)
 
@@ -236,7 +320,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     def link(path) = { fn: "link", url: { "path" => path, "fns" => [] } }
     def sending(*parts, **fields) = { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => parts, **fields.stringify_keys } } ] }
     def code(code) = { "mode" => "javascript", "code" => code }
-    def envelope(body) = { body:, headers: {}, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
+    def envelope(body, headers = {}) = { body:, headers:, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
 
     # With time to spare, since these are about the text, and a busy machine is slow.
     def send_to(kind, transform, envelope)

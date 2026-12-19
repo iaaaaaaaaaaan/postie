@@ -104,11 +104,11 @@ class ChatsTest < ApplicationSystemTestCase
     click_on "github to eng"
     assert_select "Same thread when", selected: "number matches (45 here)"
     find(".editor-event", text: "##{sources(:github).events.order(:id).second.id} ").click
-    assert_selector ".output-warnings", text: "Nobody in Users has the handle jun, so it stays plain text."
+    assert_selector ".output-warnings", text: "Nobody in Users has the GitHub login jun, so it stays plain text."
     assert_text "The first message for 45. The next ones go in its thread."
     click_on "JavaScript"
     assert_field "JavaScript", with: /googleChat\.person\(body\?\.sender\?\.login\)/
-    assert_selector ".output-warnings", text: "handle jun"
+    assert_selector ".output-warnings", text: "GitHub login jun"
 
     perform_enqueued_jobs { post_pull_requests [ "opened", 47 ], [ "opened", 48 ], [ "closed", 47 ] }
     keys = Array.new(3) { JSON.parse(endpoint.requests.pop(true).body).dig("thread", "threadKey") }
@@ -145,6 +145,64 @@ class ChatsTest < ApplicationSystemTestCase
     select "alerts", from: "Destination"
     assert_field "JavaScript", with: 'return { text: `See slack.com, ${discord.person("mina")}` }'
     assert_selector ".output-payload", text: "See slack.com, <@80351110224678912>"
+  end
+
+  test "a name that could be two people mentions neither, and the editor says who they are" do
+    users(:two).handles.create!(kind: "mattermost", name: "mina")
+    sources(:github).events.create!(headers: { "content-type" => "application/json" }, body: pull_request("closed", 45, "mina").to_json)
+    record pull_request("closed", 46, "mina")
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "github", from: "Source"
+    mention "mina"
+    assert_selector ".output-mention", exact_text: "@mina"
+    assert_selector ".flow-pill-text", exact_text: "@mina"
+    all(".editor-event", minimum: 2)[1].click
+    assert_selector ".output-warnings", text: /mina is the .* and the .*, so it stays plain text\./
+    assert_selector ".flow-pill-text", exact_text: "mina"
+    assert_no_selector ".output-mention"
+  end
+
+  test "a flow that moves to a kind without @here says so, and has it again on the way back" do
+    record pull_request("closed", 45, "mina")
+    Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/a")
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "deploys", from: "Destination"
+    select "github", from: "Source"
+    click_on "Insert a mention"
+    find("[data-token=here]").click
+    assert_selector ".output-payload", text: "<!here>"
+    select "alerts", from: "Destination"
+    assert_selector ".editor-notice", exact_text: "Discord has no @here, so the message goes without. Switch back to Slack and it is there again."
+    assert_no_selector ".flow-token"
+    select "deploys", from: "Destination"
+    assert_selector ".flow-token", text: "@here"
+    assert_no_selector ".editor-notice", text: "no @here"
+
+    click_on "JavaScript"
+    select "alerts", from: "Destination"
+    assert_selector ".editor-notice", text: "Discord has no @here"
+  end
+
+  test "the title over a payload keeps its words whole" do
+    record pull_request("closed", 45, "mina")
+    Destination::Telegram.create!(name: "on call", bot_token: "123456789:AA#{"secret" * 6}", chat_id: "42")
+    sign_in_as users(:one)
+
+    [ 320, 1440 ].each do |width|
+      emulate(scheme: "light", width:, touch: false)
+      visit new_connection_path
+      select "on call", from: "Destination"
+      select "github", from: "Source"
+      show_pane "Output", width
+      title = find(".output-title", text: /payload/i)
+      lines = title.evaluate_script("(() => { const range = document.createRange(); range.selectNodeContents(this.firstChild); return range.getClientRects().length })()")
+
+      assert_equal 1, lines, "Payload at #{width}px"
+    end
   end
 
   test "a person gives a colleague a handle" do

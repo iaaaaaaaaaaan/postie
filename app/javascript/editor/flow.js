@@ -246,7 +246,7 @@ export class FlowPane {
   // ---------- values ----------
 
   valueFor(value, scope, input = this.editor.selectedEvent()) {
-    try { return Core.value(value, scope, this.edge, input) } catch { return undefined }
+    try { return Core.value(value, scope, this.editor.edgeFor(input), input) } catch { return undefined }
   }
 
   // The kind of a value: in the selected event, else in the first event that has it.

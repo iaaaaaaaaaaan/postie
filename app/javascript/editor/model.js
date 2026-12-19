@@ -62,10 +62,16 @@ export function compact(flow) {
 
 // The same flow for another destination: each Send keeps its text, in the new one's main field, without
 // the formats and the mentions that the new one lacks. A title or a subject goes over the text when the
-// new one has no place for it.
+// new one has no place for it. `lost` are the names of the mentions that it had to leave out, such as @here.
 export function convert(flow, from, to) {
+  const lost = new Set()
+  const keeps = ({ t, token }) => {
+    if (t !== "token" || to.tokens[token]) return true
+    lost.add(from.tokens[token].label)
+    return false
+  }
   const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })
-  const parts = (list) => normText(list.filter((part) => part.t !== "token" || to.tokens[part.token])
+  const parts = (list) => normText(list.filter(keeps)
     .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, list: value(part.list), parts: parts(part.parts) } : part)))
   forSteps(flow, (step) => {
     if (step.type === "send") {
@@ -75,7 +81,7 @@ export function convert(flow, from, to) {
     }
     for (const owner of [ step, ...(step.cases || []) ]) for (const rule of owner.rules || []) rule.value = value(rule.value)
   })
-  return flow
+  return { flow, lost: [ ...lost ] }
 }
 
 // The same flow, whatever the order of its keys.

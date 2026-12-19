@@ -895,7 +895,9 @@
 
   .output-title {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
+    column-gap: var(--space-8);
     color: var(--color-text-muted);
     font-size: var(--text-sm);
     line-height: var(--line-sm);

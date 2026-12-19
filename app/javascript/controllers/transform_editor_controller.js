@@ -29,6 +29,7 @@ export default class extends Controller {
 
   connect() {
     useIcons(this.iconsTarget)
+    this.people = this.peopleValue // read from the page once, since every pill asks for them
     this.useDestination()
     const { thread, ...stored } = JSON.parse(this.fieldTarget.value) || {}
     const code = stored.mode === "javascript" && typeof stored.code === "string" ? stored.code : null
@@ -57,14 +58,19 @@ export default class extends Controller {
   // finalize turns it into markup or escapes it.
   useDestination() {
     this.kind = this.chosen.dataset.kind
-    this.edge = Edges.edge(this.kind, NONCE, this.peopleValue)
+    this.edge = Edges.edge(this.kind, NONCE, this.people)
     const destination = Edges.destinations[this.kind]
     this.destination = { ...destination, read: (markup) => destination.read?.(markup).map((piece) => this.named(piece)) }
   }
 
+  // The edge for the values of one event, since whom a name means depends on where the event comes from.
+  edgeFor(input) {
+    return Edges.edge(this.kind, NONCE, this.people, input)
+  }
+
   // A mention shows the person, since markup can hold only their id.
   named(piece) {
-    const person = piece.t === "mention" && this.peopleValue.find((one) => one[this.kind] === piece.id)
+    const person = piece.t === "mention" && this.people.find((one) => one[this.kind] === piece.id)
     return person ? { ...piece, text: `@${person.github || person.email.split("@")[0]}` } : piece
   }
 
@@ -163,7 +169,7 @@ export default class extends Controller {
 
   run() {
     const { state } = this
-    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, { ...state.flow, ...this.threading }, input, NONCE, { people: this.peopleValue, preview: true }))
+    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, { ...state.flow, ...this.threading }, input, NONCE, { people: this.people, preview: true }))
     this.askServer(this.isCode ? state.events : state.events.slice(state.selected, state.selected + 1))
     this.testTarget.disabled = !this.selectedEvent() || state.testing
   }
@@ -290,6 +296,7 @@ export default class extends Controller {
     const asWritten = written && state.code === Codegen.generate(state.writtenFrom, edge)
     this.useDestination()
     if (this.kind !== kind) {
+      this.notice("") // of the move before this one
       const untouched = this.starter && sameFlow(state.flow, this.starter)
       const own = this.fieldTarget.value !== this.carried && !(untouched && (!this.isCode || asWritten))
       const { mode, flow, code, thread, writtenFrom, converted } = state
@@ -299,7 +306,8 @@ export default class extends Controller {
         Object.assign(state, structuredClone(left))
         if (own) this.notice(`This is the transform you had for ${this.destination.title}. Switch back to ${from.title} for the one you just left.`)
       } else {
-        state.flow = convert(state.flow, from, this.destination)
+        const { flow: moved, lost } = convert(state.flow, from, this.destination)
+        state.flow = moved
         if (untouched) this.starter = compact(state.flow)
         this.offerStarter()
         if (asWritten) this.write()
@@ -308,6 +316,8 @@ export default class extends Controller {
           // The helpers that every kind has go by the name of the kind.
           if (from.helper && this.destination.helper) state.code = state.code?.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|person|date)\\()`, "g"), `${this.destination.helper}.`)
         }
+        // Code that a person wrote still has its mention, and Output says what is wrong with it.
+        if (lost.length && (!this.isCode || asWritten)) this.notice(`${this.destination.title} has no ${lost.join(" and no ")}, so the message goes without. Switch back to ${from.title} and it is there again.`)
       }
       Object.assign(state, { results: [], ranWith: null, request: null })
       this.save()
