@@ -1,6 +1,8 @@
 # What an AI agent asked for at /mcp: the events of one source, at an address of its own. Nothing goes there before a
 # person approves it. All the rest is its connection, like any other: the transform, the deliveries and the holds.
 class Subscription < ApplicationRecord
+  include Destination::Line
+
   EVENT = "webhook.received" # the one kind of event that postie has for an agent, with the source as its argument
   PER_HOUR = [ 10, 20, 60, 120, 600 ]
   MAX_URL = 2048
@@ -10,6 +12,7 @@ class Subscription < ApplicationRecord
   belongs_to :connection
   belongs_to :decided_by, class_name: "User", optional: true
   delegate :source, :destination, :deliveries, to: :connection
+  delegate :status_line, to: :destination, private: true
 
   encrypts :url, :secret, :previous_secret
 
@@ -18,6 +21,9 @@ class Subscription < ApplicationRecord
   scope :ended, -> { where(ends_at: ..Time.current) }
   scope :closed, -> { refused.or(ended) }
   scope :holding, -> { waiting.or(where.not(full_until: ..Time.current)) }
+
+  # After a new secret, what waits need not wait any longer.
+  after_update_commit :try_now, if: :saved_change_to_secret?
 
   validate :url_can_be_called
   validate :secret_can_sign
@@ -41,6 +47,9 @@ class Subscription < ApplicationRecord
   def closed?
     refused? || ended?
   end
+
+  # One event at a time, oldest first, so that no two take the last place of an hour.
+  def line? = true
 
   # The URL without what can be a secret in it, which is every value of its query.
   def address
@@ -85,7 +94,7 @@ class Subscription < ApplicationRecord
       next false unless waiting? && !ended?
 
       decide :approved, user
-      Delivery.make_due(deliveries, give_up_at: Delivery::GIVE_UP_AFTER.from_now).tap { destination.line_up }
+      Delivery.make_due(deliveries, give_up_at: Delivery::GIVE_UP_AFTER.from_now).tap { line_up }
     end
   end
 
@@ -127,7 +136,7 @@ class Subscription < ApplicationRecord
 
   def change_cap(per_hour)
     in_turn do
-      update(per_hour:, full_until: nil).tap { |changed| destination.line_up if changed }
+      update(per_hour:, full_until: nil).tap { |changed| line_up if changed }
     end
   end
 
@@ -142,6 +151,9 @@ class Subscription < ApplicationRecord
   end
 
   private
+    def connections = Connection.where(id: connection_id)
+    def line_job = SubscriptionLineJob
+
     # The lock of the agent, so that all its subscriptions change one after the other.
     def in_turn
       destination.with_lock(Destination::LOCK) do

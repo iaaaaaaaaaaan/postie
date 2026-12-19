@@ -233,14 +233,68 @@ class SubscriptionTest < ActiveSupport::TestCase
     subscription.change_cap(10)
     (1..10).each { receive n: it }
     run_jobs_for 1.minute
-    @agent.reload.update_columns(health: "down", failing_since: Time.current)
+    subscription.reload.update_columns(health: "down", failing_since: Time.current)
     receive n: 11
     run_jobs_for 50.minutes
 
     assert_equal 10, @got.size
     run_jobs_for 20.minutes
     assert_equal 11, @got.size
-    assert @agent.reload.up?
+    assert subscription.reload.up?
+  end
+
+  test "a URL that is dead holds its own subscription, and no other of the same agent" do
+    alive = start_agent_endpoint { |request| @got << JSON.parse(request.body)["data"]["n"]; [ 204, {}, [] ] }
+    dead = start_agent_endpoint { [ 500, {}, [] ] }
+    held = subscription_of(@agent, "#{dead.url}/events")
+    subscription_of(@agent, "#{alive.url}/events", source: sources(:shop))
+
+    (1..20).each do |n|
+      receive(n:)
+      receive(sources(:shop), n:)
+      run_jobs_for 1.minute
+      assert_equal n, @got.last
+    end
+    assert_equal [ :down, nil ], @agent.subscriptions.order(:id).map { it.connection.hold }
+    assert_equal 20, held.deliveries.pending.count
+    assert_operator dead.requests.size, :<, 20, "postie tries one that is down every 5 minutes"
+  end
+
+  test "a URL that comes back gets what waited, oldest first, and a new secret is tried at once" do
+    answer = 401
+    endpoint = start_agent_endpoint { |request| @got << JSON.parse(request.body)["data"]["n"] if answer == 204; [ answer, {}, [] ] }
+    subscription = subscription_of(@agent, "#{endpoint.url}/events")
+    (1..5).each { |n| receive(n:) }
+    run_jobs_for 2.minutes
+    assert_equal [ :down, "401 Unauthorized" ], [ subscription.reload.connection.hold, subscription.last_answer ]
+
+    answer = 204
+    @agent.subscribe(sources(:github), url: subscription.url, secret: OTHER_SECRET, ends_at: nil)
+    run_jobs_for 2.seconds
+    assert_equal [ 1, 2, 3, 4, 5 ], @got
+    assert subscription.reload.up?
+  end
+
+  test "recovery goes on with the line of a subscription whose job was lost" do
+    subscription = subscription_of(@agent, @url)
+    (1..3).each { |n| receive(n:) }
+    perform_enqueued_jobs(only: DeliveryJob)
+    clear_enqueued_jobs
+    travel 10.minutes
+    Delivery.recover
+    assert_equal [ [ "SubscriptionLineJob", [ subscription.id ] ] ], enqueued_jobs.map { [ it["job_class"], it[:args] ] }
+
+    run_jobs_for 1.minute
+    assert_equal [ 1, 2, 3 ], @got
+  end
+
+  test "an event that the agent never takes holds no other event" do
+    endpoint = start_agent_endpoint { |request| JSON.parse(request.body)["data"]["n"].then { |n| n == 1 ? [ 400, {}, [] ] : (@got << n; [ 204, {}, [] ]) } }
+    subscription = subscription_of(@agent, "#{endpoint.url}/events")
+    (1..3).each { |n| receive(n:) }
+    run_jobs_for 1.minute
+
+    assert_equal [ [ 2, 3 ], nil ], [ @got, subscription.connection.hold ]
   end
 
   test "an event that the agent caused does not go back to it" do

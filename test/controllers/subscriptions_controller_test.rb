@@ -69,6 +69,32 @@ class SubscriptionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Subscription.count
   end
 
+  test "a deleted agent leaves nothing behind, and its token opens nothing" do
+    @subscription.approve(users(:one))
+    @subscription.update_columns(health: "down", failing_since: Time.current, next_turn_at: 5.minutes.from_now)
+    2.times { receive n: it }
+
+    assert_difference -> { [ Connection.count, Subscription.count, Delivery.count ].sum }, -4 do
+      delete destination_path(@agent)
+    end
+    assert_response :see_other
+    assert_nothing_raised { perform_enqueued_jobs }
+
+    mcp "events/list"
+    assert_response :unauthorized
+  end
+
+  test "the page says which subscription is down, and the other ones go on" do
+    other = subscription_of(@agent, "https://agent.example.com/other", source: sources(:shop))
+    other.update_columns(health: "down", failing_since: Time.current, last_answer: "500 Internal Server Error")
+    @subscription.approve(users(:one))
+    get edit_destination_path(@agent)
+
+    assert_select "#subscription_#{other.id} .badge", "Retrying"
+    assert_select "#subscription_#{other.id} p", /Last answer 500 Internal Server Error/
+    assert_select "#subscription_#{@subscription.id} .badge", "Approved"
+  end
+
   test "the most events an hour is one of a few numbers" do
     patch subscription_path(@subscription), params: { subscription: { per_hour: 10 } }
     assert_redirected_to edit_destination_path(@agent)

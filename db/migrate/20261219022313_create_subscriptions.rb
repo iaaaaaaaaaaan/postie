@@ -14,6 +14,13 @@ class CreateSubscriptions < ActiveRecord::Migration[8.1]
       t.datetime :full_until
       t.datetime :ends_at
 
+      # A line of its own, like a destination.
+      t.string :health, null: false, default: "up"
+      t.integer :failures, null: false, default: 0
+      t.datetime :failing_since
+      t.text :last_answer
+      t.datetime :next_turn_at
+
       t.timestamps
     end
   end

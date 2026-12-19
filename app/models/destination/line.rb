@@ -9,6 +9,8 @@
 #
 # The line moves while next_turn_at is set. A turn sends one delivery, sets the time of the next turn, and leaves
 # a LineJob for it. A job too many finds no turn to take. For a job that was lost, Delivery.recover makes another.
+#
+# What has the address has the line. For an AI agent that is each Subscription, so a dead URL holds only its own.
 module Destination::Line
   extend ActiveSupport::Concern
 
@@ -30,11 +32,7 @@ module Destination::Line
   STEADY = { failures: 0, failing_since: nil, last_answer: nil }
 
   included do
-    has_many :connections
-
     enum :health, %w[ up throttled down catching_up ].index_by(&:itself)
-
-    after_update_commit :try_now, if: :saved_change_to_config?
   end
 
   # The most requests a second that this destination may get, or nil. A kind says what its platform allows.
@@ -154,6 +152,8 @@ module Destination::Line
       down? && @fault ? TRY_EVERY.from_now : Time.current
     end
 
+    def line_job = LineJob
+
     def gap
       1.0 / (rate || CATCH_UP_RATE)
     end
@@ -162,7 +162,7 @@ module Destination::Line
     # once a second. It holds a thread, so only when more is due.
     def next_turn(time)
       update_columns(next_turn_at: time)
-      job = time.future? && (time > SOON.from_now || waiting.due.none?) ? LineJob.set(wait_until: time) : LineJob
+      job = time.future? && (time > SOON.from_now || waiting.due.none?) ? line_job.set(wait_until: time) : line_job
       job.perform_later(id)
     end
 

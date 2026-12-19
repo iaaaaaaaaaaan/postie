@@ -4,10 +4,13 @@ class LineJob < ApplicationJob
 
   discard_on ActiveRecord::RecordNotFound
 
-  def perform(destination_id)
-    destination = Destination.find(destination_id)
-    left = (destination.next_turn_at || return) - Time.current
+  def perform(id)
+    line = line_of(id)
+    left = (line.next_turn_at || return) - Time.current
     sleep left if left.between?(0, Destination::SOON)
-    destination.take_turn
+    line.take_turn
   end
+
+  private
+    def line_of(id) = Destination.find(id)
 end

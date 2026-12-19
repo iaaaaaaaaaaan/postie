@@ -22,8 +22,10 @@ class Delivery < ApplicationRecord
   class << self
     def recover
       Destination.where(next_turn_at: ..Time.current).ids.each { LineJob.perform_later(it) }
+      Subscription.where(next_turn_at: ..Time.current).ids.each { SubscriptionLineJob.perform_later(it) }
 
       waiting.where(next_attempt_at: ...LOST_AFTER.ago).joins(connection: :destination).where(destinations: { next_turn_at: nil })
+        .left_joins(connection: :subscription).where(subscriptions: { next_turn_at: nil })
         .find_each { DeliveryJob.perform_later(it.id) }
     end
 
@@ -49,11 +51,13 @@ class Delivery < ApplicationRecord
 
   # Sends it now, or lets it wait for its turn. Only the first of a bundle has a job, so it brings the others along.
   def deliver_or_line_up
-    if destination.line? || connection.bundles? || bundle_at
-      destination.line_up
+    line = connection.line
+
+    if line.line? || connection.bundles? || bundle_at
+      line.line_up
     else
       outcome, sent_at = deliver
-      destination.hear(outcome, sent_at) if outcome
+      line.hear(outcome, sent_at) if outcome
     end
   end
 

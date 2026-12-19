@@ -186,6 +186,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_022314) do
     t.integer "per_hour", default: 60, null: false
     t.datetime "full_until"
     t.datetime "ends_at"
+    t.string "health", default: "up", null: false
+    t.integer "failures", default: 0, null: false
+    t.datetime "failing_since"
+    t.text "last_answer"
+    t.datetime "next_turn_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["connection_id"], name: "index_subscriptions_on_connection_id", unique: true

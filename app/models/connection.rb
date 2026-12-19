@@ -34,13 +34,16 @@ class Connection < ApplicationRecord
 
   def paused? = paused_at?
 
+  # Where its deliveries wait for their turn.
+  def line = subscription || destination
+
   # Why all its deliveries wait: for an :approval, because it is :paused, because the hour of an agent is :full, or
-  # because its destination is :throttled, :down or :catching_up. Or nil.
+  # because its line is :throttled, :down or :catching_up. Or nil.
   def hold
     waits_for = subscription&.hold
     return waits_for if waits_for == :approval
 
-    paused? ? :paused : waits_for || (destination.health.to_sym unless destination.up?)
+    paused? ? :paused : waits_for || (line.health.to_sym unless line.up?)
   end
 
   # postie still takes every event, and its deliveries wait here. Neither of these two may lock this row FOR UPDATE:
@@ -57,7 +60,7 @@ class Connection < ApplicationRecord
       update_attribute(:paused_at, nil)
       Delivery.make_due(deliveries, give_up_at: Delivery::GIVE_UP_AFTER.from_now)
     end
-    destination.line_up
+    line.line_up
   end
 
   def bundles?

@@ -4,6 +4,10 @@
 class Destination < ApplicationRecord
   include Setup, Line
 
+  has_many :connections
+
+  after_update_commit :try_now, if: :saved_change_to_config?
+
   KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail Http Agent ]
 
   # What a delivery sends: an id that stays the same on every try, the payload, the event it came from, the conversation

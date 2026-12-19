@@ -11,7 +11,7 @@ module ConnectionsHelper
 
   # Why the deliveries of a connection wait, with how many wait, or nil when they go out as they come.
   def connection_status(connection, held)
-    hold = connection.hold || (:in_line if held > 1 || (held == 1 && connection.destination.failing_since))
+    hold = connection.hold || (:in_line if held > 1 || (held == 1 && connection.line.failing_since))
     return unless hold
 
     HOLDS.fetch(hold) => { label:, tone:, icon: }
@@ -20,8 +20,8 @@ module ConnectionsHelper
 
   private
     def hold_in_words(hold, connection, held)
-      destination, count = connection.destination, number_with_delimiter(held)
-      last_answer = "Last answer #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
+      destination, line, count = connection.destination, connection.line, number_with_delimiter(held)
+      last_answer = "Last answer #{line.last_answer.delete_suffix(".")}." if line.last_answer
 
       case hold
       when :approval
@@ -38,17 +38,17 @@ module ConnectionsHelper
         else "#{count} deliveries wait here, and new events join them."
         end
       when :throttled
-        "#{destination.who.upcase_first} asked postie to wait. #{count} waiting, sending again in #{distance_of_time_in_words Time.current, destination.next_turn_at, include_seconds: true}."
+        "#{destination.who.upcase_first} asked postie to wait. #{count} waiting, sending again in #{distance_of_time_in_words Time.current, line.next_turn_at, include_seconds: true}."
       when :down
         next_try = held.positive? ? "Holding #{count}. Trying the oldest every #{Destination::TRY_EVERY.inspect}." : "The next event tries it."
-        safe_join [ destination.name, " down since ", clock(destination.failing_since), ". ", [ next_try, last_answer ].compact.join(" ") ]
+        safe_join [ destination.name, " down since ", clock(line.failing_since), ". ", [ next_try, last_answer ].compact.join(" ") ]
       when :catching_up
-        "#{destination.name} answers again.#{" Sending the #{count} held, oldest first, #{pace(destination)}." if held.positive?}"
+        "#{destination.name} answers again.#{" Sending the #{count} held, oldest first, #{pace(line)}." if held.positive?}"
       when :in_line
         if (time = connection.deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at))
           safe_join [ "#{count} waiting, to go as one message at ", clock(time), "." ]
-        elsif destination.next_turn_at
-          "#{count} waiting, sending #{pace(destination)}."
+        elsif line.next_turn_at
+          "#{count} waiting, sending #{pace(line)}."
         else
           [ "#{count} waiting for another try.", last_answer ].compact.join(" ")
         end
@@ -59,8 +59,8 @@ module ConnectionsHelper
       time_tag time, "#{time.to_fs(time.today? ? :time : :short)} UTC"
     end
 
-    def pace(destination)
-      rate = destination.rate || Destination::CATCH_UP_RATE
+    def pace(line)
+      rate = line.rate || Destination::CATCH_UP_RATE
 
       rate < 1 ? "up to #{(rate * 60).round} a minute" : "up to #{rate} a second"
     end

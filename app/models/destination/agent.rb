@@ -4,6 +4,8 @@
 class Destination::Agent < Destination
   include OverHttp, Signing
 
+  public :status_line # for the line of a subscription
+
   LOGIN = /[\w.-]+(\[bot\])?/
   MAX_BODY = 256.kilobytes
   MAX_SUBSCRIPTIONS = 100
@@ -43,9 +45,6 @@ class Destination::Agent < Destination
   def self.stand_in?(url)
     IncomingWebhook::STAND_IN.present? && url.to_s.match?(/\A(?:#{IncomingWebhook::STAND_IN})\z/)
   end
-
-  # One event at a time, oldest first, so that no two take the last place of an hour.
-  def line? = true
 
   def replace_access_token
     make_access_token
