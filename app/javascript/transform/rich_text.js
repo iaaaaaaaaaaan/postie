@@ -160,8 +160,9 @@
   const visible = (pieces) => pieces.map((piece) => piece.text).join("")
   const plain = (pieces) => pieces.map((piece) => (piece.t === "link" && piece.text !== piece.href ? `${piece.text} (${piece.href})` : piece.text)).join("")
 
-  // A value that is a name and not a text to read, such as a label: one line, and no style in it.
-  const line = (value, nonce) => visible(split(text(value), nonce).map((part) => (typeof part === "string" ? { text: part } : part))).replace(/\s+/g, " ").trim()
+  // A value that is a name and not a text to read, such as a label: one line, and no style in it. `read` can say what
+  // a value of the event means in it.
+  const line = (value, nonce, read = (string) => string) => split(text(value), nonce).map((part) => (typeof part === "string" ? part : read(part.text))).join("").replace(/\s+/g, " ").trim()
 
   root.PostieRichText = { helpers, parse, write, visible, plain, line, utc }
 })(globalThis)

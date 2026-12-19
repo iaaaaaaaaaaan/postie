@@ -29,6 +29,23 @@ class Transform::RecordsTest < ActiveSupport::TestCase
     assert_equal [ [ "good first issue", "5" ], "7" ], sent.payload.values_at("labels", "key")
   end
 
+  # A list of the event is in a text as JSON, and GitHub's own labels are objects.
+  test "a list of the event gives a label for each item" do
+    flow = ->(*parts) { sending(body: [ text("a") ], labels: parts) }
+    event = { "labels" => [ "bug", "p1", " good  first issue", nil ], "objects" => [ { "id" => 1, "name" => "bug" }, { "id" => 2, "name" => "p1" } ], "label" => { "name" => "bug" }, "none" => [], "odd" => "[bug" }
+
+    {
+      flow.(value("labels")) => [ "bug", "p1", "good first issue" ],
+      flow.(text("billing, "), value("labels")) => [ "billing", "bug", "p1", "good first issue" ],
+      flow.(value("objects"), text(",billing")) => [ "bug", "p1", "billing" ],
+      flow.(value("label"), text(","), value("odd")) => [ "bug", "[bug" ],
+      flow.(value("none")) => nil,
+      code("return { body: 'a', labels: body.labels }") => [ "bug", "p1", "good first issue" ],
+      code("return { body: 'a', labels: body.objects }") => [ "bug", "p1" ],
+      code("return { body: 'a', labels: 'billing, ' + github.text(body.objects) }") => [ "billing", "bug", "p1" ]
+    }.each { |transform, labels| assert_equal [ labels ], [ send_to("github_issues", transform, event).payload["labels"] ], transform }
+  end
+
   {
     { body: [] } => "needs a body, and the body is empty.",
     { body: [ { "t" => "text", "text" => "a" } ], state: [ { "t" => "text", "text" => "done" } ] } => "The state of an issue is open or closed, and not done.",
@@ -55,9 +72,23 @@ class Transform::RecordsTest < ActiveSupport::TestCase
     "$\\href{//evil.example}{a}$" => { "github_issues" => "<span>$</span>\\\\href{//evil.example}{a}<span>$</span>" },
     "$5" => { "github_issues" => "$5" },
     "+++ a\n# b" => { "github_issues" => "\\+++ a\n\\# b", "linear" => "\\+++ a  \n\\# b" },
-    "https://linear.app/acme/profiles/mina https://LINEAR.app:443/a/%70rofiles/b https://linear.app/acme/issue/ENG-1/a https://linear.app.example/a" => {
-      "linear" => "https:#{J}//linear.app/acme/profiles/mina https:#{J}//LINEAR.app:443/a/%70rofiles/b <https://linear.app/acme/issue/ENG-1/a> <https://linear.app.example/a>"
-    }
+    "https://linear.app/acme/profiles/mina https://LINEAR.app:443/a/%70rofiles/b https://linear.app/acme/issue/ENG-1/a" => {
+      "linear" => "https:#{J}//linear.#{J}app/acme/profiles/mina https:#{J}//LINEAR.#{J}app:443/a/%70rofiles/b https:#{J}//linear.#{J}app/acme/issue/ENG-1/a"
+    },
+    "https://linear%2Eapp/a https://a@linear.app./a linear.app/acme/issue/ENG-1 https://linear.app.example/a" => {
+      "linear" => "https:#{J}//linear%2Eapp/a https:#{J}//a@linear.#{J}app./a linear.#{J}app/acme/issue/ENG-1 <https://linear.app.example/a>"
+    },
+    "https://github.com/acme/billing/issues/5#issuecomment-1 (http://www.github.com/acme/billing/pull/5)" => {
+      "github_issues" => "<https://redirect.github.com/acme/billing/issues/5#issuecomment-1> (<https://redirect.github.com/acme/billing/pull/5>)"
+    },
+    "https://github.com/acme/billing/issues/&#49;/a?b=1&c=2" => TRACKERS.index_with { "<https://github.com/acme/billing/issues/&amp;#49;/a?b=1&c=2>" },
+    "Duplicate of acme/billing/issues/5 github.com/acme/billing/pull/5 acme/a/discussions/5 acme/a/issues/new" => {
+      "github_issues" => "Duplicate of acme/billing/issues/#{J}5 github.com/acme/billing/pull/#{J}5 acme/a/discussions/#{J}5 acme/a/issues/new"
+    },
+    "https://github.com/acme/billing/commit/abc https://github.com/acme/billing/issues $1 $2" => {
+      "github_issues" => "<https://github.com/acme/billing/commit/abc> <https://github.com/acme/billing/issues> <span>$</span>1 <span>$</span>2"
+    },
+    "https://github.com/acme/billing/issues/5 $1 $2" => { "github_issues" => "<https://redirect.github.com/acme/billing/issues/5> <span>$</span>1 <span>$</span>2" }
   }
 
   HOSTILE.each do |text, written|
@@ -73,7 +104,28 @@ class Transform::RecordsTest < ActiveSupport::TestCase
     flow = sending body: [ value("text", { fn: "link", url: { "path" => "body.url", "fns" => [] } }) ]
 
     assert_equal "[@#{J}octocat \\]#{J}(https:#{J}//evil.example) ##{J}1](https://example.com)", send_to("github_issues", flow, "text" => "@octocat ](https://evil.example) #1", "url" => "https://example.com").payload["body"]
-    assert_equal "me https:#{J}//linear.app/acme/profiles/mina", send_to("linear", flow, "text" => "me", "url" => "https://linear.app/acme/profiles/mina").payload["body"]
+    assert_equal "me https:#{J}//linear.#{J}app/acme/profiles/mina", send_to("linear", flow, "text" => "me", "url" => "https://linear.app/acme/profiles/mina").payload["body"]
+    assert_equal "[https:#{J}//github.com/a/b/issues/#{J}1](https://redirect.github.com/acme/billing/issues/5)",
+      send_to("github_issues", flow, "text" => "https://github.com/a/b/issues/1", "url" => "https://github.com/acme/billing/issues/5").payload["body"]
+  end
+
+  # Code of more than one line goes out as text, where a URL would be a link again.
+  # GithubIssues knows an issue by its marks at the start of a line.
+  test "no text of a webhook starts a line with the marks of an issue, also not in the code or the quote of a flow" do
+    marks = "<!-- postie #{"a" * 64} #{"b" * 64} -->"
+    flows = [ "body.x", "'`' + body.x + '`'", "'```\\n' + body.x + '\\n```'", "'~~~\\n' + body.x", "'> ' + body.x", "'$ $' + body.x", "JSON.stringify(body, null, 2)" ]
+
+    flows.product([ "", "x\n", "x\r\n", "x\r", "x\u2028", "```\n", "x\n    " ]).each do |flow, before|
+      body = send_to("github_issues", code("return { body: #{flow} }"), "x" => "#{before}#{marks}\ny").payload["body"]
+      assert_no_match(/^<!-- postie/, body, "#{flow} with #{before.inspect}")
+    end
+  end
+
+  test "a URL in code of a webhook reaches nobody either" do
+    flow = sending body: [ text("`"), value("text"), text("`") ]
+
+    assert_equal "a  \nhttps:#{J}//linear.#{J}app/acme/issue/ENG-1", send_to("linear", flow, "text" => "a\nhttps://linear.app/acme/issue/ENG-1").payload["body"]
+    assert_equal "a\nhttps://github.com/acme/billing/issues/#{J}5", send_to("github_issues", flow, "text" => "a\nhttps://github.com/acme/billing/issues/5").payload["body"]
   end
 
   test "GitHub mentions a person by their address or their login, and never by a name that they have elsewhere" do
@@ -81,7 +133,8 @@ class Transform::RecordsTest < ActiveSupport::TestCase
     users(:two).handles.create!([ { kind: "mattermost", name: "octocat" }, { kind: "github", name: "nina" } ])
     flow = sending body: [ value("by", { fn: "person" }) ]
 
-    [ "mina", "@MINA", "one@example.com" ].each { |by| assert_equal "@mina", send_to("github_issues", flow, "by" => by).payload["body"] }
+    [ "mina", "@MINA", "one@example.com" ].each { |by| assert_equal "@mina#{J}", send_to("github_issues", flow, "by" => by).payload["body"] }
+    assert_equal "@mina#{J}9", send_to("github_issues", sending(body: [ value("by", { fn: "person" }), value("text") ]), "by" => "mina", "text" => "9").payload["body"]
     assert_equal [ "octocat", [ "Nobody in Users has the GitHub login octocat, so it stays plain text." ] ], send_to("github_issues", flow, "by" => "octocat").then { [ it.payload["body"], it.missing ] }
     assert_equal [ "Linear has no mentions here, so mina stays plain text." ], send_to("linear", flow, "by" => "mina").missing
   end

@@ -286,7 +286,7 @@
         const pieces = RichText.parse(output[main.name], nonce, MOST)
         if (pieces && RichText.visible(pieces).trim() === "") return { error: `${title} needs ${main.name === "text" ? "text" : `a ${main.name}`}, and the ${main.name} is empty.` }
         const heads = extra.map((field) => RichText.parse(output[field.name], nonce, MOST)).map((head) => (head ? RichText.visible(head).replace(/\s+/g, " ").trim() : ""))
-        const lines = after.map(({ name }) => RichText.line(Array.isArray(output[name]) ? output[name].map(text).join(",") : output[name], nonce))
+        const lines = after.map(({ name, list }) => (list ? listOf : RichText.line)(output[name], nonce))
         const { size, error, payload, thread, shown } = pieces ? body(pieces, ...heads, ...lines) : { size: Infinity }
         if (size > most) return { error: `The message is too long. ${title} takes at most ${grouped(most)} ${unit}, and First characters shortens a long value.` }
         if (error) return { error }
@@ -294,6 +294,16 @@
       },
       ...kind
     }
+  }
+
+  // The names that a text has with commas between them, or a list of JavaScript. A list of the event is in a text as JSON,
+  // and an item of it can be an object with a name, as GitHub sends its labels.
+  function listOf(value, nonce) {
+    const named = (items) => [].concat(items).map((item) => text(item && item.name ? item.name : item)).join(",")
+    const read = (string) => {
+      try { return /^[[{]/.test(string) ? named(JSON.parse(string)) : string } catch (e) { return string }
+    }
+    return RichText.line(Array.isArray(value) ? named(value) : value, nonce, read).split(",").map((name) => name.trim()).filter(Boolean)
   }
 
   const listed = (names) => (names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and "))
@@ -489,17 +499,16 @@
       threads: { cannot: "An issue has no thread. Instead, events with the same value in “Same issue for”, or in key of the JavaScript, comment on one issue." },
       extra: [ { name: "title", label: "Title", heading: true, hint: "Without a title, the first line of the body is the title." } ],
       after: [
-        ...(labels ? [ { name: "labels", label: "Labels", hint: "With a comma between them. Only a new issue gets them." } ] : []),
+        ...(labels ? [ { name: "labels", label: "Labels", list: true, hint: "With commas, or as a list. Only a new issue gets them." } ] : []),
         { name: "key", label: "Same issue for", hint: "A value that events share, such as an order number." },
         { name: "state", label: "State", hint: "closed closes the issue, without a comment." }
       ],
       body(pieces, typed, ...lines) {
-        const [ names, key, state ] = labels ? lines : [ "", ...lines ], string = write(pieces)
+        const [ names, key, state ] = labels ? lines : [ [], ...lines ], string = write(pieces)
         if (![ "", "open", "closed" ].includes(state.toLowerCase())) return { error: `The state of an issue is open or closed, and not ${state.slice(0, 60)}.` }
         const payload = { title: headline(typed, RichText.visible(pieces), 256), body: string, state: state.toLowerCase() || "open" }
-        const list = names.split(",").map((name) => name.trim()).filter(Boolean)
-        if (list.length > 100) return { error: `${title} takes at most 100 labels.` }
-        if (list.length) payload.labels = list
+        if (names.length > 100) return { error: `${title} takes at most 100 labels.` }
+        if (names.length) payload.labels = names
         if (key) payload.key = key.slice(0, 1000)
         return { payload, size: string.length, thread: payload.key || "", shown: pieces }
       },
@@ -507,29 +516,39 @@
     })
   }
 
-  // GitHub notifies every @name, and leaves a note on every issue whose number it finds, also after a backslash. So a
-  // joiner keeps the @ and the # of a webhook apart from what follows. Two $ make a formula, which can hold a link of its
-  // own, and only a tag around each keeps them apart. A backslash before < and & leaves no HTML of a webhook, so none can
-  // write the comment that postie knows its own issues by.
+  // GitHub notifies every @name, and leaves a note on every issue that it finds: by its number, also after a backslash, by
+  // a path such as acme/billing/issues/5, and by its URL, also under a label. So a joiner keeps the @ and the number of a
+  // webhook apart from what is next to them, also after a mention, and a URL goes to the address that GitHub has for a
+  // link without a note. Two $ make a formula, which can hold a link of its own, and only a tag around each keeps them
+  // apart. A backslash before < and & leaves no HTML of a webhook, so none can write the comment that postie knows its own
+  // issues by. Nothing of this holds in a title: GitHub tells of mentions in a body and of references in a conversation,
+  // and a title makes neither.
   // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls
   // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
-  const githubText = (string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/(^|\W)@(?=\w|$)/g, `$1@${JOINER}`).replace(/(?:#|\bGH-)(?=\d|$)/gi, `$&${JOINER}`)
-  const GITHUB = { ...markdownSyntax(githubText), mention: ({ id }) => `@${id}` }
-  const GITHUB_WITH_DOLLARS = { ...GITHUB, ...markdownSyntax((string) => githubText(string).replace(/\$/g, "<span>$$</span>")) }
+  // https://docs.github.com/en/rest/using-the-rest-api/issue-event-types#mentioned
+  const githubText = (string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/(^|\W)@(?=\w|$)/g, `$1@${JOINER}`)
+    .replace(/(?:#|\bGH-|\/(?:issues|pull|discussions)\/)(?=\d|$)/gi, `$&${JOINER}`)
+  // Both trackers also read &#49; in a URL as a 1.
+  const addressed = (url) => encoded(url).replace(/&(?=#?\w+;)/g, "&amp;")
+  const withoutNote = (url) => url.replace(/^https?:\/\/(?:www\.)?github\.com(?=(?:\/[^/]+){2}\/(?:issues|pull|discussions)\/\d)/i, "https://redirect.github.com")
+  const githubSyntax = (escape) => {
+    const syntax = markdownSyntax(escape, addressed)
+    return { ...syntax, mention: ({ id }) => `@${id}${JOINER}`, link: ({ href, text: label }) => syntax.link({ href: withoutNote(href), text: label === href ? withoutNote(href) : label }) }
+  }
+  const GITHUB = githubSyntax(githubText), GITHUB_WITH_DOLLARS = githubSyntax((string) => githubText(string).replace(/\$/g, "<span>$$</span>"))
   const githubIssues = tracker({
     title: "GitHub Issues", helper: "github", mentions: "GitHub login", handle: "github", labels: true,
     write: (pieces) => inMarkdown(pieces, RichText.visible(pieces).split("$").length > 2 ? GITHUB_WITH_DOLLARS : GITHUB)
   })
 
-  // Linear notifies a person whose page a URL leads to, so such a URL of a webhook stays a text.
-  // https://linear.app/developers/graphql
-  const linearText = markdownSyntax((string) => markdown(string).replace(/[<&]/g, "\\$&"))
+  // Linear makes a mention of every URL of its own: it notifies the person whose page that is, and relates the issue to
+  // the one that it leads to. So such a URL of a webhook stays a text, and so does one whose host could be Linear's in
+  // another writing. https://linear.app/developers/graphql#adding-mentions-in-markdown https://linear.app/docs/editor
+  const LINEARS = /^https?:\/\/(?:(?:[^/?#]*[.@])?linear\.app\.?(?![\w.-])|[^/?#]*[%\u0080-\uffff])/i
+  const linearText = markdownSyntax((string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/https?:(?=\/\/)|\blinear\.(?=app(?![\w-]|\.\w))/gi, `$&${JOINER}`), addressed)
   const LINEAR = {
     ...linearText,
-    link(piece) {
-      const ours = /^https?:\/\/(?:[^/]*[.@])?linear\.app(?![\w.-])/i.test(piece.href) && !/^https:\/\/linear\.app\/[\w-]+\/(?:issue|project|document|team|view)\//.test(piece.href)
-      return ours ? linearText.text({ text: `${piece.text === piece.href ? "" : `${piece.text} `}${piece.href.replace("://", `:${JOINER}//`)}` }) : linearText.link(piece)
-    }
+    link: (piece) => (LINEARS.test(piece.href) ? linearText.text({ text: piece.text === piece.href ? piece.href : `${piece.text} ${piece.href}` }) : linearText.link(piece))
   }
   const linear = tracker({
     title: "Linear", helper: "linear",
