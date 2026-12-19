@@ -37,4 +37,10 @@ module Destination::Setup
   def saved?(field)
     config_in_database[field.name.to_s].present?
   end
+
+  private
+    # A form asks for it, but a row can come from somewhere else.
+    def needed(field)
+      public_send(field).presence or raise Destination::Unsendable, "#{name} has no #{self.class.human_attribute_name(field)}. Edit this destination and fill it in."
+    end
 end

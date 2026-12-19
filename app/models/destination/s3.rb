@@ -63,7 +63,7 @@ class Destination::S3 < Destination
     end
 
     def object_uri(key)
-      uri_of("#{bucket_url.chomp("/")}/#{key.split("/", -1).map { ERB::Util.url_encode(it) }.join("/")}")
+      uri_of("#{needed(:bucket_url).chomp("/")}/#{key.split("/", -1).map { ERB::Util.url_encode(it) }.join("/")}")
     end
 
     # The same on every try, so nothing in it comes from the time of one. Two connections of a source can store the same
@@ -86,6 +86,11 @@ class Destination::S3 < Destination
       super || response.is_a?(Net::HTTPConflict) # with another write to the same key
     end
 
+    # A store answers 501 to what it can never do.
+    def down?(response)
+      super && !response.is_a?(Net::HTTPNotImplemented)
+    end
+
     def error_in(body)
       body.to_s[%r{<Code>(\w+)</Code>}, 1]
     end
@@ -95,11 +100,11 @@ class Destination::S3 < Destination
       when "NoSuchBucket" then "No bucket is at this URL."
       when "AccessDenied" then "It does not let this access key write here. The key needs s3:PutObject in this bucket."
       when "AuthorizationHeaderMalformed", "PermanentRedirect", "TemporaryRedirect" then "The bucket is in #{body[%r{<Region>([\w-]+)</Region>}, 1] || "another region"}, and the URL or Region here says something else."
-      when "NotImplemented" then "This store cannot write only where no object is yet (If-None-Match), and postie writes over nothing."
       else
         case code
         when 200..299 then "Your consumer reads it from there."
         when 409 then "Another write to this key was under way."
+        when 501 then "This store cannot write only where no object is yet (If-None-Match), and postie writes over nothing."
         when 412 then "An object is at this key already, and postie writes over nothing. Give each event a key of its own."
         else super
         end

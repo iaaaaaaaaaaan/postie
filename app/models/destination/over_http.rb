@@ -2,7 +2,7 @@ require "net/http"
 
 # Sends a message as one HTTP request. A kind says what the request is (request_for), which of its values
 # postie must not keep (secrets), and, when the status does not tell, which answers count as delivered (accepts?)
-# and which ones ask postie to come again later (busy?).
+# and which ones ask postie to come again later (busy? and down?).
 module Destination::OverHttp
   extend ActiveSupport::Concern
 
@@ -35,9 +35,12 @@ module Destination::OverHttp
 
   private
     # A URL that a request goes to. The error of URI quotes it, secrets and all, so that error ends here, without a
-    # trace in the next one. A form refuses such a URL, but a row can be older than its form.
+    # trace in the next one. A form refuses such a URL, and one without a host or with a password, but a row can be
+    # older than its form.
     def uri_of(url)
-      URI.parse(url)
+      uri = URI.parse(url)
+      raise URI::Error unless uri.is_a?(URI::HTTP) && uri.hostname.present? && uri.userinfo.nil?
+      uri
     rescue URI::Error
       raise Destination::Unsendable, "postie cannot read the URL of #{name}. Edit this destination and paste the URL again.", cause: nil
     end
@@ -52,7 +55,7 @@ module Destination::OverHttp
         response, body = send_out(request)
         exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
 
-        if response.is_a?(Net::HTTPServerError) then Destination::Retry.new(exchange, nil)
+        if down?(response) then Destination::Retry.new(exchange, nil)
         elsif busy?(response, body) then Destination::Retry.new(exchange, wait_for(response, body))
         elsif accepts.call(response, body) then Destination::Delivered.new(exchange, root_in(body))
         else Destination::Rejected.new(exchange)
@@ -129,6 +132,10 @@ module Destination::OverHttp
 
     def busy?(response, _)
       response.is_a?(Net::HTTPTooManyRequests)
+    end
+
+    def down?(response)
+      response.is_a?(Net::HTTPServerError)
     end
 
     def read_limit = READ_LIMIT

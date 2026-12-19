@@ -137,7 +137,7 @@ class Destination::S3Test < ActiveSupport::TestCase
     [ 409, "ConditionalRequestConflict" ] => [ :Retry, "Another write to this key was under way." ],
     [ 400, "RequestTimeout" ] => [ :Retry, "It does not take this message." ],
     [ 503, "SlowDown" ] => [ :Retry, "It failed on its side." ],
-    [ 501, "NotImplemented" ] => [ :Retry, "This store cannot write only where no object is yet (If-None-Match), and postie writes over nothing." ]
+    [ 501, "NotImplemented" ] => [ :Rejected, "This store cannot write only where no object is yet (If-None-Match), and postie writes over nothing." ]
   }.each do |(status, code), (outcome, words)|
     test "#{code[/\w+/]} is #{outcome}, in words" do
       endpoint = start_endpoint { [ status, {}, [ "<?xml version=\"1.0\"?><Error><Code>#{code}</Code></Error>" ] ] }

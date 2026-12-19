@@ -29,7 +29,7 @@ module Destination::OverAws
 
   private
     def signed(method, uri, headers, body, service:, region:, **options)
-      signer = ::Aws::Sigv4::Signer.new(service:, region:, access_key_id:, secret_access_key:, unsigned_headers: %w[ user-agent ], **options)
+      signer = ::Aws::Sigv4::Signer.new(service:, region:, access_key_id: needed(:access_key_id), secret_access_key: needed(:secret_access_key), unsigned_headers: %w[ user-agent ], **options)
       signature = signer.sign_request(http_method: method, url: uri, headers:, body:)
 
       Destination::OverHttp::Request.new(method, uri, { "user-agent" => "postie/1.0", **headers, **signature.headers }, body)
