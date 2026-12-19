@@ -1,10 +1,12 @@
 require "application_system_test_case"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
+require "test_helpers/live_page_test_helper"
 
 class WirePageTest < ApplicationSystemTestCase
   include DeliveryTestHelper
   include DesignAudit
+  include LivePageTestHelper
 
   LONG_NAME = "Überwachung der Zahlungsabwicklung für sämtliche Geschäftskunden #{"señal" * 12}"
   PLACES = [ "/", "/connections", "/destinations", "/sources", "/users", "/account" ]
@@ -64,23 +66,22 @@ class WirePageTest < ApplicationSystemTestCase
     page.execute_script "window.firstDocument = true"
 
     event = receive_event(@github, { connect(@github, "eng") => :queued }, body: '{"type":"invoice.paid"}')
-    assert_selector ".line", text: /github\s+invoice\.paid/
-    assert_selector ".line-end", text: /eng\s+Queued/
+    assert_selector ".line", text: /github\s+invoice\.paid/, wait: CATCH_UP
+    assert_selector ".line-end", text: /eng\s+Queued/, wait: CATCH_UP
 
     event.deliveries.sole.update!(status: :delivered)
-    assert_selector ".line-end", text: /eng\s+Delivered/
+    assert_selector ".line-end", text: /eng\s+Delivered/, wait: CATCH_UP
     assert page.evaluate_script("window.firstDocument")
   end
 
   test "a page that lost its stream catches up when it has it again" do
     sign_in_as users(:one)
     visit root_path
-    assert_selector ".line", count: 1
+    read_again
 
     Event.insert!({ source_id: @github.id, headers: {}, body: '"missed"' })
-    page.execute_script "document.querySelector('turbo-cable-stream-source').toggleAttribute('connected')"
     assert_no_selector ".line", text: "missed"
-    page.execute_script "document.querySelector('turbo-cable-stream-source').toggleAttribute('connected')"
+    read_again
 
     assert_selector ".line", text: "missed"
   end
@@ -88,13 +89,13 @@ class WirePageTest < ApplicationSystemTestCase
   test "what a person types stays while events arrive, and then finds one" do
     sign_in_as users(:one)
     receive_event(@github, body: '{"note":"needle"}')
-    assert_selector ".line", text: "needle"
+    assert_selector ".line", text: "needle", wait: CATCH_UP
 
     # Without its controller, the field does not search by itself.
     page.execute_script "document.querySelector('.wire-filters').dataset.controller = ''"
     fill_in "Find in events", with: "need"
     receive_event(@github, body: '{"note":"haystack"}')
-    assert_selector ".line", text: "haystack"
+    assert_selector ".line", text: "haystack", wait: CATCH_UP
     assert_field "Find in events", with: "need"
 
     page.execute_script "document.querySelector('.wire-filters').dataset.controller = 'filter'"
@@ -114,11 +115,29 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line", minimum: 3, wait: 0
   end
 
+  test "a page shows a change after a second, or after five times as long as it takes to load" do
+    sign_in_as users(:one)
+    visit root_path
+    page.execute_script <<~JS
+      window.reads = []
+      document.addEventListener("turbo:before-stream-render", () => window.heard = performance.now())
+      document.addEventListener("turbo:visit", () => window.asked = performance.now())
+      document.addEventListener("turbo:load", () => reads.push({ waited: asked - window.heard, took: performance.now() - asked }))
+    JS
+
+    [ 0, 600 ].each do |latency|
+      slow_down latency
+      2.times { |index| arrives "#{latency} #{index}" }
+      before, after = page.evaluate_script("reads.slice(-2)")
+      assert_operator after["waited"], :<, [ 1000, 5 * before["took"] ].max + 2500 # A busy computer can stop for 2 s.
+    end
+  end
+
   test "the page does not read itself again while a person leaves it" do
     sign_in_as users(:one)
     visit root_path
     receive_event(@github)
-    assert_selector ".line", count: 2
+    assert_selector ".line", count: 2, wait: CATCH_UP
     slow_down 2500
 
     receive_event(@github)
@@ -131,7 +150,7 @@ class WirePageTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     visit root_path
     receive_event(@github)
-    assert_selector ".line", count: 2
+    assert_selector ".line", count: 2, wait: CATCH_UP
     slow_down 2500
 
     find("[aria-label='How far back']").select "Last hour"
@@ -151,7 +170,7 @@ class WirePageTest < ApplicationSystemTestCase
 
     receive_event(@github, body: '{"note":"after"}')
 
-    assert_selector ".line", text: "after"
+    assert_selector ".line", text: "after", wait: CATCH_UP
   end
 
   test "a page is busy while a person leaves it, and not while it reads itself again" do
@@ -161,7 +180,7 @@ class WirePageTest < ApplicationSystemTestCase
     slow_down 1500
 
     receive_event(@github)
-    assert_title "Busy: null"
+    assert_title "Busy: null", wait: CATCH_UP
     click_on "Users"
     assert_title "Busy: true"
   end
@@ -255,7 +274,7 @@ class WirePageTest < ApplicationSystemTestCase
       assert_stays line_at(0) do
         3.times { |index| arrives "push #{index}" }
         above.deliveries.sole.update!(status: :failed, last_error: "The request to the endpoint failed. #{LONG_NAME}")
-        assert_selector ".line-end", text: "Failed"
+        assert_selector ".line-end", text: "Failed", wait: CATCH_UP
       end
     end
   end
@@ -295,18 +314,18 @@ class WirePageTest < ApplicationSystemTestCase
     assert_stays line do
       delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 404, response_body: "no_service")
       delivery.update!(status: :failed, last_error: LONG_NAME)
-      assert_selector ".strip-answer"
+      assert_selector ".strip-answer", wait: CATCH_UP
       delivery.update!(status: :delivered, last_error: nil)
-      assert_no_selector ".strip-answer"
+      assert_no_selector ".strip-answer", wait: CATCH_UP
     end
     delivery.update!(status: :failed, last_error: LONG_NAME)
-    assert_selector ".strip-answer"
+    assert_selector ".strip-answer", wait: CATCH_UP
     page.execute_script "scrollTo(0, 0)"
     point_at line = line_at(250)
 
     assert_stays line do
       delivery.update!(status: :delivered, last_error: nil)
-      assert_no_selector ".strip-answer"
+      assert_no_selector ".strip-answer", wait: CATCH_UP
     end
   end
 
@@ -322,7 +341,7 @@ class WirePageTest < ApplicationSystemTestCase
       assert_selector ".line", count: 121
       fill_wire 170
       receive_event(@github)
-      assert_selector ".line", count: Wire::LONGEST, wait: 10
+      assert_selector ".line", count: Wire::LONGEST, wait: CATCH_UP
     end
     assert_link "Back to the newest"
   end
@@ -354,7 +373,7 @@ class WirePageTest < ApplicationSystemTestCase
 
     assert_stays line do
       above.deliveries.sole.update!(status: :failed, last_error: LONG_NAME * 3)
-      assert_selector ".line-end", text: "Failed", wait: 10
+      assert_selector ".line-end", text: "Failed", wait: CATCH_UP
     end
   end
 
@@ -376,7 +395,7 @@ class WirePageTest < ApplicationSystemTestCase
         assert_selector "h1", text: "Event"
         receive_event(@github, body: '{"note":"meanwhile"}')
         page.go_back
-        assert_selector ".line", text: "meanwhile", wait: 10
+        assert_selector ".line", text: "meanwhile", wait: CATCH_UP
       end
     end
   end
@@ -548,7 +567,7 @@ class WirePageTest < ApplicationSystemTestCase
 
     def arrives(note, outcomes = {})
       receive_event(@github, outcomes, body: { note: }.to_json)
-      assert_selector ".line", text: note, wait: 10 # The more lines a page has, the less often it reads itself again.
+      assert_selector ".line", text: note, wait: CATCH_UP
     end
 
     def assert_filters(**filters)
@@ -568,16 +587,6 @@ class WirePageTest < ApplicationSystemTestCase
     # As if it did not move for a minute.
     def rest_mouse
       page.execute_script "const now = performance.now(); performance.now = () => now + 60_000"
-    end
-
-    def read_again
-      page.execute_script <<~JS
-        const stream = document.querySelector("turbo-cable-stream-source")
-        document.addEventListener("turbo:load", () => document.title = "Read again", { once: true })
-        stream.toggleAttribute("connected")
-        stream.toggleAttribute("connected")
-      JS
-      assert_title "Read again", wait: 10
     end
 
     def assert_stays(line)
