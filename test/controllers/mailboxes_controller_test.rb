@@ -122,6 +122,19 @@ class MailboxesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "mail", "generic" ], [ source, sources(:shop) ].map { it.reload.kind }
   end
 
+  test "a source gets a sample of its own kind, whatever the request asks for" do
+    source, webhooks, open = mail_source, sources(:github), sources(:shop)
+    open.update_columns(kind: nil)
+
+    post source_samples_path(source, kind: "github")
+    assert_match(/\ANon-compliance/, source.events.sole.name)
+    post source_samples_path(webhooks, kind: "mail")
+    assert_equal "POST", webhooks.events.order(:id).last.request_method
+    post source_samples_path(open, kind: "mail")
+    assert_response :bad_request
+    assert_empty open.events
+  end
+
   test "the editor of a connection gets the address, and not a URL" do
     source = mail_source
 
