@@ -49,7 +49,8 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
       get edit_connection_path(@connection)
 
       assert_response :success
-      assert_select ".editor-history", false
+      assert_select ".editor-history summary, .history-version", false
+      assert_select ".editor-history > :not([hidden])", false
     end
   end
 
@@ -59,6 +60,6 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
     patch connection_path(@connection), params: { connection: { transform: "{}" } }
 
     assert_response :unprocessable_content
-    assert_select ".editor-history:not([data-saved])"
+    assert_equal({ "kind" => "slack", "transform" => sending("Two") }, JSON.parse(css_select(".editor-history").sole["data-saved"]))
   end
 end
