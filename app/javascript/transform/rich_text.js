@@ -133,6 +133,50 @@
     return pieces.flatMap(linked)
   }
 
+  // ---------- lines ----------
+
+  // The pieces of each line of a message. Only a text breaks a line.
+  function lines(pieces) {
+    const out = [ [] ]
+    for (const piece of pieces) {
+      const parts = piece.t === "text" ? piece.text.split("\n") : [ piece.text.replace(/\s+/g, " ") ]
+      parts.forEach((string, k) => {
+        if (k) out.push([])
+        if (string) out[out.length - 1].push(Object.assign({}, piece, { text: string }))
+      })
+    }
+    return out
+  }
+
+  const trim = (line) => line.map((piece, k) => {
+    if (piece.t !== "text") return piece
+    const start = k === 0 ? piece.text.trimStart() : piece.text
+    return Object.assign({}, piece, { text: k === line.length - 1 ? start.trimEnd() : start })
+  })
+
+  // A text of at most `most` characters, without half of an emoji at its end.
+  const cut = (string, most) => (string.length > most ? `${string.slice(0, Math.max(0, most - 1)).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : string)
+
+  // A line in at most `most` characters, and the URL of a link counts. Where the line ends early, a text is cut, a
+  // link leaves its label, and no other piece is cut.
+  function shorten(line, most) {
+    const out = [], queue = [ ...line ]
+    for (let room = most; queue.length;) {
+      const piece = queue.shift(), size = plain([ piece ]).length
+      if (size <= room) {
+        out.push(piece)
+        room -= size
+      } else if (piece.t === "link" && piece.text !== piece.href) {
+        queue.unshift(...linked(asText(piece)))
+      } else {
+        out.push(Object.assign(asText(piece), { text: piece.t === "text" ? cut(piece.text, room) : "…" }))
+        break
+      }
+    }
+    return out
+  }
+  const asText = ({ bold, italic, strike, code, text: string }) => ({ t: "text", text: string, bold, italic, strike, code })
+
   // ---------- from the pieces to the syntax of a kind ----------
 
   // `syntax` has a function for each type of piece and for code, and what goes around each other style. The
@@ -160,5 +204,5 @@
   const visible = (pieces) => pieces.map((piece) => piece.text).join("")
   const plain = (pieces) => pieces.map((piece) => (piece.t === "link" && piece.text !== piece.href ? `${piece.text} (${piece.href})` : piece.text)).join("")
 
-  root.PostieRichText = { helpers, parse, write, visible, plain, utc }
+  root.PostieRichText = { helpers, parse, lines, trim, cut, shorten, write, visible, plain, utc }
 })(globalThis)

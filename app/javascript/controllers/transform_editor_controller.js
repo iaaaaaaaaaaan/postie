@@ -331,9 +331,9 @@ export default class extends Controller {
     this.outputPane.bursts()
   }
 
-  // One message for these payloads, oldest first, as the server makes it of a burst that went on for so many seconds.
-  bundle(payloads, seconds) {
-    return Edges.bundle(this.kind, payloads, { count: payloads.length, source: this.state.sourceName, seconds }, NONCE)
+  // One message for these results, oldest first, as the server makes it of a burst that went on for so many seconds.
+  bundle(results, seconds) {
+    return Edges.bundle(this.kind, results.map((result) => Edges.line(this.kind, result)), { source: this.state.sourceName, seconds })
   }
 
   // Enter in a field of the editor does not submit the form.
