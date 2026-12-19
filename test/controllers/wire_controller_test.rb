@@ -142,6 +142,18 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "postie gave up · The request to 10.0.0.9 failed", "postie gave up · The endpoint did not answer in time" ], css_select(".line-end-why").map(&:text)
   end
 
+  test "an answer that starts with its own code says it once" do
+    delivery = receive_event(@github, { connect(@github) => :failed }).deliveries.sole
+    { 451 => "451 4.7.1 Come back later", 404 => "404 page not found\n" }.each do |response_code, response_body|
+      delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code:, response_body:)
+
+      get root_path
+
+      assert_select ".strip-answer strong", response_body.chomp
+      assert_select ".line-end-why", response_body.chomp
+    end
+  end
+
   test "a strip says why there was no answer" do
     delivery = receive_event(@github, { connect(@github) => :retrying }).deliveries.sole
     delivery.attempts.create!(sent_at: 8.seconds.ago, duration: 10_000, request_body: "{}", error: "The endpoint did not answer in time.")
