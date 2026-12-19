@@ -61,6 +61,7 @@ class MailboxesTest < ApplicationSystemTestCase
     assert_text "Send a mail to the address of Device alerts"
     assert_text source.mail_address
     assert_no_text "Webhook URL"
+    assert_selector ".flow-node", text: "On mail"
 
     Rails.configuration.x.inbound_mail.domain = nil
     visit new_connection_path
