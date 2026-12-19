@@ -32,7 +32,7 @@ class FakeSlack
     end
 
     # The chats whose answer names the message, so a follow-up can join its thread.
-    THREADED = %r{\A/(?:bot[^/]+/sendMessage|v1/spaces/|_matrix/client/)}
+    THREADED = %r{\A(?:/down/\d+/[\w-]+)?/(?:bot[^/]+/sendMessage|v1/spaces/|_matrix/client/)}
 
     def request_of(env)
       env["PATH_INFO"].match?(THREADED) ? { request: "#{env["REQUEST_METHOD"]} #{env["REQUEST_URI"]}" } : {}
@@ -49,13 +49,13 @@ class FakeSlack
       case env["PATH_INFO"]
       when %r{\A/status/(\d{3})\z} then [ $1.to_i, {}, [ "no_service" ] ]
       when %r{\A/slow/(\d+)\z} then sleep($1.to_i).then { ok }
-      when THREADED then named
-      when %r{\A/down/(\d+)/[\w-]+\z} then refuse(env["PATH_INFO"], $1.to_i) ? [ 503, {}, [ "no_service" ] ] : ok
+      when %r{\A/down/(\d+)/[\w-]+} then refuse($&, $1.to_i) ? [ 503, {}, [ "no_service" ] ] : taken(env)
       when %r{\A/limited\z} then take_one_a_second ? ok : [ 429, { "retry-after" => "1" }, [ "rate_limited" ] ]
-      else ok
+      else taken(env)
       end
     end
 
+    def taken(env) = env["PATH_INFO"].match?(THREADED) ? named : ok
     def ok = [ 200, {}, [ "ok" ] ]
 
     def named
