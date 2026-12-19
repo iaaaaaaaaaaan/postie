@@ -27,6 +27,9 @@ class Watch < ApplicationRecord
 
   before_update :start_over, if: :lists_something_else?
 
+  after_update_commit -> { OpenPages.refresh(:wire) }, if: -> { saved_change_to_failures&.include?(0) } # It began to fail, or works again.
+
+  scope :failing, -> { where(failures: 1..) }
   scope :due, -> { where(next_look_at: ..Time.current) }
 
   class << self

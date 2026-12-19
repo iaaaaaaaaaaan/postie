@@ -5,7 +5,9 @@
   <% if @sources.empty? %>
     <%= render "wire/first_source" %>
   <% elsif @sources.sum(&:events_count).zero? %>
-    <%= render "wire/first_event", source: @wire.source || @sources.first %>
+    <% source = @wire.source || @sources.first %>
+    <%= render source.watch ? "wire/first_item" : "wire/first_event", source: %>
+    <%= render "wire/failing_watches", watches: failing_watches %>
     <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
   <% else %>
     <header class="wire-header">
@@ -14,6 +16,7 @@
     </header>
 
     <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected } %>
+    <%= render "wire/failing_watches", watches: failing_watches %>
     <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
     <%= render "wire/filters", wire: @wire, sources: @sources %>
 

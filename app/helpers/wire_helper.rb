@@ -148,7 +148,7 @@ module WireHelper
     elsif wire.before
       { title: "There is no older event." }
     else
-      { title: "No event from this source yet.", action: ui_button("See its URL", href: source_path(wire.source)) }
+      { title: "No event from this source yet.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
     end
   end
 end

@@ -3,7 +3,7 @@ require "test_helpers/endpoint_test_helper"
 require "test_helpers/slack_test_helper"
 
 class WatchTest < ActiveSupport::TestCase
-  include ActiveJob::TestHelper, EndpointTestHelper, SlackTestHelper
+  include ActionCable::TestHelper, ActiveJob::TestHelper, EndpointTestHelper, SlackTestHelper
 
   setup { @ids = [ 2, 1 ] }
 
@@ -94,6 +94,17 @@ class WatchTest < ActiveSupport::TestCase
     assert_equal [ 200, true, "Found 2 items. postie will send only new ones. 1 entry has the id of another one, so postie leaves it out." ], look(watch)
     @ids = %w[ c c b a ]
     assert_equal [ 200, true, "1 new item became an event. 1 entry has the id of another one, so postie leaves it out." ], look(watch)
+  end
+
+  test "open pages hear when the URL cannot be read any more, and when it can again" do
+    watch = watching(id_path: "id")
+    assert_no_broadcasts("wire") { look watch }
+
+    [ [ nil ], [ 2, 1 ] ].each do |ids|
+      @ids = ids
+      assert_broadcasts("wire", 1) { look watch }
+      assert_no_broadcasts("wire") { look watch }
+    end
   end
 
   test "an answer that postie could not read does not count as seen" do

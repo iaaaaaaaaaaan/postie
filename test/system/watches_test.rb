@@ -47,6 +47,15 @@ class WatchesTest < ApplicationSystemTestCase
       click_on "Check now"
       assert_text "postie cannot read this URL."
       assert_design "watched source #{label}, that cannot be read", lacking: [ "controls", "scroll regions" ]
+
+      visit root_path
+      assert_selector ".wire-note", text: "postie cannot read the URL of"
+      assert_design "wire #{label}, with a watched URL that cannot be read", lacking: [ "scroll regions" ]
+
+      Event.delete_all
+      visit root_path(source_id: Watch.sole.source_id)
+      assert_text "The next new item shows up here"
+      assert_design "wire #{label}, before the first item", lacking: [ "controls", "scroll regions" ]
     end
   end
 
