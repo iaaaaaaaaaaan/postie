@@ -1,0 +1,52 @@
+require "test_helper"
+
+class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("One"))
+    @connection.update!(transform: sending("Two"))
+  end
+
+  test "a version gives its transform and the kind it was made for, and no cache keeps it" do
+    sign_in_as users(:one)
+
+    get connection_version_path(@connection, @connection.versions.last), as: :json
+
+    assert_equal({ "kind" => "slack", "transform" => sending("One") }, response.parsed_body)
+    assert_equal "no-store", response.headers["cache-control"]
+  end
+
+  test "a version is only under its own connection" do
+    sign_in_as users(:one)
+    other = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Other"))
+
+    get connection_version_path(other, @connection.versions.last), as: :json
+
+    assert_response :not_found
+  end
+
+  test "a version needs a session" do
+    get connection_version_path(@connection, @connection.versions.last)
+
+    assert_redirected_to new_session_path
+  end
+
+  test "the editor lists who changed what and when, newest first" do
+    sign_in_as users(:one)
+    travel_to(3.hours.from_now) { patch connection_path(@connection), params: { connection: { transform: { mode: "javascript", code: "return null" }.to_json } } }
+
+    travel_to(5.hours.from_now) { get edit_connection_path(@connection) }
+
+    assert_select ".editor-history summary", /History\s+2 earlier versions/
+    assert_equal [ "one@example.com switched it to JavaScript, about 2 hours ago", "Someone changed the message, about 5 hours ago", "Someone wrote it, about 5 hours ago" ], css_select(".history-version p:first-child").map { it.text.squish }
+    assert_select ".history-version [data-made-for]", 3
+  end
+
+  test "a form that comes back with an error does not take the draft for the saved version" do
+    sign_in_as users(:one)
+
+    patch connection_path(@connection), params: { connection: { transform: "{}" } }
+
+    assert_response :unprocessable_content
+    assert_select ".editor-history:not([data-saved])"
+  end
+end

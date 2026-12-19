@@ -37,6 +37,14 @@ module Transform
     }
   JS
   CODE = script("code")
+  READS = [ CODE, script("reads"), <<~JS ].join(";\n")
+    function postieMissed(kind, transform, input, lost, nonce, people) {
+      return JSON.stringify(PostieReads.missed(kind, JSON.parse(transform), JSON.parse(input), JSON.parse(lost), nonce, JSON.parse(people)))
+    }
+    function postieMove(transform, moves) {
+      return JSON.stringify(PostieReads.move(JSON.parse(transform), JSON.parse(moves)))
+    }
+  JS
 
   NULL = /(?<!\\)(?:\\\\)*\\u0000/ # in JSON, and not the text \u0000 that code can have
 
@@ -58,7 +66,7 @@ module Transform
   # The outcome of a transform for each envelope.
   def run_all(transform, envelopes, kind)
     json = json_of(transform)
-    people = json.include?("person") ? Handle.directory.to_json : "[]" # only a mention needs them
+    people = people_for(json)
     calls = envelopes.map { [ "postieRun", kind, json, it.to_json, SecureRandom.hex(8), people ] }
 
     evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
@@ -78,6 +86,27 @@ module Transform
     ((@starters ||= {})[kind] ||= read(evaluate([ [ "postieStarter", kind ] ]).sole)).deep_dup
   end
 
+  # Which fields the message goes without, for each pair of an envelope and the fields that it lost, { path: last value }.
+  # Returns { path: "text", "rule" or "thread" } for each, as reads.js has it. Code runs several times for that.
+  def missed(transform, cases, kind)
+    json = json_of(transform)
+    people = people_for(json)
+    calls = cases.map { |envelope, lost| [ "postieMissed", kind, json, envelope.to_json, lost.to_json, SecureRandom.hex(8), people ] }
+
+    evaluate(calls, code: code?(transform), also: READS, time_limit: 10 * TIME_LIMIT).map do |result|
+      read result
+    rescue Fault
+      {}
+    end
+  end
+
+  # The transform with fields read from another place, { path: new path }, as far as postie can change it.
+  def move(transform, moves)
+    read evaluate([ [ "postieMove", json_of(transform), moves.to_json ] ], also: READS).sole
+  rescue Fault
+    transform
+  end
+
   private
     def code?(transform)
       transform.is_a?(Hash) && transform["mode"] == "javascript"
@@ -91,15 +120,20 @@ module Transform
       end
     end
 
+    # Only a mention needs them.
+    def people_for(json)
+      json.include?("person") ? Handle.directory.to_json : "[]"
+    end
+
     # Every argument goes into the code as a JSON string, which is also a JavaScript string.
-    def evaluate(calls, code: false)
+    def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT)
       codes = calls.map { |function, *arguments| "#{function}(#{arguments.map(&:to_json).join(", ")})" }
-      limits = { time_limit: TIME_LIMIT, memory_limit: MEMORY_LIMIT }
+      limits = { time_limit:, memory_limit: MEMORY_LIMIT }
 
       if code || codes.any? { it.bytesize > LARGE_EVENT }
-        Sandbox.new(source: "#{SOURCE};\n#{CODE}", **limits).evaluate_all(codes)
+        Sandbox.new(source: "#{SOURCE};\n#{also}", **limits).evaluate_all(codes)
       else
-        Engine.new(source: SOURCE, **limits).then { |engine| codes.map { engine.evaluate(it) } }
+        Engine.new(source: "#{SOURCE};\n#{also}", **limits).then { |engine| codes.map { engine.evaluate(it) } }
       end
     end
 

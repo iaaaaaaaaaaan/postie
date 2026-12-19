@@ -1,0 +1,66 @@
+require "test_helper"
+require "test_helpers/lock_test_helper"
+require "test_helpers/sender_streams"
+require "test_helpers/slack_test_helper"
+
+class ShapeConcurrencyTest < ActiveSupport::TestCase
+  include LockTestHelper, SenderStreams, SlackTestHelper
+
+  self.use_transactional_tests = false
+
+  setup do
+    Event.delete_all
+    @source = sources(:github)
+    @slack = start_slack
+    @connection = travel_to(1.week.ago) { connect(@source, "#{@slack.url}/services/deploys", transform: sending("By ", { path: "body.sender.login" })) }
+    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender) }
+  end
+
+  teardown { [ Attempt, Delivery, Event, Connection, Source ].each(&:delete_all) }
+
+  test "a webhook, its delivery and a second judge do not wait for a judge at work" do
+    while_judging do
+      event = within_seconds { Source.find(@source.id).receive(Webhook.new(body: { sender: { login: "octocat" } }.to_json)) }
+      within_seconds { DeliveryJob.perform_now(event.deliveries.sole.id) }
+      within_seconds { Shape.judge }
+
+      assert_equal [ "By octocat" ], texts_sent_to(@slack)
+    end
+
+    assert_equal 5, @connection.lost_fields.sole.event_ids.size
+  end
+
+  test "a person who saves the message while postie judges it gets the new message judged" do
+    save = nil
+
+    while_judging do
+      save = Thread.new { Connection.find(@connection.id).update!(transform: sending("Hello")) }
+      wait_until_blocked 2
+    end
+
+    save.value
+    assert @connection.lost_fields.sole.settled_at
+  end
+
+  private
+    # The table lock stops the judge where it holds the most locks, before it stores what it found.
+    def while_judging
+      judge = nil
+
+      LostField.transaction do
+        LostField.lease_connection.execute "LOCK TABLE lost_fields IN SHARE MODE"
+        judge = Thread.new { Shape::Judge.new(Source.find(@source.id)).judge }
+        wait_until_blocked 1
+        yield
+      end
+    ensure
+      judge&.value
+    end
+
+    def within_seconds(&block)
+      thread = Thread.new(&block)
+
+      assert thread.join(5), "it waits for the judge"
+      thread.value
+    end
+end

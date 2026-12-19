@@ -1,0 +1,31 @@
+<%# locals: (connection:) -%>
+<% versions = connection.versions.includes(:user).to_a %>
+<%= tag.div class: "editor-history", data: { transform_editor_target: "history", saved: ("" unless connection.changed?) } do %>
+  <%= render "ui/disclosure", title: safe_join([ tag.span("History"), tag.span(pluralize(versions.size - 1, "earlier version"), class: "disclosure-note") ], " ") do %>
+    <div class="history-back" data-back hidden>
+      <p>What you had before is not saved, and still here.</p>
+      <%= ui_button "Back to your draft", size: :sm %>
+    </div>
+    <ol class="history">
+      <% versions.each_cons(2).to_a.push([ versions.last, nil ]).each_with_index do |(version, older), n| %>
+        <%= tag.li class: "history-version", data: { version: connection_version_path(connection, version), kind: version.kind, title: title_of(version) } do %>
+          <div>
+            <p><b class="history-who"><%= version.user&.email_address || "Someone" %></b> <%= what_changed(version, older) %>, <%= time_tag version.created_at, "#{time_ago_in_words version.created_at} ago", title: version.created_at.utc.to_fs(:db) + " UTC" %></p>
+            <% if fields = fields_changed(version, older) %>
+              <p class="editor-muted"><%= fields %></p>
+            <% end %>
+          </div>
+          <div class="history-actions">
+            <span data-made-for hidden><%= ui_badge "Made for #{title_of(version)}", tone: :neutral %></span>
+            <% if n.zero? %>
+              <%= ui_badge "Saved", tone: :success %>
+            <% else %>
+              <span data-in-draft hidden><%= ui_badge "In the draft", tone: :info %></span>
+            <% end %>
+            <%= ui_button "Use this version", size: :sm %>
+          </div>
+        <% end %>
+      <% end %>
+    </ol>
+  <% end %>
+<% end %>

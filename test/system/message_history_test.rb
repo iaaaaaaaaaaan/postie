@@ -1,0 +1,164 @@
+require "application_system_test_case"
+require "test_helpers/design_audit"
+require "test_helpers/sender_streams"
+require "test_helpers/slack_test_helper"
+
+class MessageHistoryTest < ApplicationSystemTestCase
+  include DesignAudit, SenderStreams, SlackTestHelper
+
+  LONG_NAME = "billing" * 20
+  SCREENS = %w[ light dark ].product([ 320, 1440 ], [ false, true ])
+
+  setup do
+    Event.delete_all
+    Event.insert! pushed(by: "octocat")
+  end
+
+  teardown { stop_emulating }
+
+  test "an earlier version comes back as a draft, and only a save changes the connection" do
+    connection = connect_as users(:two), "Pushed by ", { path: "body.pusher.name" }
+    save_as users(:one), connection, "Someone pushed"
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_preview "Someone pushed"
+    find("summary", text: "History 1 earlier version").click
+    assert_equal [ [ "one@example.com changed the message", "Saved" ], [ "two@example.com wrote it", "Use this version" ] ], versions_shown
+
+    find(".flow-gap", text: "Someone pushed").send_keys " a commit"
+    assert_preview "Someone pushed a commit"
+    within(".history-version:last-child") { click_on "Use this version" }
+    assert_preview "Pushed by octocat"
+    assert_text "The connection changes when you save."
+    assert_equal sending("Someone pushed"), connection.reload.transform
+
+    click_on "Back to your draft"
+    assert_preview "Someone pushed a commit"
+    assert_no_button "Back to your draft"
+
+    within(".history-version:last-child") { click_on "Use this version" }
+    assert_preview "Pushed by octocat"
+    click_on "Save"
+    assert_text "Updated github to deploys."
+
+    assert_equal sending("Pushed by ", { path: "body.pusher.name" }), connection.reload.transform
+    assert_equal [ users(:one), users(:one), users(:two) ], connection.versions.map(&:user)
+    visit edit_connection_path(connection)
+    find("summary", text: "History 2 earlier versions").click
+    assert_equal [ "Saved" ], all(".history-version:first-child .badge").map(&:text)
+  end
+
+  test "a version that was made for another kind of destination says so, and gives what this kind can take" do
+    connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
+    discord = Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret")
+    connection.update!(destination: discord, transform: Transform.starter("discord"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("summary", text: "History").click
+    within ".history-version:last-child" do
+      assert_text "Made for Slack"
+      click_on "Use this version"
+    end
+    assert_text "This version was made for Slack. The draft has what Discord can take of it."
+    assert_preview "Pushed by octocat"
+
+    select "deploys", from: "Destination"
+    assert_no_text "Made for Slack"
+    assert_text "Made for Discord"
+  end
+
+  test "a field that moved is one press away in the draft, and a save settles it" do
+    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+    ids = lose_sender
+    ids.last(6).each { |id| Delivery.create!(event_id: id, connection:, status: "delivered") }
+    newest = Event.find(ids.last)
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_text "github changed the shape of its events"
+    assert_text(/come without sender.login, and with actor.login instead. This message reads sender.login, so 6 messages went out with a blank./)
+    assert_preview "By"
+    find(".flow-gap", text: "By").send_keys "Hello, "
+    click_on "Use actor.login instead"
+    assert_preview(/By.* #{newest.payload.dig("actor", "login")}/)
+    assert_button "Use actor.login instead", disabled: true
+
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    visit edit_connection_path(connection)
+    assert_text "This message no longer reads it."
+    click_on "Got it"
+    assert_no_text "changed the shape of its events"
+    visit edit_connection_path(connection)
+    assert_preview(/#{newest.payload.dig("actor", "login")}/)
+    assert_no_text "changed the shape of its events"
+  end
+
+  test "a link to the fix opens the editor with the corrected draft, in JavaScript too" do
+    connection = travel_to(1.week.ago) { connect_as users(:one), "Hello" }
+    travel_to(6.days.ago) { connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.sender.login}` }" }) }
+    newest = Event.find(lose_sender.last)
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_text "This message reads sender.login."
+    visit edit_connection_path(connection, fix: 1)
+    assert_field "JavaScript", with: "return { text: `By ${body.actor.login}` }"
+    assert_preview "By #{newest.payload.dig("actor", "login")}"
+    assert_equal "return { text: `By ${body.sender.login}` }", connection.reload.transform["code"]
+  end
+
+  SCREENS.each do |scheme, width, touch|
+    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+
+    test "the history and a lost field #{label} meet the design criteria" do
+      users(:two).update!(email_address: "#{LONG_NAME}@example.com")
+      sources(:github).update!(name: LONG_NAME)
+      connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+      save_as users(:two), connection, "By ", { path: "body.sender.login" }, " in ", { path: "body.repository.full_name" }
+      connection.update!(destination: Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret"), transform: sending("By ", { path: "body.sender.login" }))
+      lose_sender
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+
+      visit edit_connection_path(connection)
+      find(".flow-gap", text: "By").send_keys "Hello, "
+      find("summary", text: "History").click
+      within(".history-version:last-child") { click_on "Use this version" }
+      assert_button "Back to your draft"
+      save_screenshot ENV["SHOTS"] + "/history-#{scheme}-#{width}-#{touch}.png" if ENV["SHOTS"]
+      assert_design "history and lost field #{label}", lacking: [ "scroll regions" ]
+    end
+  end
+
+  private
+    # A sender that calls the sender an actor since its last events.
+    def lose_sender
+      stream_to(sources(:github), :github, 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+        .tap { Shape::Judge.new(sources(:github)).judge }
+    end
+
+    def pushed(by:)
+      { source_id: sources(:github).id, headers: { "x-github-event" => "push" }, body: { pusher: { name: by } }.to_json, created_at: 1.minute.ago, updated_at: 1.minute.ago }
+    end
+
+    def connect_as(user, *parts)
+      Current.set(session: user.sessions.create!) { Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending(*parts)) }
+    end
+
+    def save_as(user, connection, *parts)
+      Current.set(session: user.sessions.create!) { connection.update!(transform: sending(*parts)) }
+    end
+
+    def versions_shown
+      all(".history-version").map { [ it.find("p", match: :first).text.sub(/, .*/, ""), it.all(".badge, button").map(&:text).join(", ") ] }
+    end
+
+    def assert_preview(text)
+      assert_selector ".output-message-body", wait: 10 do |body|
+        text === body.text.strip
+      end
+    end
+end

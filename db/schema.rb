@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_000908) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -27,6 +27,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
     t.string "request_line"
     t.jsonb "request_headers"
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
+  end
+
+  create_table "connection_versions", force: :cascade do |t|
+    t.bigint "connection_id", null: false
+    t.bigint "user_id"
+    t.string "kind", null: false
+    t.jsonb "transform", null: false
+    t.datetime "created_at", null: false
+    t.index ["connection_id"], name: "index_connection_versions_on_connection_id"
+    t.index ["user_id"], name: "index_connection_versions_on_user_id"
   end
 
   create_table "connections", force: :cascade do |t|
@@ -114,6 +124,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
     t.index ["user_id", "kind"], name: "index_handles_on_user_id_and_kind", unique: true
   end
 
+  create_table "lost_fields", force: :cascade do |t|
+    t.bigint "connection_id", null: false
+    t.string "path", null: false
+    t.string "moved_to"
+    t.string "read_as", null: false
+    t.string "topics", default: [], null: false, array: true
+    t.datetime "since", null: false
+    t.bigint "first_event_id", null: false
+    t.bigint "last_event_id", null: false
+    t.bigint "event_ids", default: [], null: false, array: true
+    t.datetime "settled_at"
+    t.datetime "closed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["connection_id", "path"], name: "index_lost_fields_on_connection_id_and_path", unique: true
+  end
+
   create_table "refused_requests", force: :cascade do |t|
     t.bigint "source_id", null: false
     t.integer "status", null: false
@@ -151,6 +178,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["user_id"], name: "index_sessions_on_user_id"
+  end
+
+  create_table "shapes", force: :cascade do |t|
+    t.bigint "source_id", null: false
+    t.string "topic", null: false
+    t.jsonb "fields", default: {}, null: false
+    t.bigint "last_event_id", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["source_id", "topic"], name: "index_shapes_on_source_id_and_topic", unique: true
   end
 
   create_table "sources", force: :cascade do |t|
@@ -226,6 +263,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
   end
 
   add_foreign_key "attempts", "deliveries", on_delete: :cascade
+  add_foreign_key "connection_versions", "connections", on_delete: :cascade
+  add_foreign_key "connection_versions", "users", on_delete: :nullify
   add_foreign_key "connections", "destinations", on_delete: :cascade
   add_foreign_key "connections", "sources", on_delete: :cascade
   add_foreign_key "conversations", "connections", on_delete: :cascade
@@ -234,9 +273,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "handles", "users", on_delete: :cascade
+  add_foreign_key "lost_fields", "connections", on_delete: :cascade
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
+  add_foreign_key "shapes", "sources", on_delete: :cascade
   add_foreign_key "url_checks", "sources", on_delete: :cascade
   add_foreign_key "watch_looks", "watches", on_delete: :cascade
   add_foreign_key "watch_seen_items", "watches", on_delete: :cascade

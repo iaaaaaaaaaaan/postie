@@ -1,0 +1,177 @@
+require "test_helper"
+require "test_helpers/sender_streams"
+
+class ShapeTest < ActiveSupport::TestCase
+  include SenderStreams
+
+  setup do
+    Event.delete_all
+    @source = sources(:github)
+  end
+
+  # Every optional field that a message can read, and fields that are always there.
+  READS = {
+    github: %w[
+      sender.login organization.login installation.id requested_reviewer.login requested_team.name pull_request.merged_by.login pull_request.milestone.title pull_request.assignee.login
+      pull_request.body pull_request.labels.*.name issue.pull_request.url commits.*.author.username head_commit.message comment.user.login repository.full_name
+    ],
+    stripe: %w[ data.object.subscription data.object.metadata.order_id data.previous_attributes.status data.object.next_action data.object.next_payment_attempt data.object.items.data.*.price.unit_amount request.id data.object.lines.data.*.description ],
+    shopify: %w[ customer.first_name shipping_address.city shipping_address.phone customer.default_address.city note discount_codes.*.code line_items.*.title variants.*.price cancel_reason email ]
+  }
+
+  READS.each do |sender, paths|
+    test "what varies between the events of #{sender} is no lost field" do
+      connection = connect(*paths)
+
+      3.times { |n| stream_to @source, sender, 200, random: Random.new(n) }
+      judge
+
+      assert_operator @source.shapes.find_by!(topic: "").last_event_id, :==, Event.maximum(:id)
+      assert_empty connection.lost_fields
+    end
+  end
+
+  {
+    "GitHub calls the sender an actor" => [ :github, "body.sender.login", "body.actor.login", ->(payload) { payload.except(:sender).merge(actor: payload[:sender]) } ],
+    "Stripe moves the subscription of an invoice" => [ :stripe, "body.data.object.customer_name", "body.data.object.parent.details.customer_name", ->(payload) {
+      object = payload[:data][:object]
+      object.key?(:customer_name) ? payload.deep_merge(data: { object: { parent: { details: { customer_name: object.delete(:customer_name) } } } }) : payload
+    } ],
+    "Shopify renames the total" => [ :shopify, "body.total_price", "body.current_total_price", ->(payload) { payload.key?(:total_price) ? payload.except(:total_price).merge(current_total_price: payload[:total_price]) : payload } ]
+  }.each do |name, (sender, path, moved_to, change)|
+    test "one lost field when #{name}" do
+      connection = connect(path.delete_prefix("body."), "nothing.to.see")
+      other = connect("id")
+
+      ids = stream_to(@source, sender, 200, random: Random.new(1)) { |payload, n| n < 180 ? payload : change.call(payload) }
+      judge
+      lost = connection.lost_fields.sole
+
+      assert_equal [ path, moved_to, "text" ], [ lost.path, lost.moved_to, lost.read_as ]
+      assert_equal events_without(path, ids.last(20)), lost.event_ids.sort
+      assert_equal Event.find(lost.event_ids.min).created_at.to_i, lost.since.to_i
+      assert_empty other.lost_fields
+    end
+  end
+
+  test "a lost field goes when one of the topics without it has it again, and can be lost again" do
+    connection = connect("sender.login")
+    without = ->(payload, _) { payload.except(:sender) }
+    stream_to(@source, :github, 100, random: Random.new(1))
+    stream_to(@source, :github, 5, random: Random.new(2), &without)
+    judge
+    assert_equal 5, connection.lost_fields.sole.event_ids.size
+
+    stream_to(@source, :github, 5, random: Random.new(2))
+    judge
+    assert_empty connection.lost_fields.reload
+
+    stream_to(@source, :github, 12, random: Random.new(4), &without)
+    judge
+    assert_equal 12, connection.lost_fields.reload.sole.event_ids.size
+  end
+
+  test "each event counts once, however often postie looks" do
+    connection = connect("sender.login")
+    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender) }
+
+    assert_changes(-> { @source.shapes.sum(:last_event_id) }) { judge }
+    assert_no_changes(-> { [ @source.shapes.order(:id).map(&:attributes), connection.lost_fields.reload.map(&:attributes) ] }) { judge }
+    assert_equal 5, connection.lost_fields.sole.event_ids.size
+  end
+
+  test "an event that just came waits, since one with a lower id can still be on its way" do
+    stream_to(@source, :github, 3, random: Random.new(1))
+    late = @source.events.create!(headers: {}, body: "{}")
+    connect("sender.login")
+
+    judge
+    assert_operator @source.shapes.find_by!(topic: "").last_event_id, :<, late.id
+
+    travel 10.seconds do
+      judge
+      assert_equal late.id, @source.shapes.find_by!(topic: "").last_event_id
+    end
+  end
+
+  test "a sample from postie and a request that was let in later teach nothing" do
+    connection = connect("sender.login")
+    stream_to(@source, :github, 100, random: Random.new(1))
+    stream_to(@source, :github, 10, random: Random.new(2)) { |payload, _| payload.except(:sender) }.each_slice(5).zip([ { refused_at: Time.current }, { headers: { "user-agent" => "postie" } } ]) { |ids, change| Event.where(id: ids).update_all(change) }
+
+    judge
+
+    assert_empty connection.lost_fields
+  end
+
+  test "only what this message sent counts as a blank" do
+    connection = connect("id")
+    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 90 ? payload : payload.except(:sender) }
+    judge
+    assert_empty connection.lost_fields
+
+    connection.update!(transform: reading("sender.login"))
+    stream_to(@source, :github, 1, random: Random.new(2)) { |payload, _| payload.except(:sender) }
+    judge
+    assert_empty connection.lost_fields.sole.event_ids
+
+    travel 1.hour do
+      connection.lost_fields.reset
+      stream_to(@source, :github, 2, random: Random.new(3)) { |payload, _| payload.except(:sender) }
+      judge
+      assert_equal 2, connection.lost_fields.sole.event_ids.size
+    end
+  end
+
+  test "an error with one source leaves the others, and stays out of the log but for its class" do
+    connect("sender.login")
+    connection = Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: reading("total_price"))
+    stream_to(@source, :github, 5, random: Random.new(1))
+    stream_to(sources(:shop), :shopify, 100, random: Random.new(1)) { |payload, n| n < 90 ? payload : payload.except(:total_price) }
+    Shape.insert!({ source_id: @source.id, topic: "", fields: { "body.sender" => [ "octocat" ] } })
+
+    log = capture_log { Shape.judge }
+
+    assert_includes log, "postie did not judge the events of source #{@source.id}: ArgumentError\n"
+    assert_not_includes log, "octocat"
+    assert_not_empty connection.lost_fields
+  end
+
+  test "a save that reads the field from its new place settles it, and a save that misses it again does not" do
+    connection = connect("sender.login")
+    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+    judge
+
+    connection.update!(transform: reading("actor.login"))
+    assert connection.lost_fields.sole.settled_at
+    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.sender?.login}` }" })
+    assert_nil connection.lost_fields.reload.sole.settled_at
+    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.actor?.login}` }" })
+    assert connection.lost_fields.reload.sole.settled_at
+  end
+
+  test "a connection that moves to another source forgets what the first one lost" do
+    connection = connect("sender.login")
+    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender) }
+    judge
+
+    assert_difference(-> { LostField.count }, -1) { connection.update!(source: sources(:shop)) }
+  end
+
+  private
+    def judge = Shape::Judge.new(Source.find(@source.id)).judge
+
+    def reading(*paths)
+      sending(*paths.flat_map { [ { path: "body.#{it}" }, " " ] })
+    end
+
+    # As if it had sent the same message all week.
+    def connect(*paths)
+      travel_to(1.week.ago) { Connection.create!(source: @source, destination: destinations(:deploys), transform: reading(*paths)) }
+    end
+
+    def events_without(path, ids)
+      topics = Event.find(ids).group_by { Shape::Seen.of(it).topic }
+      topics.values.flatten.select { |event| (event.payload.dig("data", "object") || event.payload).keys.intersect?(%w[ actor parent current_total_price ]) }.map(&:id).sort
+    end
+end

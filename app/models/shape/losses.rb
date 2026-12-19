@@ -1,0 +1,80 @@
+# The lost fields of one connection, while a Shape::Judge goes through the events of its source.
+class Shape::Losses
+  def initialize(connection, judge)
+    @connection, @judge = connection, judge
+    @transform, @kind = connection.transform, connection.destination.kind
+    @written_at = connection.versions.first.created_at
+    @text = JSON.generate(@transform)
+    @lost = connection.lost_fields.index_by(&:path)
+    @returned, @values = [], {}
+  end
+
+  def forget_returned(one)
+    @lost.delete_if { |path, lost| lost.topics.include?(one.topic) && one.fields.include?(path) && @returned << lost }
+  end
+
+  # Takes pairs of an event and the fields that it lacks, { path: Shape::Judge::Gone }.
+  def add(lacking)
+    missed(lacking).each do |one, gone, found|
+      first = gone.slice(*found.keys).except(*@lost.keys)
+      first.each { |path, left| @lost[path] = @connection.lost_fields.build(path:, since: left.since_at) }
+      found.each { |path, read_as| count(one, path, read_as) }
+      look_back(one, first) if first.any?
+    end
+  end
+
+  # A person who saves the message at the same moment waits for this, or this waits for them. The message that stays
+  # decides.
+  def save
+    changed = @lost.values.select(&:changed?)
+    return if changed.empty? && @returned.empty?
+
+    @connection.with_lock("FOR NO KEY UPDATE") do
+      @returned.select(&:persisted?).each(&:destroy!)
+      changed.each(&:save!)
+      @connection.check_lost_fields if @connection.transform != @transform
+    end
+  end
+
+  private
+    def count(one, path, read_as)
+      @lost[path].add one, read_as, sent: one.event.created_at >= @written_at
+    end
+
+    # Which of these fields the message goes without, for each event that it misses any in.
+    def missed(lacking, transform = @transform)
+      cases = lacking.filter_map { |one, gone| gone.select { |path, _| read?(path) }.then { [ one, it ] if it.any? } }
+      return [] if cases.empty?
+
+      found = Transform.missed(transform, cases.map { |one, gone| [ one.envelope, values(gone) ] }, @kind)
+      cases.zip(found).filter_map { |(one, gone), missed| [ one, gone, missed ] if missed.any? }
+    end
+
+    # Cheap, since most fields that a sender stops sending are not in any message.
+    def read?(path)
+      (@lost[path].nil? || @lost[path].counting?) && path.split(".").drop(1).all? { it == "*" || @text.include?(it) }
+    end
+
+    def values(gone)
+      unknown = gone.except(*@values.keys)
+      @values.merge!(@judge.last_values(unknown.keys, before: unknown.values.map(&:since).min)) if unknown.any?
+      @values.slice(*gone.keys)
+    end
+
+    # Once, when the first event shows that the message misses these fields.
+    def look_back(one, first)
+      moves = first.filter_map { |path, left| [ path, Shape::Move.of(path, @values[path], one.fields, left.arrived) ] }.to_h.compact
+      moves.each { |path, moved_to| @lost[path].moved_to = moved_to } if moves.any? && whole?(one, first.slice(*moves.keys), moves)
+
+      @judge.earlier(one, first) do |lacking|
+        missed(lacking).each { |other, _, found| found.each { |path, read_as| count(other, path, read_as) } }
+      end
+    end
+
+    # Whether the message misses nothing when it reads the fields from their new places. postie cannot change all code.
+    def whole?(one, gone, moves)
+      moved = Transform.move(@transform, moves)
+
+      moved != @transform && !Transform.run(moved, one.envelope, @kind).is_a?(Transform::Failed) && missed([ [ one, gone ] ], moved).empty?
+    end
+end
