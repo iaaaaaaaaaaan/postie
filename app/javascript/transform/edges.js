@@ -274,9 +274,9 @@
           const id = decode(body.slice(1).split("|")[0])
           return pieces.push({ t: "mention", id, text: `@${id}` })
         }
-        const [ url, label ] = body.split("|")
+        const [ url, ...label ] = body.split("|")
         const href = decode(url)
-        if (web(href)) return pieces.push({ t: "link", href, text: decode(label === undefined ? url : label) })
+        if (web(href)) return pieces.push({ t: "link", href, text: decode(label.length ? label.join("|") : url) })
         styled(decode(body))
       }
       markup.split(/<([^<>]*)>/).forEach((part, k) => (k % 2 ? token(part) : styled(decode(part))))
