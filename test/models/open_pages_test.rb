@@ -25,6 +25,15 @@ class OpenPagesTest < ActionCable::TestCase
     end
   end
 
+  test "a repeat that a person sends anyway is a signal to the wire and to its page" do
+    connect(sources(:github))
+    _, repeat = Array.new(2) { receive_event(sources(:github), sender_id: "1") }
+
+    assert_broadcasts("wire", 1) do
+      assert_broadcasts(repeat.to_gid_param, 1) { repeat.send_anyway }
+    end
+  end
+
   test "nothing that is rolled back is a signal" do
     assert_no_broadcasts("wire") do
       Event.transaction do
@@ -35,11 +44,11 @@ class OpenPagesTest < ActionCable::TestCase
   end
 
   test "an event is kept when the open pages cannot be told" do
-    Turbo::StreamsChannel.define_singleton_method(:broadcast_refresh_to) { |*| raise "the cable database is down: secret" }
+    Turbo::StreamsChannel.define_singleton_method(:broadcast_refresh_to) { |*| raise "the cable database is down: private" }
     log = capture_log { receive_event(sources(:github)) }
 
     assert_match "The open pages were not told of a change: RuntimeError", log
-    assert_no_match "secret", log
+    assert_no_match "private", log
     assert_equal 2, Event.count
   ensure
     Turbo::StreamsChannel.singleton_class.remove_method(:broadcast_refresh_to)

@@ -24,8 +24,11 @@
 
   <% if delivery = trouble&.delivery %>
     <p class="strip-answer">
-      <% if attempt = delivery.last_attempt %>
+      <% attempt = delivery.last_attempt %>
+      <% if attempt&.response_code %>
         Last answer <strong><%= answer_in_words attempt %></strong> in <%= milliseconds attempt.duration %>, <%= ago attempt.sent_at %>
+      <% elsif attempt %>
+        <strong><%= attempt.error %></strong> Tried <%= ago attempt.sent_at %>.
       <% else %>
         <%= delivery.last_error %>
       <% end %>

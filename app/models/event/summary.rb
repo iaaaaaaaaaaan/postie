@@ -9,7 +9,7 @@ class Event::Summary
   end
 
   def title
-    @title ||= @name&.truncate(80) || type || first_values || "event"
+    @title ||= @name&.truncate(80) || type || text || first_values || "event"
   end
 
   def detail
@@ -22,6 +22,10 @@ class Event::Summary
   private
     def type
       @body["type"].truncate(80) if @body.is_a?(Hash) && @body["type"].is_a?(String) && @body["type"].present?
+    end
+
+    def text
+      @body.truncate(80) if @body.is_a?(String) && @body.present?
     end
 
     def first_values

@@ -112,8 +112,7 @@ class WireTest < ActiveSupport::TestCase
     line = Wire.new.lines.sole
 
     assert_equal [ "event", nil ], [ line.summary.title, line.described_body ]
-    assert_not line.has_attribute?(:body)
-    assert_not Event.shown.first.has_attribute?(:body)
+    [ line, Event.shown.first ].product(%i[ body raw_body ]).each { |event, whole| assert_not event.has_attribute?(whole), whole }
   end
 
   test "lines ask the database as often for many events as for one" do

@@ -225,6 +225,14 @@ class WirePageTest < ApplicationSystemTestCase
     end
   end
 
+  test "an event with many deliveries keeps room for its own words" do
+    receive_event(@github, Array.new(8) { |index| connect(@github, "endpoint #{index}") }.index_with(:failed), name: "push")
+    sign_in_as users(:one)
+
+    assert_selector ".line", text: "push"
+    assert_operator page.evaluate_script("document.querySelector('.line-words').offsetHeight"), :<, 30
+  end
+
   test "older events come under the ones on the page, which does not jump" do
     Event.insert_all!(Array.new(60) { { source_id: @github.id, headers: {}, body: "1" } })
     sign_in_as users(:one)

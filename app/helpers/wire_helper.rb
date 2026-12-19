@@ -44,6 +44,27 @@ module WireHelper
     render "wire/lines/#{kind}", kind.to_sym => line
   end
 
+  def line_status(event)
+    if event.state
+      UiHelper::STATUSES.fetch(event.state)
+    elsif event.held_back?
+      { label: "Repeat", tone: :neutral, icon: :copy }
+    else
+      { label: "Not connected", tone: :neutral, icon: :minus_circle }
+    end
+  end
+
+  # What sets an event apart from its neighbors.
+  def line_notes(event)
+    [
+      ("Let in, sent #{ago event.refused_at}" if event.let_in?),
+      ("Repeat, sent anyway" if event.sent_anyway_at),
+      ("Old URL" if event.old_url_id),
+      ("Old secret" if event.old_secret_id),
+      (number_to_human_size event.size if event.size > 1.megabyte)
+    ].compact
+  end
+
   # A filter with its field, and not a link, which would carry the other filters as they were when the page was made.
   def wire_chip(label, field, count: nil, icon: nil)
     tag.label safe_join([ field, (ui_icon(icon) if icon), tag.span(label), (tag.span(count, class: "chip-count") if count) ].compact, " "), class: "chip"
@@ -79,7 +100,8 @@ module WireHelper
 
   # An answer is worth repeating when it is a few words, such as no_service, and not a page or a JSON document.
   def answer_in_words(attempt)
-    return attempt.error unless attempt.response_code
+    # The rest of an error is for its event and its connection.
+    return attempt.error.split(/\.(?:\s|\z)/).first unless attempt.response_code
 
     body = attempt.response_body.to_s.squish
     [ attempt.response_code, (body if body.size <= 60 && !body.start_with?("<", "{", "[")) ].compact_blank.join(" ")

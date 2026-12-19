@@ -11,6 +11,8 @@ class Event::SummaryTest < ActiveSupport::TestCase
     "values" => [ nil, { check: { name: "api", up: false }, region: "eu" }, "check.name api · check.up false", "eu" ],
     "a long value" => [ nil, { note: "a" * 30 }, "note #{"a" * 15}...", nil ],
     "a list" => [ nil, [ [], { id: 7 } ], "1.id 7", nil ],
+    "text" => [ nil, "Deploy 2.10 is done. #{"a" * 80}", "Deploy 2.10 is done. #{"a" * 56}...", nil ],
+    "an empty text" => [ nil, "", "event", nil ],
     "one value" => [ nil, 42, "42", nil ],
     "nothing in it" => [ nil, {}, "event", nil ],
     "null" => [ nil, nil, "event", nil ]

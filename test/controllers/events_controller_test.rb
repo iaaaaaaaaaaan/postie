@@ -225,6 +225,15 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".alert", /Here are the first 128 KB of its #{ActiveSupport::NumberHelper.number_to_human_size(body.bytesize)}/
   end
 
+  test "show has the size of the body as it came, and whether its payload is whole from the payload" do
+    event = create_event({ text: "\n" * 100.kilobytes }.to_json, raw_body: "\n" * 100.kilobytes, read_as: "text")
+
+    get event_path(event)
+
+    assert_select ".attributes dd", "100 KB"
+    assert_select ".alert", /Here are the first 128 KB of its 200 KB/
+  end
+
   test "show cuts a payload of wide characters after as many bytes" do
     event = create_event({ text: "é" * 128.kilobytes }.to_json)
 

@@ -1,6 +1,5 @@
 <%# locals: (event:) -%>
-<% state = event.state %>
-<% status = state ? UiHelper::STATUSES.fetch(state) : { label: "Not connected", tone: :neutral, icon: :minus_circle } %>
+<% status = line_status(event) %>
 <li class="line" id="<%= dom_id event, :line %>" data-live-target="line">
   <%= link_to event_path(event), class: "line-link" do %>
     <%= time_tag event.created_at, event.created_at.strftime("%T"), class: "line-time" %>
@@ -11,20 +10,19 @@
       <% if event.summary.detail %>
         <span class="line-detail"><%= event.summary.detail %></span>
       <% end %>
-      <% if event.let_in? %>
-        <span class="line-note">Let in, sent <%= ago event.refused_at %></span>
-      <% end %>
-      <% if event.size > 1.megabyte %>
-        <span class="line-note"><%= number_to_human_size event.size %></span>
+      <% line_notes(event).each do |note| %>
+        <span class="line-note"><%= note %></span>
       <% end %>
     </span>
   <% end %>
 
   <ul class="line-ends">
     <%= render partial: "wire/delivery", collection: event.deliveries.sort_by(&:id) %>
-    <% if state.nil? %>
+    <% if event.deliveries.empty? %>
       <li class="line-end line-end-none">
-        <% if event.source.connections.any? %>
+        <% if event.held_back? %>
+          A repeat, not sent again
+        <% elsif event.source.connections.any? %>
           Arrived before its connection
         <% else %>
           Not connected

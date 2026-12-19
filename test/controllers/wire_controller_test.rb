@@ -69,6 +69,26 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".line-note", "Let in, sent 3 h ago"
   end
 
+  test "a line tells a repeat, and what came by an old URL or secret, from the others" do
+    eng = connect(@github, "eng")
+    receive_event(@github, { eng => :delivered }, sender_id: "1", old_url_id: 1, old_secret_id: 2)
+    repeat = receive_event(@github, sender_id: "1")
+    receive_event(@github, { eng => :delivered }, sender_id: "1").update!(sent_anyway_at: Time.current)
+
+    get root_path
+
+    notes = css_select(".line").first(3).map { |line| [ line.css(".line-note").map(&:text), line.at_css(".line-bead svg")["aria-label"], line.css(".line-end").map { it.text.squish } ] }
+    assert_equal [
+      [ [ "Repeat, sent anyway" ], "Delivered", [ "eng Delivered" ] ],
+      [ [], "Repeat", [ "A repeat, not sent again" ] ],
+      [ [ "Old URL", "Old secret" ], "Delivered", [ "eng Delivered" ] ]
+    ], notes
+
+    repeat.update!(sent_anyway_at: Time.current)
+    get root_path
+    assert_select ".line-end", text: "A repeat, not sent again", count: 0
+  end
+
   test "the wire says what postie refused, and leads to it" do
     @github.receive(Webhook.new(body: "note=1"))
     2.times { @shop.receive(Webhook.new(request_method: "GET", body: "")) }
@@ -107,6 +127,28 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_select ".strip-answer", "The transform stopped: no text."
+  end
+
+  test "a line says in one sentence why there was no answer" do
+    errors = [ "The endpoint did not answer in time.", "The request to 10.0.0.9 failed. Failed to open TCP connection to 10.0.0.9:443 (Connection refused)" ]
+    errors.each do |error|
+      delivery = receive_event(@github, { connect(@github, "eng") => :queued }).deliveries.sole
+      delivery.attempts.create!(sent_at: 1.minute.ago, duration: 10, request_body: "{}", error:)
+      delivery.update!(status: :failed, last_error: "postie gave up.")
+    end
+
+    get root_path
+
+    assert_equal [ "postie gave up · The request to 10.0.0.9 failed", "postie gave up · The endpoint did not answer in time" ], css_select(".line-end-why").map(&:text)
+  end
+
+  test "a strip says why there was no answer" do
+    delivery = receive_event(@github, { connect(@github) => :retrying }).deliveries.sole
+    delivery.attempts.create!(sent_at: 8.seconds.ago, duration: 10_000, request_body: "{}", error: "The endpoint did not answer in time.")
+
+    get root_path
+
+    assert_equal "The endpoint did not answer in time. Tried 8 s ago.", css_select(".strip-answer").text.squish
   end
 
   test "six strips are on the wire, and the rest is a click away" do

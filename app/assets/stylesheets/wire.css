@@ -212,7 +212,7 @@
 
   .line {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
     align-items: center;
     gap: var(--space-4) var(--space-16);
     padding-block: var(--space-4);
