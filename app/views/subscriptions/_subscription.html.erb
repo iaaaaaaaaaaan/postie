@@ -2,10 +2,11 @@
 <% connection = subscription.connection %>
 <% held = connection.deliveries.pending.count %>
 <% status = connection_status(connection, held) %>
+<% address = dom_id(subscription, :address) %>
 <li class="list-item" id="<%= dom_id subscription %>">
   <div>
     <%= link_to connection.name, edit_connection_path(connection), class: "list-title" %>
-    <p>To <code><%= subscription.address %></code></p>
+    <p>To <code id="<%= address %>"><%= subscription.address %></code></p>
     <p><%= subscription_in_words(subscription) %></p>
     <% if status && !subscription.closed? %>
       <p><%= status[:words] %></p>
@@ -14,11 +15,11 @@
   <span><%= subscription_badge(subscription) || (ui_badge(status[:label], tone: status[:tone], icon: status[:icon]) if status) || ui_badge("Approved", tone: :success, icon: :check_circle) %></span>
   <div class="list-actions">
     <% if subscription.closed? %>
-      <%= ui_button "Delete", href: connection_path(connection), method: :delete, size: :sm, aria: { label: "Delete #{connection.name}" } %>
+      <%= ui_button "Delete", href: connection_path(connection), method: :delete, size: :sm, aria: { label: "Delete #{connection.name}", describedby: address } %>
     <% else %>
       <% if subscription.waiting? %>
         <% text = held.positive? ? "Approve and send #{number_with_delimiter held}" : "Approve" %>
-        <%= ui_button text, href: subscription_approval_path(subscription), method: :post, variant: :primary, size: :sm, icon: :check, aria: { label: "#{text}, #{connection.name}" } %>
+        <%= ui_button text, href: subscription_approval_path(subscription), method: :post, variant: :primary, size: :sm, icon: :check, aria: { label: "#{text}, #{connection.name}", describedby: address } %>
       <% end %>
       <%= render "subscriptions/refuse_dialog", subscription: %>
     <% end %>
@@ -27,7 +28,7 @@
     <div class="list-details stack">
       <%= form_with model: subscription, namespace: subscription.id, class: "form-narrow" do |form| %>
         <%= form.select :per_hour, Subscription::PER_HOUR, label: "Most events an hour" %>
-        <%= form.submit "Save", variant: :secondary, aria: { label: "Save the most events an hour for #{connection.name}" } %>
+        <%= form.submit "Save", variant: :secondary, aria: { label: "Save the most events an hour for #{connection.name}", describedby: address } %>
       <% end %>
       <p>Past that, events wait and none is lost. The agent hears that they are delayed.</p>
       <% if (own = own_doings_in_words(subscription.source, destination)) %>

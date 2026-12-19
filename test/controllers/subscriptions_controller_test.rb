@@ -29,6 +29,20 @@ class SubscriptionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".badge", "1 subscription to approve"
   end
 
+  test "each button says which URL it is for, since an agent can have several for one source" do
+    other = subscription_of(@agent, "https://agent.example.com/other", approved: false)
+    get edit_destination_path(@agent)
+
+    [ @subscription, other ].each do |subscription|
+      assert_select "#subscription_#{subscription.id}" do
+        address = css_select("#subscription_#{subscription.id} code").first
+        assert_equal subscription.address, address.text
+        assert_select "button[aria-describedby=#{address["id"]}]", 3
+        assert_select "dialog p", /Nothing more goes to #{Regexp.escape(subscription.address)} from this source/
+      end
+    end
+  end
+
   test "a person approves one, and the page says what goes out and who it was" do
     2.times { receive n: it }
     post subscription_approval_path(@subscription)
