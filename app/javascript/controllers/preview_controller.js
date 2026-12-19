@@ -1,8 +1,9 @@
 import { Controller } from "@hotwired/stimulus"
 
-// A preview of what a person filled in. It goes when they change that, and with it the button that saves.
+// A preview of what a person filled in. It goes when they change that, and with it the button that saves. A hint says
+// how to get that button back.
 export default class extends Controller {
-  static targets = [ "result" ]
+  static targets = [ "result", "hint" ]
 
   start() {
     this.changed = false
@@ -10,11 +11,16 @@ export default class extends Controller {
 
   clear() {
     this.changed = true
-    this.resultTargets.forEach((result) => result.remove())
+    this.hideResults()
   }
 
   // It can arrive after a change.
-  resultTargetConnected(result) {
-    if (this.changed) result.remove()
+  resultTargetConnected() {
+    if (this.changed) this.hideResults()
+  }
+
+  hideResults() {
+    this.resultTargets.forEach((result) => result.remove())
+    this.hintTarget.hidden = false
   }
 }

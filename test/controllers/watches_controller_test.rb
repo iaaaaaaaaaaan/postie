@@ -18,6 +18,7 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[aria-current=page]", "Watch a URL"
     assert_select "nav.shell-nav [aria-current=page]", /Sources/
     assert_equal [ "See what is there" ], css_select("main form button").map { it.text.squish }
+    assert_select ".field-hint:not([hidden])", "You can save after you have seen what is there."
     assert_equal [ "true" ] * 5, css_select("fieldset").map { it["disabled"] && "true" }
   end
 
@@ -137,10 +138,26 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     Watch.look_at(watch.id)
 
     get source_path(watch.source)
-    assert_select ".alert", /postie cannot read this URL.\s+postie could not connect to it./
-    assert_select ".list-item", /No answer\s+postie could not connect to it.*Failed/m
+    assert_select ".alert", /postie cannot read this URL.\s+postie could not connect to the server./
+    assert_select ".list-item", /No answer.*Failed/m
+    assert_equal 1, response.body.scan("postie could not connect to the server.").size
     get sources_path
     assert_select ".list-item", /Releases\s+Watched URL\s+Cannot read it/
+  end
+
+  test "the page says how long postie waits after a failure, and how often it checks once it works" do
+    @site.stop
+    watch = watching
+
+    Watch.look_at(watch.id)
+    get source_path(watch.source)
+    assert_select ".alert", /postie tries again with the next check\./
+    assert_select ".attributes-item", /Checked\s+every 15 minutes\z/
+
+    Watch.look_at(watch.id)
+    get source_path(watch.source)
+    assert_select ".alert", /postie waits longer than usual before the next check\./
+    assert_select ".attributes-item", /Checked\s+every 15 minutes while it works/
   end
 
   test "the page of an event of an item says where it comes from, without headers" do

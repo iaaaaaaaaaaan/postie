@@ -6,7 +6,7 @@ class Watches::LooksController < ApplicationController
     if look.nil?
       redirect_to watch.source, status: :see_other, alert: "postie checks this URL at this moment. Reload the page to see what it finds."
     else
-      redirect_to watch.source, status: :see_other, (look.passed? ? :notice : :alert) => look.note
+      redirect_to watch.source, status: :see_other, flash: { checked: true }
     end
   end
 end

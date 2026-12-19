@@ -56,9 +56,13 @@ class WatchesTest < ApplicationSystemTestCase
     fill_in "Name", with: "Deploys"
     fill_in "URL", with: @site.url
     assert_no_button "Watch it"
+    assert_text "You can save after you have seen what is there."
     click_on "See what is there"
+    assert_button "Watch it anyway"
+    assert_no_text "You can save after"
     fill_in "Path to the items", with: "data.deploys"
     assert_no_button "Watch it anyway"
+    assert_text "You can save after you have seen what is there."
     click_on "Look again"
     assert_text "Deploy 1"
 
@@ -69,10 +73,14 @@ class WatchesTest < ApplicationSystemTestCase
     click_on "Watch it"
     assert_text "Created Deploys."
 
-    @deploys.unshift({ id: 3, title: "Deploy 3" })
-    click_on "Check now"
-    assert_text "1 new item became an event."
-    assert_text "Deploy 3"
+    refresh
+    buttons = -> { [ "Check now", "Edit", "Delete" ].map { find(:link_or_button, it).native.location.y } }
+    assert_no_changes buttons do
+      @deploys.unshift({ id: 3, title: "Deploy 3" })
+      click_on "Check now"
+      assert_selector ".alert", text: "1 new item became an event."
+      assert_text "Deploy 3"
+    end
 
     refresh
     assert_text "200 OK"
@@ -128,7 +136,8 @@ class WatchesTest < ApplicationSystemTestCase
 
     visit edit_connection_path(connection)
     assert_text "postie watches a URL for Deploys."
-    assert_no_text "Webhook URL"
+    assert_selector ".flow-node", text: "On new item"
+    assert_no_text "On webhook"
 
     watch.send_newest
     visit edit_connection_path(connection)

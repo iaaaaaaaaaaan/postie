@@ -41,20 +41,20 @@ class Watch::Request
     case response
     when Net::HTTPOK then Answer.new(200, body, version(response["etag"]), version(response["last-modified"]))
     when Net::HTTPNotModified
-      raise unreadable("It says that nothing changed, but postie has not read it yet.", response) unless headers.key?("if-none-match") || headers.key?("if-modified-since")
+      raise unreadable("The server says that nothing changed, but postie has not read it yet.", response) unless headers.key?("if-none-match") || headers.key?("if-modified-since")
       Answer.new(304, nil, nil, nil)
     else raise unreadable(explain(response), response)
     end
   rescue Timeout::Error
-    raise unreadable("It did not answer in time.")
+    raise unreadable("The server did not answer in time.")
   rescue OpenSSL::SSL::SSLError => error
-    raise unreadable([ "postie could not open a secure connection to it", error.message[/certificate verify failed \(.+\)/] ].compact.join(": ").concat("."))
+    raise unreadable([ "postie could not open a secure connection to the server", error.message[/certificate verify failed \(.+\)/] ].compact.join(": ").concat("."))
   rescue SocketError
     raise unreadable(NO_SERVER)
   rescue SystemCallError
-    raise unreadable("postie could not connect to it.")
+    raise unreadable("postie could not connect to the server.")
   rescue IOError, Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error
-    raise unreadable("Its answer broke off, or is not HTTP.")
+    raise unreadable("The answer broke off, or is not HTTP.")
   end
 
   # The request as a person may see it.
@@ -69,7 +69,7 @@ class Watch::Request
       response, body = get(uri)
       return [ response, body ] unless response.code.in?(REDIRECTS) && response["location"]
 
-      raise unreadable("It redirects more than #{MOST_REDIRECTS} times.", response) if redirects == MOST_REDIRECTS
+      raise unreadable("The URL redirects more than #{MOST_REDIRECTS} times.", response) if redirects == MOST_REDIRECTS
 
       follow redirect(uri, response), redirects: redirects + 1
     end
@@ -77,13 +77,13 @@ class Watch::Request
     # Where a redirect leads. The credential stays behind for good when that is another origin.
     def redirect(uri, response)
       target = URI.join(uri, response["location"])
-      raise unreadable("It redirects to something that is not a web address.", response) unless target.is_a?(URI::HTTP) && target.hostname.present?
-      raise unreadable("It redirects from https to http, where anyone on the way could change the answer.", response) if uri.scheme == "https" && target.scheme == "http"
+      raise unreadable("The URL redirects to something that is not a web address.", response) unless target.is_a?(URI::HTTP) && target.hostname.present?
+      raise unreadable("The URL redirects from https to http, where anyone on the way could change the answer.", response) if uri.scheme == "https" && target.scheme == "http"
 
       @left ||= target.hostname if SavedSecrets.place_of(target) != SavedSecrets.place_of(uri)
       target
     rescue URI::Error
-      raise unreadable("It redirects to something that is not a web address.", response)
+      raise unreadable("The URL redirects to something that is not a web address.", response)
     end
 
     # Without max_retries, Net::HTTP would ask a second time on its own. With ignore_eof, half an answer would pass for a whole one.
@@ -121,7 +121,7 @@ class Watch::Request
     def public_address(hostname)
       addresses = Addrinfo.getaddrinfo(hostname, nil, nil, :STREAM).map(&:ip_address)
       inside = addresses.any? { |address| IPAddr.new(address).native.then { |ip| INSIDE.any? { it.include?(ip) } } }
-      raise unreadable("It redirects to #{hostname}, which is inside a private network. Watch that URL itself.") if inside
+      raise unreadable("The URL redirects to #{hostname}, which is inside a private network. Watch that URL itself.") if inside
 
       addresses.first
     end
@@ -139,15 +139,15 @@ class Watch::Request
       case response
       when Net::HTTPUnauthorized, Net::HTTPForbidden
         if !@watch.signs_in?
-          "It wants a credential. Add one under Sign in."
+          "The server wants a credential. Add one under Sign in."
         elsif @left
-          "It redirects to #{@left}, and postie gives the credential to no other place. Watch the URL there."
+          "The URL redirects to #{@left}, and postie gives the credential to no other place. Watch the URL there."
         else
-          "It refused the credential."
+          "The server refused the credential."
         end
       when Net::HTTPNotFound, Net::HTTPGone then "Nothing is at this URL. It moved or is gone."
-      when Net::HTTPTooManyRequests then "It asked postie to slow down."
-      when Net::HTTPServerError then "It failed on its side."
+      when Net::HTTPTooManyRequests then "The server says that postie asks too often."
+      when Net::HTTPServerError then "The server has a problem of its own."
       else "postie can read only an answer of 200."
       end
     end

@@ -13,7 +13,6 @@
 
   .code-block-header {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-8);
@@ -27,6 +26,7 @@
 
   .code-block-copy {
     display: flex;
+    flex: none;
     align-items: center;
     gap: var(--space-8);
     color: var(--color-text-muted);

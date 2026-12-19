@@ -27,19 +27,25 @@ module WatchesHelper
     watch.next_look_at.past? ? "Now" : time_tag(watch.next_look_at, watch.next_look_at.to_fs(:db))
   end
 
+  # After failures, or because the other side asked for it.
+  def waits_longer?(watch, last_look)
+    watch.failing? && watch.next_look_at - last_look.created_at > watch.every.minutes + 1.minute
+  end
+
+  def how_often(watch, last_look)
+    "every #{minutes watch.every}#{" while it works" if waits_longer?(watch, last_look)}"
+  end
+
+  def what_comes_after_failure(watch, last_look)
+    waits_longer?(watch, last_look) ? "postie waits longer than usual before the next check." : "postie tries again with the next check."
+  end
+
   def minutes(number)
     pluralize number_with_delimiter(number), "minute"
   end
 
   def item_title(item)
     Source::Kind::WATCHED.event_name(Webhook.new(body: item.body)) || "Item #{item.id.truncate(255)}"
-  end
-
-  # Both buttons are in a form that saves. This one only asks for the preview.
-  def preview_button(watch, label)
-    url = watch.persisted? ? watch_preview_path(watch) : watches_preview_path
-
-    ui_button label, type: "submit", formaction: url, data: { turbo_frame: "preview", turbo_submits_with: "Looking…" }
   end
 
   def save_button(watch, anyway: false)

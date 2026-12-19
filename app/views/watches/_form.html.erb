@@ -15,7 +15,7 @@
     <%= form.number_field :every, required: true, in: Watch::EVERY, hint: "postie checks a URL every #{Watch::EVERY.min} minutes at most, and once a day at least." %>
     <%= turbo_frame_tag "preview", class: "stack" do %>
       <%= render "watches/paths", watch: watch if watch.paths? %>
-      <div><%= preview_button watch, "See what is there" %></div>
+      <%= render "watches/look", watch:, label: "See what is there", saves: watch.persisted? %>
       <% if watch.persisted? %>
         <div data-preview-target="result"><%= save_button watch %></div>
       <% end %>

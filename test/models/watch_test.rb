@@ -100,7 +100,7 @@ class WatchTest < ActiveSupport::TestCase
     watch = watching(id_path: "id")
     look watch
     @ids = [ 3, 2, nil ]
-    assert_equal [ 200, false, "1 of 3 items have no id at id." ], look(watch)
+    assert_equal [ 200, false, "1 of 3 items have nothing in the field id, so postie cannot tell them apart. Give the path to a field that every item has." ], look(watch)
 
     assert_equal '"2 1"', watch.etag
     @ids = [ 3, 2, 1 ]
@@ -129,7 +129,7 @@ class WatchTest < ActiveSupport::TestCase
       waits = Array.new(8) { look(watch) && (watch.next_look_at - Time.current) / 60 }
 
       assert_equal [ 15, 30, 60, 120, 240, 360, 360, 360 ], waits.map(&:round)
-      assert_equal [ 500, false, "It failed on its side." ], look(watch)
+      assert_equal [ 500, false, "The server has a problem of its own." ], look(watch)
       assert_nil watch.looked_at
 
       @status = 200

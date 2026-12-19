@@ -9,13 +9,20 @@
 
 <%= render "ui/panel", title: "Watched URL", actions: ui_button("Check now", href: watch_look_path(watch), method: :post, icon: :refresh, size: :sm) do %>
   <div class="stack">
-    <% if watch.failing? %>
-      <%= render "ui/alert", tone: :danger, title: "postie cannot read this URL.", body: "#{last_look.note} postie goes on, and checks it less often until it works." %>
+    <%# Not at the top of the page, or the buttons would move from under the pointer. %>
+    <% if watch.failing? || flash[:checked] %>
+      <div role="status">
+        <% if watch.failing? %>
+          <%= render "ui/alert", tone: :danger, title: "postie cannot read this URL.", body: "#{last_look.note} #{what_comes_after_failure watch, last_look}" %>
+        <% else %>
+          <%= render "ui/alert", tone: :success, title: last_look.note %>
+        <% end %>
+      </div>
     <% end %>
     <%= render "ui/code_block", title: "URL", code: watch.url %>
     <%= render "ui/attributes", items: {
           "State" => watch_badge(watch),
-          "Checked" => "every #{minutes watch.every}",
+          "Checked" => how_often(watch, last_look),
           "Last check (UTC)" => last_look ? received_at(last_look) : "None yet",
           "Next check (UTC)" => next_look(watch),
           "Path to the items" => watch.items_path,
@@ -34,8 +41,9 @@
       <% [ last_look, *earlier ].each do |look| %>
         <li class="list-item">
           <div>
+            <%# The alert above has the reason of a failure already. %>
             <p class="list-title"><%= look_title look %></p>
-            <p><%= look.note %></p>
+            <%= tag.p look.note unless watch.failing? && look.note == last_look.note %>
           </div>
           <span><%= received_at look %></span>
           <span><%= look.passed? ? ui_badge("Worked", tone: :success, icon: :check_circle) : ui_badge("Failed", tone: :danger, icon: :x_circle) %></span>
@@ -47,4 +55,4 @@
   <% end %>
 <% end %>
 
-<%= render "sources/events", source: @source, events: @events, hint: "The next new item at the URL is one." %>
+<%= render "sources/events", source: @source, events: @events, hint: "The next new item at the URL becomes the first one." %>

@@ -65,8 +65,8 @@ class Watch::Listing::Json < Watch::Listing::Reader
     def objects(list)
       ids = list.map { |item| dig(item, @id_path) }
       without = ids.count { |id| !id.is_a?(Integer) && !(id.is_a?(String) && id.present?) }
-      unreadable "#{without} of #{list.size} items have no id at #{@id_path}." if without.positive?
-      unreadable "Some items have the same id at #{@id_path}, so postie cannot tell them apart." if ids.map(&:to_s).uniq.size < ids.size
+      unreadable "#{without} of #{list.size} items have nothing in the field #{@id_path}, so postie cannot tell them apart. Give the path to a field that every item has." if without.positive?
+      unreadable "Some items have the same value in the field #{@id_path}, so postie cannot tell them apart. Give the path to a field that is different in each item." if ids.map(&:to_s).uniq.size < ids.size
 
       list.zip(ids).map { |item, id| Watch::Item.new(id.to_s, JSON.generate(item)) }
     end

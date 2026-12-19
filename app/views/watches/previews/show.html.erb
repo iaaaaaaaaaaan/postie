@@ -1,6 +1,6 @@
 <%= turbo_frame_tag "preview", class: "stack" do %>
   <%= render "watches/paths", watch: @preview.watch if @preview.paths? %>
-  <div><%= preview_button @preview.watch, "Look again" %></div>
+  <%= render "watches/look", watch: @preview.watch, label: "Look again", saves: @preview.possible? %>
   <div class="stack" tabindex="-1" autofocus data-preview-target="result">
     <% if !@preview.possible? %>
       <%= render "ui/alert", tone: :danger, title: "postie did not look yet.", body: "#{@preview.watch.errors.full_messages.to_sentence}." %>

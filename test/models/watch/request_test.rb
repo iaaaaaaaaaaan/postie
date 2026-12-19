@@ -35,7 +35,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
   end
 
   test "an answer that says nothing changed is no answer before the first" do
-    assert_equal [ "It says that nothing changed, but postie has not read it yet.", 304 ], unreadable { [ 304, {}, [] ] }
+    assert_equal [ "The server says that nothing changed, but postie has not read it yet.", 304 ], unreadable { [ 304, {}, [] ] }
   end
 
   { "bearer" => [ { token: "t0ken" }, "authorization", "Bearer t0ken" ],
@@ -66,7 +66,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
 
     error = assert_raises(Watch::Unreadable) { answer_of(home.url, sign_in: "header", header_name: "x-api-key", header_value: "k3y") }
 
-    assert_equal "It redirects to 127.0.0.1, and postie gives the credential to no other place. Watch the URL there.", error.message
+    assert_equal "The URL redirects to 127.0.0.1, and postie gives the credential to no other place. Watch the URL there.", error.message
     assert_equal [ "k3y", nil ], Array.new(2) { home.requests.pop.headers["x-api-key"] }
     assert_nil away.requests.pop.headers["x-api-key"]
   end
@@ -75,7 +75,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
     test "a redirect does not lead to #{inside}, inside the network" do
       message, = unreadable { [ 302, { "location" => "http://#{inside}:1/" }, [] ] }
 
-      assert_equal "It redirects to #{inside.delete("[]")}, which is inside a private network. Watch that URL itself.", message
+      assert_equal "The URL redirects to #{inside.delete("[]")}, which is inside a private network. Watch that URL itself.", message
     end
   end
 
@@ -97,28 +97,28 @@ class Watch::RequestTest < ActiveSupport::TestCase
   end
 
   test "a redirect leads only to a web address" do
-    assert_equal [ "It redirects to something that is not a web address.", 302 ], unreadable { [ 302, { "location" => "file:///etc/passwd" }, [] ] }
-    assert_equal [ "It redirects to something that is not a web address.", 302 ], unreadable { [ 302, { "location" => "http://" }, [] ] }
+    assert_equal [ "The URL redirects to something that is not a web address.", 302 ], unreadable { [ 302, { "location" => "file:///etc/passwd" }, [] ] }
+    assert_equal [ "The URL redirects to something that is not a web address.", 302 ], unreadable { [ 302, { "location" => "http://" }, [] ] }
   end
 
   test "redirects do not go round and round" do
     asked = 0
 
-    assert_equal [ "It redirects more than 5 times.", 302 ], unreadable { asked += 1; [ 302, { "location" => "/" }, [] ] }
+    assert_equal [ "The URL redirects more than 5 times.", 302 ], unreadable { asked += 1; [ 302, { "location" => "/" }, [] ] }
     assert_equal 6, asked
   end
 
   test "a redirect does not lead from https to http" do
     with_https_server("HTTP/1.1 302 Found\r\nlocation: http://localhost:1/\r\ncontent-length: 0\r\n\r\n") do |url, certificate|
-      assert_equal "postie could not open a secure connection to it: certificate verify failed (self-signed certificate).", assert_raises(Watch::Unreadable) { answer_of(url) }.message
+      assert_equal "postie could not open a secure connection to the server: certificate verify failed (self-signed certificate).", assert_raises(Watch::Unreadable) { answer_of(url) }.message
 
       OpenSSL::SSL::SSLContext::DEFAULT_CERT_STORE.add_cert(certificate)
-      assert_equal "It redirects from https to http, where anyone on the way could change the answer.", assert_raises(Watch::Unreadable) { answer_of(url) }.message
+      assert_equal "The URL redirects from https to http, where anyone on the way could change the answer.", assert_raises(Watch::Unreadable) { answer_of(url) }.message
     end
   end
 
-  { 401 => "It wants a credential. Add one under Sign in.", 404 => "Nothing is at this URL. It moved or is gone.", 429 => "It asked postie to slow down.",
-    500 => "It failed on its side.", 204 => "postie can read only an answer of 200.", 300 => "postie can read only an answer of 200." }.each do |status, words|
+  { 401 => "The server wants a credential. Add one under Sign in.", 404 => "Nothing is at this URL. It moved or is gone.", 429 => "The server says that postie asks too often.",
+    500 => "The server has a problem of its own.", 204 => "postie can read only an answer of 200.", 300 => "postie can read only an answer of 200." }.each do |status, words|
     test "an answer of #{status} is unreadable, in words without its body" do
       assert_equal [ words, status ], unreadable { [ status, {}, status == 204 ? [] : [ "s3cret" ] ] }
     end
@@ -127,7 +127,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
   test "a credential that is refused" do
     site = start_endpoint { [ 403, {}, [] ] }
 
-    assert_equal "It refused the credential.", assert_raises(Watch::Unreadable) { answer_of(site.url, sign_in: "bearer", token: "old") }.message
+    assert_equal "The server refused the credential.", assert_raises(Watch::Unreadable) { answer_of(site.url, sign_in: "bearer", token: "old") }.message
   end
 
   test "it waits as long as it is asked to, up to a day" do
@@ -153,7 +153,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
     server = TCPServer.new("127.0.0.1", 0)
     thread = Thread.new { server.accept.then { |socket| socket.readpartial(4096) && socket.write("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n[]") && socket.close } }
 
-    assert_equal "Its answer broke off, or is not HTTP.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{server.addr[1]}") }.message
+    assert_equal "The answer broke off, or is not HTTP.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{server.addr[1]}") }.message
   ensure
     thread.join
     server.close
@@ -173,7 +173,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
       nil
     end
 
-    assert_equal "Its answer broke off, or is not HTTP.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{server.addr[1]}") }.message
+    assert_equal "The answer broke off, or is not HTTP.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{server.addr[1]}") }.message
     assert_equal 1, asked
   ensure
     server.close
@@ -191,7 +191,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
     end
 
     with_time_limit(0.5) do
-      assert_equal "It did not answer in time.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{server.addr[1]}") }.message
+      assert_equal "The server did not answer in time.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{server.addr[1]}") }.message
     end
   ensure
     thread.join
@@ -201,7 +201,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
   test "nobody is there" do
     closed = TCPServer.new("127.0.0.1", 0).then { |server| server.addr[1].tap { server.close } }
 
-    assert_equal "postie could not connect to it.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{closed}") }.message
+    assert_equal "postie could not connect to the server.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{closed}") }.message
     assert_equal "postie found no server with this name.", assert_raises(Watch::Unreadable) { answer_of("http://nobody.invalid") }.message
   end
 
