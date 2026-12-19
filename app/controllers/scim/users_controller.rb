@@ -103,7 +103,12 @@ class Scim::UsersController < Scim::BaseController
     def body
       raise Error.new(:unsupported_media_type, "Send JSON as application/scim+json or application/json.") unless request.content_mime_type&.symbol.in?(%i[ scim json ])
 
-      request.request_parameters
+      json = request.raw_post.dup.force_encoding(Encoding::UTF_8)
+      raise ActionController::BadRequest unless json.valid_encoding?
+
+      JSON.parse(json).tap do |body|
+        raise Error.new(:bad_request, "The body must be an object.", "invalidSyntax") unless body.is_a?(Hash)
+      end
     end
 
     def resource(user)

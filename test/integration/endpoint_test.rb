@@ -60,9 +60,9 @@ class EndpointTest < ActionDispatch::IntegrationTest
     works, fails, stored_never = [ "'Bearer a-secret'", "a_secret", "'Bearer a-secret' } } // \0" ].map { code.("return { body, headers: { Authorization: #{it} } }") }
 
     log = capture_log do
-      post destination_preview_path(destination), params: { transform: works, event_id: event.id, event_ids: [ event.id ] }, as: :json
+      post destination_preview_path(destination), params: { transform: works, event_id: event.id, event_ids: [ event.id ] }
       assert_equal "Bearer ••••••••", response.parsed_body.dig("results", 0, "request", "request_headers", "authorization")
-      post destination_test_path(destination), params: { transform: works, event_id: event.id }, as: :json
+      post destination_test_path(destination), params: { transform: works, event_id: event.id }
       assert_equal "no Bearer [FILTERED]", response.parsed_body["answer"]
 
       post connections_path, params: { connection: { source_id: sources(:github).id, destination_id: destination.id, transform: works } }
