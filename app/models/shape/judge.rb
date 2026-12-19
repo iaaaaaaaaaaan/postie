@@ -1,0 +1,101 @@
+# Looks at each new event of a source once, in their order, and finds the connections that read a field which the sender
+# stopped sending. It runs in a job of its own, after the fact, and neither locks nor writes a delivery or an event.
+class Shape::Judge
+  EVENTS = 500 # at a time. Of a source that has more, postie looks at the newest.
+  SLICE = 20
+  LARGEST = 512.kilobytes
+  SETTLED = 5.seconds # An event gets its id before it is stored, so others can still come before one that is younger.
+  LOOKED_BACK = 100
+
+  # A field that an event lacks: the id and the time of the first event without it, and the fields that are as new as that.
+  Gone = Data.define(:since, :since_at, :arrived)
+
+  def initialize(source)
+    @source = source
+  end
+
+  def judge
+    @source.shapes.find_or_create_by!(topic: Shape::EVERY)
+
+    Shape.transaction do
+      @every = @source.shapes.lock("FOR UPDATE SKIP LOCKED").find_by(topic: Shape::EVERY)
+      next unless @every && (new_ids = new_events).any?
+
+      @topics = @source.shapes.excluding(@every).index_by(&:topic)
+      losses = @source.connections.includes(:destination, :lost_fields, :versions).order(:id).map { Shape::Losses.new(it, self) }
+      new_ids.each_slice(SLICE) do |ids|
+        lacking = seen(ids).filter_map do |one|
+          losses.each { it.forget_returned(one) }
+          gone = learn(one)
+          [ one, gone ] if gone.any?
+        end
+        losses.each { it.add(lacking) }
+      end
+      [ @every, *@topics.values ].each(&:save!)
+      losses.each(&:save)
+    end
+  end
+
+  # Gives the events from the first one without these fields to this one, with the fields that each lacks. When they came,
+  # nobody could know that the fields were gone.
+  def earlier(one, gone)
+    ids = events.where(id: gone.values.map(&:since).min...one.event.id).newest_first.limit(EVENTS).ids.reverse
+
+    ids.each_slice(SLICE) do |slice|
+      yield seen(slice).map { |other| [ other, gone.select { |path, _| usual?(path, other.topic) && other.fields.lack?(path) } ] }
+    end
+  end
+
+  # What was in these fields when an event last had them.
+  def last_values(paths, before:)
+    values = {}
+    events.where(id: ...before).newest_first.limit(LOOKED_BACK).ids.each_slice(SLICE) do |ids|
+      break if paths.all? { values.key?(it) }
+      seen(ids).reverse_each { |one| paths.each { |path| values[path] ||= one.fields[path] if one.fields[path].present? } }
+    end
+
+    paths.index_with { values[it] }
+  end
+
+  private
+    # Without the samples that a person sends from postie, which have only some of the fields, the repeats of a webhook, which
+    # say nothing new, and the requests that were let in after they were refused, which can be older than they seem.
+    def events
+      @source.events.where(refused_at: nil, repeat_of_id: nil).where("octet_length(body) <= ?", LARGEST).where("headers->>'user-agent' IS DISTINCT FROM 'postie'")
+    end
+
+    def new_events
+      events.where(id: @every.last_event_id + 1.., created_at: ..SETTLED.ago).newest_first.limit(EVENTS).ids.reverse
+    end
+
+    def seen(ids)
+      @source.events.where(id: ids).order(:id).filter_map do |event|
+        Thread.pass # to a delivery in another thread of this process
+        Shape::Seen.of(event)
+      end
+    end
+
+    def learn(one)
+      topic = topic(one.topic)
+
+      { **gone_from(@every, one, topic:), **(topic ? gone_from(topic, one) : {}) }
+    end
+
+    def gone_from(shape, one, topic: nil)
+      paths = shape.learn(one.fields, one.event, topic:)
+      return {} if paths.empty?
+
+      fields = shape.known.slice(*paths)
+      newest = one.fields.paths.group_by { shape.known[it]&.from }.except(nil)
+      fields.transform_values { |field| Gone.new(field.since, Time.zone.at(field.since_at), newest.select { |from, _| from >= field.since }.values.flatten) }
+    end
+
+    # Nil for an event that names none, or one too many.
+    def topic(name)
+      @topics.fetch(name) { @topics[name] = @source.shapes.build(topic: name) if name.present? && @topics.size < Shape::TOPICS }
+    end
+
+    def usual?(path, topic)
+      (@topics[topic] || @every).usual?(path)
+    end
+end

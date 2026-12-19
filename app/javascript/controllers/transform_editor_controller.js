@@ -3,6 +3,7 @@ import "transform/core"
 import "transform/rich_text"
 import "transform/edges"
 import "transform/codegen"
+import "transform/reads"
 import { h, button, useIcons } from "editor/dom"
 import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
@@ -10,10 +11,11 @@ import { FlowPane } from "editor/flow"
 import { CodePane } from "editor/code"
 import { OutputPane } from "editor/output"
 import { ThreadSetting } from "editor/thread"
+import { History } from "editor/history"
 import { Popover } from "editor/menus"
 import { ask } from "editor/server"
 
-const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen } = globalThis
+const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen, PostieReads: Reads } = globalThis
 
 const FIELD_TYPE = "application/x-postie-field"
 const MAX_KB = 64
@@ -26,25 +28,26 @@ const PAUSE = 300 // milliseconds without typing, before the server runs the cod
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test" ]
-  static values = { starter: Boolean, people: Array }
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix" ]
+  static values = { starter: Boolean, people: Array, lost: Number }
 
   connect() {
     useIcons(this.iconsTarget)
     this.people = this.peopleValue // read from the page once, since every pill asks for them
     this.useDestination()
-    const { thread, ...stored } = JSON.parse(this.fieldTarget.value) || {}
-    const code = stored.mode === "javascript" && typeof stored.code === "string" ? stored.code : null
-    this.state = { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow: normalize(this.storedFlow(stored), this.destination), events: [], results: [], selected: 0, loading: true, pills: "values" }
-    if (code !== null) this.state.writtenFrom = compact(this.state.flow)
+    const stored = JSON.parse(this.fieldTarget.value) || {}
+    this.state = { events: [], results: [], selected: 0, loading: true, pills: "values" }
+    this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? stored : null
     this.left = {} // by kind of destination, what the user made for it
     this.popover = new Popover(this.popoverTarget)
     this.thread = new ThreadSetting(this)
+    this.history = new History(this, this.hasHistoryTarget && this.historyTarget)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
     this.codePane = new CodePane(this, this.flowTarget)
     this.outputPane = new OutputPane(this, this.outputTarget)
+    if (new URLSearchParams(location.search).has("fix")) this.fix()
     this.load()
   }
 
@@ -87,10 +90,38 @@ export default class extends Controller {
     this.noticeTimer = setTimeout(() => { this.noticeTarget.textContent = "" }, 6000)
   }
 
-  // The flow in the field. One that the editor cannot show, from a request that did not come from it,
-  // gives way to the starter.
-  storedFlow(flow) {
-    return Array.isArray(flow.steps) && !Core.validate(flow, this.edge) ? flow : Edges.starter(this.kind, Edges.sources.generic)
+  // Puts a transform into the editor. A flow that the editor cannot show, from a request that did not come from it, gives
+  // way to the starter. One for another kind of destination keeps what this one can send, and the mentions that it had to
+  // leave out come back.
+  use({ kind, transform: { thread, ...stored } }) {
+    const from = Edges.destinations[kind]
+    const shown = Array.isArray(stored.steps) && !Core.validate(stored, Edges.edge(kind, NONCE, this.peopleValue))
+    const own = shown ? stored : Edges.starter(this.kind, Edges.sources.generic)
+    const { flow, lost } = shown && kind !== this.kind ? convert(own, from, this.destination) : { flow: normalize(own, this.destination), lost: [] }
+    const code = stored.mode === "javascript" && typeof stored.code === "string" ? this.renameHelper(stored.code, from) : null
+    Object.assign(this.state, { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow, converted: false, writtenFrom: code === null ? null : compact(flow), results: [], ranWith: null, request: null })
+    return lost
+  }
+
+  // The helpers that every kind has go by the name of the kind.
+  renameHelper(code, from) {
+    const { helper } = this.destination
+    return from.helper && helper && from.helper !== helper ? code.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|person|date)\\()`, "g"), `${helper}.`) : code
+  }
+
+  // ---------- fields that the source stopped sending ----------
+
+  // The draft with those fields read from their new places.
+  fixed() {
+    return Reads.move(JSON.parse(this.draft()), JSON.parse(this.fixTarget.dataset.moves))
+  }
+
+  fix() {
+    if (!this.hasFixTarget) return
+    this.use({ kind: this.kind, transform: this.fixed() })
+    this.changed({ rerender: true })
+    this.focusTransform()
+    this.notice("The draft reads the new field. The connection changes when you save.")
   }
 
   // ---------- events ----------
@@ -105,7 +136,9 @@ export default class extends Controller {
       const response = await fetch(option.dataset.eventsUrl, { headers: { accept: "application/json" }, signal: request.signal })
       if (!response.ok) throw new Error(response.statusText)
       const { hook_url: hookUrl, events, left_out: leftOut } = await response.json()
-      Object.assign(this.state, { loading: false, hookUrl, events, leftOut })
+      // An event without a field that the message reads shows what went wrong, and what a change makes of it.
+      const selected = Math.max(0, events.findIndex(({ event }) => event.id === this.lostValue))
+      Object.assign(this.state, { loading: false, hookUrl, events, leftOut, selected })
     } catch (error) {
       if (request.signal.aborted) return
       Object.assign(this.state, { loading: false, failed: true })
@@ -155,7 +188,14 @@ export default class extends Controller {
     if (loaded && this.isCode) this.pane.paint()
     else this.pane.render()
     this.thread.render()
+    this.renderDraft()
     this.outputPane.render()
+  }
+
+  // What the page says about the draft: which version it is, and whether it still reads a field that is gone.
+  renderDraft() {
+    this.history.render()
+    if (this.hasFixTarget) this.fixTarget.disabled = JSON.stringify(this.fixed()) === JSON.stringify(JSON.parse(this.draft()))
   }
 
   paint() {
@@ -172,6 +212,7 @@ export default class extends Controller {
     if (rerender) this.pane.render()
     else this.pane.paint()
     this.thread.render()
+    this.renderDraft()
     this.inputPane.paintResults()
     this.outputPane.render()
   }
@@ -188,8 +229,12 @@ export default class extends Controller {
     return this.state.thread && this.destination.threads?.by ? { thread: this.state.thread } : {}
   }
 
+  draft() {
+    return JSON.stringify({ ...(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow)), ...this.threading })
+  }
+
   save() {
-    this.fieldTarget.value = JSON.stringify({ ...(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow)), ...this.threading })
+    this.fieldTarget.value = this.draft()
     if (this.meter) this.meter.textContent = this.size()
   }
 
@@ -238,7 +283,12 @@ export default class extends Controller {
     if (mode === "visual" && !state.converted) this.notice("Code does not turn back into steps, so these start over. Until you save, JavaScript still has your code.")
     Object.assign(state, { mode, results: [], ranWith: null })
     this.changed({ rerender: true })
-    this.flowTarget.querySelector(`[data-mode="${mode}"]`).focus()
+    this.focusTransform()
+  }
+
+  // After a change that draws the pane again.
+  focusTransform() {
+    this.flowTarget.querySelector(`[data-mode="${this.state.mode}"]`).focus()
   }
 
   write() {
@@ -337,8 +387,7 @@ export default class extends Controller {
         if (asWritten) this.write()
         else {
           if (written) state.writtenFrom = compact(state.flow)
-          // The helpers that every kind has go by the name of the kind.
-          if (from.helper && this.destination.helper) state.code = state.code?.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|person|date)\\()`, "g"), `${this.destination.helper}.`)
+          if (state.code) state.code = this.renameHelper(state.code, from)
         }
         // Code that a person wrote still has its mention, and Output says what is wrong with it.
         if (lost.length && (!this.isCode || asWritten)) this.notice(`${this.destination.title} has no ${lost.join(" and no ")}, so the message goes without. Switch back to ${from.title} and it is there again.`)

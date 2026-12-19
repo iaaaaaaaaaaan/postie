@@ -52,7 +52,7 @@ export class FlowPane {
           h("span", { class: "flow-spacer" }),
           h("span", { class: "flow-count", text: state.loading ? "" : `${state.events.length} event${state.events.length === 1 ? "" : "s"}` }))),
       ...this.steps(this.flow.steps, null),
-      this.editor.thread.element)
+      this.editor.thread.element, this.editor.history.element)
     this.element.replaceChildren(
       this.editor.transformHeader(
         h("span", { class: "editor-pane-note", id: "pills-show", text: "Pills show" }),

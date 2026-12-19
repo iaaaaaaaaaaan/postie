@@ -8,6 +8,7 @@
 #   secret_hint   where the sender shows its secret, or takes the one of postie
 #   sends         whether a webhook looks like one of this kind
 #   names         what to call a webhook, in one or two parts
+#   topic         which webhooks look alike, when their names tell more than that
 #   identifies    the id that the sender gave a webhook, and gives it again when it repeats the webhook
 #   receipt       what the sender gets for a webhook that became an event
 #   handshake     how the sender checks the URL before it sends webhooks, or nil when it does not
@@ -29,11 +30,11 @@ class Source::Kind
 
   def initialize(
     key:, title:, sends:, sample:, setup: nil, signature: nil, check: title, secret_name: nil, secret_hint: nil,
-    names: ->(_) { }, identifies: ->(_) { }, receipt: ACCEPTED, handshake: nil
+    names: ->(_) { }, topic: names, identifies: ->(_) { }, receipt: ACCEPTED, handshake: nil
   )
     @key, @title, @setup, @receipt, @handshake = key, title, setup, receipt, handshake
     @signature, @check, @secret_name, @secret_hint = signature, check, secret_name, secret_hint
-    @sends, @names, @identifies, @sample = sends, names, identifies, sample
+    @sends, @names, @topic, @identifies, @sample = sends, names, topic, identifies, sample
   end
 
   # As in "an Asana source".
@@ -58,9 +59,8 @@ class Source::Kind
     @sends.call(webhook)
   end
 
-  def event_name(webhook)
-    label Array(@names.call(webhook)).grep(String).compact_blank.join(" · ")
-  end
+  def event_name(webhook) = words_of(@names, webhook)
+  def topic(webhook) = words_of(@topic, webhook)
 
   def sender_id(webhook)
     label @identifies.call(webhook)
@@ -144,6 +144,7 @@ class Source::Kind
       secret_hint: "In the Dev Dashboard of Shopify, open the app, and then Settings. The secret is under Credentials.",
       sends: ->(webhook) { webhook.headers.key?("x-shopify-topic") },
       names: ->(webhook) { [ webhook.headers["x-shopify-topic"], webhook.fields["name"] ] },
+      topic: ->(webhook) { webhook.headers["x-shopify-topic"] },
       # Not x-shopify-event-id, which the webhooks of several subscriptions share.
       identifies: ->(webhook) { webhook.headers["x-shopify-webhook-id"] },
       sample: -> {
@@ -181,6 +182,7 @@ class Source::Kind
       secret_hint: "Open the app at trello.com/apps/admin. The Trello Auth tab has the secret.",
       sends: ->(webhook) { webhook.dig("action", "type").is_a?(String) && webhook.fields["model"].is_a?(Hash) },
       names: ->(webhook) { [ webhook.dig("action", "type"), webhook.dig("action", "data", "card", "name") ] },
+      topic: ->(webhook) { webhook.dig("action", "type") },
       identifies: ->(webhook) { webhook.dig("action", "id") },
       receipt: OK,
       handshake: Source::Handshake.new(
@@ -215,6 +217,7 @@ class Source::Kind
       secret_hint: "The App Console of Dropbox shows it as App secret, in the settings of the app.",
       sends: ->(webhook) { webhook.dig("list_folder", "accounts").is_a?(Array) },
       names: ->(webhook) { webhook.dig("list_folder", "accounts").size.then { |size| "files changed for #{size} #{size == 1 ? "account" : "accounts"}" } },
+      topic: ->(_) { },
       receipt: OK,
       handshake: Source::Handshake.new(
         says: "Dropbox checks this URL with a GET request that has a challenge, and waits 10 seconds for postie to send it back.",
@@ -306,6 +309,7 @@ class Source::Kind
       setup: "In Amazon SNS, add a subscription to the topic, with the protocol HTTPS and this URL as the endpoint.",
       sends: ->(webhook) { webhook.headers.key?("x-amz-sns-message-type") },
       names: ->(webhook) { webhook.fields["Subject"] || webhook.headers["x-amz-sns-message-type"] },
+      topic: ->(webhook) { webhook.headers["x-amz-sns-message-type"] },
       identifies: ->(webhook) { webhook.headers["x-amz-sns-message-id"] },
       handshake: Source::Handshake.new(
         says: "Amazon SNS sends a confirmation to this URL, and nothing else until postie has confirmed the subscription at AWS. postie does that by itself.",
@@ -352,6 +356,7 @@ class Source::Kind
         sid, from, status = webhook.fields.values_at("MessageSid", "From", "MessageStatus")
         [ ("#{sid ? "SMS" : "Call"} from #{from}" if from.is_a?(String)), status ]
       },
+      topic: ->(webhook) { [ webhook.fields["MessageSid"] ? "SMS" : "Call", webhook.fields["MessageStatus"] ] },
       # Every status that a message reaches is a webhook with the same MessageSid.
       identifies: ->(webhook) { webhook.fields.values_at("MessageSid", "MessageStatus").compact.join(" ") if webhook.fields["MessageSid"] },
       # Twilio sends any other text to the person who wrote, as a message: https://www.twilio.com/docs/messaging/twiml
@@ -373,6 +378,7 @@ class Source::Kind
       title: "Uptime check",
       sends: ->(webhook) { webhook.fields["monitor"].is_a?(String) && webhook.fields["status"].in?(%w[ down up ]) },
       names: ->(webhook) { webhook.fields.values_at("monitor", "status") },
+      topic: ->(webhook) { webhook.fields["status"] },
       sample: -> {
         { name: "A monitor that is down", headers: {}, payload: { monitor: "api.example.com", status: "down", checked_at: Time.current.utc.iso8601, response_ms: nil } }
       }
@@ -384,6 +390,7 @@ class Source::Kind
       check: "Shared secret",
       secret_hint: "Give it to the sender. The sender puts the HMAC-SHA256 of the body, made with this secret, in x-signature as hexadecimal digits.",
       sends: ->(_) { true },
+      topic: ->(webhook) { webhook.fields.values_at("type", "event", "event_type", "topic", "action").find { it.is_a?(String) } },
       sample: -> {
         { name: "Any JSON", headers: {}, payload: { app: "hello-world", stage: "production", version: "1.2.0", by: "octocat" } }
       }
@@ -420,6 +427,10 @@ class Source::Kind
   end
 
   private
+    def words_of(parts, webhook)
+      label Array(parts.call(webhook)).grep(String).compact_blank.join(" · ")
+    end
+
     # PostgreSQL stores no null character. The limit comes before squish, which takes 100 bytes for each space of a run.
     def label(value)
       value.first(10_000).delete("\0").squish.truncate(255).presence if value.is_a?(String)

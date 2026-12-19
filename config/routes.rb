@@ -19,7 +19,10 @@ Rails.application.routes.draw do
       resource :release, only: :create
     end
   end
-  resources :connections, except: :show
+  resources :connections, except: :show do
+    resources :versions, only: :show, module: :connections
+  end
+  resource :lost_fields, only: :destroy
   resources :destinations, except: :show do
     scope module: :destinations do
       resource :signing_secret, only: :update
