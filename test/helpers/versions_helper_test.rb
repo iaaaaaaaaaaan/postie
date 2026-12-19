@@ -6,7 +6,7 @@ class VersionsHelperTest < ActionView::TestCase
   CODE = { "mode" => "javascript", "code" => "return null" }
 
   {
-    "wrote it" => [ FLOW, nil ],
+    "saved it" => [ FLOW, nil ],
     "changed the message" => [ FLOW, FLOW.merge("steps" => [ STEPS.first, *sending("Hello")["steps"] ]) ],
     "added a step" => [ FLOW, FLOW.merge("steps" => STEPS.last(1)) ],
     "removed a step" => [ FLOW.merge("steps" => STEPS.last(1)), FLOW ],

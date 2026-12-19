@@ -10,6 +10,6 @@
       <%= ui_button "Got it", href: lost_fields_path(ids: shown.map(&:id)), method: :delete, variant: :ghost, size: :sm %>
     <% end %>
     <%= render "ui/alert", title: "#{connection.source.name} changed the shape of its events", tone: lost.any? ? :warning : :success, actions:,
-          body: safe_join([ shape_change(shown), " ", lost.any? ? shape_effect(lost, who: "This message") : "This message no longer reads it." ]) %>
+          body: safe_join([ shape_change(shown), " ", lost.any? ? shape_effect(lost, who: "This message") : "This message no longer misses #{shown.many? ? "them" : "it"}." ]) %>
   </div>
 <% end %>

@@ -24,7 +24,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     assert_preview "Someone pushed"
     find("summary", text: "History 1 earlier version").click
-    assert_equal [ [ "one@example.com changed the message", "Saved" ], [ "two@example.com wrote it", "Use this version" ] ], versions_shown
+    assert_equal [ [ "one@example.com changed the message", "Saved" ], [ "two@example.com saved it", "Use this version" ] ], versions_shown
 
     find(".flow-gap", text: "Someone pushed").send_keys " a commit"
     assert_preview "Someone pushed a commit"
@@ -120,7 +120,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     click_on "Save"
     assert_text "Updated github to deploys."
     visit edit_connection_path(connection)
-    assert_text "This message no longer reads it."
+    assert_text "This message no longer misses it."
     click_on "Got it"
     assert_no_text "changed the shape of its events"
     visit edit_connection_path(connection)
