@@ -152,7 +152,12 @@ class DestinationsTest < ApplicationSystemTestCase
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete destination"
-    assert_text "Deleted incidents."
+    assert_text "Deleting incidents. Undo takes that back."
+    assert_selector ".going", text: "incidents is deleted in"
+
+    travel 31.seconds
+    perform_enqueued_jobs only: DeletionJob
+    refresh
     assert_no_link "incidents"
     assert_link "deploys"
   end

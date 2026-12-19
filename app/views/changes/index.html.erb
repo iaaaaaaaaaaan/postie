@@ -1,0 +1,42 @@
+<% content_for :title, "Changes" %>
+<%= render "ui/page_header", title: "Changes" %>
+
+<%= render "ui/panel" do %>
+  <div class="stack">
+    <%= form_with url: changes_path, method: :get, class: "change-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>
+      <div class="field">
+        <%= form.label :by, "Who", class: "field-label" %>
+        <div class="select">
+          <%= select_tag :by, options_for_select(@authors.invert.sort, @by), class: "input", include_blank: "Anyone", data: { action: "filter#submit" } %>
+          <%= ui_icon :chevron_down %>
+        </div>
+      </div>
+      <div class="field">
+        <%= form.label :at, "Where", class: "field-label" %>
+        <div class="select">
+          <%= select_tag :at, place_options(@at), class: "input", include_blank: "Anywhere", data: { action: "filter#submit" } %>
+          <%= ui_icon :chevron_down %>
+        </div>
+      </div>
+      <%= ui_button "Show", type: "submit", class: "change-filters-go" %>
+    <% end %>
+
+    <% if @changes.any? %>
+      <ol class="changes" role="list">
+        <%= render partial: "changes/change", collection: @changes %>
+      </ol>
+    <% elsif params[:before] %>
+      <%= render "ui/empty_state", icon: :clock, title: "There is no older change." %>
+    <% elsif @at || @by %>
+      <%= render "ui/empty_state", icon: :clock, title: "No change here matches.", action: ui_button("Show every change", href: changes_path) %>
+    <% else %>
+      <%= render "ui/empty_state", icon: :clock, title: "No change yet.", body: "postie writes down each change of a connection, a destination, a source or a user from now on." %>
+    <% end %>
+
+    <% if @older %>
+      <div><%= ui_button "Show older changes", href: changes_path({ at: @at, by: @by, before: @changes.last.id }.compact) %></div>
+    <% end %>
+  </div>
+<% end %>
+
+<p class="changes-hint">postie keeps the changes of the setup for a year, up to the last <%= number_with_delimiter Change::KEPT %>: who made each one, when, and what it was before. Never an event, and never a secret.</p>

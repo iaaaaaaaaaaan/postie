@@ -4,6 +4,7 @@ class ConnectionsController < ApplicationController
 
   def index
     @connections = Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id)
+    @changes = Change.newest_of(@connections)
   end
 
   def new
@@ -33,8 +34,8 @@ class ConnectionsController < ApplicationController
   end
 
   def destroy
-    @connection.destroy!
-    redirect_to connections_path, status: :see_other, notice: "Deleted #{@connection.name}."
+    @connection.delete_later
+    redirect_to connections_path, status: :see_other, notice: "Deleting #{@connection.name}. Undo takes that back."
   end
 
   private

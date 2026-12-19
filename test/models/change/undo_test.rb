@@ -1,0 +1,206 @@
+require "test_helper"
+
+class Change::UndoTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
+  setup do
+    @source, @destination, @person = sources(:github), destinations(:deploys), users(:one)
+    @connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
+    Current.session = @person.sessions.create!
+  end
+
+  test "an undo puts the old state back, and is a change of its own" do
+    http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "none")
+    other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
+    mina = User.create!(email_address: "mina@example.com")
+    mina.update_handles([ { kind: "github", name: "mina" }, { kind: "slack", name: "U024BE7LH" } ])
+
+    {
+      -> { @source.update!(name: "GitHub main") } => @source,
+      -> { @source.update!(kind: "stripe", name: "Stripe") } => @source,
+      -> { @source.update!(signature_check: "github") } => @source,
+      -> { @source.update!(signature_check: "stripe") } => @source,
+      -> { @destination.update!(name: "releases") } => @destination,
+      -> { http.update!(url: "https://api.example.com/v2/orders") } => http,
+      -> { http.update!(url: "https://other.example.com/orders") } => http,
+      -> { http.update!(sign_in: "bearer", token: "canary") } => http,
+      -> { @connection.update!(destination: other) } => @connection,
+      -> { @connection.update!(source: sources(:shop)) } => @connection,
+      -> { mina.update_handles([ { kind: "github", name: "mina-park" }, { kind: "slack", name: "" } ]) } => mina,
+      -> { mina.deactivate } => mina
+    }.each do |change, thing|
+      before = state(thing.reload)
+      change.call
+      made = Change.last
+      assert_not_equal before, state(thing)
+
+      assert_nil Change::Undo.new(made, by: @person).run, made.did
+      assert_equal before, state(thing), made.did
+      assert_equal [ made, "undid “#{made.done} by one@example.com” on", "Undone" ], Change.last.then { [ it.undoes, it.did, it.done ] }
+      assert_equal "It is undone already.", Change::Undo.new(made.reload, by: users(:two)).run
+      assert_equal "Make the change again instead.", Change::Undo.new(Change.last, by: @person).run
+      assert_equal before, state(thing)
+    end
+  end
+
+  test "a person who comes back by an undo, and goes by one" do
+    mina = User.create!(email_address: "mina@example.com")
+    mina.deactivate
+    mina.reactivate
+    mina.sessions.create!
+
+    assert_nil Change::Undo.new(Change.last, by: @person).run
+    assert mina.reload.deactivated_at?
+    assert_empty mina.sessions
+  end
+
+  test "what cannot come back says why, and stays as it is" do
+    http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary-1")
+    keyed = Destination::Http.create!(name: "keyed", url: "https://api.example.com/in/9f8e7d6c5b4a")
+    sqs = Destination::Sqs.create!(name: "queue", queue_url: "https://sqs.us-east-1.amazonaws.com/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "canary" * 5)
+    mina = User.create!(email_address: "mina@example.com")
+    fresh = Source.create!(name: "fresh").tap { it.update_columns(kind: nil) }.reload
+    checked = Source.create!(name: "checked", kind: "stripe", signature_check: "stripe").tap { it.paste_signing_secret("whsec_one") }
+    secret = ->(label) { "postie never keeps a secret, so it cannot put the old one back (#{label})." }
+
+    {
+      -> { Source.create!(name: "new") } => "It may have events by now. Delete it on its page instead.",
+      -> { Destination::Http.create!(name: "new", url: "https://api.example.com") } => "It may have messages by now. Delete it on its page instead.",
+      -> { Connection.create!(source: @source, destination: http, transform: { "mode" => "javascript", "code" => "return {}" }) } => "It may have sent by now. Delete it on its page instead.",
+      -> { User.create!(email_address: "new@example.com") } => "Deactivate them instead. postie deletes nobody.",
+      -> { @source.replace_token } => "postie never keeps an old URL, because whoever has it can send events.",
+      -> { @source.replace_token(keep: 1.hour) } => "postie never keeps an old URL, because whoever has it can send events.",
+      -> { @source.retired_credentials.sole.destroy! } => "What stopped cannot work again.",
+      -> { fresh.update!(kind: "stripe") } => "Its next webhook would say again what sends to it.",
+      -> { checked.paste_signing_secret("whsec_two") } => secret["Signing secret"],
+      -> { checked.update!(signature_check: nil) } => secret["Signing secret"],
+      -> { @connection.update!(transform: sending("Another push")) } => "postie keeps no old message here, because its code can have a key in it.",
+      -> { @destination.update!(webhook_url: "https://hooks.slack.com/services/T0/B0/y") } => secret["Webhook URL"],
+      -> { http.update!(token: "canary-2", name: "Orders") } => secret["Token"],
+      -> { http.update!(sign_in: "none") } => secret["Token"],
+      -> { http.replace_signing_secret } => secret["Signing secret"],
+      -> { keyed.update!(url: "https://api.example.com/in") } => "postie did not keep all of the old one, because it is long or can have a key in it (Endpoint URL).",
+      -> { sqs.update!(access_key_id: "AKIAI44QH8DHBEXAMPLE") } => secret["Access key ID"],
+      -> { mina.update!(email_address: "mina.park@example.com") } => "The address comes from your identity provider. Change it there.",
+      -> { mina.update!(password: "a long password") } => "postie never keeps a password.",
+      -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "canary") } => "Their next sign-in with SSO would link it again.",
+      -> { http.destroy! } => "Its secrets and connections went with it.",
+      -> { @connection.destroy! } => "Its deliveries went with it."
+    }.each do |change, why|
+      change.call
+      made = Change.last
+      before = everything
+
+      assert_equal why, Change::Undo.new(made, by: @person).obstacle
+      assert_equal why, Change::Undo.new(made, by: @person).run
+      assert_equal before, everything, why
+    end
+  end
+
+  test "a secret that was not there before goes again with an undo, but not the only thing that changed" do
+    @source.update!(signature_check: "stripe")
+    turned_on = Change.last
+    @source.paste_signing_secret("whsec_first")
+
+    assert_equal "postie does not take a secret away (Signing secret).", Change::Undo.new(Change.last, by: @person).obstacle
+    assert_equal "It would also undo a later change (Signing secret).", Change::Undo.new(turned_on, by: @person).run
+    assert_equal [ "stripe", "whsec_first" ], @source.reload.then { [ it.signature_check, it.signing_secret ] }
+  end
+
+  test "an undo does not throw away what somebody changed later" do
+    @source.update!(name: "a")
+    first = Change.last
+    @source.update!(name: "b")
+
+    assert_equal "It changed again since.", Change::Undo.new(first, by: @person).run
+    assert_equal "b", @source.reload.name
+
+    @source.update!(kind: "stripe")
+    @source.update!(name: "a")
+    assert_nil Change::Undo.new(first, by: @person).run
+    assert_equal [ "github", "stripe" ], @source.reload.then { [ it.name, it.kind ] }
+  end
+
+  test "a hidden value that changed later stops an undo, though it looks the same" do
+    http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
+    http.update!(sign_in: "bearer", token: "canary-1")
+    made = Change.last
+    http.update!(token: "canary-2")
+
+    assert_equal "It changed again since.", Change::Undo.new(made, by: @person).run
+    assert_equal "canary-2", http.reload.token
+  end
+
+  test "a new name of an end is no change of where a connection goes" do
+    other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
+    @connection.update!(destination: other)
+    moved = Change.last
+    [ @destination, other ].each { it.update!(name: "#{it.name} 2") }
+
+    assert_nil Change::Undo.new(moved, by: @person).run
+    assert_equal @destination, @connection.reload.destination
+  end
+
+  test "the saved secrets of an endpoint do not go back to another place" do
+    http = Destination::Http.create!(name: "orders", url: "https://one.example.com/orders")
+    http.update!(url: "https://two.example.com/orders")
+    moved = Change.last
+    http.update!(sign_in: "bearer", token: "canary")
+    before = state(http)
+
+    assert_equal "Token must be pasted again, because postie gives the saved one to no other place.", Change::Undo.new(moved, by: @person).run
+    assert_equal before, state(http)
+  end
+
+  test "a name that somebody else has now" do
+    mina, ravi = %w[ mina ravi ].map { User.create!(email_address: "#{it}@example.com") }
+    mina.update_handles([ { kind: "github", name: "octo" } ])
+    mina.update_handles([ { kind: "github", name: "mina" } ])
+    renamed = Change.last
+    ravi.update_handles([ { kind: "github", name: "octo" } ])
+
+    assert_match "belongs to another person", Change::Undo.new(renamed, by: @person).run
+    assert_equal "mina", mina.handles.sole.name
+    assert_equal ravi.id, Change.last.subject_id
+  end
+
+  test "an end that is gone, and a thing that is gone" do
+    other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
+    @connection.update!(destination: other)
+    moved = Change.last
+    @destination.destroy!
+    assert_equal "deploys is deleted.", Change::Undo.new(moved, by: @person).run
+
+    @connection.destroy!
+    assert_equal "github to alerts is deleted.", Change::Undo.new(moved, by: @person).run
+  end
+
+  test "an undo asks who may make the change" do
+    mina = User.create!(email_address: "mina@example.com")
+    mina.deactivate
+    mina.reactivate
+
+    assert_equal "You cannot deactivate yourself.", Change::Undo.new(Change.last, by: mina).run
+    assert_not mina.reload.deactivated_at?
+  end
+
+  test "half of a change never comes back" do
+    @source.update!(name: "Shop", kind: "stripe")
+    made = Change.last
+    Source.define_method(:put_back) { |values| update(values.slice("name")) }
+
+    assert_equal "postie could not put all of it back.", Change::Undo.new(made, by: @person).run
+    assert_equal [ "Shop", "stripe" ], @source.reload.then { [ it.name, it.kind ] }
+  ensure
+    Source.remove_method :put_back
+  end
+
+  private
+    def state(thing)
+      thing.class.find(thing.id).then { [ it.attributes.except("updated_at", "deactivated_at"), it.try(:deactivated_at?), it.try(:handles)&.map { |handle| [ handle.kind, handle.name ] }&.sort ] }
+    end
+
+    def everything
+      [ Source, Destination, Connection, User, Handle, RetiredCredential, Change ].map { |model| model.order(:id).map(&:attributes) }
+    end
+end

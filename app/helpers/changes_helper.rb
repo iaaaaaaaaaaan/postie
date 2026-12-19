@@ -1,0 +1,84 @@
+module ChangesHelper
+  PLACES = { "source" => "Sources", "destination" => "Destinations", "connection" => "Connections", "user" => "Users" }.freeze
+  MOST_COUNTED = 10_000
+
+  # To the log, with the changes of one kind of thing. Each page of the setup has it.
+  def changes_button(kind)
+    ui_button "Changes", href: changes_path(at: kind), icon: :clock
+  end
+
+  def undo_button(change)
+    ui_button "Undo", href: change_undo_path(change), method: :post, size: :sm, aria: { label: "Undo: #{change.actor_name} #{change.did} #{change.subject_name}" }
+  end
+
+  # Opens the dialog. What is about to go has a way back instead, and its time is not given twice.
+  def delete_button(thing)
+    going = thing.going?
+    ui_button "Delete", disabled: going, title: ("It is about to be deleted" if going), data: { action: "dialog#open" }
+  end
+
+  # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.
+  def place_options(chosen)
+    things = { "Sources" => Source.order(:name), "Destinations" => Destination.order(:name), "Connections" => Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id), "Users" => User.order(:email_address) }
+    groups = { "Everything of a kind" => PLACES.map { |kind, name| [ "All #{name.downcase}", kind ] }, **things.transform_values { |of_kind| of_kind.map { [ it.name, it.change_place ] } } }
+
+    if chosen&.include?(":") && groups.values.flatten(1).none? { |_, place| place == chosen }
+      type, id = chosen.split(":")
+      groups["Deleted"] = [ [ Change.newest_first.find_by(subject_type: type.classify, subject_id: id)&.subject_name || "Deleted #{type}", chosen ] ]
+    end
+
+    grouped_options_for_select(groups, chosen)
+  end
+
+  # Where a person sees the thing, unless it is gone.
+  def changed_thing(change)
+    case change.subject
+    in nil then change.subject_name
+    in Source => source then link_to change.subject_name, source_path(source)
+    in Destination => destination then link_to change.subject_name, edit_destination_path(destination)
+    in Connection => connection then link_to change.subject_name, edit_connection_path(connection)
+    in User then link_to change.subject_name, users_path
+    end
+  end
+
+  # What was, and what is since. Of a secret there is only a word for both.
+  def aspect_words(change, aspect)
+    if change.created? then aspect.is.text
+    elsif change.deleted? then aspect.was.text
+    elsif aspect.was.text == aspect.is.text then "changed"
+    else safe_join([ tag.del(aspect.was.text), ui_icon(:arrow_right, label: "to"), tag.ins(aspect.is.text) ], " ")
+    end
+  end
+
+  # As "Stripe is deleted in 30 s, with 2 connections and 14 events."
+  def going_words(thing, change)
+    left = seconds_to(change.deletes_at)
+    time = tag.span(left.positive? ? "in #{left} s" : "any moment now", data: { countdown_target: "left" })
+
+    along = going_along(thing)
+
+    safe_join([ thing.name, " is deleted ", time, (", with #{along}" if along), "." ])
+  end
+
+  def seconds_to(time)
+    [ (time - Time.current).ceil, 0 ].max
+  end
+
+  private
+    def going_along(thing)
+      counts =
+        case thing
+        in Source then { "connection" => thing.connections, "event" => thing.events }
+        in Destination then { "connection" => thing.goes_along, "delivery" => Delivery.where(connection: Connection.where(destination: thing)) }
+        in Connection then { "delivery" => Delivery.where(connection: thing) }
+        end
+
+      counts.filter_map { |name, things| how_many_go(name, things.limit(MOST_COUNTED + 1).count) }.to_sentence.presence
+    end
+
+    def how_many_go(name, count)
+      if count > MOST_COUNTED then "more than #{number_with_delimiter MOST_COUNTED} #{name.pluralize}"
+      elsif count.positive? then "#{number_with_delimiter count} #{name.pluralize(count)}"
+      end
+    end
+end

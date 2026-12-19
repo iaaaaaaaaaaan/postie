@@ -1,5 +1,5 @@
 class Source < ApplicationRecord
-  include Checks, Intake, Nameable, Rotation
+  include Checks, Deletable, Intake, Nameable, Recorded, Rotation
 
   RECENT_EVENTS = 50
   RECENT_BYTES = 2.megabytes
@@ -10,6 +10,7 @@ class Source < ApplicationRecord
   has_secure_token
   encrypts :token, deterministic: true
   encrypts :signing_secret
+  records_changes shows: %i[ name kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made ]
   has_many :events
   has_many :connections
   has_many :refused_requests
@@ -39,6 +40,14 @@ class Source < ApplicationRecord
     events.where(id: events.newest_first.limit(RECENT_EVENTS))
   end
 
+  def goes_along
+    connections.includes(:source, :destination)
+  end
+
+  def why_not_back(name, side)
+    "Its next webhook would say again what sends to it." if name == "kind" && side.value.nil?
+  end
+
   # What sends to the source, or nil until its first webhook says so.
   def sender
     Kind.find(kind)
@@ -50,10 +59,18 @@ class Source < ApplicationRecord
   end
 
   private
+    def words_for(name, value)
+      case name
+      when "kind" then Kind.find(value)&.title || super
+      when "signature_check" then Kind.find(value)&.title || super
+      else super
+      end
+    end
+
     # Another check has another secret, and no old one.
     def replace_signing_secret
       self.signing_secret_made = checker.present? && !checker.makes_secret?
       self.signing_secret = (new_signing_secret if signing_secret_made)
-      retired_credentials.secrets.delete_all
+      retired_credentials.secrets.each(&:destroy!)
     end
 end

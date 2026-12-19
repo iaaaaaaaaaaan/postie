@@ -10,3 +10,6 @@ Rails.application.config.filter_parameters += [
 # What can be a credential of a destination, or have one in it: a key as the user or in the query of a URL, and the address
 # of a channel, where anyone can post who knows it.
 Rails.application.config.filter_parameters += %w[ destination.user destination.url destination.address ]
+
+# A person is in the change log by their email address.
+Rails.application.config.filter_parameters += [ /\A(actor|subject)_name\z/ ]
