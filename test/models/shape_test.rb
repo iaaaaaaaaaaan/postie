@@ -97,7 +97,9 @@ class ShapeTest < ActiveSupport::TestCase
   test "a sample from postie and a request that was let in later teach nothing" do
     connection = connect("sender.login")
     stream_to(@source, :github, 100, random: Random.new(1))
-    stream_to(@source, :github, 10, random: Random.new(2)) { |payload, _| payload.except(:sender) }.each_slice(5).zip([ { refused_at: Time.current }, { headers: { "user-agent" => "postie" } } ]) { |ids, change| Event.where(id: ids).update_all(change) }
+    let_in, samples = stream_to(@source, :github, 20, random: Random.new(2)) { |payload, _| payload.except(:sender) }.each_slice(10).to_a
+    Event.where(id: let_in).update_all(refused_at: Time.current)
+    Event.where(id: samples).update_all("headers = headers || '{\"user-agent\":\"postie\"}'")
 
     judge
 

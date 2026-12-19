@@ -42,6 +42,19 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     assert @connection.lost_fields.sole.settled_at
   end
 
+  test "a judge that finds a field missing from a message that a person just replaced looks at the new message" do
+    judge = nil
+
+    Connection.transaction do
+      Connection.find(@connection.id).update!(transform: sending("Hello"))
+      judge = Thread.new { Shape::Judge.new(Source.find(@source.id)).judge }
+      wait_until_blocked 1
+    end
+
+    judge.value
+    assert @connection.lost_fields.sole.settled_at
+  end
+
   private
     # The table lock stops the judge where it holds the most locks, before it stores what it found.
     def while_judging

@@ -69,6 +69,34 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_text "Made for Discord"
   end
 
+  test "a version of any kind of destination, in steps or in code, works for any other" do
+    kinds = { "slack" => {}, "http" => { url: "https://api.example.com" }, "mail" => { address: "ana@example.com" }, "telegram" => { bot_token: "1234:#{"a" * 35}", chat_id: "-1001234567890" },
+      "discord" => { webhook_url: "https://discord.com/api/webhooks/1/secret" }, "mattermost" => { webhook_url: "https://chat.example.com/hooks/secret" } }
+    destinations = kinds.except("slack").map { |kind, config| Destination.find_kind(kind).create!(name: kind, **config) }
+    connection = connect_as users(:one), "By ", { path: "body.pusher.name" }
+    destinations.each { |destination| connection.update!(destination:, transform: Transform.starter(destination.kind)) }
+    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${mattermost.person(body.pusher.name)}` }" })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("summary", text: "History").click
+    destinations.map(&:name).push("deploys").each do |name|
+      select name, from: "Destination"
+      kind = Destination.find_by!(name:).kind
+      connection.versions.each_with_index do |version, n|
+        row = all(".history-version")[n]
+        next if row.has_no_button?("Use this version", wait: 0)
+        row.click_on "Use this version"
+        assert_selector ".history-version:nth-child(#{n + 1}) button", visible: :hidden
+        draft = JSON.parse(find("#connection_transform", visible: :hidden).value)
+
+        assert_nil Transform.validate(draft, kind), "#{version.kind} in #{kind}"
+        assert_equal version.transform, draft if version.kind == kind
+        assert_equal version.transform["mode"], draft["mode"]
+      end
+    end
+  end
+
   test "a field that moved is one press away in the draft, and a save settles it" do
     connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
     ids = lose_sender
