@@ -87,12 +87,15 @@ class FailuresTest < ApplicationSystemTestCase
     click_on "No longer needed"
     assert_selector "dialog[open]"
     receive_event(@github, body: '{"note":"meanwhile"}')
-    sleep 2
+    assert_not page.has_selector?(".line", text: "meanwhile", wait: 5), "the wire read itself again under the question"
     assert_selector "dialog[open]", text: "Nobody needs this one?"
 
+    within("dialog[open]") { click_on "Cancel" }
+    assert_selector ".line", text: "meanwhile", wait: 10
+
+    click_on "No longer needed"
     within("dialog[open]") { click_on "No longer needed" }
     assert_selector ".alert", text: "1 delivery of #deploys no longer counts as failed."
-    assert_selector ".line", text: "meanwhile"
     assert_no_selector ".card"
   end
 
@@ -126,9 +129,11 @@ class FailuresTest < ApplicationSystemTestCase
     visit root_path(choose: 1)
     assert_no_text "All on this page"
     tick event
+    # Chrome fails a look at an element of a page that it is leaving, so the address comes first.
     click_on "Go on"
-    assert_selector "h1", text: "Send event #{event.id} again"
+    assert_current_path new_resend_path, ignore_query: true
     click_on "Send again"
+    assert_current_path root_path
     assert_text "Sending 1 delivery again."
     assert Delivery.sole.pending?
   ensure
