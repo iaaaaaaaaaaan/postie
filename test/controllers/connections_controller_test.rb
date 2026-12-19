@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/delivery_test_helper"
 
 class ConnectionsControllerTest < ActionDispatch::IntegrationTest
+  include DeliveryTestHelper
+
   setup do
     sign_in_as users(:one)
     @source, @destination = sources(:github), destinations(:deploys)
@@ -26,6 +29,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get connections_path
 
     assert_select ".empty-state", /No connections yet.*to a destination/m
+    assert_select ".empty-state a[href=?]", root_path, "See what comes first"
     assert_select "a[href=?]", new_connection_path
   end
 
@@ -60,10 +64,61 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
     end
 
-    assert_redirected_to connections_path
+    assert_redirected_to root_path, "a first connection leads to the wire, which waits for its message"
     assert_equal "Created shop to deploys.", flash[:notice]
     connection = sources(:shop).connections.sole
     assert_equal [ @destination, sending("Paid") ], [ connection.destination, connection.transform ]
+  end
+
+  test "create leads back to the wire that waits for a first event" do
+    Event.delete_all
+
+    post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
+
+    assert_redirected_to root_path
+  end
+
+  test "create leads to the other connections once postie has sent a message" do
+    receive_event(@source, { @connection => :delivered })
+
+    post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
+
+    assert_redirected_to connections_path
+  end
+
+  test "update leads to the wire while it waits for a first message that did not arrive" do
+    receive_event(@source, { @connection => :failed })
+
+    patch connection_path(@connection), params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Paid").to_json } }
+
+    assert_redirected_to root_path
+  end
+
+  test "new starts with the ends that a link names" do
+    Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
+
+    get new_connection_path(source_id: sources(:shop), destination_id: @destination)
+    assert_equal [ "shop", "deploys" ], css_select("option[selected]").map(&:text).first(2)
+
+    get new_connection_path(source_id: "gone", destination_id: "gone")
+    assert_equal [ "alerts" ], css_select("option[selected]").map(&:text).first(1)
+  end
+
+  test "new starts with the source that sent last" do
+    receive_event(sources(:shop))
+
+    get new_connection_path
+
+    assert_select "#connection_source_id option[selected]", "shop"
+  end
+
+  test "new says what to do with the first message, and then no more" do
+    get new_connection_path
+    assert_select ".editor-lead", 0
+
+    Connection.delete_all
+    get new_connection_path
+    assert_select ".editor-lead", /click Send test to see it arrive, and then Create connection/
   end
 
   # A "<" takes the most room there, and 4 bytes are the longest character.

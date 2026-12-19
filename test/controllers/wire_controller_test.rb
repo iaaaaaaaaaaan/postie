@@ -10,22 +10,163 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     @github, @shop = sources(:github), sources(:shop)
   end
 
-  test "without a source, the wire asks for the name of one" do
+  test "without a source, the wire asks what sends, and one click makes the source" do
     Source.delete_all
 
     get root_path
 
-    assert_select "h1", "Name a source to get its URL"
-    assert_select "form[action='#{sources_path}'] input[name='source[name]']"
+    assert_select "h1", "What should postie listen to?"
+    assert_select "[aria-current=step]", /What sends/
     assert_select ".shell-place", /No source yet/
+    forms = css_select(".beacon-choices form").to_h { [ it.text.squish, it["action"] ] }
+    assert_select ".beacon a[href=?]", new_watch_path, "Watch a URL"
+    assert_equal Source::Kind::ALL.map(&:title) - [ "Generic webhook" ], forms.keys - [ "Something else" ]
+
+    post forms["Stripe"]
+    follow_redirect!
+    assert_equal [ "Stripe", "stripe" ], Source.sole.then { [ it.name, it.kind ] }
+    assert_select "[role=status]", "Listening for the first webhook from Stripe"
+
+    Source.delete_all
+    post forms["Something else"]
+    follow_redirect!
+    assert_nil Source.sole.kind
+    assert_select "[role=status]", "Listening for the first webhook"
+    assert_select ".beacon", /In the settings of the service, look for webhooks, and paste this URL there\./
+    assert_select ".menu-item", Source::Kind::ALL.size
   end
 
-  test "without an event, the wire has the URL of a source and a way to try it" do
-    get root_path
+  test "without an event, the wire has the URL of a source, where it goes, and two ways to try it" do
+    get root_path(source_id: @github.id)
 
     assert_select "h1", "Send a webhook here"
+    assert_select "[aria-current=step]", /First event/
     assert_equal hook_url(@github.token), css_select(".code-block code").first.text
+    assert_select ".beacon", /open Webhooks and click Add webhook\. Paste this URL as the Payload URL/
     assert_match "curl -X POST '#{hook_url(@github.token)}'", css_select(".code-block code").last.text
+    assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
+  end
+
+  test "without an event, the wire shows the source that a person made last" do
+    newest = Source.create!(name: "jobs", kind: "stripe") # neither the first nor the last by name
+
+    get root_path
+
+    assert_equal hook_url(newest.token), css_select(".code-block code").first.text
+  end
+
+  test "the waiting wire has the verify token of a sender that asks for one, and says when the sender checked the URL" do
+    @github.update!(kind: "meta")
+
+    get root_path(source_id: @github.id)
+    assert_select ".code-block", /Verify token.*#{@github.verify_token}/m
+    assert_select ".beacon .alert", 0
+
+    @github.check_url
+    get root_path(source_id: @github.id)
+    assert_select ".beacon .alert", /Meta checked this URL now\..*The verify token was right/m
+  end
+
+  test "the waiting wire says when no service can reach postie" do
+    {
+      "localhost" => true, "nas" => true, "postie.local" => true, "postie.internal" => true, "postie.home.arpa" => true, "postie.example.com" => false, "local.example.com" => false,
+      "127.0.0.1" => true, "192.168.0.7" => true, "100.101.102.103" => true, "169.254.1.2" => true, "100.1.2.3" => false, "93.184.216.34" => false,
+      "[::1]" => true, "[fe80::1]" => true, "[fd00::1]" => true, "[2001:4860:4860::8888]" => false
+    }.each do |host, shown|
+      get root_path, env: { "HTTP_HOST" => host }
+
+      assert_select ".beacon .alert", count: shown ? 1 : 0, text: /Only this network knows #{Regexp.escape host}\./
+    end
+  end
+
+  test "the first event asks where it goes, and each place leads on with it" do
+    Destination.delete_all
+    receive_event(@shop, name: "older")
+    event = receive_event(@github, name: "push")
+
+    get root_path
+
+    assert_select "[aria-current=step]", /Where it goes/
+    assert_select ".guide", /Where should it go\?.*An event is here: push from github\./m
+    assert_equal Destination.kinds.map { new_destination_path(kind: it.kind) }, css_select(".guide a").pluck("href")
+    assert_select ".wire-note", { text: /go nowhere yet/, count: 0 }, "the guide says it"
+
+    destination = Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a")
+    without_mail { get root_path }
+    assert_select ".guide a.button-primary[href=?]", new_connection_path(source_id: event.source_id, destination_id: destination), "deploys"
+    assert_select ".guide a", text: "Mail", count: 0
+  end
+
+  test "a first connection offers the event that came before it, and the wire says what becomes of it" do
+    connection = connect(@github)
+    event = receive_event(@github, name: "push")
+
+    get root_path
+    assert_select "[aria-current=step]", /First message/
+    assert_select ".guide", /github is connected to deploys.*The one that is here, push, came before/m
+    assert_select ".guide form[action=?]", event_release_path(event), "Send it now"
+
+    delivery = event.deliveries.create!(connection:)
+    get root_path
+    assert_select ".guide", /The first message is on its way.*postie sends push to deploys\./m
+    assert_select ".guide .guide-actions", 0
+
+    delivery.update!(status: :skipped)
+    get root_path
+    assert_select ".guide a[href=?]", edit_destination_path(connection.destination), count: 0
+    assert_select ".guide", /Nothing went to deploys.*left this event out\. Change what is wrong, and then send one more\./m
+    assert_select ".guide a[href=?]", edit_connection_path(connection)
+
+    delivery.update!(status: :failed, last_error: "The transform stopped: no text.")
+    get root_path
+    assert_select ".guide", /postie could not send the message.*The transform stopped: no text\./m
+    assert_select ".guide a[href=?]", edit_connection_path(connection)
+    assert_select ".guide a[href=?]", edit_destination_path(connection.destination)
+  end
+
+  test "a first message that was not taken says why, and leads to the destination and to another try" do
+    connection = connect(@github)
+
+    { retrying: "Slack answered 503 Service Unavailable.*postie tries again by itself", failed: "Slack answered 404 Not Found" }.each do |outcome, reason|
+      receive_event(@github, { connection => outcome })
+      get root_path
+
+      assert_select ".guide", /deploys did not take the message.*#{reason}/m
+      assert_select ".guide a[href=?]", edit_destination_path(connection.destination), "Edit deploys"
+      assert_select ".guide form[action=?]", source_samples_path(@github), "Send a sample"
+    end
+  end
+
+  test "a connection whose source has sent nothing waits for the next event" do
+    receive_event(@shop)
+    connect(@github)
+
+    get root_path
+
+    assert_select ".guide", /The next event from github goes there by itself/
+    assert_select ".guide a[href=?]", source_path(@github), "See its URL"
+  end
+
+  test "the wire says that the first message arrived, for an hour" do
+    connection = connect(@github)
+    event = receive_event(@github, { connection => :delivered })
+    event.deliveries.sole.update!(delivered_at: Time.current)
+
+    get root_path
+    assert_select ".progress-step.is-done", 4
+    assert_select ".guide", /deploys has your first message.*Slack answered 200 OK\. Each new event from github goes there by itself/m
+    assert_select ".guide a[href=?]", event_path(event), "See what was sent"
+    assert_select ".guide a", text: "See the URL", count: 0
+
+    event.update!(headers: { "user-agent" => "postie" })
+    receive_event(@github, { connection => :failed })
+    get root_path
+    assert_select ".guide", /This event was a sample/
+    assert_select ".guide a[href=?]", source_path(@github), "See the URL"
+
+    travel 61.minutes
+    get root_path
+    assert_select ".guide", 0
   end
 
   test "without an event, the wire says when a watched URL brings one, and sends the newest item" do
@@ -35,8 +176,27 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "h1", "The next new item shows up here"
     assert_select "[role=status]", "Watching for the first new item of A feed"
+    assert_select "[aria-current=step]", /First event/
     assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
+    assert_select ".beacon a[href=?]", source_path(watch.source), "URL, checks and more"
     assert_select ".code-block", 0
+  end
+
+  test "a first message of a watched URL has the newest item for another try" do
+    watch = watching "A feed"
+    Event.delete_all
+    receive_event(@shop)
+    connection = connect(watch.source)
+
+    get root_path
+    assert_select ".guide", /The next event from A feed goes there by itself/
+    assert_select ".guide form[action=?]", watch_newest_item_path(watch), "Send the newest item"
+    assert_select ".guide a[href=?]", source_path(watch.source), "See its checks"
+
+    receive_event(watch.source, { connection => :failed })
+    get root_path
+    assert_select ".guide", /deploys did not take the message/
+    assert_select ".guide form[action=?]", watch_newest_item_path(watch), "Send the newest item"
   end
 
   test "a line of an item says what it is called and what it says" do
@@ -98,6 +258,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [ [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
     assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
+    assert_select ".wire-note a[href=?]", new_connection_path(source_id: @github), "Send it somewhere"
   end
 
   test "a line of an event that was refused first says so" do
@@ -185,7 +346,8 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     delivery = receive_event(@github, { connect(@github) => :failed }).deliveries.sole
     {
       "451 4.7.1 Come back later" => "451 4.7.1 Come back later", "451-4.7.1 Come back later" => "451 4.7.1 Come back later", "404 page not found\n" => "404 page not found",
-      "400: bad thing" => "400 bad thing", "410" => "410", "4100 is no channel" => "410 4100 is no channel"
+      "400: bad thing" => "400 bad thing", "400, bad thing" => "400 bad thing", "400 - bad thing" => "400 bad thing", "410" => "410", "410:" => "410", "4100 is no channel" => "410 4100 is no channel",
+      "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found"
     }.each do |response_body, answer|
       delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code: response_body.first(3), response_body:)
 

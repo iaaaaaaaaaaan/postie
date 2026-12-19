@@ -1,0 +1,10 @@
+<%# locals: (title:, items:, done:) -%>
+<%# done is how many of the items are behind. %>
+<ol class="progress" aria-label="<%= title %>">
+  <% items.each_with_index do |item, index| %>
+    <%= tag.li class: [ "progress-step", "is-done": index < done ], aria: { current: ("step" if index == done) } do %>
+      <span class="progress-bead"><%= index < done ? ui_icon(:check, label: "Done") : index + 1 %></span>
+      <span><%= item %></span>
+    <% end %>
+  <% end %>
+</ol>

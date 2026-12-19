@@ -1,10 +1,14 @@
 <section class="beacon">
-  <h1 class="page-header-title">Name a source to get its URL</h1>
-  <p>A source is one place that sends you webhooks.</p>
-  <%= form_with model: Source.new, class: "beacon-form" do |form| %>
-    <%= form.text_field :name, label: "What will send you webhooks?", required: true, autocomplete: "off" %>
-    <%= form.submit "Get a URL" %>
-  <% end %>
-  <p>Does a service send none? postie can look at a URL of it and tell you what is new.</p>
+  <%= render "wire/first_steps", done: 0 %>
+  <h1 class="page-header-title">What should postie listen to?</h1>
+  <p>A service sends a webhook when something happens there. postie takes it, and tells a chat, a mailbox or another system. Pick the service, and postie gives you a URL for it.</p>
+  <div class="beacon-choices" role="group" aria-label="What sends">
+    <% Source::Kind::ALL.excluding(Source::Kind::GENERIC).each do |kind| %>
+      <%= ui_button kind.title, href: sources_path(source: { name: kind.title, kind: kind.key }), method: :post %>
+    <% end %>
+    <%= ui_button "Something else", href: sources_path(source: { name: Source::FIRST_NAME }), method: :post %>
+  </div>
+  <p>Not sure? Take <strong>Something else</strong>. The first webhook tells postie where it comes from.</p>
+  <p>Does a service send no webhooks? postie can look at a URL of it and tell you what is new.</p>
   <%= ui_button "Watch a URL", href: new_watch_path %>
 </section>

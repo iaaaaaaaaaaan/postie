@@ -88,6 +88,7 @@ class RecordsTest < ApplicationSystemTestCase
     click_on "Create connection"
     assert_text "Created github to disputes."
 
+    visit connections_path
     click_on "github to disputes"
     assert_text "This event comments on #214."
     assert_selector ".output-request-line", text: "/repos/acme/billing/issues/214/comments"

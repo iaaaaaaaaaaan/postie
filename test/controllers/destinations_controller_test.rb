@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/delivery_test_helper"
 
 class DestinationsControllerTest < ActionDispatch::IntegrationTest
+  include DeliveryTestHelper
+
   URL = "https://hooks.slack.com/services/T000/B000/secret"
 
   setup do
@@ -25,6 +28,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     get destinations_path
 
     assert_select ".empty-state", /No destinations yet.*receives messages/m
+    assert_select ".empty-state a[href=?]", root_path, "See what comes first"
     assert_select "a[href=?]", new_destination_path
   end
 
@@ -36,9 +40,49 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
       post destinations_path, params: { destination: { name: "alerts", webhook_url: URL } }
     end
 
-    assert_redirected_to destinations_path
+    destination = Destination.find_by!(name: "alerts")
+    assert_redirected_to new_connection_path(destination_id: destination), "the event that is here goes on into its message"
     assert_equal "Created alerts.", flash[:notice]
-    assert_equal URL, Destination.find_by!(name: "alerts").webhook_url
+    assert_equal URL, destination.webhook_url
+  end
+
+  test "create leads to the wire without an event, and to the other destinations once there is a connection" do
+    create = -> { post destinations_path, params: { destination: { name: "alerts", webhook_url: URL } } }
+
+    connect(sources(:github), "eng")
+    create.call
+    assert_redirected_to destinations_path
+
+    Event.delete_all
+    create.call
+    assert_redirected_to root_path
+  end
+
+  test "update leads to the wire while it waits for a first message that did not arrive" do
+    receive_event(sources(:github), { connect(sources(:github), "eng") => :failed })
+
+    patch destination_path(@destination), params: { destination: { name: "releases", webhook_url: "" } }
+
+    assert_redirected_to root_path
+  end
+
+  test "only the first destination has a name already, which is that of its kind, so a person starts with the next field" do
+    get new_destination_path(kind: "discord")
+    assert_select "#destination_name[autofocus]:not([value])"
+
+    Destination.delete_all
+    get new_destination_path(kind: "discord")
+    assert_select "#destination_name[value=Discord]"
+    assert_equal [ "destination[webhook_url]" ], css_select("[autofocus]").pluck("name")
+  end
+
+  test "edit leads on to a connection until there is one" do
+    get edit_destination_path(@destination)
+    assert_select "a[href=?]", new_connection_path(destination_id: @destination), "Connect it"
+
+    Connection.create!(source: sources(:github), destination: @destination, transform: sending("Hello"))
+    get edit_destination_path(@destination)
+    assert_select "a", text: "Connect it", count: 0
   end
 
   test "create without a name and with the URL of another site" do

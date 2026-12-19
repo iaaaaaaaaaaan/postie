@@ -6,14 +6,14 @@ class DestinationsController < ApplicationController
   end
 
   def new
-    @destination = kind.new
+    @destination = kind.new(name: (kind.title if Destination.none?))
   end
 
   def create
     @destination = kind.new(destination_params(kind))
 
     if @destination.save
-      redirect_to @destination.signed? ? edit_destination_path(@destination) : destinations_path, notice: "Created #{@destination.name}."
+      redirect_to after_create, notice: "Created #{@destination.name}."
     else
       render :new, status: :unprocessable_content
     end
@@ -24,7 +24,7 @@ class DestinationsController < ApplicationController
 
   def update
     if @destination.update(destination_params(@destination.class))
-      redirect_to destinations_path, status: :see_other, notice: "Updated #{@destination.name}."
+      redirect_to (FirstRun.new.stuck? ? root_path : destinations_path), status: :see_other, notice: "Updated #{@destination.name}."
     else
       render :edit, status: :unprocessable_content
     end
@@ -38,6 +38,17 @@ class DestinationsController < ApplicationController
   private
     def set_destination
       @destination = Destination.find(params[:id])
+    end
+
+    # A signed destination shows its secret first. In a first run, the way goes on to what is still missing.
+    def after_create
+      return edit_destination_path(@destination) if @destination.signed?
+
+      case FirstRun.new.step
+      when :source, :event then root_path
+      when :place then new_connection_path(destination_id: @destination)
+      else destinations_path
+      end
     end
 
     def kind

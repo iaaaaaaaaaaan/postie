@@ -38,6 +38,18 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match source.token, response.body
   end
 
+  test "create and update lead to the wire that waits for a first event" do
+    Event.delete_all
+
+    post watches_path, params: { watch: { name: "Releases", url: @site.url, every: "30", sign_in: "none" } }
+    assert_redirected_to root_path
+    follow_redirect!
+    assert_select ".beacon", /Watching for the first new item of Releases.*Found 1 item\. postie will send only new ones\./m
+
+    patch watch_path(Watch.sole), params: { watch: { every: "15" } }
+    assert_redirected_to root_path
+  end
+
   test "create says what is wrong, next to each field" do
     assert_no_difference -> { Source.count } do
       post watches_path, params: { watch: { name: "Releases", url: "example.com", every: "1", sign_in: "bearer", token: "a b\nc" } }

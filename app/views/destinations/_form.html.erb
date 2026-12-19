@@ -1,16 +1,17 @@
 <%# locals: (destination:, submit:) -%>
+<% named = destination.new_record? && destination.name? %>
 <%= render "ui/alert", title: "#{destination.title} is off", body: destination.class.obstacle, tone: :warning if destination.class.obstacle %>
 <%= render "ui/panel" do %>
   <%= form_with model: destination, class: "form-narrow", data: { controller: "setup" } do |form| %>
     <%= hidden_field_tag :kind, destination.kind, id: nil if destination.new_record? %>
-    <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off" %>
+    <%= form.text_field :name, required: true, autofocus: !named, autocomplete: "off" %>
     <% destination.fields.each do |field| %>
       <% if field.only.any? %>
         <%= tag.fieldset class: "field-only", disabled: !field.for?(destination), data: { setup_target: "only", setup_only: destination.model_name.param_key.then { |key| field.only.transform_keys { "#{key}[#{it}]" } } } do %>
           <%= setup_field form, field %>
         <% end %>
       <% else %>
-        <%= setup_field form, field %>
+        <%= setup_field form, field, autofocus: named && field == destination.fields.first %>
       <% end %>
     <% end %>
     <%= form.submit submit %>
