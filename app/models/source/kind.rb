@@ -414,8 +414,8 @@ class Source::Kind
   end
 
   private
-    # PostgreSQL stores no null character.
+    # PostgreSQL stores no null character. The limit comes before squish, which takes 100 bytes for each space of a run.
     def label(value)
-      value.delete("\0").squish.truncate(255).presence if value.is_a?(String)
+      value.first(10_000).delete("\0").squish.truncate(255).presence if value.is_a?(String)
     end
 end

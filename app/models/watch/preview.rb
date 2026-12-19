@@ -1,6 +1,6 @@
 # What postie finds at the URL of a watch that a person has not saved.
 class Watch::Preview
-  attr_reader :watch, :items, :problem
+  attr_reader :watch, :items, :remark, :problem
 
   def initialize(watch)
     @watch = watch
@@ -24,9 +24,11 @@ class Watch::Preview
   private
     def read
       listing = watch.listing
-      @paths = listing.paths?
       @items = listing.items
+      @remark = listing.remark
     rescue Watch::Unreadable => problem
       @problem = problem
+    ensure
+      @paths = listing&.paths?
     end
 end

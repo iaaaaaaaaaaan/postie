@@ -11,12 +11,14 @@ class Watch::Request
 
   ACCEPT = "application/json, application/atom+xml, application/rss+xml, application/xml;q=0.9, */*;q=0.5"
   MASK = "••••••••"
+  NO_SERVER = "postie found no server with this name."
 
   TIMEOUTS = { open_timeout: 5, read_timeout: 10, write_timeout: 10 }
   TIME_LIMIT = 20.seconds # for all redirects together
   SIZE_LIMIT = 5.megabytes
   REDIRECTS = %w[ 301 302 303 307 308 ]
   MOST_REDIRECTS = 5
+  LONGEST_HOST = 253 # characters of a name, as DNS has it
   LONGEST_WAIT = 1.day
 
   # Every address that is not of the public internet: https://www.iana.org/assignments/iana-ipv4-special-registry and
@@ -48,7 +50,7 @@ class Watch::Request
   rescue OpenSSL::SSL::SSLError => error
     raise unreadable([ "postie could not open a secure connection to it", error.message[/certificate verify failed \(.+\)/] ].compact.join(": ").concat("."))
   rescue SocketError
-    raise unreadable("postie found no server with this name.")
+    raise unreadable(NO_SERVER)
   rescue SystemCallError
     raise unreadable("postie could not connect to it.")
   rescue IOError, Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error
@@ -86,14 +88,17 @@ class Watch::Request
 
     # Without max_retries, Net::HTTP would ask a second time on its own. With ignore_eof, half an answer would pass for a whole one.
     def get(uri)
+      raise unreadable(NO_SERVER) if uri.hostname.size > LONGEST_HOST
+
       http = Net::HTTP.new(uri.hostname, uri.port)
       TIMEOUTS.each { |name, seconds| http.public_send(:"#{name}=", seconds) }
       http.use_ssl = uri.scheme == "https"
       http.max_retries = 0
       http.ignore_eof = false
-      http.ipaddr = public_address(uri.hostname) unless uri.hostname.casecmp?(URI(@watch.url).hostname)
+      http.ipaddr = uri.hostname.casecmp?(URI(@watch.url).hostname) ? @first_address : public_address(uri.hostname)
 
       http.start do
+        @first_address ||= http.ipaddr
         http.request(Net::HTTP::Get.new(uri, @left ? headers : headers.merge(@watch.sign_in_headers))) do |response|
           return [ response, (read(response) if response.is_a?(Net::HTTPOK)) ]
         end
@@ -111,7 +116,8 @@ class Watch::Request
     end
 
     # A person may watch a URL in their own network. A stranger may not send postie there. postie connects to the address
-    # that it looked at, so that the name cannot mean another one a moment later.
+    # that it looked at, so that the name cannot mean another one a moment later. Nor can the name of the watched URL, which
+    # nobody looks at: a redirect to it goes to the address that answered first.
     def public_address(hostname)
       addresses = Addrinfo.getaddrinfo(hostname, nil, nil, :STREAM).map(&:ip_address)
       inside = addresses.any? { |address| IPAddr.new(address).native.then { |ip| INSIDE.any? { it.include?(ip) } } }

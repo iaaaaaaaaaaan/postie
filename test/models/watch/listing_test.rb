@@ -71,6 +71,13 @@ class Watch::ListingTest < ActiveSupport::TestCase
     ], items.map(&:payload)
   end
 
+  test "an entry of JSON Feed has text, also where the feed has something else" do
+    entry = read('{ "version": "https://jsonfeed.org/version/1.1", "items": [ { "id": 1.50, "title": 2.0, "url": { "a": 1 }, "summary": 12 } ] }').sole
+
+    assert_equal "1.50", entry.id
+    assert_equal({ id: "1.50", title: "2.0", link: '{"a":1}', updated: nil, summary: "12" }, entry.payload)
+  end
+
   test "an object of other JSON is the event as it was sent" do
     items = read('{ "data": { "deploys": [ { "id": 7, "cost": 10.00, "of": { "key": "a" } } ] } }', items_path: "data.deploys")
 
@@ -94,8 +101,19 @@ class Watch::ListingTest < ActiveSupport::TestCase
     assert_equal read(feed.call("One")).map(&:key), read(feed.call(" One\n")).map(&:key)
   end
 
-  test "an entry that a feed lists twice counts once" do
-    assert_equal 1, read("<rss><channel>#{"<item><guid>1</guid></item>" * 2}</channel></rss>").size
+  test "an entry with the id of another one is left out, and not without a word" do
+    listing = ->(*guids) { Watch::Listing.of("<rss><channel>#{guids.map.with_index { |guid, index| "<item><guid>#{guid}</guid><title>#{index}</title></item>" }.join}</channel></rss>").tap(&:items) }
+
+    assert_equal %w[ 0 2 ], listing.call("a", "a", "b").items.map { it.payload[:title] }
+    assert_equal "1 entry has the id of another one, so postie leaves it out.", listing.call("a", "a", "b").remark
+    assert_equal "2 entries have the id of another one, so postie leaves them out.", listing.call("a", "a", "a").remark
+    assert_nil listing.call("a", "b").remark
+  end
+
+  test "a date that is none stays as it is, and so does a year without end" do
+    [ "soon", "1 Jan #{"9" * 100} 00:00:00 GMT" ].each do |date|
+      assert_equal date, read("<rss><channel><item><pubDate>#{date}</pubDate></item></channel></rss>").sole.payload[:updated]
+    end
   end
 
   test "a list with nothing in it is no fault" do
@@ -132,6 +150,35 @@ class Watch::ListingTest < ActiveSupport::TestCase
     assert_equal "The answer has 2,001 items, and postie reads at most 2,000. Watch a URL that lists fewer.", unreadable(list.call(2_001))
   end
 
+  test "repeated entries count for the limit, because postie has to read each of them" do
+    { "<rss><channel>%s</channel></rss>" => "<item/>", '<feed xmlns="http://www.w3.org/2005/Atom">%s</feed>' => "<entry/>", '{"version":"https://jsonfeed.org/version/1.1","items":[%s{}]}' => "{}," }.each do |feed, entry|
+      assert_match "The answer has #{feed.include?("[") ? "2,002" : "2,001"} items, and postie reads at most 2,000.", unreadable(format(feed, entry * 2_001))
+    end
+  end
+
+  test "an answer that takes too long to read is refused" do
+    with_time_limit(0.1.seconds) do
+      assert_equal "postie could not read the answer within 0.1 seconds. Watch a URL that lists less.", unreadable("[{\"id\":1,\"n\":#{"9" * 1_000_000}}]")
+    end
+  end
+
+  # An HTML parser opens each of these <b> again in each paragraph.
+  test "HTML that a parser makes a gigabyte of is read like any other" do
+    html = "<p>#{Array.new(380) { "<b a#{it}=1>" }.join}x#{"<p>x" * 10_000}"
+    before = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+
+    assert_equal 10_001, summary_of(html).count("x")
+    assert_operator Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - before, :<, 1
+  end
+
+  { "<p>One</p><p>Two<br>Three</p>" => "One\n\nTwo\nThree", "<DIV>One</DIV>Two" => "One\nTwo", "1 < 2 &amp; 3 > 2" => "1 < 2 & 3 > 2", "caf&eacute; &#8217; &check; &lt;b&gt;" => "café ’ ✓ <b>",
+    "<a title=\"a > b\" href='x'>One</a> <img alt='>'>two" => "One two", "<p don't>One</p>'" => "One\n'", "One<!-- <p>no > --> two<!-- no" => "One two",
+    "<script>if (a < b) { '<p>' }</script>One<STYLE type=a>p > a {}</STYLE> two<script>no" => "One two", "<!DOCTYPE html><?php no ?>One</ no>" => "One", "One<p title=\"no>" => "One", "<<b>b>One" => "<b>One" }.each do |html, text|
+    test "the text of #{html}" do
+      assert_equal text, summary_of(html)
+    end
+  end
+
   test "XML with entities of its own is refused, before they become text" do
     bomb = "<!DOCTYPE rss [<!ENTITY a \"#{"a" * 10}\"><!ENTITY b \"#{"&a;" * 10}\"><!ENTITY c \"#{"&b;" * 10}\">]><rss><channel><item><title>&c;</title></item></channel></rss>"
 
@@ -155,15 +202,27 @@ class Watch::ListingTest < ActiveSupport::TestCase
     assert_equal "Hi", read("#{doctype}<rss><channel><item><title>Hi</title></item></channel></rss>").sole.payload[:title]
   end
 
-  test "HTML that is too deep to read stays as it is" do
-    html = "<div>" * 1_000 + "deep"
-
-    assert_equal html, read(JSON.generate(version: "https://jsonfeed.org/version/1", items: [ { id: "1", content_html: html } ])).sole.payload[:summary]
+  test "HTML can be as deep as it likes" do
+    assert_equal "deep", summary_of("<div>" * 1_000 + "deep")
   end
 
   private
     def read(body, **paths)
       Watch::Listing.of(body, **paths).items
+    end
+
+    def summary_of(html)
+      read(JSON.generate(version: "https://jsonfeed.org/version/1", items: [ { id: "1", content_html: html } ])).sole.payload[:summary]
+    end
+
+    def with_time_limit(seconds)
+      limit = Watch::Listing::TIME_LIMIT
+      Watch::Listing.send(:remove_const, :TIME_LIMIT)
+      Watch::Listing.const_set(:TIME_LIMIT, seconds)
+      yield
+    ensure
+      Watch::Listing.send(:remove_const, :TIME_LIMIT)
+      Watch::Listing.const_set(:TIME_LIMIT, limit)
     end
 
     def unreadable(body, **paths)

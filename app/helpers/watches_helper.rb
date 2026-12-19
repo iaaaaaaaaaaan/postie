@@ -48,7 +48,7 @@ module WatchesHelper
 
   def what_comes_next(preview)
     if preview.fresh.nil?
-      "It only notes what is there now. Each item that comes after that is an event."
+      "When you save, postie only notes what is there at that moment. Each item that comes after that is an event."
     elsif preview.fresh.empty?
       "It knows all of them already."
     else
