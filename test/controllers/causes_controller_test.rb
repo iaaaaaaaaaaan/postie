@@ -89,6 +89,19 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".card form button", "Send all 2 again"
   end
 
+  test "what is on its way says how it goes" do
+    2.times { receive_event(@github, { @deploys => :failed }) }
+    first, second = Delivery.order(:id).to_a
+    Delivery.update_all(status: "pending")
+    get root_path
+    assert_select ".card.tone-info", /Sending 2 to #deploys again\s+These go out oldest first, up to 1 a second\./
+
+    first.update!(status: :delivered)
+    get root_path
+    assert_select ".card.tone-info", /Sending 1 to #deploys again\s+This one goes out next\./
+    assert second.reload.pending?
+  end
+
   test "a check whose answer got lost says that the message may be there" do
     delivery = receive_event(@github, { @deploys => :failed }).deliveries.sole
     delivery.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", error: "Slack did not answer in time.")
@@ -103,13 +116,23 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     @deploys.pause
     get root_path
     assert_select ".card form[action='#{cause_check_path(cause)}']", false
-    assert_select ".card-verdict", /paused, and nothing goes out until someone resumes it/
+    assert_select ".card-verdict", "github to #deploys is paused, and nothing goes out until someone resumes it."
+    assert_select ".card-actions a[href='#{edit_connection_path(@deploys)}']", "See the connection"
+
+    eng = connect(@github, "#eng")
+    eng.update!(destination: @deploys.destination)
+    receive_event(@github, { eng => :failed })
+    eng.pause
+    get root_path
+    assert_select ".card-verdict", "Every connection of these is paused, and nothing goes out until someone resumes it."
+    assert_select ".card-actions a[href='#{connections_path}']", "See the connections"
+    eng.destroy
 
     @deploys.resume
     @deploys.destination.update_columns(health: "throttled", next_turn_at: Time.utc(2030, 1, 1, 14, 2))
     get root_path
     assert_select ".card form[action='#{cause_check_path(cause)}']", false
-    assert_select ".card-verdict", "#deploys asked postie to wait until 14:02 UTC. Send them after that."
+    assert_select ".card-verdict", "#deploys asked postie to wait until 14:02 UTC. Send it after that."
 
     assert_no_enqueued_jobs { post cause_check_path(cause) }
     assert_match(/asked postie to wait/, flash[:alert])

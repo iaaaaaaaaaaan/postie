@@ -65,6 +65,6 @@ class Wire::Problem
   end
 
   def connections
-    @connections ||= Connection.where(id: cause.deliveries.failed.distinct.select(:connection_id)).includes(:source, :destination).order(:id).to_a
+    @connections ||= cause.failing_connections.to_a
   end
 end

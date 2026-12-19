@@ -140,6 +140,25 @@ class FailuresTest < ApplicationSystemTestCase
     cdp "Emulation.setScriptExecutionDisabled", value: false
   end
 
+  [ 320, 390, 1024, 1440 ].each do |width|
+    test "the counts of what failed and what is tried again keep their words whole at #{width}px" do
+      deploys, eng = connect(@github, "#deploys"), connect(@github, "#eng")
+      cause = Cause.behind(:setup, deploys.destination)
+      events = Event.insert_all!(Array.new(1280) { { source_id: @github.id, headers: {}, body: "1" } }, returning: :id).rows.flatten
+      Delivery.insert_all!(events.map { { event_id: it, connection_id: deploys.id, status: "failed", cause_id: cause.id, next_attempt_at: Time.current } })
+      receive_event(@github, { eng => :retrying })
+      emulate(scheme: "light", width:, touch: false)
+      sign_in_as users(:one)
+
+      assert_selector ".shell-alarm-count", count: 2
+      heights = evaluate_script("[ ...document.querySelectorAll('.brand-name, .shell-alarm strong, .shell-alarm-word') ].filter((one) => one.checkVisibility()).map((one) => [ one.textContent, one.getClientRects().length, one.offsetHeight ])")
+      assert heights.all? { |_, lines, height| lines == 1 && height < 40 }, heights.inspect
+      assert_equal page.evaluate_script("innerWidth"), page.evaluate_script("document.documentElement.scrollWidth")
+      links = cdp("Accessibility.getFullAXTree")["nodes"].select { |node| node.dig("role", "value") == "link" }.map { |node| node.dig("name", "value") }
+      assert links.any? { it.start_with?("1,280 failed 1 retrying") }, links.inspect
+    end
+  end
+
   test "the name of an event breaks between its parts on a narrow phone" do
     emulate(scheme: "light", width: 320, touch: false)
     receive_event(@github, name: "payment_intent.succeeded")

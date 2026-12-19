@@ -76,6 +76,10 @@ class Cause < ApplicationRecord
     destination || connection.destination
   end
 
+  def failing_connections
+    Connection.where(id: deliveries.failed.select(:connection_id)).includes(:source, :destination).order(:id)
+  end
+
   # Why no check can go out now, or nil: nothing needs one any more (:over), all of it is :paused, or :throttled.
   def obstacle
     if candidates.none?

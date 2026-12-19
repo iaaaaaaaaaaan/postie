@@ -82,6 +82,15 @@ module CausesHelper
     end
   end
 
+  # Where a person resumes what is paused.
+  def problem_resume(problem)
+    if problem.connections.one?
+      ui_button "See the connection", href: edit_connection_path(problem.connections.sole)
+    else
+      ui_button "See the connections", href: connections_path
+    end
+  end
+
   def send_rest_label(problem)
     if problem.state == :down then "Try it now"
     elsif problem.failed == 1 then "Send it again"
@@ -99,7 +108,7 @@ module CausesHelper
 
   # How the others go, after one of them did or because a person chose them.
   def going_in_words(problem)
-    "#{"One message arrived. " if problem.check&.arrived?}#{problem.going == 1 ? "This one goes" : "These go"} out oldest first, #{pace problem.target}."
+    "#{"One message arrived. " if problem.check&.arrived?}#{problem.going == 1 ? "This one goes out next" : "These go out oldest first, #{pace problem.target}"}."
   end
 
   def check_in_words(problem)
@@ -119,8 +128,8 @@ module CausesHelper
     case obstacle
     when :over then "Nothing of it is left to send."
     when :checking then "A check runs already."
-    when :paused then "#{cause.connection ? "#{cause.connection.name} is" : "Every connection of these is"} paused, and nothing goes out until someone resumes it."
-    when :throttled then "#{cause.target.name} asked postie to wait until #{cause.target.next_turn_at.to_fs(:time)} UTC. Send them after that."
+    when :paused then "#{cause.failing_connections.one? ? "#{cause.failing_connections.sole.name} is" : "Every connection of these is"} paused, and nothing goes out until someone resumes it."
+    when :throttled then "#{cause.target.name} asked postie to wait until #{cause.target.next_turn_at.to_fs(:time)} UTC. Send #{cause.deliveries.failed.one? ? "it" : "them"} after that."
     end
   end
 

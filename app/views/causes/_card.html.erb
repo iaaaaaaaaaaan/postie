@@ -4,7 +4,7 @@
   <% if problem.checking? %>
     <%= ui_button "Sending one…", icon: :refresh, disabled: true %>
   <% elsif problem.obstacle == :paused %>
-    <%= ui_button "See the connections", href: connections_path %>
+    <%= problem_resume problem %>
   <% elsif problem.obstacle.nil? %>
     <%= ui_button send_rest_label(problem), href: cause_check_path(cause), method: :post, variant: :primary, icon: :refresh, data: { turbo_submits_with: "Sending one…" } %>
   <% end %>

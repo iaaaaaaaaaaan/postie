@@ -78,6 +78,7 @@
     align-items: center;
     gap: var(--space-8);
     color: var(--tone-text);
+    white-space: nowrap;
   }
 
   .shell-nav {
@@ -210,7 +211,9 @@
     }
 
     .shell-alarm {
+      flex-wrap: wrap;
       justify-content: start;
+      row-gap: 0;
     }
 
     .shell-alarm-go {
@@ -358,6 +361,16 @@
   }
 
   @media (width < 768px) {
+    /* Both counts with their words are wider than a phone, so there only the icons tell them apart. */
+    .shell-alarm-count:has(+ .shell-alarm-count) .shell-alarm-word,
+    .shell-alarm-count + .shell-alarm-count .shell-alarm-word {
+      position: absolute;
+      inline-size: var(--space-4);
+      block-size: var(--space-4);
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
     /* A focused control never hides under the bar at the bottom. */
     :root:has(.shell) {
       scroll-padding-block-end: var(--space-128);
