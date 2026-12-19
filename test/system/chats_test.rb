@@ -74,8 +74,39 @@ class ChatsTest < ApplicationSystemTestCase
       show_pane "Output", width
       assert_text "postie cannot send mail yet."
       assert_selector ".output-subject"
+      check "Bundle a burst"
+      assert_text "Below: the last 3 events, bundled."
       assert_design "mail editor #{label}, Output while mail is off", lacking: [ "scroll regions" ]
     end
+  end
+
+  test "a burst for a chat or a mailbox is one message, outside of every thread" do
+    record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina")
+    google_chat "#{start_endpoint.url}/v1/spaces/a/messages?key=b&token=c"
+    Destination::Mail.create!(name: "team", address: "team@example.com")
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "eng", from: "Destination"
+    select "github", from: "Source"
+    mention "mina"
+    check "Bundle a burst"
+    assert_text "as many as fit eng. Below: the last 3 events, bundled."
+    select "number matches (46 here)", from: "Same thread when"
+    assert_text "as many as fit eng. It joins no thread. Below: the last 3 events, bundled."
+    within(".bursts") do
+      assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• push by.*\n• pull_request by .*jun.*\n• pull_request by .*\z/
+      assert_selector ".output-mention", exact_text: "@mina", count: 1
+    end
+
+    select "team", from: "Destination"
+    within(".bursts") do
+      assert_selector ".output-subject", exact_text: "3 events from github in 1 min"
+      assert_selector ".output-message-body", text: /\A• push by.*\n• pull_request by jun.*\n• pull_request by mina.*\z/
+    end
+    click_on "Create connection"
+    assert_text "Created github to team."
+    assert_equal 5, Connection.last.bundle_over
   end
 
   test "a follow-up joins the thread of the first message, and a mention reaches its person" do

@@ -5,7 +5,8 @@
 // are (`people`), where they are always of one kind.
 // A destination names the Send fields, adds formats (link, local time, mention) and tokens (@here), turns
 // an output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
-// shows it (`frame`). Its name here is the kind of its Ruby class, which sends the payload.
+// shows it (`frame`). One with `bundle` takes a burst of events as one message. Its name here is the kind
+// of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
@@ -180,6 +181,16 @@
   const slackMark = (nonce, markup) => "\u0001" + nonce + ":" + markup + "\u0002"
   const slackEscape = (value) => clean(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 
+  // The markup of the pieces that `read` gives.
+  const SLACK = {
+    text: (piece) => slackEscape(piece.text),
+    link: ({ href, text: label }) => `<${slackEscape(href).replace(/\|/g, "%7C")}${label === href ? "" : `|${slackEscape(label)}`}>`,
+    date: ({ at, text: fallback }) => `<!date^${at}^{date_short_pretty} at {time}|${slackEscape(fallback)}>`,
+    mention: ({ id }) => `<${/^[UW][A-Z0-9]+$/.test(id) ? "@" : "!"}${slackEscape(id)}>`,
+    code: (string) => `\`${slackEscape(string)}\``,
+    bold: [ "*" ], italic: [ "_" ], strike: [ "~" ]
+  }
+
   function slackHelpers(nonce, find) {
     return {
       text: clean, // what the other kinds need around a value, so that code moved from them still runs
@@ -219,11 +230,13 @@
     },
     helpers: slackHelpers,
 
-    // Slack takes 40,000 characters, and splits a message after about 4,000. A link or a mention goes whole.
+    // Slack takes 40,000 characters, and splits a message after about 4,000.
     bundle: {
-      max: 4000,
-      line: (message) => firstLine(message.replace(/<[^<>]*>/g, (markup) => markup.replace(/\s+/g, " "))),
-      plain: (line) => slackEscape(cut(slack.read(line).map((piece) => piece.text).join("")))
+      most: 4000,
+      message(pieces) {
+        const string = RichText.write(pieces, SLACK)
+        return { payload: { text: string }, size: string.length }
+      }
     },
 
     finalize(output, nonce) {
@@ -280,6 +293,7 @@
   // other fields are one line each: `extra` over the text, where typed styles say nothing, and `after` under it.
   function messenger({ title, helper, body, most, unit = "characters", localTime = false, mentions, extra = [], main = TEXT, after = [], ...kind }) {
     const fields = [ ...extra, main, ...after ]
+    const message = (pieces, heads, lines = []) => ({ shown: heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, ...heads, ...lines) })
     return {
       title, helper, fields, mentions, words: wordsOf(title), frame: "chat", tokens: {},
       calls: [ "text(value)", "link(url, label)", ...(mentions ? [ "person(login)" ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
@@ -294,11 +308,12 @@
         if (pieces && RichText.visible(pieces).trim() === "") return { error: `${title} needs ${main.name === "text" ? "text" : `a ${main.name}`}, and the ${main.name} is empty.` }
         const heads = extra.map((field) => RichText.parse(output[field.name], nonce, MOST)).map((head) => (head ? RichText.visible(head).replace(/\s+/g, " ").trim() : ""))
         const lines = after.map(({ name, list }) => (list ? listOf : RichText.line)(output[name], nonce))
-        const { size, error, payload, thread, shown } = pieces ? body(pieces, ...heads, ...lines) : { size: Infinity }
+        const { size, error, payload, thread, shown } = pieces ? message(pieces, heads, lines) : { size: Infinity }
         if (size > most) return { error: `The message is too long. ${title} takes at most ${grouped(most)} ${unit}, and First characters shortens a long value.` }
         if (error) return { error }
-        return { payload, thread, shown: shown || (heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces) }
+        return { payload, thread, shown }
       },
+      bundle: { most, message },
       ...kind
     }
   }
@@ -375,19 +390,13 @@
     threads: { cannot: "Teams takes a message without saying where it went, so a follow-up has nothing to reply to." },
     extra: [ { name: "title", label: "Title", heading: true, hint: "A title over the text, when it needs one." } ],
     body(pieces, title) {
-      const run = (piece, string) => ({
-        type: "TextRun", text: string,
+      const run = (piece) => ({
+        type: "TextRun", text: piece.text,
         ...(piece.bold && { weight: "Bolder" }), ...(piece.italic && { italic: true }), ...(piece.strike && { strikethrough: true }), ...(piece.code && { fontType: "Monospace" }),
         ...(piece.t === "link" && { selectAction: { type: "Action.OpenUrl", url: piece.href } })
       })
       // Each line is a block of its own, and an empty line is the space above the next one.
-      const lines = [ [] ]
-      for (const piece of pieces) {
-        piece.text.split("\n").forEach((string, k) => {
-          if (k) lines.push([])
-          if (string) lines[lines.length - 1].push(run(piece, string))
-        })
-      }
+      const lines = RichText.lines(pieces).map((line) => line.map(run))
       const blocks = lines.map((inlines, k) => ({ type: "RichTextBlock", spacing: k && lines[k - 1].length ? "None" : "Medium", inlines })).filter(({ inlines }) => inlines.length)
       if (title) blocks.unshift({ type: "RichTextBlock", inlines: [ { type: "TextRun", text: title, weight: "Bolder", size: "Medium" } ] })
       const content = { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4", msteams: { width: "Full" }, body: blocks }
@@ -503,6 +512,7 @@
     }
     return messenger({
       title, words, frame: "record", most: MOST, main: { name: "body", label: "Body", required: true },
+      bundle: null,
       threads: { cannot: "An issue has no thread. Instead, events with the same value in “Same issue for”, or in key of the JavaScript, comment on one issue." },
       extra: [ { name: "title", label: "Title", heading: true, hint: "Without a title, the first line of the body is the title." } ],
       after: [
@@ -669,12 +679,26 @@
 
   // ---------- bursts ----------
 
-  // A kind with `bundle` takes a burst of events as one message, with a line for each. `max` is the most
-  // characters of that message, `line` gives the line for a message, and `plain` the line without markup, for a
-  // line that is too long and has to be cut. A kind without markup needs only `max`.
-  const LISTED = 10, LINE = 300
-  const firstLine = (message) => (message.split("\n").find((line) => line.trim() !== "") || "").trim()
-  const cut = (line) => (line.length > LINE ? `${line.slice(0, LINE - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : line) // no half of an emoji
+  // A kind with `bundle` takes a burst of events as one message: a title, and a line for each of the first events, as
+  // many as fit. `message` makes the payload of its pieces, with the size that counts against `most`.
+  //
+  // It mentions everyone whom its events mention, also where a line has no room for that, since nothing else would
+  // tell them. Those of the events that are not listed stand at the end, up to a number that fits every kind.
+  const LISTED = 10, LINE = 300, NAMED = 20
+  const say = (string) => ({ t: "text", text: string })
+
+  function mentioned(pieces, already = []) {
+    const known = new Set(already.filter((piece) => piece.t === "mention").map((piece) => piece.id))
+    return pieces.filter((piece) => piece.t === "mention" && !known.has(piece.id) && known.add(piece.id)).flatMap((piece) => [ say(" "), piece ])
+  }
+
+  // What `deliver` sends, as one line of a bundle: its first line that says something, and whom the rest mentions.
+  function line(name, { payload, shown }) {
+    const pieces = shown || destinations[name].read(payload.text)
+    const first = RichText.lines(pieces).find((one) => RichText.visible(one).trim() !== "") || []
+    const short = RichText.shorten(RichText.trim(first), LINE)
+    return [ ...short, ...mentioned(pieces, short) ]
+  }
 
   function took(seconds) {
     const minutes = Math.max(1, Math.round(seconds / 60))
@@ -682,21 +706,20 @@
     return minutes < 48 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} d`
   }
 
-  // The payload of one message for `count` events, of which these are the first payloads.
-  function bundle(name, payloads, { count, source, seconds }, nonce) {
-    const d = destinations[name]
-    const { max, line = firstLine, plain = cut } = d.bundle
-    const title = d.finalize({ [d.main]: `${count} events from ${cut(clean(source).replace(/\s+/g, " "))} in ${took(seconds)}:` }, nonce).payload
-    const more = (listed) => (listed < count ? `\n…and ${count - listed} more` : "")
-    let text = title[d.main], listed = 0
-    for (const payload of payloads.slice(0, LISTED)) {
-      const whole = line(payload[d.main])
-      const next = `${text}\n• ${whole.length > LINE ? plain(whole) : whole}`
-      if (next.length + more(listed + 1).length > max) break
-      text = next
-      listed += 1
+  // The one message for these lines, oldest first: its payload, and its pieces for the preview.
+  function bundle(name, all, { source, seconds }) {
+    const { heading, bundle: { most, message } } = destinations[name]
+    const title = `${all.length} events from ${RichText.cut(clean(source).replace(/\s+/g, " "), 100)} in ${took(seconds)}`
+    for (let count = Math.min(all.length, LISTED); ; count--) {
+      const listed = all.slice(0, count), rest = all.slice(count)
+      const rows = [
+        ...(heading ? [] : [ [ say(`${title}:`) ] ]),
+        ...listed.map((one) => [ say("• "), ...one ]),
+        ...(rest.length ? [ [ say(`…and ${rest.length} more`), ...mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
+      ]
+      const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading ? [ title ] : [])
+      if (size <= most || count === 0) return { payload, shown }
     }
-    return Object.assign(title, { [d.main]: text + more(listed) })
   }
 
   // ---------- running ----------
@@ -762,5 +785,5 @@
     return Object.assign({}, result, { payload: done.payload, shown: done.shown, missing: [ ...e.missing ].slice(0, 5), thread })
   }
 
-  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, bundle, shortPath }
+  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, line, bundle, shortPath }
 })(globalThis)

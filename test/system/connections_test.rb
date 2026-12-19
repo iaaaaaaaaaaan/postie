@@ -284,9 +284,8 @@ class ConnectionsTest < ApplicationSystemTestCase
       select "15 minutes", from: "events within"
       assert_text "Past 10 events within 15 minutes"
 
-      last = sources(:github).events.newest_first.limit(12).reverse
-      payloads = last.first(10).map { { "text" => "#{it.headers["x-github-event"]} &lt;!here&gt;" } }
-      assert_equal Transform.bundle(payloads + [ {} ] * 2, "slack", source: "github", seconds: 900)["text"].gsub("&lt;", "<").gsub("&gt;", ">"), find(".output-message-body").text
+      lines = sources(:github).events.newest_first.limit(12).reverse.map { Transform.run(connection.transform, it.envelope, "slack", line: true).line }
+      assert_equal Transform.bundle(lines, "slack", source: "github", seconds: 900)["text"].gsub("&lt;", "<").gsub("&gt;", ">"), find(".output-message-body").text
     end
 
     select "billing", from: "Destination"

@@ -41,13 +41,17 @@ export class OutputPane {
   bursts() {
     const { state, destination, chosen, burstsTarget, bundleTarget, bundleHintTarget, bundlePreviewTarget, bundleSizeTargets: [ over, within ] } = this.editor
     burstsTarget.disabled = !destination.bundle
-    const on = bundleTarget.checked
+    const on = bundleTarget.checked, alone = this.editor.threading.thread ? " It joins no thread." : ""
     const sent = on && destination.bundle ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
     const name = chosen.textContent
     bundleHintTarget.textContent = on
-      ? `Past ${over.value} events within ${within.selectedOptions[0].textContent}, the rest of that time goes as one message, a line each, as many as fit ${name}.${sent.length > 1 ? ` Below: the last ${sent.length} events, bundled.` : ""}`
+      ? `Past ${over.value} events within ${within.selectedOptions[0].textContent}, the rest of that time goes as one message, a line each, as many as fit ${name}.${alone}${sent.length > 1 ? ` Below: the last ${sent.length} events, bundled.` : ""}`
       : `Off: each event goes to ${name} as a message of its own.`
-    bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.message(sent[0].input, { payload: this.editor.bundle(sent.map((r) => r.payload).reverse(), Number(within.value)) }) ] : []))
+    bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.bundled(sent[0].input, this.editor.bundle(sent.toReversed(), Number(within.value))) ] : []))
+  }
+
+  bundled(input, bundle) {
+    return this.editor.destination.frame === "mail" ? this.letter(bundle.payload) : this.message(input, bundle)
   }
 
   // A screen reader says whatever changes here, so only news does.
@@ -155,10 +159,7 @@ export class OutputPane {
     const first = this.firstOf(result)
     return [
       h("h3", { class: "output-title", text: this.editor.destination.words.preview }),
-      h("div", { class: "output-request" },
-        h("dl", { class: "output-headers" }, entry("From", headers.from), entry("To", request.request_line.replace(/^To: /, ""))),
-        h("p", { class: "output-subject", text: first ? `Re: ${first.result.payload.subject}` : subject }),
-        h("p", { class: "output-message-body", text: request.request_body })),
+      this.letter({ From: headers.from, To: request.request_line.replace(/^To: /, ""), subject: first ? `Re: ${first.result.payload.subject}` : subject, text: request.request_body }),
       result.thread && h("p", { class: "editor-muted", text: first ? `This mail answers the first one for ${result.thread}, from event #${first.input.event.id}, and keeps its subject.` : `The first mail for ${result.thread}. The next ones answer it.` }),
       h("p", { class: "editor-muted" }, "Plain text, with the Message-ID ", h("code", { text: headers["message-id"] }))
     ].filter(Boolean)
@@ -182,6 +183,14 @@ export class OutputPane {
       h("p", { class: "output-request-line", text: request.request_line }),
       request.request_body !== body && h("pre", { class: "output-payload", tabindex: "0", text: pretty(request.request_body) })
     ].filter(Boolean)
+  }
+
+  letter({ subject, text, ...headers }) {
+    const entries = Object.entries(headers).map(([ name, value ]) => entry(name, value))
+    return h("div", { class: "output-request" },
+      entries.length > 0 && h("dl", { class: "output-headers" }, entries),
+      h("p", { class: "output-subject", text: subject }),
+      h("p", { class: "output-message-body", text }))
   }
 
   reason(result) {

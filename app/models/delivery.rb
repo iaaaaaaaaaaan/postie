@@ -122,7 +122,7 @@ class Delivery < ApplicationRecord
     def run_bundle
       bundle = connection.deliveries.pending.where(bundle_at:).order(:id).limit(BUNDLED).lock("FOR UPDATE SKIP LOCKED")
       going = bundle.filter_map do |delivery|
-        sent = delivery.settle(Transform.run(connection.transform, delivery.event.envelope, destination.kind))
+        sent = delivery.settle(Transform.run(connection.transform, delivery.event.envelope, destination.kind, line: true))
         delivery.association(:event).reset
         [ delivery, sent ] if sent
       end
@@ -132,9 +132,9 @@ class Delivery < ApplicationRecord
       deliveries.first.post(deliveries.one? ? all_sent.first : one_for_all(all_sent, deliveries), deliveries)
     end
 
-    # It stands for events of any thread, so it joins none.
+    # Its events can belong to many threads, so it joins none. The next message of each goes on as if it had not been.
     def one_for_all(all_sent, deliveries)
-      Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:payload), destination.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
+      Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:line), destination.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
     end
 
     # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
