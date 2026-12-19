@@ -22,6 +22,8 @@ class Shape::Topics
     @shapes.fetch(topic) { @shapes[topic] = @source.shapes.find_by(topic:) || (new_shape(topic) if room?) } || new_shape(topic)
   end
 
+  def values_at(*topics) = topics.map { self[it] }
+
   def save!
     @shapes.each_value { it&.save! }
   end

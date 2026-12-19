@@ -27,7 +27,7 @@ const PAUSE = 300 // milliseconds without typing, before the server runs the cod
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
   static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix" ]
-  static values = { starter: Boolean, people: Array, lost: Number }
+  static values = { starter: Boolean, people: Array, lost: Number, away: Object }
 
   connect() {
     useIcons(this.iconsTarget)
@@ -38,14 +38,19 @@ export default class extends Controller {
     this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? stored : null
     this.left = {} // by kind of destination, what the user made for it
+    const { work, past, ...rest } = this.awayValue
+    if (work) {
+      this.resume(work)
+      Object.assign(this, rest)
+    }
     this.popover = new Popover(this.popoverTarget)
     this.thread = new ThreadSetting(this)
-    this.history = new History(this, this.hasHistoryTarget && this.historyTarget)
+    this.history = new History(this, this.historyTarget, past)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
     this.codePane = new CodePane(this, this.flowTarget)
     this.outputPane = new OutputPane(this, this.outputTarget)
-    if (new URLSearchParams(location.search).has("fix")) this.fix()
+    if (!work && new URLSearchParams(location.search).has("fix")) this.fix()
     this.load()
   }
 
@@ -55,6 +60,13 @@ export default class extends Controller {
     clearTimeout(this.pause)
     this.flowPane.destroy()
     clearTimeout(this.noticeTimer)
+  }
+
+  // The Back button of the browser shows a copy of the page, which Turbo makes when the user leaves. It takes along what
+  // the page does not show, so that the user finds everything as it was.
+  putAway() {
+    const { kept, known } = this.history
+    this.awayValue = { work: this.work(), starter: this.starter, left: this.left, past: { kept, known } }
   }
 
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
@@ -101,6 +113,34 @@ export default class extends Controller {
     return lost
   }
 
+  // The draft that a transform would make here.
+  draftOf(version) {
+    const { state } = this
+    this.state = { ...state }
+    this.use(version)
+    const draft = this.draft()
+    this.state = state
+    return draft
+  }
+
+  // All that the user made here, also the code behind the steps.
+  work() {
+    const { mode, flow, code, thread, writtenFrom, converted } = this.state
+    return structuredClone({ kind: this.kind, mode, flow, code, thread, writtenFrom, converted })
+  }
+
+  // Work for another kind of destination keeps what this one can send.
+  resume({ kind, ...work }) {
+    const { state } = this, from = Edges.destinations[kind]
+    Object.assign(state, structuredClone(work), { results: [], ranWith: null, request: null })
+    if (kind === this.kind) return
+    state.flow = convert(state.flow, from, this.destination).flow
+    if (state.code !== null) state.code = this.renameHelper(state.code, from)
+  }
+
+  // Code of a person behind the steps. Code that postie wrote is not kept there, since it can write that again.
+  get hidesCode() { return !this.isCode && this.state.code !== null }
+
   useVersion({ currentTarget }) { this.history.use(currentTarget.closest("[data-version]")) }
   restoreDraft() { this.history.restore() }
 
@@ -119,6 +159,7 @@ export default class extends Controller {
 
   fix() {
     if (!this.hasFixTarget) return
+    if (this.hidesCode) this.history.keep()
     this.use({ kind: this.kind, transform: this.fixed() })
     this.changed({ rerender: true })
     this.focusTransform()
@@ -270,24 +311,38 @@ export default class extends Controller {
 
   // ---------- steps or code ----------
 
-  // The flow becomes code once, and again only after the flow changed, so going back and forth loses nothing.
+  // The flow becomes code once, and again only after one of them changed, so going back and forth loses nothing.
   useMode(mode) {
     const { state } = this
     if (mode === state.mode) return
     if (mode === "javascript" && !(state.writtenFrom && sameFlow(state.flow, state.writtenFrom))) {
       const fault = Core.validate(compact(state.flow), this.edge)
       if (fault) return this.notice(fault.message)
+      if (this.hidesCode) {
+        this.history.keep({ ...this.work(), mode })
+        this.notice("This is the code of the steps as they are now. Your own code is still here, under Back to your draft.")
+      }
       this.write()
     }
-    if (mode === "visual" && !state.converted) this.notice("Code does not turn back into steps, so these start over. Until you save, JavaScript still has your code.")
+    if (mode === "visual") {
+      if (state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)) Object.assign(state, { code: null, writtenFrom: null, converted: false })
+      else this.notice(`Code does not turn back into steps, so these ${state.converted ? "are as you left them" : "start over"}. Until you save, JavaScript still has your code.`)
+    }
     Object.assign(state, { mode, results: [], ranWith: null })
     this.changed({ rerender: true })
     this.focusTransform()
   }
 
-  // After a change that draws the pane again.
+  // After a change that takes away what had the focus. A narrow screen can show another pane.
   focusTransform() {
-    this.flowTarget.querySelector(`[data-mode="${this.state.mode}"]`).focus()
+    const mode = this.flowTarget.querySelector(`[data-mode="${this.state.mode}"]`)
+    const target = mode.checkVisibility() ? mode : this.tabTargets.find((tab) => tab.tabIndex === 0)
+    target.focus()
+  }
+
+  // "Got it" takes the alarm away, with the button.
+  closedAlarm({ currentTarget, detail }) {
+    if (detail.success && (currentTarget.contains(document.activeElement) || document.activeElement === document.body)) this.focusTransform()
   }
 
   write() {
@@ -361,11 +416,10 @@ export default class extends Controller {
       this.notice("") // of the move before this one
       const untouched = this.starter && sameFlow(state.flow, this.starter)
       const own = this.fieldTarget.value !== this.carried && !(untouched && (!this.isCode || asWritten))
-      const { mode, flow, code, thread, writtenFrom, converted } = state
-      if (own) this.left[kind] = structuredClone({ mode, flow, code, thread, writtenFrom, converted })
+      if (own) this.left[kind] = { ...this.work(), kind }
       const left = this.left[this.kind]
       if (left) {
-        Object.assign(state, structuredClone(left))
+        this.resume(left)
         if (own) this.notice(`This is the transform you had for ${this.destination.title}. Switch back to ${from.title} for the one you just left.`)
       } else {
         const { flow: moved, lost } = convert(state.flow, from, this.destination)

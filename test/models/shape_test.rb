@@ -282,6 +282,18 @@ class ShapeTest < ActiveSupport::TestCase
     assert_equal [ "body.by", "body.author", 5 ], [ lost.path, lost.moved_to, lost.event_ids.size ]
   end
 
+  # At first some stars look like comments, and later all of them look like no other event.
+  test "a kind of event without a name that gets a look of its own loses no field" do
+    connection = connect("starred_at", "comment.body")
+
+    stream_to(@source, :github, 250, random: Random.new(90_000)) { |payload, _| payload.except(:action) }
+    Event.update_all("headers = '{}'")
+    judge
+
+    assert_operator @source.shapes.unnamed.count, :>, 1
+    assert_empty connection.lost_fields
+  end
+
   test "events without a name go by the fields that they share" do
     push = { ref: "main", commits: [ { id: "a1" } ], by: "Ana" }
     {

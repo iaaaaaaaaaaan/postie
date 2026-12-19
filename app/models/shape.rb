@@ -24,6 +24,10 @@ class Shape < ApplicationRecord
     end
   end
 
+  def named?
+    !topic.start_with?(UNNAMED)
+  end
+
   # Adds an event, and returns the paths of the fields that it lacks and that are gone by now. A shape of every topic
   # asks the one of the topic, since most topics never had most fields.
   def learn(seen, event, topic: nil)

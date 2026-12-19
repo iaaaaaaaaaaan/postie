@@ -80,10 +80,13 @@ class Shape::Judge
       end
     end
 
+    # What one look of events without a name no longer has, another can have, since an event can get into either. So a field
+    # of these is gone when no event has it any more.
     def learn(one)
       topic = @topics[one.topic]
+      from_every, from_topic = gone_from(@every, one, topic:), gone_from(topic, one)
 
-      { **gone_from(@every, one, topic:), **gone_from(topic, one) }
+      topic.named? ? { **from_every, **from_topic } : from_every
     end
 
     def gone_from(shape, one, topic: nil)
@@ -98,8 +101,8 @@ class Shape::Judge
     # Whether a field that was gone from these topics is back with this event. Another topic can have it all the time, so a
     # topic that lacks it for long enough by itself still does. One that forgot the field never had it since.
     def back?(path, one, topics)
-      one.fields.include?(path) && (topics.include?(one.topic) || topics.none? do |name|
-        field = @topics[name].known[path]
+      one.fields.include?(path) && (topics.include?(one.topic) || @topics.values_at(*topics).select(&:named?).none? do |topic|
+        field = topic.known[path]
         field.nil? || field.gone?(one.event.created_at.to_i)
       end)
     end
