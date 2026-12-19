@@ -15,13 +15,14 @@ class Wire
       "EXISTS (SELECT 1 FROM connections WHERE connections.source_id = sources.id) AS connected")
   end
 
-  def initialize(source: nil, find: nil, range: nil, attention: nil, before: nil, limit: nil)
+  def initialize(source: nil, find: nil, range: nil, attention: nil, before: nil, limit: nil, newest: nil)
     @source = source
     @find = find.to_s.squish.presence
     @range = range if RANGES.key?(range)
     @attention = attention.present?
     @before = before.to_i if before.to_i.positive?
     @limit = limit.to_i.clamp(PAGE, LONGEST)
+    @newest = newest
   end
 
   def attention?
@@ -43,11 +44,12 @@ class Wire
   end
 
   # The wire of an open page that someone reads still ends with the event that it ended with. It grows with each new one
-  # up to LONGEST, and then leaves out the newest.
+  # up to LONGEST, and then leaves out the newest. What arrives after the count is for the next time, because it would
+  # push out the last one.
   def down_to(last)
     ids = (find ? search : matching).where(id: last..).order(:id).limit(LONGEST + 1).ids
 
-    Wire.new(source:, find:, range:, attention: attention?, before: ids[LONGEST] || before, limit: [ ids.size, limit ].max)
+    Wire.new(source:, find:, range:, attention: attention?, before: ids[LONGEST] || before, limit: [ ids.size, limit ].max, newest: ids.last)
   end
 
   def with(**changes)
@@ -71,6 +73,7 @@ class Wire
       events = source ? source.events : Event.all
       events = events.where(created_at: RANGES.fetch(range).ago..) if range
       events = events.where(id: ...before) if before
+      events = events.where(id: ..@newest) if @newest
       events = events.where(Delivery.in_trouble.where("deliveries.event_id = events.id").arel.exists) if attention?
       events
     end

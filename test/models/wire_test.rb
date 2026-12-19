@@ -96,6 +96,16 @@ class WireTest < ActiveSupport::TestCase
     assert_equal({ source_id: @github.id, before: ids[200], limit: 200 }, page.call.with)
   end
 
+  test "a page that someone reads keeps its last event when more arrive while it is read" do
+    fill = -> { Event.insert_all!(Array.new(60) { { source_id: @github.id, headers: {}, body: "1" } }) }
+    fill.call
+    last = Event.minimum(:id)
+    wire = Wire.new.down_to(last)
+    fill.call
+
+    assert_equal [ 60, last, nil ], [ wire.lines.size, wire.lines.last.id, wire.older ]
+  end
+
   test "a page that someone reads keeps its filters and its length" do
     wire = Wire.new(source: @github, find: "a", range: "day", attention: "1", before: 9, limit: 100)
 
