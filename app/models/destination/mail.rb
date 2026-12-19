@@ -24,10 +24,9 @@ class Destination::Mail < Destination
       answer = mail.deliver_now!
       code, body = answer.respond_to?(:status) ? [ answer.status.to_i, answer.string ] : [ 250, "Taken by #{mail.delivery_method.class.name}" ]
       Destination::Delivered.new(exchange(mail, response_code: code, response_body: clean(body)), { message_id: mail.message_id, subject: mail.subject })
-    rescue Net::SMTPServerBusy => error
-      Destination::Retry.new(refused(mail, error), nil)
-    rescue Net::SMTPAuthenticationError, Net::SMTPFatalError, Net::SMTPSyntaxError, Net::SMTPUnknownError => error
-      Destination::Rejected.new(refused(mail, error))
+    rescue Net::SMTPServerBusy, Net::SMTPAuthenticationError, Net::SMTPFatalError, Net::SMTPSyntaxError, Net::SMTPUnknownError => error
+      exchange = refused(mail, error) # A refused sign-in is the same error for 454 and for 535, so the code decides.
+      exchange.response_code.in?(400..499) ? Destination::Retry.new(exchange, nil) : Destination::Rejected.new(exchange)
     rescue Timeout::Error
       Destination::Retry.new(exchange(mail, error: "The mail server did not answer in time."), nil)
     rescue SystemCallError, SocketError, IOError => error

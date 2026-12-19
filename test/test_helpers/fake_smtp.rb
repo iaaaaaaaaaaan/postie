@@ -4,7 +4,7 @@ require "socket"
 # An SMTP server on 127.0.0.1 that keeps the mails it takes. `answers` replaces its answer to a command:
 # FakeSmtp.new("RCPT" => "550 5.1.1 No such user").
 class FakeSmtp
-  ANSWERS = { "EHLO" => "250 fake", "HELO" => "250 fake", "MAIL" => "250 OK", "RCPT" => "250 OK", "DATA" => "354 Go on", "." => "250 2.0.0 Queued as 4F2A", "QUIT" => "221 Bye" }
+  ANSWERS = { "EHLO" => "250-fake\r\n250 AUTH PLAIN", "HELO" => "250 fake", "AUTH" => "235 Signed in", "MAIL" => "250 OK", "RCPT" => "250 OK", "DATA" => "354 Go on", "." => "250 2.0.0 Queued as 4F2A", "QUIT" => "221 Bye" }
 
   attr_reader :port, :mails
 

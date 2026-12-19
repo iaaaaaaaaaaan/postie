@@ -54,6 +54,9 @@ class Destination::MailTest < ActiveSupport::TestCase
     { "RCPT" => "550 5.1.1 No such user" } => [ Destination::Rejected, 550, "It refused this mail for good." ],
     { "." => "554 5.7.1 Spam" } => [ Destination::Rejected, 554, "It refused this mail for good." ],
     { "MAIL" => "530 5.7.0 Sign in first" } => [ Destination::Rejected, 530, "It refused postie's sign-in. Whoever runs this server checks the SMTP user and password." ],
+    { "AUTH" => "535 5.7.8 Wrong password" } => [ Destination::Rejected, 535, "It refused postie's sign-in. Whoever runs this server checks the SMTP user and password." ],
+    { "AUTH" => "454 4.7.0 Temporary authentication failure" } => [ Destination::Retry, 454, "It cannot take this mail right now." ],
+    { "AUTH" => "421 4.7.0 Too many sign-ins" } => [ Destination::Retry, 421, "It cannot take this mail right now." ],
     { "RCPT" => "451 4.7.1 Come back later" } => [ Destination::Retry, 451, "It cannot take this mail right now." ],
     { "." => "452 4.3.1 Full" } => [ Destination::Retry, 452, "It cannot take this mail right now." ]
   }.each do |answers, (outcome_class, code, words)|
@@ -107,6 +110,6 @@ class Destination::MailTest < ActiveSupport::TestCase
       @smtp&.stop
       @smtp = FakeSmtp.new(answers)
       DestinationMailer.delivery_method = :smtp
-      DestinationMailer.smtp_settings = { address: "127.0.0.1", port: @smtp.port }
+      DestinationMailer.smtp_settings = { address: "127.0.0.1", port: @smtp.port, user_name: "postie", password: "secret", authentication: "plain" }
     end
 end
