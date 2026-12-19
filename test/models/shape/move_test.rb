@@ -1,37 +1,55 @@
 require "test_helper"
 
 class Shape::MoveTest < ActiveSupport::TestCase
-  # A body as it was, the body after it, and where each field that left went.
+  LOGINS = %w[ ana ben chloe dana emil fay ]
+  PEOPLE = LOGINS.each_with_index.map { |login, n| { login:, id: 70 + n, email: "#{login}@example.com" } }
+  BOT = { login: "support-bot", id: 1, email: "bot@example.com" }
+
+  # How a body was, how it is now, and where each field went. Each gets the number of the event.
   {
-    "an object with another name" => [ { sender: { login: "octocat", id: 1 } }, { actor: { login: "hubot", id: 7 } }, { "sender" => "actor", "sender.login" => "actor.login", "sender.id" => "actor.id" } ],
-    "another name for the same value" => [ { total_price: "96.00" }, { current_total_price: "96.00" }, { "total_price" => "current_total_price" } ],
-    "the same name in other letters" => [ { user: { firstName: "Ana" } }, { user: { first_name: "Ben" } }, { "user.firstName" => "user.first_name" } ],
+    "an object with another name" => [ ->(n) { { sender: PEOPLE[n] } }, ->(n) { { actor: PEOPLE[n] } }, { "sender" => "actor", "sender.login" => "actor.login", "sender.id" => "actor.id", "sender.email" => "actor.email" } ],
+    "another name for the same values" => [ ->(n) { { by: LOGINS[n] } }, ->(n) { { author: LOGINS[n] } }, { "by" => "author" } ],
+    "the same name in other letters" => [ ->(n) { { user: { firstName: LOGINS[n] } } }, ->(n) { { user: { first_name: LOGINS[n] } } }, { "user.firstName" => "user.first_name" } ],
     "a longer way to the same name" => [
-      { invoice: { subscription: "sub_1" } }, { invoice: { parent: { subscription_details: { subscription: "sub_2" } } } }, { "invoice.subscription" => "invoice.parent.subscription_details.subscription" }
+      ->(n) { { invoice: { id: n, subscription: "sub_#{n}" } } }, ->(n) { { invoice: { id: n, parent: { subscription: "sub_#{n + 50}" } } } }, { "invoice.subscription" => "invoice.parent.subscription" }
+    ],
+    "everything in an object of its own" => [
+      ->(n) { { customer: PEOPLE[n], note: "Note #{n}", total: 900 + n } }, ->(n) { { data: { customer: PEOPLE[n], note: "Note #{n + 20}", total: 930 + n } } },
+      { "customer" => "data.customer", "customer.login" => "data.customer.login", "customer.id" => "data.customer.id", "customer.email" => "data.customer.email", "note" => "data.note", "total" => "data.total" }
     ],
     "an object with another name in each item" => [
-      { commits: [ { author: { name: "Ana", email: "ana@example.com" } } ] }, { commits: [ { committer: { name: "Ben", email: "ben@example.com" } } ] },
-      { "commits.*.author" => "commits.*.committer", "commits.*.author.name" => "commits.*.committer.name", "commits.*.author.email" => "commits.*.committer.email" }
+      ->(n) { { commits: [ { author: PEOPLE[n].slice(:login, :email) } ] } }, ->(n) { { commits: [ { committer: PEOPLE[n].slice(:login, :email) } ] } },
+      { "commits.*.author" => "commits.*.committer", "commits.*.author.login" => "commits.*.committer.login", "commits.*.author.email" => "commits.*.committer.email" }
     ],
-    "into a list" => [ { object: { ends_at: 5 } }, { object: { items: [ { ends_at: 6 } ] } }, { "object.ends_at" => "object.items.*.ends_at" } ],
-    "two objects that fit, and one with the old values" => [ { sender: { login: "octocat" } }, { actor: { login: "octocat" }, owner: { login: "hubot" } }, { "sender" => "actor", "sender.login" => "actor.login" } ],
-    "two objects that fit as well" => [ { sender: { login: "octocat" } }, { actor: { login: "hubot" }, owner: { login: "monalisa" } }, {} ],
-    "two fields that became one" => [ { first_name: "Ana", last_name: "Torres" }, { name: "Ana Torres" }, {} ],
-    "two fields with the value of one" => [ { owner: "octocat", author: "octocat" }, { user: "octocat" }, {} ],
-    "a field that came by chance" => [ { title: "Fix the parser" }, { locale: "en-US" }, {} ],
-    "a name that changed with the value" => [ { user: { login: "octocat" } }, { user: { username: "hubot" } }, {} ],
-    "another object with a common name" => [ { user: { name: "Ana", email: "ana@example.com" } }, { team: { name: "Platform", slug: "platform" } }, {} ],
-    "a small value that many fields have" => [ { draft: true, count: 1 }, { locked: true, size: 1 }, {} ],
-    "a value of another type" => [ { ends_at: 12 }, { period: { ends_at: "12 May" } }, {} ],
-    "nothing new" => [ { sender: { login: "octocat" } }, {}, {} ],
-    "out of each item" => [ { commits: [ { sha: "abc123" } ] }, { commits: [ {} ], sha: "abc123" }, {} ]
-  }.each do |name, (before, after, moves)|
-    test "#{name} gives #{moves.any? ? moves.map { |from, to| "#{from} in #{to}" }.to_sentence : "nothing to offer"}" do
-      before, after = [ before, after ].map { |body| Shape::Fields.of({ body: body.as_json }) }
-      left, arrived = before.paths - after.paths, after.paths - before.paths
-      gone = left.index_with { Shape::Judge::Gone.new(last: 1, since: 2, since_at: Time.current, arrived:) }
+    "a list with another name" => [ ->(n) { { tags: [ { name: LOGINS[n], color: "red" } ] } }, ->(n) { { labels: [ { name: LOGINS[n], color: "red" } ] } }, { "tags" => "labels", "tags.*.name" => "labels.*.name", "tags.*.color" => "labels.*.color" } ],
 
-      assert_equal moves.to_a.to_h { |pair| pair.map { "body.#{it}" } }, Shape::Move.all(gone, left.index_with { before[it] }, after)
+    "one of two people" => [ ->(n) { { customer: PEOPLE[n] } }, ->(n) { { buyer: PEOPLE[n], agent: BOT } }, {} ],
+    "another person" => [ ->(n) { { customer: PEOPLE[n] } }, ->(_) { { agent: BOT } }, {} ],
+    "a list of people" => [ ->(n) { { customer: PEOPLE[n] } }, ->(n) { { participants: [ PEOPLE[n], BOT ] } }, {} ],
+    "one item of a list" => [ ->(n) { { object: { ends_at: 5 + n } } }, ->(n) { { object: { items: [ { ends_at: 5 + n } ] } } }, {} ],
+    "out of each item" => [ ->(n) { { commits: [ { sha: "abc#{n}" } ] } }, ->(n) { { commits: [ {} ], sha: "abc#{n}" } }, {} ],
+    "one of two names that came, and not the one that always has the same" => [ ->(n) { { branch: "feature-#{n}" } }, ->(n) { { head: "feature-#{n + 10}", base: "main" } }, {} ],
+    "one of two states" => [ ->(n) { { state: %w[ open closed ][n % 2] } }, ->(n) { { status: %w[ open closed ][n % 2], earlier_state: "closed" } }, {} ],
+    "the value that it had before" => [ ->(n) { { state: %w[ open closed ][n % 2] } }, ->(n) { { previous_state: %w[ open closed ][n % 2] } }, {} ],
+    "the object that it was before" => [ ->(n) { { owner: PEOPLE[n] } }, ->(n) { { changes: { old: { owner: PEOPLE[n] } } } }, {} ],
+    "an amount in cents" => [ ->(n) { { amount: 2900 + n } }, ->(n) { { amount_cents: 100 * (2900 + n) } }, {} ],
+    "a currency, and not the amount that is in cents now," => [
+      ->(n) { { order: { amount: 2900 + n, currency: "EUR" } } }, ->(n) { { totals: { amount: 100 * (2900 + n), currency: "EUR" } } }, { "order.currency" => "totals.currency" }
+    ],
+    "two fields that became one" => [ ->(n) { { first_name: LOGINS[n], last_name: "Torres" } }, ->(n) { { name: "#{LOGINS[n]} Torres" } }, {} ],
+    "two fields with the values of one" => [ ->(n) { { owner: LOGINS[n], author: LOGINS[n] } }, ->(n) { { user: LOGINS[n] } }, {} ],
+    "a field that came by chance" => [ ->(n) { { title: "Fix #{n}" } }, ->(_) { { locale: "en-US" } }, {} ],
+    "another object with a common name" => [ ->(n) { { user: { name: LOGINS[n], email: "x" } } }, ->(n) { { team: { name: LOGINS[n], slug: "platform" } } }, {} ],
+    "a small value that many fields have" => [ ->(_) { { draft: true, count: 1 } }, ->(_) { { locked: true, size: 1 } }, {} ],
+    "a value of another type" => [ ->(n) { { ends_at: 12 + n } }, ->(n) { { period: { ends_at: "12 May" } } }, {} ],
+    "nothing new" => [ ->(n) { { sender: PEOPLE[n] } }, ->(_) { {} }, {} ]
+  }.each do |name, (before, after, moves)|
+    test "#{name} is #{moves.any? ? "where the fields went" : "no place to offer"}" do
+      was, is = [ before, after ].map { |body| Array.new(6) { |n| Shape::Fields.of({ body: body.call(n).as_json }) } }
+      left, arrived = [ was, is ].map { |events| events.flat_map(&:paths).uniq.reject { it.end_with?("*") } }.then { |old, new| [ old - new, new - old ] }
+      gone = left.index_with { Shape::Gone.new(field: nil, arrived:) }
+
+      assert_equal moves.to_h { |from, to| [ "body.#{from}", "body.#{to}" ] }, Shape::Move.all(gone, was + is)
     end
   end
 end

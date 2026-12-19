@@ -1,18 +1,17 @@
-# Looks at each new event of a source once, in their order, and finds the connections that read a field which the sender
-# stopped sending. It runs in a job of its own, after the fact, and neither locks nor writes a delivery or an event.
+# Learns the shape of each new event of a source once, in their order, and then looks at the messages that read a field
+# which the sender stopped sending. It runs in a job of its own, after the fact, and neither locks nor writes a delivery or
+# an event.
 class Shape::Judge
   EVENTS = 500 # at a time. Of a source that has more, postie looks at the newest.
   SLICE = 20
+  SAMPLES = 50 # of the newest events, and of those from before a field was gone
+  TIMES = 3 # at which fields went, to take samples from before
   LARGEST = 512.kilobytes
   SETTLED = 5.seconds # An event gets its id before it is stored, so others can still come before one that is younger.
 
-  # A field that an event lacks: the id of the last event with something in it, the id and the time of the first event
-  # without it, and the fields that are as new as that.
-  Gone = Data.define(:last, :since, :since_at, :arrived)
-
   def initialize(source)
-    @source, @topics = source, Shape::Topics.new(source)
-    @last_values = {}
+    @source = source
+    @last_values, @moves = {}, {}
   end
 
   def judge
@@ -22,29 +21,51 @@ class Shape::Judge
       @every = @source.shapes.lock("FOR UPDATE SKIP LOCKED").find_by(topic: Shape::EVERY)
       next unless @every && newest = newest_event
 
-      losses = @source.connections.includes(:destination, :lost_fields, :versions).order(:id).map { Shape::Losses.new(it, self) }
-      newest_of(@every.last_event_id + 1..newest).each_slice(SLICE) do |ids|
-        lacking = seen(ids).each_with_object([]) do |one, before|
-          one = @topics.place(one)
-          gone = learn(one)
-          before.each { |other, lost| lost.delete_if { |path, _| back?(path, one, [ other.topic ]) } }
-          losses.each { |each| each.forget { |path, topics| back?(path, one, topics) } }
-          before << [ one, gone ]
-        end
-        losses.each { it.add(lacking) }
-      end
-      @every.last_event_id = newest # also when postie judges none of them, so that it looks at each once
-      [ @every, @topics ].each(&:save!)
-      losses.each(&:save)
+      names = learn(@every.last_event_id + 1..newest)
+      @every.last_event_id = newest # also when postie learns from none of them, so that it looks at each once
+      @losses = @source.connections.includes(:destination, :lost_fields).order(:id).map { Shape::Losses.new(it, self) }
+      @losses.each(&:forget)
+      look_at_messages(names)
+      topics.save!(looked: newest)
+      @losses.each(&:save)
     end
   end
 
-  # Gives the events from the first one without these fields to this one, with the fields that each lacks. When they came,
-  # nobody could know that the fields were gone.
-  def earlier(one, gone)
-    newest_of(gone.values.map(&:since).min...one.event.id).each_slice(SLICE) do |ids|
-      yield seen(ids).map { @topics.place(it) }.map { |other| [ other, gone.select { |path, _| @topics[other.topic].usual?(path) && other.fields.lack?(path) } ] }
+  # Looks at the message of one connection again, since a person just saved it.
+  def review(connection)
+    @every = @source.shapes.find_by(topic: Shape::EVERY) or return
+    @losses = [ Shape::Losses.new(connection, self) ]
+    @losses.each(&:review!)
+  end
+
+  delegate :gone, :back?, to: :topics
+
+  # The fields that this event lacks, { path: Shape::Gone }.
+  def lost_by(one)
+    gone(one.topic).select { |path, _| one.fields.lack?(path) }
+  end
+
+  # Where the fields went that are gone from a topic, { path: new path }. When they left every topic at once, all events
+  # tell, and else only those of the topic.
+  def moves(topic)
+    @moves[topic] ||= { **moves_of(topics.gone_from_every, samples), **moves_of(topics.gone_from(topic), samples.select { it.topic == topic }) }.slice(*gone(topic).keys)
+  end
+
+  # Some events to compare messages by, and the places of a field: the newest, and the newest from before a field was gone
+  # that a message can read.
+  def samples
+    @samples ||= begin
+      names = topics.names | @losses.flat_map(&:topics)
+      left = names.flat_map { gone(it).to_a }.select { |path, _| @losses.any? { it.read?(path) } }.map { it.last.field }.uniq
+      before = left.map(&:since).uniq.max(TIMES).flat_map { newest_of(...it, SAMPLES) }
+
+      placed newest_of(..@every.last_event_id, SAMPLES) | before | left.map(&:last).uniq.max(SAMPLES)
     end
+  end
+
+  # These events with their topics, in their order.
+  def placed(ids)
+    ids.sort.each_slice(SLICE).flat_map { |some| seen(some).map { topics.place(it) } }
   end
 
   # What was in these fields when an event last had something there, by the id of that event for each path.
@@ -58,6 +79,8 @@ class Shape::Judge
   end
 
   private
+    def topics = @topics ||= Shape::Topics.new(@source, @every)
+
     # Without the samples that a person sends from postie, which have only some of the fields, the repeats of a webhook, which
     # say nothing new, and the requests that were let in after they were refused, which can be older than they seem.
     def events
@@ -69,8 +92,8 @@ class Shape::Judge
     end
 
     # The ids of the newest of these events, in their order.
-    def newest_of(range)
-      events.where(id: range).newest_first.limit(EVENTS).ids.reverse
+    def newest_of(range, limit = EVENTS)
+      events.where(id: range).newest_first.limit(limit).ids.reverse
     end
 
     def seen(ids)
@@ -80,30 +103,27 @@ class Shape::Judge
       end
     end
 
-    # What one look of events without a name no longer has, another can have, since an event can get into either. So a field
-    # of these is gone when no event has it any more.
-    def learn(one)
-      topic = @topics[one.topic]
-      from_every, from_topic = gone_from(@every, one, topic:), gone_from(topic, one)
-
-      topic.named? ? { **from_every, **from_topic } : from_every
+    # Returns the topics of these events.
+    def learn(range)
+      newest_of(range).each_slice(SLICE).flat_map { |ids| seen(ids).map { |one| topics.place(one).tap { topics.learn(it) }.topic } }.uniq
     end
 
-    def gone_from(shape, one, topic: nil)
-      paths = shape.learn(one.fields, one.event, topic:)
-      return {} if paths.empty?
+    # Each message gets the events that lack a field which it can read and that postie did not look at yet. When a field
+    # turns out to be gone, these are all since then.
+    def look_at_messages(names)
+      unseen = names.flat_map { gone(it).to_a }.filter_map { |path, left| first_unseen(left) if @losses.any? { it.read?(path) } }.min or return
 
-      fields = shape.known.slice(*paths)
-      newest = one.fields.paths.group_by { shape.known[it]&.from }.except(nil)
-      fields.transform_values { |field| Gone.new(field.last, field.since, Time.zone.at(field.since_at), newest.select { |from, _| from >= field.since }.values.flatten) }
+      newest_of(unseen..@every.last_event_id).each_slice(SLICE) do |ids|
+        lacking = placed(ids).map { |one| [ one, lost_by(one).select { |_, left| one.event.id >= first_unseen(left) } ] }
+        @losses.each { it.add(lacking) }
+      end
     end
 
-    # Whether a field that was gone from these topics is back with this event. Another topic can have it all the time, so a
-    # topic that lacks it for long enough by itself still does. One that forgot the field never had it since.
-    def back?(path, one, topics)
-      one.fields.include?(path) && (topics.include?(one.topic) || @topics.values_at(*topics).select(&:named?).none? do |topic|
-        field = topic.known[path]
-        field.nil? || field.gone?(one.event.created_at.to_i)
-      end)
+    def first_unseen(left)
+      left.field.looked ? left.field.looked + 1 : left.field.since
+    end
+
+    def moves_of(gone, events)
+      gone.any? ? Shape::Move.all(gone, events.map(&:fields)) : {}
     end
 end

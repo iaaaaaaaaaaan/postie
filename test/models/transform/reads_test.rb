@@ -32,11 +32,14 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "a value with a text for when it is empty" => [ text_with({ "fn" => "fallback", "value" => "someone" }), {} ],
     "a value in upper case" => [ text_with({ "fn" => "upper" }), { "body.sender.login" => "text" } ],
     "the URL of a link" => [ sending("By ").tap { it["steps"][0]["fields"]["text"] << value("body.title", { "fn" => "link", "url" => { "path" => "body.sender.url", "fns" => [] } }) }, { "body.sender.url" => "text" } ],
-    "a rule that compares it" => [ checking("is", "octocat"), { "body.sender.login" => "rule" } ],
-    "a rule that compares it with something else" => [ checking("is one of", "hubot, octobot"), { "body.sender.login" => "rule" } ],
-    "a rule for larger numbers than it had" => [ checking("greater than", "5000", path: "body.number"), { "body.number" => "rule" } ],
-    "a rule that asks whether it is there" => [ checking("is not empty"), {} ],
-    "a rule that asks whether it is missing" => [ checking("is empty"), {} ],
+    "a rule that compares it" => [ checking("is", "octocat"), { "body.sender.login" => "unsure" } ],
+    "a rule that compares it with something else" => [ checking("is one of", "hubot, octobot"), { "body.sender.login" => "unsure" } ],
+    "a rule for larger numbers than it had" => [ checking("greater than", "5000", path: "body.number"), { "body.number" => "unsure" } ],
+    "a rule that asks whether it is there" => [ checking("is not empty"), { "body.sender.login" => "rule" } ],
+    "a rule that asks whether it is missing" => [ checking("is empty"), { "body.sender.login" => "rule" } ],
+    "a rule about another field of the same object" => [ checking("is not empty", path: "body.sender.url", steps: [ send_step("s1", "By ", LOGIN) ]), { "body.sender.url" => "rule", "body.sender.login" => "text" } ],
+    "a rule about the whole object" => [ checking("is not empty", path: "body.sender", steps: [ send_step("s1", "By ", LOGIN) ]), { "body.sender" => "rule", "body.sender.login" => "text" } ],
+    "two rules that each stop it" => [ checking("is not empty", steps: checking("is not empty", path: "body.number")["steps"].each { it["id"] += "2" }), { "body.sender.login" => "rule", "body.number" => "rule" } ],
     "a rule and the text behind it" => [ checking("is not", "bot", steps: [ send_step("s1", "By ", LOGIN) ]), { "body.sender.login" => "text" } ],
     "a text behind a rule that stops this event" => [ checking("is", "closed", path: "body.action", steps: [ send_step("s1", LOGIN) ]), {} ],
     "a route with a Send for events without it" => [ route("is not empty", steps: [ send_step("s1", LOGIN) ], otherwise: [ send_step("s2", "Someone") ]), {} ],
@@ -58,11 +61,13 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "code that leaves out the colon before it" => [ code("return { text: body.title + (body.sender ? `: ${body.sender.login}` : '') }"), {} ],
     "code that joins what is there" => [ code("return { text: [ body.title, body.sender?.login ].filter(Boolean).join(' ') }"), {} ],
     "code that joins whatever it gets" => [ code("return { text: [ body.title, body.sender?.login ].join(' ') }"), { "body.sender.login" => "text" } ],
-    "code that asks whether it is there" => [ code("if (!body.sender) return null\nreturn { text: body.title }"), {} ],
-    "code that compares it" => [ code("if (body.sender?.login !== 'octocat') return null\nreturn { text: body.title }"), { "body.sender.login" => "rule" } ],
-    "code that skips when it is true" => [ code("if (body.sender?.admin) return null\nreturn { text: body.title }"), { "body.sender.admin" => "rule" } ],
+    "code that asks whether it is there" => [ code("if (!body.sender) return null\nreturn { text: body.title }"), { "body.sender" => "rule" } ],
+    "code that asks for the key" => [ code("if (!('sender' in body)) return null\nreturn { text: body.title }"), { "body.sender" => "rule" } ],
+    "code that asks for the object, and reads a field of it" => [ code("if (!body.sender) return null\nreturn { text: `By ${body.sender.login}` }"), { "body.sender" => "rule", "body.sender.login" => "text" } ],
+    "code that compares it" => [ code("if (body.sender?.login !== 'octocat') return null\nreturn { text: body.title }"), { "body.sender.login" => "unsure" } ],
+    "code that skips when it is true" => [ code("if (body.sender?.admin) return null\nreturn { text: body.title }"), { "body.sender.admin" => "unsure" } ],
     "code that looks it up in a table" => [ code("return { text: { octocat: 'Ana' }[body.sender?.login] }"), { "body.sender.login" => "text" } ],
-    "code that looks it up, with something for the others" => [ code("return { text: { octocat: 'Ana' }[body.sender?.login] || 'Someone' }"), { "body.sender.login" => "rule" } ],
+    "code that looks it up, with something for the others" => [ code("return { text: { octocat: 'Ana' }[body.sender?.login] || 'Someone' }"), { "body.sender.login" => "unsure" } ],
     "code that gives up on events without it" => [ code("if (body.sender?.login && body.sender.login !== 'octocat') return null\nreturn { text: body.title }"), {} ],
     "code that sends what Slack does not take" => [ code("return { blocks: [ { text: body.sender?.login } ] }"), {} ],
     "code that sends the whole body" => [ code("return { text: JSON.stringify(body) }"), {} ],
@@ -71,7 +76,7 @@ class Transform::ReadsTest < ActiveSupport::TestCase
   }.each do |case_name, (transform, missed)|
     test "what #{case_name} goes without" do
       assert_nil Transform.validate(transform, "slack")
-      assert_equal missed, missed(transform, "slack")
+      assert_equal missed, missed(transform, "slack", but: missed.keys)
     end
   end
 
@@ -112,7 +117,7 @@ class Transform::ReadsTest < ActiveSupport::TestCase
         transform = self.class.code("return #{output}")
 
         assert_nil Transform.validate(transform, kind.to_s)
-        assert_equal({ "body.#{path}" => "text" }.slice("body.#{path.presence || "*"}"), Transform.missed(transform, [ [ EVENT, ORDER ] ], kind.to_s).sole)
+        assert_equal({ "body.#{path}" => "text" }.slice("body.#{path.presence || "*"}"), missed(transform, kind.to_s, ORDER))
       end
     end
   end
@@ -121,11 +126,11 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     flow = Transform.starter("github_issues")
     flow["steps"][0]["fields"] = { title: "total", body: "paid_at", labels: "tags", key: "customer.id", state: "note" }.transform_values { [ self.class.value("body.#{it}") ] }
 
-    assert_equal %w[ total paid_at tags customer.id note ].to_h { [ "body.#{it}", "text" ] }, Transform.missed(flow, [ [ EVENT, ORDER ] ], "github_issues").sole
+    assert_equal %w[ total paid_at tags customer.id note ].to_h { [ "body.#{it}", "text" ] }, missed(flow, "github_issues", ORDER)
   end
 
   test "code that a flow became goes without the same fields" do
-    { sending("By ", LOGIN) => "text", self.class.checking("is", "octocat") => "rule", self.class.checking("is not empty") => nil, self.class.text_with({ "fn" => "fallback", "value" => "someone" }) => nil }.each do |flow, how|
+    { sending("By ", LOGIN) => "text", self.class.checking("is", "octocat") => "unsure", self.class.checking("is not empty") => "rule", self.class.text_with({ "fn" => "fallback", "value" => "someone" }) => nil }.each do |flow, how|
       assert_equal({ "body.sender.login" => how }.compact, missed(as_code(flow), "slack"), flow)
     end
   end
@@ -151,8 +156,7 @@ class Transform::ReadsTest < ActiveSupport::TestCase
           { t: "value", value: { path: "body.commits.1.author.name", fns: [] } } ] } } ] },
       { "body.sender.login" => "body.actor.login", "body.sender.id" => "body.actor.id", "body.commits" => "body.changes", "body.commits.*.author.name" => "body.changes.*.committer.name", "body.commits.*.url" => "body.changes.*.link" },
       { "body.sender.login" => "body.actor.login", "body.sender.id" => "body.actor.id", "body.commits.1.author.name" => "body.changes.1.committer.name", "body.commits" => "body.changes", "author.name" => "committer.name", '"url","fns"' => '"link","fns"' }
-    ],
-    "a value that moved into a list" => [ sending({ path: "body.data.object.ends" }), { "body.data.object.ends" => "body.data.object.items.*.ends" }, { "object.ends" => "object.items.0.ends" } ]
+    ]
   }.each do |case_name, (flow, moves, words)|
     test "#{case_name} move" do
       expected = words.reduce(flow.to_json) { |json, (from, to)| json.gsub(from, to) }
@@ -165,21 +169,62 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "body.sender.login" => "body.actor.login",
     "body?.sender?.login ?? 'x'" => "body?.actor?.login ?? 'x'",
     'body["sender"]["login"]' => "body.actor.login",
-    "const { login } = body.sender" => "const { login } = body.actor",
+    "const { login } = body.sender" => "const { login } = body.sender",
     "body.pull_request.sender.login" => "body.pull_request.sender.login",
     "const { sender } = body; sender.login" => "const { sender } = body; sender.login",
-    "body.sender.login_id" => "body.actor.login_id"
+    "body.sender.login_id" => "body.sender.login_id"
   }.each do |from, to|
     test "code that has #{from} gets #{to}" do
       assert_equal to, Transform.move({ mode: "javascript", code: from }, { "body.sender.login" => "body.actor.login" })["code"]
     end
   end
 
-  test "code gets a longer path, an odd name and an item of a list" do
-    moves = { "body.invoice.subscription" => "body.invoice.parent.details.subscription", "headers.x-event" => "headers.x-kind", "body.ends" => "body.items.*.ends" }
-    code = "body.invoice.subscription + headers['x-event'] + body.ends"
+  test "code gets a longer path and an odd name" do
+    moves = { "body.invoice.subscription" => "body.invoice.parent.details.subscription", "headers.x-event" => "headers.x-kind" }
 
-    assert_equal 'body?.invoice?.parent?.details?.subscription + headers["x-kind"] + body?.items?.[0]?.ends', Transform.move({ mode: "javascript", code: }, moves)["code"]
+    assert_equal 'body?.invoice?.parent?.details?.subscription + headers["x-kind"]', Transform.move({ mode: "javascript", code: "body.invoice.subscription + headers['x-event']" }, moves)["code"]
+  end
+
+  test "code reads an object from its new place as well, next to its fields" do
+    moves = { "body.sender" => "body.actor", "body.sender.login" => "body.actor.login" }
+
+    assert_equal "if (!body.actor) return null\nconst { id } = body.actor\nreturn { text: body.actor.login }",
+      Transform.move({ mode: "javascript", code: "if (!body.sender) return null\nconst { id } = body.sender\nreturn { text: body.sender.login }" }, moves)["code"]
+  end
+
+  # The sender of EVENT is in its actor now, so nobody has to guess who it was.
+  test "a message does not miss a field in an event that it would have left out anyway" do
+    moves = { "body.sender" => "body.actor", "body.sender.login" => "body.actor.login" }
+
+    { "octocat" => "rule", "hubot" => nil }.each do |right, how|
+      assert_equal({ "body.sender.login" => how }.compact, missed(self.class.checking("is", right), "slack", moves:), right)
+      code = self.class.code("if (body.sender?.login !== '#{right}') return null\nreturn { text: body.title }")
+      assert_equal({ "body.sender.login" => how }.compact, missed(code, "slack", moves:), right)
+    end
+  end
+
+  MOVES = { "body.sender" => "body.actor", "body.sender.login" => "body.actor.login", "body.commits.*.message" => "body.commits.*.title" }
+  GUARDED = "if (!body.sender) return null\nreturn { text: `By ${body.sender.login}` }"
+
+  # What a message does for an event of the new shape, next to what GUARDED did for the old one.
+  {
+    "the same from the new place" => [ GUARDED.gsub("sender", "actor"), { now: "send", before: "send", same: true, blank: false } ],
+    "nothing, since it still asks for the object" => [ "if (!body.sender) return null\nreturn { text: `By ${body.actor.login}` }", { now: "skip", before: "send", same: false, blank: false } ],
+    "a blank" => [ "return { text: `By ${body.actor.name}` }", { now: "send", before: "send", same: false, blank: true } ],
+    "a message of its own" => [ "return { text: body.title }", { now: "send", before: "send", same: false, blank: false } ],
+    "an error" => [ "return { text: body.sender.login }", { now: "error", before: "send", same: false, blank: false } ]
+  }.each do |outcome, (code, expected)|
+    test "a message next to the one before sends #{outcome}" do
+      assert_equal expected, compare(self.class.code(code), self.class.code(GUARDED), EVENT, old: false)
+    end
+  end
+
+  test "an event from before goes through the new message in its new shape" do
+    event = EVENT.deep_merge(body: { sender: { login: "hubot" }, commits: [ { id: "a1", message: "Fix it" }, { id: "b2" } ] }).tap { it[:body] = it[:body].except(:actor) }
+    flow = self.class.each_commit("message").tap { it["steps"][0]["fields"]["text"].push({ "t" => "text", "text" => " by " }, self.class.value("body.sender.login")) }
+
+    assert compare(Transform.move(flow, MOVES), flow, event, old: true)[:same]
+    assert compare(flow, flow, event, old: true)[:blank]
   end
 
   test "the code that a flow became reads a field from its new place" do
@@ -190,8 +235,15 @@ class Transform::ReadsTest < ActiveSupport::TestCase
   end
 
   private
-    def missed(transform, kind)
-      Transform.missed(transform, [ [ EVENT, LOST ] ], kind).sole
+    # Without the objects around a field that the message misses, which it then misses as well, but for those in `but`.
+    def missed(transform, kind, lost = LOST, moves: {}, but: [])
+      Transform.missed(transform, [ [ EVENT, lost, moves ] ], kind).sole.then do |found|
+        found.reject { |outer, _| but.exclude?(outer) && found.keys.any? { it.start_with?("#{outer}.") } }
+      end
+    end
+
+    def compare(transform, earlier, event, old:)
+      Transform.compare(transform, { kind: "slack", transform: earlier }, [ [ event, old, LOST, MOVES ] ], "slack").sole
     end
 
     def as_code(flow)

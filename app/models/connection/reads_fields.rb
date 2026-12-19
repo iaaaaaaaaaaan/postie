@@ -9,19 +9,8 @@ module Connection::ReadsFields
     after_update :check_lost_fields, if: -> { saved_change_to_transform? || saved_change_to_destination_id? }
   end
 
-  # Settles the lost fields that the message no longer misses in the last event without them.
+  # Looks at how the message does now for the events without these fields.
   def check_lost_fields
-    lost_fields.scope.group_by(&:last_event_id).each do |id, lost|
-      event = source.events.find_by(id:) or next
-      missed = missed_fields(event, lost) or next
-      lost.each { missed.include?(it.path) ? it.tap(&:unsettle).save! : it.settle }
-    end
+    Shape::Judge.new(source).review(self) if lost_fields.reset.any?
   end
-
-  private
-    def missed_fields(event, lost)
-      values = Shape::Judge.new(source).last_values(lost.to_h { [ it.path, it.last_had_id ] })
-
-      Transform.missed(transform, [ [ event.envelope, values ] ], destination.kind).sole&.keys
-    end
 end

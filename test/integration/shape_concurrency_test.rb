@@ -13,7 +13,7 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     @source = sources(:github)
     @slack = start_slack
     @connection = travel_to(1.week.ago) { connect(@source, "#{@slack.url}/services/deploys", transform: sending("By ", { path: "body.sender.login" })) }
-    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender) }
+    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
   end
 
   teardown { [ Attempt, Delivery, Event, Connection, Source ].each(&:delete_all) }
@@ -39,7 +39,7 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     end
 
     save.value
-    assert @connection.lost_fields.sole.settled_at
+    assert_predicate @connection.lost_fields.sole, :settled?
   end
 
   test "a judge that finds a field missing from a message that a person just replaced looks at the new message" do
@@ -52,7 +52,7 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     end
 
     judge.value
-    assert @connection.lost_fields.sole.settled_at
+    assert_predicate @connection.lost_fields.sole, :settled?
   end
 
   test "a judge finds nothing for a connection that a person just gave another source" do
