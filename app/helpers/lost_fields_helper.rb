@@ -22,12 +22,12 @@ module LostFieldsHelper
     }, " "
   end
 
-  # "Its message reads sender.login, so 3 messages went out with a blank."
+  # "Its message reads sender.login, so 3 messages went out with a blank. 2 messages with a blank did not arrive."
   def shape_effect(lost, who:)
-    reads = [ "#{who} reads ", field_names(lost.map(&:path)) ]
-    words = words_for(lost)
+    refused, words = words_for(lost).partition { |status, _| status == "refused" }.map { it.map(&:last) }
+    rest = refused.presence || (words.empty? ? [ "Nothing went out blank yet" ] : [])
 
-    safe_join [ *reads, words.any? ? ", so #{words.to_sentence}." : ". Nothing went out blank yet." ]
+    safe_join [ "#{who} reads ", field_names(lost.map(&:path)), (", so #{words.to_sentence}" if words.any?), ".", *rest.map { " #{it}." } ]
   end
 
   def field_names(paths)
@@ -63,7 +63,7 @@ module LostFieldsHelper
         ended = deliveries.group(:status).count.then { it.merge("refused" => refused, "failed" => it.fetch("failed", 0) - refused) }
 
         BLANKS.filter_map do |(read, status), words|
-          instance_exec(ended[status], some.many?, &words) if read == read_as && ended[status]&.positive?
+          [ status, instance_exec(ended[status], some.many?, &words) ] if read == read_as && ended[status]&.positive?
         end
       end
     end
