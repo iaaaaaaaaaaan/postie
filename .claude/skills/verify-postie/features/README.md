@@ -52,6 +52,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and the page of an event.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
 - [Issues, queues and buckets](./records.md) covers GitHub Issues, Linear, Amazon SQS and S3: the issue that events with one value share, the message and the object, and **Send test** for each.
+- [Message history and changed shapes](./message-history.md) covers **History** in the editor of a connection, and the alarm when a source stops sending a field that a message reads.
 - [SCIM](./scim.md) covers `/scim/v2/Users`, where Okta, and other SCIM 2.0 clients such as authentik, add users, change their email addresses, and deactivate and reactivate them.
 - [Sign-in](./sign-in.md) covers `/session/new`, `/passwords/new`, the password links, and sign-out.
 - [Sign-in with SSO](./sso.md) covers **Sign in with SSO**, which signs in through one OpenID Connect provider, and the mock provider that stands in for Okta.
