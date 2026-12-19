@@ -258,7 +258,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
       "google_chat" => "2 events from GitHub in 1 min:  \n• **[a\\_b](https://example.com/1)** for <chat-user data-user=\"users/107394625510\">  \n• **[c](https://example.com/2)** for sora",
       "telegram" => "2 events from GitHub in 1 min:\n• <b><a href=\"https://example.com/1\">a_b</a></b> for <a href=\"tg://user?id=531027746\">@#{J}mina</a>\n• <b><a href=\"https://example.com/2\">c</a></b> for sora",
       "matrix" => "2 events from GitHub in 1 min:<br>• <strong><a href=\"https://example.com/1\">a_b</a></strong> for <a href=\"https://matrix.to/#/@mina:example.org\">@mina</a><br>• <strong><a href=\"https://example.com/2\">c</a></strong> for sora",
-      "mattermost" => "2 events from GitHub in 1 min:\n• **[a\\_b](https://example.com/1)** for @mina.p#{J}\n• **[c](https://example.com/2)** for sora",
+      "mattermost" => "2 events from GitHub in 1 min:\n• **[a\\_b](https://example.com/1)** for #{J}@mina.p#{J}\n• **[c](https://example.com/2)** for sora",
       "mail" => "• a_b (https://example.com/1) for mina\n• c (https://example.com/2) for sora"
     }, bundles.except("teams").transform_values { written(it) })
     assert_equal "2 events from GitHub in 1 min", bundles["mail"]["subject"]

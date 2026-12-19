@@ -1,12 +1,12 @@
 require "test_helper"
 require "test_helpers/slack_test_helper"
-require "test_helpers/endpoint_test_helper"
+require "test_helpers/aws_test_helper"
 require "test_helpers/queue_test_helper"
 
 class Delivery::BundleTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
   include SlackTestHelper
-  include EndpointTestHelper
+  include AwsTestHelper
   include QueueTestHelper
 
   setup do
@@ -211,6 +211,30 @@ class Delivery::BundleTest < ActiveSupport::TestCase
     assert_operator content.size, :<=, 2_000
     assert_match(/\A25 events from github in 1 min:\n• push \\\*x{293}…\n• push 7\n.*• push 15\n…and 15 more\z/m, content)
     assert_equal 30, Delivery.delivered.count
+  end
+
+  # A consumer skips an ID that it had, and so does the queue. A bucket has one object at a key.
+  test "a burst whose try got no answer comes apart for a queue and for a bucket, and each event has its own ID there" do
+    receive 1..8
+    run_jobs_for 10.seconds
+    @answers = [ [ 503, {}, [ "no answer" ] ] ]
+    run_jobs_for 55.seconds
+    waiting = Delivery.pending.ids
+    assert_equal 3, waiting.size
+
+    sent = []
+    endpoint = start_endpoint do |request|
+      sent << (request.method == "PUT" ? [ request.path.split("/").last, request.headers["x-amz-meta-postie-delivery"] ] : JSON.parse(request.body).then { [ it["MessageDeduplicationId"], it.dig("MessageAttributes", "postie-delivery", "StringValue") ] })
+      [ 503, {}, [] ]
+    end
+    @connection.update!(transform: Transform.starter("sqs"), destination: Destination::Sqs.create!(name: "orders", queue_url: "#{endpoint.url}/123456789012/orders.fifo", **ACCESS_KEY))
+    run_due_jobs
+    assert_includes sent, [ "postie-#{waiting.first}" ] * 2
+
+    @connection.update!(destination: Destination::S3.create!(name: "archive", bucket_url: "#{endpoint.url}/acme-events", **ACCESS_KEY))
+    run_due_jobs
+    assert_includes sent, [ "#{Delivery.find(waiting.first).event_id}-postie-#{waiting.first}.json", "postie-#{waiting.first}" ]
+    assert_equal sent.flatten.map { it[/\d+(?=\.json\z|\z)/].to_i }.uniq - waiting, []
   end
 
   test "without a bundle, or for a destination that takes none, each event goes by itself" do

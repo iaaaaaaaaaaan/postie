@@ -13,7 +13,7 @@
 - `connections-edit` changes the source, the destination, or the flow of a connection.
 - `connections-pause` pauses a connection, in the list or on its page. postie still takes every event, and the deliveries wait. **Resume** sends them, oldest first.
 - `connections-held` says in the list and on the page of a connection what waits and why. [Deliveries](./deliveries.md) covers a destination that is down.
-- `connections-bundle` sends a burst, such as more than 5 events within a minute, as one message that lists the events. [Chats and mail](./chats.md) shows it for the other kinds. The editor shows that message. An HTTP endpoint gets each event for itself, so there the editor does not offer it.
+- `connections-bundle` sends a burst, such as more than 5 events within a minute, as one message that lists the events. [Chats and mail](./chats.md) shows it for the other kinds. The editor shows that message. An issue tracker, a queue, a bucket and an HTTP endpoint get each event by itself, and there the editor says why.
 - `connections-delete` deletes a connection and its deliveries after a confirmation.
 
 ## How to get to it (user POV)

@@ -289,7 +289,9 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
 
     select "billing", from: "Destination"
-    assert_no_text "Bundle a burst", normalize_ws: true
+    assert_text "No bundles here: the endpoint reads one event from each request."
+    assert_no_field "Bundle a burst", disabled: :all
+    assert_no_selector ".bursts .output-message"
     select "deploys", from: "Destination"
     assert_checked_field "Bundle a burst"
     click_on "Save"

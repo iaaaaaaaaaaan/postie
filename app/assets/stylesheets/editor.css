@@ -926,7 +926,7 @@
     border: 0;
     border-block-start: 1px solid var(--color-border);
 
-    &:disabled {
+    &:disabled :is(.field, .editor-ends) {
       display: none;
     }
 

@@ -3,7 +3,7 @@
 # Linear takes an ID for what it makes, in UUID v4 format, and makes nothing twice under one. postie writes its marks as
 # such IDs, so a lost answer can make no second issue, and each try asks for them before it makes anything.
 #
-# Linear takes 2,500 requests an hour for an API key. A 429 says how long to wait.
+# Linear takes 2,500 requests an hour for an API key, as fast as they come. After that, a 429 says how long to wait.
 # https://linear.app/developers/rate-limiting
 class Destination::Linear < Destination
   include IssueTracker

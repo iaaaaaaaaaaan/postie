@@ -40,7 +40,7 @@ module Transform
       return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources.generic))
     }
     function postieBundles(kind) {
-      return JSON.stringify(Boolean(PostieEdges.destinations[kind].bundle))
+      return JSON.stringify(!PostieEdges.destinations[kind].bundle.cannot)
     }
     function postieBundle(kind, lines, about) {
       return JSON.stringify(PostieEdges.bundle(kind, JSON.parse(lines), JSON.parse(about)).payload)

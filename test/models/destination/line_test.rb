@@ -224,8 +224,10 @@ class Destination::LineTest < ActiveSupport::TestCase
     end
   end
 
-  test "a kind whose platform names no number has no pace of its own" do
-    assert_empty [ Destination::Discord, Destination::Matrix, Destination::Mattermost, Destination::Mail ].filter_map { it.new.rate }
+  test "a kind whose platform names no pace, or one far above this, has none of its own" do
+    paced = [ Destination::Slack, Destination::Teams, Destination::GoogleChat, Destination::Telegram, Destination::GithubIssues ]
+
+    assert_equal paced, Destination.kinds.select { it.new(config: { chat_id: "42" }).rate }
   end
 
   test "a change of its setup tries a destination at once" do

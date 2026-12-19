@@ -2,7 +2,7 @@ require "net/http"
 
 # Sends a message as one HTTP request. A kind says what the request is (request_for), which of its values
 # postie must not keep (secrets), and, when the status does not tell, which answers count as delivered (accepts?)
-# and which ones ask postie to come again later (busy? and down?).
+# and which ones ask postie to come again later (busy? and failed?).
 module Destination::OverHttp
   extend ActiveSupport::Concern
 
@@ -56,7 +56,7 @@ module Destination::OverHttp
         response, body = send_out(request)
         exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
 
-        if down?(response) then Destination::Retry.new(exchange, nil)
+        if failed?(response) then Destination::Retry.new(exchange, nil)
         elsif busy?(response, body) then Destination::Retry.new(exchange, wait_for(response, body))
         elsif accepts.call(response, body) then Destination::Delivered.new(exchange, root_in(body))
         else Destination::Rejected.new(exchange)
@@ -140,7 +140,7 @@ module Destination::OverHttp
       response.is_a?(Net::HTTPTooManyRequests)
     end
 
-    def down?(response)
+    def failed?(response)
       response.is_a?(Net::HTTPServerError)
     end
 

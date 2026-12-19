@@ -92,7 +92,8 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
     assert Delivery.where(connection: @connection).all?(&:delivered?)
   end
 
-  # Also once the issue is there, since someone can delete it, and then two events would each open a new one.
+  # Also once the issue is there, since someone can delete it, and then two events would each open a new one. A line sends
+  # one at a time, but a slow turn can still be on its way when the next one starts.
   test "events of one issue take turns, so of two first ones at the same moment one opens it and the other comments on it" do
     issues = []
     tracker = start_endpoint do |request|
@@ -105,12 +106,13 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
 
     stub_const(Destination::GithubIssues, :API, tracker.url) do
       [ %w[ first second ], %w[ third fourth ] ].each do |pair|
-        first = send_message(pair.first)
+        first, second = pair.map { receive(it) }
+        opening = Thread.new { first.deliver }
         Timeout.timeout(5) { sleep 0.01 until @gate.num_waiting == 1 }
-        second = send_message(pair.last)
+        waiting = Thread.new { second.deliver }
         wait_until_blocked 1
         2.times { @gate << true }
-        [ first, second ].each(&:value)
+        [ opening, waiting ].each(&:value)
       end
     end
 

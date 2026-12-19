@@ -37,12 +37,17 @@ export class OutputPane {
     this.tell()
   }
 
-  // What a burst becomes, for a destination that takes it as one message: the recent events that the flow sends, bundled.
+  // What a burst becomes: the recent events that the flow sends, bundled. Or why this destination takes no bundles.
   bursts() {
     const { state, destination, chosen, burstsTarget, bundleTarget, bundleHintTarget, bundlePreviewTarget, bundleSizeTargets: [ over, within ] } = this.editor
-    burstsTarget.disabled = !destination.bundle
+    const { cannot } = destination.bundle
+    burstsTarget.disabled = Boolean(cannot)
+    if (cannot) {
+      bundleHintTarget.textContent = cannot
+      return bundlePreviewTarget.replaceChildren()
+    }
     const on = bundleTarget.checked, alone = this.editor.threading.thread ? " It joins no thread." : ""
-    const sent = on && destination.bundle ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
+    const sent = on ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
     const name = chosen.textContent
     bundleHintTarget.textContent = on
       ? `Past ${over.value} events within ${within.selectedOptions[0].textContent}, the rest of that time goes as one message, a line each, as many as fit ${name}.${alone}${sent.length > 1 ? ` Below: the last ${sent.length} events, bundled.` : ""}`

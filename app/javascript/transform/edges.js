@@ -5,8 +5,8 @@
 // are (`people`), where they are always of one kind.
 // A destination names the Send fields, adds formats (link, local time, mention) and tokens (@here), turns
 // an output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
-// shows it (`frame`). One with `bundle` takes a burst of events as one message. Its name here is the kind
-// of its Ruby class, which sends the payload.
+// shows it (`frame`). Its `bundle` makes one message of a burst of events, or says why it cannot. Its name here
+// is the kind of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
@@ -512,7 +512,7 @@
     }
     return messenger({
       title, words, frame: "record", most: MOST, main: { name: "body", label: "Body", required: true },
-      bundle: null,
+      bundle: { cannot: "No bundles here: each event opens an issue or comments on one. Events with the same value in “Same issue for” share one." },
       threads: { cannot: "An issue has no thread. Instead, events with the same value in “Same issue for”, or in key of the JavaScript, comment on one issue." },
       extra: [ { name: "title", label: "Title", heading: true, hint: "Without a title, the first line of the body is the title." } ],
       after: [
@@ -601,6 +601,7 @@
     title: "SQS queue",
     words: { gets: "the message the queue would get", becomes: "This event becomes the queue message below.", send: "Put a message in the queue, which ends the run.", part: "body", preview: "Queue message" },
     threads: { cannot: "A queue has no threads. Messages of one group reach the consumer of a FIFO queue in order." },
+    bundle: { cannot: "No bundles here: your consumer reads one event from each message." },
     beside: { name: "group", label: "Group", hint: "A value such as a customer ID. A FIFO queue keeps the order within one group." },
     check: (group) => !/^[!-~]{1,128}$/.test(group) && "A group is at most 128 letters, digits and marks, without spaces."
   })
@@ -609,6 +610,7 @@
     title: "S3 bucket",
     words: { gets: "the object the bucket would get", becomes: "This event becomes the object below.", send: "Store an object, which ends the run.", part: "body", preview: "Object" },
     threads: { cannot: "A bucket has no threads. Each event is an object of its own, under its own key." },
+    bundle: { cannot: "No bundles here: each event is an object of its own." },
     beside: { name: "key", label: "Key", hint: "Without a key, postie makes one of the source, the day and the event." },
     check: (key) => (key.endsWith("/") ? "The key ends with /, so the name of the object is missing." : key.split("/").some((part) => part === "." || part === "..") && "A key has no . or .. between its slashes, and no control characters.")
   })
@@ -630,6 +632,7 @@
     tokens: {},
     helpers: () => ({}),
     starter: { format: "{body}", values: { body: pill("body") } },
+    bundle: { cannot: "No bundles here: the endpoint reads one event from each request. “Most requests a second” in the destination slows a burst down." },
 
     finalize(output) {
       const more = Object.keys(output).filter((name) => !http.fields.some((f) => f.name === name))
@@ -679,8 +682,8 @@
 
   // ---------- bursts ----------
 
-  // A kind with `bundle` takes a burst of events as one message: a title, and a line for each of the first events, as
-  // many as fit. `message` makes the payload of its pieces, with the size that counts against `most`.
+  // A burst of events as one message: a title, and a line for each of the first events, as many as fit. In the `bundle`
+  // of a kind, `message` makes the payload of its pieces, with the size that counts against `most`.
   //
   // It mentions everyone whom its events mention, also where a line has no room for that, since nothing else would
   // tell them. Those of the events that are not listed stand at the end, up to a number that fits every kind.
