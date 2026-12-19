@@ -66,6 +66,18 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ @destination, sending("Paid") ], [ connection.destination, connection.transform ]
   end
 
+  # A "<" takes the most room there, and 4 bytes are the longest character.
+  test "what a page says about the longest names fits in a cookie" do
+    %w[ < 𝄞 ].each do |character|
+      [ @source, @destination ].each { it.update!(name: character * Nameable::LONGEST_NAME) }
+      patch connection_path(@connection), params: { connection: { transform: sending("Hello").to_json } }
+
+      assert_redirected_to connections_path
+      follow_redirect!
+      assert_select "[role=status]", /Updated #{character}{150} to #{character}{150}\./
+    end
+  end
+
   test "create with a flow that has an error" do
     transform = sending("Paid").tap { it["steps"] *= 2 }
 

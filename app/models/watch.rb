@@ -11,14 +11,15 @@ class Watch < ApplicationRecord
 
   encrypts :url
 
-  delegate :name, :name=, to: :source
+  delegate :name, :name=, :name_changed?, to: :source
+
+  include Nameable
 
   attribute :next_look_at, default: -> { Time.current }
 
   normalizes :url, with: ->(url) { url.strip.sub(/#.*\z/m, "") }
   normalizes :items_path, :id_path, with: ->(text) { text.strip.presence }
 
-  validates :name, presence: true
   validate :url_is_a_web_address
   validates :every, numericality: { only_integer: true, in: EVERY, message: "must be from #{EVERY.min} to #{EVERY.max}" }
   validates :items_path, :id_path, format: { with: Listing::Json::PATH, message: "must be names with dots between them, like data.deploys", allow_nil: true },
