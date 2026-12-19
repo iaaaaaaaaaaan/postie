@@ -4,11 +4,13 @@
 class Destination < ApplicationRecord
   include Setup
 
-  KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail Http ]
+  KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail GithubIssues Linear Sqs S3 Http ]
 
-  # What a delivery sends: an id that stays the same on every try, the payload, the event it came from, and the
-  # conversation it joins, if any.
-  Message = Data.define(:id, :payload, :event, :conversation) { def initialize(conversation: nil, **) = super }
+  # What a delivery sends: an id that stays the same on every try, the payload, the event it came from, the
+  # conversation it joins, if any, and the time before which no try of it can have gone out.
+  Message = Data.define(:id, :payload, :event, :conversation, :since) do
+    def initialize(event:, conversation: nil, since: event.created_at, **) = super
+  end
   Exchange = Data.define(:request_line, :request_headers, :request_body, :response_code, :response_body, :error)
   # `root` is what a follow-up needs to join the thread of this message, for a kind that has threads.
   Delivered = Data.define(:exchange, :root) { def initialize(exchange:, root: nil) = super }
@@ -37,6 +39,9 @@ class Destination < ApplicationRecord
 
   # Whether a follow-up can join the thread of an earlier message.
   def self.threads? = false
+
+  # Whether a conversation is one issue, which every connection of a source and every test of one shares.
+  def self.tracker? = false
 
   # What this kind mentions a person by, as a Handle::Kind, or nil when it cannot mention anyone.
   def self.handle = nil

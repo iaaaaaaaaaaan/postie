@@ -53,15 +53,13 @@ class Destination::Http < Destination
     # A transform can be JavaScript of a person, so this takes nothing for granted that edges.js checked.
     def request_for(message)
       payload = message.payload
-      body = payload["body"]
+      body = body_in(payload)
       method = payload.fetch("method", "POST")
-      raise Destination::Unsendable, "The body is empty." if body.blank? && body != false && !body.is_a?(Enumerable)
       raise Destination::Unsendable, "The method is POST, PUT, PATCH or DELETE." unless METHODS.include?(method)
 
-      body = JSON.generate(body) unless body.is_a?(String)
       timestamp = Time.current.to_i
       headers = {
-        "content-type" => json?(body) ? "application/json" : "text/plain; charset=utf-8",
+        "content-type" => type_of(body),
         "user-agent" => "postie/1.0",
         "x-postie-event" => message.event.id.to_s,
         "x-postie-source" => message.event.source.name.squish,
@@ -70,13 +68,6 @@ class Destination::Http < Destination
       }
 
       Request.new(method, uri_under(payload["path"]), headers, body)
-    end
-
-    def json?(text)
-      JSON.parse(text, allow_duplicate_key: true)
-      true
-    rescue JSON::ParserError
-      false
     end
 
     def sign(content)

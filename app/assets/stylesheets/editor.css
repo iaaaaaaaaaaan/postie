@@ -773,6 +773,10 @@
     font-size: var(--text-sm);
     font-weight: 600;
     line-height: var(--line-sm);
+
+    .flow-send-wide & {
+      min-inline-size: var(--space-96);
+    }
   }
 
   .flow-thread {
@@ -880,7 +884,8 @@
 
   /* ---------- Output ---------- */
 
-  .output-summary {
+  .output-summary,
+  .output-tags {
     display: inline-flex;
     flex-wrap: wrap;
     gap: var(--space-4);
@@ -965,6 +970,11 @@
 
   .output-message-body {
     white-space: pre-wrap;
+
+    /* Makes a link in the text large enough to tap, without moving the lines. */
+    a {
+      padding-block: var(--space-4);
+    }
   }
 
   .output-mention {
@@ -997,6 +1007,7 @@
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     line-height: var(--line-sm);
+    overflow-wrap: anywhere;
   }
 
   .output-headers {
@@ -1006,7 +1017,6 @@
     }
 
     dt {
-      margin-inline-end: var(--space-8);
       color: var(--color-text-muted);
       white-space: nowrap;
     }

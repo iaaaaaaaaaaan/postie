@@ -70,7 +70,7 @@ export default class extends Controller {
 
   // A mention shows the person, since markup can hold only their id.
   named(piece) {
-    const person = piece.t === "mention" && this.people.find((one) => one[this.kind] === piece.id)
+    const person = piece.t === "mention" && this.people.find((one) => one[this.destination.handle] === piece.id)
     return person ? { ...piece, text: `@${person.github || person.email.split("@")[0]}` } : piece
   }
 
@@ -109,7 +109,7 @@ export default class extends Controller {
       Object.assign(this.state, { loading: false, failed: true })
     }
     this.offerStarter()
-    this.render()
+    this.render({ loaded: true })
   }
 
   // A new connection that still has its first flow gets the starter of the source its events come from.
@@ -141,10 +141,12 @@ export default class extends Controller {
 
   // ---------- running ----------
 
-  render() {
+  // Code says nothing about the events, so its box stays when they arrive, with the focus of whoever types in it.
+  render({ loaded = false } = {}) {
     this.run()
     this.inputPane.render()
-    this.pane.render()
+    if (loaded && this.isCode) this.pane.paint()
+    else this.pane.render()
     this.thread.render()
     this.outputPane.render()
   }
@@ -201,7 +203,8 @@ export default class extends Controller {
         if (events === state.events) state.ranWith = version
         for (const { request, ...result } of results) {
           if (request) state.request = { id: result.id, ...request }
-          if (this.isCode) state.results[state.events.findIndex(({ event }) => event.id === result.id)] = result
+          // Only the server knows a limit such as that of the headers, so it can refuse what a flow made.
+          if (this.isCode || result.status === "error") state.results[state.events.findIndex(({ event }) => event.id === result.id)] = result
         }
       } catch (error) {
         if (question.signal.aborted) return

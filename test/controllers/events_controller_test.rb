@@ -184,8 +184,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "2026-12-11T12:00:01Z", "2026-12-11T12:01:01Z", "2026-12-11T12:02:01Z" ], css_select("summary time").pluck("datetime")
     assert_equal [
       [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], [ "Request headers", "POST ••••••••\ncontent-type: application/json" ], "There was no answer." ],
-      [ [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503", "<b>busy</b>\n later" ] ],
-      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer has no body." ]
+      [ "Slack answered 503 Service Unavailable. It failed on its side.", [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503", "<b>busy</b>\n later" ] ],
+      [ "Slack answered 200 OK.", [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer has no body." ]
     ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
     assert_select ".panel-footer", "Times are UTC. postie keeps the last 12 tries of each delivery."
   end

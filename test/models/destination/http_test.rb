@@ -160,6 +160,20 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  # So many values in one event take the search for them past Regexp.timeout.
+  test "a request goes out once, also when looking for its credentials takes too long, and what postie could not search it does not keep" do
+    endpoint = start_endpoint { |request| [ 200, {}, [ request.headers["cookie"] ] ] }
+    values = Array.new(4_600) { Digest::SHA256.hexdigest(it.to_s).first(8) }
+    body = { "pad" => "Paid by Ada. " * 80_000, "said" => values.last }
+
+    outcome = forward(url: endpoint.url).deliver(sending_payload("body" => body, "headers" => { "cookie" => values.map { "a=#{it}" }.join(";") }))
+
+    assert_instance_of Destination::Delivered, outcome
+    assert_equal 1, endpoint.requests.size
+    assert_equal "[postie did not keep this text, because it took too long to look for credentials in it.]", outcome.exchange.request_body
+    assert_not_includes outcome.exchange.to_h.to_json, values.last
+  end
+
   # "1" is in most timestamps and bodies. Nobody could read an attempt without it.
   test "a credential of a few characters is masked where it signs in, and changes nothing else that postie shows" do
     endpoint = start_endpoint { [ 400, {}, [ "1 of 101" ] ] }

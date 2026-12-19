@@ -12,6 +12,13 @@ class ConnectionsTest < ApplicationSystemTestCase
   LONG_NAME = "billing" * 20
   EVENTS = JSON.parse(Rails.root.join("test/fixtures/files/github_events.json").read)
 
+  BROKEN_VALUES = <<~JS
+    [ ...document.querySelectorAll(".output-headers dd") ].filter((value) => {
+      const lines = [ ...value.getClientRects() ]
+      return lines.length > 1 && !value.textContent.includes(" ") && lines.reduce((sum, line) => sum + line.width, 0) < value.parentElement.clientWidth
+    }).map((value) => value.textContent)
+  JS
+
   teardown { stop_emulating }
 
   %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
@@ -108,6 +115,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       click_on "Send test"
       assert_selector "[data-test=error]", text: "The test was refused"
       assert_design "code #{label}, Output", lacking: [ "scroll regions" ]
+      assert_empty evaluate_script(BROKEN_VALUES), "header values that break although they fit on a line"
 
       show_pane "Transform", width
       fill_in "JavaScript", with: "return body.missing.value"
@@ -293,6 +301,29 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Any event"
     assert_selector ".output-summary .badge", text: "22 send"
     assert_selector ".output-summary .badge", text: "0 skip"
+  end
+
+  test "a user types on in code while the events arrive, and its size stays the same after a reload" do
+    record_events
+    connection = connect_github({ mode: "javascript", code: "return null" })
+    sign_in_as users(:one)
+
+    with_events_held do
+      visit edit_connection_path(connection)
+      assert_text "Loading the recent events…"
+      find_field("JavaScript").send_keys(:end, " // <b>")
+      execute_script "window.release()"
+      assert_selector ".editor-event", count: EVENTS.size
+      send_keys " & on"
+    end
+    assert_field "JavaScript", with: "return null // <b> & on"
+    size = find(".editor-flow .editor-pane-note").text
+    assert_equal "#{JSON.generate(mode: "javascript", code: "return null // <b> & on").bytesize} B of 64 KB", size
+
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    visit edit_connection_path(connection)
+    assert_selector ".editor-flow .editor-pane-note", exact_text: size
   end
 
   test "Tab indents code, and Escape then Tab leaves it" do
@@ -802,6 +833,20 @@ class ConnectionsTest < ApplicationSystemTestCase
       EVENTS.each do |event|
         sources(:github).events.create!(headers: event["headers"], body: event["body"].to_json, created_at: event["event"]["received_at"])
       end
+    end
+
+    # The page gets its events once the test calls window.release.
+    def with_events_held
+      held = page.driver.browser.execute_cdp("Page.addScriptToEvaluateOnNewDocument", source: <<~JS)
+        const ask = window.fetch
+        window.fetch = async (url, options) => {
+          if (/\\/events$/.test(url)) await new Promise((release) => { window.release = release })
+          return ask(url, options)
+        }
+      JS
+      yield
+    ensure
+      page.driver.browser.execute_cdp("Page.removeScriptToEvaluateOnNewDocument", identifier: held["identifier"])
     end
 
     def newest

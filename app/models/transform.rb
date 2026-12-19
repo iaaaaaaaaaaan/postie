@@ -83,8 +83,9 @@ module Transform
       transform.is_a?(Hash) && transform["mode"] == "javascript"
     end
 
+    # As the editor writes and measures it. to_json would count a < as the 6 bytes of \u003c.
     def json_of(transform)
-      transform.to_json.tap do |json|
+      JSON.generate(transform.as_json).tap do |json|
         raise Fault, "The transform is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE
         raise Fault, "The transform has a null character, which postie cannot store." if json.match?(NULL)
       end

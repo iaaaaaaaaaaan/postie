@@ -77,6 +77,21 @@ class DestinationsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a phone shows all that a saved secret says" do
+    emulate(scheme: "light", width: 320, touch: true)
+    sign_in_as users(:one)
+
+    visit edit_destination_path(destinations(:deploys))
+    room, text = evaluate_script(<<~JS, find_field("Webhook URL"))
+      (() => {
+        const field = arguments[0], style = getComputedStyle(field), pen = document.createElement("canvas").getContext("2d")
+        pen.font = style.font
+        return [ field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), pen.measureText(field.placeholder).width ]
+      })()
+    JS
+    assert_operator text, :<=, room
+  end
+
   test "a user creates an endpoint, changes how postie signs in, and replaces its signing secret" do
     sign_in_as users(:one)
     visit new_destination_path
@@ -94,7 +109,7 @@ class DestinationsTest < ApplicationSystemTestCase
     destination = Destination::Http.find_by!(name: "billing")
     secret = destination.signing_secret
     assert_selector "code", text: secret
-    assert_field "Token", with: "", placeholder: "Saved. Paste a new one to replace it."
+    assert_field "Token", with: "", placeholder: "Saved. Paste to replace it."
 
     select "User and password", from: "Sign in"
     assert_no_field "Token"
@@ -127,7 +142,7 @@ class DestinationsTest < ApplicationSystemTestCase
     assert_text "Created alerts."
 
     click_on "alerts"
-    assert_field "Webhook URL", with: "", placeholder: "Saved. Paste a new one to replace it."
+    assert_field "Webhook URL", with: "", placeholder: "Saved. Paste to replace it."
     fill_in "Name", with: "incidents"
     click_on "Save"
     assert_text "Updated incidents."

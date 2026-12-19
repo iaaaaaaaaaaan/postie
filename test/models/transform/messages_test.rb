@@ -16,7 +16,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
       "google_chat" => "Deployed **billing-api** by <chat-user data-user=\"users/107394625510\"> at 2026-12-11 09:30 UTC  \n*See* [Fix it](https://example.com/1?a=1&b=2) ~~old~~ `v1`",
       "telegram" => "Deployed <b>billing-api</b> by <a href=\"tg://user?id=531027746\">@#{J}mina</a> at <tg-time unix=\"1796981400\" format=\"Dt\">2026-12-11 09:30 UTC</tg-time>\n<i>See</i> <a href=\"https://example.com/1?a=1&amp;b=2\">Fix it</a> <s>old</s> <code>v1</code>",
       "matrix" => "Deployed <strong>billing-api</strong> by <a href=\"https://matrix.to/#/@mina:example.org\">@mina</a> at 2026-12-11 09:30 UTC<br><em>See</em> <a href=\"https://example.com/1?a=1&amp;b=2\">Fix it</a> <del>old</del> <code>v1</code>",
-      "mattermost" => "Deployed **billing-api** by @mina.p#{J} at 2026-12-11 09:30 UTC\n*See* [Fix it](https://example.com/1?a=1&b=2) ~~old~~ `v1`",
+      "mattermost" => "Deployed **billing-api** by #{J}@mina.p#{J} at 2026-12-11 09:30 UTC\n*See* [Fix it](https://example.com/1?a=1&b=2) ~~old~~ `v1`",
       "mail" => "Deployed billing-api by mina at 2026-12-11 09:30 UTC\nSee Fix it (https://example.com/1?a=1&b=2) old v1"
     }, (KINDS - [ "teams" ]).to_h { [ it, text_of(send_to(it, flow, event)) ] })
   end
@@ -112,10 +112,13 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     end
   end
 
-  test "the text of a webhook right after a mention cannot make it the name of someone else" do
+  # The server splits a word of other letters in front of an @ at each . and -, and then finds @mina in it.
+  # https://github.com/mattermost/mattermost/blob/master/server/channels/app/mention_parser_standard.go
+  test "the text right before or after a mention cannot make it the name of someone else" do
     mention_mina
+    flow = sending(text("Assignee:"), value("body.by", { fn: "person" }), value("body.text"))
 
-    assert_equal "@mina.p#{J}.k", text_of(send_to("mattermost", sending(value("body.by", { fn: "person" }), value("body.text")), envelope("by" => "mina", "text" => ".k")))
+    assert_equal "Assignee:#{J}@mina.p#{J}.k", text_of(send_to("mattermost", flow, envelope("by" => "mina", "text" => ".k")))
   end
 
   test "Discord and Matrix ping only whom the flow mentions, whatever the text says" do
@@ -250,7 +253,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_equal [ "mina", [ "Mail has no mentions here, so mina stays plain text." ] ], send_to("mail", flow, envelope("by" => "mina")).then { [ text_of(it), it.missing ] }
 
     users(:one).deactivate
-    assert_equal "mina", text_of(send_to("discord", flow, envelope("by" => "mina")))
+    assert_equal [ "mina", [ "mina is deactivated in Users, so it stays plain text." ] ], send_to("discord", flow, envelope("by" => "mina")).then { [ text_of(it), it.missing ] }
   end
 
   MENTIONING = %w[ slack discord google_chat telegram matrix mattermost ]
@@ -273,6 +276,20 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     end
   end
 
+  test "a name that two people have still reaches neither after one of them is deactivated" do
+    mention_mina
+    users(:two).handles.create!([ { kind: "mattermost", name: "mina" }, { kind: "discord", name: "555555555555555555" } ])
+    flow = sending value("body.by", { fn: "person" })
+
+    users(:one).deactivate
+    assert_equal "mina", text_of(send_to("discord", flow, envelope("by" => "mina")))
+
+    users(:one).reactivate
+    users(:two).deactivate
+    assert_equal "mina", text_of(send_to("discord", flow, envelope("by" => "mina")))
+    assert_equal "<@80351110224678912>", text_of(send_to("discord", flow, envelope({ "by" => "mina" }, FROM_GITHUB)))
+  end
+
   test "nobody is mentioned by a handle that the value of a GitHub event cannot be" do
     users(:two).handles.create!(kind: "mattermost", name: "mina")
     users(:two).handles.create!(kind: "telegram", name: "531027746")
@@ -281,7 +298,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     [ "mina", "531027746" ].each do |by|
       assert_equal [ by, [ "Nobody in Users has the GitHub login #{by}, so it stays plain text." ] ], send_to("mattermost", flow, envelope({ "by" => by }, FROM_GITHUB)).then { [ text_of(it), it.missing ] }
     end
-    assert_equal "@mina#{J}", text_of(send_to("mattermost", flow, envelope({ "by" => "two@example.com" }, FROM_GITHUB)))
+    assert_equal "#{J}@mina#{J}", text_of(send_to("mattermost", flow, envelope({ "by" => "two@example.com" }, FROM_GITHUB)))
   end
 
   test "a person who has one name in two places is still one person" do
@@ -299,8 +316,8 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     kinds = Destination.kinds.index_by(&:kind)
 
     assert_equal kinds.keys.sort, labels.keys.sort
-    assert_equal kinds.transform_values { it.handle&.label }, labels.to_h { |kind, entry| [ kind, entry["mentions"] ] }
-    assert_equal kinds.select { |_, kind| kind.threads? }.keys.sort, labels.select { |_, entry| entry.dig("threads", "by") }.keys.sort
+    assert_equal kinds.transform_values { it.handle&.label }.merge("github_issues" => Handle::GITHUB.label), labels.to_h { |kind, entry| [ kind, entry["mentions"] ] }
+    assert_equal kinds.select { |_, kind| kind.threads? && !kind.tracker? }.keys.sort, labels.select { |_, entry| entry.dig("threads", "by") }.keys.sort
   end
 
   test "a transform names the value that keeps one thread, in steps and in code" do

@@ -27,6 +27,15 @@ class ProductionSlackTest < ActiveSupport::TestCase
     assert_equal({ "accepted" => {}, "telegram" => "https://api.telegram.org" }, JSON.parse(output.lines.last))
   end
 
+  test "no tracker and no queue takes a server on this machine for its platform" do
+    output = run_in_production(<<~RUBY)
+      queue = Destination::Sqs.new(name: "orders", queue_url: "http://127.0.0.1:3901/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secretsecret")
+      puts({ queue: queue.valid?, github: Destination::GithubIssues::API, linear: Destination::Linear::API }.to_json)
+    RUBY
+
+    assert_equal({ "queue" => false, "github" => "https://api.github.com", "linear" => "https://api.linear.app" }, JSON.parse(output.lines.last))
+  end
+
   test "postie runs a transform and sends its message with the libraries that production loads" do
     slack = start_slack
 
@@ -41,7 +50,7 @@ class ProductionSlackTest < ActiveSupport::TestCase
 
   private
     def run_in_production(script)
-      output, status = boot(script, { "DATABASE_URL" => database_url, "TELEGRAM_API_URL" => "http://127.0.0.1:3901" })
+      output, status = boot(script, { "DATABASE_URL" => database_url, **%w[ TELEGRAM GITHUB LINEAR ].to_h { [ "#{it}_API_URL", "http://127.0.0.1:3901" ] } })
       assert status.success?, output
 
       output

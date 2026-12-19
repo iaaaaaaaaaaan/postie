@@ -102,7 +102,7 @@ export class FlowPane {
       this.reg.samples.push({ element: sample, step: step.id })
       const title = [ h("span", { class: "flow-icon" }, icon("destinations")), h("span", { class: "flow-send-label" }, h("h3", { class: "flow-title", text: `Send to ${this.destination.title}` }), sample) ]
       const fields = shownFields(this.destination)
-      element = h("div", { class: "flow-node flow-send", "data-step": step.id },
+      element = h("div", { class: `flow-node flow-send${fields.some(({ label }) => label?.length > 8) ? " flow-send-wide" : ""}`, "data-step": step.id },
         fields.length === 1 ? h("div", { class: "flow-send-row" }, title, this.sendField(step, fields[0], this.destination.words.part, remove))
           : [ h("div", { class: "flow-head" }, title, this.headTools(remove)), ...fields.map((field) => h("div", { class: "flow-send-row" }, h("span", { class: "flow-field-label", text: field.label }), this.sendField(step, field, field.label.toLowerCase()))) ])
     } else {

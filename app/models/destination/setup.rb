@@ -3,12 +3,13 @@
 #   setup :webhook_url, as: :url, label: "Webhook URL", secret: true
 #
 # The form draws them in this order. A secret is written and never shown, so an empty one keeps what is
-# saved. A field with `only` belongs to one choice of another field, and is forgotten with that choice.
+# saved. A field with `only` belongs to one choice of another field, and is forgotten with that choice. An
+# `optional` one can stay empty.
 module Destination::Setup
   extend ActiveSupport::Concern
 
-  Field = Data.define(:name, :as, :label, :hint, :placeholder, :choices, :secret, :only) do
-    def initialize(hint: nil, placeholder: nil, choices: nil, secret: false, only: {}, **) = super
+  Field = Data.define(:name, :as, :label, :hint, :placeholder, :choices, :secret, :only, :optional) do
+    def initialize(hint: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **) = super
 
     def for?(destination)
       only.all? { |other, choice| destination.public_send(other) == choice }
@@ -36,4 +37,10 @@ module Destination::Setup
   def saved?(field)
     config_in_database[field.name.to_s].present?
   end
+
+  private
+    # A form asks for it, but a row can come from somewhere else.
+    def needed(field)
+      public_send(field).presence or raise Destination::Unsendable, "#{name} has no #{self.class.human_attribute_name(field)}. Edit this destination and fill it in."
+    end
 end

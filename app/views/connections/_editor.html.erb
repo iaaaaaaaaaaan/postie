@@ -21,7 +21,7 @@
   </header>
 
   <%= form_with model: connection, id: "connection-form", class: "editor-form" do |form| %>
-    <%= form.hidden_field :transform, value: (connection.transform.is_a?(Hash) ? connection.transform : starter).to_json, data: { transform_editor_target: "field" } %>
+    <%= form.hidden_field :transform, value: JSON.generate(connection.transform.is_a?(Hash) ? connection.transform : starter), data: { transform_editor_target: "field" } %>
     <% if (error = connection.errors.full_messages_for(:transform).to_sentence.presence) %>
       <div id="connection_transform_error"><%= render "ui/alert", title: "postie cannot save this flow", body: error, tone: :danger %></div>
     <% end %>

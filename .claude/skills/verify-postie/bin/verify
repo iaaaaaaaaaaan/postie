@@ -56,7 +56,7 @@ start_server() {
   local dir port settings pid
   local as_group_leader=(perl -e 'setpgrp; exec @ARGV or die "$!"')
   dir="$(run_dir "$1")"; port="$(cat "$dir/port")"
-  settings=(PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" SCIM_TOKEN="$(cat "$dir/scim_token")" TELEGRAM_API_URL="$(cat "$dir/slack_url")")
+  settings=(PORT="$port" LAUNCHY_DRY_RUN=true LETTERS_LOCATION="$dir/letters" SCIM_TOKEN="$(cat "$dir/scim_token")" {TELEGRAM,GITHUB,LINEAR}_API_URL="$(cat "$dir/slack_url")")
   env "${settings[@]}" "${as_group_leader[@]}" \
     bin/rails server -b 127.0.0.1 -P "$dir/server.pid" >> "$dir/server.log" 2>&1 &
   pid=$!

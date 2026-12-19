@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_175748) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -40,13 +40,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_175748) do
   end
 
   create_table "conversations", force: :cascade do |t|
-    t.bigint "connection_id", null: false
+    t.bigint "connection_id"
     t.string "key", null: false
     t.jsonb "root"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "destination_id"
     t.index ["connection_id"], name: "index_conversations_on_connection_id"
+    t.index ["destination_id"], name: "index_conversations_on_destination_id"
     t.index ["key"], name: "index_conversations_on_key", unique: true
+    t.check_constraint "num_nonnulls(connection_id, destination_id) = 1", name: "conversations_have_one_owner"
   end
 
   create_table "deliveries", force: :cascade do |t|
@@ -188,6 +191,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_175748) do
   add_foreign_key "connections", "destinations", on_delete: :cascade
   add_foreign_key "connections", "sources", on_delete: :cascade
   add_foreign_key "conversations", "connections", on_delete: :cascade
+  add_foreign_key "conversations", "destinations", on_delete: :cascade
   add_foreign_key "deliveries", "connections", on_delete: :cascade
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade

@@ -91,7 +91,7 @@ export class OutputPane {
       h("h3", { class: "output-title", text: destination.words.preview }),
       h("div", { class: "output-request" },
         h("p", { class: "output-request-line" }, h("strong", { text: method }), ` ${url.join(" ")}`),
-        h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => h("div", null, h("dt", { text: `${name}:` }), h("dd", { text: value })))),
+        h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => entry(`${name}:`, value))),
         h("pre", { class: "output-body", tabindex: "0", text: body }),
         h("p", { class: "editor-muted" }, "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), ".",
           body !== request.request_body && " The body is laid out here for reading. The signature is of the body as postie sends it."))
@@ -138,7 +138,6 @@ export class OutputPane {
     if (!request || request.id !== input.event.id) return [ h("p", { class: "editor-note", text: "Preparing the mail…" }) ]
     const { subject, ...headers } = request.request_headers
     const first = this.firstOf(result)
-    const entry = (name, value) => h("div", null, h("dt", { text: name }), h("dd", { text: value }))
     return [
       h("h3", { class: "output-title", text: this.editor.destination.words.preview }),
       h("div", { class: "output-request" },
@@ -147,6 +146,26 @@ export class OutputPane {
         h("p", { class: "output-message-body", text: request.request_body })),
       result.thread && h("p", { class: "editor-muted", text: first ? `This mail answers the first one for ${result.thread}, from event #${first.input.event.id}, and keeps its subject.` : `The first mail for ${result.thread}. The next ones answer it.` }),
       h("p", { class: "editor-muted" }, "Plain text, with the Message-ID ", h("code", { text: headers["message-id"] }))
+    ].filter(Boolean)
+  }
+
+  // An issue, a message in a queue or an object in a bucket, as it will be there, and the request that makes it.
+  // The server says what is about it, such as the issue that this event comments on, which keeps its title and labels.
+  record(payload, input, { shown }) {
+    const { state: { request }, destination } = this.editor
+    if (!request || request.id !== input.event.id) return [ h("p", { class: "editor-note", text: "Preparing the request…" }) ]
+    const body = typeof payload.body === "string" ? payload.body : JSON.stringify(payload.body), closed = payload.state === "closed"
+    return [
+      h("h3", { class: "output-title", text: destination.words.preview }),
+      h("div", { class: "output-request" },
+        h("dl", { class: "output-headers" }, Object.entries(request.about).map(([ name, value ]) => entry(name, value))),
+        request.opens && h("p", { class: "output-subject", text: payload.title }),
+        request.opens && h("p", { class: "output-tags" }, h("span", { class: `badge ${closed ? "tone-neutral" : "tone-success"}`, text: closed ? "Closed" : "Open" }),
+          (payload.labels || []).map((label) => h("span", { class: "badge tone-neutral", text: label }))),
+        !shown ? h("pre", { class: "output-body", tabindex: "0", text: pretty(body) }) : (request.opens || !closed) && h("p", { class: "output-message-body" }, this.preview(shown))),
+      h("h3", { class: "output-title", text: "Request" }),
+      h("p", { class: "output-request-line", text: request.request_line }),
+      request.request_body !== body && h("pre", { class: "output-payload", tabindex: "0", text: pretty(request.request_body) })
     ].filter(Boolean)
   }
 
@@ -176,6 +195,8 @@ export class OutputPane {
     })
   }
 }
+
+const entry = (name, value) => h("div", null, h("dt", { text: name }), " ", h("dd", { text: value }))
 
 // A body that is JSON, with its fields on lines of their own. A very long one is cut, since nobody reads it here.
 const SHOWN = 50_000
