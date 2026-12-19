@@ -3,7 +3,7 @@
   <%= render "ui/steps", items: [
         safe_join([ "The MX record of ", tag.code(inbound_mail_domain), " points at your mail service or your mail server." ]),
         safe_join([ "That one passes each mail on to ", tag.code(inbound_mail_ingress_url), "." ]),
-        "postie takes the mail, and answers 204. It answers 401 when the password there is not the one in its credentials."
+        "postie takes the mail, and answers 200. It answers 401 when the password there is not the one in its credentials."
       ] %>
-  <p>postie answers 204 to a mail for an address that no source has too, and does not keep it.</p>
+  <p>postie answers 200 to a mail for an address that no source has too, and does not keep it.</p>
 </div>

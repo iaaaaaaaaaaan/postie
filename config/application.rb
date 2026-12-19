@@ -2,6 +2,7 @@ require_relative "boot"
 
 require "rails/all"
 require_relative "../lib/middleware/body_limit"
+require_relative "../lib/middleware/mail_ingress"
 
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
@@ -30,6 +31,7 @@ module Postie
     # Routes ignore a repeated slash, so this does too.
     UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim|rails/+action_mailbox)/}
     config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: UNLOGGED_PATHS
+    config.middleware.insert_before Rack::MethodOverride, MailIngress
     config.middleware.insert_before Rack::MethodOverride, BodyLimit
 
     # UiFormBuilder marks invalid fields itself.
