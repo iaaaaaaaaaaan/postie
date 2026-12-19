@@ -2,14 +2,14 @@
 
 This directory is the maintained source for verifying postie's user-facing behavior. Read this index before driving the app, then follow the matching feature file as the recipe.
 
-postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to chats such as Slack, to mail addresses and to HTTP endpoints, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
+postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to chats such as Slack, to mail addresses, to HTTP endpoints and to AI agents that subscribe themselves over MCP, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
 
 ## Baseline preconditions
 
 - Launch a private instance with `.claude/skills/verify-postie/bin/verify launch` and note the `RUN_ID`.
 - `.claude/skills/verify-postie/bin/verify doctor <RUN_ID>` reports all `ok`.
 - The run's database starts with one user, whose `EMAIL` and `PASSWORD` `verify launch` prints.
-- Every screen except `/up`, the sign-in page, the forgot-password page, the set-password page, and the component gallery needs a signed-in user. A webhook URL, `/hooks/<token>`, needs none. SCIM, under `/scim/v2`, needs the bearer token in `tmp/verify/<RUN_ID>/scim_token`.
+- Every screen except `/up`, the sign-in page, the forgot-password page, the set-password page, and the component gallery needs a signed-in user. A webhook URL, `/hooks/<token>`, needs none. SCIM, under `/scim/v2`, needs the bearer token in `tmp/verify/<RUN_ID>/scim_token`. `/mcp` needs the access token of an AI agent.
 - Never drive an instance this run did not launch. The user's own server is on port 3000.
 
 ## Driving conventions
@@ -41,6 +41,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
+- [AI agents](./agents.md) covers `/mcp`, where an AI agent subscribes to a source, and the page where a person decides on that.
 - [Arrivals](./arrivals.md) covers what reaches `/hooks/<token>` in another way than one webhook with JSON: form fields, plain text, repeats, and the checks that some senders make of the URL.
 - [Chats and mail](./chats.md) covers the destinations that take a message besides Slack, with their threads and mentions.
 - [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.

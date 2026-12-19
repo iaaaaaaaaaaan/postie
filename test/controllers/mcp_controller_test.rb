@@ -325,7 +325,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       subscribe "#{endpoint.url}/hooks?key=a-private-key"
       assert_response :ok
       mcp "events/list", token: "pmcp_a-wrong-token"
-      get mcp_path(token: "a-token-in-the-query")
+      get mcp_path(key: "a-token-in-the-query")
       Subscription.last.refuse(users(:one))
       perform_enqueued_jobs
     end

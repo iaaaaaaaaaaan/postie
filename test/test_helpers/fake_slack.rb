@@ -26,9 +26,14 @@ class FakeSlack
       message = JSON.parse(body)
       @messages << message
 
-      @answer.call(env).tap do |status, *|
+      (challenge_of(message) || @answer.call(env)).tap do |status, *|
         @log&.puts JSON.generate(at: Time.now.utc.iso8601(3), status:, message:, **request_of(env), **signed(env, body))
       end
+    end
+
+    # An AI agent sends this back before it gets events.
+    def challenge_of(message)
+      [ 200, {}, [ JSON.generate(challenge: message["challenge"]) ] ] if message.is_a?(Hash) && message["type"] == "verification"
     end
 
     # The chats whose answer names the message, so a follow-up can join its thread.
