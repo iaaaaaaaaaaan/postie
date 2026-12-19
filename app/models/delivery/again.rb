@@ -101,8 +101,8 @@ module Delivery::Again
   # Sends one that failed or waits, for a check of its cause. Gives the outcome with the time, or the result of the transform when
   # there is no message, or nil when another job has it. Only a message that arrived changes it. The block gets the first two
   # in the same transaction.
-  def check(&)
-    transaction { Delivery.unsettled.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.run_check(&) }
+  def check(by:, &)
+    transaction { Delivery.unsettled.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.run_check(by, &) }
   end
 
   # For one that failed without a cause, which it then finds in what it kept.
@@ -120,13 +120,13 @@ module Delivery::Again
   end
 
   protected
-    def run_check
+    def run_check(user)
       result = Transform.run(connection.transform, event.envelope, destination.kind)
       end_as :skipped if result.is_a?(Transform::Skipped)
       return result unless result.is_a?(Transform::Sent)
 
       outcome, sent_at = send_out(result)
-      update!(status: :delivered, delivered_at: Time.current, last_error: nil, bundle_at: nil) if outcome.is_a?(Destination::Delivered)
+      update!(status: :delivered, delivered_at: Time.current, last_error: nil, bundle_at: nil, resent_at: sent_at, resent_by: user) if outcome.is_a?(Destination::Delivered)
       yield outcome, sent_at
       [ outcome, sent_at ]
     rescue Destination::Unsendable => error

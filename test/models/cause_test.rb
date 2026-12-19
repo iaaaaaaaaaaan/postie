@@ -91,6 +91,15 @@ class CauseTest < ActiveSupport::TestCase
     assert Cause::Check.sole.arrived?
   end
 
+  test "each event that arrived keeps who asked, also the one that went as the check" do
+    fail_with 401, 1..3
+    @answer = 200
+    check
+
+    assert_equal [ @user ] * 3, Delivery.delivered.order(:id).map(&:resent_by)
+    assert Delivery.delivered.all?(&:resent_at)
+  end
+
   test "a check that fails sends one message, changes nothing else, and says why" do
     fail_with 401, 1..3
     before = Delivery.order(:id).map { it.attributes.except("updated_at") }

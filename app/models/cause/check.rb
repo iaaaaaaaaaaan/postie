@@ -38,7 +38,7 @@ class Cause::Check < ApplicationRecord
     faults = []
     cause.candidates.in_batches(of: 1, load: true).each do |(candidate)|
       update_columns(delivery_id: candidate.id)
-      result, sent_at = candidate.check { |*answer| end_with(*answer) }
+      result, sent_at = candidate.check(by: user) { |*answer| end_with(*answer) }
 
       case result
       in nil | Transform::Skipped then next
