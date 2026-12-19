@@ -103,6 +103,9 @@ export default class extends Controller {
     return lost
   }
 
+  useVersion({ currentTarget }) { this.history.use(currentTarget.closest("[data-version]")) }
+  restoreDraft() { this.history.restore() }
+
   // The helpers that every kind has go by the name of the kind.
   renameHelper(code, from) {
     const { helper } = this.destination

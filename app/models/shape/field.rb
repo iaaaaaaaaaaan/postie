@@ -33,6 +33,6 @@ class Shape::Field < Data.define(:from, :had, :gaps, :longest, :missing, :since,
   # Whether the sender stopped sending it, by the last event that lacked it: several in a row did, over a minute or more,
   # more than twice as many as ever before, and too many for chance.
   def gone?(at)
-    usual? && missing >= MISSES && had * missing >= SURE && missing > 2 * longest && at - since_at >= APART
+    missing >= MISSES && usual? && had * missing >= SURE && missing > 2 * longest && at - since_at >= APART
   end
 end

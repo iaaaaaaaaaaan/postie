@@ -4,9 +4,9 @@ module SenderStreams
   USERS = %w[ octocat hubot monalisa renée-müller ]
 
   # https://docs.github.com/en/webhooks/webhook-events-and-payloads
-  def github(random, organization: true)
+  def github(random, only: nil)
     user = ->(login = USERS.sample(random:)) { { login:, id: login.sum, html_url: "https://github.com/#{login}", type: "User", site_admin: false } }
-    event, action = [ [ "push" ], [ "push" ], %w[ pull_request opened ], %w[ pull_request closed ], %w[ pull_request review_requested ], %w[ issue_comment created ], %w[ star created ] ].sample(random:)
+    event, action = [ [ "push" ], [ "push" ], %w[ pull_request opened ], %w[ pull_request closed ], %w[ pull_request review_requested ], %w[ issue_comment created ], %w[ star created ] ].select { only.nil? || it == only }.sample(random:)
     commit = -> { { id: random.hex(20), message: "Fix the parser", author: { name: "Octo Cat", email: "octo@example.com", username: ("octocat" if random.rand < 0.7) }.compact, added: [], modified: [ "app.rb" ] } }
 
     payload =
@@ -30,9 +30,8 @@ module SenderStreams
       else { action:, starred_at: "2026-12-18T10:00:00Z" }
       end
 
-    organization &&= { organization: { login: "octo-org", id: 6811672 } }
     installation = { installation: { id: 2, node_id: "MDIz" } } if random.rand < 0.5
-    [ { "x-github-event" => event, "x-github-delivery" => random.uuid }, { **payload, repository: { name: "hello-world", full_name: "octocat/hello-world" }, sender: user.call, **(organization || {}), **installation.to_h } ]
+    [ { "x-github-event" => event, "x-github-delivery" => random.uuid }, { **payload, repository: { name: "hello-world", full_name: "octocat/hello-world" }, sender: user.call, organization: { login: "octo-org", id: 6811672 }, **installation.to_h } ]
   end
 
   # https://docs.stripe.com/api/events/object and https://docs.stripe.com/api/invoices/object

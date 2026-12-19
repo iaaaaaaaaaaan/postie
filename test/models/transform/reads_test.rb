@@ -41,6 +41,7 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "a field of each item" => [ each_commit("message"), { "body.commits.*.message" => "text" } ],
     "a field of one item" => [ sending({ path: "body.commits.0.message" }), { "body.commits.*.message" => "text" } ],
     "the whole object" => [ sending({ path: "body.sender" }), { "body.sender" => "text" } ],
+    "the value that keeps a thread of messages that it does not send" => [ checking("is", "closed", path: "body.action").merge("thread" => "body.number"), {} ],
     "the value that keeps a thread" => [ sending("Hello").merge("thread" => "body.number"), { "body.number" => "thread" } ],
 
     "code that writes undefined" => [ code("return { text: `By ${body.sender?.login}` }"), { "body.sender.login" => "text" } ],
