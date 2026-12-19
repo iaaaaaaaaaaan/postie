@@ -60,12 +60,15 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a mail is delivered, and its text is not in the log" do
-    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
-    Connection.create!(source: sources(:github), destination:, transform: sending("a private note"))
+  test "a mail is delivered, and neither its text nor its address is in the log" do
+    sign_in_as users(:one)
+
+    log = capture_log { post destinations_path, params: { kind: "mail", destination: { name: "team", address: "private-channel@example.com" } } }
+    assert_redirected_to destinations_path
+    Connection.create!(source: sources(:github), destination: Destination.find_by!(name: "team"), transform: sending("a private note"))
     post hook_path(sources(:github).token), params: +"{}"
 
-    log = capture_log { assert_emails(1) { perform_enqueued_jobs } }
+    log << capture_log { assert_emails(1) { perform_enqueued_jobs } }
 
     assert_equal "delivered", Delivery.sole.status
     assert_equal [ "a private note", "a private note" ], ActionMailer::Base.deliveries.last.then { [ it.subject, it.body.decoded ] }

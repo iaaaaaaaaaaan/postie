@@ -50,6 +50,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
     "a token on two lines" => [ { sign_in: "bearer", token: "a\r\nx-admin: 1" }, "Token must be one line" ],
     "a token with a null character" => [ { sign_in: "bearer", token: "a\0b" }, "Token must be one line" ],
     "a user with a colon" => [ { sign_in: "basic", user: "a:b", password: "c" }, "User must be one line without a colon" ],
+    "a user longer than any key" => [ { sign_in: "basic", user: "a" * 4097, password: "c" }, "User is too long (maximum is 4096 characters)" ],
     "a header name with a space" => [ { sign_in: "header", header_name: "x api key", header_value: "a" }, "Header name must be letters, digits and dashes" ],
     "a header that postie sets" => [ { sign_in: "header", header_name: "Webhook-Signature", header_value: "a" }, "Header name is one that postie sets itself" ],
     "the header of the content type" => [ { sign_in: "header", header_name: "content-type", header_value: "a" }, "Header name is one that postie sets itself" ]
@@ -158,6 +159,30 @@ class Destination::HttpTest < ActiveSupport::TestCase
       assert_match "[FILTERED]", exchange.response_body
       assert_no_match(/secret|#{Base64.strict_encode64("postie:a-secret")}/, exchange.to_h.to_json)
     end
+  end
+
+  # Many services take a key as the user, with any password.
+  test "a key that is the user goes out, and is not kept either, whether the setup or a transform has it" do
+    key = "sk_live_a-secret-key"
+    basic = "Basic #{Base64.strict_encode64("#{key}:")}"
+    endpoint = start_endpoint { [ 401, {}, [ "No such key: #{key}" ] ] }
+
+    { { sign_in: "basic", user: key, password: "x" } => {}, {} => { "Authorization" => basic } }.each do |config, headers|
+      exchange = forward(url: endpoint.url, **config).deliver(sending_payload("body" => { "said" => key }, "headers" => headers)).exchange
+
+      assert_includes Base64.decode64(endpoint.requests.pop(true).headers["authorization"].delete_prefix("Basic ")), key
+      assert_equal [ "Basic ••••••••", "No such key: [FILTERED]" ], [ exchange.request_headers["authorization"], exchange.response_body ]
+      assert_no_match(/secret/, exchange.to_h.to_json)
+    end
+  end
+
+  test "a user with the name of postie changes nothing else that postie shows" do
+    endpoint = start_endpoint { [ 403, {}, [ "postie may not do this" ] ] }
+
+    exchange = forward(url: "#{endpoint.url}/postie", sign_in: "basic", user: "postie", password: "a-secret").deliver(sending_payload("body" => "From postie")).exchange
+
+    assert_equal [ "Basic ••••••••", "postie/1.0", "postie-7" ], exchange.request_headers.values_at("authorization", "user-agent", "webhook-id")
+    assert_equal [ "POST #{endpoint.url}/postie", "From postie", "postie may not do this" ], [ exchange.request_line, exchange.request_body, exchange.response_body ]
   end
 
   # So many values in one event take the search for them past Regexp.timeout.
