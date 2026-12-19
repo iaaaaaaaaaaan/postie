@@ -31,12 +31,11 @@ class RecurringTest < ActiveSupport::TestCase
       assert_equal "47 * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
     end
 
-    test "the queue judges the shapes of new events every minute in #{environment}, after any delivery that waits" do
+    test "the queue judges the shapes of new events every minute in #{environment}" do
       task = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).dig(environment, "judge_shapes")
 
-      assert_equal "Shape.judge", task["command"]
+      assert_equal "JudgeShapesJob", task["class"]
       assert_equal "* * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
-      assert_predicate task["priority"], :positive?
     end
   end
 end

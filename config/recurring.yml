@@ -23,8 +23,7 @@ development:
     command: "RetiredCredential.expire"
     schedule: every hour at minute 47
   judge_shapes: &judge_shapes
-    command: "Shape.judge"
-    priority: 10 # after every delivery
+    class: JudgeShapesJob
     schedule: every minute
 
 production:
