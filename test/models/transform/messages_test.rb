@@ -292,10 +292,10 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_match(/\A12 events from GitHub in 1 min:\n…and 12 more( <@\d+>){20}\z/, payload["content"])
   end
 
-  test "a line that is too long is cut beside a mention or a link, never inside, and guesses no person" do
+  test "a line that is too long is cut beside a mention, a link or a URL, never inside, and guesses no person" do
     mention_mina
-    flow = sending value("body.text"), text(" "), value("body.by", { fn: "person" }), text(" "), value("body.title", link("body.url")), text(" end")
-    (240..305).each do |size|
+    flow = sending value("body.text"), text(" "), value("body.by", { fn: "person" }), text(" "), value("body.title", link("body.url")), text(" "), value("body.url")
+    (200..305).step(5) do |size|
       event = envelope("text" => "a" * size, "by" => "mina", "title" => "Fix the build", "url" => "https://example.com/#{"b" * 20}")
 
       %w[ mattermost telegram ].each do |kind|
@@ -303,6 +303,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
         assert_empty bundle.gsub("@mina.p", "").scan(/@\w/), "#{kind} #{size}"
         assert_equal 2, bundle.scan(kind == "telegram" ? "<a href=\"tg://user?id=531027746\">@#{J}mina</a>" : "@mina.p").size, "#{kind} #{size}"
         assert_equal bundle.scan("<a ").size, bundle.scan(%r{<a href="[^"]+">[^<]+</a>}).size, "#{kind} #{size}"
+        assert_empty bundle.scan(%r{https://example\.com/b*}).uniq - [ event[:body]["url"] ], "#{kind} #{size}"
       end
     end
   end
