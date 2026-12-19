@@ -311,6 +311,21 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
     end
   end
 
+  test "github: more new comments than postie looks through fail in words, and make no second comment" do
+    stub_const(Destination::GithubIssues, :PAGE, 1) do
+      stub_const(Destination::GithubIssues, :PAGES, 2) do
+        connect :github
+        receive(id: "dp_1")
+        2.times { @github.answer("POST", "/repos/acme/billing/issues/#{@github.issues.sole[:number]}/comments", {}, { "body" => "Of a person" }) }
+
+        delivery = receive(id: "dp_1", text: "Second")
+
+        assert_equal [ "failed", "More comments are newer than this event than postie can look through." ], [ delivery.status, delivery.attempts.sole.error ]
+        assert_equal 2, @github.comments.size
+      end
+    end
+  end
+
   test "github: an issue that moved to another repository counts as gone" do
     connect :github
     receive(id: "dp_1")

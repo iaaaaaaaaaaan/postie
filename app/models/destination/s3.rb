@@ -66,11 +66,11 @@ class Destination::S3 < Destination
       uri_of("#{needed(:bucket_url).chomp("/")}/#{key.split("/", -1).map { ERB::Util.url_encode(it) }.join("/")}")
     end
 
-    # The same on every try, so nothing in it comes from the time of one. Two connections of a source can store the same
-    # event, so the delivery is in it too.
+    # The same on every try, so nothing in it comes from the time of one, and the name of the source is not in it, since
+    # that can change. Two connections of a source can store the same event, so the delivery is in it too.
     def key_for(message)
       key = message.payload["key"].to_s.strip.sub(%r{\A/+}, "")
-      return "#{message.event.source.name.parameterize.presence || "source"}/#{message.event.created_at.utc.to_date}/#{message.event.id}-#{message.id}.json" if key.empty?
+      return "source-#{message.event.source_id}/#{message.event.created_at.utc.to_date}/#{message.event.id}-#{message.id}.json" if key.empty?
 
       raise Destination::Unsendable, "A key is at most 1,024 bytes." if key.bytesize > 1024
       raise Destination::Unsendable, "The key ends with /, so the name of the object is missing." if key.end_with?("/")

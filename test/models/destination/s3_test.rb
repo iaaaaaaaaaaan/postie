@@ -66,7 +66,7 @@ class Destination::S3Test < ActiveSupport::TestCase
     request = @store.requests.pop(true)
     assert_instance_of Destination::Delivered, outcome
     assert signed_with?(SECRET, request)
-    assert_equal [ "PUT", "/acme-events/github/2026-12-19/#{event.id}-postie-7.json", '{"id":7}' ], [ request.method, request.path, request.body ]
+    assert_equal [ "PUT", "/acme-events/source-#{event.source_id}/2026-12-19/#{event.id}-postie-7.json", '{"id":7}' ], [ request.method, request.path, request.body ]
     assert_equal [ "application/json", "*", Digest::MD5.base64digest('{"id":7}'), event.id.to_s, "postie-7" ], request.headers.values_at("content-type", "if-none-match", "content-md5", "x-amz-meta-postie-event", "x-amz-meta-postie-delivery")
   end
 
@@ -93,6 +93,16 @@ class Destination::S3Test < ActiveSupport::TestCase
       assert_equal [ 412, "An earlier try had stored it already." ], [ again.exchange.response_code, again.exchange.error ]
       assert_equal 1, @objects.size
     end
+  end
+
+  test "a retry after the source got another name stores no second object" do
+    event = sources(:github).events.create!(headers: {}, body: "{}")
+    @answer = 500
+    bucket.deliver a_message({ "body" => "a" }, event:)
+    event.source.update!(name: "Billing")
+
+    assert_equal "An earlier try had stored it already.", bucket.deliver(a_message({ "body" => "a" }, event:)).exchange.error
+    assert_equal 1, @objects.size
   end
 
   test "two deliveries of one event are two objects, and another object at a key is never written over" do

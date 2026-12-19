@@ -9,7 +9,7 @@ class Destination::GithubIssues < Destination
 
   API = Rails.configuration.x.destinations.github_api || "https://api.github.com"
   PAGE = 100
-  PAGES = 20 # of one look. More than 2,000 new issues since the event are too many to look through.
+  PAGES = 20 # of one look. More than 2,000 new issues or comments since the event are too many to look through.
   SKEW = 1.hour # between the clocks, and for a try that a crash of postie left no trace of
   NOT_THERE = [ 301, 404, 410 ] # the issue moved or someone deleted it, or the same holds for the whole repository
 
@@ -72,7 +72,7 @@ class Destination::GithubIssues < Destination
 
         return Seen.new(outcome: with_answer(outcome, issue), issue: { **issue.slice("number", "id"), "by" => issue["body"][mark, 1] }) if issue
         return if outcome.root.size < PAGE || Time.iso8601(outcome.root.last["created_at"]) < since
-        throw :outcome, Destination::Rejected.new(outcome.exchange.with(error: "More issues are newer than this event than postie can look through.")) if page == PAGES
+        too_many "issues", outcome if page == PAGES
       end
     end
 
@@ -85,7 +85,13 @@ class Destination::GithubIssues < Destination
 
         return already(with_answer(outcome, comment), "commented on #{name_of(issue)}") if comment
         return if outcome.root.size < PAGE
+        too_many "comments", outcome if page == PAGES
       end
+    end
+
+    # What an earlier try made can be further on, so postie makes nothing.
+    def too_many(things, outcome)
+      throw :outcome, Destination::Rejected.new(outcome.exchange.with(error: "More #{things} are newer than this event than postie can look through."))
     end
 
     def first_try(message)
