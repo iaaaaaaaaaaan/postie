@@ -59,7 +59,7 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
       [ 200, {}, [ { event_id: "$#{message["body"]}" }.to_json ] ]
     end
     destination = @connection.destination
-    destination.update!(homeserver: endpoint.url)
+    destination.update!(homeserver: endpoint.url, access_token: "secret_token")
     destination.update_columns(health: "catching_up")
     deliveries = %w[ a b c d e f ].zip([ 45, 46 ].cycle).map { |text, pr| receive(text, pr:) }
     destination.line_up
