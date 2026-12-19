@@ -74,6 +74,30 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "releases", "http://127.0.0.1:9/services/deploys" ], Destination.find(@destination.id).then { [ it.name, it.webhook_url ] }
   end
 
+  test "each kind has a form with the fields of its setup" do
+    {
+      "discord" => [ "Name", "Webhook URL" ], "teams" => [ "Name", "Webhook URL" ], "google_chat" => [ "Name", "Webhook URL" ], "mattermost" => [ "Name", "Webhook URL" ],
+      "telegram" => [ "Name", "Bot token", "Chat ID" ], "matrix" => [ "Name", "Homeserver URL", "Room ID", "Access token" ], "mail" => [ "Name", "To" ]
+    }.each do |kind, labels|
+      get new_destination_path(kind:)
+
+      assert_equal labels, css_select(".field-label").map(&:text), kind
+      assert_select ".alert", false
+    end
+    assert_select "input[type=email]#destination_address[required]"
+  end
+
+  test "the form of a mail destination says when mail is off" do
+    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
+
+    without_mail do
+      [ new_destination_path(kind: "mail"), edit_destination_path(destination) ].each do |path|
+        get path
+        assert_select ".alert", /Mail is off\s+postie cannot send mail yet\. Whoever runs this server turns it on with SMTP_ADDRESS\./
+      end
+    end
+  end
+
   test "a new endpoint leads to its signing secret, and to how the endpoint checks it" do
     assert_difference -> { Destination::Http.count } => 1 do
       post destinations_path, params: { kind: "http", destination: { name: "billing", url: "https://api.example.com/hooks", sign_in: "none", token: "left over" } }

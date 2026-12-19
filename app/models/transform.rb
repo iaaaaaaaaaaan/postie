@@ -1,5 +1,5 @@
 # Runs the transform of a connection on the envelope of an event, in QuickJS, with the same files that the
-# editor loads in the browser: app/javascript/transform/core.js and edges.js. Each run has a VM of its own
+# editor loads in the browser: core.js, rich_text.js and edges.js in app/javascript/transform. Each run has a VM of its own
 # with a time limit, a memory limit, and a new nonce for the markup of the destination, whose kind says
 # what the transform may send.
 #
@@ -8,7 +8,11 @@
 module Transform
   extend self
 
-  Sent = Data.define(:payload, :logs) { def initialize(payload:, logs: []) = super }
+  # `shown` is the text of the message in pieces and `missing` says why a mention stays plain text, both for the editor.
+  # `thread` is the value that a conversation is about.
+  Sent = Data.define(:payload, :logs, :thread, :shown, :missing) do
+    def initialize(payload:, logs: [], thread: nil, shown: nil, missing: []) = super
+  end
   Skipped = Data.define(:logs) { def initialize(logs: []) = super }
   Failed = Data.define(:message, :logs) { def initialize(message:, logs: []) = super }
 
@@ -19,10 +23,10 @@ module Transform
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
 
-  SOURCE = [ script("core"), script("edges"), <<~JS ].join(";\n")
-    function postieRun(kind, transform, input, nonce) {
-      const result = PostieEdges.deliver(kind, JSON.parse(transform), JSON.parse(input), nonce)
-      return JSON.stringify({ status: result.status, payload: result.payload, message: result.message, logs: result.logs })
+  SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
+    function postieRun(kind, transform, input, nonce, people) {
+      const { status, payload, message, logs, thread, shown, missing } = PostieEdges.deliver(kind, JSON.parse(transform), JSON.parse(input), nonce, { people: JSON.parse(people) })
+      return JSON.stringify({ status, payload, message, logs, thread, shown, missing })
     }
     function postieValidate(kind, transform) {
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
@@ -54,7 +58,8 @@ module Transform
   # The outcome of a transform for each envelope.
   def run_all(transform, envelopes, kind)
     json = json_of(transform)
-    calls = envelopes.map { [ "postieRun", kind, json, it.to_json, SecureRandom.hex(8) ] }
+    people = json.include?("person") ? Handle.directory.to_json : "[]" # only a mention needs them
+    calls = envelopes.map { [ "postieRun", kind, json, it.to_json, SecureRandom.hex(8), people ] }
 
     evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
   rescue Fault => fault
@@ -104,7 +109,7 @@ module Transform
       logs = Array(result["logs"]).map(&:to_s)
 
       case result["status"]
-      when "send" then Sent.new(payload: result["payload"], logs:)
+      when "send" then Sent.new(payload: result["payload"], logs:, thread: result["thread"].to_s.presence, shown: result["shown"], missing: Array(result["missing"]).map(&:to_s))
       when "skip" then Skipped.new(logs:)
       else Failed.new(message: result["message"].to_s.truncate(500), logs:)
       end

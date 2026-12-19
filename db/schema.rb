@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_174825) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_175748) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -37,6 +37,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_174825) do
     t.jsonb "transform", null: false
     t.index ["destination_id"], name: "index_connections_on_destination_id"
     t.index ["source_id"], name: "index_connections_on_source_id"
+  end
+
+  create_table "conversations", force: :cascade do |t|
+    t.bigint "connection_id", null: false
+    t.string "key", null: false
+    t.jsonb "root"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["connection_id"], name: "index_conversations_on_connection_id"
+    t.index ["key"], name: "index_conversations_on_key", unique: true
   end
 
   create_table "deliveries", force: :cascade do |t|
@@ -86,6 +96,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_174825) do
     t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "(old_url_id IS NOT NULL)"
     t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "(sender_id IS NOT NULL)"
     t.index ["source_id"], name: "index_events_on_source_id"
+  end
+
+  create_table "handles", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "kind", null: false
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "kind, lower((name)::text)", name: "index_handles_on_kind_and_lower_name", unique: true
+    t.index ["user_id", "kind"], name: "index_handles_on_user_id_and_kind", unique: true
   end
 
   create_table "refused_requests", force: :cascade do |t|
@@ -167,9 +187,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_174825) do
   add_foreign_key "attempts", "deliveries", on_delete: :cascade
   add_foreign_key "connections", "destinations", on_delete: :cascade
   add_foreign_key "connections", "sources", on_delete: :cascade
+  add_foreign_key "conversations", "connections", on_delete: :cascade
   add_foreign_key "deliveries", "connections", on_delete: :cascade
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
+  add_foreign_key "handles", "users", on_delete: :cascade
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"

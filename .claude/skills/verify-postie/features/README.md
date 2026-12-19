@@ -2,7 +2,7 @@
 
 This directory is the maintained source for verifying postie's user-facing behavior. Read this index before driving the app, then follow the matching feature file as the recipe.
 
-postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to Slack and to HTTP endpoints, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
+postie is a young Rails 8.1 app. It has users who sign in with a password or with SSO and whom an identity provider, such as Okta or authentik, can provision through SCIM, sources that receive webhooks, the events they receive, connections that send them to chats such as Slack, to mail addresses and to HTTP endpoints, and a development-only component gallery, so the map covers only what exists. Add a feature file in the same commit that adds each new user-facing feature.
 
 ## Baseline preconditions
 
@@ -42,10 +42,11 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 ## Features
 
 - [Arrivals](./arrivals.md) covers what reaches `/hooks/<token>` in another way than one webhook with JSON: form fields, plain text, repeats, and the checks that some senders make of the URL.
+- [Chats and mail](./chats.md) covers the destinations that take a message besides Slack, with their threads and mentions.
 - [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.
 - [Connections](./connections.md) covers `/connections`, where signed-in users decide which webhooks go to which destination, and the messages that arrive there.
 - [Deliveries](./deliveries.md) covers what becomes of the messages of a webhook when Slack cannot take them yet, or when the server dies while it sends them.
-- [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the Slack channels and the HTTP endpoints that receive messages.
+- [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the channels, mail addresses and HTTP endpoints that receive messages.
 - [HTTP endpoints](./endpoints.md) covers what an HTTP endpoint gets: its signed request, **Send test**, and a transform in JavaScript.
 - [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and `/events`, where signed-in users read them.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
@@ -53,4 +54,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Sign-in](./sign-in.md) covers `/session/new`, `/passwords/new`, the password links, and sign-out.
 - [Sign-in with SSO](./sso.md) covers **Sign in with SSO**, which signs in through one OpenID Connect provider, and the mock provider that stands in for Okta.
 - [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks, their URLs, the signature check of their webhooks, the old URLs and secrets that still work, and the requests that postie refused.
-- [Users](./users.md) covers `/users`, where signed-in users add other users and turn off their access.
+- [Users](./users.md) covers `/users`, where signed-in users add other users, give them handles, and turn off their access.

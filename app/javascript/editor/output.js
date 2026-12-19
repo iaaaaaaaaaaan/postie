@@ -73,7 +73,10 @@ export class OutputPane {
       h("div", { class: `alert ${status.tone} output-status`, "data-status": result.status }, icon(status.icon),
         h("div", null, h("p", { class: "alert-title", text: `${status.label} · ${this.editor.describe(input)} #${input.event.id}` }), h("p", { text: why })))
     ]
-    if (result.status === "send") out.push(...this[destination.frame](result.payload, input))
+    const { obstacle } = this.editor.chosen.dataset
+    const warnings = [ obstacle, ...(result.status === "send" ? result.missing || [] : []) ].filter(Boolean)
+    if (warnings.length) out.push(h("div", { class: "alert tone-warning output-warnings" }, icon("alert"), h("div", null, warnings.map((text) => h("p", { text })))))
+    if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
     if (result.logs && result.logs.length) out.push(h("h3", { class: "output-title", text: "console.log" }), h("pre", { class: "output-payload", tabindex: "0", text: result.logs.join("\n") }))
     return out
   }
@@ -95,19 +98,56 @@ export class OutputPane {
     ]
   }
 
-  // A message in a chat, and the exact JSON that postie would post.
-  chat(payload, input) {
-    const { words } = this.editor.destination
+  // A message in a chat, under the one whose thread it joins, and the exact JSON that postie would post.
+  chat(payload, input, result) {
+    const { words, sends } = this.editor.destination
+    const first = this.firstOf(result)
+    const message = this.message(input, result)
     return [
       h("h3", { class: "output-title", text: words.preview }),
-      h("div", { class: "output-message" },
-        h("span", { class: "output-avatar", "aria-hidden": "true", text: "p" }),
-        h("div", null,
-          h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), h("span", { class: "output-app", text: "APP" }), h("time", { datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
-          h("p", { class: "output-message-body" }, this.preview(payload.text)))),
-      h("h3", { class: "output-title" }, "Payload", h("span", { class: "editor-muted", text: "POST body" })),
+      ...(first ? [
+        h("p", { class: "editor-muted", text: `The first message for ${result.thread}, from event #${first.input.event.id}` }),
+        this.message(first.input, first.result),
+        h("div", { class: "output-reply" }, h("p", { class: "editor-muted", text: "This event replies in its thread" }), message)
+      ] : [ message, result.thread && h("p", { class: "editor-muted", text: `The first message for ${result.thread}. The next ones go in its thread.` }) ].filter(Boolean)),
+      h("h3", { class: "output-title" }, "Payload", h("span", { class: "editor-muted", text: sends })),
       h("pre", { class: "output-payload", tabindex: "0", text: JSON.stringify(payload, null, 2) })
     ]
+  }
+
+  message(input, { payload, shown }) {
+    const { badge, read } = this.editor.destination
+    return h("div", { class: "output-message" },
+      h("span", { class: "output-avatar", "aria-hidden": "true", text: "p" }),
+      h("div", null,
+        h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), h("span", { class: "output-app", text: badge }), h("time", { datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
+        h("p", { class: "output-message-body" }, this.preview(shown || read(payload.text)))))
+  }
+
+  // The first of the recent events, newest first, that sends a message with the same thread value, unless it is this one.
+  firstOf(result) {
+    if (!result.thread) return null
+    const { events, results } = this.editor.state
+    const at = results.findLastIndex((other) => other?.status === "send" && other.thread === result.thread)
+    return at < 0 || results[at] === result ? null : { input: events[at], result: results[at] }
+  }
+
+  // A mail as its reader sees it, and as it goes out. The server makes it, since only postie knows the sender.
+  mail(payload, input, result) {
+    const { state: { request } } = this.editor
+    if (!request || request.id !== input.event.id) return [ h("p", { class: "editor-note", text: "Preparing the mail…" }) ]
+    const { subject, ...headers } = request.request_headers
+    const first = this.firstOf(result)
+    const entry = (name, value) => h("div", null, h("dt", { text: name }), h("dd", { text: value }))
+    return [
+      h("h3", { class: "output-title", text: this.editor.destination.words.preview }),
+      h("div", { class: "output-request" },
+        h("dl", { class: "output-headers" }, entry("From", headers.from), entry("To", request.request_line.replace(/^To: /, ""))),
+        h("p", { class: "output-subject", text: first ? `Re: ${first.result.payload.subject}` : subject }),
+        h("p", { class: "output-message-body", text: request.request_body })),
+      result.thread && h("p", { class: "editor-muted", text: first ? `This mail answers the first one for ${result.thread}, from event #${first.input.event.id}, and keeps its subject.` : `The first mail for ${result.thread}. The next ones answer it.` }),
+      h("p", { class: "editor-muted" }, "Plain text, with the Message-ID ", h("code", { text: headers["message-id"] }))
+    ].filter(Boolean)
   }
 
   reason(result) {
@@ -119,16 +159,15 @@ export class OutputPane {
     return "The steps ended without a Send, so postie sends nothing."
   }
 
-  // Markup as a reader sees it, built from text pieces: a webhook's text is never markup here.
-  preview(markup) {
-    return this.editor.destination.read(markup).map((piece) => {
+  // A message as a reader sees it, built from text pieces: a webhook's text is never markup here.
+  preview(pieces) {
+    return pieces.map((piece) => {
       if (piece.t === "link" && /^https?:$/.test(safeProtocol(piece.href))) {
         return h("a", { href: piece.href, target: "_blank", rel: "noopener noreferrer nofollow", text: piece.text })
       }
       if (piece.t === "mention") return h("span", { class: "output-mention", text: piece.text })
       if (piece.t === "date") return h("time", { datetime: new Date(piece.at * 1000).toISOString(), title: piece.text, text: localTime(piece.at) })
-      const text = piece.t === "link" ? piece.text : piece.text
-      let element = document.createTextNode(text)
+      let element = document.createTextNode(piece.text)
       if (piece.code) element = h("code", null, element)
       if (piece.strike) element = h("s", null, element)
       if (piece.italic) element = h("em", null, element)

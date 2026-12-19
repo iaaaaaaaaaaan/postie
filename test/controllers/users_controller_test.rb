@@ -7,10 +7,10 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_equal [
-      [ "deactivated@example.com", "Deactivated", [ "Reactivate" ] ],
-      [ "no-password@example.com", "No password", [ "Deactivate" ] ],
-      [ "one@example.com", "Active", [] ],
-      [ "two@example.com", "Active", [ "Deactivate" ] ]
+      [ "deactivated@example.com", "Deactivated", [ "Edit handles", "Reactivate" ] ],
+      [ "no-password@example.com", "No password", [ "Edit handles", "Deactivate" ] ],
+      [ "one@example.com", "Active", [ "Edit handles" ] ],
+      [ "two@example.com", "Active", [ "Edit handles", "Deactivate" ] ]
     ], listed_users
     assert_select ".list-item .badge svg", 4
   end
@@ -20,7 +20,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
     get users_path
 
-    assert_includes listed_users, [ "no-password@example.com", "Active", [ "Deactivate" ] ]
+    assert_includes listed_users, [ "no-password@example.com", "Active", [ "Edit handles", "Deactivate" ] ]
   end
 
   { "OIDC_ISSUER changes" => "https://new-idp.example.com", "SSO is off" => nil }.each do |event, issuer|
@@ -31,7 +31,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
       get users_path
 
-      assert_includes listed_users, [ "no-password@example.com", "No password", [ "Deactivate" ] ]
+      assert_includes listed_users, [ "no-password@example.com", "No password", [ "Edit handles", "Deactivate" ] ]
     ensure
       Rails.configuration.x.oidc.issuer = original
     end

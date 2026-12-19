@@ -23,9 +23,9 @@ module Destination::OverHttp
       exchange = exchange(request, response_code: response.code.to_i, response_body: clean(body, kept_out(request)))
 
       case response
-      when Net::HTTPTooManyRequests then Destination::Retry.new(exchange, retry_after(response["retry-after"]))
+      when Net::HTTPTooManyRequests then Destination::Retry.new(exchange, wait_for(response, body))
       when Net::HTTPServerError then Destination::Retry.new(exchange, nil)
-      else (accepts?(response) ? Destination::Delivered : Destination::Rejected).new(exchange)
+      else accepts?(response) ? Destination::Delivered.new(exchange, root_in(body)) : Destination::Rejected.new(exchange)
       end
     rescue Timeout::Error
       Destination::Retry.new(unanswered(request, "#{who.upcase_first} did not answer in time."), nil)
@@ -42,9 +42,23 @@ module Destination::OverHttp
   end
 
   # An answer in words: what it was, and what it means when it is not a good one.
-  def explain(code)
+  def explain(code, body = nil)
     answer = "#{[ who.upcase_first, "answered", code, Rack::Utils::HTTP_STATUS_CODES[code] ].compact.join(" ")}."
-    meaning =
+
+    [ answer, meaning(code, body) ].compact.join(" ")
+  end
+
+  private
+    # A URL that a request goes to. The error of URI quotes it, secrets and all, so that error ends here, without a
+    # trace in the next one. A form refuses such a URL, but a row can be older than its form.
+    def uri_of(url)
+      URI.parse(url)
+    rescue URI::Error
+      raise Destination::Unsendable, "postie cannot read the URL of #{name}. Edit this destination and paste the URL again.", cause: nil
+    end
+
+    # A kind says what its own answers mean, and leaves the rest to this.
+    def meaning(code, body)
       case code
       when 200..299 then nil
       when 300..399 then "It points to another URL, and postie follows no redirect. Use the URL that it points to."
@@ -56,11 +70,19 @@ module Destination::OverHttp
       when 500..599 then "It failed on its side."
       else "It refused the message."
       end
+    end
 
-    [ answer, meaning ].compact.join(" ")
-  end
+    # What a follow-up needs to join the thread of the message that was just taken.
+    def root_in(body) = nil
 
-  private
+    # One value of a JSON answer, or nil when the answer has another shape.
+    def value_in(body, *path)
+      answer = JSON.parse(body.to_s)
+      answer.dig(*path) if answer.is_a?(Hash)
+    rescue JSON::ParserError, EncodingError, TypeError
+      nil
+    end
+
     # The request as postie shows and keeps it.
     def shown(request)
       kept_out = kept_out(request)
@@ -108,8 +130,11 @@ module Destination::OverHttp
       exchange(request, error: clean(error, kept_out(request)).squish.truncate(300))
     end
 
-    def retry_after(header)
-      [ header.to_i, 1 ].max.seconds if header&.match?(/\A\d+\z/)
+    # How long the other side asks to wait, or nil when it does not say.
+    def wait_for(response, body) = seconds(response["retry-after"])
+
+    def seconds(text)
+      [ text.to_i, 1 ].max.seconds if text&.match?(/\A\d+\z/)
     end
 
     # PostgreSQL stores only UTF-8 without null characters.

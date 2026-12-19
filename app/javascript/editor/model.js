@@ -36,36 +36,52 @@ export function forSteps(flow, fn) {
   visit(flow.steps)
 }
 
-export function normalize(flow, main) {
+// The fields of a Send that the editor shows. The others are for JavaScript.
+export const shownFields = (destination) => destination.fields.filter((field) => !field.code)
+
+export function normalize(flow, destination) {
   forSteps(flow, (step) => {
-    if (step.type !== "send") return
-    if (!step.fields[main]) step.fields[main] = []
-    for (const name of Object.keys(step.fields)) step.fields[name] = normText(step.fields[name])
+    if (step.type === "send") for (const { name } of shownFields(destination)) step.fields[name] = normText(step.fields[name])
   })
   return flow
 }
 
-// The flow as postie stores it: the same, without the empty text parts the editor keeps.
+// The flow as postie stores it: the same, without the empty text parts and the empty titles the editor keeps.
 export function compact(flow) {
   const copy = JSON.parse(JSON.stringify(flow))
   const strip = (parts) => parts.filter((part) => part.t !== "text" || part.text !== "").map((part) => (part.t === "each" ? { ...part, parts: strip(part.parts) } : part))
   forSteps(copy, (step) => {
-    if (step.type === "send") for (const name of Object.keys(step.fields)) step.fields[name] = strip(step.fields[name])
+    if (step.type !== "send") return
+    for (const name of Object.keys(step.fields)) {
+      step.fields[name] = strip(step.fields[name])
+      if (!step.fields[name].length && Object.keys(step.fields).length > 1) delete step.fields[name]
+    }
   })
   return copy
 }
 
 // The same flow for another destination: each Send keeps its text, in the new one's main field, without
-// the formats and the mentions that the new one lacks.
+// the formats and the mentions that the new one lacks. A title or a subject goes over the text when the
+// new one has no place for it. `lost` are the names of the mentions that it had to leave out, such as @here.
 export function convert(flow, from, to) {
+  const lost = new Set()
+  const keeps = ({ t, token }) => {
+    if (t !== "token" || to.tokens[token]) return true
+    lost.add(from.tokens[token].label)
+    return false
+  }
   const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })
-  const parts = (list) => normText(list.filter((part) => part.t !== "token" || to.tokens[part.token])
+  const parts = (list) => normText(list.filter(keeps)
     .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, list: value(part.list), parts: parts(part.parts) } : part)))
   forSteps(flow, (step) => {
-    if (step.type === "send") step.fields = { [to.main]: parts(step.fields[from.main]) }
+    if (step.type === "send") {
+      const heading = parts(step.fields[from.heading] || []), main = parts(step.fields[from.main])
+      const over = !to.heading && heading.some((part) => part.t !== "text" || part.text.trim())
+      step.fields = { [to.main]: over ? normText([ ...heading, { t: "text", text: "\n" }, ...main ]) : main, ...(to.heading && { [to.heading]: heading }) }
+    }
     for (const owner of [ step, ...(step.cases || []) ]) for (const rule of owner.rules || []) rule.value = value(rule.value)
   })
-  return flow
+  return { flow, lost: [ ...lost ] }
 }
 
 // The same flow, whatever the order of its keys.

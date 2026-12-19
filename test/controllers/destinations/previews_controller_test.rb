@@ -36,6 +36,26 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "POST http://127.0.0.1:9••••••••", response.parsed_body["results"].last.dig("request", "request_line")
   end
 
+  test "a preview says whom it could not mention, what reads as text, and which thread it joins" do
+    destination = Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/secret")
+
+    preview destination, { mode: "javascript", code: "return { text: `${discord.person(body.pusher?.name)} *pushed*` }", thread: "body.ref" }
+
+    push = response.parsed_body["results"].last
+    assert_equal [ "Nobody in Users has the GitHub login octocat, so it stays plain text." ], push["missing"]
+    assert_equal [ { "t" => "text", "text" => "octocat " }, { "t" => "text", "text" => "pushed", "bold" => true } ], push["shown"]
+    assert_equal "refs/heads/main", push["thread"]
+    assert_no_match "secret", response.body
+  end
+
+  test "the preview of a mail has its sender, also while mail is off" do
+    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
+
+    without_mail { preview destination, sending("Deployed") }
+
+    assert_equal({ "request_line" => "To: team@example.com", "request_headers" => { "from" => "postie@example.com", "subject" => "Deployed", "message-id" => "postie-…@example.com" }, "request_body" => "Deployed" }, response.parsed_body["results"].last["request"])
+  end
+
   test "events that are too much together are left out before they load" do
     large = sources(:github).events.create!(headers: {}, body: { pad: "x" * Source::RECENT_BYTES }.to_json)
 

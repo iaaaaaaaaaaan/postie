@@ -1,4 +1,5 @@
 <%# locals: (destination:, submit:) -%>
+<%= render "ui/alert", title: "#{destination.title} is off", body: destination.class.obstacle, tone: :warning if destination.class.obstacle %>
 <%= render "ui/panel" do %>
   <%= form_with model: destination, class: "form-narrow", data: { controller: "setup" } do |form| %>
     <%= hidden_field_tag :kind, destination.kind, id: nil if destination.new_record? %>

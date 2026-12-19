@@ -19,6 +19,7 @@ module DestinationsHelper
     when :select then form.select field.name, field.choices.invert, {}, hint: field.hint, data: { setup_target: "choice", action: "setup#choose" }
     when :password then form.password_field field.name, **options, autocomplete: "new-password"
     when :url then form.url_field field.name, **options
+    when :email then form.email_field field.name, **options
     when :text then form.text_field field.name, **options
     end
   end

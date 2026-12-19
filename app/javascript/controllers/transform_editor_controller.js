@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import "transform/core"
+import "transform/rich_text"
 import "transform/edges"
 import "transform/codegen"
 import { h, button, useIcons } from "editor/dom"
@@ -8,6 +9,7 @@ import { InputPane } from "editor/input"
 import { FlowPane } from "editor/flow"
 import { CodePane } from "editor/code"
 import { OutputPane } from "editor/output"
+import { ThreadSetting } from "editor/thread"
 import { Popover } from "editor/menus"
 import { ask } from "editor/server"
 
@@ -23,18 +25,20 @@ const PAUSE = 300 // milliseconds without typing, before the server runs the cod
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
   static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test" ]
-  static values = { starter: Boolean }
+  static values = { starter: Boolean, people: Array }
 
   connect() {
     useIcons(this.iconsTarget)
+    this.people = this.peopleValue // read from the page once, since every pill asks for them
     this.useDestination()
-    const stored = JSON.parse(this.fieldTarget.value)
-    const code = stored && stored.mode === "javascript" && typeof stored.code === "string" ? stored.code : null
-    this.state = { mode: code === null ? "visual" : "javascript", code, flow: normalize(this.storedFlow(stored), this.destination.main), events: [], results: [], selected: 0, loading: true, pills: "values" }
+    const { thread, ...stored } = JSON.parse(this.fieldTarget.value) || {}
+    const code = stored.mode === "javascript" && typeof stored.code === "string" ? stored.code : null
+    this.state = { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow: normalize(this.storedFlow(stored), this.destination), events: [], results: [], selected: 0, loading: true, pills: "values" }
     if (code !== null) this.state.writtenFrom = compact(this.state.flow)
     this.starter = this.starterValue ? stored : null
     this.left = {} // by kind of destination, what the user made for it
     this.popover = new Popover(this.popoverTarget)
+    this.thread = new ThreadSetting(this)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
     this.codePane = new CodePane(this, this.flowTarget)
@@ -54,8 +58,20 @@ export default class extends Controller {
   // finalize turns it into markup or escapes it.
   useDestination() {
     this.kind = this.chosen.dataset.kind
-    this.edge = Edges.edge(this.kind, NONCE)
-    this.destination = Edges.destinations[this.kind]
+    this.edge = Edges.edge(this.kind, NONCE, this.people)
+    const destination = Edges.destinations[this.kind]
+    this.destination = { ...destination, read: (markup) => destination.read?.(markup).map((piece) => this.named(piece)) }
+  }
+
+  // The edge for the values of one event, since whom a name means depends on where the event comes from.
+  edgeFor(input) {
+    return Edges.edge(this.kind, NONCE, this.people, input)
+  }
+
+  // A mention shows the person, since markup can hold only their id.
+  named(piece) {
+    const person = piece.t === "mention" && this.people.find((one) => one[this.kind] === piece.id)
+    return person ? { ...piece, text: `@${person.github || person.email.split("@")[0]}` } : piece
   }
 
   get chosen() { return this.destinationTarget.selectedOptions[0] }
@@ -72,7 +88,7 @@ export default class extends Controller {
   // The flow in the field. One that the editor cannot show, from a request that did not come from it,
   // gives way to the starter.
   storedFlow(flow) {
-    return flow && Array.isArray(flow.steps) && !Core.validate(flow, this.edge) ? flow : Edges.starter(this.kind, Edges.sources.generic)
+    return Array.isArray(flow.steps) && !Core.validate(flow, this.edge) ? flow : Edges.starter(this.kind, Edges.sources.generic)
   }
 
   // ---------- events ----------
@@ -100,7 +116,7 @@ export default class extends Controller {
   offerStarter() {
     if (this.isCode || !this.starter || !sameFlow(this.state.flow, this.starter)) return
     this.starter = Edges.starter(this.kind, this.sourceOf())
-    this.state.flow = normalize(JSON.parse(JSON.stringify(this.starter)), this.destination.main)
+    this.state.flow = normalize(JSON.parse(JSON.stringify(this.starter)), this.destination)
     this.save()
   }
 
@@ -129,12 +145,14 @@ export default class extends Controller {
     this.run()
     this.inputPane.render()
     this.pane.render()
+    this.thread.render()
     this.outputPane.render()
   }
 
   paint() {
     this.inputPane.paintResults()
     this.pane.paint()
+    this.thread.render()
     this.outputPane.render()
   }
 
@@ -144,19 +162,25 @@ export default class extends Controller {
     this.run()
     if (rerender) this.pane.render()
     else this.pane.paint()
+    this.thread.render()
     this.inputPane.paintResults()
     this.outputPane.render()
   }
 
   run() {
     const { state } = this
-    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { preview: true }))
+    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, { ...state.flow, ...this.threading }, input, NONCE, { people: this.people, preview: true }))
     this.askServer(this.isCode ? state.events : state.events.slice(state.selected, state.selected + 1))
     this.testTarget.disabled = !this.selectedEvent() || state.testing
   }
 
+  // The value that keeps one thread, for a destination that has threads.
+  get threading() {
+    return this.state.thread && this.destination.threads?.by ? { thread: this.state.thread } : {}
+  }
+
   save() {
-    this.fieldTarget.value = JSON.stringify(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow))
+    this.fieldTarget.value = JSON.stringify({ ...(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow)), ...this.threading })
     if (this.meter) this.meter.textContent = this.size()
   }
 
@@ -167,7 +191,7 @@ export default class extends Controller {
     clearTimeout(this.pause)
     const { state } = this
     const selected = this.selectedEvent()
-    Object.assign(state, { asking: Boolean(selected) && (this.isCode || this.destination.frame === "request"), unanswered: false })
+    Object.assign(state, { asking: Boolean(selected) && (this.isCode || this.destination.frame !== "chat"), unanswered: false })
     if (!state.asking) return
     const question = this.question = new AbortController()
     const version = this.version()
@@ -267,25 +291,33 @@ export default class extends Controller {
   // A flow for another kind of destination keeps what the new one can send. The first flow gives way to its starter.
   // What the user made for a kind comes back with that kind, since a flow does not survive the way there and back.
   changeDestination() {
-    const { state, destination: from, edge } = this
+    const { state, destination: from, kind, edge } = this
     const written = state.converted && sameFlow(state.flow, state.writtenFrom)
     const asWritten = written && state.code === Codegen.generate(state.writtenFrom, edge)
     this.useDestination()
-    if (this.destination !== from) {
+    if (this.kind !== kind) {
+      this.notice("") // of the move before this one
       const untouched = this.starter && sameFlow(state.flow, this.starter)
       const own = this.fieldTarget.value !== this.carried && !(untouched && (!this.isCode || asWritten))
-      const { mode, flow, code, writtenFrom, converted } = state
-      if (own) this.left[from.name] = structuredClone({ mode, flow, code, writtenFrom, converted })
+      const { mode, flow, code, thread, writtenFrom, converted } = state
+      if (own) this.left[kind] = structuredClone({ mode, flow, code, thread, writtenFrom, converted })
       const left = this.left[this.kind]
       if (left) {
         Object.assign(state, structuredClone(left))
         if (own) this.notice(`This is the transform you had for ${this.destination.title}. Switch back to ${from.title} for the one you just left.`)
       } else {
-        state.flow = convert(state.flow, from, this.destination)
+        const { flow: moved, lost } = convert(state.flow, from, this.destination)
+        state.flow = moved
         if (untouched) this.starter = compact(state.flow)
         this.offerStarter()
         if (asWritten) this.write()
-        else if (written) state.writtenFrom = compact(state.flow)
+        else {
+          if (written) state.writtenFrom = compact(state.flow)
+          // The helpers that every kind has go by the name of the kind.
+          if (from.helper && this.destination.helper) state.code = state.code?.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|person|date)\\()`, "g"), `${this.destination.helper}.`)
+        }
+        // Code that a person wrote still has its mention, and Output says what is wrong with it.
+        if (lost.length && (!this.isCode || asWritten)) this.notice(`${this.destination.title} has no ${lost.join(" and no ")}, so the message goes without. Switch back to ${from.title} and it is there again.`)
       }
       Object.assign(state, { results: [], ranWith: null, request: null })
       this.save()

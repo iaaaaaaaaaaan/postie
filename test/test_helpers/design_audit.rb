@@ -32,8 +32,19 @@ module DesignAudit
       .filter(rule => !ids || ids.includes(rule.id))
       .flatMap(rule => rule.nodes.map(node => `${rule.id} ${node.target.join(" ")} ${[ ...node.any, ...node.all, ...node.none ].map(check => check.message).join(" ")}`))
 
-    axe.run(context, options).then(results => done({
-      failures: [ ...nodes(results.violations), ...nodes(results.incomplete, [ "color-contrast" ]) ],
+    // axe cannot read the background of text that the edge of a scroll region cuts, so it reads that text again in view.
+    const unread = async (results) => {
+      const still = []
+      for (const { target } of results.incomplete.filter(rule => rule.id === "color-contrast").flatMap(rule => rule.nodes)) {
+        document.querySelector(target[0]).scrollIntoView({ block: "center" })
+        const { violations, incomplete } = await axe.run(target[0], { ...options, runOnly: [ "color-contrast" ] })
+        still.push(...nodes([ ...violations, ...incomplete ], [ "color-contrast" ]))
+      }
+      return still
+    }
+
+    axe.run(context, options).then(async (results) => done({
+      failures: [ ...nodes(results.violations), ...await unread(results) ],
       checked: {
         "axe color-contrast": nodes(results.passes, [ "color-contrast" ]).length,
         "axe target-size": nodes(results.passes, [ "target-size" ]).length

@@ -1,6 +1,6 @@
 # Users
 
-`/users` lists every user of postie with a status. A signed-in user can add a user, and turn their access off and on. postie mails a password link to each new user, and deletes no users.
+`/users` lists every user of postie with a status. A signed-in user can add a user, give them handles, and turn their access off and on. postie mails a password link to each new user, and deletes no users.
 
 ## Sub-features
 
@@ -8,12 +8,13 @@
 - `users-add` adds a user by email address and mails a password link to that address.
 - `users-deactivate` turns off the access of a user at once. You cannot deactivate yourself.
 - `users-reactivate` turns the access back on.
+- `users-handles` keeps the names that a user has in other tools, such as a GitHub login. [Chats and mail](./chats.md) covers what they are for.
 - `users-phone` shows the list without horizontal scrolling, with the account in the **Menu**.
 
 ## How to get to it (user POV)
 
 - Click **Users** in the navigation. On a phone, click **Menu** first.
-- Click **Add user**, **Deactivate**, or **Reactivate** on **Users**.
+- Click **Add user**, **Edit handles**, **Deactivate**, or **Reactivate** on **Users**.
 
 ## Driving it with verify
 

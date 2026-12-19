@@ -39,7 +39,7 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "example.com" }
 
-  config.x.slack.fake_url = %r{http://127\.0\.0\.1:\d+/}
+  config.x.destinations.stand_in = %r{http://127\.0\.0\.1:\d+/\S*}
 
   config.x.oidc.issuer = "https://idp.example.com"
   config.x.oidc.client_id = "postie"

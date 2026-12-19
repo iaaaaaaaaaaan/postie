@@ -1,6 +1,6 @@
 <%# locals: (connection:, sources:, destinations:, title:, submit:) -%>
 <% starter = Transform.starter((connection.destination || destinations.first).kind) %>
-<div class="editor" data-controller="transform-editor" data-transform-editor-starter-value="<%= connection.new_record? && connection.transform == starter %>" data-pane="flow" data-action="keydown->transform-editor#keepForm">
+<div class="editor" data-controller="transform-editor" data-transform-editor-starter-value="<%= connection.new_record? && connection.transform == starter %>" data-transform-editor-people-value="<%= Handle.directory.to_json %>" data-pane="flow" data-action="keydown->transform-editor#keepForm">
   <header class="page-header editor-header">
     <h1 class="page-header-title"><%= title %></h1>
     <%= fields :connection, model: connection do |form| %>
@@ -8,7 +8,7 @@
         <%= form.select :source_id, sources.map { [ it.name, it.id, { data: { events_url: source_events_path(it) } } ] }, {},
               form: "connection-form", data: { transform_editor_target: "source", action: "transform-editor#changeSource" } %>
         <%= ui_icon :chevron_right %>
-        <%= form.select :destination_id, destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it) } } ] }, {},
+        <%= form.select :destination_id, destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it), obstacle: it.class.obstacle } } ] }, {},
               form: "connection-form", data: { transform_editor_target: "destination", action: "transform-editor#changeDestination" } %>
       </div>
     <% end %>

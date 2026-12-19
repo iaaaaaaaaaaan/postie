@@ -9,7 +9,10 @@ class Transform::CodegenTest < ActiveSupport::TestCase
     { fn: "first", n: 3 }, { fn: "first", n: "0" }, { fn: "after", find: "e" }, { fn: "after", find: "" }, { fn: "before", find: "`" }, { fn: "replace", find: "e", with: "$&\\" }, { fn: "replace", find: "", with: "a" },
     { fn: "upper" }, { fn: "lower" }, { fn: "count" }, { fn: "fallback", value: "none" }, { fn: "fallback", value: "" }, { fn: "date", style: "datetime" }, { fn: "date", style: "date" }, { fn: "date", style: "relative" }
   ]
-  SLACK_FORMATS = [ { fn: "localTime" }, { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "link", url: { path: "url", fns: [ { fn: "lower" } ] }, text: "View \"it\"" } ]
+  LINK_FORMATS = [ { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "link", url: { path: "url", fns: [ { fn: "lower" } ] }, text: "View \"it\"" } ]
+  SLACK_FORMATS = [ { fn: "localTime" }, { fn: "person" }, *LINK_FORMATS ]
+  KINDS = { "slack" => SLACK_FORMATS, "http" => [], "discord" => SLACK_FORMATS, "telegram" => SLACK_FORMATS, "teams" => LINK_FORMATS, "mattermost" => [ { fn: "person" }, *LINK_FORMATS ], "mail" => LINK_FORMATS }
+  PEOPLE = [ { email: "a@example.com", github: "opened", slack: "U01", discord: "80351110224678912", telegram: "531027746", mattermost: "o.p" } ]
   OPS = [ "is", "is not", "is one of", "contains", "starts with", "ends with", "greater than", "less than", "is empty", "is not empty", "is true", "is false" ]
 
   test "a flow of every kind of step reads well as code" do
@@ -52,8 +55,8 @@ class Transform::CodegenTest < ActiveSupport::TestCase
     flows += (FORMATS + SLACK_FORMATS).map { |format| { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: [ { t: "text", text: "-" }, { t: "value", value: { path: "body", fns: [ format ] } } ] } } ] } }
     dates = [ 20, 100, 2_000, 5_000, 80_000, 900_000, -100 ].map { Time.utc(2026, 12, 11, 9, 37).to_i - it }
 
-    differences = evaluate(<<~JS)
-      #{flows.to_json}.flatMap((flow) => {
+    differences = flows.each_slice(40).flat_map { |some| evaluate(<<~JS) }
+      #{some.to_json}.flatMap((flow) => {
         const code = PostieCodegen.generate(flow, PostieEdges.edge("slack", ""))
         return JSON.parse(#{json(VALUES + dates).to_json}).flatMap((body) => {
           const input = { body, headers: {}, event: { received_at: "2026-12-11T09:37:00.000Z" }, source: {} }
@@ -69,12 +72,12 @@ class Transform::CodegenTest < ActiveSupport::TestCase
     assert_empty differences, differences.first.inspect
   end
 
-  test "400 flows send the same as steps and as code" do
+  test "700 flows send the same as steps and as code" do
     random = Random.new(20261219)
     outcomes = Hash.new(0)
 
-    400.times do |n|
-      kind = n.even? ? "slack" : "http"
+    700.times do |n|
+      kind = KINDS.keys[n % KINDS.size]
       flow = flow_from(random, kind)
       envelope = envelope_from(random)
       code = generate(flow, kind)
@@ -106,7 +109,7 @@ class Transform::CodegenTest < ActiveSupport::TestCase
     def compare(flow, code, envelope, kind)
       evaluate(<<~JS)
         [ #{flow.to_json}, { mode: "javascript", code: #{code.to_json} } ].map((transform) => {
-          const { status, payload, message } = PostieEdges.deliver(#{kind.to_json}, transform, JSON.parse(#{json(envelope).to_json}), "0123456789abcdef")
+          const { status, payload, message } = PostieEdges.deliver(#{kind.to_json}, transform, JSON.parse(#{json(envelope).to_json}), "0123456789abcdef", { people: #{PEOPLE.to_json} })
           return { status, payload, message }
         })
       JS
@@ -130,7 +133,7 @@ class Transform::CodegenTest < ActiveSupport::TestCase
       one = -> { "n#{id += 1}" }
       value = ->(paths, own) do
         fns = Array.new(random.rand(3)) { FORMATS.sample(random:) }
-        fns << SLACK_FORMATS.sample(random:) if own && kind == "slack" && random.rand(3).zero?
+        fns << KINDS[kind].sample(random:) if own && KINDS[kind].any? && random.rand(3).zero?
         { path: paths.sample(random:), fns: }
       end
       rule = -> { OPS.sample(random:).then { |op| { value: value.call(PATHS, false), op:, right: (TEXTS + [ "a, opened" ]).sample(random:) }.then { op.match?(/empty|true|false/) ? it.except(:right) : it } } }
@@ -144,7 +147,12 @@ class Transform::CodegenTest < ActiveSupport::TestCase
           end
         end.then { |list| kind == "slack" && depth.zero? && random.rand(4).zero? ? list << { t: "token", token: "here" } : list }
       end
-      send = -> { { id: one.call, type: "send", fields: { (kind == "slack" ? :text : :body) => [ { t: "text", text: "-" }, *parts.call(PATHS, 0) ] } } }
+      heading = { "teams" => :title, "mail" => :subject }[kind]
+      send = -> do
+        fields = { (kind == "http" ? :body : :text) => [ { t: "text", text: "-" }, *parts.call(PATHS, 0) ] }
+        fields[heading] = parts.call(PATHS, 0) if heading && random.rand(2).zero?
+        { id: one.call, type: "send", fields: }
+      end
       filter = -> { { id: one.call, type: "filter", match: %w[ all any ].sample(random:), rules: rules.call } }
       branch = -> { [ (filter.call if random.rand(3).zero?), (send.call if random.rand(5).positive?) ].compact }
       route = -> { { id: one.call, type: "route", cases: Array.new(random.rand(3)) { { id: one.call, label: "a\nb", match: %w[ all any ].sample(random:), rules: rules.call, steps: branch.call } }, otherwise: branch.call } }
