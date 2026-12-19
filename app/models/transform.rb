@@ -87,7 +87,8 @@ module Transform
   end
 
   # Which fields the message goes without, for each pair of an envelope and the fields that it lost, { path: last value }.
-  # Returns { path: "text", "rule" or "thread" } for each, as reads.js has it. Code runs several times for that.
+  # Returns { path: "text", "rule" or "thread" } for each, as reads.js has it, or nil when nobody can tell, because the
+  # transform takes too long or too much memory. Code runs several times for that.
   def missed(transform, cases, kind)
     json = json_of(transform)
     people = people_for(json)
@@ -96,7 +97,7 @@ module Transform
     evaluate(calls, code: code?(transform), also: READS, time_limit: 10 * TIME_LIMIT).map do |result|
       read result
     rescue Fault
-      {}
+      nil
     end
   end
 

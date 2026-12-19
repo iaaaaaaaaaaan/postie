@@ -140,6 +140,35 @@ class ShapeTest < ActiveSupport::TestCase
     end
   end
 
+  test "an event that postie does not judge is not looked at again" do
+    connect("sender.login")
+    wide, long, sample = stream_to(@source, :github, 3, random: Random.new(1))
+    Event.find(wide).update!(body: (1..2_500).to_h { [ "field_#{it}", it ] }.to_json)
+    Event.find(long).update!(body: { note: "x" * Shape::Judge::LARGEST }.to_json)
+    Event.where(id: sample).update_all("headers = headers || '{\"user-agent\":\"postie\"}'")
+
+    judge
+
+    assert_equal sample, @source.shapes.find_by!(topic: "").last_event_id
+    assert_no_changes(-> { @source.shapes.find_by!(topic: "").updated_at }) { travel(1.minute) { judge } }
+  end
+
+  test "a message whose code does not end is unknown: it raises no alarm, settles none, and is run once for each look" do
+    endless = { mode: "javascript", code: "while (true); return { text: body.sender.login }" }
+    connection, stuck = connect("sender.login"), connect("sender.login")
+    stuck.update!(transform: endless)
+    stream_to(@source, :github, 200, random: Random.new(1)) { |payload, n| n < 100 ? payload : payload.except(:sender) }
+
+    stub_const(Transform, :TIME_LIMIT, 10) do
+      runs = count_runs_of(endless) { judge }
+      assert_equal 1, runs
+      assert_empty stuck.lost_fields
+
+      connection.update!(transform: endless)
+      assert_nil connection.lost_fields.sole.settled_at
+    end
+  end
+
   test "a sample from postie, a request that was let in later and a repeat teach nothing" do
     connection = connect("sender.login")
     stream_to(@source, :github, 100, random: Random.new(1))
@@ -274,6 +303,18 @@ class ShapeTest < ActiveSupport::TestCase
 
   private
     def judge = Shape::Judge.new(Source.find(@source.id)).judge
+
+    def count_runs_of(transform)
+      runs, check = 0, Transform.instance_method(:missed).bind(Transform)
+      Transform.define_singleton_method(:missed) do |checked, *rest|
+        runs += 1 if checked == transform.deep_stringify_keys
+        check.call(checked, *rest)
+      end
+      yield
+      runs
+    ensure
+      Transform.singleton_class.remove_method(:missed)
+    end
 
     def reading(*paths)
       sending(*paths.flat_map { [ { path: "body.#{it}" }, " " ] })

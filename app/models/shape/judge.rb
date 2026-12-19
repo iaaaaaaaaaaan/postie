@@ -20,11 +20,11 @@ class Shape::Judge
 
     Shape.transaction do
       @every = @source.shapes.lock("FOR UPDATE SKIP LOCKED").find_by(topic: Shape::EVERY)
-      next unless @every && (new_ids = new_events).any?
+      next unless @every && newest = newest_event
 
       @topics = {}
       losses = @source.connections.includes(:destination, :lost_fields, :versions).order(:id).map { Shape::Losses.new(it, self) }
-      new_ids.each_slice(SLICE) do |ids|
+      newest_of(@every.last_event_id + 1..newest).each_slice(SLICE) do |ids|
         lacking = seen(ids).each_with_object([]) do |one, before|
           gone = learn(one)
           before.each { |other, lost| lost.delete_if { |path, _| back?(path, one, [ other.topic ]) } }
@@ -33,6 +33,7 @@ class Shape::Judge
         end
         losses.each { it.add(lacking) }
       end
+      @every.last_event_id = newest # also when postie judges none of them, so that it looks at each once
       [ @every, *@topics.values ].compact.each(&:save!)
       losses.each(&:save)
     end
@@ -41,10 +42,8 @@ class Shape::Judge
   # Gives the events from the first one without these fields to this one, with the fields that each lacks. When they came,
   # nobody could know that the fields were gone.
   def earlier(one, gone)
-    ids = events.where(id: gone.values.map(&:since).min...one.event.id).newest_first.limit(EVENTS).ids.reverse
-
-    ids.each_slice(SLICE) do |slice|
-      yield seen(slice).map { |other| [ other, gone.select { |path, _| usual?(path, other.topic) && other.fields.lack?(path) } ] }
+    newest_of(gone.values.map(&:since).min...one.event.id).each_slice(SLICE) do |ids|
+      yield seen(ids).map { |other| [ other, gone.select { |path, _| usual?(path, other.topic) && other.fields.lack?(path) } ] }
     end
   end
 
@@ -66,8 +65,13 @@ class Shape::Judge
       @source.events.where(refused_at: nil, repeat_of_id: nil).where("octet_length(body) <= ?", LARGEST).where("headers->>'user-agent' IS DISTINCT FROM 'postie'")
     end
 
-    def new_events
-      events.where(id: @every.last_event_id + 1.., created_at: ..SETTLED.ago).newest_first.limit(EVENTS).ids.reverse
+    def newest_event
+      @source.events.where(id: @every.last_event_id + 1.., created_at: ..SETTLED.ago).maximum(:id)
+    end
+
+    # The ids of the newest of these events, in their order.
+    def newest_of(range)
+      events.where(id: range).newest_first.limit(EVENTS).ids.reverse
     end
 
     def seen(ids)

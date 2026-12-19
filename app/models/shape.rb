@@ -35,7 +35,6 @@ class Shape < ApplicationRecord
     end
     seen.paths.each { known[it] ||= Field.first(event.id) if known.size < FIELDS }
     known.delete_if { |_, field| field.missing > FORGOTTEN_AFTER }
-    self.last_event_id = event.id
 
     gone
   end

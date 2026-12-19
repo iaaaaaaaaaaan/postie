@@ -13,7 +13,7 @@ module Connection::ReadsFields
   def check_lost_fields
     lost_fields.scope.group_by(&:last_event_id).each do |id, lost|
       event = source.events.find_by(id:) or next
-      missed = missed_fields(event, lost)
+      missed = missed_fields(event, lost) or next
       lost.each { missed.include?(it.path) ? it.tap(&:unsettle).save! : it.settle }
     end
   end
@@ -22,6 +22,6 @@ module Connection::ReadsFields
     def missed_fields(event, lost)
       values = Shape::Judge.new(source).last_values(lost.map(&:path), before: lost.map(&:first_event_id).min)
 
-      Transform.missed(transform, [ [ event.envelope, values ] ], destination.kind).sole.keys
+      Transform.missed(transform, [ [ event.envelope, values ] ], destination.kind).sole&.keys
     end
 end

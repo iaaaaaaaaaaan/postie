@@ -44,13 +44,15 @@ class Shape::Losses
       @lost[path].add one, read_as, sent: one.event.created_at >= @written_at
     end
 
-    # Which of these fields the message goes without, for each event that it misses any in.
+    # Which of these fields the message goes without, for each event that it misses any in. Code that does not end costs
+    # seconds each time, so the first time is the last for this judge.
     def missed(lacking, transform = @transform)
       cases = lacking.filter_map { |one, gone| gone.select { |path, _| read?(path) }.then { [ one, it ] if it.any? } }
-      return [] if cases.empty?
+      return [] if cases.empty? || @unknown
 
       found = Transform.missed(transform, cases.map { |one, gone| [ one.envelope, values(gone) ] }, @kind)
-      cases.zip(found).filter_map { |(one, gone), missed| [ one, gone, missed ] if missed.any? }
+      @unknown = found.include?(nil)
+      cases.zip(found).filter_map { |(one, gone), missed| [ one, gone, missed ] if missed.present? }
     end
 
     # Cheap, since most fields that a sender stops sending are not in any message.
@@ -77,6 +79,6 @@ class Shape::Losses
     def whole?(one, gone, moves)
       moved = Transform.move(@transform, moves)
 
-      moved != @transform && !Transform.run(moved, one.envelope, @kind).is_a?(Transform::Failed) && missed([ [ one, gone ] ], moved).empty?
+      moved != @transform && !Transform.run(moved, one.envelope, @kind).is_a?(Transform::Failed) && missed([ [ one, gone ] ], moved).empty? && !@unknown
     end
 end
