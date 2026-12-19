@@ -1,0 +1,25 @@
+<%# locals: (change:) -%>
+<li class="change" id="<%= dom_id change %>">
+  <div class="change-words">
+    <p>
+      <strong><%= change.actor_name %></strong> <%= change.did %> <%= changed_thing change %>
+      <%= tag.time ago(change.created_at), datetime: change.created_at.iso8601, title: change.created_at.strftime("%B %-d, %Y at %H:%M UTC"), class: "change-time" %>
+    </p>
+    <% if change.aspects.any? %>
+      <dl class="change-aspects">
+        <% change.aspects.each do |aspect| %>
+          <div><dt><%= aspect.label %></dt> <dd><%= aspect_words change, aspect %></dd></div>
+        <% end %>
+      </dl>
+    <% end %>
+    <% obstacle = Change::Undo.new(change, by: Current.user).obstacle %>
+    <% if change.undone_by %>
+      <p class="change-note">Undone by <%= change.undone_by.actor_name %> <%= ago change.undone_by.created_at %></p>
+    <% elsif obstacle %>
+      <p class="change-note">No undo: <%= obstacle %></p>
+    <% elsif change.deletes_at? %>
+      <p class="change-note"><%= change.deletes_at.past? ? "It goes any moment now." : "It is still there, and goes in #{span change.deletes_at - Time.current}." %></p>
+    <% end %>
+  </div>
+  <%= undo_button change unless obstacle %>
+</li>

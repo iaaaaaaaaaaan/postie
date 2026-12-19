@@ -137,12 +137,16 @@ module Source::Intake
       end
     end
 
-    # A person need not say what sends to their first source. The first webhook that it accepts does. One statement, so that
-    # two at once agree.
+    # A person need not say what sends to their first source. The first webhook that it accepts does. The lock makes a second
+    # one at the same time wait, and then it finds no source without a kind. This copy stays as it was when it let the
+    # webhook in.
     def settle_kind(webhook)
       return if kind
 
       sender = Source::Kind.of(webhook)
-      Source.where(id:, kind: nil).update_all([ "kind = ?, name = CASE name WHEN ? THEN ? ELSE name END", sender.key, Source::FIRST_NAME, sender.title ])
+      Source.lock(Change::LOCK).find_by(id:, kind: nil)&.tap do |source|
+        source.assign_attributes(kind: sender.key, name: source.name == Source::FIRST_NAME ? sender.title : source.name)
+        source.save!(validate: false) # A webhook is not refused over the setup of its source.
+      end
     end
 end

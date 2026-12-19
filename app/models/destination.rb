@@ -2,7 +2,7 @@
 # setup, its request and the reading of its answers, and an entry in app/javascript/transform/edges.js,
 # with what the editor of a connection needs. The screens draw both as they are.
 class Destination < ApplicationRecord
-  include Nameable, Setup
+  include Deletable, Nameable, Recorded, Setup
 
   KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail GithubIssues Linear Sqs S3 Http ]
 
@@ -22,6 +22,7 @@ class Destination < ApplicationRecord
 
   serialize :config, coder: JSON, type: Hash
   encrypts :config
+  records_changes shows: %i[ name type ], hides: %i[ config ]
 
   class << self
     def kinds = KINDS.map { const_get(it) }
@@ -54,4 +55,36 @@ class Destination < ApplicationRecord
 
   # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
   def signed? = false
+
+  def goes_along
+    Connection.where(destination: self).includes(:source, :destination)
+  end
+
+  # The change log knows the fields one by one.
+  def setup_values
+    { **super.except("config"), **config.compact_blank }
+  end
+
+  # Of the config, the log shows a field that the form shows, unless postie keeps it out of its own log: that can be a
+  # credential, as an access key ID is. What is no field, such as a signing_secret, stays hidden too.
+  def side_of(name, value)
+    field = fields.find { it.name.to_s == name }
+    return super if field.nil? || field.secret || field.as == :password || value.nil?
+
+    case field.as
+    when :url, :email then Change::Side.address(value)
+    when :select then Change::Side.whole(value, field.choices.fetch(value, value))
+    else filtered?(name) ? Change::Side::SECRET : Change::Side.whole(value)
+    end
+  end
+
+  private
+    def words_for(name, value)
+      name == "type" ? title : super
+    end
+
+    def filtered?(name)
+      filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+      filter.filter("destination" => { name => "shown" }) != { "destination" => { name => "shown" } }
+    end
 end

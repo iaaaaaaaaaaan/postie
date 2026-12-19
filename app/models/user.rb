@@ -1,9 +1,13 @@
 class User < ApplicationRecord
+  include Recorded
+
   has_secure_password validations: false, reset_token: { expires_in: 24.hours }
   has_many :sessions, dependent: :destroy
   has_many :handles, dependent: :destroy, autosave: true
 
   before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
+
+  records_changes shows: %i[ email_address deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer ]
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 
@@ -27,7 +31,7 @@ class User < ApplicationRecord
         user unless user.deactivated_at?
       elsif email_verified == true
         # A first sign-in of the same subject can link the user while this lookup waits for the lock.
-        active.lock.find_by(email_address:, oidc_subject: nil)&.tap { it.update!(oidc_issuer: issuer, oidc_subject: subject) } ||
+        active.lock.find_by(email_address:, oidc_subject: nil)&.tap { |user| Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject) } } ||
           active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
       end
     end
@@ -44,9 +48,10 @@ class User < ApplicationRecord
     attributes.each { |handle| handle_of(handle[:kind]).name = handle[:name] }
   end
 
-  # When another request saves a handle at the same moment, the second try finds it.
+  # When another request saves a handle at the same moment, the second try finds it. The first one must not end a
+  # transaction around it.
   def update_handles(attributes)
-    update(handles_attributes: attributes)
+    transaction(requires_new: true) { update(handles_attributes: attributes) }
   rescue ActiveRecord::RecordNotUnique
     reload.update(handles_attributes: attributes)
   end
@@ -60,6 +65,33 @@ class User < ApplicationRecord
 
   def reactivate
     update!(deactivated_at: nil)
+  end
+
+  def name = email_address
+
+  # The log knows that a person has no access, and since when from its own line.
+  def setup_values
+    { **super, "deactivated_at" => deactivated_at? || nil, **handles.reject(&:new_record?).to_h { [ "handle.#{it.kind}", it.name ] } }
+  end
+
+  def side_of(name, value)
+    case name
+    when "deactivated_at" then value ? Change::Side.whole(true, "deactivated") : Change::Side.whole(nil, "active")
+    when "oidc_subject" then value ? Change::Side.word("linked") : super
+    when /\Ahandle\./ then value ? Change::Side.whole(value) : Change::Side::NOTHING
+    else super
+    end
+  end
+
+  def put_back(values)
+    handles = values.select { |name, _| name.start_with?("handle.") }
+
+    (values["deactivated_at"] ? deactivate : reactivate) if values.key?("deactivated_at")
+    handles.empty? || update_handles(handles.map { |name, value| { kind: name.delete_prefix("handle."), name: value.to_s } })
+  end
+
+  def refusal_for(person, values)
+    "You cannot deactivate yourself." if person == self && values["deactivated_at"]
   end
 
   private

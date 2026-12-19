@@ -1,5 +1,5 @@
 <% content_for :title, "Users" %>
-<%= render "ui/page_header", title: "Users", actions: ui_button("Add user", href: new_user_path, icon: :plus, variant: :primary) %>
+<%= render "ui/page_header", title: "Users", actions: safe_join([ changes_button("user"), ui_button("Add user", href: new_user_path, icon: :plus, variant: :primary) ]) %>
 
 <%= render "ui/panel" do %>
   <ul class="list">
@@ -26,6 +26,7 @@
         <% else %>
           <p class="list-details list-facts">No handles yet, so a message cannot mention them.</p>
         <% end %>
+        <div class="list-details"><%= render "changes/newest", thing: user, change: @changes[user] %></div>
       </li>
     <% end %>
   </ul>

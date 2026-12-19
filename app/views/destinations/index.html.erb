@@ -1,5 +1,6 @@
 <% content_for :title, "Destinations" %>
-<%= render "ui/page_header", title: "Destinations", actions: ui_button("New destination", href: new_destination_path, icon: :plus, variant: :primary) %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= render "ui/page_header", title: "Destinations", actions: safe_join([ changes_button("destination"), ui_button("New destination", href: new_destination_path, icon: :plus, variant: :primary) ]) %>
 
 <%= render "ui/panel" do %>
   <% if @destinations.any? %>
@@ -8,6 +9,7 @@
         <li class="list-item">
           <%= link_to destination.name, edit_destination_path(destination), class: "list-title" %>
           <span><%= destination.title %></span>
+          <div class="list-details"><%= render "changes/newest", thing: destination, change: @changes[destination], reload: true %></div>
         </li>
       <% end %>
     </ul>

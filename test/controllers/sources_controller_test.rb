@@ -22,7 +22,8 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get sources_path
 
-    assert_equal [ "github GitHub Signature checked", "shop Waits for its first webhook", "store Shopify Needs a secret" ], css_select(".list-item").map { |item| item.text.squish }
+    assert_equal [ "github GitHub Signature checked", "shop Waits for its first webhook", "store Shopify Needs a secret" ],
+      css_select(".list-item").map { |item| item.css("> :not(.list-details)").map(&:text).join(" ").squish }
   end
 
   test "index without sources says what a source is for" do
@@ -322,7 +323,11 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     delete source_path(@source)
 
     assert_redirected_to sources_path
-    assert_equal "Deleted github.", flash[:notice]
+    assert_equal "Deleting github. Undo takes that back.", flash[:notice]
+    assert_equal 2, Source.count
+
+    travel 31.seconds
+    perform_enqueued_jobs
     assert_equal [ sources(:shop) ], Source.all
   end
 end

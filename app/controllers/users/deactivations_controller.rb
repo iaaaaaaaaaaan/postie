@@ -2,8 +2,8 @@ class Users::DeactivationsController < ApplicationController
   before_action :set_user
 
   def create
-    if @user == Current.user
-      redirect_to users_path, alert: "You cannot deactivate yourself."
+    if refusal = @user.refusal_for(Current.user, "deactivated_at" => true)
+      redirect_to users_path, alert: refusal
     else
       @user.deactivate
       redirect_to users_path, notice: "Deactivated #{@user.email_address}."

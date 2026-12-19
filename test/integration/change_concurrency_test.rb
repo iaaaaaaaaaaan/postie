@@ -1,0 +1,77 @@
+require "test_helper"
+require "test_helpers/lock_test_helper"
+
+class ChangeConcurrencyTest < ActiveSupport::TestCase
+  include LockTestHelper
+
+  self.use_transactional_tests = false
+
+  setup do
+    @source, @destination = sources(:github), destinations(:deploys)
+    @connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
+  end
+
+  teardown { [ RefusedRequest, Event, Destination, Source, Change ].each(&:delete_all) }
+
+  test "two presses at the same moment undo a change once" do
+    @source.update!(name: "GitHub main")
+    made = Change.last
+
+    assert_equal [ "It is undone already.", nil ], at_once(2) { undo(made) }.sort_by(&:to_s).reverse
+    assert_equal [ "github", 1 ], [ @source.reload.name, Change.where.not(undoes_id: nil).count ]
+  end
+
+  test "the log says what a change replaced, also when the page was older than that" do
+    page = Source.find(@source.id)
+    @source.update!(name: "a")
+    page.update!(name: "b")
+
+    assert_equal [ "a", "b" ], Change.last.aspects.sole.then { [ it.was.text, it.is.text ] }
+  end
+
+  test "a webhook that comes during a deletion, an undo or the press for either is delivered as ever" do
+    @connection.update!(transform: sending("Another push"))
+    @connection.delete_later
+
+    { @connection => -> { undo(Change.last) }, @source => -> { @source.delete_later } }.each do |thing, change|
+      changing = event = nil
+      Change.transaction do
+        Change.lease_connection.execute "LOCK TABLE changes IN EXCLUSIVE MODE"
+        changing = Thread.new { change.call }
+        wait_until_blocked 1
+        event = Thread.new { Source.find(@source.id).then { it.receive(it.sample(it.sender)) } }
+        assert event.join(5), "the webhook waits for #{thing.name}"
+      end
+      changing.join
+
+      assert_equal [ @connection.id ], event.value.deliveries.reload.pluck(:connection_id)
+    end
+  end
+
+  test "an undo and the end of the time for it leave a thing whole or gone, never half" do
+    @source.delete_later
+    deletion = Change.last
+    deletion.update_columns(deletes_at: 1.second.ago)
+    undone, _ = at_once(2) { |i| i.zero? ? undo(deletion) : Change.find(deletion.id).finish_deletion }
+
+    assert_equal undone.nil?, Source.exists?(@source.id)
+    assert_equal undone.nil?, Connection.exists?(@connection.id)
+    assert_empty Change.leaving
+  end
+
+  private
+    def undo(change)
+      Change::Undo.new(Change.find(change.id), by: User.first).run
+    end
+
+    # Starts them behind one lock, so that each comes as far as it can without the others.
+    def at_once(count)
+      threads = []
+      Source.transaction do
+        Source.lock(Change::LOCK).find(@source.id)
+        threads = Array.new(count) { |i| Thread.new { yield i } }
+        wait_until_blocked count
+      end
+      threads.map(&:value)
+    end
+end

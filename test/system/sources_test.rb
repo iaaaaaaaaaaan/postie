@@ -209,7 +209,12 @@ class SourcesTest < ApplicationSystemTestCase
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete source"
-    assert_text "Deleted gitlab.com."
+    assert_text "Deleting gitlab.com. Undo takes that back."
+    assert_selector ".going", text: "gitlab.com is deleted in"
+
+    travel 31.seconds
+    perform_enqueued_jobs only: DeletionJob
+    refresh
     assert_no_link "gitlab.com"
   end
 
