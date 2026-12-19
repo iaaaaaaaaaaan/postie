@@ -1,10 +1,9 @@
-// Which fields a transform misses in an event, which only the server asks, and the same transform with those fields read
-// from another place. The server does not load this file for a delivery.
+// What becomes of a message when the events change their shape, which only the server asks, and the same transform with
+// fields read from another place. The server does not load this file for a delivery.
 //
 // A path has a * for any item of a list. A lost field is one that the events had and no longer have, with the value
-// that it had last. `missed` gives { path: how }, and how is "text" when the message has a blank there, "rule" when the
-// transform compares it, or "thread" when it decides which messages belong together. A transform that is ready for the
-// field to be missing does not miss it: a rule that asks whether it is there, a text to use when it is empty.
+// that it had last. A move says in which field its value is now, { from: to }. Both questions here compare two runs: one
+// for an event as it is, and one for the same event in its other shape.
 (function (root) {
   "use strict"
 
@@ -15,21 +14,89 @@
   const isCode = (transform) => transform.mode === "javascript"
   const copy = (value) => JSON.parse(stringify(value))
 
-  function missed(kind, transform, input, lost, nonce, people) {
+  // Which of the lost fields the message misses in this event, as { path: how }:
+  //
+  //   text    it has a blank there, or fails
+  //   rule    the field decides what it sends, or whether it sends anything, and it would have done something else
+  //   unsure  the same, but only for some values, and nobody knows the one that this event would have had
+  //   thread  the field decides which messages belong together
+  //
+  // A text to use when the field is empty, or words that the code leaves out with it, miss nothing.
+  function missed(kind, transform, input, lost, moves, nonce, people) {
     const deliver = (event) => root.PostieEdges.deliver(kind, transform, event, nonce, { people })
-    const paths = Object.keys(lost), inside = (path) => paths.some((outer) => path.startsWith(`${outer}.`))
-    const whole = paths.filter((path) => !inside(path)).reduce((event, path) => put(event, path, lost[path]), input)
+    const whole = asBefore(input, lost, moves)
     const before = deliver(whole), now = deliver(input)
     if (before.status === "error") return {} // for a reason of its own
 
     // An event that fails or goes nowhere can miss several fields at once, so each is tried with the others put back.
     const sent = now.status === "send", base = sent ? input : whole
+    const values = Object.fromEntries(Object.keys(lost).map((path) => [ path, valueAt(whole, path) ]))
+    const sure = new Set(Object.keys(moves).filter((path) => has(input, moves[path])))
     const found = isCode(transform)
-      ? missedByCode(transform, (event) => root.PostieCode.run(transform, event, root.PostieEdges.edge(kind, nonce, people, event)), base, lost)
-      : missedByFlow(transform, deliver, base, lost, (sent ? now : before).trace)
+      ? missedByCode(transform, (event) => root.PostieCode.run(transform, event, root.PostieEdges.edge(kind, nonce, people, event)), base, values, sure)
+      : missedByFlow(transform, deliver, base, values, sure, (sent ? now : before).trace)
     const thread = norm(transform.thread)
     if (sent && thread in lost && !found[thread]) found[thread] = "thread"
+    // No field alone stops or starts the message, so all of them do.
+    if (before.status !== now.status && !Object.keys(found).length) for (const path of outermost(Object.keys(lost))) found[path] = "rule"
     return found
+  }
+
+  // What the message does for an event of the new shape, next to what another one did for the same event in the old shape.
+  // `old` says that the event has the old one. { now: status, before: status, same: payload and thread, blank: more blanks }
+  function compare(kind, transform, earlier, input, old, lost, moves, nonce, people) {
+    const [ before, now ] = markingBlanks(() => [
+      [ earlier, old ? input : asBefore(input, lost, moves) ], [ { kind, transform }, old ? asNow(input, lost, moves) : input ]
+    ].map(([ message, event ]) => root.PostieEdges.deliver(message.kind, message.transform, event, nonce, { people })))
+    const sent = ({ payload, thread }) => stringify([ payload, thread ])
+
+    return { now: now.status, before: before.status, same: now.status === before.status && sent(now) === sent(before), blank: blanks(now) > blanks(before) }
+  }
+
+  // The values that a flow reached and that are empty, or the words that code has for a value that is not there.
+  function blanks({ status, trace, output }) {
+    if (status !== "send") return 0
+    return trace ? Object.values(trace.values).flat().filter((value) => value == null || value === "").length : marks(flat(Object.values(output)))
+  }
+
+  // ---------- an event in its other shape ----------
+
+  const outerFirst = (paths) => [ ...paths ].sort((a, b) => a.length - b.length)
+  const outermost = (paths) => paths.filter((path) => !paths.some((outer) => path.startsWith(`${outer}.`)))
+
+  // The event as its sender would have sent it before: each lost field is back, with what is in its new place, or else
+  // with what it had last.
+  function asBefore(event, lost, moves) {
+    return outerFirst(Object.keys(lost)).reduce((out, path) => (moves[path] && has(event, moves[path]) ? carry(event, moves[path], path, out) : put(out, path, lost[path])), event)
+  }
+
+  // An event from before as its sender would send it now: what moved is in its new place, and nothing is in the old ones.
+  function asNow(event, lost, moves) {
+    const paths = outerFirst(Object.keys(lost)), gone = paths.filter((path) => !moves[path])
+    const left = gone.filter((path) => !paths.some((inner) => moves[inner] && inner.startsWith(`${path}.`))).reduce((out, path) => put(out, path, undefined), event)
+    const moved = paths.filter((path) => moves[path]).reduce((out, path) => carry(left, path, moves[path], out), event)
+    return paths.reduce((out, path) => put(out, path, undefined), moved)
+  }
+
+  // `into` with what `event` has at `from`, in the same item of a list.
+  function carry(event, from, to, into) {
+    return placesOf(event, segments(from)).reduce((out, place) => put(out, filled(to, place.join(".")), valueAt(event, place.join("."))), into)
+  }
+
+  // The places that a path with a * leads to in this event.
+  function placesOf(value, [ key, ...rest ], place = []) {
+    if (key === undefined) return [ place ]
+    if (value == null || typeof value !== "object") return []
+    return (key === "*" ? Object.keys(value) : [ key ]).filter((one) => one in value).flatMap((one) => placesOf(value[one], rest, [ ...place, one ]))
+  }
+
+  const has = (event, path) => placesOf(event, segments(path)).length > 0
+
+  // The first value there that is not empty.
+  function valueAt(event, path) {
+    const values = placesOf(event, segments(path)).map((place) => place.reduce((value, key) => value[key], event))
+    const [ first ] = values
+    return values.find((value) => value != null && value !== "") ?? first
   }
 
   const usesOf = (paths, how) => Object.fromEntries(paths.map((path) => [ path, how(path) ]).filter(([ , use ]) => use))
@@ -67,7 +134,7 @@
   const pathOf = (v, at) => norm([ at, v.path ].filter((path) => path !== "").join("."))
 
   // Only what the event reached counts, since a Route can send it past the Send that reads the field.
-  function missedByFlow(flow, run, base, lost, { steps }) {
+  function missedByFlow(flow, run, base, lost, sure, { steps }) {
     const shown = new Set(), compared = new Set()
     forValues(flow, (v, at, step) => {
       if (step === undefined) compared.add(pathOf(v, at))
@@ -80,28 +147,26 @@
     })
     known.push(...known.filter((right) => right.trim()).map(Number).filter(Number.isFinite))
 
-    return usesOf(Object.keys(lost), (path) => (shown.has(path) ? "text" : compared.has(path) && compares(run, base, path, lost[path], known) && "rule"))
+    return usesOf(Object.keys(lost), (path) => compared.has(path) && decides(run, base, path, lost[path], known, sure.has(path)) || shown.has(path) && "text")
   }
 
   // ---------- code ----------
   // Nobody can tell from the code of a person what it reads, so it runs on the event as it came, and again with a lost
   // field put back.
 
-  const MOST = 12 // fields to try
+  const MOST = 16 // fields to try
   const KNOWN = 10 // texts and numbers of the code to try in each
 
-  function missedByCode({ code }, run, base, lost) {
-    const named = Object.keys(lost).sort().filter((path) => !path.endsWith(".*") && new RegExp(`(?<![\\w$])${escaped(segments(path).at(-1))}(?![\\w$])`).test(code)).slice(0, MOST)
+  function missedByCode({ code }, run, base, lost, sure) {
+    const named = Object.keys(lost).sort().filter((path) => new RegExp(`(?<![\\w$])${escaped(segments(path).at(-1))}(?![\\w$])`).test(code)).slice(0, MOST)
     const known = unique([ ...code.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,60})\1/g) ].map((match) => match[2])).slice(0, KNOWN)
       .concat(unique((code.match(/(?<![\w$.])\d+(\.\d+)?/g) || []).map(Number)).slice(0, KNOWN))
 
-    const found = markingBlanks(() => usesOf(named, (path) => {
+    return markingBlanks(() => usesOf(named, (path) => {
       const full = run(put(base, path, lost[path])), without = run(put(base, path, undefined))
       if (without.status === "error" || full.status === "send" && without.status === "send" && hole(full.output, without.output, lost[path])) return "text"
-      return compares(run, base, path, lost[path], known) && "rule"
+      return decides(run, base, path, lost[path], known, sure.has(path))
     }))
-    for (const path of Object.keys(found)) if (Object.keys(found).some((inner) => inner.startsWith(`${path}.`))) delete found[path]
-    return found
   }
 
   // JSON leaves out what is undefined, and has null for NaN and for an invalid date. While fn runs, it has the words
@@ -146,18 +211,26 @@
       (all.join("").includes(cut.join("")) || typeof value === "object" && cut.every((word) => all.includes(word)))
   }
 
-  // ---------- comparing ----------
+  // ---------- deciding ----------
 
-  // Whether a transform compares a field: without the field it does what it does for a value that it does not know, and
-  // something else for one that it knows. `known` are the texts and the numbers that it has.
-  function compares(run, base, path, value, known) {
-    const resultOf = (other) => { const { status, output } = run(put(base, path, other)); return stringify([ status, output ]) }
-    const without = resultOf(undefined)
-    const same = (other) => resultOf(other) === without
+  // Whether the field decides what the message does, as "rule" or "unsure". `sure` says that it had this value, and `known`
+  // are the texts and the numbers that the transform has.
+  //
+  // For another value than the one that the event had, only being there counts. Without the field, a message that compares
+  // it does what it does for a value that it does not know, and something else for one that it knows.
+  function decides(run, base, path, value, known, sure) {
+    const results = new Map()
+    const resultOf = (other) => {
+      const key = String(stringify(other))
+      if (!results.has(key)) results.set(key, run(put(base, path, other)))
+      return results.get(key)
+    }
+    const without = resultOf(undefined), others = typeof value === "boolean" ? [ !value ] : unique([ -1, 1e9 ].map((number) => swapped(value, "postie", number)))
+    const same = (other) => { const { status, output } = resultOf(other); return stringify([ status, output ]) === stringify([ without.status, without.output ]) }
 
-    if (typeof value === "boolean") return same(value) !== same(!value)
-    const unknown = unique([ -1, 1e9 ].map((number) => swapped(value, "postie", number)))
-    return unknown.some(same) && !unique([ ...unknown, value, ...known.map((one) => swapped(value, one, one)) ]).every(same)
+    const { status } = resultOf(value), compares = () => others.some(same) && !unique([ ...others, value, ...known.map((one) => swapped(value, one, one)) ]).every(same)
+    if (status !== "error" && status !== without.status) return sure || others.every((other) => resultOf(other).status === status) ? "rule" : "unsure"
+    return sure ? !same(value) && compares() && "rule" : compares() && "unsure"
   }
 
   // The value with every text and every number in it replaced, where the other is one as well.
@@ -210,16 +283,16 @@
     return moved
   }
 
-  // The numbers of the old path in place of the * of the new one, or the first item where the old path has none.
+  // The numbers of the old path in place of the * of the new one.
   function filled(to, from) {
     const numbers = segments(from).filter((key) => /^\d+$/.test(key))
-    return segments(to).map((key) => (key === "*" ? numbers.shift() || "0" : key)).join(".")
+    return segments(to).map((key) => (key === "*" ? numbers.shift() : key)).join(".")
   }
 
   const NAME = /^[A-Za-z_$][\w$]*$/
   const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-  // Only where the code writes out the whole path from body or headers, or the path of the object around it.
+  // Only where the code writes out the whole path from body or headers.
   function moveInCode(code, [ root, ...keys ], [ to, ...next ]) {
     if (!keys.length || keys.includes("*")) return code
     const helper = (from, path) => `read(${from}, ${JSON.stringify(path.join("."))})` // as codegen.js writes an odd key
@@ -227,13 +300,11 @@
 
     const key = (k) => `(?:\\s*\\??\\.\\s*${escaped(k)}(?![\\w$])|\\s*(?:\\?\\.)?\\[\\s*(?:"${escaped(k)}"|'${escaped(k)}')\\s*\\])`
     const pattern = new RegExp(`(?<![\\w$.])${root}${keys.map(key).join("")}`, "g")
-    const moved = code.replace(pattern, (found) => {
+    return code.replace(pattern, (found) => {
       const dot = found.includes("?.") || next.length !== keys.length ? "?." : ""
-      return to + next.map((k) => (k === "*" ? `${dot}[0]` : NAME.test(k) ? `${dot || "."}${k}` : `${dot}[${JSON.stringify(k)}]`)).join("")
+      return to + next.map((k) => (NAME.test(k) ? `${dot || "."}${k}` : `${dot}[${JSON.stringify(k)}]`)).join("")
     })
-    if (moved !== code || keys.at(-1) !== next.at(-1)) return moved
-    return moveInCode(code, [ root, ...keys.slice(0, -1) ], [ to, ...next.slice(0, -1) ])
   }
 
-  root.PostieReads = { missed, move }
+  root.PostieReads = { missed, compare, move, has }
 })(globalThis)

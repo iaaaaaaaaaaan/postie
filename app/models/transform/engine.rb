@@ -1,18 +1,20 @@
-# Runs JavaScript in QuickJS, each piece of code in a VM of its own with a time limit and a memory limit.
+# Runs JavaScript in QuickJS, each piece of code in a VM of its own with a time limit and a memory limit. A shared engine
+# keeps its VM until a piece of code fails, which saves loading the source again. What one piece leaves there the next one
+# finds, so no message that goes out comes from one.
 # It uses nothing of Rails, since Transform::Sandbox loads this file in a process without it.
 module Transform
   class Engine
-    def initialize(source:, time_limit:, memory_limit:)
-      @source, @limits = source, { timeout_msec: time_limit, memory_limit: }
+    def initialize(source:, time_limit:, memory_limit:, shared: false)
+      @source, @limits, @shared = source, { timeout_msec: time_limit, memory_limit: }, shared
     end
 
     # The JSON text that the code gives, as { json: }, or why there is none, as { fault: }.
     #
     # vm.call would hold Ruby's lock while JavaScript runs, and eval_code does not.
     def evaluate(code)
-      vm = Quickjs::VM.new(**@limits)
-      vm.eval_code(@source)
-      { json: vm.eval_code(code) }
+      vm, @vm = @vm, nil
+      vm ||= Quickjs::VM.new(**@limits).tap { it.eval_code(@source) }
+      { json: vm.eval_code(code) }.tap { vm, @vm = nil, vm if @shared }
     rescue Quickjs::InterruptedError
       { fault: "time" }
     rescue Quickjs::RuntimeError => error

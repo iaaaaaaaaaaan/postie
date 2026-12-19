@@ -3,21 +3,22 @@ require "test_helper"
 class LostFieldsControllerTest < ActionDispatch::IntegrationTest
   setup do
     @connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending({ path: "body.sender.login" }))
-    @lost = @connection.lost_fields.create!(path: "body.sender.login", read_as: "text", topics: [ "push" ], since: 1.hour.ago, last_had_id: events(:push).id, last_event_id: events(:push).id)
+    @lost = @connection.lost_fields.create!(path: "body.sender.login", read_as: [ "text" ], topics: [ "push" ], since: 1.hour.ago, last_had_id: events(:push).id, last_event_id: events(:push).id)
   end
 
   test "the editor says what the message misses, and offers the new field" do
-    @lost.update!(moved_to: "body.actor.login")
+    @lost.update!(moved_to: "body.actor.login", fix: { "body.sender.login" => "body.actor.login" })
     sign_in_as users(:one)
 
     get edit_connection_path(@connection)
 
-    assert_select "#lost-fields .tone-warning", /github changed the shape of its events.*without sender.login, and with actor.login instead/m
+    assert_select "#lost-fields .tone-warning", /A field is missing from the events of github.*without sender.login, and with actor.login instead/m
     assert_select "#lost-fields button[data-moves=?]", { "body.sender.login" => "body.actor.login" }.to_json, "Use actor.login instead"
     assert_select "[data-transform-editor-lost-value=?]", events(:push).id.to_s
   end
 
-  test "the editor offers nothing when postie does not know where the value went" do
+  test "the editor offers nothing when postie does not know that the new field is enough" do
+    @lost.update!(moved_to: "body.actor.login")
     sign_in_as users(:one)
 
     get edit_connection_path(@connection)

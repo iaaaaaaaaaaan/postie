@@ -1,52 +1,68 @@
+# The words for the fields that the events of a source no longer have. They tell only what postie saw: which events came
+# without which field, and what became of the message for each of them.
 module LostFieldsHelper
-  # What became of the events that lack a field, by what the message does with it and how the delivery ended. A message that
-  # postie could make, and that the destination did not take, can have failed for a reason of its own.
-  BLANKS = {
-    [ "text", "delivered" ] => ->(count, many) { "#{pluralize count, "message"} went out with #{many ? "blanks" : "a blank"}" },
-    [ "thread", "delivered" ] => ->(count, _) { "#{pluralize count, "message"} went out on #{count == 1 ? "its" : "their"} own, outside a thread" },
-    [ "rule", "delivered" ] => ->(count, many) { "#{pluralize count, "message"} went out without #{many ? "them" : "it"}" },
-    [ "rule", "skipped" ] => ->(count, _) { "#{pluralize count, "event"} went nowhere" },
-    [ "text", "refused" ] => ->(count, many) { "#{pluralize count, "message"} with #{many ? "blanks" : "a blank"} did not arrive" },
-    [ "text", "failed" ] => ->(count, _) { "#{pluralize count, "message"} failed" }
-  }.freeze
+  # How a message does that a person changed, and that misses none of the fields any more. The first that is true counts.
+  STANDINGS = { "failing" => "but it fails for some events", "silent" => "but it sends nothing for these events", "blank" => "but it goes out with a blank where it had none" }.freeze
 
-  # "Since 3 hours ago, push and star · created events come without sender.login, and with actor.login instead." Fields that
+  def missing_fields(lost, source)
+    count = innermost(lost).map(&:path).uniq.size
+
+    "#{count == 1 ? "A field is" : "#{count} fields are"} missing from the events of #{source.name}"
+  end
+
+  # "For 3 hours, push and star · created events have come without sender.login, and with actor.login instead." Fields that
   # left other events, or at another time, get a sentence of their own.
   def shape_change(lost)
-    fields = lost.group_by(&:path).values.map { |some| { path: some.first.path, moved_to: some.filter_map(&:moved_to).first, topics: some.flat_map(&:topics).uniq.sort, since: some.map(&:since).min } }
+    fields = innermost(lost).group_by(&:path).values.map { |some| { path: some.first.path, moved_to: some.filter_map(&:moved_to).first, topics: some.flat_map(&:topics).uniq.sort, since: some.map(&:since).min } }
 
-    safe_join fields.group_by { [ it[:topics], time_ago_in_words(it[:since]) ] }.map { |(topics, ago), some|
+    safe_join fields.group_by { [ it[:topics], time_ago_in_words(it[:since]) ] }.map { |(topics, time), some|
       moved = some.filter_map { it[:moved_to] }
 
-      safe_join [ "Since #{ago} ago, #{kinds_of_events topics} come without ", field_names(some.map { it[:path] }), *([ ", and with ", field_names(moved), " instead" ] if moved.any?), "." ]
+      safe_join [ "For #{time}, #{kinds_of_events topics} have come without ", field_names(some.map { it[:path] }), *([ ", and with ", field_names(moved), " instead" ] if moved.any?), "." ]
     }, " "
   end
 
-  # "Its message reads sender.login, so 3 messages went out with a blank. 2 messages with a blank did not arrive."
+  # "This message reads sender.login, so 3 messages went out with a blank. 2 messages with a blank did not arrive."
   def shape_effect(lost, who:)
-    refused, words = words_for(lost).partition { |status, _| status == "refused" }.map { it.map(&:last) }
-    rest = refused.presence || (words.empty? ? [ "Nothing went out blank yet" ] : [])
+    missed = lost.select(&:missed?)
+    return standing_of(lost, who) if missed.empty?
 
-    safe_join [ "#{who} reads ", field_names(lost.map(&:path)), (", so #{words.to_sentence}" if words.any?), ".", *rest.map { " #{it}." } ]
+    many = innermost(missed).many?
+    words, refused = effects_on(missed, many)
+    words = words.any? ? ", so #{words.to_sentence}" : (", and has not missed #{many ? "them" : "it"} yet" if refused.nil?)
+
+    safe_join [ "#{who} reads ", field_names(innermost(missed).map(&:path)), words, ".", *refused, *(" Choose another field, or a text to use when it is empty." if moves_of(missed).nil?) ]
   end
 
   def field_names(paths)
     to_sentence paths.uniq.map { tag.code(short_path(it)) }
   end
 
-  # { old path: new path }, as reads.js takes it, or nil when postie does not know where all of them went.
+  # What a fix changes, { old path: new path }, as reads.js takes it, or nil when postie offers none.
   def moves_of(lost)
-    lost.to_h { [ it.path, it.moved_to ] } if lost.any? && lost.all?(&:moved_to)
+    lost.filter_map { it.fix.presence }.first
   end
 
-  # "Use actor.login instead". A value that moved into a list is in its first item.
-  def use_instead(lost)
-    fields = lost.map { |one| one.path.include?("*") ? one.moved_to : one.moved_to.sub("*", "0") }
-
-    "Use #{fields.uniq.map { short_path(it) }.to_sentence} instead"
+  # A message that misses a field misses the object around it as well, which tells a person nothing more.
+  def innermost(lost)
+    lost.reject { |outer| lost.any? { it.path.start_with?("#{outer.path}.") } }
   end
+
+  # The names of the new places.
+  def new_places(lost)
+    innermost(lost).map { short_path(it.moved_to) }.uniq.to_sentence
+  end
+
+  def use_instead(lost) = "Use #{new_places lost} instead"
 
   private
+    def standing_of(lost, who)
+      it_or_them = innermost(lost).many? ? "them" : "it"
+      _, words = STANDINGS.find { |standing, _| lost.any? { it.standing == standing } }
+
+      words ? "#{who} no longer reads #{it_or_them}, #{words}." : "#{who} no longer misses #{it_or_them}."
+    end
+
     def kinds_of_events(topics)
       named = topics.reject { it.start_with?(Shape::UNNAMED) }
       return "events" if named.empty?
@@ -55,16 +71,30 @@ module LostFieldsHelper
       "#{[ *named.first(named.size > 4 ? 3 : 4), *others ].to_sentence} events"
     end
 
-    def words_for(lost)
-      lost.group_by(&:read_as).flat_map do |read_as, some|
-        ids = some.flat_map(&:event_ids).uniq
-        deliveries = Delivery.where(connection_id: some.first.connection_id, event_id: ids)
-        refused = deliveries.failed.where.associated(:attempts).distinct.count
-        ended = deliveries.group(:status).count.then { it.merge("refused" => refused, "failed" => it.fetch("failed", 0) - refused) }
+    # What became of the events that lack a field, each counted once, and a sentence of its own for the messages that the
+    # destination did not take: these can have failed for another reason than the blank.
+    def effects_on(lost, many)
+      reads = lost.each_with_object(Hash.new { |all, id| all[id] = [] }) { |one, all| one.event_ids.each { all[it] |= one.read_as } }
+      deliveries = Delivery.where(connection_id: lost.first.connection_id, event_id: reads.keys)
+      refused = deliveries.failed.where.associated(:attempts).distinct.pluck(:event_id)
+      ended = deliveries.pluck(:status, :event_id).group_by(&:first).transform_values { |some| some.map { |_, id| [ id, reads[id] ] } }
+      blank = ->(status) { ended.fetch(status, []).select { |_, how| how.include?("text") } }
 
-        BLANKS.filter_map do |(read, status), words|
-          [ status, instance_exec(ended[status], some.many?, &words) ] if read == read_as && ended[status]&.positive?
-        end
-      end
+      others = ended.fetch("delivered", []) - blank.("delivered")
+      apart, without = others.partition { |_, how| how == [ "thread" ] }
+      nowhere = ended.fetch("skipped", [])
+      unsure = nowhere.any? { |_, how| how.include?("unsure") }
+      not_taken, failed = blank.("failed").partition { |id, _| refused.include?(id) }
+      blanks = many ? "blanks" : "a blank"
+
+      words = [
+        ("#{pluralize blank.("delivered").size, "message"} went out with #{blanks}" if blank.("delivered").any?),
+        ("#{pluralize without.size, "message"} went out without #{many ? "them" : "it"}" if without.any?),
+        ("#{pluralize apart.size, "message"} went out on #{apart.one? ? "its" : "their"} own, outside a thread" if apart.any?),
+        ("#{"up to " if unsure}#{pluralize nowhere.size, "event"} went nowhere" if nowhere.any?),
+        ("#{pluralize failed.size, "message"} failed" if failed.any?)
+      ].compact
+
+      [ words, (" #{pluralize not_taken.size, "message"} with #{blanks} did not arrive." if not_taken.any?) ]
     end
 end

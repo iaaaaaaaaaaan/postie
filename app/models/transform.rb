@@ -38,8 +38,11 @@ module Transform
   JS
   CODE = script("code")
   READS = [ CODE, script("reads"), <<~JS ].join(";\n")
-    function postieMissed(kind, transform, input, lost, nonce, people) {
-      return JSON.stringify(PostieReads.missed(kind, JSON.parse(transform), JSON.parse(input), JSON.parse(lost), nonce, JSON.parse(people)))
+    function postieMissed(kind, transform, input, lost, moves, nonce, people) {
+      return JSON.stringify(PostieReads.missed(kind, JSON.parse(transform), JSON.parse(input), JSON.parse(lost), JSON.parse(moves), nonce, JSON.parse(people)))
+    }
+    function postieCompare(kind, transform, earlier, input, old, lost, moves, nonce, people) {
+      return JSON.stringify(PostieReads.compare(kind, JSON.parse(transform), JSON.parse(earlier), JSON.parse(input), JSON.parse(old), JSON.parse(lost), JSON.parse(moves), nonce, JSON.parse(people)))
     }
     function postieMove(transform, moves) {
       return JSON.stringify(PostieReads.move(JSON.parse(transform), JSON.parse(moves)))
@@ -86,19 +89,21 @@ module Transform
     ((@starters ||= {})[kind] ||= read(evaluate([ [ "postieStarter", kind ] ]).sole)).deep_dup
   end
 
-  # Which fields the message goes without, for each pair of an envelope and the fields that it lost, { path: last value }.
-  # Returns { path: "text", "rule" or "thread" } for each, as reads.js has it, or nil when nobody can tell, because the
-  # transform takes too long or too much memory. Code runs several times for that.
+  # Which fields the message misses in each case, { path: how }, as reads.js has it, or nil when nobody can tell, because
+  # the transform takes too long or too much memory. A case is an envelope, the fields that it lost, { path: last value },
+  # and where they went, { path: new path }. Code runs several times for each.
   def missed(transform, cases, kind)
     json = json_of(transform)
-    people = people_for(json)
-    calls = cases.map { |envelope, lost| [ "postieMissed", kind, json, envelope.to_json, lost.to_json, SecureRandom.hex(8), people ] }
+    analyse cases.map { |envelope, lost, moves = {}| [ "postieMissed", kind, json, envelope.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8), people_for(json) ] }, code: code?(transform)
+  end
 
-    evaluate(calls, code: code?(transform), also: READS, time_limit: 10 * TIME_LIMIT).map do |result|
-      read result
-    rescue Fault
-      nil
-    end
+  # What the message does for each case, next to what another one, { kind:, transform: }, did for the same event in its old
+  # shape. A case has in its second place whether the event has that shape. Gives what reads.js has for each, or nil.
+  def compare(transform, earlier, cases, kind)
+    json, other = json_of(transform), json_of(earlier)
+    calls = cases.map { |envelope, old, lost, moves| [ "postieCompare", kind, json, other, envelope.to_json, old.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8), people_for(json + other) ] }
+
+    analyse(calls, code: [ transform, earlier[:transform] ].any? { code?(it) }).map { it&.symbolize_keys }
   end
 
   # The transform with fields read from another place, { path: new path }, as far as postie can change it.
@@ -126,10 +131,18 @@ module Transform
       json.include?("person") ? Handle.directory.to_json : "[]"
     end
 
+    def analyse(calls, code:)
+      evaluate(calls, code:, also: READS, time_limit: 10 * TIME_LIMIT, shared: true).map do |result|
+        read result
+      rescue Fault
+        nil
+      end
+    end
+
     # Every argument goes into the code as a JSON string, which is also a JavaScript string.
-    def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT)
+    def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT, shared: false)
       codes = calls.map { |function, *arguments| "#{function}(#{arguments.map(&:to_json).join(", ")})" }
-      limits = { time_limit:, memory_limit: MEMORY_LIMIT }
+      limits = { time_limit:, memory_limit: MEMORY_LIMIT, shared: }
 
       if code || codes.any? { it.bytesize > LARGE_EVENT }
         Sandbox.new(source: "#{SOURCE};\n#{also}", **limits).evaluate_all(codes)

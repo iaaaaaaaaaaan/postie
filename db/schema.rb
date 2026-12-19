@@ -126,19 +126,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000908) do
 
   create_table "lost_fields", force: :cascade do |t|
     t.bigint "connection_id", null: false
+    t.bigint "version_id"
     t.string "path", null: false
+    t.string "read_as", default: [], null: false, array: true
     t.string "moved_to"
-    t.string "read_as", null: false
+    t.jsonb "fix", default: {}, null: false
+    t.string "standing", default: "missed", null: false
     t.string "topics", default: [], null: false, array: true
     t.datetime "since", null: false
     t.bigint "last_had_id", null: false
     t.bigint "last_event_id", null: false
     t.bigint "event_ids", default: [], null: false, array: true
-    t.datetime "settled_at"
     t.datetime "closed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["connection_id", "path"], name: "index_lost_fields_on_connection_id_and_path", unique: true
+    t.index ["version_id"], name: "index_lost_fields_on_version_id"
   end
 
   create_table "refused_requests", force: :cascade do |t|
@@ -273,6 +276,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000908) do
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "handles", "users", on_delete: :cascade
+  add_foreign_key "lost_fields", "connection_versions", column: "version_id", on_delete: :nullify
   add_foreign_key "lost_fields", "connections", on_delete: :cascade
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
