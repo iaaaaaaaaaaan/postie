@@ -81,7 +81,10 @@ module DesignAudit
   def assert_design(label, within: "html", lacking: [])
     execute_script Axe::Configuration.instance.jslib unless evaluate_script("'axe' in window")
 
-    [ evaluate_script(RENDERED_AUDIT), evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) ].each do |result|
+    # Capybara gives a script no more time than it waits for an element, and axe needs more for a long page on a slow machine.
+    audits = [ evaluate_script(RENDERED_AUDIT), using_wait_time(30) { evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) } ]
+
+    audits.each do |result|
       assert_empty result["failures"], label
       result["checked"].each do |name, count|
         if lacking.include?(name)
