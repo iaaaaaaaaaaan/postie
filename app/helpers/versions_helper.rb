@@ -1,7 +1,7 @@
 module VersionsHelper
   # What a person did to make this version of the one before it, which is nil for the oldest that postie keeps.
   def what_changed(version, older)
-    return "wrote it" if older.nil?
+    return "saved it" if older.nil?
 
     mode, steps = version.transform["mode"], steps_of(version).size - steps_of(older).size
 
