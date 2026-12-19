@@ -357,6 +357,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
       visit edit_connection_path(connection)
       find(".flow-gap", text: "By").send_keys "Hello, "
       find("summary", text: "History").click
+      assert_selector ".history-version:first-child", obscured: false
       within(".history-version:last-child") { click_on "Use this version" }
       assert_button "Back to your draft"
       assert_design "history and lost field #{label}", lacking: [ "scroll regions" ]

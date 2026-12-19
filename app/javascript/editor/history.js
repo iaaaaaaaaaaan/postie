@@ -9,6 +9,8 @@ export class History {
     this.back = element.querySelector("[data-back]")
     this.kept = kept // what the editor held, the last one at the end
     this.known = known // the draft that each version made here, the last one first
+    // The pane scrolls by itself, so the versions would open below its edge.
+    element.querySelector("details")?.addEventListener("toggle", ({ target }) => target.open && target.scrollIntoView({ block: "nearest" }))
     const { saved } = element.dataset
     if (saved && !known.length) this.remember(this.rows[0], editor.draftOf(JSON.parse(saved)))
   }
