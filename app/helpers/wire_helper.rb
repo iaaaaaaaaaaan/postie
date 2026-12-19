@@ -31,6 +31,41 @@ module WireHelper
     ACTIONS
   end
 
+  def first_run
+    @first_run ||= FirstRun.new
+  end
+
+  # A name that only one machine or one network knows, and the addresses that a private network shares with others.
+  LOCAL_NAME = /\A[^.:]+\z|\.(localhost|local|internal|home\.arpa)\z/
+  SHARED_ADDRESSES = IPAddr.new("100.64.0.0/10")
+
+  # Whether no service on the internet can send to a host.
+  def out_of_reach?(host)
+    host.match?(LOCAL_NAME) || IPAddr.new(host).then { it.loopback? || it.private? || it.link_local? || SHARED_ADDRESSES.include?(it) }
+  rescue IPAddr::InvalidAddressError
+    false
+  end
+
+  def first_message_title(source, destination, delivery)
+    case delivery&.state
+    when nil then "#{source.name} is connected to #{destination.name}"
+    when :skipped then "Nothing went to #{destination.name}"
+    when :failed, :retrying then delivery.last_attempt ? "#{destination.name} did not take the message" : "postie could not send the message"
+    else "The first message is on its way"
+    end
+  end
+
+  # What became of a delivery, in whole sentences.
+  def answer_in_full(delivery)
+    attempt = delivery.last_attempt
+
+    [
+      delivery.last_error,
+      attempt&.error,
+      (delivery.connection.destination.explain(attempt.response_code, attempt.response_body) if attempt&.response_code && attempt.error.nil?)
+    ].compact_blank.join(" ")
+  end
+
   def wire_rate
     minute = Event.where(created_at: 1.minute.ago..).count
 

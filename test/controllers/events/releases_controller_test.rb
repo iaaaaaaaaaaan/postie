@@ -28,6 +28,21 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, @repeat.deliveries.count
   end
 
+  test "a person sends an event that came before its connection, from the wire" do
+    post event_release_path(@original), headers: { "Referer" => "http://#{host}/" }
+    assert_redirected_to root_path
+    assert_equal "github has no connection that can send it.", flash[:alert]
+
+    Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
+    post event_release_path(@original)
+    assert_redirected_to @original
+    assert_equal "Sent event #{@original.id} to 1 connection.", flash[:notice]
+
+    post event_release_path(@original)
+    assert_equal "postie sent this event already.", flash[:alert]
+    assert_equal [ @original ], Delivery.all.map(&:event)
+  end
+
   test "a repeat without a connection stays held back" do
     post event_release_path(@repeat)
 

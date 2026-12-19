@@ -8,10 +8,10 @@ module DestinationsHelper
   CODE
 
   # A field of the setup of a destination.
-  def setup_field(form, field)
+  def setup_field(form, field, autofocus: false)
     options = { hint: field.hint, required: !field.optional, placeholder: field.placeholder }
     options = secret_options(form.object, field.name, **options) if field.secret
-    options.merge!(autocomplete: "off", spellcheck: "false")
+    options.merge!(autofocus:, autocomplete: "off", spellcheck: "false")
 
     case field.as
     when :select then form.select field.name, field.choices.invert, {}, hint: field.hint, data: { setup_target: "choice", action: "setup#choose" }

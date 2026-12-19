@@ -36,6 +36,7 @@ class DestinationsTest < ApplicationSystemTestCase
       fill_in "Webhook URL", with: LONG_URL
       click_on "Create destination"
       assert_text "Created #{LONG_NAME}."
+      visit destinations_path
       assert_design "destinations #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
 
       find(".list").click_on LONG_NAME
@@ -141,6 +142,7 @@ class DestinationsTest < ApplicationSystemTestCase
     click_on "Create destination"
     assert_text "Created alerts."
 
+    visit destinations_path
     click_on "alerts"
     assert_field "Webhook URL", with: "", placeholder: "Saved. Paste to replace it."
     fill_in "Name", with: "incidents"

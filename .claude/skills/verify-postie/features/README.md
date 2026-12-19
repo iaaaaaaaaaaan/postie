@@ -56,6 +56,6 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Sign-in](./sign-in.md) covers `/session/new`, `/passwords/new`, the password links, and sign-out.
 - [Sign-in with SSO](./sso.md) covers **Sign in with SSO**, which signs in through one OpenID Connect provider, and the mock provider that stands in for Okta.
 - [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks, their URLs, the signature check of their webhooks, the old URLs and secrets that still work, and the requests that postie refused.
-- [The wire](./wire.md) covers `/`, the first screen, where signed-in users see whether their webhooks get through, and the navigation.
+- [The wire](./wire.md) covers `/`, the first screen, where an empty postie leads to its first message, signed-in users see whether their webhooks get through, and the navigation.
 - [Users](./users.md) covers `/users`, where signed-in users add other users, give them handles, and turn off their access, and `/account`.
 - [Watched URLs](./watches.md) covers **Watch a URL**, where signed-in users point postie at a feed or an API that sends no webhooks, and each new item there becomes an event.

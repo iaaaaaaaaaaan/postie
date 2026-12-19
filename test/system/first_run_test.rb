@@ -1,0 +1,164 @@
+require "application_system_test_case"
+require "test_helpers/delivery_test_helper"
+require "test_helpers/design_audit"
+require "test_helpers/endpoint_test_helper"
+require "test_helpers/fake_slack"
+
+class FirstRunSystemTest < ApplicationSystemTestCase
+  include DeliveryTestHelper, DesignAudit, EndpointTestHelper
+
+  setup do
+    [ Event, Connection, Destination, Source ].each(&:delete_all)
+    @slack = FakeSlack.new
+  end
+
+  teardown do
+    stop_emulating
+    @slack.stop
+  end
+
+  test "a person gets from an empty postie to a first message, and the wire moves on by itself when something arrives" do
+    sign_in_as users(:one)
+    assert_selector "h1", text: "What should postie listen to?"
+    click_on "Stripe"
+    assert_selector "h1", text: "Send a webhook here"
+    assert_text "paste this URL as the Endpoint URL"
+
+    page.execute_script "window.firstDocument = true"
+    source = Source.sole
+    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+    assert_selector ".guide", text: "An event is here: invoice.paid from Stripe.", wait: 10
+    assert page.evaluate_script("window.firstDocument")
+
+    click_on "Slack"
+    assert_field "Name", with: "Slack"
+    fill_in "Name", with: "billing"
+    fill_in "Webhook URL", with: "#{@slack.url}/services/billing"
+    click_on "Create destination"
+    assert_text "click Send test to see it arrive"
+    assert_select "Destination", selected: "billing"
+    click_on "Send test"
+    assert_selector "[data-test=send]", text: "Test delivered"
+    click_on "Create connection"
+
+    assert_selector ".guide", text: "Stripe is connected to billing"
+    page.execute_script "window.firstDocument = true"
+    click_on "Send it now"
+    assert_selector ".guide", text: "The first message is on its way"
+    perform_enqueued_jobs
+    assert_selector ".guide", text: "billing has your first message", wait: 10
+    assert_text "Slack answered 200 OK."
+    assert page.evaluate_script("window.firstDocument")
+
+    tested, sent = Array.new(2) { @slack.messages.pop(true) }
+    assert_equal tested, sent
+
+    page.refresh
+    assert_selector ".guide", text: "billing has your first message"
+  end
+
+  test "a person whose service sends no webhooks gets to a first message with the newest item at its URL" do
+    site = start_endpoint { [ 200, {}, [ JSON.generate([ { id: 2, title: "Version 2" }, { id: 1, title: "Version 1" } ]) ] ] }
+    sign_in_as users(:one)
+    click_on "Watch a URL"
+    fill_in "URL", with: site.url
+    fill_in "Name", with: "Releases"
+    click_on "See what is there"
+    click_on "Watch it"
+
+    assert_selector "h1", text: "The next new item shows up here"
+    assert_text "Found 2 items. postie will send only new ones."
+    click_on "Send the newest item"
+    assert_selector ".guide", text: "An event is here: Version 2 from Releases."
+
+    click_on "Slack"
+    fill_in "Webhook URL", with: "#{@slack.url}/services/releases"
+    click_on "Create destination"
+    assert_select "Source", selected: "Releases"
+    click_on "Create connection"
+    click_on "Send it now"
+    assert_selector ".guide", text: "The first message is on its way"
+    perform_enqueued_jobs
+    assert_selector ".guide", text: "Slack has your first message", wait: 10
+    assert_no_text "This event was a sample."
+  end
+
+  test "a first message that does not arrive leads to what to change, and a sample then gets through" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    destination = Destination::Slack.create!(name: "deploys", webhook_url: "#{@slack.url}/status/404")
+    Connection.create!(source:, destination:, transform: sending("Hello"))
+    sign_in_as users(:one)
+    click_on "Send a sample"
+    assert_selector ".guide", text: "The first message is on its way"
+    perform_enqueued_jobs
+
+    assert_selector ".guide", text: "deploys did not take the message", wait: 10
+    assert_selector ".guide", text: "Slack answered 404 Not Found."
+    click_on "Edit deploys"
+    assert_selector "h1", text: "Edit destination"
+    fill_in "Webhook URL", with: "#{@slack.url}/services/deploys"
+    click_on "Save"
+
+    assert_text "Updated deploys."
+    click_on "Send a sample"
+    assert_selector ".guide", text: "The first message is on its way"
+    perform_enqueued_jobs
+    assert_selector ".guide", text: "deploys has your first message", wait: 10
+    assert_text "This event was a sample."
+  end
+
+  test "a sender that checks the URL shows on the wire that waits for it" do
+    sign_in_as users(:one)
+    click_on "Dropbox"
+    assert_selector "h1", text: "Send a webhook here"
+
+    Source.sole.receive(Webhook.new(request_method: "GET", query_string: "challenge=1"))
+
+    assert_selector ".beacon .alert", text: "Dropbox checked this URL", wait: 10
+  end
+
+  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
+    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+    long = "Payments of all business customers #{"billing" * 10}"
+
+    test "every step of the first run #{label} meets the design criteria" do
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+      assert_emulated(scheme:, width:, touch:)
+      assert_selector "h1", text: "What should postie listen to?"
+      assert_design "first run #{label}, what sends", lacking: [ "controls", "scroll regions" ]
+
+      source = Source.create!(name: long, kind: "meta")
+      source.check_url
+      visit root_path
+      assert_selector ".beacon .alert", text: "Meta checked this URL"
+      assert_design "first run #{label}, first event", lacking: [ "controls", "scroll regions" ]
+
+      event = receive_event(source, name: long)
+      destination = Destination::Slack.create!(name: long, webhook_url: "http://127.0.0.1:9/a")
+      visit root_path
+      assert_selector ".guide-title", text: "Where should it go?"
+      assert_design "first run #{label}, where it goes", lacking: [ "scroll regions" ]
+
+      visit new_connection_path(source_id: source.id, destination_id: destination.id)
+      assert_selector ".editor-lead"
+      assert_design "first run #{label}, its message", lacking: [ "scroll regions" ]
+
+      connection = Connection.create!(source:, destination:, transform: sending("Hello"))
+      visit root_path
+      assert_button "Send it now"
+      assert_design "first run #{label}, connected", lacking: [ "scroll regions" ]
+
+      receive_event(source, { connection => :failed })
+      visit root_path
+      assert_selector ".guide-title", text: "did not take the message"
+      assert_design "first run #{label}, not taken", lacking: [ "scroll regions" ]
+
+      event.update!(headers: { "user-agent" => "postie" })
+      event.deliveries.create!(connection:, status: :delivered, delivered_at: Time.current)
+      visit root_path
+      assert_selector ".guide-title", text: "has your first message"
+      assert_design "first run #{label}, done", lacking: [ "scroll regions" ]
+    end
+  end
+end

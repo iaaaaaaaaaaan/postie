@@ -55,8 +55,8 @@ class WirePageTest < ApplicationSystemTestCase
 
       [ Connection, Source ].each(&:destroy_all)
       visit root_path
-      assert_selector "h1", text: "Name a source to get its URL"
-      assert_design "wire #{label}, without sources", lacking: [ "scroll regions" ]
+      assert_selector "h1", text: "What should postie listen to?"
+      assert_design "wire #{label}, without sources", lacking: [ "controls", "scroll regions" ]
     end
   end
 
@@ -197,16 +197,16 @@ class WirePageTest < ApplicationSystemTestCase
     assert_title "Busy: true"
   end
 
-  test "the name of a source stays while the page reads itself again" do
-    Source.delete_all
+  test "what a person typed stays while the page reads itself again, also after they left the field" do
     sign_in_as users(:one)
     visit root_path
-    fill_in "What will send you webhooks?", with: "github"
+    page.execute_script "document.querySelector('.wire-filters').dataset.controller = ''"
+    fill_in "Find in events", with: "need"
     find("h1").click
 
     read_again
 
-    assert_field "What will send you webhooks?", with: "github"
+    assert_field "Find in events", with: "need"
   end
 
   test "a person narrows the wire, opens an event and comes back to the same wire" do

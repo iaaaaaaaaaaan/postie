@@ -9,6 +9,7 @@
       <% end %>
     </ul>
   <% else %>
-    <%= render "ui/empty_state", icon: :connections, title: "No connections yet", body: "A connection sends the events of a source to a destination." %>
+    <%= render "ui/empty_state", icon: :connections, title: "No connections yet", body: "A connection sends the events of a source to a destination.",
+          action: (ui_button("See what comes first", href: root_path) unless first_run.over?) %>
   <% end %>
 <% end %>

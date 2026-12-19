@@ -1,0 +1,102 @@
+require "test_helper"
+require "test_helpers/delivery_test_helper"
+
+class FirstRunTest < ActiveSupport::TestCase
+  include DeliveryTestHelper
+
+  setup do
+    [ Event, Source ].each(&:delete_all)
+  end
+
+  test "the step is what is still missing" do
+    assert_equal :source, step
+
+    source = Source.create!(name: "GitHub", kind: "github")
+    assert_equal :event, step
+
+    event = receive_event(source)
+    assert_equal :place, step
+
+    connection = connect(source)
+    assert_equal :message, step
+
+    delivery = event.deliveries.create!(connection:)
+    assert_equal :message, step
+
+    delivery.update!(status: :delivered, delivered_at: Time.current)
+    assert_equal :done, step
+
+    travel_to(FirstRun::NEWS.from_now + 1.second) { assert_equal :over, step }
+  end
+
+  test "a connection that came before the first event does not hide that the event is missing" do
+    connect(Source.create!(name: "GitHub"))
+
+    assert_equal :event, step
+  end
+
+  test "a postie that has sent a message is past the first run, whatever it adds, loses or fails later" do
+    source = Source.create!(name: "GitHub")
+    receive_event(source, { connect(source, "eng") => :delivered }).deliveries.sole.update!(delivered_at: 1.day.ago)
+    receive_event(source, { connect(source, "deploys") => :failed })
+    Source.create!(name: "Stripe")
+
+    assert_predicate FirstRun.new, :over?
+    assert_not_predicate FirstRun.new, :stuck?
+  end
+
+  test "a delivered message without a time is no news" do
+    source = Source.create!(name: "GitHub")
+    receive_event(source, { connect(source) => :delivered })
+
+    assert_equal :over, step
+  end
+
+  test "a delivery from the start that is taken late does not bring the first run back" do
+    source = Source.create!(name: "GitHub")
+    connection = connect(source)
+    first = receive_event(source, { connection => :retrying }).deliveries.sole
+    receive_event(source, { connection => :delivered }).deliveries.sole.update!(delivered_at: 1.day.ago)
+
+    first.update!(status: :delivered, delivered_at: Time.current)
+
+    assert_equal :over, step
+  end
+
+  test "the first message is the one that was taken first" do
+    source = Source.create!(name: "GitHub")
+    connection = connect(source)
+    late, early = Array.new(2) { receive_event(source, { connection => :delivered }).deliveries.sole }
+    late.update!(delivered_at: 1.minute.ago)
+    early.update!(delivered_at: 2.minutes.ago)
+
+    assert_equal early, FirstRun.new.message
+  end
+
+  test "a first message that did not arrive is stuck, and one that waits for its first try is not" do
+    source = Source.create!(name: "GitHub")
+    connection = connect(source)
+
+    { queued: false, retrying: true, failed: true, skipped: true }.each do |outcome, stuck|
+      event = receive_event(source, { connection => outcome })
+
+      first_run = FirstRun.new
+      assert_equal [ :message, stuck, event, connection ], [ first_run.step, first_run.stuck?, first_run.event, first_run.connection ], outcome
+    end
+  end
+
+  test "before a delivery, it is about the newest event of the connection's source" do
+    github, stripe = Source.create!(name: "GitHub"), Source.create!(name: "Stripe")
+    event = receive_event(github)
+    newest = receive_event(stripe)
+    assert_equal newest, FirstRun.new.event
+
+    connect(github)
+    assert_equal event, FirstRun.new.event
+  end
+
+  private
+    def step
+      FirstRun.new.step
+    end
+end

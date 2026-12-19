@@ -22,7 +22,7 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
       setup = setup.to_h { |name, value| [ name, name.in?(%i[ webhook_url homeserver ]) ? "#{@endpoint.url}#{value}" : value ] }
 
       log = capture_log { post destinations_path, params: { kind:, destination: { name: "team", **setup } } }
-      assert_redirected_to destinations_path
+      assert_redirected_to new_connection_path(destination_id: Destination.find_by!(name: "team"))
       Connection.create!(source: sources(:github), destination: Destination.find_by!(name: "team"), transform: sending("a private note"))
       log += capture_log do
         post hook_path(sources(:github).token), params: +"{}"
@@ -64,7 +64,7 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
     sign_in_as users(:one)
 
     log = capture_log { post destinations_path, params: { kind: "mail", destination: { name: "team", address: "private-channel@example.com" } } }
-    assert_redirected_to destinations_path
+    assert_redirected_to new_connection_path(destination_id: Destination.find_by!(name: "team"))
     Connection.create!(source: sources(:github), destination: Destination.find_by!(name: "team"), transform: sending("a private note"))
     post hook_path(sources(:github).token), params: +"{}"
 

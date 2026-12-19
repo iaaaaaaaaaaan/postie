@@ -66,14 +66,14 @@ class EndpointTest < ActionDispatch::IntegrationTest
       assert_equal "no Bearer [FILTERED]", response.parsed_body["answer"]
 
       post connections_path, params: { connection: { source_id: sources(:github).id, destination_id: destination.id, transform: works } }
-      assert_redirected_to connections_path
+      assert_redirected_to root_path
       deliver.call
       assert_equal "no Bearer [FILTERED]", Attempt.sole.response_body
 
       patch connection_path(Connection.sole), params: { connection: { transform: stored_never } }
       assert_response :unprocessable_content
       patch connection_path(Connection.sole), params: { connection: { transform: fails } }
-      assert_redirected_to connections_path
+      assert_redirected_to root_path
       deliver.call
       assert_equal "Line 1: 'a_secret' is not defined", Delivery.last.last_error
     end

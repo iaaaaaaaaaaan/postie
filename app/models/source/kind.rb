@@ -76,10 +76,12 @@ class Source::Kind
 
   ALL = [
     # https://docs.github.com/en/webhooks/webhook-events-and-payloads#delivery-headers
+    # https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks#creating-a-repository-webhook
     # https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
     new(
       key: "github",
       title: "GitHub",
+      setup: "In the settings of a repository on GitHub, open Webhooks and click Add webhook. Paste this URL as the Payload URL. GitHub sends a ping at once.",
       signature: Source::Signature.new(header: "x-hub-signature-256", prefix: "sha256="),
       secret_hint: "In GitHub, paste it as the Secret of the webhook.",
       sends: ->(webhook) { webhook.headers.key?("x-github-event") },
@@ -102,11 +104,13 @@ class Source::Kind
         }
       }
     ),
+    # https://docs.stripe.com/webhooks#create-webhook-endpoint
     # https://docs.stripe.com/webhooks#verify-events
     # https://docs.stripe.com/api/events/object
     new(
       key: "stripe",
       title: "Stripe",
+      setup: "In Stripe, open Webhooks in Workbench and click Create an event destination. Pick the events, then Webhook endpoint, and paste this URL as the Endpoint URL.",
       signature: Source::TimedSignature.new(header: "stripe-signature", tolerance: 5.minutes),
       secret_name: "the endpoint's signing secret",
       secret_hint: "In Stripe, open Webhooks in Workbench, select the endpoint, and click Reveal secret. It starts with whsec_.",
@@ -128,11 +132,13 @@ class Source::Kind
         }
       }
     ),
+    # https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration#webhooks
     # https://shopify.dev/docs/apps/build/webhooks/delivery-structure
     # https://shopify.dev/docs/apps/build/webhooks/verify-deliveries
     new(
       key: "shopify",
       title: "Shopify",
+      setup: "In the shopify.app.toml of your Shopify app, give this URL as the uri of a webhook subscription, with the topics that you want.",
       signature: Source::Signature.new(header: "x-shopify-hmac-sha256", encoding: :base64digest),
       secret_name: "your Shopify app's client secret",
       secret_hint: "In the Dev Dashboard of Shopify, open the app, and then Settings. The secret is under Credentials.",

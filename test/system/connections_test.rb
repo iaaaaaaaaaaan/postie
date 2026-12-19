@@ -164,6 +164,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     perform_enqueued_jobs { post_hook push }
     assert_equal [ "/hooks/github", JSON.parse(shown) ], endpoint.requests.pop(true).then { [ it.path, JSON.parse(it.body) ] }
 
+    visit connections_path
     click_on "github to billing"
     assert_field "JavaScript", with: /\Areturn headers/
     assert_selector ".output-summary .badge", text: "8 send"
