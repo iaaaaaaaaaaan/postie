@@ -346,7 +346,8 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     delivery = receive_event(@github, { connect(@github) => :failed }).deliveries.sole
     {
       "451 4.7.1 Come back later" => "451 4.7.1 Come back later", "451-4.7.1 Come back later" => "451 4.7.1 Come back later", "404 page not found\n" => "404 page not found",
-      "400: bad thing" => "400 bad thing", "410" => "410", "4100 is no channel" => "410 4100 is no channel"
+      "400: bad thing" => "400 bad thing", "400, bad thing" => "400 bad thing", "400 - bad thing" => "400 bad thing", "410" => "410", "410:" => "410", "4100 is no channel" => "410 4100 is no channel",
+      "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found"
     }.each do |response_body, answer|
       delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code: response_body.first(3), response_body:)
 

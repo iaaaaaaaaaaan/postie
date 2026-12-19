@@ -449,14 +449,15 @@ class WirePageTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     page.execute_script "document.querySelector('.line:last-child').scrollIntoView()"
     Session.delete_all
-    receive_event(@github)
+    fill_wire Wire::LONGEST
+    newest = receive_event(@github)
     assert_current_path new_session_path, wait: CATCH_UP
 
     fill_in "Email address", with: "one@example.com"
     fill_in "Password", with: "password"
     click_on "Sign in"
 
-    assert_selector ".line"
+    assert_selector "#line_event_#{newest.id}:first-child"
     assert_current_path root_path
   end
 
