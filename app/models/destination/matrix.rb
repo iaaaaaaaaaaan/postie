@@ -55,4 +55,8 @@ class Destination::Matrix < Destination
       else super
       end
     end
+
+    def fault(code, body)
+      code == 403 ? :setup : super
+    end
 end

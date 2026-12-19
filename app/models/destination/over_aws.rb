@@ -58,4 +58,12 @@ module Destination::OverAws
     def meaning(code, body)
       REFUSALS[error_in(body)] || super
     end
+
+    def fault(code, body)
+      case error_in(body)
+      when "RequestTimeTooSkewed", "RequestExpired" then :setup
+      when "AccessDenied", "AccessDeniedException", "KmsAccessDenied", *REFUSALS.keys then :credential
+      else super
+      end
+    end
 end

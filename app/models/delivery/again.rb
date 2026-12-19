@@ -1,0 +1,122 @@
+# What becomes of a delivery that failed, and how a person sends one again.
+#
+# One that never arrived goes again as it is, under its own ID, so a destination that has the message after all can tell.
+# One that arrived stays as it is, and a new delivery with an ID of its own sends its event a second time.
+module Delivery::Again
+  extend ActiveSupport::Concern
+
+  WITHOUT_CAUSE_FOR = 7.days # An older one is from before postie kept causes, and nobody waits for it.
+
+  # The sender sent the event again, and another copy goes through the same connection.
+  COPIES = <<~SQL
+    SELECT 1 FROM events mine
+    JOIN events copies ON copies.source_id = mine.source_id AND copies.sender_id = mine.sender_id AND copies.id <> mine.id
+      AND coalesce(copies.repeat_of_id, copies.id) = coalesce(mine.repeat_of_id, mine.id)
+    JOIN deliveries others ON others.event_id = copies.id AND others.connection_id = deliveries.connection_id
+    WHERE mine.id = deliveries.event_id
+  SQL
+
+  included do
+    belongs_to :cause, optional: true
+    belongs_to :resent_by, class_name: "User", optional: true
+    belongs_to :dismissed_by, class_name: "User", optional: true
+    belongs_to :resend_of, class_name: "Delivery", optional: true
+    has_one :resend, class_name: "Delivery", foreign_key: :resend_of_id, inverse_of: :resend_of
+
+    scope :unsettled, -> { where(status: %i[ pending failed ]) }
+    scope :without_cause, -> { failed.where(cause_id: nil, created_at: WITHOUT_CAUSE_FOR.ago..) }
+
+    # The last one of each connection for an event. A person sees this one, and decides on it.
+    scope :newest, -> { where.not(Delivery.from("deliveries resends").where("resends.resend_of_id = deliveries.id").arel.exists) }
+
+    # Those whose event is there as another copy, or on its way. Of two copies that go together, the first is the one.
+    scope :as_copies, ->(together = none) {
+      where("EXISTS (#{COPIES} AND (others.status IN ('delivered', 'pending') OR (others.id < deliveries.id AND others.id IN (?))))", together.select(:id))
+    }
+
+    # The cause that it leaves can be over now.
+    after_update_commit if: :saved_change_to_status? do
+      left = failed? ? cause_id_previously_was : cause_id
+      Cause.where(id: left).settle if left
+    end
+  end
+
+  class_methods do
+    # These wait for their turn again, with their 3 days from now. Whatever else they became since a person saw them stays: one
+    # that arrived, one that waits already, and one that a check sends right now. Returns how many go.
+    def send_again(by:)
+      ended = where(status: %i[ failed skipped dismissed ])
+
+      transaction do
+        change(failed.as_copies(ended), **dismissed_by(nil))
+        change ended.excluding(ended.as_copies(ended)), status: :pending, next_attempt_at: Time.current, give_up_at: Delivery::GIVE_UP_AFTER.from_now,
+          bundle_at: nil, last_error: nil, resent_at: Time.current, resent_by_id: by.id, dismissed_at: nil, dismissed_by_id: nil
+      end
+    end
+
+    # Sends these events once more on purpose, oldest first. Of two people who ask for the same one, the first gets it.
+    def send_second_time(by:)
+      now = Time.current
+      rows = delivered.order(:event_id, :id).pluck(:id, :event_id, :connection_id).map do |id, event_id, connection_id|
+        { resend_of_id: id, event_id:, connection_id:, resent_at: now, resent_by_id: by.id, next_attempt_at: now }
+      end
+
+      rows.empty? ? 0 : unscoped { insert_all(rows, unique_by: :index_deliveries_on_resend_of_id).length }
+    end
+
+    def dismiss(by:)
+      change failed, **dismissed_by(by)
+    end
+
+    # Nobody has to decide about these.
+    def dismiss_copies
+      change failed.as_copies, **dismissed_by(nil)
+    end
+
+    private
+      def dismissed_by(user)
+        { status: :dismissed, dismissed_at: Time.current, dismissed_by_id: user&.id }
+      end
+
+      def change(deliveries, **changes)
+        ids = deliveries.lock("FOR UPDATE SKIP LOCKED").select(:id)
+
+        unscoped { where(id: ids).update_all(updated_at: Time.current, **changes) }.tap { OpenPages.refresh(:wire) if it.positive? }
+      end
+  end
+
+  # Sends one that failed or waits, for a check of its cause. Gives the outcome with the time, or the result of the transform when
+  # there is no message, or nil when another job has it. Only a message that arrived changes it. The block runs in
+  # the same transaction.
+  def check(&)
+    transaction { Delivery.unsettled.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.run_check(&) }
+  end
+
+  # For one that failed without a cause, which it then finds in what it kept.
+  def find_cause
+    reason =
+      if last_error == Delivery::GAVE_UP then :outage
+      elsif last_error || attempts.none? then :message
+      else destination.fault_in(attempts.last)
+      end
+
+    transaction do
+      cause = Cause.behind(reason, reason == :message ? connection : destination, since: updated_at)
+      Delivery.failed.where(id:, cause_id: nil).update_all(cause_id: cause.id) if cause
+    end
+  end
+
+  protected
+    def run_check
+      result = Transform.run(connection.transform, event.envelope, destination.kind)
+      end_as :skipped if result.is_a?(Transform::Skipped)
+      return result unless result.is_a?(Transform::Sent)
+
+      outcome, sent_at = send_out(result)
+      update!(status: :delivered, delivered_at: Time.current, last_error: nil, bundle_at: nil) if outcome.is_a?(Destination::Delivered)
+      yield outcome
+      [ outcome, sent_at ]
+    rescue Destination::Unsendable => error
+      Transform::Failed.new(message: error.message)
+    end
+end

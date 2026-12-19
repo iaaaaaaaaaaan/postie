@@ -77,6 +77,19 @@ module Destination::Line
     raise @fault if @fault
   end
 
+  # When a message may go that does not stand in the line, for a person who waits for its answer. The line starts a turn later,
+  # so its pace holds.
+  def make_room
+    time = Time.current
+    change_line do
+      next if down? || !line?
+
+      time = [ next_turn_at, time ].compact.max
+      next_turn time + gap
+    end
+    time
+  end
+
   # What the answer to a delivery outside of the line says about the destination.
   def hear(delivery, outcome, sent_at)
     change_line { learn(delivery, outcome, sent_at) }
@@ -131,12 +144,15 @@ module Destination::Line
     # A refusal shows that the destination works, but not while it is down. What answers then can be a proxy with
     # a 404, or the destination without its old token, and everything that waits would fail too.
     def learn(delivery, outcome, sent_at)
+      was_down = down?
+
       case outcome
       in Destination::Retry(wait: nil, exchange:) then miss(delivery, exchange, sent_at)
       in Destination::Retry(wait:) then throttle(wait)
       in Destination::Rejected(exchange:) if down? then miss(delivery, exchange, sent_at)
       in Destination::Delivered | Destination::Rejected then get_up
       end
+      causes.settle if was_down && !down?
     end
 
     # One that comes during a wait is to a request from before it.
@@ -146,6 +162,7 @@ module Destination::Line
       update_columns(failures: failures + 1, failing_since: failing_since || sent_at, last_answer: exchange.error || status_line(exchange))
       if down? || (failures >= STREAK && others_failed?(delivery))
         update_columns(health: "down")
+        Cause.behind(:outage, self, since: failing_since)
         next_turn TRY_EVERY.from_now
       end
     end

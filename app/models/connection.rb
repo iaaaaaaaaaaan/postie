@@ -6,6 +6,7 @@ class Connection < ApplicationRecord
   belongs_to :source
   belongs_to :destination
   has_many :deliveries
+  has_many :causes
 
   scope :paused, -> { where.not(paused_at: nil) }
 
@@ -13,8 +14,9 @@ class Connection < ApplicationRecord
   validates :bundle_over, inclusion: { in: BUNDLE_OVER }, allow_nil: true
   validates :bundle_within, inclusion: { in: BUNDLE_WITHIN.keys }
 
-  # What waited for the destination before goes to this one.
+  # What waited for the destination before goes to this one, and so does what failed there, once a person sends it again.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?
+  after_destroy_commit -> { Cause.settle }
   after_update_commit -> { OpenPages.refresh(:wire) }, if: :saved_change_to_paused_at?
 
   def name
@@ -78,6 +80,8 @@ class Connection < ApplicationRecord
 
   private
     def change_lines
+      Cause.follow_connections(deliveries)
+      Cause.settle
       destination.line_up if Delivery.make_due(deliveries).positive?
     end
 

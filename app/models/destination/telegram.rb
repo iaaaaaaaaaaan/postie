@@ -60,4 +60,13 @@ class Destination::Telegram < Destination
       else super
       end
     end
+
+    def fault(code, body)
+      case code
+      when 400 then value_in(body, "parameters", "migrate_to_chat_id") || value_in(body, "description").to_s.include?("chat not found") ? :setup : :message
+      when 403 then :setup
+      when 404 then :credential
+      else super
+      end
+    end
 end

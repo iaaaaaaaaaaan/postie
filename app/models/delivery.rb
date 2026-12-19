@@ -9,9 +9,10 @@ class Delivery < ApplicationRecord
   has_many :attempts, -> { order(:id) }, inverse_of: :delivery
   delegate :destination, to: :connection
 
-  enum :status, %w[ pending delivered skipped failed ].index_by(&:itself)
+  # One that failed waits for a person, who sends it again or dismisses it: nobody needs it any more.
+  enum :status, %w[ pending delivered skipped failed dismissed ].index_by(&:itself)
 
-  include Wired
+  include Wired, Again
 
   attribute :next_attempt_at, default: -> { Time.current }
   attribute :give_up_at, default: -> { GIVE_UP_AFTER.from_now }
@@ -23,6 +24,7 @@ class Delivery < ApplicationRecord
 
   class << self
     def recover
+      Cause.recover
       Destination.where(next_turn_at: ..Time.current).ids.each { LineJob.perform_later(it) }
 
       waiting.where(next_attempt_at: ...LOST_AFTER.ago).joins(connection: :destination).where(destinations: { next_turn_at: nil })
@@ -78,7 +80,7 @@ class Delivery < ApplicationRecord
 
   protected
     def run
-      return end_as(:failed, GAVE_UP) if give_up_at.past?
+      return fail_for(:outage, GAVE_UP) if give_up_at.past?
       return run_bundle if bundle_at && connection.bundles?
 
       sent = settle(Transform.run(connection.transform, event.envelope, destination.kind)) or return
@@ -90,43 +92,67 @@ class Delivery < ApplicationRecord
       case result
       in Transform::Sent then result
       in Transform::Skipped then end_as :skipped
-      in Transform::Failed(message:) then end_as :failed, message
+      in Transform::Failed(message:) then fail_for :message, message
       end
     end
 
     # Sends one message for these deliveries. Each keeps the try and the answer as its own, and the time of this one as
     # its bundle_at, so an event that comes later joins another bundle, and this one can go again as it was.
     def post(sent, deliveries = [ self ])
-      message = Destination::Message.new(id: message_id(deliveries), payload: sent.payload, event:)
-      sent_at = Time.current
-      deliveries.each { it.bundle_at = (sent_at if deliveries.many?) }
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = Conversation.join(connection, sent.thread) { |conversation| destination.deliver(message.with(conversation:)) }
-      duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
+      outcome, sent_at = send_out(sent, deliveries)
       answered_at = Time.current
       again_at = answered_at + (outcome.wait || backoff) if outcome.is_a?(Destination::Retry)
 
-      deliveries.each { it.keep(outcome, answered_at:, again_at:, sent_at:, duration:) }
+      deliveries.each do |delivery|
+        delivery.bundle_at = (sent_at if deliveries.many?)
+        delivery.keep(outcome, answered_at:, again_at:)
+      end
       deliveries.find(&:pending?)&.then { DeliveryJob.set(wait_until: again_at).perform_later(it.id) }
       [ outcome, sent_at ]
     rescue Destination::Unsendable => error
-      deliveries.each { it.end_as :failed, error.message }
+      deliveries.each { it.fail_for error.is_a?(Destination::Unready) ? :setup : :message, error.message }
       nil
     end
 
-    def keep(outcome, answered_at:, again_at:, **attempt)
-      record(**attempt, **outcome.exchange.to_h)
+    # The request itself, which each delivery keeps as a try of its own. Gives the outcome and when it went out.
+    def send_out(sent, deliveries = [ self ])
+      message = Destination::Message.new(id: message_id(deliveries), payload: sent.payload, event:)
+      sent_at = Time.current
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+      outcome = Conversation.join(connection, sent.thread) { |conversation| destination.deliver(message.with(conversation:)) }
+      duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
 
+      deliveries.each { it.record(sent_at:, duration:, **outcome.exchange.to_h) }
+      [ outcome, sent_at ]
+    end
+
+    def keep(outcome, answered_at:, again_at:)
       case outcome
       in Destination::Delivered then update!(status: :delivered, delivered_at: answered_at, last_error: nil)
-      in Destination::Rejected then end_as :failed
-      in Destination::Retry then again_at > give_up_at ? end_as(:failed, GAVE_UP) : update!(next_attempt_at: again_at, last_error: nil)
+      in Destination::Rejected(exchange:) then fail_for destination.down? ? :outage : destination.fault_in(exchange)
+      in Destination::Retry then again_at > give_up_at ? fail_for(:outage, GAVE_UP) : update!(next_attempt_at: again_at, last_error: nil)
       end
+    end
+
+    # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.
+    def fail_for(reason, error = nil)
+      self.cause = Cause.behind(reason, reason == :message ? connection : destination)
+      end_as :failed, error
     end
 
     def end_as(status, error = nil)
       update!(status:, last_error: error)
       nil
+    end
+
+    # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
+    def record(**attempt)
+      transaction(requires_new: true) do
+        attempts.create!(attempt)
+        attempts.reorder(id: :desc).offset(Attempt::KEPT).delete_all
+      end
+    rescue => error
+      logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
     end
 
   private
@@ -162,16 +188,6 @@ class Delivery < ApplicationRecord
     # Its events can belong to many threads, so it joins none. The next message of each goes on as if it had not been.
     def one_for_all(all_sent, deliveries)
       Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:line), destination.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
-    end
-
-    # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
-    def record(**attempt)
-      transaction(requires_new: true) do
-        attempts.create!(attempt)
-        attempts.reorder(id: :desc).offset(Attempt::KEPT).delete_all
-      end
-    rescue => error
-      logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
     end
 
     # A minute first, then as long as it waited so far, up to 30 minutes.
