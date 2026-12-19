@@ -205,8 +205,9 @@ class Watch::ListingTest < ActiveSupport::TestCase
   end
 
   { "<p>One</p><p>Two<br>Three</p>" => "One\n\nTwo\nThree", "<DIV>One</DIV>Two" => "One\nTwo", "1 < 2 &amp; 3 > 2" => "1 < 2 & 3 > 2", "caf&eacute; &#8217; &check; &lt;b&gt;" => "café ’ ✓ <b>",
-    "<a title=\"a > b\" href='x'>One</a> <img alt='>'>two" => "One two", "<p don't>One</p>'" => "One\n'", "One<!-- <p>no > --> two<!-- no" => "One two",
-    "<script>if (a < b) { '<p>' }</script>One<STYLE type=a>p > a {}</STYLE> two<script>no" => "One two", "<!DOCTYPE html><?php no ?>One</ no>" => "One", "One<p title=\"no>" => "One", "<<b>b>One" => "<b>One" }.each do |html, text|
+    "<a title=\"a > b\" href='x'>One</a> <img alt='>'>two" => "One two", "<a title = \n \"a > b\">One</a><b a==\">\">two</b> <a =\">\">three" => "One\">two \">three",
+    "One<!--> two<!---> three<!-- no --!> four<!-- no -- > no" => "One two three four", "<p don't>One</p>'" => "One\n'", "One<!-- <p>no > --> two<!-- no" => "One two",
+    "<script>if (a < b) { '<p>' }</script>One<STYLE type=a>p > a {}</STYLE> two<script>no" => "One two", "<!DOCTYPE html><?php no ?>One</ no>" => "One", "One<p title=\"no>" => "One", "One<script>a</scripts></script b=\">\"> two</" => "One two</", "<<b>b>One" => "<b>One" }.each do |html, text|
     test "the text of #{html}" do
       assert_equal text, summary_of(html)
     end

@@ -5,6 +5,10 @@ require "strscan"
 class Watch::Listing::Entry::Html
   UNSEEN = %w[ script style ]
   BLANK_LINES = /\n\s{0,1000}\n\s{0,1000}\n/ # Without a limit, a regular expression takes 100 bytes for each character of a run.
+  SPACE = ' \t\n\f\r'
+  TAG_NAME = %r{/?[a-z][^#{SPACE}/>]*+}i
+  # As a browser reads it: a > in quotes does not end the tag, and a quote without its other half goes on to the end.
+  ATTRIBUTE = %r{[#{SPACE}/]*+[^#{SPACE}/>][^#{SPACE}/>=]*+(?:[#{SPACE}]*+=[#{SPACE}]*+(?:"[^"]*+(?:"|\z)|'[^']*+(?:'|\z)|[^#{SPACE}>]*+))?}
 
   def initialize(source)
     @source = source
@@ -23,12 +27,12 @@ class Watch::Listing::Entry::Html
         text << passage.chop
 
         if html.skip(/!--/)
-          pass html, /-->/
-        elsif name = html.scan(%r{/?[a-z][^\s/>]{0,50}}i)&.downcase
+          html.skip(/-?>/) || pass(html, /--!?>/)
+        elsif name = html.scan(TAG_NAME)&.downcase
           text << "\n" if name.delete_prefix("/").in?(Loofah::Elements::LINEBREAKERS)
           pass_rest_of_tag html
-          pass(html, %r{</#{name}}i) && pass(html, />/) if name.in?(UNSEEN)
-        elsif html.skip(%r{[!?/]})
+          pass(html, %r{</#{name}(?=[#{SPACE}/>])}i) && pass_rest_of_tag(html) if name.in?(UNSEEN)
+        elsif html.skip(%r{[!?]|/(?!\z)})
           pass html, />/
         else
           text << "&lt;"
@@ -38,11 +42,9 @@ class Watch::Listing::Entry::Html
       text << html.rest
     end
 
-    # A > in the quotes of an attribute does not end its tag.
     def pass_rest_of_tag(html)
-      while pass(html, />|=\s?["']/) && html.matched != ">"
-        pass html, html.matched.end_with?("'") ? /'/ : /"/
-      end
+      nil while html.skip(ATTRIBUTE)
+      pass html, />/
     end
 
     # What never ends goes on to the end.
