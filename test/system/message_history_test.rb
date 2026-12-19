@@ -38,6 +38,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     click_on "Back to your draft"
     assert_preview "Someone pushed a commit"
     assert_no_button "Back to your draft"
+    assert_no_text "This version is now the draft."
 
     within(".history-version:last-child") { click_on "Use this version" }
     assert_preview "Pushed by octocat"
@@ -141,7 +142,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
   test "a version that was made for another kind of destination says so, and gives what this kind can take" do
     connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
-    connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } })
+    connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } << { "t" => "text", "text" => " by someone" } })
     discord = Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret")
     connection.update!(destination: discord, transform: Transform.starter("discord"))
     sign_in_as users(:one)
@@ -156,7 +157,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_preview "Pushed by octocat"
     within(".history-version:nth-child(2)") { click_on "Use this version" }
     assert_text "This version was made for Slack. Discord has no @here, so the draft goes without."
-    assert_preview "Pushed"
+    assert_equal [ { "t" => "text", "text" => "Pushed by someone" } ], draft["steps"][0]["fields"]["text"]
 
     select "deploys", from: "Destination"
     assert_no_text "Made for Slack"
@@ -203,7 +204,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit edit_connection_path(connection)
-      assert_text(/come without sender.login, and with actor.login instead. This message reads sender.login./)
+      assert_text(/have come without sender.login, and with actor.login instead. This message reads sender.login, and has not missed it yet./)
       click_on "Use actor.login instead"
       assert_equal moved, draft
       leave_and_go_back
@@ -216,7 +217,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
       click_on "Save"
       assert_text "Updated github to records."
       assert_equal moved, connection.reload.transform
-      assert connection.lost_fields.sole.settled_at
+      assert_predicate connection.lost_fields.sole, :settled?
     end
   end
 
@@ -231,7 +232,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
       visit edit_connection_path(Connection.last)
       click_on "Output" if width == 320
       find_button("Got it").send_keys :enter
-      assert_no_text "changed the shape of its events"
+      assert_no_text "A field is missing"
       assert_equal name, page.active_element.text
     end
   end
@@ -244,23 +245,25 @@ class MessageHistoryTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_text "github changed the shape of its events"
-    assert_text(/come without sender.login, and with actor.login instead. This message reads sender.login, so 6 messages went out with a blank./)
+    assert_text "A field is missing from the events of github"
+    assert_text(/have come without sender.login, and with actor.login instead. This message reads sender.login, so 6 messages went out with a blank./)
     assert_preview "By"
     find(".flow-gap", text: "By").send_keys "Hello, "
     click_on "Use actor.login instead"
     assert_preview(/By.* #{newest.payload.dig("actor", "login")}/)
     assert_button "Use actor.login instead", disabled: true
+    assert_text "The draft reads actor.login now."
+    assert_text "44 of these 50 events are from before actor.login, so they say nothing about the next ones."
 
     click_on "Save"
     assert_text "Updated github to deploys."
     visit edit_connection_path(connection)
     assert_text "This message no longer misses it."
     click_on "Got it"
-    assert_no_text "changed the shape of its events"
+    assert_no_text "A field is missing"
     visit edit_connection_path(connection)
     assert_preview(/#{newest.payload.dig("actor", "login")}/)
-    assert_no_text "changed the shape of its events"
+    assert_no_text "A field is missing"
   end
 
   test "a link to the fix opens the editor with the corrected draft, in JavaScript too" do
@@ -270,11 +273,62 @@ class MessageHistoryTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_text "This message reads sender.login."
+    assert_text "This message reads sender.login, and has not missed it yet."
     visit edit_connection_path(connection, fix: 1)
     assert_field "JavaScript", with: "return { text: `By ${body.actor.login}` }"
     assert_preview "By #{newest.payload.dig("actor", "login")}"
     assert_equal "return { text: `By ${body.sender.login}` }", connection.reload.transform["code"]
+  end
+
+  test "the fix keeps the steps and the code, whichever of them shows" do
+    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+    newest = Event.find(lose_sender.last)
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-gap", text: "By").send_keys "Hello, "
+    click_on "JavaScript"
+    click_on "Use actor.login instead"
+    assert_preview(/Hello, .*#{newest.payload.dig("actor", "login")}/)
+    click_on "Visual"
+    assert_preview(/Hello, .*#{newest.payload.dig("actor", "login")}/)
+    assert_equal "body.actor.login", draft["steps"][0]["fields"]["text"].find { it["t"] == "value" }.dig("value", "path")
+
+    visit edit_connection_path(connection)
+    click_on "JavaScript"
+    fill_in "JavaScript", with: "return { text: `By hand: ${body.sender.login}` }"
+    click_on "Visual"
+    find(".flow-gap", text: "By").send_keys "Hello, "
+    click_on "Use actor.login instead"
+    assert_preview(/Hello, .*#{newest.payload.dig("actor", "login")}/)
+    click_on "JavaScript"
+    click_on "Back to your draft"
+    assert_field "JavaScript", with: "return { text: `By hand: ${body.actor.login}` }"
+  end
+
+  test "a save that postie refuses keeps the drafts" do
+    connection = connect_as users(:one), "First"
+    save_as users(:one), connection, "Second"
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-gap", text: "Second").send_keys " draft"
+    use_version 2
+    click_on "JavaScript"
+    fill_in "JavaScript", with: "return {"
+    click_on "Save"
+    assert_text "postie cannot save this flow"
+    assert_field "JavaScript", with: "return {"
+    click_on "Visual"
+    assert_preview "First"
+    click_on "Back to your draft"
+    assert_preview "Second draft"
+
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    visit edit_connection_path(connection)
+    assert_preview "Second draft"
+    assert_no_button "Back to your draft"
   end
 
   SCREENS.each do |scheme, width, touch|

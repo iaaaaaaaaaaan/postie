@@ -77,5 +77,6 @@ export class History {
     editor.resume(work)
     editor.changed({ rerender: true })
     editor.focusTransform()
+    editor.notice("Your draft is back.")
   }
 }

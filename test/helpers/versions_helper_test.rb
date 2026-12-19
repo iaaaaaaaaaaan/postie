@@ -27,7 +27,7 @@ class VersionsHelperTest < ActionView::TestCase
   test "the fields that a flow reads, and no longer reads" do
     older, newer = version(sending({ path: "body.sender.login" }, { path: "body.ref" })), version(sending({ path: "body.actor.login" }, { path: "body.ref" }))
 
-    assert_equal "Added actor.login. Removed sender.login.", fields_changed(newer, older)
+    assert_dom_equal "Added <code>actor.login</code>. Removed <code>sender.login</code>.", fields_changed(newer, older)
     assert_nil fields_changed(newer, newer)
     assert_nil fields_changed(version(CODE), older)
   end

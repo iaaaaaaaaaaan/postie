@@ -72,7 +72,7 @@ export function convert(flow, from, to) {
     return false
   }
   const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })
-  const parts = (list) => normText(list.filter(keeps)
+  const parts = (list) => normText(without(list, (part) => !keeps(part))
     .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, list: value(part.list), parts: parts(part.parts) } : part)))
   forSteps(flow, (step) => {
     if (step.type === "send") {
@@ -84,6 +84,22 @@ export function convert(flow, from, to) {
     for (const owner of [ step, ...(step.cases || []) ]) for (const rule of owner.rules || []) rule.value = value(rule.value)
   })
   return { flow, lost: [ ...lost ] }
+}
+
+// The parts without some of them, and without the space that each had to itself.
+function without(list, drops) {
+  const kept = []
+  list.forEach((part, k) => {
+    if (drops(part)) return
+    const last = kept.at(-1)
+    if (part.t === "text" && k > 0 && drops(list[k - 1]) && (!last || last.t === "text")) {
+      const left = last ? last.text : "", starts = kept.length < 2 && left === ""
+      const text = starts || /\s$/.test(left) ? part.text.replace(/^ /, "") : part.text
+      if (last && (/^[,.:;!?)]/.test(text) || text === "" && k === list.length - 1)) last.text = left.replace(/ $/, "")
+      kept.push({ ...part, text })
+    } else kept.push({ ...part })
+  })
+  return kept
 }
 
 // The same flow, whatever the order of its keys.

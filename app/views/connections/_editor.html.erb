@@ -1,6 +1,11 @@
 <%# locals: (connection:, sources:, destinations:, title:, submit:) -%>
 <% starter = Transform.starter((connection.destination || destinations.first).kind) %>
-<div class="editor" data-controller="transform-editor" data-transform-editor-starter-value="<%= connection.new_record? && connection.transform == starter %>" data-transform-editor-people-value="<%= Handle.directory.to_json %>" data-transform-editor-lost-value="<%= connection.lost_fields.select { it.closed_at.nil? }.map(&:last_event_id).max %>" data-pane="flow" data-action="keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway">
+<% lost = connection.lost_fields.select { it.closed_at.nil? } %>
+<%= tag.div class: "editor", data: {
+      controller: "transform-editor", pane: "flow", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit",
+      transform_editor_starter_value: connection.new_record? && connection.transform == starter, transform_editor_people_value: Handle.directory, transform_editor_refused_value: connection.errors.any?,
+      transform_editor_lost_value: lost.reject(&:settled?).map(&:last_event_id).max, transform_editor_moved_value: innermost(lost).filter_map { [ it.path, it.moved_to ] if it.moved_to }.to_h
+    } do %>
   <header class="page-header editor-header">
     <h1 class="page-header-title"><%= title %></h1>
     <%= fields :connection, model: connection do |form| %>
@@ -48,4 +53,4 @@
       <%= tag.span ui_icon(name), data: { icon: name } %>
     <% end %>
   </template>
-</div>
+<% end %>
