@@ -4,6 +4,8 @@ require "test_helpers/sender_streams"
 class ShapeTest < ActiveSupport::TestCase
   include SenderStreams
 
+  ENDLESS = { mode: "javascript", code: "while (true); return { text: body.sender.login }" }
+
   setup do
     Event.delete_all
     @source = sources(:github)
@@ -153,20 +155,39 @@ class ShapeTest < ActiveSupport::TestCase
     assert_no_changes(-> { @source.shapes.find_by!(topic: "").updated_at }) { travel(1.minute) { judge } }
   end
 
-  test "a message whose code does not end is unknown: it raises no alarm, settles none, and is run once for each look" do
-    endless = { mode: "javascript", code: "while (true); return { text: body.sender.login }" }
-    connection, stuck = connect("sender.login"), connect("sender.login")
-    stuck.update!(transform: endless)
+  test "code that does not end raises no alarm, and runs once for each look" do
+    connection = connect("sender.login")
+    connection.update!(transform: ENDLESS)
     stream_to(@source, :github, 200, random: Random.new(1)) { |payload, n| n < 100 ? payload : payload.except(:sender) }
 
     stub_const(Transform, :TIME_LIMIT, 10) do
-      runs = count_runs_of(endless) { judge }
-      assert_equal 1, runs
-      assert_empty stuck.lost_fields
-
-      connection.update!(transform: endless)
-      assert_nil connection.lost_fields.sole.settled_at
+      assert_equal 1, count_checks { judge }
     end
+    assert_empty connection.lost_fields
+  end
+
+  test "a save of code that does not end settles nothing" do
+    connection = connect("sender.login")
+    stream_to(@source, :github, 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : payload.except(:sender) }
+    judge
+
+    stub_const(Transform, :TIME_LIMIT, 10) { connection.update!(transform: ENDLESS) }
+
+    assert_nil connection.lost_fields.sole.settled_at
+  end
+
+  test "one event that code takes too long for costs only its own blank" do
+    connection = connect("sender.login")
+    connection.update!(transform: { mode: "javascript", code: "if (body.slow) while (true); return { text: `By ${body.sender.login}` }" })
+    ids = stream_to(@source, :github, 110, random: Random.new(1)) do |payload, n|
+      n < 80 ? payload : payload.except(:sender).merge(actor: payload[:sender], **({ slow: true } if n == 95))
+    end
+    connection.versions.update_all(created_at: 1.week.ago)
+
+    judge
+
+    lost = connection.lost_fields.sole
+    assert_equal [ "body.actor.login", ids.last(30).excluding(ids[95]) ], [ lost.moved_to, lost.event_ids.sort ]
   end
 
   test "a sample from postie, a request that was let in later and a repeat teach nothing" do
@@ -304,14 +325,11 @@ class ShapeTest < ActiveSupport::TestCase
   private
     def judge = Shape::Judge.new(Source.find(@source.id)).judge
 
-    def count_runs_of(transform)
-      runs, check = 0, Transform.instance_method(:missed).bind(Transform)
-      Transform.define_singleton_method(:missed) do |checked, *rest|
-        runs += 1 if checked == transform.deep_stringify_keys
-        check.call(checked, *rest)
-      end
+    def count_checks
+      checks, missed = 0, Transform.method(:missed)
+      Transform.define_singleton_method(:missed) { |*arguments| (checks += 1) && missed.call(*arguments) }
       yield
-      runs
+      checks
     ensure
       Transform.singleton_class.remove_method(:missed)
     end
