@@ -1,7 +1,7 @@
 <% content_for :title, "The wire" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
-<%= live_page :wire, class: "wire" do %>
+<%= wire_page @wire do %>
   <% if @sources.empty? %>
     <%= render "wire/first_source" %>
   <% elsif @sources.sum(&:events_count).zero? %>
@@ -9,28 +9,34 @@
     <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
   <% else %>
     <header class="wire-header">
-      <h1 class="page-header-title">The wire</h1>
-      <p class="wire-rate"><%= wire_rate %></p>
+      <h1 class="page-header-title"><%= @wire.choosing? ? "Send events again" : "The wire" %></h1>
+      <p class="wire-rate"><%= @wire.choosing? ? "This page holds still while you choose." : wire_rate %></p>
+      <%= ui_button "Send events again…", href: root_path(@wire.with(choose: 1)), icon: :refresh, size: :sm, class: "wire-choose" unless @wire.choosing? || @wire.lines.empty? %>
     </header>
 
-    <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected } %>
-    <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
+    <% unless @wire.choosing? %>
+      <%= render "causes/cards", problems:, chosen: @wire.cause %>
+      <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected } %>
+      <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
+    <% end %>
     <%= render "wire/filters", wire: @wire, sources: @sources %>
 
     <% if @wire.before %>
       <div><%= ui_button "Back to the newest", href: root_path(@wire.with(before: nil, limit: nil)), icon: :arrow_up %></div>
     <% end %>
 
-    <% if @wire.lines.any? %>
-      <%= render "wire/lines", lines: @wire.lines %>
-    <% else %>
+    <% if @wire.lines.empty? %>
       <%= render "ui/panel" do %>
         <%= render "ui/empty_state", **empty_wire(@wire) %>
       <% end %>
+    <% elsif @wire.choosing? %>
+      <%= render "wire/choice", wire: @wire, chosen: Array(params[:event_ids]).map(&:to_i) %>
+    <% else %>
+      <%= render "wire/lines", lines: @wire.lines %>
     <% end %>
 
     <footer class="wire-footer">
-      <% if older = @wire.older %>
+      <% if !@wire.choosing? && older = @wire.older %>
         <%= ui_button "Show older events", href: root_path(older), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
       <% end %>
       <p>Times are UTC.</p>

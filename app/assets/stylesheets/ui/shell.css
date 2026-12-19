@@ -73,6 +73,13 @@
     }
   }
 
+  .shell-alarm-count {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    color: var(--tone-text);
+  }
+
   .shell-nav {
     display: flex;
     flex: 1;
@@ -214,6 +221,11 @@
       line-height: var(--line-sm);
     }
 
+    /* Two counts leave no room for it. */
+    .shell-alarm-count + .shell-alarm-count + .shell-alarm-go {
+      display: none;
+    }
+
     .shell-nav {
       padding-inline: var(--space-12);
     }
@@ -300,10 +312,9 @@
       }
     }
 
+    /* Two connections of a source can differ only at the end, so a long name goes on below. */
     .shell-need-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
 
     .shell-need-count {
@@ -326,9 +337,14 @@
   @media (768px <= width < 1280px) {
     .shell-alarm {
       flex-direction: column;
-      gap: 0;
+      gap: var(--space-4);
       min-inline-size: var(--space-56);
       padding: var(--space-4);
+    }
+
+    .shell-alarm-count {
+      flex-direction: column;
+      gap: 0;
     }
 
     .shell-alarm-word {

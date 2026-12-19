@@ -299,24 +299,25 @@ class WirePageTest < ApplicationSystemTestCase
 
   test "a line stays under the mouse of a person at the top when what is above it grows and shrinks" do
     delivery = receive_event(@github, { connect(@github, "eng") => :queued }).deliveries.sole
+    cause = Cause.behind(:setup, delivery.destination)
     sign_in_as users(:one)
     point_at line = line_at(250)
 
     assert_stays line do
       delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 404, response_body: "no_service")
-      delivery.update!(status: :failed, last_error: LONG_NAME)
-      assert_selector ".strip-answer"
+      delivery.update!(status: :failed, cause:, last_error: LONG_NAME)
+      assert_selector ".card.tone-danger"
       delivery.update!(status: :delivered, last_error: nil)
-      assert_no_selector ".strip-answer"
+      assert_no_selector ".card.tone-danger"
     end
-    delivery.update!(status: :failed, last_error: LONG_NAME)
-    assert_selector ".strip-answer"
+    delivery.update!(status: :failed, cause: Cause.behind(:setup, delivery.destination), last_error: LONG_NAME)
+    assert_selector ".card.tone-danger"
     page.execute_script "scrollTo(0, 0)"
     point_at line = line_at(250)
 
     assert_stays line do
       delivery.update!(status: :delivered, last_error: nil)
-      assert_no_selector ".strip-answer"
+      assert_no_selector ".card.tone-danger"
     end
   end
 
@@ -531,7 +532,8 @@ class WirePageTest < ApplicationSystemTestCase
   test "the count of failed deliveries fits in the narrow navigation, and has its words" do
     connection = connect(@github)
     Event.insert_all!(Array.new(1280) { { source_id: @github.id, headers: {}, body: "1" } })
-    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current } })
+    cause = Cause.behind(:setup, connection.destination)
+    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", cause_id: cause.id, next_attempt_at: Time.current } })
     emulate(scheme: "light", width: 1024, touch: false)
     sign_in_as users(:one)
 

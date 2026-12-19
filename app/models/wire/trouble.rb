@@ -1,11 +1,8 @@
-# A connection whose deliveries fail or are tried again, with the newest event that this happened to. Nothing in
-# postie settles a failed delivery, so each one counts for a week.
+# A connection whose deliveries fail or are tried again, with the newest event that this happened to.
 class Wire::Trouble < Data.define(:connection, :failed, :retrying, :event_id)
-  FAILED_FOR = 7.days
-
   class << self
     def all
-      failed = facts_of Delivery.failed.where(created_at: FAILED_FOR.ago..)
+      failed = facts_of Delivery.undecided
       retrying = facts_of Delivery.retrying
 
       Connection.includes(:source, :destination).where(id: failed.keys | retrying.keys).map { |connection|

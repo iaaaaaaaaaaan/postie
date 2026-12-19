@@ -19,6 +19,17 @@ Rails.application.routes.draw do
       resource :release, only: :create
     end
   end
+  resources :resends, only: %i[ new create ]
+  resources :deliveries, only: [] do
+    scope module: :deliveries do
+      resource :dismissal, only: :create
+    end
+  end
+  resources :causes, only: [] do
+    scope module: :causes do
+      resource :check, :dismissal, only: :create
+    end
+  end
   resources :connections, except: :show do
     scope module: :connections do
       resource :pause, only: %i[ create destroy ]

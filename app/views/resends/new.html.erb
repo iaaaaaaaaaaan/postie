@@ -1,0 +1,37 @@
+<% content_for :title, "Send events again" %>
+<% count = @choice.events.size %>
+
+<%= render "ui/page_header", title: "Send #{count == 1 ? "event #{@choice.events.sole}" : "#{number_with_delimiter count} events"} again" %>
+
+<% if @choice.parts.any? %>
+  <%= form_with url: resends_path, class: "stack" do %>
+    <%= hidden_field_tag :event_id, params[:event_id], id: nil if params[:event_id] %>
+    <%= render "ui/panel", title: "What goes where", footer: "They go oldest first, at the pace of each destination." do %>
+      <ul class="list">
+        <% @choice.parts.each do |part| %>
+          <% id = "#{part.kind}-#{part.connection.id}" %>
+          <li class="list-item resend">
+            <%= check_box_tag part.kind == :arrived ? "second[]" : "again[]", part.ids.join(" "), @choice.picked?(part), id:, class: "checkbox", aria: { describedby: "#{id}-words" } %>
+            <div>
+              <label for="<%= id %>" class="list-title"><%= part_title part %></label>
+              <p id="<%= id %>-words"><%= part_in_words part %></p>
+              <% part_warnings(part).each do |warning| %>
+                <p class="resend-warning tone-warning"><%= ui_icon :alert %> <span><%= warning %></span></p>
+              <% end %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+    <%= render "resends/left", choice: @choice %>
+    <div class="panel-actions">
+      <%= ui_button "Send again", type: "submit", variant: :primary, icon: :refresh, data: { turbo_submits_with: "Sending…" } %>
+      <%= ui_button "Cancel", href: params[:event_id] ? event_path(params[:event_id]) : root_path %>
+    </div>
+  <% end %>
+<% else %>
+  <%= render "ui/panel" do %>
+    <%= render "ui/empty_state", title: "Nothing of this can go again now.", action: ui_button("Back to the wire", href: root_path) %>
+  <% end %>
+  <%= render "resends/left", choice: @choice %>
+<% end %>

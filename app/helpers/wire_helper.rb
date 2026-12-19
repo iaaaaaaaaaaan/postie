@@ -32,6 +32,11 @@ module WireHelper
     ACTIONS
   end
 
+  # One that a person chooses from holds still, or a line could move from under the pointer.
+  def wire_page(wire, &)
+    wire.choosing? ? tag.div(class: "wire", &) : live_page(:wire, class: "wire", &)
+  end
+
   def wire_rate
     minute = Event.where(created_at: 1.minute.ago..).count
 
@@ -39,10 +44,10 @@ module WireHelper
   end
 
   # Each kind of line draws itself with its own partial.
-  def wire_line(line)
+  def wire_line(line, chosen)
     kind = line.model_name.element
 
-    render "wire/lines/#{kind}", kind.to_sym => line
+    render "wire/lines/#{kind}", kind.to_sym => line, chosen:
   end
 
   def line_status(event)
@@ -55,15 +60,28 @@ module WireHelper
     end
   end
 
+  # The name of an event, such as payment_intent.succeeded, which a narrow line breaks between its parts.
+  def breakable(name)
+    safe_join name.split(/(?<=[._\/:-])(?=\w)/), tag.wbr
+  end
+
   # What sets an event apart from its neighbors.
   def line_notes(event)
     [
       ("Let in, sent #{ago event.refused_at}" if event.let_in?),
       ("Repeat, sent anyway" if event.sent_anyway_at),
+      *resent_note(event),
       ("Old URL" if event.old_url_id),
       ("Old secret" if event.old_secret_id),
       (number_to_human_size event.size if event.size > 1.megabyte)
     ].compact
+  end
+
+  # Who sent it again, and when. The page of the event says it for each delivery.
+  def resent_note(event)
+    last = event.deliveries.select(&:resent_at).max_by(&:resent_at) or return
+
+    "Sent again#{" by #{last.resent_by.email_address}" if last.resent_by}, #{ago last.resent_at}"
   end
 
   # A filter with its field, and not a link, which would carry the other filters as they were when the page was made.

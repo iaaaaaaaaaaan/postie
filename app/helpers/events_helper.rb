@@ -48,6 +48,23 @@ module EventsHelper
     [ attempt.request_line, *attempt.request_headers.map { |name, value| "#{name}: #{value}" } ].join("\n")
   end
 
+  # What a person decided about a delivery, or nil.
+  def decision_in_words(delivery)
+    by = ->(user) { user&.email_address || "Someone who is not here any more" }
+
+    if delivery.dismissed?
+      return "Its sender sent the event again, and that copy counts instead." unless delivery.dismissed_by
+
+      safe_join [ by[delivery.dismissed_by], " said at ", clock(delivery.dismissed_at), " that nobody needs it." ]
+    elsif delivery.resend_of_id
+      safe_join [ by[delivery.resent_by], " sent the event a second time at ", clock(delivery.resent_at), ", after it had arrived." ]
+    elsif delivery.resent_at
+      safe_join [ by[delivery.resent_by], " sent it again at ", clock(delivery.resent_at), "." ]
+    elsif delivery.failed? && delivery.attempts.last&.answer_lost?
+      "It may have arrived all the same. It goes again with the same ID, so an endpoint can tell."
+    end
+  end
+
   def attempt_title(attempt)
     safe_join [
       time_tag(attempt.sent_at, attempt.sent_at.to_fs(:db), class: "disclosure-note"),

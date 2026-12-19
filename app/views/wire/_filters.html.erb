@@ -1,12 +1,16 @@
 <%# locals: (wire:, sources:) -%>
 <% choose = { action: "filter#submit" } %>
 <%= form_with url: root_path, method: :get, class: "wire-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do %>
+  <%= hidden_field_tag :choose, 1, id: nil if wire.choosing? %>
   <div class="chips" role="group" aria-label="Show events from">
     <%= wire_chip "All sources", radio_button_tag(:source_id, "", wire.source.nil?, data: choose), count: counted(sources) %>
     <% sources.each do |source| %>
       <%= wire_chip source.name, radio_button_tag(:source_id, source.id, wire.source == source, data: choose), count: counted([ source ]) %>
     <% end %>
     <%= wire_chip "Needs attention", check_box_tag(:attention, 1, wire.attention?, data: choose), icon: :x_circle %>
+    <% if wire.cause %>
+      <%= wire_chip "Failed at #{wire.cause.target.name}", check_box_tag(:cause_id, wire.cause.id, true, data: choose), icon: :filter %>
+    <% end %>
   </div>
 
   <div class="wire-find">

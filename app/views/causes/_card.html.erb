@@ -1,0 +1,29 @@
+<%# locals: (problem:) -%>
+<% cause, going = problem.cause, problem.state == :going %>
+<% actions = capture do %>
+  <% if problem.checking? %>
+    <%= ui_button "Sending one…", icon: :refresh, disabled: true %>
+  <% elsif problem.obstacle == :paused %>
+    <%= ui_button "See the connections", href: connections_path %>
+  <% elsif problem.obstacle.nil? %>
+    <%= ui_button send_rest_label(problem), href: cause_check_path(cause), method: :post, variant: :primary, icon: :refresh, data: { turbo_submits_with: "Sending one…" } %>
+  <% end %>
+  <%= problem_repair problem %>
+  <% if problem.failed.positive? %>
+    <%= ui_button problem.failed == 1 ? "See the event" : "See the events", href: problem.failed == 1 ? event_path(problem.newest.event_id) : root_path(cause_id: cause) %>
+    <%= render "causes/dismiss_dialog", problem: problem unless problem.checking? %>
+  <% end %>
+<% end %>
+
+<%= render "ui/card", id: dom_id(cause), title: problem_title(problem), **CausesHelper::LOOKS.fetch(problem.state), actions: (actions unless going) do %>
+  <% if going %>
+    <p role="status"><%= going_in_words problem %></p>
+  <% else %>
+    <p><%= problem_facts problem %></p>
+    <p><%= problem_answer problem %></p>
+    <p class="card-muted"><%= problem_advice problem %></p>
+    <% if verdict = problem_verdict(problem) %>
+      <p class="card-verdict" role="status"><%= verdict %></p>
+    <% end %>
+  <% end %>
+<% end %>

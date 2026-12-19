@@ -3,7 +3,7 @@ module ShellHelper
   # most 8 letters, so that all of them fit side by side on a phone.
   def places
     [
-      { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events ]), live: wire_now },
+      { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events resends ]), live: wire_now },
       { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), **connections_now },
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: how_many(Destination) },
       { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), live: sources_now },
@@ -16,10 +16,14 @@ module ShellHelper
     @troubles ||= Wire::Trouble.all
   end
 
-  # The connections in trouble, as the navigation lists them.
+  def problems
+    @problems ||= Wire::Problem.all
+  end
+
+  # What a person can repair, as the navigation lists it, with the card on the wire that says how.
   def needs
-    troubles.first(3).map do |trouble|
-      { label: trouble.connection.name, href: event_path(trouble.event_id), count: trouble_count(trouble), **WireHelper::HEALTHS.fetch(trouble.health).slice(:tone, :icon) }
+    problems.reject { it.state == :going }.first(3).map do |problem|
+      { label: problem_place(problem), href: root_path(anchor: dom_id(problem.cause)), count: problem_count(problem), **CausesHelper::LOOKS.fetch(problem.state) }
     end
   end
 

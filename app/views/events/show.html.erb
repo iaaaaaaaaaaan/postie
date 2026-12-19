@@ -6,7 +6,7 @@
   <%= render "ui/page_header", title: "Event #{@event.id}" %>
   <p class="line-words">
     <strong><%= @event.source.name %></strong>
-    <span><%= @event.summary.title %></span>
+    <span><%= breakable @event.summary.title %></span>
     <% if @event.summary.detail %>
       <span class="line-detail"><%= @event.summary.detail %></span>
     <% end %>

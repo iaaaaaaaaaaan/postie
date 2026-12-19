@@ -63,6 +63,7 @@ module UiHelper
     paused: { label: "Paused", tone: :info, icon: :pause },
     delivered: { label: "Delivered", tone: :success, icon: :check_circle },
     skipped: { label: "Skipped", tone: :neutral, icon: :minus_circle },
+    dismissed: { label: "Not needed", tone: :neutral, icon: :check },
     failed: { label: "Failed", tone: :danger, icon: :x_circle }
   }.freeze
 

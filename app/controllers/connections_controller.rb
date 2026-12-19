@@ -27,7 +27,7 @@ class ConnectionsController < ApplicationController
 
   def update
     if @connection.update(connection_params)
-      redirect_to connections_path, status: :see_other, notice: "Updated #{@connection.name}."
+      redirect_to after_repair(@connection) || connections_path, status: :see_other, notice: "Updated #{@connection.name}."
     else
       render :edit, status: :unprocessable_content
     end

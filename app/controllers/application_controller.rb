@@ -7,4 +7,10 @@ class ApplicationController < ActionController::Base
   stale_when_importmap_changes
 
   default_form_builder UiFormBuilder
+
+  private
+    # The wire, where a message can show whether a change of this destination or connection was a repair. Or nil.
+    def after_repair(place)
+      root_path if place.causes.unsettled.any?
+    end
 end

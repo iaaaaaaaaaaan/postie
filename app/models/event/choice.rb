@@ -1,0 +1,65 @@
+# Events that a person chose to send again, and what that means at each connection. The page of it carries the deliveries
+# as the person saw them, so whatever becomes of one meanwhile, nothing goes that the person did not choose.
+class Event::Choice
+  LIMIT = 5_000 # events, so that one click has an end
+
+  # lost     did not arrive, and goes as it is
+  # skipped  the connection sent nothing, and gets to decide again
+  # arrived  is there, and goes a second time
+  Part = Data.define(:connection, :kind, :ids)
+  KINDS = { "failed" => :lost, "dismissed" => :lost, "skipped" => :skipped, "delivered" => :arrived }
+
+  attr_reader :events
+
+  def initialize(events)
+    @events = events.newest_first.limit(LIMIT).ids
+  end
+
+  # Grouped by what a person decides about one by one.
+  def parts
+    @parts ||= sendable.group_by { |connection_id, status, _| [ connection_id, KINDS.fetch(status) ] }.filter_map { |(connection_id, kind), rows|
+      Part.new(connection: connections.fetch(connection_id), kind:, ids: rows.map(&:last))
+    }.sort_by { [ KINDS.values.uniq.index(it.kind), it.connection.name.downcase, it.connection.id ] }
+  end
+
+  # What did not arrive is why a person is here. All else is for the person to pick, unless there is only one thing to pick.
+  def picked?(part)
+    part.kind == :lost || parts.one?
+  end
+
+  # Those that wait for their turn or for their next try already.
+  def waiting
+    current.count { |_, status, _| status == "pending" }
+  end
+
+  # Those whose sender sent the event again, and that copy is there or on its way.
+  def copies
+    current.count { |_, status, id| copy?(status, id) }
+  end
+
+  # Events that no connection ever took.
+  def nowhere
+    events.size - Delivery.where(event_id: events).distinct.count(:event_id)
+  end
+
+  private
+    def sendable
+      current.reject { |_, status, id| status == "pending" || copy?(status, id) }
+    end
+
+    def copy?(status, id)
+      status != "delivered" && copy_ids.include?(id)
+    end
+
+    def copy_ids
+      @copy_ids ||= Delivery.where(event_id: events).where.not(status: %i[ delivered pending ]).as_copies.ids.to_set
+    end
+
+    def current
+      @current ||= Delivery.newest.where(event_id: events).order(:id).pluck(:connection_id, :status, :id)
+    end
+
+    def connections
+      @connections ||= Connection.includes(:source, :destination).find(current.map(&:first).uniq).index_by(&:id)
+    end
+end

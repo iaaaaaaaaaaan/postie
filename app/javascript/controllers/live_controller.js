@@ -52,7 +52,7 @@ export default class extends Controller {
   refresh() {
     this.timer = null
     if (document.hidden) return
-    if (this.leaving || this.started) return this.ask()
+    if (this.leaving || this.started || this.element.querySelector("dialog[open]")) return this.ask()
 
     this.started = performance.now()
     this.refreshing = true

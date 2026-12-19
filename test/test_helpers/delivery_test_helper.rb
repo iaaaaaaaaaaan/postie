@@ -14,6 +14,7 @@ module DeliveryTestHelper
 
         answer = { delivered: [ 200, "ok" ], failed: [ 404, "no_service" ], retrying: [ 503, "busy" ] }.fetch(outcome)
         delivery.attempts.create!(sent_at: at, duration: 81, request_body: "{}", response_code: answer.first, response_body: answer.last)
+        delivery.find_cause if delivery.failed?
       end
     end
   end

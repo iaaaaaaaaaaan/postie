@@ -1,0 +1,23 @@
+<%# locals: (problems:, chosen:) -%>
+<% in_cards, recoveries = problems_in_cards(problems, chosen), Wire::Recovery.all(problems) %>
+<% if problems.any? || recoveries.any? %>
+  <div class="cards">
+    <%# One that ends stays in its place, so the next card does not bring its button under the pointer. %>
+    <% (in_cards + recoveries).sort_by { it.cause.id }.each do |item| %>
+      <%= item.is_a?(Wire::Recovery) ? render("causes/recovery", recovery: item) : render("causes/card", problem: item) %>
+    <% end %>
+
+    <% if (more = problems - in_cards).any? %>
+      <%= render "ui/disclosure", title: "#{number_with_delimiter more.size} more with a cause of #{more.one? ? "its" : "their"} own" do %>
+        <ul class="cards-more">
+          <% more.each do |problem| %>
+            <li>
+              <%= link_to problem_title(problem), root_path(cause_id: problem.cause) %>
+              <span class="card-muted"><%= problem_count problem %></span>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
