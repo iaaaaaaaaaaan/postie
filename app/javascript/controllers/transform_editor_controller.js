@@ -102,8 +102,8 @@ export default class extends Controller {
     try {
       const response = await fetch(option.dataset.eventsUrl, { headers: { accept: "application/json" }, signal: request.signal })
       if (!response.ok) throw new Error(response.statusText)
-      const { hook_url: hookUrl, events, left_out: leftOut } = await response.json()
-      Object.assign(this.state, { loading: false, hookUrl, events, leftOut })
+      const { kind: sourceKind, hook_url: hookUrl, mail_address: mailAddress, events, left_out: leftOut } = await response.json()
+      Object.assign(this.state, { loading: false, sourceKind, hookUrl, mailAddress, events, leftOut })
     } catch (error) {
       if (request.signal.aborted) return
       Object.assign(this.state, { loading: false, failed: true })

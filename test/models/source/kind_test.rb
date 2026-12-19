@@ -88,7 +88,7 @@ class Source::KindTest < ActiveSupport::TestCase
     vm = Quickjs::VM.new
     vm.eval_code(Transform::SOURCE)
 
-    assert_equal [ *Source::Kind::ALL, Source::Kind::WATCHED ].map(&:key).sort, JSON.parse(vm.eval_code("JSON.stringify(Object.keys(PostieEdges.sources))")).sort
+    assert_equal [ *Source::Kind::ALL, Source::Kind::WATCHED, Source::Kind::MAIL ].map(&:key).sort, JSON.parse(vm.eval_code("JSON.stringify(Object.keys(PostieEdges.sources))")).sort
     webhooks = Source::Kind::ALL.map { |kind| webhook_of(kind.sample) } + NAMES.values.flatten(1).map { |_, headers, payload| Webhook.new(headers:, body: payload.to_json) }
     webhooks.each do |webhook|
       kind = Source::Kind.of(webhook)
@@ -112,6 +112,23 @@ class Source::KindTest < ActiveSupport::TestCase
       Transform.run(flow, event.envelope, "slack") => Transform::Sent(payload:)
       assert_no_match(/undefined|null|\[object|: \z|\A:/, payload["text"], kind.key)
     end
+  end
+
+  test "the editor of a connection names a mail the same, and its first message has the subject, the sender and the text" do
+    vm = Quickjs::VM.new
+    vm.eval_code(Transform::SOURCE)
+    source = Source.create!(name: "Device alerts", kind: "mail")
+    events = [ source.receive_sample(Source::Kind::MAIL), *[ "Subject: Disk full", "From: Ada <ada@example.com>", "Cc: b@example.com" ].flat_map { InboundMail.receive("To: #{source.mail_address}\r\n#{it}\r\n\r\nText") } ]
+
+    events.each do |event|
+      input = event.envelope.to_json
+      assert_equal [ event.name, "Mail" ], JSON.parse(vm.eval_code("((source, input) => JSON.stringify([ source.describe(input), source.title ]))(PostieEdges.sourceOf(#{input}), #{input})"))
+    end
+
+    flow = JSON.parse(vm.eval_code("JSON.stringify(PostieEdges.starter('slack', PostieEdges.sourceOf(#{events.first.envelope.to_json})))"))
+    texts = events.map { |event| Transform.run(flow, event.envelope, "slack").payload["text"] }
+    assert_match(/\ANon-compliance: iPad-\d+ · from alerts@mdm.example.com\niPad-\d+ is out of compliance: no passcode is set\.\nPolicy: Staff devices\z/, texts.first)
+    assert_equal [ "Disk full · from \nText", "No subject · from ada@example.com\nText", "No subject · from \nText" ], texts.drop(1)
   end
 
   test "the editor of a connection names an item of a watched URL the same, and its first message has the title and the link" do

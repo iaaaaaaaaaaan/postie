@@ -9,6 +9,8 @@
       ]) do %>
   <% if source.watch %>
     <p>This also deletes its connections and all of its events. postie does not look at the URL again.</p>
+  <% elsif source.mail? %>
+    <p>This also deletes its connections, all of its events, and the mails that it refused. postie takes no mail to its address any more.</p>
   <% else %>
     <p>This also deletes its connections, all of its events, and the requests that it refused. Whoever sends webhooks to its URL gets a 404 error.</p>
   <% end %>

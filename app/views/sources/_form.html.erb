@@ -3,7 +3,9 @@
 <%= render "ui/panel" do %>
   <%= form_with model: source, class: "form-narrow" do |form| %>
     <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off" %>
-    <%= form.select :kind, kind_options, { label: "What sends to it?", **(open ? { include_blank: "Let the first webhook tell" } : { prompt: "Pick one" }) }, required: !open %>
+    <% unless source.mail? %>
+      <%= form.select :kind, kind_options, { label: "What sends to it?", **(open ? { include_blank: "Let the first webhook tell" } : { prompt: "Pick one" }) }, required: !open %>
+    <% end %>
     <%= form.submit submit %>
   <% end %>
 <% end %>

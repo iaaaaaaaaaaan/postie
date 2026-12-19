@@ -19,6 +19,22 @@ module Source::Intake
     accept Webhook.new(request_method: nil, query_string: nil, body: item.body), kind: sender
   end
 
+  # Makes an event of a mail, or refuses it and keeps what postie read of it. Nobody gets an answer, because the mail server took
+  # the mail already.
+  def receive_mail(mail, old_address: nil)
+    webhook = mail.webhook(old_address:)
+
+    if mail.fault
+      Refusal.new(nil, mail.fault).tap { keep webhook, it }
+    else
+      transaction { accept webhook, kind: sender }
+    end
+  end
+
+  def receive_sample(kind, forged: false)
+    kind == Source::Kind::MAIL ? receive_mail(InboundMail.sample(self)) : receive(sample(kind, forged:))
+  end
+
   # A webhook as a sender of this kind sends it, signed with the secret of the source when it has one.
   def sample(kind, forged: false)
     example = kind.sample

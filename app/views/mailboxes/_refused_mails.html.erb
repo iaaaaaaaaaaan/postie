@@ -1,0 +1,10 @@
+<%# locals: (source:, refused_requests:) -%>
+<% total = refused_requests.count %>
+<% latest = refused_requests.newest_first.without_bodies.limit(5).to_a %>
+<%= render "ui/panel", title: "Refused mails", actions: (ui_button("All refused mails", href: source_refused_requests_path(source), size: :sm) if total > latest.size) do %>
+  <div class="stack">
+    <p><%= pluralize total, "mail" %> refused in the last 7 days. The newest came <%= time_ago_in_words latest.first.created_at %> ago. <%= latest.first.reason %></p>
+    <p>A refused mail makes no event. postie tells nobody but you.</p>
+    <%= render "sources/refused_requests/table", source:, refused_requests: latest %>
+  </div>
+<% end %>

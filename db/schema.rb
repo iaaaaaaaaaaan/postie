@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_233203) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_013000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -110,7 +110,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_233203) do
 
   create_table "refused_requests", force: :cascade do |t|
     t.bigint "source_id", null: false
-    t.integer "status", null: false
+    t.integer "status"
     t.string "reason", null: false
     t.boolean "passes", null: false
     t.string "request_method", null: false
