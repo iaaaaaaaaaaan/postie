@@ -13,7 +13,7 @@ class LostField < ApplicationRecord
   belongs_to :connection
   belongs_to :version, class_name: "Connection::Version", optional: true
 
-  enum :standing, %w[ missed silent failing blank settled ].index_by(&:itself), default: :missed
+  enum :standing, %w[ missed silent failing blank unknown settled ].index_by(&:itself), default: :missed
 
   after_commit -> { OpenPages.refresh(:wire) }
 
@@ -33,7 +33,7 @@ class LostField < ApplicationRecord
     update!(closed_at: Time.current)
   end
 
-  def half_fixed? = silent? || failing? || blank?
+  def half_fixed? = silent? || failing? || blank? || unknown?
 
   # Whether another event tells anything new.
   def counting?
