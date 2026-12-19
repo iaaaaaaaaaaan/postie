@@ -13,7 +13,7 @@ class HandleTest < ActiveSupport::TestCase
     "google_chat" => [ %w[ 107394625510 ], [ "users/107394625510", "all" ], "Google Chat user ID is digits" ],
     "telegram" => [ %w[ 531027746 ], [ "mina" ], "Telegram user ID is digits" ],
     "matrix" => [ %w[ @mina:example.org @mina:example.org:8448 ], [ "mina", "@room", "@mi na:example.org" ], "Matrix user ID looks like @mina:example.org" ],
-    "mattermost" => [ %w[ mina mina.p ], [ "Mi na", "mina)" ], "Mattermost username is lowercase letters, digits, dots, dashes and underscores" ]
+    "mattermost" => [ %w[ mina mina.p allan channel.ops ], [ "Mi na", "mina)", "channel", "all", "@here", "channel.", "here-_" ], "Mattermost username is lowercase letters, digits, dots, dashes and underscores, and not all, channel or here" ]
   }.each do |kind, (accepted, refused, message)|
     test "a #{kind} handle is what a message can mention a person by" do
       accepted.each { |name| assert handle(kind, name).valid?, name }
@@ -34,6 +34,15 @@ class HandleTest < ActiveSupport::TestCase
 
     assert_equal [ "GitHub login belongs to another person" ], handle("github", "Mina", users(:two)).tap(&:validate).errors.full_messages
     assert handle("mattermost", "mina", users(:two)).valid?
+  end
+
+  test "a handle that another request saves at the same moment is changed, and not added twice" do
+    user = users(:one)
+    user.handles.load
+    handle("github", "jun", User.find(user.id)).save!
+
+    assert user.update_handles([ { kind: "github", name: "mina" } ])
+    assert_equal [ "mina" ], user.handles.reload.map(&:name)
   end
 
   test "no handle is of a kind that mentions nobody" do

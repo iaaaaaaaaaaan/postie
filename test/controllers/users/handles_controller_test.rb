@@ -14,9 +14,9 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a person gets handles, and an empty field takes one away" do
-    github = users(:two).handles.create!(kind: "github", name: "jun")
+    users(:two).handles.create!(kind: "github", name: "jun")
 
-    patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { id: github.id, kind: "github", name: " " }, "1" => { kind: "slack", name: " @U05JUNSEO1 " }, "2" => { kind: "discord", name: "" } } } }
+    patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { kind: "github", name: " " }, "1" => { kind: "slack", name: " @U05JUNSEO1 " }, "2" => { kind: "discord", name: "" } } } }
 
     assert_redirected_to users_path
     assert_equal [ [ "slack", "U05JUNSEO1" ] ], users(:two).handles.reload.pluck(:kind, :name)
@@ -41,7 +41,31 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
 
     patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { id: handle.id, kind: "github", name: "jun" } } } }
 
-    assert_response :not_found
-    assert_equal "mina", handle.reload.name
+    assert_redirected_to users_path
+    assert_equal [ "mina", users(:one) ], handle.reload.then { [ it.name, it.user ] }
+    assert_equal [ "jun" ], users(:two).handles.pluck(:name)
+  end
+
+  test "two tabs that both opened before there was a handle save one after the other" do
+    [ "U111AAA", "U222BBB" ].each do |name|
+      patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { kind: "slack", name: } } } }
+
+      assert_redirected_to users_path
+      assert_equal [ name ], users(:two).handles.pluck(:name)
+    end
+  end
+
+  test "a form that stayed open while another tab saved changes what is there now" do
+    users(:two).handles.create!(kind: "github", name: "jun")
+    get edit_user_handles_path(users(:two))
+    open_form = css_select("form.form-narrow input[name^='user[']").to_h { [ it["name"], it["value"].to_s ] }
+    save = ->(**names) { patch user_handles_path(users(:two)), params: Rack::Utils.parse_nested_query({ **open_form, **names.to_h { |kind, name| [ open_form.key(kind.to_s).sub("[kind]", "[name]"), name ] } }.to_query) }
+
+    save.(github: "", slack: "U111AAA")
+    assert_equal [ [ "slack", "U111AAA" ] ], users(:two).handles.pluck(:kind, :name)
+    save.(github: "jun-kim", slack: "U222BBB")
+
+    assert_redirected_to users_path
+    assert_equal({ "github" => "jun-kim", "slack" => "U222BBB" }, users(:two).handles.pluck(:kind, :name).to_h)
   end
 end

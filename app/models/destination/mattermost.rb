@@ -12,7 +12,11 @@ class Destination::Mattermost < Destination
 
   def self.title = "Mattermost"
   def self.who = "Mattermost"
-  def self.handle = Handle::Kind.new("Mattermost username", "mina", /\A[a-z0-9][a-z0-9._-]{0,63}\z/, "is lowercase letters, digits, dots, dashes and underscores")
+
+  # @channel reaches everyone, and Mattermost also reads it in @channel. with a dot, a dash or an underscore at its end.
+  def self.handle
+    Handle::Kind.new("Mattermost username", "mina", /\A(?!(?:all|channel|here)[._-]*\z)[a-z0-9][a-z0-9._-]{0,63}\z/, "is lowercase letters, digits, dots, dashes and underscores, and not all, channel or here")
+  end
 
   private
     def meaning(code, body)

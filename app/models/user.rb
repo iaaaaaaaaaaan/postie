@@ -1,8 +1,7 @@
 class User < ApplicationRecord
   has_secure_password validations: false, reset_token: { expires_in: 24.hours }
   has_many :sessions, dependent: :destroy
-  has_many :handles, dependent: :destroy
-  accepts_nested_attributes_for :handles
+  has_many :handles, dependent: :destroy, autosave: true
 
   before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
 
@@ -36,7 +35,20 @@ class User < ApplicationRecord
 
   # A handle for every kind, as a form needs them, with those that the user does not have yet.
   def handle_of_each_kind
-    Handle.kinds.keys.map { |kind| handles.find { it.kind == kind } || handles.build(kind:) }
+    Handle.kinds.keys.map { handle_of(it) }
+  end
+
+  # By kind and not by row, since another tab may have saved or removed the rows that a form shows.
+  def handles_attributes=(attributes)
+    attributes = attributes.values if attributes.respond_to?(:values)
+    attributes.each { |handle| handle_of(handle[:kind]).name = handle[:name] }
+  end
+
+  # When another request saves a handle at the same moment, the second try finds it.
+  def update_handles(attributes)
+    update(handles_attributes: attributes)
+  rescue ActiveRecord::RecordNotUnique
+    reload.update(handles_attributes: attributes)
   end
 
   def deactivate
@@ -49,4 +61,9 @@ class User < ApplicationRecord
   def reactivate
     update!(deactivated_at: nil)
   end
+
+  private
+    def handle_of(kind)
+      handles.find { it.kind == kind } || handles.build(kind:)
+    end
 end
