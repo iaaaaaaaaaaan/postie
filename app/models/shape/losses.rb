@@ -20,9 +20,9 @@ class Shape::Losses
   def add(lacking)
     missed(lacking).each do |one, gone, found|
       first = gone.slice(*found.keys).except(*@lost.keys)
-      first.each { |path, left| @lost[path] = @connection.lost_fields.build(path:, since: left.since_at) }
+      first.each { |path, left| @lost[path] = @connection.lost_fields.build(path:, since: left.since_at, last_had_id: left.last) }
       found.each { |path, read_as| count(one, path, read_as) }
-      look_back(one, first) if first.any?
+      look_back(one, first, gone) if first.any?
     end
   end
 
@@ -48,10 +48,10 @@ class Shape::Losses
 
     # Which of these fields the message goes without, for each event that it misses any in.
     def missed(lacking)
-      cases = lacking.filter_map { |one, gone| gone.select { |path, _| read?(path) }.then { [ one, it ] if it.any? } }
+      cases = lacking.select { |_, gone| gone.any? { |path, _| read?(path) } }
       return [] if cases.empty? || @unknown >= PATIENCE
 
-      found = check(@transform, cases)
+      found = check(@transform, cases.map { |one, gone| [ one, gone.select { |path, _| read?(path) } ] })
       @unknown += found.count(nil)
       cases.zip(found).filter_map { |(one, gone), missed| [ one, gone, missed ] if missed.present? }
     end
@@ -66,13 +66,13 @@ class Shape::Losses
     end
 
     def values(gone)
-      @judge.last_values(gone.keys, before: gone.values.map(&:since).min)
+      @judge.last_values(gone.transform_values(&:last))
     end
 
-    # Once, when the first event shows that the message misses these fields.
-    def look_back(one, first)
-      last = values(first)
-      moves = first.filter_map { |path, left| [ path, Shape::Move.of(path, last[path], one.fields, left.arrived) ] }.to_h.compact
+    # Once, when the first event shows that the message misses these fields. Where one of them went shows best next to all
+    # the fields that are gone.
+    def look_back(one, first, gone)
+      moves = Shape::Move.all(gone, values(gone), one.fields).slice(*first.keys)
       moves.each { |path, moved_to| @lost[path].moved_to = moved_to } if moves.any? && whole?(one, first.slice(*moves.keys), moves)
 
       @judge.earlier(one, first) do |lacking|
@@ -84,6 +84,6 @@ class Shape::Losses
     def whole?(one, gone, moves)
       moved = Transform.move(@transform, moves)
 
-      moved != @transform && !Transform.run(moved, one.envelope, @kind).is_a?(Transform::Failed) && check(moved, [ [ one, gone ] ]).sole.blank?
+      moved != @transform && !Transform.run(moved, one.envelope, @kind).is_a?(Transform::Failed) && check(moved, [ [ one, gone ] ]) == [ {} ]
     end
 end

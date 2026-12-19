@@ -176,6 +176,15 @@ class ShapeTest < ActiveSupport::TestCase
     assert_nil connection.lost_fields.sole.settled_at
   end
 
+  test "a new place that postie could not check is no offer" do
+    connection = connect("sender.login")
+    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 90 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+
+    answer_checks(->(transform, _) { [ nil ] if transform.to_json.include?("body.actor.login") }) { judge }
+
+    assert_equal [ "body.sender.login", nil ], connection.lost_fields.sole.values_at(:path, :moved_to)
+  end
+
   test "one event that code takes too long for costs only its own blank" do
     connection = connect("sender.login")
     connection.update!(transform: { mode: "javascript", code: "if (body.slow) while (true); return { text: `By ${body.sender.login}` }" })
@@ -209,7 +218,7 @@ class ShapeTest < ActiveSupport::TestCase
       travel_to(1.minute.ago) { @source.receive(Webhook.new(body:, headers: { "content-type" => type })) }
     end
     judge
-    assert_equal [ "", "SMS · sent" ], @source.shapes.order(:topic).map(&:topic)
+    assert_equal [ "", " 1", "SMS · sent" ], @source.shapes.order(:topic).map(&:topic)
     assert_includes @source.shapes.find_by!(topic: "SMS · sent").fields, "body.From"
 
     topics = Source::Kind::ALL.to_h { |kind| [ kind.key, kind.sample.then { |sample| kind.topic(Webhook.new(headers: sample.headers, body: sample.body)) } ] }
@@ -217,6 +226,92 @@ class ShapeTest < ActiveSupport::TestCase
       "github" => "push", "stripe" => "payment_intent.succeeded", "shopify" => "orders/create", "trello" => "createCard", "dropbox" => nil, "meta" => "page · feed",
       "asana" => "task · changed", "sns" => "Notification", "twilio" => "SMS", "uptime" => "down", "generic" => nil
     }, topics)
+  end
+
+  test "a sender that postie does not know names its topics in a header or in the body" do
+    {
+      [ { "x-builds-event" => "Push Hook", "x-builds-event-uuid" => "7" }, { kind: "push" } ] => "Push Hook",
+      [ { "x-event-key" => "repo:push" }, {} ] => "repo:push",
+      [ { "x-forge-event" => "issues" }, { action: "opened" } ] => "issues · opened",
+      [ { "ce-type" => "com.example.order", "content-type" => "application/json" }, {} ] => "com.example.order",
+      [ {}, { type: "order.created", event: "x" } ] => "order.created",
+      [ {}, { event: { id: 1 }, object_kind: "pipeline" } ] => "pipeline",
+      [ {}, { action: "created" } ] => "created",
+      [ {}, { app: "api" } ] => nil
+    }.each do |(headers, body), topic|
+      found = Source::Kind.find("generic").topic(Webhook.new(headers:, body: body.to_json))
+      topic ? assert_equal(topic, found) : assert_nil(found)
+    end
+  end
+
+  PUSH = { user_name: "Ana", ref: "refs/heads/main", commits: [ { id: "a1", message: "Fix the parser" } ], project: { id: 7, name: "api" } }
+  PIPELINE = { attributes: { id: 31, status: "failed", duration: 63, source: "push" }, builds: [ { id: 380, stage: "test" } ], project: { id: 7, name: "api" } }
+
+  # How a sender that postie does not know can name its events, or not.
+  {
+    "in a header" => ->(kind) { { "x-builds-event" => "#{kind} Hook" } },
+    "nowhere" => ->(_) { {} }
+  }.each do |place, named|
+    test "another kind of event is no change of the shape when its sender names it #{place}" do
+      [ [ PUSH, PIPELINE ], [ PIPELINE, PUSH ] ].each do |usual, new|
+        source = Source.create!(name: "Builds")
+        connection = connect("user_name", "attributes.status", "commits.0.message", source:)
+        send_as = ->(payload, count) { count.times { receive(source, payload, named.call(payload == PUSH ? "Push" : "Pipeline")) } }
+
+        send_as.call(usual, 40)
+        send_as.call(new, 12)
+        Shape::Judge.new(source).judge
+        10.times { [ PUSH, PIPELINE ].each { |payload| send_as.call(payload, 1) } }
+        Shape::Judge.new(source).judge
+
+        assert_empty connection.lost_fields
+      end
+    end
+  end
+
+  test "a field that changes its name is lost also where no event has a name" do
+    source = Source.create!(name: "Deploys")
+    connection = connect("by", source:)
+    deploy = { app: "api", stage: "production", version: "1.2.0" }
+
+    40.times { receive(source, { **deploy, by: "octocat" }) }
+    5.times { receive(source, { **deploy, author: "octocat" }) }
+    Shape::Judge.new(source).judge
+
+    lost = connection.lost_fields.sole
+    assert_equal [ "body.by", "body.author", 5 ], [ lost.path, lost.moved_to, lost.event_ids.size ]
+  end
+
+  test "events without a name go by the fields that they share" do
+    push = { ref: "main", commits: [ { id: "a1" } ], by: "Ana" }
+    {
+      [ { title: "a", text: "b" }, { title: "a", body: "b" } ] => 1, [ { text: "a" }, { message: "a" } ] => 2, [ push, push.merge(commits: []) ] => 1,
+      [ push, { status: "failed", by: "Ana" } ] => 2, [ "The disk is full", "The disk is empty" ] => 1, [ "The disk is full", { text: "a" } ] => 2
+    }.each do |bodies, looks|
+      source = Source.create!(name: "Any")
+      connect("id", source:)
+      bodies.each { receive(source, it) }
+      Shape::Judge.new(source).judge
+
+      assert_equal looks, source.shapes.unnamed.count, bodies
+    end
+  end
+
+  test "a sender with more kinds of events than postie keeps raises no alarm for those" do
+    source = Source.create!(name: "Builds")
+    connection = connect("note", source:)
+
+    stub_const(Shape, :TOPICS, 1) do
+      stub_const(Shape, :LOOKS, 1) do
+        40.times { receive(source, { type: "a", note: "Hello" }) }
+        40.times { |n| receive(source, { type: "kind #{n}", id: n }) }
+        40.times { |n| receive(source, { "look_#{n}" => 1 }) }
+        2.times { Shape::Judge.new(source).judge }
+      end
+    end
+
+    assert_empty connection.lost_fields
+    assert_equal [ "", " 1", "a" ], source.shapes.order(:topic).map(&:topic)
   end
 
   test "only what this message sent counts as a blank" do
@@ -305,13 +400,17 @@ class ShapeTest < ActiveSupport::TestCase
     assert_equal [ nil, nil, [ Event.maximum(:id) ] ], lost.reload.values_at(:settled_at, :closed_at, :event_ids)
   end
 
-  test "the last value of a field is rather an earlier one than an empty one, without a look at every event" do
-    stream_to(@source, :github, 300, random: Random.new(1)) { |payload, n| { note: n == 250 ? "Leave it" : "", draft: false, ref: n } }
-    values, newest = nil, Event.maximum(:id)
+  test "a field of a rare kind of event is missed, however many others came since, and by its last text" do
+    connection = connect("repair")
+    send_next(60, %w[ star created ]) { |_, n| { number: n, repair: n == 59 ? "" : "Restart #{n}" } }
+    judge
+    2.times { send_next(400, %w[ push ]).then { judge } }
+    send_next(3, %w[ star created ]) { |_, n| { number: n } }
+    judge
 
-    assert_queries_count(6) { values = Shape::Judge.new(@source).last_values(%w[ body.note body.draft body.ref ], before: newest) }
-
-    assert_equal({ "body.note" => "Leave it", "body.draft" => false, "body.ref" => 298 }, values)
+    lost = connection.lost_fields.sole
+    assert_equal [ "text", 3 ], [ lost.read_as, lost.event_ids.size ]
+    assert_equal "Restart 58", Event.find(lost.last_had_id).payload["repair"]
   end
 
   test "a connection that moves to another source forgets what the first one lost" do
@@ -326,12 +425,24 @@ class ShapeTest < ActiveSupport::TestCase
     def judge = Shape::Judge.new(Source.find(@source.id)).judge
 
     def count_checks
-      checks, missed = 0, Transform.method(:missed)
-      Transform.define_singleton_method(:missed) { |*arguments| (checks += 1) && missed.call(*arguments) }
-      yield
+      checks = 0
+      answer_checks(->(*) { (checks += 1) && nil }) { yield }
       checks
+    end
+
+    # Where `answer` gives nothing for the transform and the cases of a check, postie runs it.
+    def answer_checks(answer)
+      missed = Transform.method(:missed)
+      Transform.define_singleton_method(:missed) { |transform, cases, kind| answer.call(transform, cases) || missed.call(transform, cases, kind) }
+      yield
     ensure
       Transform.singleton_class.remove_method(:missed)
+    end
+
+    # Half a minute after the one before.
+    def receive(source, payload, headers = {})
+      at = (source.events.maximum(:created_at) || 1.day.ago) + 30.seconds
+      source.events.create!(headers: { "content-type" => "application/json", **headers }, body: payload.to_json, created_at: at)
     end
 
     def reading(*paths)
@@ -339,8 +450,8 @@ class ShapeTest < ActiveSupport::TestCase
     end
 
     # As if it had sent the same message all week.
-    def connect(*paths)
-      travel_to(1.week.ago) { Connection.create!(source: @source, destination: destinations(:deploys), transform: reading(*paths)) }
+    def connect(*paths, source: @source)
+      travel_to(1.week.ago) { Connection.create!(source:, destination: destinations(:deploys), transform: reading(*paths)) }
     end
 
     def send_next(size, *topics, &change)

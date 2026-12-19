@@ -20,7 +20,7 @@ module Connection::ReadsFields
 
   private
     def missed_fields(event, lost)
-      values = Shape::Judge.new(source).last_values(lost.map(&:path), before: lost.map(&:first_event_id).min)
+      values = Shape::Judge.new(source).last_values(lost.to_h { [ it.path, it.last_had_id ] })
 
       Transform.missed(transform, [ [ event.envelope, values ] ], destination.kind).sole&.keys
     end

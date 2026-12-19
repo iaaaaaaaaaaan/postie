@@ -131,7 +131,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000908) do
     t.string "read_as", null: false
     t.string "topics", default: [], null: false, array: true
     t.datetime "since", null: false
-    t.bigint "first_event_id", null: false
+    t.bigint "last_had_id", null: false
     t.bigint "last_event_id", null: false
     t.bigint "event_ids", default: [], null: false, array: true
     t.datetime "settled_at"

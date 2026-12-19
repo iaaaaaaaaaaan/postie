@@ -30,7 +30,7 @@ class Shape::FieldTest < ActiveSupport::TestCase
       at = nil
       field = events.chars.each_with_index.drop(1).reduce(Shape::Field.first(0)) do |field, (event, n)|
         at = n * every
-        event == "x" ? field.seen : field.missed(n, at)
+        event == "x" ? field.seen(n) : field.missed(n, at)
       end
 
       field.missing.positive? && field.gone?(at)

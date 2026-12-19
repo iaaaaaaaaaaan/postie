@@ -1,24 +1,37 @@
 require "test_helper"
 
 class Shape::MoveTest < ActiveSupport::TestCase
-  # A lost field with its last value, the body without it, and where its value went.
+  # A body as it was, the body after it, and where each field that left went.
   {
-    "a name that changed" => [ "body.sender.login", "octocat", { actor: { login: "hubot", id: 7 } }, "body.actor.login" ],
-    "the last name that changed" => [ "body.user.login", "octocat", { user: { username: "hubot", id: 7 } }, "body.user.username" ],
-    "a longer way to the same name" => [ "body.invoice.subscription", "sub_1", { invoice: { parent: { subscription_details: { subscription: "sub_2" } } } }, "body.invoice.parent.subscription_details.subscription" ],
-    "a name in each item" => [ "body.commits.*.author.name", "Ana", { commits: [ { committer: { name: "Ben" } } ] }, "body.commits.*.committer.name" ],
-    "into a list" => [ "body.object.ends", 5, { object: { items: [ { ends: 6 } ] } }, "body.object.items.*.ends" ],
-    "two names that fit, and one with the old value" => [ "body.sender.login", "octocat", { actor: { login: "octocat" }, owner: { login: "hubot" } }, "body.actor.login" ],
-    "two names that fit as well" => [ "body.sender.login", "octocat", { actor: { login: "hubot" }, owner: { login: "monalisa" } }, nil ],
-    "a value of another type" => [ "body.total", 12, { amount: "12 USD" }, nil ],
-    "nothing new" => [ "body.sender.login", "octocat", {}, nil ],
-    "out of each item" => [ "body.commits.*.name", "Ana", { name: "Ben" }, nil ]
-  }.each do |name, (path, value, body, to)|
-    test "#{name} gives #{to || "nothing to offer"}" do
-      fields = Shape::Fields.of({ body: body.as_json })
-      found = Shape::Move.of(path, value, fields, fields.paths - [ "body" ])
+    "an object with another name" => [ { sender: { login: "octocat", id: 1 } }, { actor: { login: "hubot", id: 7 } }, { "sender" => "actor", "sender.login" => "actor.login", "sender.id" => "actor.id" } ],
+    "another name for the same value" => [ { total_price: "96.00" }, { current_total_price: "96.00" }, { "total_price" => "current_total_price" } ],
+    "the same name in other letters" => [ { user: { firstName: "Ana" } }, { user: { first_name: "Ben" } }, { "user.firstName" => "user.first_name" } ],
+    "a longer way to the same name" => [
+      { invoice: { subscription: "sub_1" } }, { invoice: { parent: { subscription_details: { subscription: "sub_2" } } } }, { "invoice.subscription" => "invoice.parent.subscription_details.subscription" }
+    ],
+    "an object with another name in each item" => [
+      { commits: [ { author: { name: "Ana", email: "ana@example.com" } } ] }, { commits: [ { committer: { name: "Ben", email: "ben@example.com" } } ] },
+      { "commits.*.author" => "commits.*.committer", "commits.*.author.name" => "commits.*.committer.name", "commits.*.author.email" => "commits.*.committer.email" }
+    ],
+    "into a list" => [ { object: { ends_at: 5 } }, { object: { items: [ { ends_at: 6 } ] } }, { "object.ends_at" => "object.items.*.ends_at" } ],
+    "two objects that fit, and one with the old values" => [ { sender: { login: "octocat" } }, { actor: { login: "octocat" }, owner: { login: "hubot" } }, { "sender" => "actor", "sender.login" => "actor.login" } ],
+    "two objects that fit as well" => [ { sender: { login: "octocat" } }, { actor: { login: "hubot" }, owner: { login: "monalisa" } }, {} ],
+    "two fields that became one" => [ { first_name: "Ana", last_name: "Torres" }, { name: "Ana Torres" }, {} ],
+    "two fields with the value of one" => [ { owner: "octocat", author: "octocat" }, { user: "octocat" }, {} ],
+    "a field that came by chance" => [ { title: "Fix the parser" }, { locale: "en-US" }, {} ],
+    "a name that changed with the value" => [ { user: { login: "octocat" } }, { user: { username: "hubot" } }, {} ],
+    "another object with a common name" => [ { user: { name: "Ana", email: "ana@example.com" } }, { team: { name: "Platform", slug: "platform" } }, {} ],
+    "a small value that many fields have" => [ { draft: true, count: 1 }, { locked: true, size: 1 }, {} ],
+    "a value of another type" => [ { ends_at: 12 }, { period: { ends_at: "12 May" } }, {} ],
+    "nothing new" => [ { sender: { login: "octocat" } }, {}, {} ],
+    "out of each item" => [ { commits: [ { sha: "abc123" } ] }, { commits: [ {} ], sha: "abc123" }, {} ]
+  }.each do |name, (before, after, moves)|
+    test "#{name} gives #{moves.any? ? moves.map { |from, to| "#{from} in #{to}" }.to_sentence : "nothing to offer"}" do
+      before, after = [ before, after ].map { |body| Shape::Fields.of({ body: body.as_json }) }
+      left, arrived = before.paths - after.paths, after.paths - before.paths
+      gone = left.index_with { Shape::Judge::Gone.new(last: 1, since: 2, since_at: Time.current, arrived:) }
 
-      to ? assert_equal(to, found) : assert_nil(found)
+      assert_equal moves.to_a.to_h { |pair| pair.map { "body.#{it}" } }, Shape::Move.all(gone, left.index_with { before[it] }, after)
     end
   end
 end

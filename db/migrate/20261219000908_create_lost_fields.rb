@@ -7,7 +7,7 @@ class CreateLostFields < ActiveRecord::Migration[8.1]
       t.string :read_as, null: false
       t.string :topics, null: false, array: true, default: []
       t.datetime :since, null: false
-      t.bigint :first_event_id, null: false
+      t.bigint :last_had_id, null: false
       t.bigint :last_event_id, null: false
       t.bigint :event_ids, null: false, array: true, default: []
       t.datetime :settled_at
