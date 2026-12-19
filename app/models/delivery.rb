@@ -65,8 +65,6 @@ class Delivery < ApplicationRecord
 
       sent = settle(Transform.run(connection.transform, event.envelope, destination.kind)) or return
       (time = connection.next_bundle_at) ? wait_for_bundle(time) : post(sent)
-    rescue Destination::Unsendable => error
-      end_as :failed, error.message
     end
 
     # What there is to send. Any other result of the transform ends the delivery.
@@ -91,6 +89,9 @@ class Delivery < ApplicationRecord
       deliveries.each { it.keep(outcome, again_at:, sent_at:, duration:) }
       deliveries.find(&:pending?)&.then { DeliveryJob.set(wait_until: again_at).perform_later(it.id) }
       [ outcome, sent_at ]
+    rescue Destination::Unsendable => error
+      deliveries.each { it.end_as :failed, error.message }
+      nil
     end
 
     def keep(outcome, again_at:, **attempt)
@@ -103,12 +104,12 @@ class Delivery < ApplicationRecord
       end
     end
 
-  private
     def end_as(status, error = nil)
       update!(status:, last_error: error)
       nil
     end
 
+  private
     def wait_for_bundle(time)
       opens = connection.deliveries.pending.where(bundle_at: time).none?
       update!(bundle_at: time, next_attempt_at: time)
