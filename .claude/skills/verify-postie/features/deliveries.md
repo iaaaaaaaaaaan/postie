@@ -5,7 +5,7 @@ For each webhook, postie stores one delivery for each connection of the source, 
 ## Sub-features
 
 - `deliveries-attempts` shows one line for each of the last 12 tries: when postie sent the request, what Slack answered, and how long that took. The line opens to the request and the response. The last try of a **Retrying** or **Failed** delivery is open, under the time of the next try. Three or more tries in a row with the same answer fold into one line, all but the last.
-- `deliveries-retry` keeps a delivery **Retrying** when Slack answers `429` or `5xx`, says nothing for 10 s, or is not done with its answer after 30 s. postie tries again after the `Retry-After` of a `429`, or else after as long as it has tried so far: 1, 1, 2, 4, 8, 16, then 30 minutes.
+- `deliveries-retry` keeps a delivery **Retrying** when Slack answers `429` or `5xx`, says nothing for 10 s, or is not done with its answer after 30 s. A mail server has two minutes for everything. postie tries again after the `Retry-After` of a `429`, or else after as long as it has tried so far: 1, 1, 2, 4, 8, 16, then 30 minutes.
 - `deliveries-give-up` fails a delivery with `postie gave up.` when the next try would come more than 3 hours after the webhook.
 - `deliveries-rate-limit` sends each of many webhooks that arrive at once to a channel that takes one message a second, once each.
 - `deliveries-recover` sends a message whose job died with the server, within 10 minutes of its attempt. Slack can get such a message twice, because the server can die after Slack took it.

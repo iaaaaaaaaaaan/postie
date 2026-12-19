@@ -84,8 +84,8 @@ Rails.application.configure do
       domain: config.action_mailer.default_url_options[:host],
       authentication: ENV["SMTP_AUTHENTICATION"],
       tls: smtp_port == 465,
-      # A server that scans a mail can need more than the default 5 seconds. Then postie would send it again.
-      read_timeout: 30
+      # For one answer. The default is 5 seconds, and a server that scans a mail can need all of ApplicationMailer::TIME_LIMIT.
+      read_timeout: 120
     }
   else
     config.action_mailer.perform_deliveries = false

@@ -14,6 +14,7 @@ class Destination::Mail < Destination
   def self.who = "the mail server"
   def self.taken = "accepted"
   def self.threads? = true
+  def self.time_limit = ApplicationMailer::TIME_LIMIT
   def self.obstacle = (OFF unless ActionMailer::Base.perform_deliveries)
 
   def deliver(message)
