@@ -2,6 +2,7 @@
 # as the person saw them, so whatever becomes of one meanwhile, nothing goes that the person did not choose.
 class Event::Choice
   LIMIT = 5_000 # events, so that one click has an end
+  TICKED = 250 # of them by hand, because those travel in the address of the next page, and servers stop reading one at 8 KB
 
   # lost     did not arrive, and goes as it is
   # skipped  the connection sent nothing, and gets to decide again
@@ -17,7 +18,7 @@ class Event::Choice
 
   # Grouped by what a person decides about one by one.
   def parts
-    @parts ||= sendable.group_by { |connection_id, status, _| [ connection_id, KINDS.fetch(status) ] }.filter_map { |(connection_id, kind), rows|
+    @parts ||= sendable.group_by { |connection_id, status, _| [ connection_id, KINDS.fetch(status) ] }.map { |(connection_id, kind), rows|
       Part.new(connection: connections.fetch(connection_id), kind:, ids: rows.map(&:last))
     }.sort_by { [ KINDS.values.uniq.index(it.kind), it.connection.name.downcase, it.connection.id ] }
   end

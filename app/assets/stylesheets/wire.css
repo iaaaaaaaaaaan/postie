@@ -295,7 +295,7 @@
     min-block-size: var(--control-md);
     cursor: pointer;
 
-    &[hidden] {
+    @media (scripting: none) {
       display: none;
     }
   }

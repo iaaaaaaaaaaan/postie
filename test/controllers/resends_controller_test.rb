@@ -171,7 +171,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".shell-alarm", false
 
     post delivery_dismissal_path(delivery)
-    assert_match(/not failed any more/, flash[:alert])
+    assert_match(/no longer counts as failed/, flash[:alert])
 
     post resends_path, params: { again: [ delivery.id ] }
     assert delivery.reload.pending?

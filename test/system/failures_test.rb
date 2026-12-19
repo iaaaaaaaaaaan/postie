@@ -17,12 +17,13 @@ class FailuresTest < ApplicationSystemTestCase
   end
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ]).each do |scheme, width|
-    label = "in #{scheme} at #{width}px"
+  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
+    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
 
     test "the cards, the choice of events and the page after it #{label} meet the design criteria" do
-      emulate(scheme:, width:, touch: false)
+      emulate(scheme:, width:, touch:)
       sign_in_as users(:one)
+      assert_emulated(scheme:, width:, touch:)
       ops, deploys, long, eng = connect(@github, "#ops"), connect(@github, "#deploys"), connect(sources(:shop), LONG_NAME), connect(@github, "#eng")
       events = 2.times.map { receive_event(@github, { deploys => :failed, eng => :delivered }, name: "payment_intent.succeeded") }
       receive_event(sources(:shop), { long => :failed })
@@ -121,6 +122,29 @@ class FailuresTest < ApplicationSystemTestCase
     assert_equal [ events.first.id, events.last.id ], Delivery.pending.order(:event_id).pluck(:event_id)
   end
 
+  test "a person who ticks more events than an address holds hears it before, and not from the server" do
+    deploys = connect(@github, "#deploys")
+    ids = Event.insert_all!(Array.new(260) { { source_id: @github.id, headers: {}, body: "1" } }, returning: :id).rows.flatten
+    Delivery.insert_all!(ids.map { { event_id: it, connection_id: deploys.id, status: "delivered", next_attempt_at: Time.current } })
+    sign_in_as users(:one)
+
+    visit root_path(choose: 1, limit: 200)
+    check "All on this page"
+    assert_text "200 of 200 chosen"
+    click_on "Show older events"
+    assert_selector ".line", count: 50, wait: 10
+    click_on "Show older events"
+    assert_selector ".line", count: 60, wait: 10
+    check "All on this page"
+    assert_text "260 chosen, and at most 250 can be ticked. Filter the wire, then take all of them."
+    assert_button "Go on", disabled: true
+
+    ids.first(10).each { uncheck_event it }
+    assert_text "50 of 60 chosen, and 200 on newer pages"
+    click_on "Go on"
+    assert_selector "h1", text: "Send 250 events again"
+  end
+
   test "a person ticks events and sends them without JavaScript" do
     event = receive_event(@github, { connect(@github, "#deploys") => :failed })
     sign_in_as users(:one)
@@ -183,6 +207,10 @@ class FailuresTest < ApplicationSystemTestCase
   end
 
   private
+    def uncheck_event(id)
+      find("input[name='event_ids[]'][value='#{id}']").uncheck
+    end
+
     def tick(event)
       find("input[name='event_ids[]'][value='#{event.id}']").check
     end
