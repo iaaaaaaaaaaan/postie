@@ -258,12 +258,14 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
     click_on "Save"
     assert_text "Updated github to deploys."
+    sources(:github).receive Webhook.new(body: newest.payload.merge("actor" => { "login" => "newcomer" }).to_json, headers: newest.headers)
     visit edit_connection_path(connection)
     assert_text "This message no longer misses it."
+    assert_preview(/By.* newcomer/)
     click_on "Got it"
     assert_no_text "A field is missing"
     visit edit_connection_path(connection)
-    assert_preview(/#{newest.payload.dig("actor", "login")}/)
+    assert_preview(/By.* newcomer/)
     assert_no_text "A field is missing"
   end
 
