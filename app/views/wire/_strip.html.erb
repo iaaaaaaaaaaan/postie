@@ -1,6 +1,7 @@
 <%# locals: (strip:, ceiling:) -%>
 <% health = WireHelper::HEALTHS.fetch(strip.health) %>
-<% trouble, connection = strip.trouble, strip.connection %>
+<% connection, held = strip.connection, strip.health == strip.hold %>
+<% trouble = strip.trouble unless held %>
 <li class="strip" id="<%= dom_id connection, :strip %>">
   <%= link_to trouble ? event_path(trouble.event_id) : edit_connection_path(connection), class: "strip-link" do %>
     <span class="<%= token_list "strip-health", UiHelper::TONES.fetch(health[:tone])[:class] %>">
@@ -8,6 +9,8 @@
       <strong><%= health[:label] %></strong>
       <% if trouble %>
         <span><%= trouble_count trouble %></span>
+      <% elsif held && strip.backlog.any? %>
+        <span><%= held_count strip.backlog %></span>
       <% end %>
     </span>
     <span class="strip-path">
@@ -32,6 +35,15 @@
       <% else %>
         <%= delivery.last_error %>
       <% end %>
+    </p>
+  <% end %>
+
+  <% if strip.hold %>
+    <p class="strip-answer">
+      <% unless held %>
+        <strong><%= WireHelper::HEALTHS.dig(strip.hold, :label) %>:</strong>
+      <% end %>
+      <%= connection_status(connection, strip.backlog)[:words] %>
     </p>
   <% end %>
 </li>

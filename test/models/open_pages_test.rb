@@ -25,6 +25,13 @@ class OpenPagesTest < ActionCable::TestCase
     end
   end
 
+  test "a connection that a person pauses or resumes is a signal to the wire" do
+    connection = connect(sources(:github))
+
+    assert_broadcasts("wire", 1) { connection.pause }
+    assert_broadcasts("wire", 1) { connection.resume }
+  end
+
   test "a repeat that a person sends anyway is a signal to the wire and to its page" do
     connect(sources(:github))
     _, repeat = Array.new(2) { receive_event(sources(:github), sender_id: "1") }

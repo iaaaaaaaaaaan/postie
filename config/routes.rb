@@ -19,7 +19,11 @@ Rails.application.routes.draw do
       resource :release, only: :create
     end
   end
-  resources :connections, except: :show
+  resources :connections, except: :show do
+    scope module: :connections do
+      resource :pause, only: %i[ create destroy ]
+    end
+  end
   resources :destinations, except: :show do
     scope module: :destinations do
       resource :signing_secret, only: :update

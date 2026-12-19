@@ -7,7 +7,7 @@ class Wire::Strip
     def total = delivered + troubled + unsent
   end
 
-  attr_reader :connection, :bars, :trouble
+  attr_reader :connection, :bars, :trouble, :backlog
 
   def self.all(troubles)
     now = Time.current
@@ -15,6 +15,7 @@ class Wire::Strip
     bar = Arel.sql(Delivery.sanitize_sql([ "#{BARS - 1} - floor(extract(epoch FROM :now - deliveries.created_at) / #{BAR.to_i})::int", now: ]))
     counts = hour.group(:connection_id, bar, :status).count
     retrying = hour.retrying.group(:connection_id, bar).count
+    backlogs = Connection::Backlog.all
     troubles = troubles.index_by { it.connection.id }
 
     strips = Connection.includes(:source, :destination).map do |connection|
@@ -23,26 +24,32 @@ class Wire::Strip
         tried = retrying.fetch([ connection.id, index ], 0)
         Bar.new(delivered: of["delivered"], troubled: of["failed"] + tried, unsent: of["skipped"] + of["pending"] - tried)
       end
-      new(connection, bars, troubles[connection.id])
+      new(connection, bars, troubles[connection.id], backlogs[connection.id])
     end
     strips.sort_by { [ HEALTHS.index(it.health), -it.trouble&.count.to_i, it.connection.name.downcase, it.connection.id ] }
   end
 
-  HEALTHS = %i[ failing retrying healthy quiet ]
+  # What failed needs a person, and then comes what does not get through, what waits, and what does well.
+  HEALTHS = %i[ failing down retrying paused throttled catching_up in_line healthy quiet ]
 
-  def initialize(connection, bars, trouble)
-    @connection, @bars, @trouble = connection, bars, trouble
+  def initialize(connection, bars, trouble, backlog)
+    @connection, @bars, @trouble, @backlog = connection, bars, trouble, backlog
   end
 
   def total
     bars.sum(&:total)
   end
 
+  # Why all that it holds waits, or nil when each delivery goes as it comes, or only waits for a try of its own.
+  def hold
+    connection.hold || (:in_line if connection.in_line?(backlog))
+  end
+
   def health
-    if trouble
+    if trouble && (trouble.failed.positive? || hold.nil? || hold == :in_line)
       trouble.health
     else
-      total.positive? ? :healthy : :quiet
+      hold || (total.positive? ? :healthy : :quiet)
     end
   end
 end

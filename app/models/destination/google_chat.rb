@@ -1,8 +1,7 @@
 # An incoming webhook of Google Chat, which posts to the one space it was made for.
 # https://developers.google.com/workspace/chat/quickstart/webhooks
 #
-# Google Chat takes one request a second for each space, which all webhooks of the space share, and 32,000 bytes a
-# message. https://developers.google.com/workspace/chat/quickstart/webhooks#limitations_and_considerations
+# It takes 32,000 bytes a message. https://developers.google.com/workspace/chat/create-messages
 class Destination::GoogleChat < Destination
   include IncomingWebhook
 
@@ -15,6 +14,10 @@ class Destination::GoogleChat < Destination
   def self.who = "Google Chat"
   def self.threads? = true
   def self.handle = Handle::Kind.new("Google Chat user ID", "107394625510", /\A\d{6,30}\z/, "is digits")
+
+  # "1 request per second, shared among all webhooks in the space":
+  # https://developers.google.com/workspace/chat/quickstart/webhooks#limitations_and_considerations
+  def rate = 1
 
   private
     # The first message with a key starts its thread, and the next ones reply there.

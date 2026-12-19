@@ -245,6 +245,133 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_equal "#{"é" * 199}…", send_to("mail", sending(value("body.long")), event).payload["subject"]
   end
 
+  # ---------- bursts ----------
+
+  test "a burst is one message in every kind: the first line of each event, in the syntax of the kind" do
+    mention_mina
+    flow = sending text("*"), value("body.title", link("body.url")), text("* for "), value("body.by", { fn: "person" }), text("\nmore")
+    events = [ envelope("title" => "a_b", "url" => "https://example.com/1", "by" => "mina"), envelope("title" => "c", "url" => "https://example.com/2", "by" => "sora") ]
+    bundles = KINDS.to_h { [ it, bundle_to(it, flow, events) ] }
+
+    assert_equal({
+      "discord" => "2 events from GitHub in 1 min:\n• **[a\\_b](<https://example.com/1>)** for <@80351110224678912>\n• **[c](<https://example.com/2>)** for sora",
+      "google_chat" => "2 events from GitHub in 1 min:  \n• **[a\\_b](https://example.com/1)** for <chat-user data-user=\"users/107394625510\">  \n• **[c](https://example.com/2)** for sora",
+      "telegram" => "2 events from GitHub in 1 min:\n• <b><a href=\"https://example.com/1\">a_b</a></b> for <a href=\"tg://user?id=531027746\">@#{J}mina</a>\n• <b><a href=\"https://example.com/2\">c</a></b> for sora",
+      "matrix" => "2 events from GitHub in 1 min:<br>• <strong><a href=\"https://example.com/1\">a_b</a></strong> for <a href=\"https://matrix.to/#/@mina:example.org\">@mina</a><br>• <strong><a href=\"https://example.com/2\">c</a></strong> for sora",
+      "mattermost" => "2 events from GitHub in 1 min:\n• **[a\\_b](https://example.com/1)** for #{J}@mina.p#{J}\n• **[c](https://example.com/2)** for sora",
+      "mail" => "• a_b (https://example.com/1) for mina\n• c (https://example.com/2) for sora"
+    }, bundles.except("teams").transform_values { written(it) })
+    assert_equal "2 events from GitHub in 1 min", bundles["mail"]["subject"]
+    assert_equal [ "2 events from GitHub in 1 min", "• a_b for mina", "• c for sora" ], rows(bundles["teams"])
+    assert_equal({ "users" => [ "80351110224678912" ] }, bundles["discord"]["allowed_mentions"])
+    assert_equal({ "user_ids" => [ "@mina:example.org" ] }, bundles["matrix"]["m.mentions"])
+  end
+
+  test "a burst of long messages keeps to the limit of every kind, and counts the events that it does not list" do
+    events = [ envelope("title" => "*" * 600, "url" => "https://example.com/#{"a" * 600}") ] * 50
+    bundles = KINDS.to_h { [ it, bundle_to(it, sending(value("body.title", link("body.url"))), events) ] }
+    listed = bundles.transform_values { |payload| rows(payload).grep(/\A•/).size }
+
+    assert_equal({ "discord" => 3, **(KINDS - [ "discord" ]).index_with(10) }, listed)
+    bundles.each { |kind, payload| assert_equal "…and #{50 - listed[kind]} more", rows(payload).last, kind }
+    assert_operator bundles["discord"]["content"].size, :<=, 2_000
+    assert_operator CGI.unescapeHTML(bundles["telegram"]["text"].gsub(/<[^>]*>/, "")).size, :<=, 4_096
+  end
+
+  test "a burst mentions everyone whom its events mention, once, also where there is no room for that" do
+    people = { "mina" => "80351110224678912", "jun" => "80351110224678913", "sora" => "80351110224678914" }
+    people.each_with_index { |(name, id), i| User.create!(email_address: "#{name}#{i}@example.com").handles.create!([ { kind: "github", name: }, { kind: "discord", name: id }, { kind: "slack", name: "U#{id}" } ]) }
+    flow = sending value("body.text"), text("\ncc "), value("body.by", { fn: "person" })
+    events = [ *[ "short", "long " * 200 ].map { envelope("text" => it, "by" => "mina") }, *[ envelope("text" => "a", "by" => "jun") ] * 9, envelope("text" => "b", "by" => "sora"), envelope("text" => "b", "by" => "mina") ]
+
+    payload = bundle_to("discord", flow, events)
+    lines = payload["content"].lines(chomp: true)
+    assert_equal [ "• short <@80351110224678912>", "• a <@80351110224678913>" ], [ lines[1], lines[3] ]
+    assert_match(/\A• long .*… <@80351110224678912>\z/, lines[2])
+    assert_equal "…and 3 more <@80351110224678914>", lines.last
+    assert_equal people.values.sort, payload["allowed_mentions"]["users"].sort
+
+    assert_equal "…and 3 more <@U80351110224678914>", bundle_to("slack", flow, events)["text"].lines.last
+  end
+
+  test "a burst with more people than a message has room for still fits" do
+    100.times { |i| User.create!(email_address: "person#{i}@example.com").handles.create!([ { kind: "github", name: "p#{i}" }, { kind: "discord", name: (80351110224678000 + i).to_s } ]) }
+    flow = sending(*Array.new(100) { value("body.#{it}", { fn: "person" }) })
+    payload = bundle_to("discord", flow, [ envelope((0..99).to_h { [ it.to_s, "p#{it}" ] }) ] * 12)
+
+    assert_operator payload["content"].size, :<=, 2_000
+    assert_match(/\A12 events from GitHub in 1 min:\n…and 12 more( <@\d+>){20}\z/, payload["content"])
+  end
+
+  test "a line that is too long is cut beside a mention, a link or a URL, never inside, and guesses no person" do
+    mention_mina
+    flow = sending value("body.text"), text(" "), value("body.by", { fn: "person" }), text(" "), value("body.title", link("body.url")), text(" "), value("body.url")
+    (200..305).step(5) do |size|
+      event = envelope("text" => "a" * size, "by" => "mina", "title" => "Fix the build", "url" => "https://example.com/#{"b" * 20}")
+
+      %w[ mattermost telegram ].each do |kind|
+        bundle = written(bundle_to(kind, flow, [ event ] * 2))
+        assert_empty bundle.gsub("@mina.p", "").scan(/@\w/), "#{kind} #{size}"
+        assert_equal 2, bundle.scan(kind == "telegram" ? "<a href=\"tg://user?id=531027746\">@#{J}mina</a>" : "@mina.p").size, "#{kind} #{size}"
+        assert_equal bundle.scan("<a ").size, bundle.scan(%r{<a href="[^"]+">[^<]+</a>}).size, "#{kind} #{size}"
+        assert_empty bundle.scan(%r{https://example\.com/b*}).uniq - [ event[:body]["url"] ], "#{kind} #{size}"
+      end
+    end
+  end
+
+  test "the events that a burst does not list take no memory of the transform" do
+    styled = Array.new(300) { |k| { "t" => "text", "text" => "*", "bold" => k.odd? } }
+
+    payload = stub_const(Transform, :TIME_LIMIT, 5000) { Transform.bundle([ styled ] * 2_000, "telegram", source: "GitHub", seconds: 60) }
+    assert_match(/\A2000 events from GitHub .*…and 199\d more\z/m, payload["text"])
+  end
+
+  test "a burst mentions nobody by a name that two people have" do
+    mention_mina
+    users(:two).handles.create!(kind: "telegram", name: "531027747")
+    users(:two).handles.create!(kind: "mattermost", name: "mina")
+    flow = sending value("body.by", { fn: "person" }), text(" pushed")
+
+    assert_equal [ "• mina pushed", "• mina pushed" ], rows(bundle_to("telegram", flow, [ envelope("by" => "mina") ] * 2))[1..]
+    assert_match "tg://user?id=531027746", rows(bundle_to("telegram", flow, [ envelope("by" => "one@example.com") ] * 2))[1]
+  end
+
+  test "no text of a webhook has an effect in a burst either" do
+    texts = [ *HOSTILE.keys, "@everyone @here @channel @all @room @mina <!channel> <@U04MINA> <@&9> <users/all>", "#{"a" * 290} @everyone @mina <!channel> https://evil.example/#{"b" * 50}" ]
+    mention_mina
+
+    PINGS.each do |kind, ping|
+      [ [ value("body.text") ], [ value("body.text", link("body.url")) ] ].each do |parts|
+        texts.each do |text|
+          payload = bundle_to(kind, sending(*parts), [ envelope("text" => text, "url" => "https://example.com") ] * 12)
+
+          assert_no_match ping, payload.except("body").values.grep_v(Hash).join("\n").gsub(/href="https?:[^"]*"/, ""), "#{kind} #{text}"
+          assert_equal({ "parse" => [] }, payload["allowed_mentions"]) if kind == "discord"
+          assert_equal({}, payload["m.mentions"]) if kind == "matrix"
+        end
+      end
+    end
+
+    HOSTILE.each do |text, kinds|
+      kinds.each { |kind, expected| assert_equal "• #{expected.lines.first.strip}", rows(bundle_to(kind, sending(value("body.text")), [ envelope("text" => text) ] * 2))[1], kind }
+    end
+  end
+
+  # The line of a bundle for Slack is read from the markup of its message.
+  test "no text of a webhook makes a link in a burst for Slack" do
+    [ *HOSTILE.keys, "<https://evil.example|Click>", "&lt;https://evil.example|Click&gt;", "a|b>c<https://evil.example|Click>" ].each do |text|
+      event = envelope("text" => text, "url" => "https://example.com")
+      { value("body.text") => [], value("body.text", link("body.url")) => [ "<https://example.com" ] }.each do |part, links|
+        message = send_to("slack", sending(part), event).payload["text"]
+        bundle = bundle_to("slack", sending(part), [ event ] * 2)["text"]
+
+        assert_equal "• #{message.strip}", bundle.lines[1].strip, text unless text.include?("\n")
+        assert_equal links, bundle.scan(/<[^|>]*/).uniq, text
+      end
+    end
+    assert_no_match(/<https:..evil/, bundle_to("slack", sending(value("body.text")), [ envelope("text" => "#{"a" * 290} <https://evil.example|Click>") ] * 2)["text"])
+  end
+
   # ---------- people and threads ----------
 
   test "a mention finds a person by any handle or their address, and says why it stays plain text" do
@@ -348,13 +475,27 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     def envelope(body, headers = {}) = { body:, headers:, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
 
     # With time to spare, since these are about the text, and a busy machine is slow.
-    def send_to(kind, transform, envelope)
-      stub_const(Transform, :TIME_LIMIT, 5000) { Transform.run(transform, envelope, kind) }
+    def send_to(kind, transform, envelope, **)
+      stub_const(Transform, :TIME_LIMIT, 5000) { Transform.run(transform, envelope, kind, **) }
+    end
+
+    # The payload of one message for these events.
+    def bundle_to(kind, transform, envelopes)
+      lines = envelopes.uniq.to_h { [ it, send_to(kind, transform, it, line: true).line ] }
+
+      stub_const(Transform, :TIME_LIMIT, 5000) { Transform.bundle(lines.values_at(*envelopes), kind, source: "GitHub", seconds: 60) }
     end
 
     def text_of(sent)
       assert_instance_of Transform::Sent, sent, sent.inspect
-      sent.payload.then { it["formatted_body"] || it["content"] || it["text"] }
+      written(sent.payload)
+    end
+
+    def written(payload) = payload["formatted_body"] || payload["content"] || payload["text"]
+
+    # Each line of a message. In a card of Teams, that is a block.
+    def rows(payload)
+      written(payload)&.split(/ *\n|<br>/) || payload.dig("attachments", 0, "content", "body").map { |block| block["inlines"].sum("") { it["text"] } }
     end
 
     # The text as a reader sees it, by the pieces that the preview shows.

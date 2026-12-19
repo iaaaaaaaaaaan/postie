@@ -3,7 +3,8 @@ module WireHelper
     failing: { label: "Failing", tone: :danger, icon: :x_circle },
     retrying: { label: "Retrying", tone: :warning, icon: :refresh },
     healthy: { label: "Healthy", tone: :success, icon: :check_circle },
-    quiet: { label: "Quiet", tone: :neutral, icon: :clock }
+    quiet: { label: "Quiet", tone: :neutral, icon: :clock },
+    **ConnectionsHelper::HOLDS
   }.freeze
 
   RANGES = { "hour" => "Last hour", "6_hours" => "Last 6 hours", "day" => "Last day", "week" => "Last 7 days" }.freeze
@@ -107,13 +108,36 @@ module WireHelper
     [ attempt.response_code, (body if body.size <= 60 && !body.start_with?("<", "{", "[")) ].compact_blank.join(" ")
   end
 
+  # What a line adds to the state of a delivery. The page of the event says it at length, see delivery_in_words.
   def delivery_reason(delivery)
     case delivery.state
-    when :retrying
-      delivery.next_attempt_at.past? ? "trying now" : "again in #{span(delivery.next_attempt_at - Time.current)}"
+    when :queued, :retrying
+      wait_reason(delivery)
     when :failed
       [ delivery.last_error&.delete_suffix("."), (answer_in_words(delivery.last_attempt) if delivery.last_attempt) ].compact.join(" · ").presence
+    when :delivered
+      "in one message with others" if delivery.bundle_at
     end
+  end
+
+  def wait_reason(delivery)
+    destination = delivery.destination
+
+    if destination.down?
+      safe_join [ "down since ", clock(destination.failing_since) ]
+    elsif destination.throttled?
+      safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
+    elsif destination.next_turn_at && !delivery.next_attempt_at.future?
+      "waits its turn, #{pace(destination)}"
+    elsif delivery.bundle_at&.future?
+      safe_join [ "goes out at ", clock(delivery.next_attempt_at), (" with its burst" if delivery.connection.bundles?) ]
+    elsif delivery.last_attempt
+      next_try(delivery)
+    end
+  end
+
+  def next_try(delivery)
+    delivery.next_attempt_at.future? ? "again in #{span(delivery.next_attempt_at - Time.current)}" : "trying now"
   end
 
   def counted(sources)

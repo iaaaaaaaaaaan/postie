@@ -30,6 +30,9 @@ class WirePageTest < ApplicationSystemTestCase
       receive_event(@github, { eng => :delivered, deploys => :retrying }, name:, refused_at: 1.hour.ago, body: { action: "opened", pull_request: { title: "Retry with backoff" } }.to_json)
       receive_event(@github, { eng => :queued, deploys => :skipped }, name:)
       receive_event(sources(:shop), { ops => :failed }, body: { LONG_NAME => LONG_NAME, name: "x" * 40 }.to_json)
+      Delivery.delivered.update_all(bundle_at: Time.current)
+      eng.pause
+      deploys.destination.update!(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable")
       50.times { receive_event(@github, at: 1.day.ago) }
       Source.find_each { |source| source.receive(Webhook.new(body: "hello")) }
       @github.refused_requests.update_all(passes: true)
@@ -63,8 +66,15 @@ class WirePageTest < ApplicationSystemTestCase
     assert_no_selector ".strip"
     page.execute_script "window.firstDocument = true"
 
-    event = receive_event(@github, { connect(@github, "eng") => :queued }, body: '{"type":"invoice.paid"}')
+    eng = connect(@github, "eng")
+    event = receive_event(@github, { eng => :queued }, body: '{"type":"invoice.paid"}')
     assert_selector ".line", text: /github\s+invoice\.paid/
+    assert_selector ".line-end", text: /eng\s+Queued/
+
+    eng.pause
+    assert_selector ".strip", text: /Paused\s+1 held.*1 delivery waits here, and new events join it\./m
+    assert_selector ".line-end", text: /eng\s+Paused/
+    eng.resume
     assert_selector ".line-end", text: /eng\s+Queued/
 
     event.deliveries.sole.update!(status: :delivered)

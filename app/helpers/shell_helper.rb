@@ -42,6 +42,8 @@ module ShellHelper
         { live: "#{failing} of #{total} failing", tone: :danger }
       elsif troubles.any?
         { live: "#{troubles.size} of #{total} retrying", tone: :warning }
+      elsif (paused = Connection.paused.count).positive?
+        { live: "#{paused} of #{total} paused" }
       else
         { live: total.positive? ? "#{pluralize(total, "connection")}, no trouble" : "No connection yet" }
       end
