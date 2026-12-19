@@ -1,0 +1,11 @@
+<%# locals: (destination:) -%>
+<%= render "ui/dialog",
+      id: "replace-access-token",
+      title: "Replace the access token of #{destination.name_was}?",
+      trigger: ui_button("Replace access token", size: :sm, icon: :refresh, data: { action: "dialog#open" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Replace", href: destination_access_token_path(destination), method: :patch, variant: :danger)
+      ]) do %>
+  <p>The old token stops working at once. The subscriptions of the agent stay, but it cannot renew them before it has the new token.</p>
+<% end %>

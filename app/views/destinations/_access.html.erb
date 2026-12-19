@@ -1,0 +1,16 @@
+<%# locals: (destination:) -%>
+<%= render "ui/panel", title: "Access", actions: render("destinations/replace_access_token_dialog", destination:) do %>
+  <div class="stack">
+    <p>Give these two to the agent. It signs in with the token as a bearer token, and subscribes to the events that it wants.</p>
+    <%= render "ui/code_block", title: "MCP server", code: mcp_url %>
+    <% if flash[:access_token] %>
+      <div class="stack" data-turbo-temporary>
+        <%= render "ui/code_block", title: "Access token", code: flash[:access_token] %>
+        <%= render "ui/alert", tone: :warning, title: "Copy the token now.", body: "postie keeps only a digest of it, and cannot show it again." %>
+      </div>
+    <% else %>
+      <p>postie showed the token once, and cannot show it again. When it is lost, replace it.</p>
+    <% end %>
+    <p>The agent needs a client that speaks version <%= Mcp::VERSION %> of the protocol, with MCP Events and webhook delivery.</p>
+  </div>
+<% end %>

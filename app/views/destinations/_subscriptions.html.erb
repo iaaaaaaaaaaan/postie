@@ -1,0 +1,11 @@
+<%# locals: (destination:) -%>
+<% subscriptions = destination.subscriptions.preload(:decided_by, connection: :source).order(:id) %>
+<%= render "ui/panel", title: "Subscriptions" do %>
+  <% if subscriptions.any? %>
+    <ul class="list">
+      <%= render partial: "subscriptions/subscription", collection: subscriptions, locals: { destination: } %>
+    </ul>
+  <% else %>
+    <%= render "ui/empty_state", icon: :connections, title: "No subscriptions yet", body: "The agent asks for a source by itself. What it asks for waits here until you approve it." %>
+  <% end %>
+<% end %>

@@ -46,8 +46,8 @@ class TransformTest < ActiveSupport::TestCase
     end
   end
 
-  test "every chat and mail take a burst as one message, and an endpoint does not" do
-    assert_equal Destination.kinds.map(&:kind) - [ "http" ], Destination.kinds.map(&:kind).select { Transform.bundles?(it) }
+  test "every chat and mail take a burst as one message, and an endpoint and an agent do not" do
+    assert_equal Destination.kinds.map(&:kind) - %w[ http agent ], Destination.kinds.map(&:kind).select { Transform.bundles?(it) }
   end
 
   test "the starter tells where an event came from and links to it" do

@@ -3,7 +3,7 @@ class ConnectionsController < ApplicationController
   before_action :set_ends, except: %i[ index destroy ]
 
   def index
-    @connections = Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id)
+    @connections = Connection.taking_events.eager_load(:source, :destination, :subscription).order("sources.name", "destinations.name", :id)
     @held = Delivery.pending.group(:connection_id).count
   end
 
@@ -35,7 +35,7 @@ class ConnectionsController < ApplicationController
 
   def destroy
     @connection.destroy!
-    redirect_to connections_path, status: :see_other, notice: "Deleted #{@connection.name}."
+    redirect_to @connection.subscription ? edit_destination_path(@connection.destination) : connections_path, status: :see_other, notice: "Deleted #{@connection.name}."
   end
 
   private
@@ -43,9 +43,14 @@ class ConnectionsController < ApplicationController
       @connection = Connection.find(params[:id])
     end
 
+    # What an AI agent asked for goes from that source to that agent, and nowhere else.
     def set_ends
-      @sources = Source.order(:name)
-      @destinations = Destination.order(:name)
+      if @connection&.subscription
+        @sources, @destinations = [ @connection.source ], [ @connection.destination ]
+      else
+        @sources = Source.order(:name)
+        @destinations = Destination.where.not(type: Destination.kinds.select(&:subscribes?).map(&:name)).order(:name)
+      end
     end
 
     def connection_params

@@ -526,7 +526,37 @@
     }
   }
 
-  const destinations = { slack, discord, teams, google_chat: googleChat, telegram, matrix, mattermost, mail, http }
+  // An AI agent, which gets each event as MCP Events has it. The Ruby class puts the data of this in its place there.
+  const agent = {
+    title: "AI agent",
+    words: {
+      gets: "the event the agent would get", becomes: "This event becomes the delivery below.", send: "Send an event, which ends the run.",
+      part: "data", preview: "Delivery", returns: "{ data }",
+      signature: "The agent checks webhook-signature with the secret that it gave when it subscribed. To an agent, all of this is text to read, so send only what it needs."
+    },
+    calls: [],
+    frame: "request",
+    fields: [ { name: "data", required: true } ],
+    fns: {},
+    tokens: {},
+    helpers: () => ({}),
+    starter: { format: "{body}", values: { body: pill("body") } },
+
+    finalize(output) {
+      const more = Object.keys(output).filter((name) => name !== "data")
+      if (more.length) return { error: `An agent takes data only. Remove ${more.join(", ")}.` }
+
+      // A text that is no JSON goes as an object with that text.
+      let { data } = output
+      if (data == null || (typeof data === "string" && data.trim() === "")) return { error: "The data is empty." }
+      if (typeof data === "string") {
+        try { data = JSON.parse(data) } catch { data = { text: data } }
+      }
+      return isObject(data) ? { payload: { data } } : { error: "An agent takes an object of names and values. Give this one a name." }
+    }
+  }
+
+  const destinations = { slack, discord, teams, google_chat: googleChat, telegram, matrix, mattermost, mail, http, agent }
   for (const [ name, d ] of Object.entries(destinations)) {
     d.name = name
     d.sends = d.sends || "POST body"

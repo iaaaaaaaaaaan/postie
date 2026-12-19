@@ -1,6 +1,6 @@
 # Any URL that takes a request. Each request is signed, so the endpoint can tell postie's from anyone else's.
 class Destination::Http < Destination
-  include OverHttp
+  include OverHttp, Signing
 
   SIGN_INS = { "none" => "No sign-in", "bearer" => "Bearer token", "basic" => "User and password", "header" => "A header of its own" }
   METHODS = %w[ POST PUT PATCH DELETE ]
@@ -64,14 +64,13 @@ class Destination::Http < Destination
       raise Destination::Unsendable, "The method is POST, PUT, PATCH or DELETE." unless METHODS.include?(method)
 
       body = JSON.generate(body) unless body.is_a?(String)
-      timestamp = Time.current.to_i
       headers = {
         "content-type" => json?(body) ? "application/json" : "text/plain; charset=utf-8",
         "user-agent" => "postie/1.0",
         "x-postie-event" => message.event.id.to_s,
         "x-postie-source" => message.event.source.name.squish,
         **headers_of(payload), **sign_in_headers,
-        "webhook-id" => message.id, "webhook-timestamp" => timestamp.to_s, "webhook-signature" => sign("#{message.id}.#{timestamp}.#{body}")
+        **signature_headers(message.id, body, signing_secret)
       }
 
       Request.new(method, uri_under(payload["path"]), headers, body)
@@ -82,12 +81,6 @@ class Destination::Http < Destination
       true
     rescue JSON::ParserError
       false
-    end
-
-    def sign(content)
-      key = signing_secret.delete_prefix("whsec_").unpack1("m")
-
-      "v1,#{[ OpenSSL::HMAC.digest("SHA256", key, content) ].pack("m0")}"
     end
 
     def sign_in_headers

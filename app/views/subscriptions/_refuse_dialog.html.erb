@@ -1,0 +1,11 @@
+<%# locals: (subscription:) -%>
+<%= render "ui/dialog",
+      id: dom_id(subscription, :refuse),
+      title: "Refuse #{subscription.connection.name}?",
+      trigger: ui_button("Refuse", size: :sm, data: { action: "dialog#open" }, aria: { label: "Refuse #{subscription.connection.name}" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Refuse", href: subscription_refusal_path(subscription), method: :post, variant: :danger)
+      ]) do %>
+  <p>Nothing more goes to the agent from this source, and what waits for it is skipped. postie tells the agent. It cannot ask for the same again until you delete the subscription.</p>
+<% end %>

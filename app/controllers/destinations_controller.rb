@@ -3,6 +3,7 @@ class DestinationsController < ApplicationController
 
   def index
     @destinations = Destination.order(:name)
+    @waiting = Subscription.waiting.where.not(id: Subscription.ended).joins(:connection).group(:destination_id).count
   end
 
   def new
@@ -13,7 +14,9 @@ class DestinationsController < ApplicationController
     @destination = kind.new(destination_params(kind))
 
     if @destination.save
-      redirect_to @destination.signed? ? edit_destination_path(@destination) : destinations_path, notice: "Created #{@destination.name}."
+      has_a_secret_to_give = @destination.signed? || @destination.new_access_token
+      redirect_to has_a_secret_to_give ? edit_destination_path(@destination) : destinations_path,
+        notice: "Created #{@destination.name}.", flash: { access_token: @destination.new_access_token }.compact
     else
       render :new, status: :unprocessable_content
     end

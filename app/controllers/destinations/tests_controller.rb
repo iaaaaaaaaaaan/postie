@@ -3,7 +3,8 @@ class Destinations::TestsController < ApplicationController
   def create
     destination = Destination.find(params[:destination_id])
     event = Event.find(params[:event_id])
-    result = TestDelivery.new(destination:, event:, transform: Transform.parse(params[:transform])).deliver
+    subscription = Subscription.find(params[:subscription_id]) if params[:subscription_id]
+    result = TestDelivery.new(destination:, event:, transform: Transform.parse(params[:transform]), subscription:).deliver
 
     render json: result.to_h
   end

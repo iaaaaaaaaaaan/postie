@@ -16,8 +16,8 @@ class Delivery < ApplicationRecord
 
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }
 
-  # A paused connection keeps its deliveries pending. They are in no line, and postie does not give up on them.
-  scope :waiting, -> { pending.where.not(connection: Connection.paused) }
+  # A connection that holds keeps its deliveries pending. They are in no line, and postie does not give up on them.
+  scope :waiting, -> { pending.where.not(connection: Connection.holding) }
 
   class << self
     def recover
@@ -29,8 +29,17 @@ class Delivery < ApplicationRecord
 
     # One that is on its way right now is left to its answer.
     def make_due(deliveries, **changes)
-      where(id: deliveries.pending.lock("FOR UPDATE SKIP LOCKED").select(:id)).update_all(next_attempt_at: Time.current, **changes)
+      idle(deliveries).update_all(next_attempt_at: Time.current, **changes)
     end
+
+    def end_all(deliveries, status, reason)
+      idle(deliveries).update_all(status:, last_error: reason, updated_at: Time.current)
+    end
+
+    private
+      def idle(deliveries)
+        where(id: deliveries.pending.lock("FOR UPDATE SKIP LOCKED").select(:id))
+      end
   end
 
   # Why it waits, when that is not for its own next_attempt_at. See Connection#hold.
@@ -66,7 +75,11 @@ class Delivery < ApplicationRecord
 
   protected
     def run
+      subscription = connection.subscription
+      turned_away = subscription&.turns_away(event)
+      return end_as(:skipped, turned_away) if turned_away
       return end_as(:failed, GAVE_UP) if give_up_at.past?
+      return wait_for_room(subscription) if subscription&.fill_up
       return run_bundle if bundle_at && connection.bundles?
 
       sent = settle(Transform.run(connection.transform, event.envelope, destination.kind)) or return
@@ -85,7 +98,7 @@ class Delivery < ApplicationRecord
     # Sends one message for these deliveries. Each keeps the try and the answer as its own.
     def post(sent, deliveries = [ self ])
       self.bundle_at = nil if deliveries.one?
-      message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
+      message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:, subscription: connection.subscription)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
       outcome = Conversation.join(connection, sent.thread) { |conversation| destination.deliver(message.with(conversation:)) }
@@ -116,6 +129,12 @@ class Delivery < ApplicationRecord
     end
 
   private
+    # The agent had as many events as it takes in an hour. Nothing of its connection runs until then.
+    def wait_for_room(subscription)
+      DeliveryJob.set(wait_until: subscription.full_until).perform_later(id)
+      nil
+    end
+
     def wait_for_bundle(time)
       opens = connection.deliveries.pending.where(bundle_at: time).none?
       update!(bundle_at: time, next_attempt_at: time)

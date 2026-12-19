@@ -1,4 +1,5 @@
 <%# locals: (connection:, sources:, destinations:, title:, submit:) -%>
+<% subscription_id = connection.subscription&.id %>
 <% starter = Transform.starter((connection.destination || destinations.first).kind) %>
 <div class="editor" data-controller="transform-editor" data-transform-editor-starter-value="<%= connection.new_record? && connection.transform == starter %>" data-transform-editor-people-value="<%= Handle.directory.to_json %>" data-pane="flow" data-action="keydown->transform-editor#keepForm">
   <header class="page-header editor-header">
@@ -8,7 +9,7 @@
         <%= form.select :source_id, sources.map { [ it.name, it.id, { data: { events_url: source_events_path(it) } } ] }, {},
               form: "connection-form", data: { transform_editor_target: "source", action: "transform-editor#changeSource" } %>
         <%= ui_icon :chevron_right %>
-        <%= form.select :destination_id, destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it), obstacle: it.class.obstacle } } ] }, {},
+        <%= form.select :destination_id, destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it, subscription_id:), test_url: destination_test_path(it, subscription_id:), edit_url: edit_destination_path(it), obstacle: it.class.obstacle } } ] }, {},
               form: "connection-form", data: { transform_editor_target: "destination", action: "transform-editor#changeDestination" } %>
       </div>
     <% end %>
@@ -19,7 +20,7 @@
       <%= render("connections/delete_dialog", connection:) if connection.persisted? %>
     </div>
   </header>
-  <%= render("connections/state", connection: connection.changed? ? Connection.find(connection.id) : connection) if connection.persisted? %>
+  <%= render("connections/state", connection: connection.changed? ? Connection.find(connection.id) : connection) if connection.persisted? && !connection.subscription&.closed? %>
 
   <%= form_with model: connection, id: "connection-form", class: "editor-form" do |form| %>
     <%= form.hidden_field :transform, value: (connection.transform.is_a?(Hash) ? connection.transform : starter).to_json, data: { transform_editor_target: "field" } %>

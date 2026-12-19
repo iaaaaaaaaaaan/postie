@@ -8,6 +8,9 @@
         <li class="list-item">
           <%= link_to destination.name, edit_destination_path(destination), class: "list-title" %>
           <span><%= destination.title %></span>
+          <% if (waiting = @waiting[destination.id]) %>
+            <span><%= ui_badge "#{pluralize waiting, "subscription"} to approve", tone: :warning, icon: :clock %></span>
+          <% end %>
         </li>
       <% end %>
     </ul>

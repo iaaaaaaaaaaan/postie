@@ -36,12 +36,22 @@ class Event < ApplicationRecord
     refused_at?
   end
 
+  def received_at
+    (refused_at || created_at).utc.iso8601(3)
+  end
+
+  # Who acted, by the logins that the sender gives them, or empty when it does not say. An unknown one is an empty text.
+  def actors
+    webhook = Webhook.new(headers:, body:)
+    Source::Kind.of(webhook).actors(webhook)
+  end
+
   # What a transform reads. The editor gets the same JSON as the server.
   def envelope
     {
       body: payload,
       headers: headers.transform_keys(&:downcase),
-      event: { id:, url:, received_at: (refused_at || created_at).utc.iso8601(3) },
+      event: { id:, url:, received_at: },
       source: { name: source.name }
     }
   end
@@ -49,7 +59,7 @@ class Event < ApplicationRecord
   private
     # Returns how many connections take it.
     def deliver_later
-      source.connections.lock("FOR KEY SHARE SKIP LOCKED").each { |connection|
+      source.connections.taking_events.lock("FOR KEY SHARE SKIP LOCKED").each { |connection|
         DeliveryJob.perform_later(deliveries.create!(connection:).id)
       }.size
     end

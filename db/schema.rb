@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_022314) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -81,6 +81,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_180000) do
     t.datetime "failing_since"
     t.text "last_answer"
     t.datetime "next_turn_at"
+    t.string "access_token_digest"
+    t.index ["access_token_digest"], name: "index_destinations_on_access_token_digest", unique: true
   end
 
   create_table "events", force: :cascade do |t|
@@ -171,6 +173,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_180000) do
     t.index ["token"], name: "index_sources_on_token", unique: true
   end
 
+  create_table "subscriptions", force: :cascade do |t|
+    t.bigint "connection_id", null: false
+    t.string "uid", null: false
+    t.text "url", null: false
+    t.text "secret", null: false
+    t.text "previous_secret"
+    t.datetime "secret_replaced_at"
+    t.string "decision", default: "waiting", null: false
+    t.bigint "decided_by_id"
+    t.datetime "decided_at"
+    t.integer "per_hour", default: 60, null: false
+    t.datetime "full_until"
+    t.datetime "ends_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["connection_id"], name: "index_subscriptions_on_connection_id", unique: true
+    t.index ["decided_by_id"], name: "index_subscriptions_on_decided_by_id"
+    t.index ["uid"], name: "index_subscriptions_on_uid", unique: true
+  end
+
   create_table "url_checks", force: :cascade do |t|
     t.bigint "source_id", null: false
     t.string "kind", null: false
@@ -207,5 +229,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_180000) do
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
+  add_foreign_key "subscriptions", "connections", on_delete: :cascade
+  add_foreign_key "subscriptions", "users", column: "decided_by_id", on_delete: :nullify
   add_foreign_key "url_checks", "sources", on_delete: :cascade
 end

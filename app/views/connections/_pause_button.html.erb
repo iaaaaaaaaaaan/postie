@@ -1,5 +1,7 @@
 <%# locals: (connection:, held:, **options) -%>
-<% if connection.paused? %>
+<% if connection.subscription&.waiting? %>
+  <%= ui_button "Approve or refuse", href: edit_destination_path(connection.destination, anchor: dom_id(connection.subscription)), aria: { label: "Approve or refuse #{connection.name}" }, data: { turbo_frame: "_top" }, size: options[:size] %>
+<% elsif connection.paused? %>
   <% text = held.positive? ? "Resume and send #{number_with_delimiter held}" : "Resume" %>
   <%= ui_button text, href: connection_pause_path(connection), method: :delete, icon: :play, aria: { label: "#{text}, #{connection.name}" }, **options %>
 <% else %>

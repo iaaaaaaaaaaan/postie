@@ -12,6 +12,9 @@ Rails.application.routes.draw do
   match "passwords/*token", to: "passwords#edit", via: :all, format: false
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
+  # An AI agent signs in here with the token of its destination.
+  match "mcp", to: "mcp#create", via: :all, format: false
+
   resources :events, only: %i[ index show ] do
     resource :release, only: :create, module: :events
   end
@@ -22,8 +25,13 @@ Rails.application.routes.draw do
   end
   resources :destinations, except: :show do
     scope module: :destinations do
-      resource :signing_secret, only: :update
+      resource :signing_secret, :access_token, only: :update
       resource :preview, :test, only: :create
+    end
+  end
+  resources :subscriptions, only: :update do
+    scope module: :subscriptions do
+      resource :approval, :refusal, only: :create
     end
   end
   resources :sources do

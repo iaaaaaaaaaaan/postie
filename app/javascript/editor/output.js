@@ -112,7 +112,9 @@ export class OutputPane {
         h("p", { class: "output-request-line" }, h("strong", { text: method }), ` ${url.join(" ")}`),
         h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => h("div", null, h("dt", { text: `${name}:` }), h("dd", { text: value })))),
         h("pre", { class: "output-body", tabindex: "0", text: body }),
-        h("p", { class: "editor-muted" }, "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), ".",
+        h("p", { class: "editor-muted" },
+          ...(destination.words.signature ? [ destination.words.signature ]
+            : [ "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), "." ]),
           body !== request.request_body && " The body is laid out here for reading. The signature is of the body as postie sends it."))
     ]
   }

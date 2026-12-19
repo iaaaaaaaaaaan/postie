@@ -8,6 +8,7 @@
 #   secret_hint   where the sender shows its secret, or takes the one of postie
 #   sends         whether a webhook looks like one of this kind
 #   names         what to call a webhook, in one or two parts
+#   actors        who acted, by their logins at the sender, or nil when the sender does not say
 #   identifies    the id that the sender gave a webhook, and gives it again when it repeats the webhook
 #   receipt       what the sender gets for a webhook that became an event
 #   handshake     how the sender checks the URL before it sends webhooks, or nil when it does not
@@ -29,11 +30,11 @@ class Source::Kind
 
   def initialize(
     key:, title:, sends:, sample:, setup: nil, signature: nil, check: title, secret_name: nil, secret_hint: nil,
-    names: ->(_) { }, identifies: ->(_) { }, receipt: ACCEPTED, handshake: nil
+    names: ->(_) { }, identifies: ->(_) { }, actors: nil, receipt: ACCEPTED, handshake: nil
   )
     @key, @title, @setup, @receipt, @handshake = key, title, setup, receipt, handshake
     @signature, @check, @secret_name, @secret_hint = signature, check, secret_name, secret_hint
-    @sends, @names, @identifies, @sample = sends, names, identifies, sample
+    @sends, @names, @identifies, @actors, @sample = sends, names, identifies, actors, sample
   end
 
   # As in "an Asana source".
@@ -66,6 +67,14 @@ class Source::Kind
     label @identifies.call(webhook)
   end
 
+  def says_who_acted?
+    @actors.present?
+  end
+
+  def actors(webhook)
+    Array(@actors&.call(webhook)).map(&:to_s)
+  end
+
   def sample
     Sample.new(**@sample.call)
   end
@@ -81,6 +90,7 @@ class Source::Kind
       sends: ->(webhook) { webhook.headers.key?("x-github-event") },
       names: ->(webhook) { [ webhook.headers["x-github-event"], webhook.fields["action"] ] },
       identifies: ->(webhook) { webhook.headers["x-github-delivery"] },
+      actors: ->(webhook) { [ webhook.dig("sender", "login") ] },
       sample: -> {
         commit = { id: SecureRandom.hex(20), message: "Retry failed deliveries with backoff", url: "https://github.com/octocat/hello-world/commits", author: { name: "octocat" } }
         {
@@ -172,6 +182,7 @@ class Source::Kind
       sends: ->(webhook) { webhook.dig("action", "type").is_a?(String) && webhook.fields["model"].is_a?(Hash) },
       names: ->(webhook) { [ webhook.dig("action", "type"), webhook.dig("action", "data", "card", "name") ] },
       identifies: ->(webhook) { webhook.dig("action", "id") },
+      actors: ->(webhook) { [ webhook.dig("action", "memberCreator", "username") ] },
       receipt: OK,
       handshake: Source::Handshake.new(
         says: "Trello checks this URL with a HEAD request, and makes the webhook only after a 200.",
@@ -262,6 +273,8 @@ class Source::Kind
       secret_name: "the secret that Asana sends when it makes the webhook",
       sends: ->(webhook) { webhook.dig("events", 0, "action").is_a?(String) && webhook.dig("events", 0, "resource").is_a?(Hash) },
       names: ->(webhook) { [ webhook.dig("events", 0, "resource", "resource_type"), webhook.dig("events", 0, "action") ] },
+      # One webhook can have the events of several people.
+      actors: ->(webhook) { webhook.fields["events"].each_index.map { webhook.dig("events", it, "user", "gid") } },
       receipt: OK,
       handshake: Source::Handshake.new(
         says: "Asana checks this URL with a POST request that has a secret, and waits 10 seconds for postie to send it back. postie keeps the secret, and checks each webhook with it. A heartbeat comes every 8 hours.",

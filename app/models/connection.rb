@@ -6,10 +6,14 @@ class Connection < ApplicationRecord
   belongs_to :source
   belongs_to :destination
   has_many :deliveries
+  has_one :subscription
 
-  scope :paused, -> { where.not(paused_at: nil) }
+  # Those whose deliveries wait, whatever the destination does: for a person, or for the next hour of an AI agent.
+  scope :holding, -> { where.not(paused_at: nil).or(where(id: Subscription.holding.select(:connection_id))) }
+  scope :taking_events, -> { where.not(id: Subscription.closed.select(:connection_id)) }
 
   validate :transform_runs, if: :destination
+  validate :only_an_agent_subscribes
   validates :bundle_over, inclusion: { in: BUNDLE_OVER }, allow_nil: true
   validates :bundle_within, inclusion: { in: BUNDLE_WITHIN.keys }
 
@@ -30,9 +34,13 @@ class Connection < ApplicationRecord
 
   def paused? = paused_at?
 
-  # Why all its deliveries wait: it is :paused, or its destination is :throttled, :down or :catching_up. Or nil.
+  # Why all its deliveries wait: for an :approval, because it is :paused, because the hour of an agent is :full, or
+  # because its destination is :throttled, :down or :catching_up. Or nil.
   def hold
-    paused? ? :paused : (destination.health.to_sym unless destination.up?)
+    waits_for = subscription&.hold
+    return waits_for if waits_for == :approval
+
+    paused? ? :paused : waits_for || (destination.health.to_sym unless destination.up?)
   end
 
   # postie still takes every event, and its deliveries wait here. Neither of these two may lock this row FOR UPDATE:
@@ -70,6 +78,13 @@ class Connection < ApplicationRecord
     def change_lines
       Delivery.make_due(deliveries)
       destination.line_up
+    end
+
+    # An AI agent asks for a source itself, and a person only decides. So nobody connects one, or moves what it asked for.
+    def only_an_agent_subscribes
+      if subscription ? persisted? && (source_id_changed? || destination_id_changed?) : destination&.class&.subscribes?
+        errors.add(:destination, "is an AI agent, which subscribes to a source by itself")
+      end
     end
 
     def transform_runs

@@ -5,11 +5,15 @@ class TestDelivery
     def initialize(status:, title:, text:, answer: nil) = super
   end
 
-  def initialize(destination:, event:, transform:)
-    @destination, @event, @transform = destination, event, transform
+  def initialize(destination:, event:, transform:, subscription: nil)
+    @destination, @event, @transform, @subscription = destination, event, transform, subscription
   end
 
   def deliver
+    if (reason = not_for_the_agent)
+      return Result.new(status: "skip", title: "Nothing sent", text: reason)
+    end
+
     case Transform.run(@transform, @event.envelope, @destination.kind)
     in Transform::Sent(payload:) then post(payload)
     in Transform::Skipped then Result.new(status: "skip", title: "Nothing sent", text: "The transform skipped this event, so nothing went to #{@destination.name}.")
@@ -20,8 +24,16 @@ class TestDelivery
   end
 
   private
+    def not_for_the_agent
+      if @subscription&.waiting?
+        "Nothing goes to #{@destination.name} before you approve its subscription."
+      else
+        @subscription&.turns_away(@event)
+      end
+    end
+
     def post(payload)
-      outcome = @destination.deliver(Destination::Message.new(id: "postie-test-#{SecureRandom.hex(8)}", payload:, event: @event))
+      outcome = @destination.deliver(Destination::Message.new(id: "postie-test-#{SecureRandom.hex(8)}", payload:, event: @event, subscription: @subscription, test: true))
       exchange = outcome.exchange
       answer = exchange.response_body.presence&.truncate(500)
 

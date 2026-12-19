@@ -1,5 +1,7 @@
 module ConnectionsHelper
   HOLDS = {
+    approval: { label: "Waits for approval", tone: :warning, icon: :clock },
+    full: { label: "Waiting", tone: :info, icon: :clock },
     paused: { label: "Paused", tone: :info, icon: :pause },
     throttled: { label: "Waiting", tone: :info, icon: :clock },
     down: { label: "Retrying", tone: :warning, icon: :refresh },
@@ -22,6 +24,13 @@ module ConnectionsHelper
       last_answer = "Last answer #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
 
       case hold
+      when :approval
+        "#{destination.name} asked for these events. Nothing goes to it before you approve.#{" #{pluralize held, "event"} #{held == 1 ? "waits" : "wait"} for that." if held.positive?}"
+      when :full
+        safe_join [
+          "#{destination.name} takes #{connection.subscription.per_hour} an hour from #{connection.source.name}. ",
+          (held.positive? ? "Holding #{count}. The next goes at " : "A new event waits until "), clock(connection.subscription.full_until), "."
+        ]
       when :paused
         case held
         when 0 then "New events wait here until you resume."

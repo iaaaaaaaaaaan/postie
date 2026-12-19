@@ -5,7 +5,8 @@ require "net/http"
 module Destination::OverHttp
   extend ActiveSupport::Concern
 
-  Request = Data.define(:method, :uri, :headers, :body)
+  # `secrets` are those that only this request knows, next to the ones of the destination.
+  Request = Data.define(:method, :uri, :headers, :body, :secrets) { def initialize(secrets: [], **) = super }
 
   TIMEOUTS = { open_timeout: 5, read_timeout: 10, write_timeout: 10 }
   READ_LIMIT = 64.kilobytes
@@ -25,14 +26,19 @@ module Destination::OverHttp
       case response
       when Net::HTTPTooManyRequests then Destination::Retry.new(exchange, wait_for(response, body))
       when Net::HTTPServerError then Destination::Retry.new(exchange, nil)
-      else accepts?(response) ? Destination::Delivered.new(exchange, root_in(body)) : Destination::Rejected.new(exchange)
+      else
+        if accepts?(response) then Destination::Delivered.new(exchange, root_in(body))
+        elsif refuses?(response) then Destination::Rejected.new(exchange)
+        else Destination::Retry.new(exchange, nil)
+        end
       end
     rescue Timeout::Error
       Destination::Retry.new(unanswered(request, "#{who.upcase_first} did not answer in time."), nil)
     rescue SystemCallError, SocketError, IOError => error
       Destination::Retry.new(unanswered(request, "The request to #{who} failed. #{error.message}"), nil)
     rescue => error
-      Destination::Rejected.new(unanswered(request, "The request to #{who} failed. #{error.message}"))
+      unanswered = unanswered(request, "The request to #{who} failed. #{error.message}")
+      refuses?(nil) ? Destination::Rejected.new(unanswered) : Destination::Retry.new(unanswered, nil)
     end
   end
 
@@ -109,13 +115,19 @@ module Destination::OverHttp
       response.is_a?(Net::HTTPSuccess)
     end
 
+    # Whether another try would get the same answer, or fail the same way when there was none.
+    def refuses?(response) = true
+
+    # The IP address to connect to, for a kind that looks it up itself.
+    def address_of(uri) = nil
+
     # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over. Without
     # max_retries, Net::HTTP would send a PUT or a DELETE that got no answer a second time on its own.
     def send_out(request)
       uri = request.uri
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-      Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", max_retries: 0, **TIMEOUTS) do |http|
+      Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", ipaddr: address_of(uri), max_retries: 0, **TIMEOUTS) do |http|
         http.request(Net::HTTPGenericRequest.new(request.method, true, true, uri.request_uri, request.headers), request.body) do |response|
           body = "".b
           response.read_body do |chunk|
@@ -150,7 +162,7 @@ module Destination::OverHttp
 
     # The secrets as they are, and as JSON and a URL write them.
     def kept_out(request)
-      forms = [ *secrets, *credentials_in(request.headers) ].compact_blank.reject { it.size < SHORT }.flat_map { [ it, JSON.generate(it)[1..-2], ERB::Util.url_encode(it) ] }.uniq.sort_by { -it.size }
+      forms = [ *secrets, *request.secrets, *credentials_in(request.headers) ].compact_blank.reject { it.size < SHORT }.flat_map { [ it, JSON.generate(it)[1..-2], ERB::Util.url_encode(it) ] }.uniq.sort_by { -it.size }
 
       Regexp.union(forms.map { |form| Regexp.new(form.split("/", -1).map { Regexp.escape(it) }.join(PLAIN_OR_ESCAPED_SLASH.to_s)) })
     end
