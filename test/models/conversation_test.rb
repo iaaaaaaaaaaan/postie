@@ -22,7 +22,7 @@ class ConversationTest < ActiveJob::TestCase
     @endpoint.stop
     answers = [ [ 403, {}, [ "{}" ] ], [ 200, {}, [ '{"event_id":"$ok:example.org"}' ] ], [ 200, {}, [ '{"event_id":"$next:example.org"}' ] ] ]
     @endpoint = start_endpoint { answers.shift }
-    @connection.destination.update!(homeserver: @endpoint.url)
+    @connection.destination.update!(homeserver: @endpoint.url, access_token: "secret_token")
 
     receive({ pr: 45 }, { pr: 45 }, { pr: 45 })
 
