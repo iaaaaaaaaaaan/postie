@@ -73,7 +73,7 @@ Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED
 | `letter:Text` | click a link in the newest mail, after `mail:N` |
 | `toggle:Text` | open or close a menu by the text of its `<summary>` |
 | `fill:Label=value` | fill a field by label, placeholder, name, or id |
-| `check:Label` / `uncheck:Label` / `select:Option@Label` | form controls |
+| `check:Label` / `uncheck:Label` / `choose:Label` / `select:Option@Label` | form controls |
 | `see:Text` / `wait:Text` | assert visible text (5 s / 15 s wait) |
 | `nosee:Text` | assert text is absent |
 | `title:Text` | assert the `<title>` |

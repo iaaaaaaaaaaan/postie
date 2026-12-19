@@ -1,0 +1,39 @@
+<% content_for :title, "The wire" %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
+
+<%= live_page :wire, class: "wire" do %>
+  <% if @sources.empty? %>
+    <%= render "wire/first_source" %>
+  <% elsif @sources.sum(&:events_count).zero? %>
+    <%= render "wire/first_event", source: @wire.source || @sources.first %>
+    <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
+  <% else %>
+    <header class="wire-header">
+      <h1 class="page-header-title">The wire</h1>
+      <p class="wire-rate"><%= wire_rate %></p>
+    </header>
+
+    <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected } %>
+    <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
+    <%= render "wire/filters", wire: @wire, sources: @sources %>
+
+    <% if @wire.before %>
+      <div><%= ui_button "Back to the newest", href: root_path(@wire.with(before: nil, limit: nil)), icon: :arrow_up %></div>
+    <% end %>
+
+    <% if @wire.lines.any? %>
+      <%= render "wire/lines", lines: @wire.lines %>
+    <% else %>
+      <%= render "ui/panel" do %>
+        <%= render "ui/empty_state", **empty_wire(@wire) %>
+      <% end %>
+    <% end %>
+
+    <footer class="wire-footer">
+      <% if older = @wire.older %>
+        <%= ui_button "Show older events", href: root_path(older), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
+      <% end %>
+      <p>Times are UTC.</p>
+    </footer>
+  <% end %>
+<% end %>

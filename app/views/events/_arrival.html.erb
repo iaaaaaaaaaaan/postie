@@ -21,6 +21,6 @@
 <% if reading = SourcesHelper::READINGS[event.read_as] %>
   <p><%= reading %></p>
   <%= render "ui/disclosure", title: "The body as it came" do %>
-    <%= render "ui/code_block", title: event.raw_body.size > 10_000 ? "Its first 10,000 characters" : "Body", code: event.raw_body.first(10_000) %>
+    <%= render "ui/code_block", title: event.raw_start.size > Event::Wired::RAW_SHOWN ? "Its first 10,000 characters" : "Body", code: event.raw_start.first(Event::Wired::RAW_SHOWN) %>
   <% end %>
 <% end %>

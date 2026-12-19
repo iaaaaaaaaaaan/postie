@@ -9,6 +9,7 @@ class Event < ApplicationRecord
 
   after_create :deliver_later, unless: :repeat?
   after_create_commit -> { @stored_at = Time.current }
+  include Wired # After the line above, so that its signal does not count as storing.
 
   scope :newest_first, -> { order(id: :desc) }
   scope :previews, -> { select(:id, :source_id, :created_at, "left(body, 200) AS preview").includes(:source) }

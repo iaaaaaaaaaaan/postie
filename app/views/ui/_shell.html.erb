@@ -1,34 +1,43 @@
-<%# locals: (nav:, account: nil) -%>
+<%# locals: (nav:, alarm: nil, needs: [], foot: nil) -%>
 <div class="shell">
   <%= ui_button "Skip to content", href: "#main", variant: :primary, class: "shell-skip" %>
 
-  <header class="shell-sidebar">
-    <div class="shell-bar">
-      <%= render "ui/brand" %>
-
-      <%= ui_button "Menu", icon: :menu, class: "shell-toggle",
-            aria: { expanded: false, controls: "shell-menu" },
-            data: { controller: "disclosure", action: "disclosure#toggle turbo:before-cache@window->disclosure#collapse" } %>
-    </div>
-
-    <div id="shell-menu" class="shell-menu">
-      <nav class="shell-nav" aria-label="Main">
-        <ul>
-          <% nav.each do |item| %>
-            <li>
-              <%= link_to item[:href], class: "shell-link", aria: { current: ("page" if item[:current]) } do %>
-                <%= ui_icon item[:icon] %>
-                <%= item[:label] %>
-              <% end %>
-            </li>
-          <% end %>
-        </ul>
-      </nav>
-
-      <% if account %>
-        <div class="shell-account"><%= account %></div>
+  <header class="shell-rail">
+    <div class="shell-top">
+      <%= link_to root_path, class: "shell-home", aria: { label: "Postie, the wire" } do %>
+        <%= render "ui/brand" %>
       <% end %>
+      <%= alarm %>
     </div>
+
+    <nav class="shell-nav" aria-label="Main">
+      <ul class="shell-places">
+        <%= render partial: "ui/shell_place", collection: nav.reject { |place| place[:foot] }, as: :place %>
+        <% if needs.any? %>
+          <li class="shell-needs">
+            <p class="shell-needs-title">Needs you</p>
+            <ul>
+              <% needs.each do |need| %>
+                <li>
+                  <%= link_to need[:href], class: token_list("shell-need", UiHelper::TONES.fetch(need[:tone])[:class]) do %>
+                    <%= ui_icon need[:icon] %>
+                    <span class="shell-need-name"><%= need[:label] %></span>
+                    <span class="shell-need-count"><%= need[:count] %></span>
+                  <% end %>
+                </li>
+              <% end %>
+            </ul>
+          </li>
+        <% end %>
+      </ul>
+
+      <ul class="shell-places shell-foot">
+        <%= render partial: "ui/shell_place", collection: nav.select { |place| place[:foot] }, as: :place %>
+        <% if foot %>
+          <li class="shell-foot-more"><%= foot %></li>
+        <% end %>
+      </ul>
+    </nav>
   </header>
 
   <main id="main" class="shell-main" tabindex="-1">

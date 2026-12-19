@@ -4,14 +4,16 @@
   <% if deliveries.any? %>
     <ul class="list">
       <% deliveries.each do |delivery| %>
-        <li class="list-item">
+        <li class="list-item" id="<%= dom_id delivery %>">
           <div>
             <p class="list-title"><%= delivery.connection.destination.name %></p>
             <% if delivery.last_error %>
               <p><%= delivery.last_error %></p>
+            <% elsif delivery.state == :retrying %>
+              <p>Next try: <%= delivery_reason delivery %>.</p>
             <% end %>
           </div>
-          <span><%= ui_status delivery.status %></span>
+          <span><%= ui_status delivery.state %></span>
           <% if delivery.attempts.any? %>
             <div class="list-details">
               <% delivery.attempts.chunk(&:answer).each do |_, (*earlier, last)| %>

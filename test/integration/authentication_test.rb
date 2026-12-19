@@ -2,8 +2,11 @@ require "test_helper"
 
 class AuthenticationTest < ActionDispatch::IntegrationTest
   {
+    "/" => %i[ get ],
+    "/account" => %i[ get ],
     "/events" => %i[ get ],
     "/events/1" => %i[ get ],
+    "/events/1/body" => %i[ get ],
     "/connections" => %i[ get post ],
     "/connections/new" => %i[ get ],
     "/connections/1" => %i[ patch put delete ],
@@ -28,12 +31,6 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
         assert_redirected_to new_session_path
       end
     end
-  end
-
-  test "the root leads to sign-in" do
-    get root_path
-    follow_redirect!
-    assert_redirected_to new_session_path
   end
 
   test "the health check needs no session" do

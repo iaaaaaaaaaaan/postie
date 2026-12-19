@@ -1,0 +1,33 @@
+<%# locals: (event:) -%>
+<% status = line_status(event) %>
+<li class="line" id="<%= dom_id event, :line %>" data-live-target="line">
+  <%= link_to event_path(event), class: "line-link" do %>
+    <%= time_tag event.created_at, event.created_at.strftime("%T"), class: "line-time" %>
+    <span class="<%= token_list "line-bead", UiHelper::TONES.fetch(status[:tone])[:class] %>"><%= ui_icon status[:icon], label: status[:label] %></span>
+    <span class="line-words">
+      <strong><%= event.source.name %></strong>
+      <span><%= event.summary.title %></span>
+      <% if event.summary.detail %>
+        <span class="line-detail"><%= event.summary.detail %></span>
+      <% end %>
+      <% line_notes(event).each do |note| %>
+        <span class="line-note"><%= note %></span>
+      <% end %>
+    </span>
+  <% end %>
+
+  <ul class="line-ends">
+    <%= render partial: "wire/delivery", collection: event.deliveries.sort_by(&:id) %>
+    <% if event.deliveries.empty? %>
+      <li class="line-end line-end-none">
+        <% if event.held_back? %>
+          A repeat, not sent again
+        <% elsif event.source.connections.any? %>
+          Arrived before its connection
+        <% else %>
+          Not connected
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+</li>

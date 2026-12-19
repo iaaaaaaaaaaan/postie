@@ -1,0 +1,22 @@
+<%# locals: (wire:, sources:) -%>
+<% choose = { action: "filter#submit" } %>
+<%= form_with url: root_path, method: :get, class: "wire-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do %>
+  <div class="chips" role="group" aria-label="Show events from">
+    <%= wire_chip "All sources", radio_button_tag(:source_id, "", wire.source.nil?, data: choose), count: counted(sources) %>
+    <% sources.each do |source| %>
+      <%= wire_chip source.name, radio_button_tag(:source_id, source.id, wire.source == source, data: choose), count: counted([ source ]) %>
+    <% end %>
+    <%= wire_chip "Needs attention", check_box_tag(:attention, 1, wire.attention?, data: choose), icon: :x_circle %>
+  </div>
+
+  <div class="wire-find">
+    <%= search_field_tag :find, wire.find, id: "wire-find", class: "input", placeholder: "Find in events", autocapitalize: "off", spellcheck: false,
+          aria: { label: "Find in events" }, data: { action: "filter#type" } %>
+    <div class="select">
+      <%= select_tag :range, options_for_select(WireHelper::RANGES.invert, wire.range), id: "wire-range", class: "input", include_blank: "Any time",
+            aria: { label: "How far back" }, data: choose %>
+      <%= ui_icon :chevron_down %>
+    </div>
+    <%= ui_button "Find", type: "submit", class: "wire-find-go" %>
+  </div>
+<% end %>

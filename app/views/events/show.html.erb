@@ -1,16 +1,28 @@
 <% content_for :title, "Event #{@event.id}" %>
-<%= render "ui/page_header", title: "Event #{@event.id}" %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
-<%= turbo_frame_tag @event, target: "_top", class: "stack" do %>
-  <%= render "ui/attributes", items: {
-        "Received (UTC)" => received_at(@event),
-        "Source" => link_to(@event.source.name, source_path(@event.source)),
-        "Size" => number_to_human_size(@event.body.bytesize)
-      } %>
-  <%= render "events/arrival", event: @event %>
-  <%= render "events/deliveries", deliveries: @deliveries %>
-  <%= render "ui/code_block", title: "Payload", code: pretty_payload(@event) %>
-  <%= render "ui/panel", title: "Headers" do %>
-    <%= render "ui/attributes", items: @event.headers.sort %>
+<%= live_page @event, class: "stack" do %>
+  <div id="back-to-wire" data-turbo-permanent><%= ui_button "Back to the wire", href: back_to_wire_path, icon: :chevron_left, size: :sm, data: { controller: "back", action: "turbo:click->back#follow" } %></div>
+  <%= render "ui/page_header", title: "Event #{@event.id}" %>
+  <p class="line-words">
+    <strong><%= @event.source.name %></strong>
+    <span><%= @event.summary.title %></span>
+    <% if @event.summary.detail %>
+      <span class="line-detail"><%= @event.summary.detail %></span>
+    <% end %>
+  </p>
+
+  <%= turbo_frame_tag @event, target: "_top", class: "stack" do %>
+    <%= render "ui/attributes", items: {
+          "Received (UTC)" => received_at(@event),
+          "Source" => link_to(@event.source.name, source_path(@event.source)),
+          "Size" => number_to_human_size(@event.size)
+        } %>
+    <%= render "events/arrival", event: @event %>
+    <%= render "events/deliveries", deliveries: @deliveries %>
+    <%= render "events/payload", event: @event %>
+    <%= render "ui/panel", title: "Headers" do %>
+      <%= render "ui/attributes", items: @event.headers.sort %>
+    <% end %>
   <% end %>
 <% end %>

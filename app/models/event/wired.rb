@@ -1,0 +1,40 @@
+# What the wire and the page of an event read. A body can have 10 MiB, and so can what came instead of it, so neither
+# loads what it cannot show.
+module Event::Wired
+  extend ActiveSupport::Concern
+
+  DESCRIBED = 64.kilobytes
+  SHOWN = 128.kilobytes
+  RAW_SHOWN = 10_000 # characters
+
+  included do
+    after_create_commit -> { OpenPages.refresh(:wire) }
+    after_update_commit -> { OpenPages.refresh(:wire, self) }
+
+    scope :described, -> { without_body("CASE WHEN octet_length(events.body) <= #{DESCRIBED} THEN events.body END AS described_body") }
+    scope :shown, -> do
+      without_body "octet_length(events.body) AS body_size", "left(events.raw_body, #{RAW_SHOWN + 1}) AS raw_start",
+        "CASE WHEN octet_length(events.body) <= #{SHOWN} THEN events.body ELSE left(events.body, #{SHOWN}) END AS shown_body"
+    end
+    # The size is that of the body as it came.
+    scope :without_body, ->(*columns) { select(column_names - %w[ body raw_body ], "octet_length(coalesce(events.raw_body, events.body)) AS size", *columns) }
+  end
+
+  def summary
+    @summary ||= Event::Summary.new(name, has_attribute?(:described_body) ? described_body : (shown_body if body_size <= DESCRIBED))
+  end
+
+  # PostgreSQL cuts after so many characters, and these can have 4 bytes each.
+  def shown_start
+    shown_body.byteslice(0, SHOWN).scrub("")
+  end
+
+  def shown_whole?
+    body_size <= SHOWN
+  end
+
+  # The worst thing that happened to it, or nil when no connection took it.
+  def state
+    Delivery::STATES.find { |state| deliveries.any? { it.state == state } }
+  end
+end

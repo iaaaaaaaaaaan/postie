@@ -8,7 +8,7 @@
 #   letter:Text              click a link in the newest mail, after mail:N
 #   toggle:Text              open or close a menu by the text of its <summary>
 #   fill:Label=value         fill a field by its label, placeholder, name or id
-#   check:Label | uncheck:Label | select:Option@Label
+#   check:Label | uncheck:Label | choose:Label | select:Option@Label
 #   see:Text                 assert text is visible (waits up to 5s)
 #   nosee:Text               assert text is absent
 #   title:Text               assert the page <title> equals Text
@@ -65,6 +65,7 @@ begin
     when "fill"   then label, value = arg.split("=", 2); page.fill_in(label, with: value)
     when "check"  then page.check(arg)
     when "uncheck" then page.uncheck(arg)
+    when "choose" then page.choose(arg)
     when "select" then opt, label = arg.split("@", 2); page.select(opt, from: label)
     when "see"    then page.assert_text(arg)
     when "wait"   then page.assert_text(arg, wait: 15)

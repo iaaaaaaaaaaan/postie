@@ -1,0 +1,12 @@
+<%# locals: (source:) -%>
+<% url = hook_url(source.token) %>
+<section class="beacon">
+  <span class="beacon-pulse"></span>
+  <p role="status">Listening for the first webhook from <strong><%= source.name %></strong></p>
+  <h1 class="page-header-title">Send a webhook here</h1>
+  <div class="beacon-ways">
+    <%= render "ui/code_block", title: "URL", code: url %>
+    <%= render "ui/code_block", title: "Or try it from a terminal", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
+  </div>
+  <p>It shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
+</section>

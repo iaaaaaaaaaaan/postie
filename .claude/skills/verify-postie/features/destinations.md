@@ -13,7 +13,7 @@
 
 ## How to get to it (user POV)
 
-- Click **Destinations** in the navigation. On a phone, click **Menu** first.
+- Click **Destinations** in the navigation. On a phone, click **Targets** in the bar at the bottom.
 - Click **New destination** on **Destinations**, or click the name of a destination.
 - Click **New destination** on **New connection** when there are no destinations.
 - Click **Delete** on a destination.

@@ -1,0 +1,8 @@
+<section class="beacon">
+  <h1 class="page-header-title">Name a source to get its URL</h1>
+  <p>A source is one place that sends you webhooks.</p>
+  <%= form_with model: Source.new, class: "beacon-form" do |form| %>
+    <%= form.text_field :name, label: "What will send you webhooks?", required: true, autocomplete: "off" %>
+    <%= form.submit "Get a URL" %>
+  <% end %>
+</section>

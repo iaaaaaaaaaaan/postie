@@ -34,7 +34,7 @@ class UiHelperTest < ActionView::TestCase
     assert_select fragment(view.ui_icon(:search, label: "Search")), "svg[role=img][aria-label=Search]"
   end
 
-  { pending: "Pending", delivered: "Delivered", skipped: "Skipped", failed: "Failed" }.each do |status, label|
+  { queued: "Queued", retrying: "Retrying", delivered: "Delivered", skipped: "Skipped", failed: "Failed" }.each do |status, label|
     test "a #{status} delivery shows an icon and a label" do
       badge = fragment(view.ui_status(status.to_s))
 
@@ -73,18 +73,36 @@ class UiHelperTest < ActionView::TestCase
 
   test "the navigation marks the item that the screen names" do
     shell = fragment(view.render("ui/shell", nav: [
-      { label: "Events", href: "/events", icon: :events },
+      { label: "The wire", short: "Wire", href: "/", icon: :wire },
       { label: "Sources", href: "/sources", icon: :sources, current: true }
     ]) { "Body" })
 
-    assert_equal [ "Sources" ], shell.css("[aria-current=page]").map { |link| link.text.strip }
+    assert_equal [ "Sources" ], shell.css("[aria-current=page] .shell-place-label").map(&:text)
   end
 
-  test "the menu of the shell holds the account" do
-    shell = fragment(view.render("ui/shell", nav: [], account: "one@example.com") { "Body" })
-    menu = shell.at_css("button[aria-controls]")["aria-controls"]
+  test "a place of the navigation says what is happening there, and the places at the foot come last" do
+    shell = fragment(view.render("ui/shell", nav: [
+      { label: "Your account", short: "Account", href: "/account", icon: :person, foot: true },
+      { label: "Connections", short: "Connect", href: "/connections", icon: :connections, live: "1 of 2 failing", tone: :danger }
+    ], foot: "Sign out") { "Body" })
 
-    assert_includes shell.at_css("##{menu}").text, "one@example.com"
+    assert_equal [ [ "Connections", "Connect", "1 of 2 failing" ], [ "Your account", "Account" ] ],
+      shell.css(".shell-place").map { |place| place.css("> span:not(.shell-place-icon)").map(&:text) }
+    assert_select shell, ".shell-place:has(.shell-place-dot)", text: /Connections/, count: 1
+    assert_select shell, ".shell-foot", text: /Your account.*Sign out/m
+  end
+
+  test "the bars of an hour have the height of their count, and a title in words" do
+    bars = Array.new(12) { Wire::Strip::Bar.new(delivered: 0, troubled: 0, unsent: 0) }
+    bars[10] = Wire::Strip::Bar.new(delivered: 2, troubled: 1, unsent: 1)
+    bars[11] = Wire::Strip::Bar.new(delivered: 8, troubled: 0, unsent: 0)
+    chart = fragment(view.render("ui/hour_bars", bars:, ceiling: 8)).at_css("svg")
+
+    assert_equal "Events every 5 minutes, the last hour. Most 8, the last 5 min. 1 failed or retrying.", chart["aria-label"]
+    assert_equal [ "60 to 55 min ago: 0 events", "10 to 5 min ago: 4 events, 1 failed or retrying, 1 not sent", "The last 5 min: 8 events" ],
+      chart.css("title").map(&:text).values_at(0, 10, 11)
+    assert_equal [ [ "hour-bar-delivered", "19.0", "5.0" ], [ "hour-bar-troubled", "16.5", "2.5" ], [ "hour-bar-unsent", "14.0", "2.5" ], [ "hour-bar-delivered", "4.0", "20.0" ] ],
+      chart.css("rect:not(.hour-bar-hit)").map { it.to_h.values_at("class", "y", "height") }
   end
 
   test "the chart ceiling is the next round number" do

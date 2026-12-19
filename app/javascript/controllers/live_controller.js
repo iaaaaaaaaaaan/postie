@@ -1,0 +1,199 @@
+import { Controller } from "@hotwired/stimulus"
+import { Turbo } from "@hotwired/turbo-rails"
+
+const SHORTEST = 1000
+const LONGEST = 30_000
+const MINUTE = 60_000
+const RESTING = 30_000
+
+// Keeps an open page true: on each signal, and every minute for the times on it, it asks for the same page again and
+// Turbo morphs it. Turbo's own refresh waits until the signals pause, which on a busy postie they never do, and drops
+// one that comes during another visit.
+export default class extends Controller {
+  static targets = [ "stream", "line", "older" ]
+
+  connect() {
+    this.pause = SHORTEST
+    this.touched = new WeakSet()
+    this.top = 0
+    this.clock = setInterval(() => this.ask(), MINUTE)
+
+    this.observer = new MutationObserver(() => this.catchUp())
+    this.observer.observe(this.streamTarget, { attributeFilter: [ "connected" ] })
+    this.catchUp()
+  }
+
+  disconnect() {
+    this.observer.disconnect()
+    clearInterval(this.clock)
+    clearTimeout(this.timer)
+  }
+
+  // No stream repeats what it said before this page listened, at first or after a sleep.
+  catchUp() {
+    if (this.streamTarget.hasAttribute("connected")) this.ask()
+  }
+
+  hear(event) {
+    if (event.target.getAttribute("action") !== "refresh") return
+
+    event.preventDefault()
+    this.ask()
+  }
+
+  look() {
+    if (!document.hidden) this.ask()
+  }
+
+  ask() {
+    this.timer ??= setTimeout(() => this.refresh(), this.pause)
+  }
+
+  refresh() {
+    this.timer = null
+    if (document.hidden) return
+    if (this.leaving || this.started) return this.ask()
+
+    this.started = performance.now()
+    this.refreshing = true
+    Turbo.visit(window.location.href, { action: "replace" })
+    this.refreshing = false
+  }
+
+  // A visit of the person comes first, and cancels one of this page. Nobody waits for one of this page, so it takes back
+  // what Turbo says for each visit, that the page is busy. A screen reader can skip a busy page.
+  leave(event) {
+    this.leaving = !this.refreshing
+    this.extending = this.hasOlderTarget && event.detail.url === this.olderTarget.href
+
+    if (this.leaving) {
+      this.started = null
+    } else {
+      document.documentElement.removeAttribute("aria-busy")
+    }
+  }
+
+  // A form is on its way before Turbo says so with a visit. When it does not arrive, the person is still here.
+  stay(event) {
+    if (event.detail.success === false) this.leaving = false
+  }
+
+  // Turbo forgets the place of a page with each visit, also with one of this page, and saves it only when the page
+  // scrolls. Without this, Back leads to the top.
+  // A page that takes long to make is asked for less often.
+  arrive() {
+    this.leaving = false
+    dispatchEvent(new Event("scroll"))
+    if (!this.started) return
+
+    this.pause = Math.min(Math.max(5 * (performance.now() - this.started), SHORTEST), LONGEST)
+    this.started = null
+  }
+
+  // While postie restarts, the page stays as it is and asks again later.
+  receive(event) {
+    if (this.started && event.target === document.documentElement && event.detail.fetchResponse.serverError) this.wait(event)
+  }
+
+  miss(event) {
+    if (this.started && event.target === document.documentElement) this.wait(event)
+  }
+
+  wait(event) {
+    event.preventDefault()
+    this.started = null
+    this.pause = 5 * SHORTEST
+    this.ask()
+  }
+
+  // A page with a line that a person holds still has to end with its last one.
+  reach({ detail: { url } }) {
+    if (this.refreshing && this.heldLine()) url.searchParams.set("last", this.lineTargets.at(-1).id.match(/\d+$/))
+  }
+
+  // Keeps the line of a person where it is, whatever comes in or changes above it. Browsers can do that for the first
+  // line on the screen, but not when Turbo morphs this page, and never at the top of one.
+  hold({ detail }) {
+    if (!this.started && !this.extending) return
+
+    const { render } = detail
+
+    detail.render = (page, newPage) => {
+      const { atTop } = this
+      const line = this.line = this.heldLine(newPage)
+      const before = line?.getBoundingClientRect().top
+
+      render(page, newPage)
+
+      if (line) {
+        this.scroll(line.getBoundingClientRect().top - before)
+      } else if (atTop && scrollY > 0 && !this.pointing) {
+        scrollTo(0, 0)
+      }
+      this.top = atTop ? scrollY : 0
+    }
+  }
+
+  // Scrolls also where the page is too short for it.
+  scroll(distance) {
+    const { style } = this.element
+
+    style.minBlockSize = `${innerHeight + distance - this.element.getBoundingClientRect().top}px`
+    style.marginBlockStart = `${Math.max(0, -distance - scrollY)}px`
+    if (distance) scrollBy(0, distance)
+  }
+
+  // Also where postie scrolled from there to hold a line. A person who scrolls on from that place reads.
+  get atTop() {
+    return scrollY <= 0 || scrollY === this.top
+  }
+
+  // The line that a person points at, has focused or reads. A person at the top of the page reads what comes in.
+  heldLine(newPage = document) {
+    const lines = this.lineTargets.filter((line) => {
+      const { top, bottom } = line.getBoundingClientRect()
+      return bottom > 0 && top < innerHeight
+    })
+    const chosen = lines.find((line) => line.matches(":hover")) ?? lines.find((line) => line.contains(document.activeElement))
+    if (chosen && this.pointing) return chosen
+    if (this.atTop) return null
+
+    const staying = lines.filter((line) => newPage.querySelector(`#${line.id}`))
+    return staying.find((line) => line === chosen) ?? staying.find((line) => line.getBoundingClientRect().top >= 0) ?? staying[0]
+  }
+
+  // With the mouse or the keyboard. After a while without either, a person only watches.
+  point() {
+    this.pointed = performance.now()
+  }
+
+  // In Safari, a mouse that rests also moves when the page scrolls under it.
+  move({ screenX, screenY }) {
+    if (screenX !== this.x || screenY !== this.y) this.point()
+    this.x = screenX
+    this.y = screenY
+  }
+
+  get pointing() {
+    return performance.now() - this.pointed < RESTING
+  }
+
+  // What a person types, opens or points at is theirs.
+  spareElement(event) {
+    const element = event.target
+    const focused = element === document.activeElement && element.matches("input, select")
+    const typed = element.matches("input") && element.value !== element.defaultValue
+    const held = element === this.line && !event.detail.newElement
+
+    if (focused || (this.started && (typed || held))) event.preventDefault()
+  }
+
+  spareAttribute(event) {
+    if (event.detail.attributeName === "open" && this.touched.has(event.target)) event.preventDefault()
+  }
+
+  touch(event) {
+    const details = event.target.closest("summary")?.parentElement
+    if (details) this.touched.add(details)
+  }
+}

@@ -61,8 +61,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "next_attempt_at", null: false
-    t.index ["connection_id"], name: "index_deliveries_on_connection_id"
+    t.index ["connection_id", "status", "created_at"], name: "index_deliveries_on_connection_id_and_status_and_created_at", include: ["event_id"]
+    t.index ["created_at"], name: "index_deliveries_on_created_at"
     t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true
+    t.index ["event_id"], name: "index_deliveries_on_event_id_unless_settled", where: "(((status)::text = 'pending'::text) OR ((status)::text = 'failed'::text))"
     t.index ["next_attempt_at"], name: "index_deliveries_on_next_attempt_at", where: "((status)::text = 'pending'::text)"
   end
 
@@ -95,10 +97,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_234657) do
     t.datetime "sent_anyway_at"
     t.bigint "old_url_id"
     t.bigint "old_secret_id"
+    t.index ["created_at"], name: "index_events_on_created_at"
     t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "(old_secret_id IS NOT NULL)"
     t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "(old_url_id IS NOT NULL)"
+    t.index ["source_id", "id"], name: "index_events_on_source_id_and_id"
     t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "(sender_id IS NOT NULL)"
-    t.index ["source_id"], name: "index_events_on_source_id"
   end
 
   create_table "handles", force: :cascade do |t|

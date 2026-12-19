@@ -18,6 +18,7 @@ postie is a young Rails 8.1 app. It has users who sign in with a password or wit
 - Use `verify browse` for anything a user sees, and `verify http` for status codes, headers, and machine endpoints.
 - Find elements by visible text, labels, and titles, not CSS paths or position.
 - Treat every command as literal. Keep quoted text unchanged.
+- The navigation names up to three connections in trouble. After a click on a place, wait with `path:` before the click on a row.
 - Run `verify stop <RUN_ID>` when done. Evidence in `tmp/verify-evidence/<RUN_ID>/` is kept.
 
 ## Proof and skip reporting
@@ -48,11 +49,12 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Deliveries](./deliveries.md) covers what becomes of the messages of a webhook when Slack cannot take them yet, or when the server dies while it sends them.
 - [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the channels, mail addresses and HTTP endpoints that receive messages.
 - [HTTP endpoints](./endpoints.md) covers what an HTTP endpoint gets: its signed request, **Send test**, and a transform in JavaScript.
-- [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and `/events`, where signed-in users read them.
+- [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and the page of an event.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
 - [Issues, queues and buckets](./records.md) covers GitHub Issues, Linear, Amazon SQS and S3: the issue that events with one value share, the message and the object, and **Send test** for each.
 - [SCIM](./scim.md) covers `/scim/v2/Users`, where Okta, and other SCIM 2.0 clients such as authentik, add users, change their email addresses, and deactivate and reactivate them.
 - [Sign-in](./sign-in.md) covers `/session/new`, `/passwords/new`, the password links, and sign-out.
 - [Sign-in with SSO](./sso.md) covers **Sign in with SSO**, which signs in through one OpenID Connect provider, and the mock provider that stands in for Okta.
 - [Sources](./sources.md) covers `/sources`, where signed-in users manage the services that send webhooks, their URLs, the signature check of their webhooks, the old URLs and secrets that still work, and the requests that postie refused.
-- [Users](./users.md) covers `/users`, where signed-in users add other users, give them handles, and turn off their access.
+- [The wire](./wire.md) covers `/`, the first screen, where signed-in users see whether their webhooks get through, and the navigation.
+- [Users](./users.md) covers `/users`, where signed-in users add other users, give them handles, and turn off their access, and `/account`.

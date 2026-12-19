@@ -1,0 +1,58 @@
+@layer components {
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+
+  .chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-block-size: var(--control-sm);
+    padding-inline: var(--space-12);
+    border-radius: var(--radius-full);
+    background: var(--color-raised);
+    color: var(--color-text);
+
+    &:hover {
+      background: var(--color-hover);
+    }
+
+    &:has(:checked) {
+      background: var(--color-selected);
+      font-weight: 600;
+    }
+
+    /* The whole chip is the field. */
+    input {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      margin: 0;
+      border: 1px solid var(--color-border-control);
+      border-radius: inherit;
+      appearance: none;
+      cursor: pointer;
+
+      &:checked {
+        border-color: var(--color-accent);
+      }
+    }
+
+    :not(input) {
+      position: relative;
+      pointer-events: none;
+    }
+  }
+
+  .chip-count {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+    line-height: var(--line-sm);
+  }
+}

@@ -23,9 +23,12 @@ module DesignAudit
   AXE_AUDIT = <<~JS
     const [ context, options, done ] = arguments
 
-    // axe cannot tell that a menu or a dialog covers the page, and mixes the page into its background.
+    // axe cannot tell that a menu or a dialog covers the page, and mixes the page into its background. Nor can it tell
+    // that a person scrolls what is under the navigation of a phone.
     const cover = new CSSStyleSheet()
-    if (context !== "html") cover.replaceSync(`body * { visibility: hidden } ${context}, ${context} * { visibility: visible }`)
+    cover.replaceSync(context === "html"
+      ? ".shell-nav { position: static }"
+      : `body * { visibility: hidden } ${context}, ${context} * { visibility: visible }`)
     document.adoptedStyleSheets = [ cover ]
 
     const nodes = (rules, ids) => rules
@@ -78,7 +81,10 @@ module DesignAudit
   def assert_design(label, within: "html", lacking: [])
     execute_script Axe::Configuration.instance.jslib unless evaluate_script("'axe' in window")
 
-    [ evaluate_script(RENDERED_AUDIT), evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) ].each do |result|
+    # Capybara gives a script no more time than it waits for an element, and axe needs more for a long page on a slow machine.
+    audits = [ evaluate_script(RENDERED_AUDIT), using_wait_time(30) { evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) } ]
+
+    audits.each do |result|
       assert_empty result["failures"], label
       result["checked"].each do |name, count|
         if lacking.include?(name)
