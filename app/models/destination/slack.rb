@@ -14,7 +14,7 @@ class Destination::Slack < Destination
   def self.handle = Handle::Kind.new("Slack member ID", "U024BE7LH", /\A[UW][A-Z0-9]{2,}\z/, "starts with U or W, like U024BE7LH")
 
   private
-    def accepts?(response)
+    def accepts?(response, _)
       response.is_a?(Net::HTTPOK)
     end
 end

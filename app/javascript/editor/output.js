@@ -149,6 +149,26 @@ export class OutputPane {
     ].filter(Boolean)
   }
 
+  // An issue, a message in a queue or an object in a bucket, as it will be there, and the request that makes it.
+  // The server says what is about it, such as the issue that this event comments on, which keeps its title and labels.
+  record(payload, input, { shown }) {
+    const { state: { request }, destination } = this.editor
+    if (!request || request.id !== input.event.id) return [ h("p", { class: "editor-note", text: "Preparing the request…" }) ]
+    const body = typeof payload.body === "string" ? payload.body : JSON.stringify(payload.body), closed = payload.state === "closed"
+    return [
+      h("h3", { class: "output-title", text: destination.words.preview }),
+      h("div", { class: "output-request" },
+        h("dl", { class: "output-headers" }, Object.entries(request.about).map(([ name, value ]) => entry(name, value))),
+        request.opens && h("p", { class: "output-subject", text: payload.title }),
+        request.opens && h("p", { class: "output-tags" }, h("span", { class: `badge ${closed ? "tone-neutral" : "tone-success"}`, text: closed ? "Closed" : "Open" }),
+          (payload.labels || []).map((label) => h("span", { class: "badge tone-neutral", text: label }))),
+        !shown ? h("pre", { class: "output-body", tabindex: "0", text: pretty(body) }) : (request.opens || !closed) && h("p", { class: "output-message-body" }, this.preview(shown))),
+      h("h3", { class: "output-title", text: "Request" }),
+      h("p", { class: "output-request-line", text: request.request_line }),
+      request.request_body !== body && h("pre", { class: "output-payload", tabindex: "0", text: pretty(request.request_body) })
+    ].filter(Boolean)
+  }
+
   reason(result) {
     const stop = result.trace && result.trace.stop
     if (!stop) return "The code returned null, so postie sends nothing."

@@ -1,6 +1,6 @@
 # Destinations
 
-`/destinations` lists the destinations of postie. A destination is of a kind. Slack stands for one channel, and holds the URL of its incoming webhook. [Chats and mail](./chats.md) covers the other kinds that take a message, and [HTTP endpoints](./endpoints.md) the kind that takes a request. A signed-in user can create, edit, and delete destinations. [Connections](./connections.md) covers what postie sends to them.
+`/destinations` lists the destinations of postie. A destination is of a kind. Slack stands for one channel, and holds the URL of its incoming webhook. [Chats and mail](./chats.md) covers the other kinds that take a message, [Issues, queues and buckets](./records.md) the kinds that keep what an event becomes, and [HTTP endpoints](./endpoints.md) the kind that takes a request. A signed-in user can create, edit, and delete destinations. [Connections](./connections.md) covers what postie sends to them.
 
 ## Sub-features
 

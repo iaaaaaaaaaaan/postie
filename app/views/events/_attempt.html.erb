@@ -1,6 +1,9 @@
 <%# locals: (attempt:, open: false) -%>
 <%= render "ui/disclosure", title: attempt_title(attempt), open: do %>
   <div class="stack">
+    <% if attempt.response_code && attempt.error.nil? %>
+      <p><%= attempt.delivery.connection.destination.explain(attempt.response_code, attempt.response_body) %></p>
+    <% end %>
     <%= render "ui/code_block", title: "Request", code: pretty_json(attempt.request_body) %>
     <% if attempt.request_line %>
       <%= render "ui/code_block", title: "Request headers", code: request_head(attempt) %>

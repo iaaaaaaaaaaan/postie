@@ -299,8 +299,8 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     kinds = Destination.kinds.index_by(&:kind)
 
     assert_equal kinds.keys.sort, labels.keys.sort
-    assert_equal kinds.transform_values { it.handle&.label }, labels.to_h { |kind, entry| [ kind, entry["mentions"] ] }
-    assert_equal kinds.select { |_, kind| kind.threads? }.keys.sort, labels.select { |_, entry| entry.dig("threads", "by") }.keys.sort
+    assert_equal kinds.transform_values { it.handle&.label }.merge("github_issues" => Handle::GITHUB.label), labels.to_h { |kind, entry| [ kind, entry["mentions"] ] }
+    assert_equal kinds.select { |_, kind| kind.threads? && !kind.tracker? }.keys.sort, labels.select { |_, entry| entry.dig("threads", "by") }.keys.sort
   end
 
   test "a transform names the value that keeps one thread, in steps and in code" do

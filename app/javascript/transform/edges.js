@@ -269,9 +269,10 @@
   const MOST = 50_000 // characters. No kind takes a message this long.
 
   // A kind whose `body` makes the payload of the pieces of its text (rich_text.js), and says the size that counts
-  // against `most`. A message that is too long is an error, since a cut one could lose the part that matters.
-  function messenger({ title, helper, body, most, unit = "characters", localTime = false, mentions, extra = [], ...kind }) {
-    const fields = [ ...extra, TEXT ]
+  // against `most`. A message that is too long is an error, since a cut one could lose the part that matters. The
+  // other fields are one line each: `extra` over the text, where typed styles say nothing, and `after` under it.
+  function messenger({ title, helper, body, most, unit = "characters", localTime = false, mentions, extra = [], main = TEXT, after = [], ...kind }) {
+    const fields = [ ...extra, main, ...after ]
     return {
       title, helper, fields, mentions, words: wordsOf(title), frame: "chat", tokens: {},
       calls: [ "text(value)", "link(url, label)", ...(mentions ? [ "person(login)" ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
@@ -281,16 +282,26 @@
       read: (markup) => [ JSON.parse(markup) ],
       finalize(output, nonce) {
         const more = Object.keys(output).filter((name) => !fields.some((field) => field.name === name))
-        if (more.length) return { error: `${title} takes ${fields.map((field) => field.name).join(" and ")}. Remove ${more.join(", ")}.` }
-        const pieces = RichText.parse(output.text, nonce, MOST)
-        if (pieces && RichText.visible(pieces).trim() === "") return { error: `${title} needs text, and the text is empty.` }
+        if (more.length) return { error: `${title} takes ${listed(fields.map((field) => field.name))}. Remove ${more.join(", ")}.` }
+        const pieces = RichText.parse(output[main.name], nonce, MOST)
+        if (pieces && RichText.visible(pieces).trim() === "") return { error: `${title} needs ${main.name === "text" ? "text" : `a ${main.name}`}, and the ${main.name} is empty.` }
         const heads = extra.map((field) => RichText.parse(output[field.name], nonce, MOST)).map((head) => (head ? RichText.visible(head).replace(/\s+/g, " ").trim() : ""))
-        const { payload, size } = pieces ? body(pieces, ...heads) : { size: Infinity }
+        const lines = after.map(({ name }) => RichText.line(Array.isArray(output[name]) ? output[name].map(text).join(",") : output[name], nonce))
+        const { size, error, payload, thread, shown } = pieces ? body(pieces, ...heads, ...lines) : { size: Infinity }
         if (size > most) return { error: `The message is too long. ${title} takes at most ${grouped(most)} ${unit}, and First characters shortens a long value.` }
-        return { payload, shown: heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces }
+        if (error) return { error }
+        return { payload, thread, shown: shown || (heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces) }
       },
       ...kind
     }
+  }
+
+  const listed = (names) => (names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and "))
+
+  // The first line of a text, for a kind that has a title where the flow has none.
+  function headline(typed, string, most) {
+    const first = [ ...(typed || string.trim().split("\n", 1)[0].replace(/\s+/g, " ")) ]
+    return first.length > most ? `${first.slice(0, most - 1).join("")}…` : first.join("")
   }
 
   function bytes(string) {
@@ -461,9 +472,108 @@
     extra: [ { name: "subject", label: "Subject", heading: true, hint: "Without a subject, the first line of the text is the subject." } ],
     body(pieces, subject) {
       const string = RichText.plain(pieces)
-      const first = [ ...(subject || string.trim().split("\n", 1)[0].replace(/\s+/g, " ")) ]
-      return { payload: { subject: first.length > 200 ? `${first.slice(0, 199).join("")}…` : first.join(""), text: string }, size: string.length }
+      return { payload: { subject: headline(subject, string, 200), text: string }, size: string.length }
     }
+  })
+
+  // ---------- issue trackers ----------
+
+  // One issue for each value of `key`. Later events with the same value comment on it, or close it.
+  function tracker({ title, labels, write, ...kind }) {
+    const words = {
+      ...wordsOf(title), gets: `the issue ${title} would get`, becomes: "This event goes to the issue below.", send: "Open an issue or comment on one, which ends the run.",
+      part: "issue", preview: "Issue", returns: `{ title: "…", body: "…", ${labels ? 'labels: ["…"], ' : ""}key: "…", state: "open" }`
+    }
+    return messenger({
+      title, words, frame: "record", most: MOST, main: { name: "body", label: "Body", required: true },
+      threads: { cannot: "An issue has no thread. Instead, events with the same value in “Same issue for”, or in key of the JavaScript, comment on one issue." },
+      extra: [ { name: "title", label: "Title", heading: true, hint: "Without a title, the first line of the body is the title." } ],
+      after: [
+        ...(labels ? [ { name: "labels", label: "Labels", hint: "With a comma between them. Only a new issue gets them." } ] : []),
+        { name: "key", label: "Same issue for", hint: "A value that events share, such as an order number." },
+        { name: "state", label: "State", hint: "closed closes the issue, without a comment." }
+      ],
+      body(pieces, typed, ...lines) {
+        const [ names, key, state ] = labels ? lines : [ "", ...lines ], string = write(pieces)
+        if (![ "", "open", "closed" ].includes(state.toLowerCase())) return { error: `The state of an issue is open or closed, and not ${state.slice(0, 60)}.` }
+        const payload = { title: headline(typed, RichText.visible(pieces), 256), body: string, state: state.toLowerCase() || "open" }
+        const list = names.split(",").map((name) => name.trim()).filter(Boolean)
+        if (list.length > 100) return { error: `${title} takes at most 100 labels.` }
+        if (list.length) payload.labels = list
+        if (key) payload.key = key.slice(0, 1000)
+        return { payload, size: string.length, thread: payload.key || "", shown: pieces }
+      },
+      ...kind
+    })
+  }
+
+  // GitHub notifies every @name, and leaves a note on every issue whose number it finds, also after a backslash. So a
+  // joiner keeps the @ and the # of a webhook apart from what follows. Two $ make a formula, which can hold a link of its
+  // own, and only a tag around each keeps them apart. A backslash before < and & leaves no HTML of a webhook, so none can
+  // write the comment that postie knows its own issues by.
+  // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls
+  // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+  const githubText = (string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/(^|\W)@(?=\w|$)/g, `$1@${JOINER}`).replace(/(?:#|\bGH-)(?=\d|$)/gi, `$&${JOINER}`)
+  const GITHUB = { ...markdownSyntax(githubText), mention: ({ id }) => `@${id}` }
+  const GITHUB_WITH_DOLLARS = { ...GITHUB, ...markdownSyntax((string) => githubText(string).replace(/\$/g, "<span>$$</span>")) }
+  const githubIssues = tracker({
+    title: "GitHub Issues", helper: "github", mentions: "GitHub login", handle: "github", labels: true,
+    write: (pieces) => inMarkdown(pieces, RichText.visible(pieces).split("$").length > 2 ? GITHUB_WITH_DOLLARS : GITHUB)
+  })
+
+  // Linear notifies a person whose page a URL leads to, so such a URL of a webhook stays a text.
+  // https://linear.app/developers/graphql
+  const linearText = markdownSyntax((string) => markdown(string).replace(/[<&]/g, "\\$&"))
+  const LINEAR = {
+    ...linearText,
+    link(piece) {
+      const ours = /^https?:\/\/(?:[^/]*[.@])?linear\.app(?![\w.-])/i.test(piece.href) && !/^https:\/\/linear\.app\/[\w-]+\/(?:issue|project|document|team|view)\//.test(piece.href)
+      return ours ? linearText.text({ text: `${piece.text === piece.href ? "" : `${piece.text} `}${piece.href.replace("://", `:${JOINER}//`)}` }) : linearText.link(piece)
+    }
+  }
+  const linear = tracker({
+    title: "Linear", helper: "linear",
+    // Two spaces before a new line keep it a new line.
+    write: (pieces) => inMarkdown(pieces, LINEAR).replace(/([^\n])\n(?=[^\n])/g, "$1  \n")
+  })
+
+  // ---------- a queue, a bucket and any endpoint ----------
+
+  // A text goes as it is, and as JSON when it reads as JSON. Anything else is written as JSON.
+  const empty = (body) => body == null || (typeof body === "string" && body.trim() === "")
+
+  // A kind that takes the event itself, and one line of text beside it. What is checked here is checked again where
+  // the request is made, in the Ruby class.
+  function store({ title, beside, check, words, ...kind }) {
+    const fields = [ { name: "body", label: "Body", required: true, hint: "The text of it, or a field such as body for the whole event." }, beside ]
+    return {
+      title, fields, words: { ...words, returns: `{ body, ${beside.name} }` }, calls: [], frame: "record", fns: {}, tokens: {}, helpers: () => ({}),
+      starter: { format: "{body}", values: { body: pill("body") } },
+      finalize(output) {
+        const more = Object.keys(output).filter((name) => !fields.some((field) => field.name === name))
+        if (more.length) return { error: `${title} takes a body and a ${beside.name}. Remove ${more.join(", ")}.` }
+        if (empty(output.body)) return { error: "The body is empty." }
+        const line = text(output[beside.name]).trim(), error = line && check(line)
+        return error ? { error } : { payload: { body: output.body, ...(line && { [beside.name]: line }) } }
+      },
+      ...kind
+    }
+  }
+
+  const sqs = store({
+    title: "SQS queue",
+    words: { gets: "the message the queue would get", becomes: "This event becomes the queue message below.", send: "Put a message in the queue, which ends the run.", part: "body", preview: "Queue message" },
+    threads: { cannot: "A queue has no threads. Messages of one group reach the consumer of a FIFO queue in order." },
+    beside: { name: "group", label: "Group", hint: "A value such as a customer ID. A FIFO queue keeps the order within one group." },
+    check: (group) => !/^[!-~]{1,128}$/.test(group) && "A group is at most 128 letters, digits and marks, without spaces."
+  })
+
+  const s3 = store({
+    title: "S3 bucket",
+    words: { gets: "the object the bucket would get", becomes: "This event becomes the object below.", send: "Store an object, which ends the run.", part: "body", preview: "Object" },
+    threads: { cannot: "A bucket has no threads. Each event is an object of its own, under its own key." },
+    beside: { name: "key", label: "Key", hint: "Without a key, postie makes one of the source, the day and the event." },
+    check: (key) => (key.endsWith("/") ? "The key ends with /, so the name of the object is missing." : key.split("/").some((part) => part === "." || part === "..") && "A key has no . or .. between its slashes, and no control characters.")
   })
 
   // Any URL that takes a request. A connection forwards the body of the event, until its flow says
@@ -488,9 +598,8 @@
       const more = Object.keys(output).filter((name) => !http.fields.some((f) => f.name === name))
       if (more.length) return { error: `An endpoint takes a body, a method, a path and headers. Remove ${more.join(", ")}.` }
 
-      // A text goes as it is, and as JSON when it reads as JSON. Anything else is written as JSON.
       const { body } = output
-      if (body == null || (typeof body === "string" && body.trim() === "")) return { error: "The body is empty." }
+      if (empty(body)) return { error: "The body is empty." }
 
       const payload = { body }
       if (output.method != null) {
@@ -510,10 +619,11 @@
     }
   }
 
-  const destinations = { slack, discord, teams, google_chat: googleChat, telegram, matrix, mattermost, mail, http }
+  const destinations = { slack, discord, teams, google_chat: googleChat, telegram, matrix, mattermost, mail, github_issues: githubIssues, linear, sqs, s3, http }
   for (const [ name, d ] of Object.entries(destinations)) {
     d.name = name
     d.sends = d.sends || "POST body"
+    d.handle = d.handle || name // what Users keeps the names by that it mentions people with
     d.main = d.fields.find((f) => f.required).name
     d.heading = (d.fields.find((f) => f.heading) || {}).name
   }
@@ -535,8 +645,9 @@
   // Finds the id that a destination mentions a person by, from a value that names them: an address, or a handle in
   // Users. `people` has their names by kind. A handle is one person's only within its kind, so where the source says
   // of which kind its values are, no other counts, and where two people fit, neither is mentioned. Why a value stays
-  // plain text is said in `missing`.
-  function finder(people, d, missing, { people: own } = {}) {
+  // plain text is said in `missing`. GitHub has no IDs of its own here, and a name that a person has elsewhere can be
+  // someone else's login there, so for GitHub every value is a login.
+  function finder(people, d, missing, { people: own = d.handle === "github" ? sources.github.people : undefined } = {}) {
     const bare = (name) => name.replace(/^@/, "").toLowerCase()
     const called = (kind) => (kind === "email" ? "address" : kind === sources.github.people.kind ? sources.github.people.called : destinations[kind].mentions)
     let known = null // who has a name, and as what
@@ -553,7 +664,7 @@
       }
       const found = known.get(bare(name)) || [], { person } = found[0] || {}, shown = name.length > 60 ? `${name.slice(0, 59)}…` : name
       const doubtful = found.some((one) => one.person !== person)
-      if (d.mentions && person && !doubtful && person[d.name]) return person[d.name]
+      if (d.mentions && person && !doubtful && person[d.handle]) return person[d.handle]
       missing.add(!d.mentions ? `${d.title} has no mentions here, so ${shown} stays plain text.`
         : doubtful ? `${shown} is ${found.map((one) => `the ${called(one.kind)} of ${one.person.email}`).join(" and ")}, so it stays plain text.`
         : person ? `${shown} has no ${d.mentions} in Users, so it stays plain text.`
@@ -585,7 +696,7 @@
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)
     if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
-    const thread = transform.thread === undefined ? "" : text(read(input, transform.thread)).slice(0, 1000)
+    const thread = done.thread !== undefined ? done.thread : transform.thread === undefined ? "" : text(read(input, transform.thread)).slice(0, 1000)
     return Object.assign({}, result, { payload: done.payload, shown: done.shown, missing: [ ...e.missing ].slice(0, 5), thread })
   }
 

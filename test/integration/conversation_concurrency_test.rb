@@ -44,6 +44,33 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
     assert Delivery.where(connection: @connection).all?(&:delivered?)
   end
 
+  # Also once the issue is there, since someone can delete it, and then two events would each open a new one.
+  test "events of one issue take turns, so of two first ones at the same moment one opens it and the other comments on it" do
+    issues = []
+    tracker = start_endpoint do |request|
+      @gate.pop if request.method == "POST"
+      issues << JSON.parse(request.body).merge(number: 1, created_at: Time.current.iso8601) if request.method == "POST" && request.path.end_with?("/issues")
+      [ 200, {}, [ (request.method == "GET" ? (request.path.include?("/comments") ? [] : issues) : { number: 1 }).to_json ] ]
+    end
+    destination = Destination::GithubIssues.create!(name: "billing", repository: "acme/billing", token: "github_pat_11ACMEsecret00")
+    @connection.update!(destination:, transform: { "mode" => "javascript", "code" => "return { body: body.text, key: body.pr }" })
+
+    stub_const(Destination::GithubIssues, :API, tracker.url) do
+      [ %w[ first second ], %w[ third fourth ] ].each do |pair|
+        first = send_message(pair.first)
+        Timeout.timeout(5) { sleep 0.01 until @gate.num_waiting == 1 }
+        second = send_message(pair.last)
+        wait_until_blocked 1
+        2.times { @gate << true }
+        [ first, second ].each(&:value)
+      end
+    end
+
+    assert_equal [ "/issues", *[ "/1/comments" ] * 3 ], Array.new(tracker.requests.size) { tracker.requests.pop }.select { it.method == "POST" }.map { it.path[%r{(/issues|/1/comments)\z}] }
+  ensure
+    Conversation.where(destination:).destroy_all
+  end
+
   private
     def assert_second_waits_and_joins
       first = send_message("first")

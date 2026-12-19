@@ -1,7 +1,8 @@
 require "net/http"
 
 # Sends a message as one HTTP request. A kind says what the request is (request_for), which of its values
-# postie must not keep (secrets), and, when a 2xx is not enough, which answers it counts as delivered.
+# postie must not keep (secrets), and, when the status does not tell, which answers count as delivered (accepts?)
+# and which ones ask postie to come again later (busy?).
 module Destination::OverHttp
   extend ActiveSupport::Concern
 
@@ -17,26 +18,7 @@ module Destination::OverHttp
   SHORT = 4 # characters. A shorter secret is in too many other texts to take it out of all of them.
 
   def deliver(message)
-    request = request_for(message)
-    kept_out = kept_out(request)
-    shown = shown(request, kept_out) # before it goes out, so that it goes out once whatever this takes
-
-    begin
-      response, body = send_out(request)
-      exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
-
-      case response
-      when Net::HTTPTooManyRequests then Destination::Retry.new(exchange, wait_for(response, body))
-      when Net::HTTPServerError then Destination::Retry.new(exchange, nil)
-      else accepts?(response) ? Destination::Delivered.new(exchange, root_in(body)) : Destination::Rejected.new(exchange)
-      end
-    rescue Timeout::Error
-      Destination::Retry.new(unanswered(shown, "#{who.upcase_first} did not answer in time."), nil)
-    rescue SystemCallError, SocketError, IOError => error
-      Destination::Retry.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)), nil)
-    rescue => error
-      Destination::Rejected.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)))
-    end
+    outcome_of request_for(message)
   end
 
   # The request that would go out now, as postie shows it.
@@ -58,6 +40,30 @@ module Destination::OverHttp
       URI.parse(url)
     rescue URI::Error
       raise Destination::Unsendable, "postie cannot read the URL of #{name}. Edit this destination and paste the URL again.", cause: nil
+    end
+
+    # Sends a request once. A block decides instead of accepts? whether its answer counts as delivered.
+    def outcome_of(request, &accepts)
+      accepts ||= method(:accepts?)
+      kept_out = kept_out(request)
+      shown = shown(request, kept_out) # before it goes out, so that it goes out once whatever this takes
+
+      begin
+        response, body = send_out(request)
+        exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
+
+        if response.is_a?(Net::HTTPServerError) then Destination::Retry.new(exchange, nil)
+        elsif busy?(response, body) then Destination::Retry.new(exchange, wait_for(response, body))
+        elsif accepts.call(response, body) then Destination::Delivered.new(exchange, root_in(body))
+        else Destination::Rejected.new(exchange)
+        end
+      rescue Timeout::Error
+        Destination::Retry.new(unanswered(shown, "#{who.upcase_first} did not answer in time."), nil)
+      rescue SystemCallError, SocketError, IOError => error
+        Destination::Retry.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)), nil)
+      rescue => error
+        Destination::Rejected.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)))
+      end
     end
 
     # A kind says what its own answers mean, and leaves the rest to this.
@@ -86,6 +92,21 @@ module Destination::OverHttp
       nil
     end
 
+    # A body that a flow or the code of a person made: a text as it is, and anything else as JSON.
+    def body_in(payload)
+      body = payload["body"]
+      raise Destination::Unsendable, "The body is empty." if body.blank? && body != false && !body.is_a?(Enumerable)
+
+      body.is_a?(String) ? body : JSON.generate(body)
+    end
+
+    def type_of(text)
+      JSON.parse(text, allow_duplicate_key: true)
+      "application/json"
+    rescue JSON::ParserError
+      "text/plain; charset=utf-8"
+    end
+
     # The request as postie shows and keeps it.
     def shown(request, kept_out = kept_out(request))
       headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, kept_out, MASK)) ] }
@@ -102,22 +123,28 @@ module Destination::OverHttp
       name.match?(CREDENTIALS)
     end
 
-    def accepts?(response)
+    def accepts?(response, _)
       response.is_a?(Net::HTTPSuccess)
     end
 
-    # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over. Without
+    def busy?(response, _)
+      response.is_a?(Net::HTTPTooManyRequests)
+    end
+
+    def read_limit = READ_LIMIT
+
+    # An answer may never end, so postie stops at read_limit, or when the time for an answer is over. Without
     # max_retries, Net::HTTP would send a PUT or a DELETE that got no answer a second time on its own.
     def send_out(request)
       uri = request.uri
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", max_retries: 0, **TIMEOUTS) do |http|
-        http.request(Net::HTTPGenericRequest.new(request.method, true, true, uri.request_uri, request.headers), request.body) do |response|
+        http.request(Net::HTTPGenericRequest.new(request.method, request.body.present?, request.method != "HEAD", uri.request_uri, request.headers), request.body.presence) do |response|
           body = "".b
           response.read_body do |chunk|
             body << chunk
-            return response, body if body.bytesize > READ_LIMIT || Process.clock_gettime(Process::CLOCK_MONOTONIC) - started > TIMEOUTS[:read_timeout]
+            return response, body if body.bytesize > read_limit || Process.clock_gettime(Process::CLOCK_MONOTONIC) - started > TIMEOUTS[:read_timeout]
           end
           return response, body
         end
