@@ -12,7 +12,10 @@ const RESTING = 30_000
 export default class extends Controller {
   static targets = [ "stream", "line", "older" ]
 
+  // Moving the element connects this again, with what it knew before. A timer that was cleared then would stop it for good.
   connect() {
+    this.timer = this.started = null
+    this.leaving = false
     this.pause = SHORTEST
     this.touched = new WeakSet()
     this.top = 0
@@ -106,9 +109,10 @@ export default class extends Controller {
     this.ask()
   }
 
-  // A page with a line that a person holds still has to end with its last one.
-  reach({ detail: { url } }) {
-    if (this.refreshing && this.heldLine()) url.searchParams.set("last", this.lineTargets.at(-1).id.match(/\d+$/))
+  // A page with a line that a person holds still has to end with its last one. The address never says so, because postie
+  // leads back to it after a sign-in.
+  reach({ detail: { fetchOptions } }) {
+    if (this.refreshing && this.heldLine()) fetchOptions.headers["X-Wire-Last"] = this.lineTargets.at(-1).id.match(/\d+$/)[0]
   }
 
   // Keeps the line of a person where it is, whatever comes in or changes above it. Browsers can do that for the first

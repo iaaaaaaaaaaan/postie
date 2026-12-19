@@ -86,6 +86,18 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line", text: "missed"
   end
 
+  test "a page whose element moved still follows the wire" do
+    sign_in_as users(:one)
+    visit root_path
+    page.execute_script <<~JS
+      const wire = document.querySelector(".wire")
+      document.querySelector("turbo-cable-stream-source").setAttribute("connected", "")
+      setTimeout(() => wire.parentElement.append(wire))
+    JS
+
+    arrives "after"
+  end
+
   test "what a person types stays while events arrive, and then finds one" do
     sign_in_as users(:one)
     receive_event(@github, body: '{"note":"needle"}')
@@ -416,6 +428,36 @@ class WirePageTest < ApplicationSystemTestCase
     visit event_path(line[/\d+/])
     click_on "Back to the wire"
     assert_selector ".line"
+  end
+
+  test "the button of an event goes back to the filters of a person, also after the event loaded again" do
+    failed = receive_event(@github, { connect(@github) => :failed })
+    sign_in_as users(:one)
+    visit root_path(attention: 1)
+    find(".line-link").click
+    assert_selector "h1", text: "Event #{failed.id}"
+    page.refresh
+
+    click_on "Back to the wire"
+
+    assert_current_path root_path(attention: 1)
+    assert_selector ".line", count: 1
+  end
+
+  test "a person whose session ended while they read further down comes back to a wire that begins with the newest event" do
+    fill_wire 20
+    sign_in_as users(:one)
+    page.execute_script "document.querySelector('.line:last-child').scrollIntoView()"
+    Session.delete_all
+    receive_event(@github)
+    assert_current_path new_session_path, wait: CATCH_UP
+
+    fill_in "Email address", with: "one@example.com"
+    fill_in "Password", with: "password"
+    click_on "Sign in"
+
+    assert_selector ".line"
+    assert_current_path root_path
   end
 
   test "a settled line stays under the mouse on a wire of what needs attention" do

@@ -103,7 +103,7 @@ module WireHelper
     # The rest of an error is for its event and its connection.
     return attempt.error.split(/\.(?:\s|\z)/).first unless attempt.response_code
 
-    body = attempt.response_body.to_s.squish.delete_prefix("#{attempt.response_code} ")
+    body = attempt.response_body.to_s.squish.sub(/\A#{attempt.response_code}([\s:,-]+|\z)/, "")
     [ attempt.response_code, (body if body.size <= 60 && !body.start_with?("<", "{", "[")) ].compact_blank.join(" ")
   end
 
