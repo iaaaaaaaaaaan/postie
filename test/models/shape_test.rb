@@ -167,14 +167,15 @@ class ShapeTest < ActiveSupport::TestCase
     assert_empty connection.lost_fields
   end
 
-  test "a save of code that does not end settles nothing" do
+  test "a save of code that does not end settles nothing, and takes the offer for the message before away" do
     connection = connect("sender.login")
     stream_to(@source, :github, 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : RENAMED.call(payload, n) }
     judge
+    assert_predicate connection.lost_fields.sole.fix, :present?
 
     stub_const(Transform, :TIME_LIMIT, 10) { connection.update!(transform: ENDLESS) }
 
-    assert_predicate connection.lost_fields.sole, :missed?
+    assert_equal [ "unknown", {} ], connection.lost_fields.sole.values_at(:standing, :fix)
   end
 
   test "a new place that postie could not check is no offer" do
@@ -504,6 +505,42 @@ class ShapeTest < ActiveSupport::TestCase
     send_next(2, %w[ push ], &RENAMED)
     judge
     assert_equal 2, lost.reload.event_ids.size
+  end
+
+  test "an alarm that a person closed stays closed while postie cannot tell how the message does" do
+    connection = connect("sender.login")
+    send_next(40, %w[ push ])
+    send_next(4, %w[ push ], &RENAMED)
+    judge
+    connection.update!(transform: sending({ path: "body.actor.login" }, " is the sender"))
+    lost = connection.lost_fields.find_by!(path: "body.sender.login").tap(&:close)
+
+    stub_method(Transform, :compare, ->(_, _, cases, _) { cases.map { nil } }) do
+      send_next(2, %w[ push ], &RENAMED)
+      judge
+    end
+
+    assert_predicate lost.reload, :settled?
+    assert lost.closed_at
+  end
+
+  test "a message that was whole is not whole any more once a person changes it and postie cannot tell" do
+    connection = connect("sender.login")
+    send_next(40, %w[ push ])
+    send_next(4, %w[ push ], &RENAMED)
+    judge
+    connection.update!(transform: reading("actor.login"))
+    lost = connection.lost_fields.find_by!(path: "body.sender.login").tap(&:close)
+    assert_predicate lost, :settled?
+
+    { missed: ->(_, cases, _) { cases.map { nil } }, compare: ->(_, _, cases, _) { cases.map { nil } } }.each do |question, no_answer|
+      stub_method(Transform, question, no_answer) { connection.update!(transform: sending({ path: "body.actor.login" }, " #{question}")) }
+      assert_equal [ "unknown", nil ], lost.reload.values_at(:standing, :closed_at)
+
+      send_next(1, %w[ push ], &RENAMED)
+      judge
+      assert_predicate lost.reload, :settled?
+    end
   end
 
   test "a message that was corrected for some kinds of events only still misses the field in the others" do

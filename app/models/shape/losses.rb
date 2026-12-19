@@ -59,24 +59,27 @@ class Shape::Losses
     end
   end
 
+  # After a save. What postie knew of the message before says nothing about this one.
   def review!
-    look
+    look or @lost.each_value { |lost| lost.stand(:unknown); lost.fix = {} }
     @lost.each_value(&:save!)
   end
 
   private
-    # What the message does now for the events without its fields, and what postie offers.
+    # What the message does now for the events without its fields, and what postie offers. Returns whether it can tell.
     def look
       return if @lost.empty?
 
       unknown = @unknown
       found = missed(samples.filter_map { |one, _, old| [ one, lost_by(one) ] unless old })
-      return if @unknown > unknown || @unknown >= PATIENCE # nobody can tell
+      return if @unknown > unknown || @unknown >= PATIENCE
 
       found.each { |one, missed| missed.each { |path, how| lose(one, path, how) } }
       rest = @lost.except(*found.flat_map { |_, missed| missed.keys }).values
-      rest.each { it.stand(found.any? ? :settled : standing || it.standing) } if corrected?
+      now = found.any? ? :settled : standing if corrected?
+      rest.each { it.stand(now) } if now
       offer
+      found.any? || now
     end
 
     # ---------- what the message misses ----------

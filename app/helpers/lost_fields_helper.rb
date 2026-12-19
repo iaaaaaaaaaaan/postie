@@ -53,6 +53,8 @@ module LostFieldsHelper
   private
     def standing_of(lost, who)
       it_or_them = LostField.innermost(lost).many? ? "them" : "it"
+      return "#{who} changed, and postie cannot tell whether it still misses #{it_or_them}." if lost.any?(&:unknown?)
+
       _, words = STANDINGS.find { |standing, _| lost.any? { it.standing == standing } }
 
       words ? "#{who} no longer reads #{it_or_them}, #{words}." : "#{who} no longer misses #{it_or_them}."
