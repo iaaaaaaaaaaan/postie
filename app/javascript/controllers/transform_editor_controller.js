@@ -105,6 +105,8 @@ export default class extends Controller {
   get chosen() { return this.destinationTarget.selectedOptions[0] }
   get isCode() { return this.state.mode === "javascript" }
   get pane() { return this.isCode ? this.codePane : this.flowPane }
+  // What an event of the source is, in a word.
+  get arrival() { return { mail: "Mail", watched: "New item" }[this.state.sourceKind] || "Webhook" }
 
   // A short message about something the editor did not do.
   notice(text) {
@@ -236,7 +238,7 @@ export default class extends Controller {
   }
 
   describe(input) {
-    return Edges.sourceOf(input).describe(input) || (this.state.hookUrl === null ? "New item" : "Webhook")
+    return Edges.sourceOf(input).describe(input) || this.arrival
   }
 
   select(index) {
