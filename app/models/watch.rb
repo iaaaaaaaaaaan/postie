@@ -4,8 +4,6 @@ class Watch < ApplicationRecord
 
   EVERY = 5..1.day.in_minutes.to_i
   LONGEST_WAIT = 6.hours
-  PATH = /\A[\w$-]+(\.[\w$-]+)*\z/
-  LONGEST_PATH = 200 # characters, because a note can have four of them, and has to fit in a cookie
 
   belongs_to :source, autosave: true, validate: false
   has_many :looks
@@ -23,8 +21,8 @@ class Watch < ApplicationRecord
   validates :name, presence: true
   validate :url_is_a_web_address
   validates :every, numericality: { only_integer: true, in: EVERY, message: "must be from #{EVERY.min} to #{EVERY.max}" }
-  validates :items_path, :id_path, format: { with: PATH, message: "must be names with dots between them, like data.deploys", allow_nil: true },
-    length: { maximum: LONGEST_PATH }
+  validates :items_path, :id_path, format: { with: Listing::Json::PATH, message: "must be names with dots between them, like data.deploys", allow_nil: true },
+    length: { maximum: Listing::Json::LONGEST_PATH }
 
   before_update :start_over, if: :lists_something_else?
 
@@ -33,10 +31,6 @@ class Watch < ApplicationRecord
   class << self
     def for_new_source(attributes = {})
       new(source: Source.new(kind: Source::Kind::WATCHED.key)).tap { it.assign_attributes(attributes) }
-    end
-
-    def path?(text)
-      text.size <= LONGEST_PATH && text.match?(PATH)
     end
 
     def look_at_due

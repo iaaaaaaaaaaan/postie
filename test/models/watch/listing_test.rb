@@ -20,7 +20,7 @@ class Watch::ListingTest < ActiveSupport::TestCase
     assert_equal [
       { id: "post-2", title: "Version 2 & more", link: "https://example.com/v2", updated: "2026-12-18T00:15:00Z", summary: "It is faster & smaller." },
       { id: nil, title: "Version 1", link: nil, updated: nil, summary: nil }
-    ], read(xml).map(&:payload)
+    ], payloads(read(xml))
   end
 
   test "RSS 1.0 keeps its items outside the channel" do
@@ -31,7 +31,7 @@ class Watch::ListingTest < ActiveSupport::TestCase
       </rdf:RDF>
     XML
 
-    assert_equal [ { id: "https://example.com/1", title: "One", link: "https://example.com/one", updated: "2026-12-18T00:15:00Z", summary: nil } ], items.map(&:payload)
+    assert_equal [ { id: "https://example.com/1", title: "One", link: "https://example.com/one", updated: "2026-12-18T00:15:00Z", summary: nil } ], payloads(items)
   end
 
   test "an entry of Atom has its five fields, whatever the type of its texts" do
@@ -54,7 +54,7 @@ class Watch::ListingTest < ActiveSupport::TestCase
     assert_equal [
       { id: "tag:example.com,2026:2", title: "Errors & delays", link: "https://example.com/2", updated: "2026-12-18T00:15:00Z", summary: "Fixed." },
       { id: "tag:example.com,2026:1", title: "1 < 2", link: nil, updated: "2026-12-17T00:00:00Z", summary: "All good" }
-    ], items.map(&:payload)
+    ], payloads(items)
   end
 
   test "an entry of JSON Feed has the same five fields" do
@@ -68,14 +68,14 @@ class Watch::ListingTest < ActiveSupport::TestCase
     assert_equal [
       { id: "2", title: "Two", link: "https://example.com/2", updated: "2026-12-18T00:15:00Z", summary: "Hello & welcome" },
       { id: "1", title: nil, link: "https://example.org/1", updated: nil, summary: "A < B" }
-    ], items.map(&:payload)
+    ], payloads(items)
   end
 
   test "an entry of JSON Feed has text, also where the feed has something else" do
-    entry = read('{ "version": "https://jsonfeed.org/version/1.1", "items": [ { "id": 1.50, "title": 2.0, "url": { "a": 1 }, "summary": 12 } ] }').sole
+    entries = read('{ "version": "https://jsonfeed.org/version/1.1", "items": [ { "id": 1.50, "title": 2.0, "url": { "a": 1 }, "summary": 12 } ] }')
 
-    assert_equal "1.50", entry.id
-    assert_equal({ id: "1.50", title: "2.0", link: '{"a":1}', updated: nil, summary: "12" }, entry.payload)
+    assert_equal "1.50", entries.sole.id
+    assert_equal [ { id: "1.50", title: "2.0", link: '{"a":1}', updated: nil, summary: "12" } ], payloads(entries)
   end
 
   test "an object of other JSON is the event as it was sent" do
@@ -102,9 +102,9 @@ class Watch::ListingTest < ActiveSupport::TestCase
   end
 
   test "an entry with the id of another one is left out, and not without a word" do
-    listing = ->(*guids) { Watch::Listing.of("<rss><channel>#{guids.map.with_index { |guid, index| "<item><guid>#{guid}</guid><title>#{index}</title></item>" }.join}</channel></rss>").tap(&:items) }
+    listing = ->(*guids) { Watch::Listing.of("<rss><channel>#{guids.map.with_index { |guid, index| "<item><guid>#{guid}</guid><title>#{index}</title></item>" }.join}</channel></rss>") }
 
-    assert_equal %w[ 0 2 ], listing.call("a", "a", "b").items.map { it.payload[:title] }
+    assert_equal %w[ 0 2 ], payloads(listing.call("a", "a", "b").items).pluck(:title)
     assert_equal "1 entry has the id of another one, so postie leaves it out.", listing.call("a", "a", "b").remark
     assert_equal "2 entries have the id of another one, so postie leaves them out.", listing.call("a", "a", "a").remark
     assert_nil listing.call("a", "b").remark
@@ -112,7 +112,7 @@ class Watch::ListingTest < ActiveSupport::TestCase
 
   test "a date that is none stays as it is, and so does a year without end" do
     [ "soon", "1 Jan #{"9" * 100} 00:00:00 GMT" ].each do |date|
-      assert_equal date, read("<rss><channel><item><pubDate>#{date}</pubDate></item></channel></rss>").sole.payload[:updated]
+      assert_equal date, payloads(read("<rss><channel><item><pubDate>#{date}</pubDate></item></channel></rss>")).sole[:updated]
     end
   end
 
@@ -156,14 +156,43 @@ class Watch::ListingTest < ActiveSupport::TestCase
     end
   end
 
-  test "an answer that takes too long to read is refused" do
-    [ "[]", "<rss><channel/></rss>" ].each do |body|
-      listing = Watch::Listing.of(body)
-      listing.define_singleton_method(:parse) { sleep(3) && super() }
-
-      error = with_time_limit(0.1.seconds) { assert_raises(Watch::Unreadable) { listing.items } }
-      assert_equal "postie could not read the answer within 0.1 seconds. Watch a URL that lists less.", error.message
+  test "an answer that takes too long to read, or too much memory, is refused, and so is one that shows a fault of postie" do
+    stub_const(Watch::Listing, :TIME_LIMIT, 1) do
+      {
+        "sleep" => "postie could not read the answer within 1 seconds. Watch a URL that lists less.",
+        "Process.kill(:KILL, $$)" => "The answer is too much for postie to read. Watch a URL that lists less.",
+        "puts %({\"error\":\"NoMethodError\"})" => "postie could not read the answer, because of a fault of its own. The log of postie says which."
+      }.each do |code, reason|
+        stub_const(Watch::Listing, :COMMAND, [ RbConfig.ruby, "--disable-gems", "-e", "$stdin.read; #{code}" ]) do
+          log = capture_log { assert_equal reason, Timeout.timeout(15) { unreadable("[]") } }
+          assert_equal code != "sleep", log.include?("postie could not read an answer"), code
+        end
+      end
     end
+  end
+
+  # Nokogiri looks for every namespace of the root when nobody says which ones a path has, in a time that grows with their square.
+  test "a feed with a hundred thousand namespaces is read like any other" do
+    namespaces = Array.new(100_000) { "xmlns:a#{it}='u'" }.join(" ")
+
+    [ "<rss #{namespaces}><channel><item><guid>1</guid></item></channel></rss>", "<feed xmlns='http://www.w3.org/2005/Atom' #{namespaces}><entry><id>1</id></entry></feed>" ].each do |feed|
+      assert_equal "1", read(feed).sole.id
+    end
+  end
+
+  test "a number without end is refused, but not the same digits in a text" do
+    digits = "9" * 1_001
+
+    [ "[{\"id\":#{digits}}]", "[{\"id\":1,\"a\":[-#{digits}.5]}]", "[{\"id\":\"\\\"#{digits}\",\"a\":#{digits}}]" ].each do |json|
+      assert_equal "The answer has a number of more than 1,000 digits, which is more than postie reads.", unreadable(json)
+    end
+    assert_equal digits, read("[{\"id\":\"#{digits}\",\"a\":#{digits.chop}}]").sole.id
+  end
+
+  test "the sample of a listing is the beginning of its newest item" do
+    assert_equal "{\n  \"id\": 2,\n  \"cost\": 10.00\n}", Watch::Listing.of('[{"id":2,"cost":10.00},{"id":1}]').sample
+    assert_equal 2_000, Watch::Listing.of(JSON.generate([ { id: 1, text: "a" * 3_000 } ])).sample.size
+    assert_nil Watch::Listing.of("[]").sample
   end
 
   # An HTML parser opens each of these <b> again in each paragraph.
@@ -203,7 +232,7 @@ class Watch::ListingTest < ActiveSupport::TestCase
   test "a document type alone is no fault" do
     doctype = '<!DOCTYPE rss PUBLIC "-//Netscape Communications//DTD RSS 0.91//EN" "http://127.0.0.1:1/rss-0.91.dtd">'
 
-    assert_equal "Hi", read("#{doctype}<rss><channel><item><title>Hi</title></item></channel></rss>").sole.payload[:title]
+    assert_equal "Hi", payloads(read("#{doctype}<rss><channel><item><title>Hi</title></item></channel></rss>")).sole[:title]
   end
 
   test "HTML can be as deep as it likes" do
@@ -216,17 +245,11 @@ class Watch::ListingTest < ActiveSupport::TestCase
     end
 
     def summary_of(html)
-      read(JSON.generate(version: "https://jsonfeed.org/version/1", items: [ { id: "1", content_html: html } ])).sole.payload[:summary]
+      Watch::Listing::Entry::Html.new(html).to_s.strip
     end
 
-    def with_time_limit(seconds)
-      limit = Watch::Listing::TIME_LIMIT
-      Watch::Listing.send(:remove_const, :TIME_LIMIT)
-      Watch::Listing.const_set(:TIME_LIMIT, seconds)
-      yield
-    ensure
-      Watch::Listing.send(:remove_const, :TIME_LIMIT)
-      Watch::Listing.const_set(:TIME_LIMIT, limit)
+    def payloads(items)
+      items.map { JSON.parse(it.body, symbolize_names: true) }
     end
 
     def unreadable(body, **paths)

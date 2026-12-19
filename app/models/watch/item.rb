@@ -1,11 +1,5 @@
-# One item at a watched URL, with what its event holds.
-class Watch::Item
-  attr_reader :id, :payload, :body
-
-  def initialize(id, payload)
-    @id, @payload, @body = id, payload, JSON.generate(payload)
-  end
-
+# One item at a watched URL, with the JSON that its event holds.
+class Watch::Item < Data.define(:id, :body)
   def key
     Digest::SHA256.hexdigest(id)
   end

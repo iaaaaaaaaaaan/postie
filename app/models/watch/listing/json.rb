@@ -1,19 +1,24 @@
 # The objects of a list somewhere in JSON, or the entries of a JSON Feed: https://www.jsonfeed.org/version/1.1/
-class Watch::Listing::Json < Watch::Listing
+class Watch::Listing::Json < Watch::Listing::Reader
   FEED = "https://jsonfeed.org/version/"
   FIELDS = %w[ id title url external_url date_modified date_published summary content_text content_html ]
   DEEPEST_LIST = 4
+  PATH = /\A[\w$-]+(\.[\w$-]+)*\z/
+  LONGEST_PATH = 200 # characters, because a note can have four of them, and has to fit in a cookie
+  LONGEST_NUMBER = 1_000 # digits, because the time that Ruby takes for a number grows with their square
+  LONG_NUMBER = /(?<!\d)\d{#{LONGEST_NUMBER + 1}}/
+  STRING = /"(?:[^"\\]++|\\.)*+"/m
   NOT_JSON = "The answer begins like JSON, but it is not JSON in UTF-8."
 
   def initialize(text, items_path, id_path)
     @text, @items_path, @id_path = text.dup.force_encoding(Encoding::UTF_8), items_path, id_path
   end
 
-  def paths?
-    !@json.nil? && !feed?
-  end
-
   private
+    def paths?
+      !@json.nil? && !feed?
+    end
+
     def read
       parse
       path = feed? ? "items" : @items_path
@@ -28,12 +33,18 @@ class Watch::Listing::Json < Watch::Listing
     # JSON::Fragment keeps a number as it was sent, such as 10.00.
     def parse
       unreadable NOT_JSON unless @text.valid_encoding?
+      unreadable "The answer has a number of more than #{with_commas LONGEST_NUMBER} digits, which is more than postie reads." if long_number?
 
       @json = JSON.parse(@text.delete_prefix("\uFEFF"), allow_duplicate_key: true, max_nesting: JsonBody::DEEPEST, decimal_class: JSON::Fragment)
     rescue JSON::NestingError
       unreadable "The answer has more than #{JsonBody::DEEPEST} levels inside each other, which is all that postie reads."
     rescue JSON::ParserError
       unreadable NOT_JSON
+    end
+
+    # An id or a key in a string can be as long as it likes.
+    def long_number?
+      @text.match?(LONG_NUMBER) && @text.gsub(STRING, "").match?(LONG_NUMBER)
     end
 
     def feed?
@@ -57,7 +68,7 @@ class Watch::Listing::Json < Watch::Listing
       unreadable "#{without} of #{list.size} items have no id at #{@id_path}." if without.positive?
       unreadable "Some items have the same id at #{@id_path}, so postie cannot tell them apart." if ids.map(&:to_s).uniq.size < ids.size
 
-      list.zip(ids).map { |item, id| Watch::Item.new(id.to_s, item) }
+      list.zip(ids).map { |item, id| Watch::Item.new(id.to_s, JSON.generate(item)) }
     end
 
     def dig(json, path)
@@ -67,7 +78,7 @@ class Watch::Listing::Json < Watch::Listing
     # For a person who did not say where the list is, or said it wrong.
     def lists_found
       paths = paths_to_lists(@json).first(3)
-      " There is one at #{paths.to_sentence(two_words_connector: " and at ", last_word_connector: ", and at ")}." if paths.any?
+      " There is one at #{paths.join(" and at ")}." if paths.any?
     end
 
     def paths_to_lists(json, path = [])
@@ -75,7 +86,7 @@ class Watch::Listing::Json < Watch::Listing
 
       json.flat_map do |key, value|
         here = [ *path, key ]
-        value.is_a?(Array) && value.any?(Hash) ? [ here.join(".") ].select { Watch.path?(it) } : paths_to_lists(value, here)
+        value.is_a?(Array) && value.any?(Hash) ? [ here.join(".") ].select { it.size <= LONGEST_PATH && it.match?(PATH) } : paths_to_lists(value, here)
       end
     end
 end

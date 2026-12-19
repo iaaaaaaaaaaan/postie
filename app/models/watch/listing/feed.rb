@@ -1,6 +1,6 @@
 # The entries of RSS 2.0 (https://www.rssboard.org/rss-specification), RSS 1.0 (https://web.resource.org/rss/1.0/spec) and
 # Atom (https://www.rfc-editor.org/rfc/rfc4287).
-class Watch::Listing::Feed < Watch::Listing
+class Watch::Listing::Feed < Watch::Listing::Reader
   # Nothing outside the document is read, and one that is cut off is an error.
   OPTIONS = Nokogiri::XML::ParseOptions::STRICT | Nokogiri::XML::ParseOptions::NONET
   ITEMS = "./*[local-name() = 'item'] | ./*[local-name() = 'channel']/*[local-name() = 'item']"
@@ -36,8 +36,8 @@ class Watch::Listing::Feed < Watch::Listing
     end
 
     def all(path)
-      limit @document.root.xpath("count(#{path})").to_i
-      @document.root.xpath(path)
+      limit @document.root.xpath("count(#{path})", NAMESPACES).to_i
+      @document.root.xpath(path, NAMESPACES)
     end
 
     def rss_entry(item)

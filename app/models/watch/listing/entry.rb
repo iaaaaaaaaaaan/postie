@@ -9,7 +9,7 @@ module Watch::Listing::Entry
       title = one_line(title.to_s)
       identity = id || [ link, title ].compact.join(" ").presence || summary.to_s
 
-      Watch::Item.new(identity, { id: id || link, title:, link:, updated: time(updated), summary: })
+      Watch::Item.new(identity, JSON.generate({ id: id || link, title:, link:, updated: time(updated), summary: }))
     end
 
     private

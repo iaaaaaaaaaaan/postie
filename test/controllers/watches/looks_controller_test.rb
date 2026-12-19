@@ -32,7 +32,7 @@ class Watches::LooksControllerTest < ActionDispatch::IntegrationTest
     [ watch_look_path(@watch), watch_newest_item_path(@watch) ].each do |path|
       post path
       assert_redirected_to source_path(@watch.source)
-      assert_match(/\AThe answer has no list at a+\. There is one at k+1, k+2, and at k+3\.\z/, flash[:alert])
+      assert_match(/\AThe answer has no list at a+\. There is one at k+1 and at k+2 and at k+3\.\z/, flash[:alert])
     end
   end
 
