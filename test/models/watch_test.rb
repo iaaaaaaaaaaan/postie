@@ -86,6 +86,16 @@ class WatchTest < ActiveSupport::TestCase
     assert_equal [ nil, '"2 1"' ], Array.new(2) { @site.requests.pop.headers["if-none-match"] }
   end
 
+  test "an entry that is left out is in the words of each look" do
+    site = start_endpoint { [ 200, {}, [ "<rss><channel>#{@ids.map { "<item><guid>#{it}</guid></item>" }.join}</channel></rss>" ] ] }
+    watch = Watch.for_new_source(name: "Releases", url: site.url).tap(&:save!)
+    @ids = %w[ b a b ]
+
+    assert_equal [ 200, true, "Found 2 items. postie will send only new ones. 1 entry has the id of another one, so postie leaves it out." ], look(watch)
+    @ids = %w[ c c b a ]
+    assert_equal [ 200, true, "1 new item became an event. 1 entry has the id of another one, so postie leaves it out." ], look(watch)
+  end
+
   test "an answer that postie could not read does not count as seen" do
     watch = watching(id_path: "id")
     look watch
@@ -186,6 +196,17 @@ class WatchTest < ActiveSupport::TestCase
     assert_nil watch.send_newest
   end
 
+  test "sending the newest item forgets nothing that is still listed" do
+    watch = watching
+    look watch
+    @ids = [ 5, 4, 3, 2, 1 ]
+
+    with_seen_items_kept(1) { 2.times { watch.send_newest } }
+
+    @ids = [ 5, 2, 1 ]
+    assert_equal [ 200, true, "Nothing new." ], look(watch)
+  end
+
   test "only a watch that is due has a job, and only one look at a time" do
     due = watching
     watching.update!(next_look_at: 1.minute.from_now)
@@ -211,6 +232,7 @@ class WatchTest < ActiveSupport::TestCase
       { url: "https://ada:pass@example.com/" } => "URL must not have a user and a password. Pick how postie signs in instead",
       { every: 4 } => "Minutes between checks must be from 5 to 1440",
       { every: 1441 } => "Minutes between checks must be from 5 to 1440",
+      { items_path: "a" * 201 } => "Path to the items is too long (maximum is 200 characters)",
       { items_path: "data[0]" } => "Path to the items must be names with dots between them, like data.deploys",
       { name: " " } => "Name can't be blank",
       { sign_in: "magic" } => "Sign in is not included in the list",
@@ -238,6 +260,24 @@ class WatchTest < ActiveSupport::TestCase
     assert_not watch.change(url: @site.url, sign_in: "header", header_name: "x-api-key")
   end
 
+  test "a user is as secret as a password, because it can be a key" do
+    watch = watching(sign_in: "basic", user: "k3y", password: "x")
+
+    assert watch.change(url: "#{@site.url}/other", user: "", password: "")
+    assert_equal [ "k3y", "x" ], [ watch.user, watch.password ]
+
+    { { user: "", password: "another" } => "User", { user: "another", password: "" } => "Password" }.each do |pasted, missing|
+      changed = Watch.find(watch.id)
+      assert_not changed.change(url: "https://example.com/", **pasted)
+      assert_equal [ "#{missing} must be pasted again, because postie gives the saved one to no other place" ], changed.errors.full_messages
+    end
+    assert Watch.find(watch.id).change(url: "https://example.com/", user: "another", password: "another")
+  end
+
+  test "a user can be as long as a key" do
+    assert_predicate Watch.for_new_source(name: "Releases", url: "https://example.com/feed", sign_in: "basic", user: "k" * 4096, password: "x"), :valid?
+  end
+
   test "the URL and the credentials are encrypted, and another sign-in drops the old ones" do
     watch = watching(sign_in: "bearer", token: "t0ken")
     row = -> { Watch.lease_connection.select_one("SELECT url, credentials FROM watches WHERE id = #{watch.id}").values.join }
@@ -260,24 +300,6 @@ class WatchTest < ActiveSupport::TestCase
         else
           [ 200, { "etag" => etag }, [ JSON.generate(@ids.map { |id| { id:, title: "Deploy #{id}" } }) ] ]
         end
-  test "a user is as secret as a password, because it can be a key" do
-    watch = watching(sign_in: "basic", user: "k3y", password: "x")
-
-    assert watch.change(url: "#{@site.url}/other", user: "", password: "")
-    assert_equal [ "k3y", "x" ], [ watch.user, watch.password ]
-
-    { { user: "", password: "another" } => "User", { user: "another", password: "" } => "Password" }.each do |pasted, missing|
-      changed = Watch.find(watch.id)
-      assert_not changed.change(url: "https://example.com/", **pasted)
-      assert_equal [ "#{missing} must be pasted again, because postie gives the saved one to no other place" ], changed.errors.full_messages
-    end
-    assert Watch.find(watch.id).change(url: "https://example.com/", user: "another", password: "another")
-  end
-
-  test "a user can be as long as a key" do
-    assert_predicate Watch.for_new_source(name: "Releases", url: "https://example.com/feed", sign_in: "basic", user: "k" * 4096, password: "x"), :valid?
-  end
-
       end
 
       Watch.for_new_source(name: "Releases", url: @site.url, **attributes).tap(&:save!)

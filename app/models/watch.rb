@@ -5,6 +5,7 @@ class Watch < ApplicationRecord
   EVERY = 5..1.day.in_minutes.to_i
   LONGEST_WAIT = 6.hours
   PATH = /\A[\w$-]+(\.[\w$-]+)*\z/
+  LONGEST_PATH = 200 # characters, because a note can have four of them, and has to fit in a cookie
 
   belongs_to :source, autosave: true, validate: false
   has_many :looks
@@ -22,7 +23,8 @@ class Watch < ApplicationRecord
   validates :name, presence: true
   validate :url_is_a_web_address
   validates :every, numericality: { only_integer: true, in: EVERY, message: "must be from #{EVERY.min} to #{EVERY.max}" }
-  validates :items_path, :id_path, format: { with: PATH, message: "must be names with dots between them, like data.deploys", allow_nil: true }
+  validates :items_path, :id_path, format: { with: PATH, message: "must be names with dots between them, like data.deploys", allow_nil: true },
+    length: { maximum: LONGEST_PATH }
 
   before_update :start_over, if: :lists_something_else?
 
@@ -31,6 +33,10 @@ class Watch < ApplicationRecord
   class << self
     def for_new_source(attributes = {})
       new(source: Source.new(kind: Source::Kind::WATCHED.key)).tap { it.assign_attributes(attributes) }
+    end
+
+    def path?(text)
+      text.size <= LONGEST_PATH && text.match?(PATH)
     end
 
     def look_at_due
@@ -94,8 +100,10 @@ class Watch < ApplicationRecord
   # Makes an event of the newest item, for a person who wants to see one now. Returns nil when the URL lists nothing.
   def send_newest
     in_turn do
-      listing.items.first&.then do |item|
-        remember [ item ]
+      items = listing.items
+
+      items.first&.then do |item|
+        remember [ item ], among: items
         source.add item
       end
     end
@@ -114,19 +122,19 @@ class Watch < ApplicationRecord
 
     # The first answer says what is there already, and none of it is new. Events come in the order in which things happened.
     def take_in(answer)
-      items = listing_in(answer).items
+      listing = listing_in(answer)
+      items = listing.items
       fresh = unseen(items).reverse
 
       remember fresh, among: items
       assign_attributes(etag: answer.etag, last_modified: answer.last_modified)
-      return first_note(items.size) if looked_at.nil?
+      fresh.each { source.add it } if looked_at
 
-      fresh.each { source.add it }
-      note(fresh.size)
+      [ looked_at ? note(fresh.size) : first_note(items.size), listing.remark ].compact.join(" ")
     end
 
     # An item that is still listed is never forgotten, or it would come back as a new one.
-    def remember(fresh, among: fresh)
+    def remember(fresh, among:)
       return if fresh.empty?
 
       seen_items.insert_all(fresh.map { { key: it.key } })

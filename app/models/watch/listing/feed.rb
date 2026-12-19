@@ -4,6 +4,7 @@ class Watch::Listing::Feed < Watch::Listing
   # Nothing outside the document is read, and one that is cut off is an error.
   OPTIONS = Nokogiri::XML::ParseOptions::STRICT | Nokogiri::XML::ParseOptions::NONET
   ITEMS = "./*[local-name() = 'item'] | ./*[local-name() = 'channel']/*[local-name() = 'item']"
+  ENTRIES = "./*[local-name() = 'entry' and namespace-uri() = namespace-uri(..)]"
   NAMESPACES = {
     "content" => "http://purl.org/rss/1.0/modules/content/", "dc" => "http://purl.org/dc/elements/1.1/", "rdf" => "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
   }
@@ -11,23 +12,32 @@ class Watch::Listing::Feed < Watch::Listing
   WEB_PAGE = /\A(\xEF\xBB\xBF)?\s*(<!doctype html|<html|<head|<body)/in
 
   def initialize(xml)
-    @document = Nokogiri::XML(xml, nil, nil, OPTIONS)
-    # A few entities inside each other make a huge text of a small document.
-    unreadable "The answer defines XML entities of its own, which postie does not read." if @document.internal_subset&.children&.any?(Nokogiri::XML::EntityDecl)
-  rescue Nokogiri::XML::SyntaxError
-    unreadable xml.b.match?(WEB_PAGE) ? NOT_WEB_PAGES : "The answer is not JSON, and not a feed in whole, valid XML."
+    @xml = xml
   end
 
   private
     def read
-      root = @document.root
+      parse
 
-      case root.name
-      when "rss", "RDF" then root.xpath(ITEMS).map { |item| rss_entry item }
-      when "feed" then children(root, "entry").map { |entry| atom_entry entry }
+      case @document.root.name
+      when "rss", "RDF" then all(ITEMS).map { |item| rss_entry item }
+      when "feed" then all(ENTRIES).map { |entry| atom_entry entry }
       when "html" then unreadable NOT_WEB_PAGES
       else unreadable "The answer is XML, but not RSS or Atom."
-      end.uniq(&:id)
+      end
+    end
+
+    def parse
+      @document = Nokogiri::XML(@xml, nil, nil, OPTIONS)
+      # A few entities inside each other make a huge text of a small document.
+      unreadable "The answer defines XML entities of its own, which postie does not read." if @document.internal_subset&.children&.any?(Nokogiri::XML::EntityDecl)
+    rescue Nokogiri::XML::SyntaxError
+      unreadable @xml.b.match?(WEB_PAGE) ? NOT_WEB_PAGES : "The answer is not JSON, and not a feed in whole, valid XML."
+    end
+
+    def all(path)
+      limit @document.root.xpath("count(#{path})").to_i
+      @document.root.xpath(path)
     end
 
     def rss_entry(item)

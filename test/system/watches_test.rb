@@ -92,7 +92,7 @@ class WatchesTest < ApplicationSystemTestCase
     fill_in "URL", with: "#{@site.url}/deploys"
     assert_no_button "Save"
     click_on "See what is there"
-    assert_text "It only notes what is there now."
+    assert_text "When you save, postie only notes what is there at that moment."
     click_on "Save"
 
     assert_text "Saved Deploys."

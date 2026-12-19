@@ -1,5 +1,5 @@
 <%# locals: (preview:) -%>
-<%= render "ui/alert", tone: :success, title: "postie found #{pluralize number_with_delimiter(preview.items.size), "item"}.", body: what_comes_next(preview) %>
+<%= render "ui/alert", tone: :success, title: "postie found #{pluralize number_with_delimiter(preview.items.size), "item"}.", body: [ what_comes_next(preview), preview.remark ].compact.join(" ") %>
 <% if preview.items.any? %>
   <ul class="list">
     <% preview.items.first(3).each do |item| %>

@@ -7,7 +7,7 @@ class Watches::LooksControllerTest < ActionDispatch::IntegrationTest
   setup do
     sign_in_as users(:one)
     @status, @ids = 200, [ 1 ]
-    @site = start_endpoint { [ @status, {}, [ JSON.generate(@ids.map { |id| { id: } }) ] ] }
+    @site = start_endpoint { [ @status, {}, [ JSON.generate(@list || @ids.map { |id| { id: } }) ] ] }
     @watch = Watch.for_new_source(name: "Releases", url: @site.url).tap(&:save!)
   end
 
@@ -23,6 +23,17 @@ class Watches::LooksControllerTest < ActionDispatch::IntegrationTest
     @status = 404
     post watch_look_path(@watch)
     assert_equal "Nothing is at this URL. It moved or is gone.", flash[:alert]
+  end
+
+  test "what comes of it fits in a cookie, whatever the other side calls its lists" do
+    @watch.update!(items_path: "a" * 200)
+    @list = [ 5_000, 190, 190, 190 ].each_with_index.to_h { |size, index| [ "#{"k" * size}#{index}", [ { id: 1 } ] ] }
+
+    [ watch_look_path(@watch), watch_newest_item_path(@watch) ].each do |path|
+      post path
+      assert_redirected_to source_path(@watch.source)
+      assert_match(/\AThe answer has no list at a+\. There is one at k+1, k+2, and at k+3\.\z/, flash[:alert])
+    end
   end
 
   test "a person sends the newest item again" do

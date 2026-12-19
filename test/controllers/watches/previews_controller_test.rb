@@ -17,7 +17,7 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_select "turbo-frame#preview" do
-      assert_select ".alert", /postie found 2 items.\s+It only notes what is there now. Each item that comes after that is an event./
+      assert_select ".alert", /postie found 2 items.\s+When you save, postie only notes what is there at that moment. Each item that comes after that is an event./
       assert_equal [ "Deploy 2", "Deploy 1" ], css_select(".list-title").map(&:text)
       assert_select "code", /"id": 2,\s+"title": "Deploy 2"/
       assert_select "button", "Watch it"
@@ -35,6 +35,13 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
     post watches_preview_path, params: { watch: attributes }
     assert_select ".alert", /postie found 0 items./
     assert_select "#watch_items_path", false
+  end
+
+  test "an entry that has the id of another one is not left out without a word" do
+    @answer = { version: "https://jsonfeed.org/version/1.1", items: [ { id: "a", title: "One" }, { id: "b", title: "Two" }, { id: "a", title: "Three" } ] }
+    post watches_preview_path, params: { watch: attributes }
+
+    assert_select ".alert", /postie found 2 items.*1 entry has the id of another one, so postie leaves it out./m
   end
 
   test "fields that are not right make no request" do
@@ -59,7 +66,7 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
     preview_change watch, unchanged
     assert_select ".alert", /postie found 3 items.\s+1 of them is new, and an event with the next check./
     preview_change watch, unchanged.merge(url: "#{@site.url}/others")
-    assert_select ".alert", /It only notes what is there now./
+    assert_select ".alert", /When you save, postie only notes what is there at that moment./
     assert_equal [ "Bearer t0ken" ], Array.new(@site.requests.size) { @site.requests.pop.headers["authorization"] }.uniq
     assert_equal [ @site.url, 2, 1 ], [ watch.reload.url, watch.seen_items.count, watch.looks.count ]
   end
@@ -72,6 +79,9 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_content
     assert_select ".alert", /Token must be pasted again/
+    watch.change(sign_in: "basic", user: "k3y", password: "x")
+    preview_change watch, attributes(url: other.url, sign_in: "basic", user: "", password: "another")
+    assert_select ".alert", /User must be pasted again/
     assert_empty other.requests
   end
 
@@ -79,9 +89,6 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
     def attributes(**changes)
       { name: "Releases", url: @site.url, every: "15", sign_in: "none" }.merge(changes)
     end
-    watch.change(sign_in: "basic", user: "k3y", password: "x")
-    preview_change watch, attributes(url: other.url, sign_in: "basic", user: "", password: "another")
-    assert_select ".alert", /User must be pasted again/
 
     def preview_change(watch, attributes)
       patch watch_preview_path(watch), params: { watch: attributes }

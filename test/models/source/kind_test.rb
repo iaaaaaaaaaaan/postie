@@ -117,7 +117,7 @@ class Source::KindTest < ActiveSupport::TestCase
   test "the editor of a connection names an item of a watched URL the same, and its first message has the title and the link" do
     vm = Quickjs::VM.new
     vm.eval_code(Transform::SOURCE)
-    item = Watch::Item.new("7") { { id: "7", title: "Version 2", link: "https://example.com/v2" } }
+    item = Watch::Item.new("7", { id: "7", title: "Version 2", link: "https://example.com/v2" })
     source = Watch.for_new_source(name: "Releases", url: "https://example.com/feed").tap(&:save!).source
     event = source.add(item)
     input = event.envelope.to_json

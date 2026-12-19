@@ -79,6 +79,23 @@ class Watch::RequestTest < ActiveSupport::TestCase
     end
   end
 
+  # Whoever owns a name can let it mean another address a moment later.
+  test "a redirect to the same host goes to the same address, whatever its name means by then" do
+    site = start_endpoint { |request| request.path == "/" ? [ 302, { "location" => "/admin" }, [] ] : [ 200, {}, [ "[]" ] ] }
+
+    connected = hosts_that_mean_this_one { assert_equal "[]", answer_of(site.url.sub("127.0.0.1", "feeds.example.com")).body }
+
+    assert_equal [ "feeds.example.com", "127.0.0.1" ], connected
+    assert_equal [ "/", "/admin" ], Array.new(2) { site.requests.pop.path }
+  end
+
+  test "a name that is too long for a host is the name of none" do
+    host = "#{"a" * 2_000}.example.com"
+
+    assert_equal "postie found no server with this name.", unreadable { [ 302, { "location" => "http://#{host}/" }, [] ] }.first
+    assert_equal "postie found no server with this name.", assert_raises(Watch::Unreadable) { answer_of("http://#{host}/") }.message
+  end
+
   test "a redirect leads only to a web address" do
     assert_equal [ "It redirects to something that is not a web address.", 302 ], unreadable { [ 302, { "location" => "file:///etc/passwd" }, [] ] }
     assert_equal [ "It redirects to something that is not a web address.", 302 ], unreadable { [ 302, { "location" => "http://" }, [] ] }
@@ -221,6 +238,17 @@ class Watch::RequestTest < ActiveSupport::TestCase
     ensure
       server.close
       thread.join
+    end
+
+    # Every host leads to 127.0.0.1 in the block. Returns the hosts that were asked for.
+    def hosts_that_mean_this_one
+      hosts = []
+      connect = TCPSocket.method(:open)
+      TCPSocket.define_singleton_method(:open) { |host, *rest, **options| connect.call((hosts << host) && "127.0.0.1", *rest, **options) }
+      yield
+      hosts
+    ensure
+      TCPSocket.singleton_class.remove_method(:open)
     end
 
     # The words and the status.
