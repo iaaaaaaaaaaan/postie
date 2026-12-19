@@ -17,7 +17,8 @@ module Destination::Line
   CATCH_UP_RATE = 10 # a second, for a destination without a rate
   SOON = 1.second
 
-  # More than a turn can take. After it, the line goes on without the job that took the turn.
+  # More than a turn takes, unless a slow mail server has the first message of its thread. After it, the line goes on
+  # without the job that took the turn. A delivery that is still on its way keeps its lock, so none goes twice.
   TURN = 1.minute
 
   # How early a turn may be. A clock can be a little behind, and a turn that no job takes stops the line.
