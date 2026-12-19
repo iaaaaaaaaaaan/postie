@@ -11,5 +11,14 @@ class ChangesController < ApplicationController
 
     @changes = changes.limit(Change::PAGE).to_a
     @older = changes.offset(Change::PAGE).exists?
+    load_parts
   end
+
+  private
+    # Whether an undo is possible depends on the whole setup of a thing, and some of that is in other tables.
+    def load_parts
+      { Source => :watch, User => :handles }.each do |model, part|
+        ActiveRecord::Associations::Preloader.new(records: @changes.filter_map(&:subject).grep(model).uniq, associations: part).call
+      end
+    end
 end

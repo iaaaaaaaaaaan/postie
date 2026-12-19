@@ -1,6 +1,6 @@
 # A URL that postie looks at for a source, because nothing there sends webhooks. Each new item there becomes an event.
 class Watch < ApplicationRecord
-  include SignIn
+  include Recorded, SignIn
 
   EVERY = 5..1.day.in_minutes.to_i
   LONGEST_WAIT = 6.hours
@@ -10,6 +10,8 @@ class Watch < ApplicationRecord
   has_many :seen_items, dependent: :delete_all
 
   encrypts :url
+  records_changes of: :source, shows: %i[ every sign_in ], types: %i[ url items_path id_path ], hides: %i[ credentials ],
+    skips: %i[ source_id etag last_modified looked_at next_look_at failures ]
 
   delegate :name, :name=, :name_changed?, to: :source
 
@@ -69,6 +71,19 @@ class Watch < ApplicationRecord
     end
   end
 
+  # The change log knows the credentials one by one. It takes each for a secret, unless SignIn says that a form shows it.
+  def setup_values
+    { **super.except("credentials"), **credentials.compact_blank }
+  end
+
+  def side_of(name, value)
+    if value.nil? then super
+    elsif name == "url" then Change::Side.address(value)
+    elsif name.in?(SHOWN) then Change::Side::TYPED
+    else super
+    end
+  end
+
   # What is at the URL now, whatever postie knows already. Raises Unreadable.
   def listing
     listing_in Request.new(self, conditional: false).answer
@@ -108,6 +123,10 @@ class Watch < ApplicationRecord
   end
 
   private
+    def words_for(name, value)
+      name == "sign_in" ? KINDS[value] : super
+    end
+
     # Waits for a look that runs, or that one would note the items of the old URL for the new one. A deletion locks the source
     # before the watch, so this does too.
     def in_turn(&)

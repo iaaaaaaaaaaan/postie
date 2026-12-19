@@ -10,7 +10,9 @@ class RecordedTest < ActiveSupport::TestCase
     "deliveries" => "what went out",
     "attempts" => "what went out",
     "conversations" => "what went out",
-    "sessions" => "who is signed in"
+    "sessions" => "who is signed in",
+    "watch_looks" => "what came in",
+    "watch_seen_items" => "what came in"
   }
 
   setup { Rails.application.eager_load! }
@@ -37,11 +39,9 @@ class RecordedTest < ActiveSupport::TestCase
   test "no text that a person makes up can be a value that the change log shows" do
     SetupWatch.models.each do |model|
       (model.columns_shown - [ model.inheritance_column ]).each do |column|
-        record = model.new.tap { it[column] = "canary" }
-        next if record[column] != "canary" # a number, a time or another record
+        next if model.type_for_attribute(column).cast("canary") != "canary" # a number, a time or another record
 
-        record.validate
-        assert record.errors.details[column.to_sym].any? { it[:error] == :inclusion }, "#{model}##{column} is in no list, so it belongs in types"
+        assert model.validators_on(column).grep(ActiveModel::Validations::InclusionValidator).any?, "#{model}##{column} is in no list, so it belongs in types"
       end
     end
   end

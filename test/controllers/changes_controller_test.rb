@@ -118,6 +118,19 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
     patch connection_path(connection), params: { connection: { transform: "{}" } }
     assert_redirected_to changes_path(at: connection.change_place)
+    follow_redirect!
+
+    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
+    watch.source.destroy!
+    [ edit_watch_path(watch), source_path(watch.source) ].each do |page|
+      get page
+      assert_redirected_to changes_path(at: watch.source.change_place)
+      follow_redirect!
+      assert_select ".alert", "This source is deleted."
+    end
+    get edit_watch_path(0)
+    assert_response :not_found
+
     get edit_destination_path(@destination)
     assert_response :ok
     get source_path(0)
@@ -147,9 +160,10 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "more connections that moved take no more queries" do
+  test "more connections that moved, and more watched URLs, take no more queries" do
     queries = [ 2, 6 ].map do |count|
       count.times do |i|
+        Watch.for_new_source(name: "watch #{i}", url: "https://status.example.com/feed.xml").tap(&:save!).change(every: 60)
         connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
         connection.update!(source: Source.create!(name: "shop #{i}"), destination: Destination::Slack.create!(name: "team #{i}", webhook_url: "https://hooks.slack.com/services/T00000000/B00000000/secret"))
       end
