@@ -111,15 +111,15 @@ export default class extends Controller {
     if (this.refreshing && this.heldLine()) url.searchParams.set("last", this.lineTargets.at(-1).id.match(/\d+$/))
   }
 
-  // Keeps the line of a person where it is, whatever comes in or changes above it. Browsers do that for the first line
-  // on the screen, which is not always the one that a person points at, and never at the top of a page.
+  // Keeps the line of a person where it is, whatever comes in or changes above it. Browsers can do that for the first
+  // line on the screen, but not when Turbo morphs this page, and never at the top of one.
   hold({ detail }) {
     if (!this.started && !this.extending) return
 
     const { render } = detail
 
     detail.render = (page, newPage) => {
-      const atTop = scrollY <= this.top
+      const { atTop } = this
       const line = this.line = this.heldLine(newPage)
       const before = line?.getBoundingClientRect().top
 
@@ -143,24 +143,35 @@ export default class extends Controller {
     if (distance) scrollBy(0, distance)
   }
 
-  // The line that a person points at, has focused or reads. A person at the top of the page reads what comes in, and
-  // is still there after postie scrolled.
+  // Also where postie scrolled from there to hold a line. A person who scrolls on from that place reads.
+  get atTop() {
+    return scrollY <= 0 || scrollY === this.top
+  }
+
+  // The line that a person points at, has focused or reads. A person at the top of the page reads what comes in.
   heldLine(newPage = document) {
     const lines = this.lineTargets.filter((line) => {
       const { top, bottom } = line.getBoundingClientRect()
       return bottom > 0 && top < innerHeight
     })
-    const chosen = this.pointing && (lines.find((line) => line.matches(":hover")) ?? lines.find((line) => line.contains(document.activeElement)))
-    if (chosen) return chosen
-    if (scrollY <= this.top) return null
+    const chosen = lines.find((line) => line.matches(":hover")) ?? lines.find((line) => line.contains(document.activeElement))
+    if (chosen && this.pointing) return chosen
+    if (this.atTop) return null
 
     const staying = lines.filter((line) => newPage.querySelector(`#${line.id}`))
-    return staying.find((line) => line.getBoundingClientRect().top >= 0) ?? staying[0]
+    return staying.find((line) => line === chosen) ?? staying.find((line) => line.getBoundingClientRect().top >= 0) ?? staying[0]
   }
 
   // With the mouse or the keyboard. After a while without either, a person only watches.
   point() {
     this.pointed = performance.now()
+  }
+
+  // In Safari, a mouse that rests also moves when the page scrolls under it.
+  move({ screenX, screenY }) {
+    if (screenX !== this.x || screenY !== this.y) this.point()
+    this.x = screenX
+    this.y = screenY
   }
 
   get pointing() {

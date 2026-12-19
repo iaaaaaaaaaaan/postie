@@ -26,7 +26,7 @@ module WireHelper
       turbo:before-morph-element->live#spareElement
       turbo:before-morph-attribute->live#spareAttribute
       click->live#touch
-      pointermove->live#point
+      pointermove->live#move
       focusin->live#point
     ACTIONS
   end

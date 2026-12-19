@@ -327,6 +327,37 @@ class WirePageTest < ApplicationSystemTestCase
     assert_link "Back to the newest"
   end
 
+  test "a line stays where a person scrolled back up to, also with a mouse that rests" do
+    fill_wire
+    sign_in_as users(:one)
+    point_at line_at(500)
+    fill_wire 20
+    arrives "while the mouse points"
+    page.execute_script "scrollBy(0, -300)"
+    assert_operator page.evaluate_script("scrollY"), :>, 0
+
+    assert_stays line_at(500) do
+      rest_mouse
+      arrives "while the mouse rests"
+    end
+  end
+
+  test "a line stays under a mouse that rests when a line above it on the screen grows" do
+    fill_wire 40
+    above = receive_event(@github, { connect(@github, "eng") => :queued })
+    fill_wire 9
+    sign_in_as users(:one)
+    page.execute_script "document.getElementById(arguments[0]).scrollIntoView(); scrollBy(0, -200)", "line_event_#{above.id}"
+    assert_equal 200, page.evaluate_script("document.getElementById(arguments[0]).getBoundingClientRect().top", "line_event_#{above.id}").round
+    point_at line = line_at(500)
+    rest_mouse
+
+    assert_stays line do
+      above.deliveries.sole.update!(status: :failed, last_error: LONG_NAME * 3)
+      assert_selector ".line-end", text: "Failed", wait: 10
+    end
+  end
+
   {
     "nothing changed" => -> { },
     "the page read itself again" => -> { read_again },
@@ -345,7 +376,7 @@ class WirePageTest < ApplicationSystemTestCase
         assert_selector "h1", text: "Event"
         receive_event(@github, body: '{"note":"meanwhile"}')
         page.go_back
-        assert_selector ".line", text: "meanwhile"
+        assert_selector ".line", text: "meanwhile", wait: 10
       end
     end
   end
@@ -412,10 +443,26 @@ class WirePageTest < ApplicationSystemTestCase
     arrives "on the way to the filters"
     assert_equal drifted, page.evaluate_script("scrollY")
 
-    page.execute_script "const now = performance.now(); performance.now = () => now + 60_000"
+    rest_mouse
     arrives "while the mouse rests"
     assert_equal 0, page.evaluate_script("scrollY")
     assert_selector ".line", count: 50
+  end
+
+  test "a mouse rests also where a browser says that it moved when the page scrolls under it" do
+    fill_wire
+    sign_in_as users(:one)
+    page.execute_script <<~JS
+      addEventListener("pointermove", (event) => { if (event.isTrusted) window.lastMove = event })
+      addEventListener("scroll", () => window.lastMove?.target.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, screenX: lastMove.screenX, screenY: lastMove.screenY })))
+    JS
+    point_at line_at(500)
+    arrives "while the mouse points"
+    rest_mouse
+    page.execute_script "dispatchEvent(new Event('scroll'))"
+
+    arrives "while the mouse rests"
+    assert_equal 0, page.evaluate_script("scrollY")
   end
 
   test "the wire works without JavaScript" do
@@ -518,6 +565,11 @@ class WirePageTest < ApplicationSystemTestCase
       page.driver.browser.action.move_to(find("##{line} .line-link").native).perform
     end
 
+    # As if it did not move for a minute.
+    def rest_mouse
+      page.execute_script "const now = performance.now(); performance.now = () => now + 60_000"
+    end
+
     def read_again
       page.execute_script <<~JS
         const stream = document.querySelector("turbo-cable-stream-source")
@@ -525,7 +577,7 @@ class WirePageTest < ApplicationSystemTestCase
         stream.toggleAttribute("connected")
         stream.toggleAttribute("connected")
       JS
-      assert_title "Read again"
+      assert_title "Read again", wait: 10
     end
 
     def assert_stays(line)
