@@ -77,8 +77,8 @@ module Destination::Line
     raise @fault if @fault
   end
 
-  # When a message may go that does not stand in the line, for a person who waits for its answer. The line starts a turn later,
-  # so its pace holds.
+  # When a message may go that does not stand in the line, for a person who waits for its answer. The line goes on a turn
+  # later, so its pace holds. See keep_distance.
   def make_room
     time = Time.current
     change_line do
@@ -88,6 +88,11 @@ module Destination::Line
       next_turn time + gap
     end
     time
+  end
+
+  # That message went out, which can be later than its time.
+  def keep_distance(sent_at)
+    change_line { next_turn [ next_turn_at, sent_at + gap ].compact.max if line? && !down? }
   end
 
   # What the answer to a delivery outside of the line says about the destination.

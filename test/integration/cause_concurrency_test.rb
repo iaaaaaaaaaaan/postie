@@ -72,7 +72,7 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
   end
 
   test "a cause does not end while a delivery fails for it" do
-    Delivery.failed.dismiss(by: users(:one))
+    Delivery.update_all(status: "dismissed")
     failing, done = Queue.new, Queue.new
     fail_one = Thread.new do
       Delivery.transaction do
@@ -89,5 +89,7 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
     [ fail_one, settle ].each(&:join)
 
     assert_nil Cause.sole.settled_at
+  ensure
+    done.close
   end
 end

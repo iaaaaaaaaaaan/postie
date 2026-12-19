@@ -41,31 +41,35 @@ module Delivery::Again
     end
   end
 
+  # Each of these runs with the deliveries that it is called on as the scope of every query, so what looks at others is unscoped.
   class_methods do
     # These wait for their turn again, with their 3 days from now. Whatever else they became since a person saw them stays: one
     # that arrived, one that waits already, and one that a check sends right now. Returns how many go.
     def send_again(by:)
       ended = where(status: %i[ failed skipped dismissed ])
 
-      transaction do
+      in_lines_of(ended) do
         change(failed.as_copies(ended), **dismissed_by(nil))
         change ended.excluding(ended.as_copies(ended)), status: :pending, next_attempt_at: Time.current, give_up_at: Delivery::GIVE_UP_AFTER.from_now,
           bundle_at: nil, last_error: nil, resent_at: Time.current, resent_by_id: by.id, dismissed_at: nil, dismissed_by_id: nil
       end
     end
 
-    # Sends these events once more on purpose, oldest first. Of two people who ask for the same one, the first gets it.
+    # Sends these events once more on purpose. Of two people who ask for the same one, the first gets it. Returns how many go.
     def send_second_time(by:)
       now = Time.current
       rows = delivered.order(:event_id, :id).pluck(:id, :event_id, :connection_id).map do |id, event_id, connection_id|
         { resend_of_id: id, event_id:, connection_id:, resent_at: now, resent_by_id: by.id, next_attempt_at: now }
       end
+      return 0 if rows.empty?
 
-      rows.empty? ? 0 : unscoped { insert_all(rows, unique_by: :index_deliveries_on_resend_of_id).length }
+      in_lines_of(delivered) { unscoped { insert_all(rows, unique_by: :index_deliveries_on_resend_of_id).length } }
     end
 
     def dismiss(by:)
-      change failed, **dismissed_by(by)
+      causes = Cause.where(id: failed.distinct.pluck(:cause_id))
+
+      change(failed, **dismissed_by(by)).tap { unscoped { causes.settle } }
     end
 
     # Nobody has to decide about these.
@@ -74,6 +78,15 @@ module Delivery::Again
     end
 
     private
+      # The lines start with what the block lets go, all of it or nothing, so they bring it out oldest first.
+      def in_lines_of(deliveries)
+        transaction do
+          destinations = Destination.where(id: Connection.where(id: deliveries.distinct.pluck(:connection_id)).select(:destination_id)).order(:id).to_a
+
+          yield.tap { |count| unscoped { destinations.each(&:line_up) } if count.positive? }
+        end
+      end
+
       def dismissed_by(user)
         { status: :dismissed, dismissed_at: Time.current, dismissed_by_id: user&.id }
       end
@@ -86,8 +99,8 @@ module Delivery::Again
   end
 
   # Sends one that failed or waits, for a check of its cause. Gives the outcome with the time, or the result of the transform when
-  # there is no message, or nil when another job has it. Only a message that arrived changes it. The block runs in
-  # the same transaction.
+  # there is no message, or nil when another job has it. Only a message that arrived changes it. The block gets the first two
+  # in the same transaction.
   def check(&)
     transaction { Delivery.unsettled.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.run_check(&) }
   end
@@ -114,7 +127,7 @@ module Delivery::Again
 
       outcome, sent_at = send_out(result)
       update!(status: :delivered, delivered_at: Time.current, last_error: nil, bundle_at: nil) if outcome.is_a?(Destination::Delivered)
-      yield outcome
+      yield outcome, sent_at
       [ outcome, sent_at ]
     rescue Destination::Unsendable => error
       Transform::Failed.new(message: error.message)

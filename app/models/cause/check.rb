@@ -38,12 +38,12 @@ class Cause::Check < ApplicationRecord
     faults = []
     cause.candidates.in_batches(of: 1, load: true).each do |(candidate)|
       update_columns(delivery_id: candidate.id)
-      result, sent_at = candidate.check { |outcome| end_with(outcome) }
+      result, sent_at = candidate.check { |*answer| end_with(*answer) }
 
       case result
       in nil | Transform::Skipped then next
       in Transform::Failed(message:) then (faults << [ candidate, message ]).size < FAULTS ? next : break
-      in outcome then return follow_up(candidate, outcome, sent_at)
+      in outcome then return cause.target.hear(candidate, outcome, sent_at)
       end
     end
     stop_without_message(*faults.first)
@@ -58,16 +58,12 @@ class Cause::Check < ApplicationRecord
 
   private
     # In the transaction that keeps the answer, so either all of it is kept, or nothing.
-    def end_with(outcome)
+    def end_with(outcome, sent_at)
+      cause.target.keep_distance(sent_at)
       return stop(cause.target.complaint(outcome.exchange)) unless outcome.is_a?(Destination::Delivered)
 
       update!(ended_at: Time.current)
       cause.send_rest(user)
-    end
-
-    def follow_up(delivery, outcome, sent_at)
-      cause.target.hear(delivery, outcome, sent_at)
-      cause.target.line_up if arrived?
     end
 
     def stop_without_message(delivery = nil, message = "None of its events makes a message now, so nothing went out.")

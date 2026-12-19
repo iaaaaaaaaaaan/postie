@@ -213,7 +213,8 @@ class CauseTest < ActiveSupport::TestCase
     @got.clear
     @answer, times = ->(_) { times << Time.current; [ 200, {}, [] ] }, []
 
-    check
+    cause.check(by: @user)
+    travel 0.9.seconds, with_usec: true # the queue is busy
     run_jobs_for 10.seconds
     assert_equal [ 1, 2, 3 ], @got
     assert times.each_cons(2).all? { |one, next_one| next_one - one >= 1 }, times.inspect

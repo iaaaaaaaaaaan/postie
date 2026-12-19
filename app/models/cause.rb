@@ -15,6 +15,7 @@ class Cause < ApplicationRecord
   enum :reason, %w[ credential setup outage message moved ].index_by(&:itself)
 
   scope :unsettled, -> { where(settled_at: nil) }
+  scope :settled, -> { where.not(settled_at: nil) }
   scope :over, -> {
     where.not(Delivery.unsettled.where("deliveries.cause_id = causes.id").arel.exists)
       .where.not(id: outage.joins(:destination).merge(Destination.down).select(:id))
@@ -107,6 +108,6 @@ class Cause < ApplicationRecord
 
   # Lets go of what failed until then, when the person saw it.
   def dismiss(by:, failed_until:)
-    deliveries.failed.where(updated_at: ..failed_until).dismiss(by:).tap { Cause.where(id:).settle }
+    deliveries.failed.where(updated_at: ..failed_until).dismiss(by:)
   end
 end
