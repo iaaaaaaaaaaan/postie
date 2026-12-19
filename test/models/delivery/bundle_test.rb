@@ -105,6 +105,54 @@ class Delivery::BundleTest < ActiveSupport::TestCase
     assert_equal [ [ 503, 200 ] ] * 3, Delivery.where.not(bundle_at: nil).map { it.attempts.map(&:response_code) }
   end
 
+  # A homeserver posts a message once for each transaction ID, and answers a repeat as it answered the first.
+  test "an event whose first try got no answer hides nothing of the burst that it goes with later" do
+    room = move_to_matrix
+    @answers = [ 504 ]
+    receive 1..12
+    run_jobs_for 5.minutes
+
+    assert_equal (1..12).to_a, orders(room.values).uniq.sort
+    assert_equal 12, Delivery.delivered.count
+  end
+
+  test "a burst that got no answer goes again under the same ID, so the room gets it once" do
+    room = move_to_matrix
+    receive 1..5
+    run_jobs_for 10.seconds
+    receive 6..8
+    @answers = [ 504, 504 ]
+    run_jobs_for 10.minutes
+
+    assert_equal (1..8).to_a, orders(room.values)
+    assert_equal [ 504, 504, 200 ], Delivery.last.attempts.map(&:response_code)
+  end
+
+  test "an event that comes after the first try of a burst goes with another one" do
+    room = move_to_matrix
+    receive 1..8
+    run_jobs_for 10.seconds
+    @answers = [ 504 ]
+    @connection.pause
+    @connection.resume
+    run_jobs_for 10.seconds
+    receive 9..10
+    run_jobs_for 5.minutes
+
+    assert_equal (1..10).to_a, orders(room.values)
+    assert_equal [ "push 6, push 7, push 8", "push 9, push 10" ], room.values.last(2).map { it.scan(/push \d+/).join(", ") }
+  end
+
+  test "each message of a burst that is too large for one has an ID of its own" do
+    room = move_to_matrix
+    stub_const(Delivery, :BUNDLED, 4) do
+      receive 1..15
+      run_jobs_for 5.minutes
+    end
+
+    assert_equal (1..15).to_a, orders(room.values)
+  end
+
   test "a burst whose one message postie cannot make comes apart, and what is still too much makes a new one" do
     receive 1..17
     made = []
@@ -190,6 +238,23 @@ class Delivery::BundleTest < ActiveSupport::TestCase
       rescue Transform::Fault, JSON::ParserError
         retry
       end
+    end
+
+    # Returns what the room shows, by transaction ID. It also has the messages that @answers gives no good answer for.
+    def move_to_matrix
+      room = {}
+      homeserver = start_endpoint do |request|
+        id = request.path.split("/").last
+        room[id] ||= JSON.parse(request.body)["body"]
+        [ @answers.shift || 200, {}, [ { event_id: "$#{id}" }.to_json ] ]
+      end
+      @connection.update!(destination: Destination::Matrix.create!(name: "ops", homeserver: homeserver.url, room_id: "!a:example.org", access_token: "token"))
+
+      room
+    end
+
+    def orders(messages)
+      messages.flat_map { it.scan(/push (\d+)/).flatten.map(&:to_i) }
     end
 
     def receive(numbers)

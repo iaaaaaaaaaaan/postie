@@ -16,11 +16,11 @@ module QueueTestHelper
       nil until perform_enqueued_jobs(at: Time.current).zero?
     end
 
-    # As time goes by, each job at its time.
+    # As time goes by, each job at its time, which the adapter for tests keeps as a float.
     def run_jobs_for(duration)
       over = Time.current + duration
 
-      while (time = enqueued_jobs.map { Time.zone.at(it[:at] || 0) }.min) && time <= over
+      while (time = enqueued_jobs.map { Time.zone.at(it[:at] || 0).round(6) }.min) && time <= over
         travel_to time, with_usec: true if time.future?
         run_due_jobs
       end

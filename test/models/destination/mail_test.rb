@@ -123,6 +123,7 @@ class Destination::MailTest < ActiveSupport::TestCase
 
     mails = Array.new(@smtp.mails.size) { @smtp.mails.pop }
     assert_equal [ "Build 1", "Build 2", "Build 3", "5 events from github in 1 min" ], mails.map(&:subject)
+    assert_equal Delivery.order(:id).ids.first(3).map { "postie-#{it}@example.com" }, mails.map(&:message_id) & Delivery.ids.map { "postie-#{it}@example.com" }, "the ID of a burst is no delivery's"
     assert_equal (4..8).map { "• Build #{it}" }, mails.last.decoded.split(/\r?\n/)
   end
 

@@ -84,11 +84,12 @@ class Delivery < ApplicationRecord
       end
     end
 
-    # Sends one message for these deliveries. Each keeps the try and the answer as its own.
+    # Sends one message for these deliveries. Each keeps the try and the answer as its own, and the time of this one as
+    # its bundle_at, so an event that comes later joins another bundle, and this one can go again as it was.
     def post(sent, deliveries = [ self ])
-      self.bundle_at = nil if deliveries.one?
-      message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
+      message = Destination::Message.new(id: message_id(deliveries), payload: sent.payload, event:)
       sent_at = Time.current
+      deliveries.each { it.bundle_at = (sent_at if deliveries.many?) }
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
       outcome = Conversation.join(connection, sent.thread) { |conversation| destination.deliver(message.with(conversation:)) }
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
@@ -118,6 +119,14 @@ class Delivery < ApplicationRecord
     end
 
   private
+    # The other side can take an ID that it knows for a repeat, also after a try that postie got no answer to. So other
+    # deliveries in a message mean another ID.
+    def message_id(deliveries)
+      ids = deliveries.map(&:id)
+
+      "postie-#{ids.one? ? ids.sole : "bundle-#{Digest::SHA256.hexdigest(ids.join(" ")).first(32)}"}"
+    end
+
     def wait_for_bundle(time)
       opens = connection.deliveries.pending.where(bundle_at: time).none?
       update!(bundle_at: time, next_attempt_at: time)
