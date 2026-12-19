@@ -1,0 +1,8 @@
+<%# locals: (source:) -%>
+<section class="beacon">
+  <span class="beacon-pulse"></span>
+  <p role="status">Watching for the first new item of <strong><%= source.name %></strong></p>
+  <h1 class="page-header-title">The next new item shows up here</h1>
+  <p>postie checks the URL every <%= minutes source.watch.every %>. To see an event now, send the newest item that is there already.</p>
+  <div><%= ui_button "Send the newest item", href: watch_newest_item_path(source.watch), method: :post %></div>
+</section>

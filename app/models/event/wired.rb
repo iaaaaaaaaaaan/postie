@@ -21,7 +21,7 @@ module Event::Wired
   end
 
   def summary
-    @summary ||= Event::Summary.new(name, has_attribute?(:described_body) ? described_body : (shown_body if body_size <= DESCRIBED))
+    @summary ||= Event::Summary.new(name, has_attribute?(:described_body) ? described_body : (shown_body if body_size <= DESCRIBED), item: source.kind == Source::Kind::WATCHED.key)
   end
 
   # PostgreSQL cuts after so many characters, and these can have 4 bytes each.

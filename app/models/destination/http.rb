@@ -14,7 +14,8 @@ class Destination::Http < Destination
     hint: "postie sends each event here as a signed POST. Use http:// only inside your own network, where nobody can read the event on its way."
   setup :sign_in, as: :select, label: "Sign in", choices: SIGN_INS
   setup :token, as: :password, label: "Token", secret: true, only: { sign_in: "bearer" }
-  setup :user, as: :password, label: "User", secret: true, only: { sign_in: "basic" } # Some services take a key as the user.
+  setup :user, as: :password, label: "User", secret: true, only: { sign_in: "basic" },
+    hint: SecretsHelper::HIDDEN_USER
   setup :password, as: :password, label: "Password", secret: true, only: { sign_in: "basic" }
   setup :header_name, as: :text, label: "Header name", placeholder: "x-api-key", only: { sign_in: "header" }
   setup :header_value, as: :password, label: "Header value", secret: true, only: { sign_in: "header" }

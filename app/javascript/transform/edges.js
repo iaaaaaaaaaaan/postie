@@ -121,6 +121,15 @@
         cases: [ "body.status" ]
       }
     },
+    watched: {
+      title: "Watched URL",
+      match: ({ headers, body }) => Object.keys(headers).length === 0 && typeof at(body, "title") === "string" && body.title.trim() !== "",
+      describe: ({ body }) => named([ body.title ]),
+      hints: {
+        starter: { format: "{title} {link}", values: { title: pill("body.title"), link: pill("body.link") } },
+        cases: []
+      }
+    },
     generic: {
       title: "Webhook",
       match: () => true,

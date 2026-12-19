@@ -129,7 +129,7 @@ export default class extends Controller {
   }
 
   describe(input) {
-    return Edges.sourceOf(input).describe(input) || "Webhook"
+    return Edges.sourceOf(input).describe(input) || (this.state.hookUrl === null ? "New item" : "Webhook")
   }
 
   select(index) {

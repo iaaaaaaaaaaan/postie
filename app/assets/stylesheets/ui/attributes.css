@@ -10,7 +10,7 @@
 
   .attributes-item {
     display: grid;
-    grid-template-columns: var(--space-160) minmax(0, 1fr);
+    grid-template-columns: min(var(--space-160), 45%) minmax(0, 1fr);
     align-items: center;
     gap: var(--space-8);
     min-block-size: var(--space-28);

@@ -1,5 +1,5 @@
 class UiFormBuilder < ActionView::Helpers::FormBuilder
-  %i[ text_field email_field url_field password_field search_field textarea ].each do |control|
+  %i[ text_field email_field url_field number_field password_field search_field textarea ].each do |control|
     define_method(control) do |method, options = {}|
       field(method, options) { |attributes| super(method, attributes) }
     end
@@ -40,6 +40,7 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
       error_id = field_id(method, :error) if error
 
       control = yield options.except(:label, :hint).merge(
+        autofocus: refused? ? first_error?(error) : options[:autofocus],
         class: @template.token_list(control_class, options[:class]),
         aria: {
           describedby: [ error_id, hint_id ].compact.join(" ").presence,
@@ -55,6 +56,15 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
           (@template.tag.p(@template.safe_join([ @template.ui_icon(:alert), error ]), id: error_id, class: "field-error") if error)
         ].compact)
       end
+    end
+
+    def refused?
+      object.respond_to?(:errors) && object.errors.attribute_names.excluding(:base).any?
+    end
+
+    # After a refusal it has the focus, and not the first field of the form.
+    def first_error?(error)
+      @focused = true if error && !@focused
     end
 
     def error_for(method)

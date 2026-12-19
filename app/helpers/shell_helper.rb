@@ -6,7 +6,7 @@ module ShellHelper
       { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events ]), live: wire_now },
       { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), **connections_now },
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: how_many(Destination) },
-      { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), live: sources_now },
+      { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), **sources_now },
       { label: "Users", href: users_path, icon: :users, current: at?(users_path), live: pluralize(User.active.count, "person", plural: "people") },
       { label: "Your account", short: "Account", href: account_path, icon: :person, current: at?(account_path), live: Current.user.email_address, foot: true }
     ]
@@ -16,11 +16,19 @@ module ShellHelper
     @troubles ||= Wire::Trouble.all
   end
 
-  # The connections in trouble, as the navigation lists them.
+  # The watches whose URL postie cannot read.
+  def failing_watches
+    @failing_watches ||= Watch.failing.includes(:source).order(:id).to_a
+  end
+
+  # The connections in trouble and the URLs that postie cannot read, as the navigation lists them.
   def needs
-    troubles.first(3).map do |trouble|
+    connections = troubles.first(3).map do |trouble|
       { label: trouble.connection.name, href: event_path(trouble.event_id), count: trouble_count(trouble), **WireHelper::HEALTHS.fetch(trouble.health).slice(:tone, :icon) }
     end
+    watches = failing_watches.first(3).map { |watch| { label: watch.name, href: source_path(watch.source), count: "unreadable", tone: :danger, icon: :x_circle } }
+
+    (connections + watches).first(3)
   end
 
   private
@@ -55,12 +63,15 @@ module ShellHelper
     end
 
     def sources_now
+      return { live: "#{failing_watches.size} of #{Source.count} unreadable", tone: :danger } if failing_watches.any?
+
       idle = Source.where.missing(:connections).limit(2).pluck(:name)
 
-      case idle.size
+      live = case idle.size
       when 0 then how_many(Source)
       when 1 then "#{idle.first} goes nowhere yet"
       else "Some go nowhere yet"
       end
+      { live: }
     end
 end

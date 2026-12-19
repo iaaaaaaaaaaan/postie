@@ -1,5 +1,5 @@
 class Source < ApplicationRecord
-  include Checks, Intake, Rotation
+  include Checks, Intake, Nameable, Rotation
 
   RECENT_EVENTS = 50
   RECENT_BYTES = 2.megabytes
@@ -13,13 +13,15 @@ class Source < ApplicationRecord
   has_many :events
   has_many :connections
   has_many :refused_requests
+  has_one :watch
 
   normalizes :kind, :signature_check, with: ->(key) { key.presence }
   normalizes :signing_secret, with: ->(secret) { secret.strip.presence }
 
-  validates :name, presence: true
-  validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }
+  validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }, unless: :watch
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
+  validates :kind, inclusion: { in: [ Kind::WATCHED.key ] }, if: :watch
+  validates :signature_check, absence: true, if: :watch
   validate on: :signing_secret do
     errors.add(:base, "Turn on a signature check first.") if checker.nil?
     errors.add(:base, "Paste the secret first.") if signing_secret.nil?

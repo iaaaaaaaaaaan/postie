@@ -1,0 +1,8 @@
+<%# locals: (source:, events:, hint:) -%>
+<%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: events_path(source_id: source), size: :sm) if events.any?) do %>
+  <% if events.any? %>
+    <%= render "events/table", events: events %>
+  <% else %>
+    <%= render "ui/empty_state", icon: :events, title: "No events yet", body: hint %>
+  <% end %>
+<% end %>

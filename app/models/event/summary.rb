@@ -3,8 +3,9 @@
 class Event::Summary
   UNTELLING = %r{\Ahttps?:|\A\h{20,}\z|\A\d{4}-\d\d-\d\dT}i
 
-  def initialize(name, body)
+  def initialize(name, body, item: false)
     @name = name
+    @item = item
     @body = JSON.parse(body, allow_duplicate_key: true) if body
   end
 
@@ -15,8 +16,9 @@ class Event::Summary
   def detail
     return unless @body.is_a?(Hash)
 
-    nested = @body.values.first(12).grep(Hash)
-    [ @body, *nested ].lazy.flat_map { it.values.first(12) }.find { telling?(it) }
+    body = @item ? @body.except("id") : @body # An item of a watched URL begins with it.
+    nested = body.values.first(12).grep(Hash)
+    [ body, *nested ].lazy.flat_map { it.values.first(12) }.find { telling?(it) }
   end
 
   private

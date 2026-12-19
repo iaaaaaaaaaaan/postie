@@ -2,13 +2,12 @@
 #
 #   setup :webhook_url, as: :url, label: "Webhook URL", secret: true
 #
-# The form draws them in this order. A secret is written and never shown, so an empty one keeps what is
-# saved. A field with `only` belongs to one choice of another field, and is forgotten with that choice. An
-# `optional` one can stay empty.
-#
-# A URL that is no secret itself says where the secrets go, and only the place that they were pasted for gets them.
+# The form draws them in this order. A field with `only` belongs to one choice of another field, and is
+# forgotten with that choice. An `optional` one can stay empty. A URL that is no secret itself says where the
+# secrets go.
 module Destination::Setup
   extend ActiveSupport::Concern
+  include SavedSecrets
 
   Field = Data.define(:name, :as, :label, :hint, :placeholder, :choices, :secret, :only, :optional) do
     def initialize(hint: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **) = super
@@ -22,22 +21,13 @@ module Destination::Setup
     class_attribute :fields, default: [], instance_writer: false
 
     before_validation { fields.each { |field| config.delete(field.name.to_s) unless field.for?(self) } }
-    validate :secrets_stay_in_their_place, on: :update
-    after_save { pasted.clear }
   end
 
   class_methods do
     def setup(name, **options)
       self.fields += [ Field.new(name:, **options) ]
       store_accessor :config, name
-      return unless options[:secret]
-
-      define_method("#{name}=") do |value|
-        next if value.blank?
-
-        pasted << name
-        super(value)
-      end
+      takes_secret name if options[:secret]
     end
 
     def human_attribute_name(name, ...)
@@ -45,43 +35,15 @@ module Destination::Setup
     end
   end
 
-  def saved?(field)
-    config_in_database[field.name.to_s].present?
-  end
-
-  # Whether a saved secret stays when nobody pastes it again.
-  def keeps?(field)
-    saved?(field) && !moved?
-  end
-
   private
-    def pasted
-      @pasted ||= Set.new
+    def saved_fields = config_in_database
+
+    def used_secrets
+      fields.select { it.secret && it.for?(self) }.map(&:name)
     end
 
-    # Or a person could send the saved secrets to a place of their own, and read them there.
-    def secrets_stay_in_their_place
-      return unless moved?
-
-      fields.select { it.secret && it.for?(self) && saved?(it) && pasted.exclude?(it.name) }.each do |field|
-        errors.add(field.name, "must be pasted again, because postie gives the saved one to no other place")
-      end
-    end
-
-    # A URL that no request can go to is no place, and is refused as such.
-    def moved?
-      fields.select { it.as == :url && !it.secret }.any? do |field|
-        place = place_of(public_send(field.name))
-        place && place != place_of(config_in_database[field.name.to_s])
-      end
-    end
-
-    # A scheme, a host and a port.
-    def place_of(url)
-      uri = URI(url.to_s)
-      [ uri.scheme, uri.hostname.downcase, uri.port ] if uri.is_a?(URI::HTTP) && uri.hostname.present?
-    rescue URI::Error
-      nil
+    def addresses
+      fields.select { it.as == :url && !it.secret }.map { [ public_send(it.name), saved_fields[it.name.to_s] ] }
     end
 
     # A form asks for it, but a row can come from somewhere else.

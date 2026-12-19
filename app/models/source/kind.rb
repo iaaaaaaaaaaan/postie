@@ -1,4 +1,4 @@
-# What sends to a source. Each kind is one entry of ALL, and no other code names a kind.
+# What sends to a source. Each kind that sends webhooks is one entry of ALL, and no other code names a kind.
 #
 #   key, title    its id in the database, and its name
 #   setup         what to set at the sender besides the URL, or nil
@@ -11,7 +11,7 @@
 #   identifies    the id that the sender gave a webhook, and gives it again when it repeats the webhook
 #   receipt       what the sender gets for a webhook that became an event
 #   handshake     how the sender checks the URL before it sends webhooks, or nil when it does not
-#   sample        a webhook as the sender sends it: what to call it, its headers and its payload
+#   sample        a webhook as the sender sends it: what to call it, its headers and its payload, or nil without webhooks
 class Source::Kind
   Receipt = Data.define(:status, :content_type, :body)
 
@@ -68,6 +68,10 @@ class Source::Kind
 
   def sample
     Sample.new(**@sample.call)
+  end
+
+  def sample?
+    @sample.present?
   end
 
   ALL = [
@@ -299,11 +303,14 @@ class Source::Kind
       identifies: ->(webhook) { webhook.headers["x-amz-sns-message-id"] },
       handshake: Source::Handshake.new(
         says: "Amazon SNS sends a confirmation to this URL, and nothing else until postie has confirmed the subscription at AWS. postie does that by itself.",
-        asks: ->(webhook) { webhook.request_method == "POST" && webhook.headers["x-amz-sns-message-type"] == "SubscriptionConfirmation" },
+        asks: ->(webhook) { webhook.request_method == "POST" && webhook.headers["x-amz-sns-message-type"].in?(%w[ SubscriptionConfirmation UnsubscribeConfirmation ]) },
         answers: ->(webhook, _) {
           confirm_url, topic = Source::SnsSubscription.of(*webhook.fields.values_at("TopicArn", "Token"))
 
-          if confirm_url
+          # Its token would start the subscription again.
+          if webhook.headers["x-amz-sns-message-type"] == "UnsubscribeConfirmation"
+            { note: "It says that the subscription#{" to #{topic}" if topic} ended, so nothing more comes from it." }
+          elsif confirm_url
             { note: "It asked postie to confirm a subscription to #{topic} at AWS.", confirm_url: }
           else
             { status: 400, note: "The confirmation names no topic of Amazon SNS with a token, so postie did not visit AWS." }
@@ -379,8 +386,17 @@ class Source::Kind
 
   GENERIC = ALL.last
 
+  # A URL that postie looks at itself, because nothing there sends webhooks. No webhook makes a source one of these.
+  WATCHED = new(
+    key: "watched",
+    title: "Watched URL",
+    sends: ->(_) { false },
+    names: ->(item) { item.fields.values_at("title", "name", "summary").find { |name| name.is_a?(String) && name.present? } },
+    sample: nil
+  )
+
   def self.find(key)
-    ALL.find { |kind| kind.key == key }
+    [ *ALL, WATCHED ].find { |kind| kind.key == key }
   end
 
   # The first kind that a webhook looks like.
@@ -398,8 +414,8 @@ class Source::Kind
   end
 
   private
-    # PostgreSQL stores no null character.
+    # PostgreSQL stores no null character. The limit comes before squish, which takes 100 bytes for each space of a run.
     def label(value)
-      value.delete("\0").squish.truncate(255).presence if value.is_a?(String)
+      value.first(10_000).delete("\0").squish.truncate(255).presence if value.is_a?(String)
     end
 end

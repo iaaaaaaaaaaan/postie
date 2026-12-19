@@ -1,0 +1,32 @@
+class WatchesController < ApplicationController
+  include WatchParams
+
+  before_action -> { @watch = Watch.find(params[:id]) }, only: %i[ edit update ]
+
+  def new
+    @watch = Watch.for_new_source
+  end
+
+  def create
+    @watch = Watch.for_new_source(watch_params)
+
+    if @watch.save
+      Watch.look_at(@watch.id)
+      redirect_to @watch.source, notice: "Created #{@watch.name}."
+    else
+      render :new, status: :unprocessable_content
+    end
+  end
+
+  def edit
+  end
+
+  def update
+    if @watch.change(watch_params)
+      Watch.due.look_at(@watch.id)
+      redirect_to @watch.source, status: :see_other, notice: "Saved #{@watch.name}."
+    else
+      render :edit, status: :unprocessable_content
+    end
+  end
+end

@@ -2,7 +2,7 @@
 # setup, its request and the reading of its answers, and an entry in app/javascript/transform/edges.js,
 # with what the editor of a connection needs. The screens draw both as they are.
 class Destination < ApplicationRecord
-  include Setup
+  include Nameable, Setup
 
   KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail GithubIssues Linear Sqs S3 Http ]
 
@@ -22,8 +22,6 @@ class Destination < ApplicationRecord
 
   serialize :config, coder: JSON, type: Hash
   encrypts :config
-
-  validates :name, presence: true
 
   class << self
     def kinds = KINDS.map { const_get(it) }

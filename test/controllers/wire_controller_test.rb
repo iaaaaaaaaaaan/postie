@@ -28,6 +28,45 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_match "curl -X POST '#{hook_url(@github.token)}'", css_select(".code-block code").last.text
   end
 
+  test "without an event, the wire says when a watched URL brings one, and sends the newest item" do
+    watch = watching "A feed"
+
+    get root_path(source_id: watch.source.id)
+
+    assert_select "h1", "The next new item shows up here"
+    assert_select "[role=status]", "Watching for the first new item of A feed"
+    assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
+    assert_select ".code-block", 0
+  end
+
+  test "a line of an item says what it is called and what it says" do
+    body = { id: "post-2", title: "Version 2", link: "https://example.com/v2", summary: "Faster." }.to_json
+    watching("A feed").source.add Watch::Item.new(id: "post-2", body:)
+
+    get root_path
+
+    assert_select ".line-words", /\AA feed\s+Version 2\s+Faster\.\z/
+  end
+
+  test "a watched URL that cannot be read is on the wire and in the navigation" do
+    receive_event(@github)
+    watches = %w[ a b c d ].map { |name| watching(name, failures: 1) }
+    watches.first.looks.create!(status: 404, passed: false, note: "Nothing is at this URL. It moved or is gone.")
+
+    get root_path
+    assert_select ".wire-note.tone-danger", 3
+    assert_select ".wire-note.tone-danger", /postie cannot read the URL of a\. Nothing is at this URL/
+    assert_select ".strips-more", "1 more in Sources"
+
+    get sources_path
+    assert_select ".shell-place", /4 of 6 unreadable/
+    assert_equal watches.first(3).map { source_path(it.source) }, css_select(".shell-need").pluck("href")
+
+    Watch.update_all(failures: 0)
+    get root_path
+    assert_select ".wire-note.tone-danger, .shell-need", 0
+  end
+
   test "a line says what the event was, where it came from and what became of it" do
     freeze_time
     eng, deploys = connect(@github, "eng"), connect(@github, "deploys")
@@ -276,6 +315,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def watching(name, **attributes)
+      Watch.for_new_source(name:, url: "https://example.com/feed.xml", **attributes).tap(&:save!)
+    end
+
     def notes
       css_select(".wire-note").map { [ it.at_css("p").text.squish, it.at_css("a")["href"] ] }
     end

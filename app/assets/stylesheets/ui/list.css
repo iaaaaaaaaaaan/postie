@@ -76,5 +76,9 @@
     .list-actions {
       justify-content: end;
     }
+
+    .list-item > :last-child:has(> .badge) {
+      justify-self: end;
+    }
   }
 }

@@ -1,8 +1,9 @@
 require "test_helper"
 require "test_helpers/slack_test_helper"
+require "test_helpers/endpoint_test_helper"
 
 class DeliveryJobTest < ActiveJob::TestCase
-  include SlackTestHelper
+  include SlackTestHelper, EndpointTestHelper
 
   setup { freeze_time }
 
@@ -14,6 +15,19 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ "delivered", nil, Time.current ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
     assert_equal({ "text" => "Hello" }, slack.messages.pop(true))
     assert_empty slack.messages
+  end
+
+  test "the deepest body that postie takes goes on to an endpoint" do
+    site = start_endpoint
+    body = '{"a":' * 90 + "1" + "}" * 90
+    event = sources(:github).receive(Webhook.new(body:))
+    transform = { "mode" => "javascript", "code" => "return { body: { event: body } }" }
+    delivery = event.deliveries.create!(connection: Connection.create!(source: sources(:github), destination: forward(url: site.url), transform:))
+
+    DeliveryJob.perform_now(delivery.id)
+
+    assert_equal "delivered", delivery.reload.status
+    assert_equal %({"event":#{body}}), site.requests.pop(true).body
   end
 
   test "an event that the flow does not send is skipped" do

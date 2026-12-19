@@ -1,0 +1,13 @@
+class Watches::NewestItemsController < ApplicationController
+  def create
+    watch = Watch.find(params[:watch_id])
+
+    if event = watch.send_newest
+      redirect_to watch.source, status: :see_other, notice: "Made an event of the newest item. It is event #{event.id}."
+    else
+      redirect_to watch.source, status: :see_other, alert: "The URL lists no item yet."
+    end
+  rescue Watch::Unreadable => problem
+    redirect_to watch.source, status: :see_other, alert: problem.message
+  end
+end

@@ -5,4 +5,6 @@
     <%= form.text_field :name, label: "What will send you webhooks?", required: true, autocomplete: "off" %>
     <%= form.submit "Get a URL" %>
   <% end %>
+  <p>Does a service send none? postie can look at a URL of it and tell you what is new.</p>
+  <%= ui_button "Watch a URL", href: new_watch_path %>
 </section>
