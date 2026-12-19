@@ -20,9 +20,9 @@ module VersionsHelper
     return if older.nil? || [ version, older ].any? { it.transform["mode"] != "visual" }
 
     now, before = [ version, older ].map { |one| paths_in(one.transform).uniq }
-    added, removed = [ now - before, before - now ].map { |paths| paths.first(3).map { short_path(it) } }
+    added, removed = [ now - before, before - now ].map { |paths| to_sentence(paths.first(3).map { tag.code(short_path(it)) }) if paths.any? }
 
-    [ ("Added #{added.to_sentence}." if added.any?), ("Removed #{removed.to_sentence}." if removed.any?) ].compact.join(" ").presence
+    safe_join([ (safe_join [ "Added ", added, "." ] if added), (safe_join [ "Removed ", removed, "." ] if removed) ].compact, " ").presence
   end
 
   def title_of(version)

@@ -70,6 +70,7 @@ export class OutputPane {
     const status = STATUS[result.status]
     const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? this.reason(result) : result.message
     const out = [
+      ...this.outdated(),
       h("div", { class: `alert ${status.tone} output-status`, "data-status": result.status }, icon(status.icon),
         h("div", null, h("p", { class: "alert-title", text: `${status.label} · ${this.editor.describe(input)} #${input.event.id}` }), h("p", { text: why })))
     ]
@@ -79,6 +80,15 @@ export class OutputPane {
     if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
     if (result.logs && result.logs.length) out.push(h("h3", { class: "output-title", text: "console.log" }), h("pre", { class: "output-payload", tabindex: "0", text: result.logs.join("\n") }))
     return out
+  }
+
+  // Why many events can fail at once after a correct change.
+  outdated() {
+    const { outdated, movedValue, state } = this.editor
+    if (!outdated.length) return []
+    const names = [ ...new Set(Object.values(movedValue)) ].map((path) => path.replace(/^(body|headers)\./, ""))
+    return [ h("p", { class: "editor-note" }, `${outdated.length} of these ${state.events.length} events are from before `, ...names.flatMap((name, k) => [ k ? (k === names.length - 1 ? " and " : ", ") : "", h("code", { text: name }) ]),
+      ", so they say nothing about the next ones. postie does not send them again.") ]
   }
 
   // The request as the server would make it now: where it goes, its headers with the signature, and its body.

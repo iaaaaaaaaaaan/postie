@@ -21,13 +21,15 @@ const FIELD_TYPE = "application/x-postie-field"
 const MAX_KB = 64
 const PAUSE = 300 // milliseconds without typing, before the server runs the code
 
+let submitted = null // what the editor had when the user saved. The page comes back without it when the server refuses that.
+
 // The editor of a connection: the recent events of its source (Input), the flow (Transform) and what
 // the flow makes of the selected event (Output). The flow runs in the page on every change, with the
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
   static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix" ]
-  static values = { starter: Boolean, people: Array, lost: Number, away: Object }
+  static values = { starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
     useIcons(this.iconsTarget)
@@ -38,7 +40,8 @@ export default class extends Controller {
     this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? stored : null
     this.left = {} // by kind of destination, what the user made for it
-    const { work, past, ...rest } = this.awayValue
+    const { work, past, ...rest } = (this.refusedValue && submitted) || this.awayValue
+    submitted = null
     if (work) {
       this.resume(work)
       Object.assign(this, rest)
@@ -65,8 +68,16 @@ export default class extends Controller {
   // The Back button of the browser shows a copy of the page, which Turbo makes when the user leaves. It takes along what
   // the page does not show, so that the user finds everything as it was.
   putAway() {
+    this.awayValue = this.belongings()
+  }
+
+  submit() {
+    submitted = this.belongings()
+  }
+
+  belongings() {
     const { kept, known } = this.history
-    this.awayValue = { work: this.work(), starter: this.starter, left: this.left, past: { kept, known } }
+    return { work: this.work(), starter: this.starter, left: this.left, past: { kept, known } }
   }
 
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
@@ -152,18 +163,35 @@ export default class extends Controller {
 
   // ---------- fields that the source stopped sending ----------
 
-  // The draft with those fields read from their new places.
-  fixed() {
-    return Reads.move(JSON.parse(this.draft()), JSON.parse(this.fixTarget.dataset.moves))
+  // Whether the draft reads none of these fields from its old place, as far as postie can change it.
+  reads(moves) {
+    const draft = JSON.parse(this.draft())
+    return JSON.stringify(Reads.move(draft, moves)) === JSON.stringify(draft)
   }
 
+  // Reads those fields from their new places, in the steps as well as in the code, whichever of them shows.
   fix() {
     if (!this.hasFixTarget) return
-    if (this.hidesCode) this.history.keep()
-    this.use({ kind: this.kind, transform: this.fixed() })
+    const { state } = this, { moves, names } = this.fixTarget.dataset
+    const moved = (transform) => Reads.move(transform, JSON.parse(moves))
+    const written = state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)
+    Object.assign(state, {
+      flow: normalize(moved(compact(state.flow)), this.destination), writtenFrom: state.writtenFrom && moved(state.writtenFrom),
+      code: state.code === null ? null : moved({ mode: "javascript", code: state.code }).code, thread: moved({ ...this.threading, steps: [] }).thread ?? state.thread,
+      results: [], ranWith: null, request: null
+    })
+    if (written) this.write()
     this.changed({ rerender: true })
     this.focusTransform()
-    this.notice("The draft reads the new field. The connection changes when you save.")
+    this.notice(`The draft reads ${names} now. The connection changes when you save.`)
+  }
+
+  // The recent events from before a field moved, which the draft now reads from its new place. What becomes of them says
+  // nothing about the next ones.
+  get outdated() {
+    const moves = Object.entries(this.movedValue), draft = this.draft()
+    if (!moves.length || !this.reads(this.movedValue) || !moves.some(([ , to ]) => draft.includes(Core.segments(to).at(-1)))) return []
+    return this.state.events.filter((event) => moves.some(([ from, to ]) => Reads.has(event, from) && !Reads.has(event, to)))
   }
 
   // ---------- events ----------
@@ -237,7 +265,7 @@ export default class extends Controller {
   // What the page says about the draft: which version it is, and whether it still reads a field that is gone.
   renderDraft() {
     this.history.render()
-    if (this.hasFixTarget) this.fixTarget.disabled = JSON.stringify(this.fixed()) === JSON.stringify(JSON.parse(this.draft()))
+    if (this.hasFixTarget) this.fixTarget.disabled = this.reads(JSON.parse(this.fixTarget.dataset.moves))
   }
 
   paint() {
