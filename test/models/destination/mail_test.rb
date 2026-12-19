@@ -1,7 +1,11 @@
 require "test_helper"
 require "test_helpers/fake_smtp"
+require "test_helpers/queue_test_helper"
 
 class Destination::MailTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include QueueTestHelper
+
   teardown do
     @smtp&.stop
     DestinationMailer.delivery_method = :test
@@ -78,6 +82,50 @@ class Destination::MailTest < ActiveSupport::TestCase
     assert_match(/\AThe connection to the mail server failed\. /, outcome.exchange.error)
   end
 
+  test "mails wait while the mail server is down, and go oldest first, each in its thread, when it is back" do
+    freeze_time
+    connection = connect_team(sending("Build ", path: "body.n").merge("thread" => "body.pr"))
+    start_smtp
+    @smtp.stop
+    [ 45, 46, 45, 45 ].each.with_index(1) { |pr, n| sources(:github).events.create!(headers: {}, body: { pr:, n: }.to_json) }
+    run_jobs_for 8.hours
+
+    assert connection.destination.reload.down?
+    assert_match(/\AThe connection to the mail server failed\. /, connection.destination.last_answer)
+    assert_equal 4, Delivery.waiting.count
+
+    start_smtp
+    run_jobs_for 6.minutes
+
+    ids = Delivery.order(:id).ids.map { "postie-#{it}@example.com" }
+    mails = Array.new(@smtp.mails.size) { @smtp.mails.pop }
+    assert_equal [ [ "Build 1", nil ], [ "Build 2", nil ], [ "Re: Build 1", ids.first ], [ "Re: Build 1", ids.first ] ], mails.map { [ it.subject, it.in_reply_to ] }
+    assert_equal ids, mails.map(&:message_id)
+    assert connection.destination.reload.up?
+  end
+
+  test "a mail server that asks to come back later is quoted as it answers, not in the words of HTTP" do
+    freeze_time
+    connection = connect_team(sending("Build"))
+    start_smtp("MAIL" => "451 4.3.0 Try again later")
+    3.times { sources(:github).events.create!(headers: {}, body: "{}") }
+    run_due_jobs
+
+    assert_equal [ "down", "451 4.3.0 Try again later" ], connection.destination.reload.values_at(:health, :last_answer)
+  end
+
+  test "a burst of mails is one mail that lists them" do
+    freeze_time
+    connect_team(sending("Build ", path: "body.n")).update!(bundle_over: 3)
+    start_smtp
+    (1..8).each { |n| sources(:github).events.create!(headers: {}, body: { n: }.to_json) }
+    run_jobs_for 2.minutes
+
+    mails = Array.new(@smtp.mails.size) { @smtp.mails.pop }
+    assert_equal [ "Build 1", "Build 2", "Build 3", "5 events from github in 1 min" ], mails.map(&:subject)
+    assert_equal (4..8).map { "• Build #{it}" }, mails.last.decoded.split(/\r?\n/)
+  end
+
   test "postie says so when mail is off, and sends nothing" do
     assert_nil Destination::Mail.obstacle
     ActionMailer::Base.perform_deliveries = false
@@ -95,6 +143,10 @@ class Destination::MailTest < ActiveSupport::TestCase
 
   private
     def destination = Destination::Mail.new(name: "ops", address: "team@example.com")
+
+    def connect_team(transform)
+      Connection.create!(source: sources(:github), destination: destination.tap(&:save!), transform:)
+    end
 
     def deliver(payload, conversation: nil, id: "postie-7")
       destination.deliver(Destination::Message.new(id:, payload:, event: events(:push), conversation:))

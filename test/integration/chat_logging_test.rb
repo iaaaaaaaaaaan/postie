@@ -1,9 +1,11 @@
 require "test_helper"
 require "test_helpers/endpoint_test_helper"
+require "test_helpers/queue_test_helper"
 
 # Each kind from its form to a delivered message, and nothing on the way that keeps its secrets.
 class ChatLoggingTest < ActionDispatch::IntegrationTest
   include EndpointTestHelper
+  include QueueTestHelper
 
   TOKEN = "123456789:AAsecretsecretsecretsecretsecretsecret"
 
@@ -26,7 +28,7 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
       Connection.create!(source: sources(:github), destination: Destination.find_by!(name: "team"), transform: sending("a private note"))
       log += capture_log do
         post hook_path(sources(:github).token), params: +"{}"
-        stub_const(Destination::Telegram, :API, @endpoint.url) { perform_enqueued_jobs }
+        stub_const(Destination::Telegram, :API, @endpoint.url) { run_due_jobs }
       end
 
       assert_match(/secret/, @endpoint.requests.pop(true).then { "#{it.path} #{it.headers}" })
@@ -50,7 +52,7 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
         post destination_test_path(destination), params: { transform: sending("Hello"), event_id: events(:push).id }, as: :json
         assert_equal [ 200, "error", words ], [ response.status, *response.parsed_body.values_at("status", "text") ], kind
         post hook_path(sources(:github).token), params: +"{}"
-        perform_enqueued_jobs
+        run_due_jobs
       end
 
       assert_equal [ "failed", words ], Delivery.find_by!(connection:).then { [ it.status, it.last_error ] }, kind

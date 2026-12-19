@@ -206,15 +206,26 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal [ 0, 0.25, 0.5, 0.75, 1, 10 ], @got.map(&:last)
   end
 
-  test "Slack gets one message a second" do
-    times = []
-    slack = start_slack { times << now and [ 200, {}, [ "ok" ] ] }
-    connection = connect(sources(:shop), "#{slack.url}/services/deploys")
-    3.times { sources(:shop).events.create!(headers: {}, body: "{}") }
-    run_jobs_for 10.seconds
+  {
+    Destination::Slack => [ { webhook_url: "/services/a" }, [ 0, 1, 2 ] ],
+    Destination::GoogleChat => [ { webhook_url: "/v1/spaces/a/messages?key=b&token=c" }, [ 0, 1, 2 ] ],
+    Destination::Teams => [ { webhook_url: "/workflows/a" }, [ 0, 12, 24 ] ]
+  }.each do |kind, (setup, expected)|
+    test "#{kind.title} gets messages at the pace that it documents" do
+      assert_equal expected, times_of_three_to(kind) { |url| setup.transform_values { "#{url}#{it}" } }
+    end
+  end
 
-    assert_equal [ 0, 1, 2 ], times
-    assert_equal 3, connection.deliveries.delivered.count
+  { "42" => [ 0, 1, 2 ], "-1001234567890" => [ 0, 3, 6 ], "@deploys" => [ 0, 3, 6 ] }.each do |chat_id, expected|
+    test "Telegram gets messages at the pace that it documents for the chat #{chat_id}" do
+      stub_const(Destination::Telegram, :API, "#{start_endpoint { @got << [ nil, now ] and [ 200, {}, [ "{}" ] ] }.url}") do
+        assert_equal expected, times_of_three_to(Destination::Telegram) { { bot_token: "123456789:#{"a" * 35}", chat_id: } }
+      end
+    end
+  end
+
+  test "a kind whose platform names no number has no pace of its own" do
+    assert_empty [ Destination::Discord, Destination::Matrix, Destination::Mattermost, Destination::Mail ].filter_map { it.new.rate }
   end
 
   test "a change of its setup tries a destination at once" do
@@ -306,6 +317,17 @@ class Destination::LineTest < ActiveSupport::TestCase
   end
 
   private
+    # When each of three messages arrives that come in at once.
+    def times_of_three_to(kind)
+      endpoint = start_endpoint { @got << [ nil, now ] and [ 200, {}, [ "{}" ] ] }
+      @connection.update!(destination: kind.create!(name: "ops", **yield(endpoint.url)), transform: sending("Hello"))
+      receive 1..3
+      run_jobs_for 1.minute
+
+      assert_equal 3, Delivery.delivered.count
+      @got.map(&:last)
+    end
+
     def receive(numbers)
       numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
     end

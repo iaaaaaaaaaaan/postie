@@ -72,6 +72,11 @@ module Destination::OverHttp
       end
     end
 
+    # An answer in short, for a destination that is down.
+    def status_line(exchange)
+      [ exchange.response_code, Rack::Utils::HTTP_STATUS_CODES[exchange.response_code] ].compact.join(" ")
+    end
+
     # What a follow-up needs to join the thread of the message that was just taken.
     def root_in(body) = nil
 

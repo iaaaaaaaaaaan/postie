@@ -3,6 +3,7 @@ require "test_helpers/endpoint_test_helper"
 require "test_helpers/lock_test_helper"
 
 class ConversationConcurrencyTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
   include EndpointTestHelper
   include LockTestHelper
 
@@ -31,6 +32,53 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
     assert_second_waits_and_joins
   end
 
+  test "a line that moves on to a follow-up while the first message has no answer yet waits for it, and joins" do
+    first = send_message("first")
+    sent = @endpoint.requests.pop(timeout: 5)
+    @connection.destination.update_columns(health: "catching_up")
+    receive "second"
+    @connection.destination.line_up
+    turn = Thread.new { LineJob.perform_now(@connection.destination_id) }
+    wait_until_blocked 1
+    assert_empty @endpoint.requests
+
+    2.times { @gate << true }
+    [ first, turn ].each(&:value)
+
+    assert_joins sent, "first"
+  end
+
+  test "with several workers, a line keeps its order and each value its one thread" do
+    under_way, most, got = 0, 0, []
+    lock = Mutex.new
+    endpoint = start_endpoint do |request|
+      message = JSON.parse(request.body)
+      lock.synchronize { most = [ most, under_way += 1 ].max }
+      sleep 0.02
+      lock.synchronize { under_way -= 1 and got << [ message["body"], message.dig("m.relates_to", "event_id") ] }
+      [ 200, {}, [ { event_id: "$#{message["body"]}" }.to_json ] ]
+    end
+    destination = @connection.destination
+    destination.update!(homeserver: endpoint.url)
+    destination.update_columns(health: "catching_up")
+    deliveries = %w[ a b c d e f ].zip([ 45, 46 ].cycle).map { |text, pr| receive(text, pr:) }
+    destination.line_up
+
+    4.times.map do |worker|
+      Thread.new do
+        Timeout.timeout(20) do
+          while Delivery.where(id: deliveries).pending.any?
+            worker.even? ? LineJob.perform_now(destination.id) : DeliveryJob.perform_now(deliveries.sample.id)
+          end
+        end
+      end
+    end.each(&:value)
+
+    assert_equal [ [ "a", nil ], [ "b", nil ], [ "c", "$a" ], [ "d", "$b" ], [ "e", "$a" ], [ "f", "$b" ] ], got
+    assert_equal 1, most, "requests at a time"
+    assert_equal %w[ $a $b ], Conversation.order(:root).pluck(:root)
+  end
+
   test "once a thread is there, its follow-ups do not wait for each other" do
     @gate << true
     send_message("first").value
@@ -55,14 +103,22 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
       2.times { @gate << true }
       [ first, second ].each(&:value)
 
+      assert_joins sent, "first"
+    end
+
+    def assert_joins(sent, root)
       assert_nil JSON.parse(sent.body)["m.relates_to"]
-      assert_equal "$first:example.org", JSON.parse(@endpoint.requests.pop(true).body).dig("m.relates_to", "event_id")
-      assert_equal [ "$first:example.org" ], Conversation.pluck(:root)
+      assert_equal "$#{root}:example.org", JSON.parse(@endpoint.requests.pop(true).body).dig("m.relates_to", "event_id")
+      assert_equal [ "$#{root}:example.org" ], Conversation.pluck(:root)
     end
 
     def send_message(text)
-      delivery = sources(:shop).events.create!(headers: {}, body: { pr: 45, text: }.to_json).deliveries.sole
+      delivery = receive(text)
 
       Thread.new { DeliveryJob.perform_now(delivery.id) }
+    end
+
+    def receive(text, pr: 45)
+      sources(:shop).events.create!(headers: {}, body: { pr:, text: }.to_json).deliveries.sole
     end
 end
