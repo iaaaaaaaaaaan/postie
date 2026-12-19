@@ -30,6 +30,22 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     assert_equal 5, @connection.lost_fields.sole.event_ids.size
   end
 
+  test "a person who saves a message does not wait until postie has looked at those of other connections" do
+    travel_to(1.week.ago) { connect(@source, "#{@slack.url}/services/eng", transform: @connection.transform) }
+    looks = 0
+
+    # To offer a fix, postie reads the deliveries of each connection once.
+    saving = ->(event) do
+      next unless event.payload[:sql].include?('FROM "deliveries"') && (looks += 1) == 2
+
+      within_seconds { Connection.find(@connection.id).update!(transform: sending("Hello")) }
+    end
+    ActiveSupport::Notifications.subscribed(saving, "sql.active_record") { Shape::Judge.new(@source).judge }
+
+    assert_equal 2, looks
+    assert_equal %w[ settled missed ], LostField.order(:connection_id).pluck(:standing)
+  end
+
   test "a person who saves the message while postie judges it gets the new message judged" do
     save = nil
 

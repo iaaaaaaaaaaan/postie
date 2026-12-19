@@ -39,10 +39,14 @@ class Shape::Losses
     missed(cases).each { |one, found| found.each { |path, how| lose(one, path, how).count(one, sent: one.event.created_at >= written_at) } }
   end
 
+  # An event that lacks a field can tell something new. So can any event after a correction that was not enough.
+  def review
+    look if @seen || @lost.each_value.any?(&:half_fixed?)
+  end
+
   # A person who saves the message at the same moment waits for this, or this waits for them. The message that stays
   # decides.
   def save
-    review if @seen || @lost.each_value.any?(&:unsettled?)
     changed = @lost.values.select(&:changed?)
     return if changed.empty? && @back.empty?
 
@@ -56,13 +60,13 @@ class Shape::Losses
   end
 
   def review!
-    review
+    look
     @lost.each_value(&:save!)
   end
 
   private
     # What the message does now for the events without its fields, and what postie offers.
-    def review
+    def look
       return if @lost.empty?
 
       unknown = @unknown
