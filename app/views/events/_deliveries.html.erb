@@ -9,8 +9,6 @@
             <p class="list-title"><%= delivery.connection.destination.name %></p>
             <% if delivery.last_error %>
               <p><%= delivery.last_error %></p>
-            <% elsif delivery.state == :retrying %>
-              <p>Next try: <%= delivery_reason delivery %>.</p>
             <% end %>
             <% if (words = delivery_in_words(delivery)) %>
               <p><%= words %></p>

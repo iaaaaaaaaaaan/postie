@@ -15,6 +15,7 @@ class Connection < ApplicationRecord
 
   # What waited for the destination before goes to this one.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?
+  after_update_commit -> { OpenPages.refresh(:wire) }, if: :saved_change_to_paused_at?
 
   def name
     "#{source.name} to #{destination.name}"
@@ -33,6 +34,17 @@ class Connection < ApplicationRecord
   # Why all its deliveries wait: it is :paused, or its destination is :throttled, :down or :catching_up. Or nil.
   def hold
     paused? ? :paused : (destination.health.to_sym unless destination.up?)
+  end
+
+  # Whether that many pending deliveries wait for their turn or for the rest of their burst. One without a burst is on
+  # its way.
+  def in_line?(held)
+    held.positive? && ((held > 1 && destination.next_turn_at?) || bundle_due_at.present?)
+  end
+
+  # When the burst goes out that waits, or nil.
+  def bundle_due_at
+    deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at)
   end
 
   # postie still takes every event, and its deliveries wait here. Neither of these two may lock this row FOR UPDATE:
@@ -62,7 +74,7 @@ class Connection < ApplicationRecord
     return unless bundles?
 
     within = [ bundle_within, destination.seconds_for(bundle_over) ].max.seconds
-    deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at) ||
+    bundle_due_at ||
       deliveries.where(delivered_at: within.ago..).order(delivered_at: :desc).offset(bundle_over - 1).pick(:delivered_at)&.+(within)
   end
 

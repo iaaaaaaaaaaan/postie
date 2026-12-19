@@ -32,7 +32,9 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     "in line" => [ -> { destination.update!(next_turn_at: Time.current) }, 12, "Waiting · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ],
     "in line for a slow destination" => [ -> { update!(destination: Destination::Telegram.create!(name: "ops", bot_token: "1:#{"a" * 35}", chat_id: "-1")) }, 12, "Waiting · 12 held", "12 waiting, sending up to 20 a minute.", "Pause" ],
     "waiting for another try" => [ -> { destination.update!(failing_since: Time.current, last_answer: "500 Internal Server Error") }, 1, "Waiting · 1 held", "1 waiting for another try. Last answer 500 Internal Server Error.", "Pause" ],
-    "gathering a bundle" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 35, "Waiting · 35 held", "35 waiting, to go as one message at 14:03 UTC.", "Pause" ]
+    "gathering a bundle" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 35, "Waiting · 35 held", "35 waiting, to go as one message at 14:03 UTC.", "Pause" ],
+    "gathering a bundle that has one event so far" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 1, "Waiting · 1 held", "1 waiting, to go as one message at 14:03 UTC.", "Pause" ],
+    "gathering no more since a person switched bursts off" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 2, "Waiting · 2 held", "2 waiting, to go at 14:03 UTC.", "Pause" ]
   }.each do |state, (change, held, label, words, button)|
     test "the list and the page of a connection say that it is #{state}, and why" do
       travel_to Time.utc(2026, 12, 19, 14)

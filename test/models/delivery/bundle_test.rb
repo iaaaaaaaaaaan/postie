@@ -43,6 +43,17 @@ class Delivery::BundleTest < ActiveSupport::TestCase
     assert_equal [ 12, 1 ], [ bundle.count, bundle.map { it.attempts.sole.request_body }.uniq.size ]
   end
 
+  test "a burst does not load its events again to tell the open pages, since all of them at once can be too large" do
+    receive 1..17
+    run_jobs_for 30.seconds
+
+    loads = 0
+    count = ->(event) { loads += 1 if event.payload[:name] == "Event Load" }
+    ActiveSupport::Notifications.subscribed(count, "sql.active_record") { run_jobs_for 1.minute }
+    assert_equal 17, Delivery.delivered.count
+    assert_operator loads, :<=, 12 + 2, "each once for its line, and the first for the message"
+  end
+
   test "a burst that goes on is one message a minute" do
     12.times do
       receive 1..5

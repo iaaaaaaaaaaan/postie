@@ -22,11 +22,33 @@ class Wire::StripTest < ActiveSupport::TestCase
     assert_equal 5, strip.total
   end
 
-  test "the connections that need a person come first" do
-    quiet, healthy, retrying, failing = %w[ a b c d ].map { connect(@github, it) }
-    receive_event(@github, { healthy => :delivered, retrying => :retrying, failing => :failed })
+  test "the connections that need a person come first, then those that hold what came" do
+    names = %i[ quiet healthy one_on_its_way gathering in_line catching_up throttled paused retrying down failing ]
+    all = names.index_with { connect(@github, it.to_s) }
+    all => { quiet:, healthy:, one_on_its_way:, gathering:, in_line:, catching_up:, throttled:, paused:, retrying:, down:, failing: }
+    receive_event(@github, { healthy => :delivered, one_on_its_way => :queued, gathering => :queued, paused => :retrying, retrying => :retrying, down => :queued, failing => :failed })
+    2.times { receive_event(@github, { in_line => :queued }) }
+    [ one_on_its_way, in_line ].each { it.destination.update_columns(next_turn_at: Time.current) }
+    gathering.update!(bundle_over: 3)
+    gathering.deliveries.update_all(bundle_at: 1.minute.from_now)
+    { catching_up:, throttled:, down: }.each { |health, connection| connection.destination.update_columns(health:, next_turn_at: 1.minute.from_now) }
+    [ paused, failing ].each(&:pause)
 
-    assert_equal [ [ failing, :failing ], [ retrying, :retrying ], [ healthy, :healthy ], [ quiet, :quiet ] ], strips.map { [ it.connection, it.health ] }
+    assert_equal [
+      [ failing, :failing, :paused ], [ down, :down, :down ], [ retrying, :retrying, nil ], [ paused, :paused, :paused ], [ throttled, :throttled, :throttled ],
+      [ catching_up, :catching_up, :catching_up ], [ gathering, :in_line, :in_line ], [ in_line, :in_line, :in_line ], [ healthy, :healthy, nil ], [ one_on_its_way, :healthy, nil ], [ quiet, :quiet, nil ]
+    ], strips.map { [ it.connection, it.health, it.hold ] }
+  end
+
+  test "what a paused connection holds is not tried again, so its bar does not say so" do
+    eng = connect(@github)
+    receive_event(@github, { eng => :retrying })
+    assert_equal [ 1, 0 ], strips.sole.bars.last.then { [ it.troubled, it.unsent ] }
+
+    eng.pause
+    assert_equal [ 0, 1 ], strips.sole.bars.last.then { [ it.troubled, it.unsent ] }
+    assert_empty Wire::Trouble.all
+    assert_empty Delivery.in_trouble
   end
 
   private

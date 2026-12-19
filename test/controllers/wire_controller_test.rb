@@ -120,6 +120,80 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     ], css_select(".strip").map { |strip| [ strip.at_css("a")["href"], strip.at_css("a").text.squish, strip.at_css(".strip-hour > span").text, strip.at_css(".strip-answer")&.text&.squish ] }
   end
 
+  test "a strip says in words what its connection holds and why, and leads to it" do
+    travel_to Time.utc(2026, 12, 19, 14)
+    eng = connect(@github, "eng")
+    { eng => :queued, connect(@github, "ops") => :delivered }.then { |outcomes| 2.times { receive_event(@github, outcomes) } }
+    destination = eng.destination
+    head = ->(words) { "#{words} github eng" }
+
+    {
+      -> { } => [ "Healthy", nil ],
+      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "Waiting 2 held", "2 waiting, sending up to 1 a second." ],
+      -> { eng.update!(bundle_over: 3) && eng.deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) } => [ "Waiting 2 held", "2 waiting, to go as one message at 14:03 UTC." ],
+      -> { destination.update_columns(health: "throttled", next_turn_at: 17.minutes.from_now) } => [ "Waiting 2 held", "eng asked postie to wait. 2 waiting, sending again in 17 minutes." ],
+      -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") } =>
+        [ "Retrying 2 held", "eng down since 09:00 UTC. Holding 2. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable." ],
+      -> { destination.update_columns(health: "catching_up") } => [ "Catching up 2 held", "eng answers again. Sending the 2 held, oldest first, up to 1 a second." ],
+      -> { eng.pause } => [ "Paused 2 held", "2 deliveries wait here, and new events join them." ],
+      -> { Delivery.where(connection: eng).delete_all } => [ "Paused", "New events wait here until you resume." ]
+    }.each do |change, (health, words)|
+      change.call
+      get root_path
+
+      strip = css_select(".strip").find { it.text.include?("eng") }
+      assert_equal [ edit_connection_path(eng), head.(health), words ], [ strip.at_css("a")["href"], strip.at_css("a").text.squish, strip.at_css(".strip-answer")&.text&.squish ]
+    end
+  end
+
+  test "a strip of a connection that failed and is paused says both" do
+    eng = connect(@github, "eng")
+    event = receive_event(@github, { eng => :failed }, at: 2.hours.ago)
+    receive_event(@github, { eng => :queued })
+    eng.pause
+
+    get root_path
+
+    assert_select ".strip-link[href='#{event_path(event)}']", /Failing\s+1 failed/
+    assert_equal [ "Last answer 404 no_service in 81 ms, 2 h ago", "Paused: 1 delivery waits here, and new events join it." ], css_select(".strip-answer").map { it.text.squish }
+  end
+
+  test "a line says why its event waits, and that it went out with others" do
+    travel_to Time.utc(2026, 12, 19, 14)
+    eng = connect(@github, "eng")
+    eng.update!(bundle_over: 3)
+    queued, retrying = receive_event(@github, { eng => :queued }), receive_event(@github, { eng => :retrying })
+    destination = eng.destination
+
+    {
+      -> { } => [ "eng Queued", "eng Retrying again in 5 min" ],
+      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued", "eng Retrying trying now" ],
+      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { Delivery.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 3), bundle_at: Time.utc(2026, 12, 19, 14, 3)) } =>
+        [ "eng Queued goes out at 14:03 UTC with its burst", "eng Retrying goes out at 14:03 UTC with its burst" ],
+      -> { destination.update_columns(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 17)) } => [ "eng Queued asked postie to wait until 14:17 UTC", "eng Retrying asked postie to wait until 14:17 UTC" ],
+      -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) } => [ "eng Queued down since 09:00 UTC", "eng Retrying down since 09:00 UTC" ],
+      -> { destination.update_columns(health: "catching_up") && Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { eng.pause } => [ "eng Paused", "eng Paused" ],
+      -> { Delivery.update_all(status: "delivered") } => [ "eng Delivered in one message with others", "eng Delivered in one message with others" ]
+    }.each do |change, words|
+      change.call
+      get root_path
+
+      assert_equal({ event_path(queued) => words.first, event_path(retrying) => words.last }, lines.to_h { |href, *, ends| [ href, ends.sole ] })
+    end
+  end
+
+  test "the navigation says that a connection is paused" do
+    connect(@github)
+    connect(@shop).pause
+
+    get users_path
+
+    assert_select ".shell-place", /Connections\s+Connect\s+1 of 2 paused/
+    assert_select ".shell-place-dot", false
+  end
+
   test "a strip of a transform that stopped says so" do
     connection = connect(@github)
     receive_event(@github, { connection => :queued }).deliveries.sole.update!(status: :failed, last_error: "The transform stopped: no text.")

@@ -60,6 +60,7 @@ module UiHelper
   STATUSES = {
     queued: { label: "Queued", tone: :info, icon: :clock },
     retrying: { label: "Retrying", tone: :warning, icon: :refresh },
+    paused: { label: "Paused", tone: :info, icon: :pause },
     delivered: { label: "Delivered", tone: :success, icon: :check_circle },
     skipped: { label: "Skipped", tone: :neutral, icon: :minus_circle },
     failed: { label: "Failed", tone: :danger, icon: :x_circle }

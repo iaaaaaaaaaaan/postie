@@ -9,11 +9,15 @@ module ConnectionsHelper
 
   # Why the deliveries of a connection wait, with how many wait, or nil when they go out as they come.
   def connection_status(connection, held)
-    hold = connection.hold || (:in_line if held > 1 || (held == 1 && connection.destination.failing_since))
+    hold = connection.hold || (:in_line if held > 1 || (held == 1 && connection.destination.failing_since) || connection.in_line?(held))
     return unless hold
 
     HOLDS.fetch(hold) => { label:, tone:, icon: }
-    { label: [ label, ("#{number_with_delimiter held} held" if held.positive?) ].compact.join(" · "), tone:, icon:, words: hold_in_words(hold, connection, held) }
+    { label: [ label, held_count(held) ].compact.join(" · "), tone:, icon:, words: hold_in_words(hold, connection, held) }
+  end
+
+  def held_count(held)
+    "#{number_with_delimiter held} held" if held.positive?
   end
 
   # What happens to events as long as none of them waits.
@@ -43,9 +47,8 @@ module ConnectionsHelper
       case delivery.hold
       when :paused then "Its connection is paused, so it waits until someone resumes it."
       when :throttled then safe_join [ destination.name, " asked postie to wait until ", clock(destination.next_turn_at), "." ]
-      when :down then safe_join [ destination.name, " is down since ", clock(destination.failing_since), ". postie tries the oldest delivery every #{Destination::TRY_EVERY.inspect}, and sends the others once one gets through." ]
-      when :catching_up then "#{destination.name} answers again. #{turn_in_words(delivery)}"
-      else delivery.next_attempt_at.future? ? next_try_in_words(delivery) : turn_in_words(delivery)
+      when :down then safe_join [ destination.name, " has been down since ", clock(destination.failing_since), ". postie tries the oldest delivery every #{Destination::TRY_EVERY.inspect}, and sends the others once one gets through." ]
+      else safe_join [ ("#{destination.name} answers again. " if destination.catching_up?), delivery.next_attempt_at.future? ? next_try_in_words(delivery) : turn_in_words(delivery) ]
       end
     end
 
@@ -56,9 +59,9 @@ module ConnectionsHelper
     end
 
     def next_try_in_words(delivery)
-      start = delivery.bundle_at&.future? ? "It goes out at " : "The next try is at "
+      time = delivery.bundle_at&.future? ? [ "It goes out at ", clock(delivery.next_attempt_at) ] : [ "Next try: ", next_try(delivery) ]
 
-      safe_join [ start, clock(delivery.next_attempt_at), (", in one message with the rest of its burst" if delivery.bundle_at), "." ]
+      safe_join [ *time, (", in one message with the rest of its burst" if delivery.bundle_at && delivery.connection.bundles?), "." ]
     end
 
     def hold_in_words(hold, connection, held)
@@ -80,8 +83,8 @@ module ConnectionsHelper
       when :catching_up
         "#{destination.name} answers again.#{" Sending the #{count} held, oldest first, #{pace(destination)}." if held.positive?}"
       when :in_line
-        if (time = connection.deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at))
-          safe_join [ "#{count} waiting, to go as one message at ", clock(time), "." ]
+        if (time = connection.bundle_due_at)
+          safe_join [ "#{count} waiting, to go #{"as one message " if connection.bundles?}at ", clock(time), "." ]
         elsif destination.next_turn_at
           "#{count} waiting, sending #{pace(destination)}."
         else
