@@ -33,7 +33,7 @@ class LostField < ApplicationRecord
     update!(closed_at: Time.current)
   end
 
-  def unsettled? = silent? || failing? || blank?
+  def half_fixed? = silent? || failing? || blank?
 
   # Whether another event tells anything new.
   def counting?

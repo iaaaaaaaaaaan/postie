@@ -27,7 +27,8 @@ class Shape::Judge
       @losses.each(&:forget)
       look_at_messages(names)
       topics.save!(looked: newest)
-      @losses.each(&:save)
+      @losses.each(&:review)
+      @losses.each(&:save) # after the last review, since a person who saves one of the messages waits for it
     end
   end
 
