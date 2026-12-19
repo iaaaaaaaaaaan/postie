@@ -28,12 +28,18 @@ module Postie
     config.action_mailer.default_options = { from: "postie@example.com" }
 
     # Routes ignore a repeated slash, so this does too.
-    UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim)/}
+    UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim|rails/+action_mailbox)/}
     config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: UNLOGGED_PATHS
     config.middleware.insert_before Rack::MethodOverride, BodyLimit
 
     # UiFormBuilder marks invalid fields itself.
     config.action_view.field_error_proc = proc { |html_tag| html_tag }
+
+    # What takes the mail for the domain, and gives it to postie. Without it, no source gets mail.
+    if ENV["INBOUND_MAIL_INGRESS"]
+      config.action_mailbox.ingress = ENV["INBOUND_MAIL_INGRESS"].to_sym
+      config.x.inbound_mail.domain = ENV.fetch("INBOUND_MAIL_DOMAIN").downcase
+    end
 
     if ENV["OIDC_ISSUER"]
       config.x.oidc.issuer = ENV["OIDC_ISSUER"]

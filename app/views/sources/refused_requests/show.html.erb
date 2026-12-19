@@ -1,17 +1,20 @@
-<% content_for :title, "Refused request #{@refused_request.id}" %>
-<%= render "ui/page_header", title: "Refused request #{@refused_request.id}" %>
+<% thing = refused_thing(@source) %>
+<% content_for :title, "Refused #{thing} #{@refused_request.id}" %>
+<%= render "ui/page_header", title: "Refused #{thing} #{@refused_request.id}" %>
 
 <%= turbo_frame_tag @refused_request, target: "_top", class: "stack" do %>
   <%= render "ui/attributes", items: {
         "Received (UTC)" => received_at(@refused_request),
         "Source" => link_to(@source.name, source_path(@source)),
-        "Request" => request_line(@refused_request),
+        "Request" => (request_line(@refused_request) unless @source.mail?),
         "Size" => number_to_human_size(@refused_request.size),
         "Answer" => @refused_request.status,
         "Reason" => @refused_request.reason,
-        "Now" => refused_request_badge(@refused_request)
-      } %>
-  <% if @refused_request.body.nil? %>
+        "Now" => (refused_request_badge(@refused_request) unless @source.mail?)
+      }.compact %>
+  <% if @source.mail? && @refused_request.body.nil? %>
+    <p>postie kept only the headers of this mail.</p>
+  <% elsif @refused_request.body.nil? %>
     <p>postie did not read the body, because it is over the limit.</p>
   <% elsif @refused_request.body.empty? %>
     <p>The request has no body.</p>

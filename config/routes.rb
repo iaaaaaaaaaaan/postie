@@ -38,6 +38,8 @@ Rails.application.routes.draw do
       resource :newest_item, only: :create
     end
   end
+  # A source that gets its events by mail.
+  resources :mailboxes, path: "sources/mailboxes", only: %i[ new create ]
   resources :sources do
     scope module: :sources do
       resource :token, only: :update

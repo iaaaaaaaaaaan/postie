@@ -156,6 +156,10 @@
     <%= render "ui/code_block", title: "Payload", code: JSON.pretty_generate(ComponentsHelper::SAMPLE_EVENTS.first[:payload]) %>
   <% end %>
 
+  <%= render "components/section", title: "Steps" do %>
+    <%= render "ui/steps", items: [ "Point the domain at your mail server.", long_text, long_url ] %>
+  <% end %>
+
   <%= render "components/section", title: "Disclosure" do %>
     <%= render "ui/disclosure", title: "7 earlier tries, the same answer" do %>
       <%= render "ui/code_block", title: "Response 503", code: "no_service" %>

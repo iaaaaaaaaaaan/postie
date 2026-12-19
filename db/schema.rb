@@ -166,7 +166,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_043233) do
 
   create_table "refused_requests", force: :cascade do |t|
     t.bigint "source_id", null: false
-    t.integer "status", null: false
+    t.integer "status"
     t.string "reason", null: false
     t.boolean "passes", null: false
     t.string "request_method", null: false

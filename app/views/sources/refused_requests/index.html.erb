@@ -1,11 +1,12 @@
-<% content_for :title, "Refused requests of #{@source.name}" %>
-<%= render "ui/page_header", title: "Refused requests of #{@source.name}", actions: ui_button("Open source", href: source_path(@source)) %>
+<% thing = refused_thing(@source) %>
+<% content_for :title, "Refused #{thing}s of #{@source.name}" %>
+<%= render "ui/page_header", title: "Refused #{thing}s of #{@source.name}", actions: ui_button("Open source", href: source_path(@source)) %>
 
 <% if @refused_requests.any? %>
-  <p>postie keeps the last <%= RefusedRequest::KEPT %> refused requests of a source, for 7 days.</p>
+  <p>postie keeps the last <%= RefusedRequest::KEPT %> refused <%= thing %>s of a source, for 7 days.</p>
   <%= render "sources/refused_requests/table", source: @source, refused_requests: @refused_requests %>
 <% else %>
   <%= render "ui/panel" do %>
-    <%= render "ui/empty_state", icon: :check_circle, title: "No refused requests", body: "postie refused no request to this source in the last 7 days." %>
+    <%= render "ui/empty_state", icon: :check_circle, title: "No refused #{thing}s", body: "postie refused no #{thing} to this source in the last 7 days." %>
   <% end %>
 <% end %>

@@ -6,7 +6,7 @@ class Sources::SamplesController < ApplicationController
 
     forged = params[:forged].present?
 
-    case source.receive(source.sample(kind, forged:))
+    case source.receive_sample(kind, forged:)
     in Event => event
       event.answered
       redirect_back_or_to source, status: :see_other, notice: "Sent a sample. It is event #{event.id}."
