@@ -114,7 +114,7 @@ class Destination::Http < Destination
 
     # The endpoint URL with a path under it, which can leave neither its host nor its own path.
     def uri_under(path)
-      uri = URI(url)
+      uri = uri_of(url)
       return uri if path.blank?
 
       path, query = path.to_s.split("?", 2)

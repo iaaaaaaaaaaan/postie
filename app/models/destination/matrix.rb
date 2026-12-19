@@ -30,7 +30,7 @@ class Destination::Matrix < Destination
       path = [ "rooms", room_id, "send", "m.room.message", message.id ].map { ERB::Util.url_encode(it) }.join("/")
       headers = { "content-type" => "application/json", "user-agent" => "postie/1.0", "authorization" => "Bearer #{access_token}" }
 
-      Request.new("PUT", URI("#{homeserver.chomp("/")}/_matrix/client/v3/#{path}"), headers, { **message.payload, **in_thread(message.conversation&.root) }.to_json)
+      Request.new("PUT", uri_of("#{homeserver.chomp("/")}/_matrix/client/v3/#{path}"), headers, { **message.payload, **in_thread(message.conversation&.root) }.to_json)
     end
 
     # https://spec.matrix.org/latest/client-server-api/#threading

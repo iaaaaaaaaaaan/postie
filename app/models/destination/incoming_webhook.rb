@@ -10,6 +10,7 @@ module Destination::IncomingWebhook
     def takes_webhook_url(format, hint:, message:, placeholder: nil)
       setup(:webhook_url, as: :url, label: "Webhook URL", secret: true, placeholder:, hint: "#{hint} Anyone who has the URL can post to it.")
       validates :webhook_url, format: { with: /\A(?:#{Regexp.union([ format, STAND_IN ].compact)})\z/, message: }
+      validates :webhook_url, web_url: true, unless: -> { errors.include?(:webhook_url) }
     end
   end
 
@@ -18,15 +19,15 @@ module Destination::IncomingWebhook
       Destination::OverHttp::Request.new("POST", uri_for(message), { "content-type" => "application/json", "user-agent" => "postie/1.0" }, body_for(message).to_json)
     end
 
-    def uri_for(message) = URI(webhook_url)
+    def uri_for(message) = uri_of(webhook_url)
     def body_for(message) = message.payload
 
     def uri_with(**parameters)
-      URI(webhook_url).tap { |uri| uri.query = [ uri.query, parameters.to_query ].compact_blank.join("&") }
+      uri_of(webhook_url).tap { |uri| uri.query = [ uri.query, parameters.to_query ].compact_blank.join("&") }
     end
 
     def secrets
-      uri = URI(webhook_url)
+      uri = uri_of(webhook_url)
       [ uri.path, *URI.decode_www_form(uri.query.to_s).map(&:last) ]
     end
 end

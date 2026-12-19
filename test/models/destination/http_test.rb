@@ -12,12 +12,21 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
-  [ nil, "", "api.example.com", "ftp://example.com/", "https://", "https:///a", "javascript:alert(1)", "https://example.com/a b", "https://exa\nmple.com/" ].each do |url|
+  [ nil, "", "api.example.com", "ftp://example.com/", "https://", "https:///a", "javascript:alert(1)" ].each do |url|
     test "the URL #{url.inspect} is refused" do
       destination = Destination::Http.new(name: "billing", url:)
 
       assert destination.invalid?
       assert_equal [ "Endpoint URL must be an https:// or http:// URL with a host" ], destination.errors.full_messages
+    end
+  end
+
+  [ "https://example.com/a b", "https://exa\nmple.com/", "https://example.com/a|b", "https://bücher.example/" ].each do |url|
+    test "the URL #{url.inspect} is refused, since no request can use it" do
+      destination = Destination::Http.new(name: "billing", url:)
+
+      assert destination.invalid?
+      assert_equal [ "Endpoint URL is not a URL that a request can use. Encode a character like | as %7C, and write a host like bücher.example with its xn-- name" ], destination.errors.full_messages
     end
   end
 

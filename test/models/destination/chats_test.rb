@@ -47,6 +47,37 @@ class Destination::ChatsTest < ActiveSupport::TestCase
     end
   end
 
+  UNREADABLE = "is not a URL that a request can use. Encode a character like | as %7C, and write a host like bücher.example with its xn-- name"
+
+  test "a URL that no request can use is refused in words" do
+    {
+      "Teams" => [ "https://teams.example.com/workflows/a|b?sig=c", "https://teams.example.com/a?sig=%zz", "https://teams.example.com:abc/a" ],
+      "Mattermost" => [ "https://chat.bücher.example/hooks/abc", "https://chat.bücher.example:8065/a/hooks/abc" ]
+    }.each do |kind, urls|
+      urls.each do |webhook_url|
+        destination = build(kind, webhook_url:)
+
+        assert destination.invalid?, webhook_url
+        assert_equal [ "Webhook URL #{UNREADABLE}" ], destination.errors.full_messages
+      end
+    end
+    assert_equal [ "Homeserver URL #{UNREADABLE}" ], build("Matrix", homeserver: "https://matrix.bücher.example").tap(&:validate).errors.full_messages
+    assert build("Mattermost", webhook_url: "https://chat.xn--bcher-kva.example/hooks/abc").valid?
+  end
+
+  test "a URL that is saved and cannot be read makes no request, and the error does not have it" do
+    { **SETUPS, "Slack" => { webhook_url: "" } }.each do |kind, setup|
+      setup = setup.to_h { |name, value| [ name, name.in?(%i[ webhook_url homeserver bot_token ]) ? "https://example.com/secret|secret" : value ] }
+      destination = Destination.const_get(kind).new(name: "deploys", **setup)
+
+      [ -> { destination.deliver(hello) }, -> { destination.preview(hello) } ].each do |use|
+        error = assert_raises(Destination::Unsendable, kind, &use)
+        assert_equal [ "postie cannot read the URL of deploys. Edit this destination and paste the URL again.", nil ], [ error.message, error.cause ], kind
+      end
+    end
+    assert_raises(Destination::Unsendable) { Destination::Slack.new(name: "deploys").deliver(hello) }
+  end
+
   test "a token and a homeserver that cannot work are refused" do
     {
       build("Telegram", bot_token: "123:short") => "Bot token must be digits, a colon, and then letters and digits",

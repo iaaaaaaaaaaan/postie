@@ -38,6 +38,28 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a URL that is saved and cannot be read fails in words, and stays out of the log" do
+    sign_in_as users(:one)
+
+    [ Destination::Slack, Destination::Discord, Destination::Teams, Destination::GoogleChat, Destination::Mattermost ].each do |kind|
+      destination = kind.new(name: "team", webhook_url: "https://chat.example.com/secret|secret?key=secret").tap { it.save!(validate: false) }
+      connection = Connection.create!(source: sources(:github), destination:, transform: sending("Hello"))
+      words = "postie cannot read the URL of team. Edit this destination and paste the URL again."
+
+      log = capture_log do
+        post destination_test_path(destination), params: { transform: sending("Hello"), event_id: events(:push).id }, as: :json
+        assert_equal [ 200, "error", words ], [ response.status, *response.parsed_body.values_at("status", "text") ], kind
+        post hook_path(sources(:github).token), params: +"{}"
+        perform_enqueued_jobs
+      end
+
+      assert_equal [ "failed", words ], Delivery.find_by!(connection:).then { [ it.status, it.last_error ] }, kind
+      assert_match "DeliveryJob", log
+      assert_no_match(/secret/, log, kind)
+      connection.destroy!
+    end
+  end
+
   test "a mail is delivered, and its text is not in the log" do
     destination = Destination::Mail.create!(name: "team", address: "team@example.com")
     Connection.create!(source: sources(:github), destination:, transform: sending("a private note"))

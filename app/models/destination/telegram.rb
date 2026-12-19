@@ -24,7 +24,7 @@ class Destination::Telegram < Destination
     def request_for(message)
       body = { **message.payload, chat_id:, reply_parameters: reply_to(message.conversation&.root) }.compact
 
-      Request.new("POST", URI("#{API}/bot#{bot_token}/sendMessage"), { "content-type" => "application/json", "user-agent" => "postie/1.0" }, body.to_json)
+      Request.new("POST", uri_of("#{API}/bot#{bot_token}/sendMessage"), { "content-type" => "application/json", "user-agent" => "postie/1.0" }, body.to_json)
     end
 
     # A reply goes out as a message of its own when someone deleted the first one.
