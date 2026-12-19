@@ -7,6 +7,8 @@ class MessageHistoryTest < ApplicationSystemTestCase
   include DesignAudit, SenderStreams, SlackTestHelper
 
   LONG_NAME = "billing" * 20
+  ISSUES = { repository: "acme/billing", token: "github_pat_11ACMEsecret00" }
+  BUCKET = { bucket_url: "https://acme-events.s3.us-east-1.amazonaws.com", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secret/Access+key" }
   SCREENS = %w[ light dark ].product([ 320, 1440 ], [ false, true ])
 
   setup do
@@ -163,7 +165,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
   test "a version of any kind of destination, in steps or in code, works for any other" do
     kinds = { "slack" => {}, "http" => { url: "https://api.example.com" }, "mail" => { address: "ana@example.com" }, "telegram" => { bot_token: "1234:#{"a" * 35}", chat_id: "-1001234567890" },
-      "discord" => { webhook_url: "https://discord.com/api/webhooks/1/secret" }, "mattermost" => { webhook_url: "https://chat.example.com/hooks/secret" } }
+      "discord" => { webhook_url: "https://discord.com/api/webhooks/1/secret" }, "github_issues" => ISSUES, "s3" => BUCKET, "mattermost" => { webhook_url: "https://chat.example.com/hooks/secret" } }
     destinations = kinds.except("slack").map { |kind, config| Destination.find_kind(kind).create!(name: kind, **config) }
     connection = connect_as users(:one), "By ", { path: "body.pusher.name" }
     destinations.each { |destination| connection.update!(destination:, transform: Transform.starter(destination.kind)) }
@@ -180,12 +182,57 @@ class MessageHistoryTest < ApplicationSystemTestCase
         next if row.has_no_button?("Use this version", wait: 0)
         row.click_on "Use this version"
         assert_selector ".history-version:nth-child(#{n + 1}) button", visible: :hidden
-        draft = JSON.parse(find("#connection_transform", visible: :hidden).value)
 
         assert_nil Transform.validate(draft, kind), "#{version.kind} in #{kind}"
         assert_equal version.transform, draft if version.kind == kind
         assert_equal version.transform["mode"], draft["mode"]
       end
+    end
+  end
+
+  {
+    "github_issues" => [ ISSUES, { title: "body.action", body: "body.sender.login", labels: "body.repository.name", key: "body.sender.login" } ],
+    "s3" => [ BUCKET, { body: "body.repository.full_name", key: "body.sender.login" } ]
+  }.each do |kind, (config, fields)|
+    test "a message to #{kind} has its history, its draft after Back and the new place of a lost field in each of its fields" do
+      flow = ->(values) { { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => values.transform_values { [ { "t" => "value", "value" => { "path" => it, "fns" => [] } } ] }.stringify_keys } ] } }
+      connection = travel_to(1.week.ago) { Connection.create!(source: sources(:github), destination: Destination.find_kind(kind).create!(name: "records", **config), transform: flow.call(body: "body.repository.full_name")) }
+      travel_to(6.days.ago) { connection.update!(transform: flow.call(fields)) }
+      lose_sender
+      moved = flow.call(fields.transform_values { it.sub("sender", "actor") })
+      sign_in_as users(:one)
+
+      visit edit_connection_path(connection)
+      assert_text(/come without sender.login, and with actor.login instead. This message reads sender.login./)
+      click_on "Use actor.login instead"
+      assert_equal moved, draft
+      leave_and_go_back
+      assert_equal moved, draft
+
+      use_version 2
+      assert_equal connection.versions.last.transform, draft
+      click_on "Back to your draft"
+      assert_equal moved, draft
+      click_on "Save"
+      assert_text "Updated github to records."
+      assert_equal moved, connection.reload.transform
+      assert connection.lost_fields.sole.settled_at
+    end
+  end
+
+  test "the keyboard goes on from the message after Got it, at any width" do
+    travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+    lose_sender
+    sign_in_as users(:one)
+
+    { 1440 => "Visual", 320 => "Output" }.each do |width, name|
+      LostField.update_all(closed_at: nil)
+      emulate(scheme: "light", width:, touch: false)
+      visit edit_connection_path(Connection.last)
+      click_on "Output" if width == 320
+      find_button("Got it").send_keys :enter
+      assert_no_text "changed the shape of its events"
+      assert_equal name, page.active_element.text
     end
   end
 
@@ -214,22 +261,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     assert_preview(/#{newest.payload.dig("actor", "login")}/)
     assert_no_text "changed the shape of its events"
-  end
-
-  test "the keyboard goes on from the message after Got it, at any width" do
-    travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
-    lose_sender
-    sign_in_as users(:one)
-
-    { 1440 => "Visual", 320 => "Output" }.each do |width, name|
-      LostField.update_all(closed_at: nil)
-      emulate(scheme: "light", width:, touch: false)
-      visit edit_connection_path(Connection.last)
-      click_on "Output" if width == 320
-      find_button("Got it").send_keys :enter
-      assert_no_text "changed the shape of its events"
-      assert_equal name, page.active_element.text
-    end
   end
 
   test "a link to the fix opens the editor with the corrected draft, in JavaScript too" do
@@ -295,11 +326,13 @@ class MessageHistoryTest < ApplicationSystemTestCase
     end
 
     def leave_and_go_back
-      click_on "Events"
-      assert_selector "h1", text: "Events"
+      click_on "Sources"
+      assert_selector "h1", text: "Sources"
       go_back
       assert_selector ".editor-pane-header"
     end
+
+    def draft = JSON.parse(find("#connection_transform", visible: :hidden).value)
 
     def versions_shown
       all(".history-version").map { [ it.find("p", match: :first).text.sub(/, .*/, ""), it.all(".badge, button").map(&:text).join(", ") ] }
