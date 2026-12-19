@@ -4,6 +4,9 @@ module Destination::OverAws
   extend ActiveSupport::Concern
   include Destination::OverHttp
 
+  # Such as acme.s3.us-east-1.amazonaws.com. Other hosts of amazonaws.com can be anyone's.
+  AMAZON = /(?:\A|\.)(?:s3|sqs)(?:[.-](?:dualstack\.)?[a-z]{2}(?:-[a-z]+)+-\d+)?\.(amazonaws\.com(?:\.cn)?)\z/
+
   # AWS writes some of them with "Exception" at the end, and some without.
   SLOW_DOWN = %w[ RequestThrottled Throttling ThrottledException ThrottlingException KmsThrottled TooManyRequestsException SlowDown RequestTimeout ]
   REFUSALS = {
@@ -28,6 +31,12 @@ module Destination::OverAws
   end
 
   private
+    # Every bucket and queue of Amazon is in one place: a key is good for all of them, and AWS shows its secret only once.
+    def place_of(url)
+      scheme, host, port = super
+      [ scheme, host[AMAZON, 1] || host, port ] if host
+    end
+
     def signed(method, uri, headers, body, service:, region:, **options)
       signer = ::Aws::Sigv4::Signer.new(service:, region:, access_key_id: needed(:access_key_id), secret_access_key: needed(:secret_access_key), unsigned_headers: %w[ user-agent ], **options)
       signature = signer.sign_request(http_method: method, url: uri, headers:, body:)

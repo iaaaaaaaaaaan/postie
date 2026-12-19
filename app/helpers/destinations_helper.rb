@@ -13,7 +13,7 @@ module DestinationsHelper
   def setup_field(form, field)
     saved = form.object.saved?(field)
     options = { hint: field.hint, required: !field.optional && !(field.secret && saved), autocomplete: "off", spellcheck: "false", placeholder: field.placeholder }
-    options.merge!(value: nil, placeholder: (SAVED if saved) || field.placeholder) if field.secret
+    options.merge!(value: nil, placeholder: (SAVED if form.object.keeps?(field)) || field.placeholder) if field.secret
 
     case field.as
     when :select then form.select field.name, field.choices.invert, {}, hint: field.hint, data: { setup_target: "choice", action: "setup#choose" }

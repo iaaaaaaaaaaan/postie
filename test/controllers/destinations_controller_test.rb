@@ -201,6 +201,30 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "releases", URL ], Destination.find(@destination.id).then { [ it.name, it.webhook_url ] }
   end
 
+  test "another place asks for the secret again, says why, and does not say that one is saved" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks", sign_in: "bearer", token: "a-secret")
+    move = ->(**config) { patch destination_path(destination), params: { destination: { url: "https://other.example.com/hooks", sign_in: "bearer", token: "", **config } } }
+
+    move.call
+    assert_response :unprocessable_content
+    assert_select "#destination_url[value=?]", "https://other.example.com/hooks"
+    assert_select "#destination_token_error", "Token must be pasted again, because postie gives the saved one to no other place"
+    assert_select "#destination_token:not([value]):not([placeholder])"
+    assert_no_match "a-secret", response.body
+
+    move.call(name: "", token: "another-secret")
+    assert_select ".field-error", 1
+    assert_select "#destination_token:not([value]):not([placeholder])"
+
+    move.call(url: "https://api.example.com/v2", name: "")
+    assert_select "#destination_token[placeholder=?]", "Saved. Paste to replace it."
+    assert_equal [ "https://api.example.com/hooks", "a-secret" ], Destination.find(destination.id).then { [ it.url, it.token ] }
+
+    move.call(token: "another-secret")
+    assert_redirected_to destinations_path
+    assert_equal [ "https://other.example.com/hooks", "another-secret" ], Destination.find(destination.id).then { [ it.url, it.token ] }
+  end
+
   test "update without a name" do
     patch destination_path(@destination), params: { destination: { name: "", webhook_url: URL } }
 

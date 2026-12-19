@@ -289,6 +289,14 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  test "a redirect takes no credential to another place" do
+    other = start_endpoint
+    endpoint = start_endpoint { [ 307, { "location" => other.url }, [] ] }
+
+    assert_instance_of Destination::Rejected, forward(url: endpoint.url, sign_in: "bearer", token: "a-secret").deliver(sending_payload("body" => "a"))
+    assert_equal [ 1, 0 ], [ endpoint, other ].map { it.requests.size }
+  end
+
   %w[ POST PUT PATCH DELETE ].each do |method|
     test "a #{method} that gets no answer in time goes out once" do
       late = Queue.new
