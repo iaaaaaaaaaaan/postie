@@ -51,6 +51,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
   test "a version that was made for another kind of destination says so, and gives what this kind can take" do
     connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
+    connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } })
     discord = Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret")
     connection.update!(destination: discord, transform: Transform.starter("discord"))
     sign_in_as users(:one)
@@ -63,6 +64,9 @@ class MessageHistoryTest < ApplicationSystemTestCase
     end
     assert_text "This version was made for Slack. The draft has what Discord can take of it."
     assert_preview "Pushed by octocat"
+    within(".history-version:nth-child(2)") { click_on "Use this version" }
+    assert_text "This version was made for Slack. Discord has no @here, so the draft goes without."
+    assert_preview "Pushed"
 
     select "deploys", from: "Destination"
     assert_no_text "Made for Slack"

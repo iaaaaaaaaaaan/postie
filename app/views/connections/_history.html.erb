@@ -5,7 +5,7 @@
     <%= render "ui/disclosure", title: safe_join([ tag.span("History"), tag.span(pluralize(versions.size - 1, "earlier version"), class: "disclosure-note") ], " ") do %>
       <div class="history-back" data-back hidden>
         <p>What you had before is not saved, and still here.</p>
-        <%= ui_button "Back to your draft", size: :sm %>
+        <%= ui_button "Back to your draft", size: :sm, data: { action: "transform-editor#restoreDraft" } %>
       </div>
       <ol class="history">
         <% versions.each_cons(2).to_a.push([ versions.last, nil ]).each_with_index do |(version, older), n| %>
@@ -23,7 +23,7 @@
               <% else %>
                 <span data-in-draft hidden><%= ui_badge "In the draft", tone: :info %></span>
               <% end %>
-              <%= ui_button "Use this version", size: :sm %>
+              <%= ui_button "Use this version", size: :sm, data: { action: "transform-editor#useVersion" } %>
             </div>
           <% end %>
         <% end %>

@@ -71,6 +71,52 @@ class ShapeTest < ActiveSupport::TestCase
     assert_equal 12, connection.lost_fields.reload.sole.event_ids.size
   end
 
+  test "a field that is back by the time postie looks is not lost" do
+    connection = connect("sender.login")
+
+    stream_to(@source, :github, 100, random: Random.new(1), only: %w[ push ]) { |payload, n| n.in?(90..97) ? payload.except(:sender) : payload }
+    judge
+
+    assert_empty connection.lost_fields
+  end
+
+  test "a field that is gone from one topic is not back with the others, and one that is gone from all is back with any" do
+    connection = connect("sender.login")
+    without_sender = ->(payload, _) { payload.except(:sender) }
+    push, star = %w[ push ], %w[ star created ]
+
+    send_next(40, push, star)
+    send_next(5, push, &without_sender)
+    send_next(5, star)
+    judge
+    assert_equal [ "push" ], connection.lost_fields.sole.topics
+
+    send_next(5, push)
+    judge
+    assert_empty connection.lost_fields.reload
+
+    send_next(2, push, star, push, star, push, star, &without_sender)
+    judge
+    assert_equal [ "push", "star · created" ], connection.lost_fields.reload.sole.topics.sort
+    send_next(1, star)
+    judge
+    assert_empty connection.lost_fields.reload
+  end
+
+  test "a field that left several topics is back with one that did not come in the meantime" do
+    connection = connect("sender.login")
+    push, star = %w[ push ], %w[ star created ]
+
+    send_next(40, push, star)
+    send_next(2, push, star) { |payload, _| payload.except(:sender) }
+    judge
+    assert_equal [ "push", "star · created" ], connection.lost_fields.sole.topics.sort
+
+    send_next(1, %w[ pull_request opened ])
+    judge
+    assert_empty connection.lost_fields.reload
+  end
+
   test "each event counts once, however often postie looks" do
     connection = connect("sender.login")
     stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender) }
@@ -187,6 +233,13 @@ class ShapeTest < ActiveSupport::TestCase
     # As if it had sent the same message all week.
     def connect(*paths)
       travel_to(1.week.ago) { Connection.create!(source: @source, destination: destinations(:deploys), transform: reading(*paths)) }
+    end
+
+    def send_next(size, *topics, &change)
+      topics.each do |topic|
+        travel 1.hour
+        stream_to(@source, :github, size, random: Random.new(1), only: topic, &change)
+      end
     end
 
     def events_without(path, ids)

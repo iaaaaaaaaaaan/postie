@@ -55,6 +55,19 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     assert @connection.lost_fields.sole.settled_at
   end
 
+  test "a judge finds nothing for a connection that a person just gave another source" do
+    judge = nil
+
+    Connection.transaction do
+      Connection.find(@connection.id).update!(source: Source.create!(name: "billing"))
+      judge = Thread.new { Shape::Judge.new(Source.find(@source.id)).judge }
+      wait_until_blocked 1
+    end
+
+    judge.value
+    assert_empty @connection.lost_fields
+  end
+
   private
     # The table lock stops the judge where it holds the most locks, before it stores what it found.
     def while_judging

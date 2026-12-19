@@ -10,8 +10,6 @@ export class History {
     this.back = this.element.querySelector("[data-back]")
     this.before = null // what a version replaced, when nothing else keeps it
     if (this.rows.length && "saved" in this.element.dataset) this.remember(this.rows[0])
-    for (const row of this.rows) row.querySelector("button").addEventListener("click", () => this.use(row))
-    this.back?.querySelector("button").addEventListener("click", () => this.restore())
   }
 
   // The version that the draft still is.

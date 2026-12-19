@@ -14,10 +14,11 @@
   const isCode = (transform) => transform.mode === "javascript"
 
   function missed(kind, transform, input, lost, nonce, people) {
-    const found = isCode(transform) ? missedByCode(transform, input, lost, root.PostieEdges.edge(kind, nonce, people))
-      : missedByFlow(transform, root.PostieEdges.deliver(kind, transform, input, nonce, { people }), lost)
+    const edge = root.PostieEdges.edge(kind, nonce, people)
+    const now = isCode(transform) ? root.PostieCode.run(transform, input, edge) : root.PostieEdges.deliver(kind, transform, input, nonce, { people })
+    const found = isCode(transform) ? missedByCode(transform, input, now, lost, edge) : missedByFlow(transform, now, lost)
     const thread = norm(transform.thread)
-    if (thread in lost && !found[thread]) found[thread] = "thread"
+    if (now.status === "send" && thread in lost && !found[thread]) found[thread] = "thread"
     return found
   }
 
@@ -72,12 +73,12 @@
   const HOLES = [ "", "undefined", "null", "NaN" ]
   const copy = (value) => JSON.parse(JSON.stringify(value))
 
-  function missedByCode(transform, input, lost, edge) {
+  function missedByCode(transform, input, now, lost, edge) {
     const run = (event) => root.PostieCode.run(transform, event, edge)
     const paths = Object.keys(lost).sort()
     const named = paths.filter((path) => new RegExp(`(?<![\\w$])${escaped(segments(path).at(-1))}(?![\\w$])`).test(transform.code)).slice(0, MOST)
     const whole = paths.reduce((event, path) => put(event, path, lost[path]), input)
-    const now = run(input), full = run(whole)
+    const full = run(whole)
     const fails = now.status === "error" && full.status !== "error"
 
     const how = (path) => {

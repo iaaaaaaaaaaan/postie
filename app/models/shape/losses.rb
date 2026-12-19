@@ -1,7 +1,7 @@
 # The lost fields of one connection, while a Shape::Judge goes through the events of its source.
 class Shape::Losses
   def initialize(connection, judge)
-    @connection, @judge = connection, judge
+    @connection, @judge, @source_id = connection, judge, connection.source_id
     @transform, @kind = connection.transform, connection.destination.kind
     @written_at = connection.versions.first&.created_at || connection.updated_at
     @text = JSON.generate(@transform)
@@ -9,8 +9,9 @@ class Shape::Losses
     @returned, @values = [], {}
   end
 
-  def forget_returned(one)
-    @lost.delete_if { |path, lost| lost.topics.include?(one.topic) && one.fields.include?(path) && @returned << lost }
+  # Forgets each field for which the block, given its path and its topics, says that it is back.
+  def forget
+    @lost.delete_if { |path, lost| yield(path, lost.topics) && @returned << lost }
   end
 
   # Takes pairs of an event and the fields that it lacks, { path: Shape::Judge::Gone }.
@@ -30,6 +31,8 @@ class Shape::Losses
     return if changed.empty? && @returned.empty?
 
     @connection.with_lock("FOR NO KEY UPDATE") do
+      next if @connection.source_id != @source_id
+
       @returned.select(&:persisted?).each(&:destroy!)
       changed.each(&:save!)
       @connection.check_lost_fields if @connection.transform != @transform

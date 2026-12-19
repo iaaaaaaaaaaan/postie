@@ -5,7 +5,6 @@ class Shape::Judge
   SLICE = 20
   LARGEST = 512.kilobytes
   SETTLED = 5.seconds # An event gets its id before it is stored, so others can still come before one that is younger.
-  LOOKED_BACK = 100
 
   # A field that an event lacks: the id and the time of the first event without it, and the fields that are as new as that.
   Gone = Data.define(:since, :since_at, :arrived)
@@ -21,17 +20,18 @@ class Shape::Judge
       @every = @source.shapes.lock("FOR UPDATE SKIP LOCKED").find_by(topic: Shape::EVERY)
       next unless @every && (new_ids = new_events).any?
 
-      @topics = @source.shapes.excluding(@every).index_by(&:topic)
+      @topics = {}
       losses = @source.connections.includes(:destination, :lost_fields, :versions).order(:id).map { Shape::Losses.new(it, self) }
       new_ids.each_slice(SLICE) do |ids|
-        lacking = seen(ids).filter_map do |one|
-          losses.each { it.forget_returned(one) }
+        lacking = seen(ids).each_with_object([]) do |one, before|
           gone = learn(one)
-          [ one, gone ] if gone.any?
+          before.each { |other, lost| lost.delete_if { |path, _| back?(path, one, [ other.topic ]) } }
+          losses.each { |each| each.forget { |path, topics| back?(path, one, topics) } }
+          before << [ one, gone ]
         end
         losses.each { it.add(lacking) }
       end
-      [ @every, *@topics.values ].each(&:save!)
+      [ @every, *@topics.values ].compact.each(&:save!)
       losses.each(&:save)
     end
   end
@@ -49,7 +49,7 @@ class Shape::Judge
   # What was in these fields when an event last had them.
   def last_values(paths, before:)
     values = {}
-    events.where(id: ...before).newest_first.limit(LOOKED_BACK).ids.each_slice(SLICE) do |ids|
+    events.where(id: ...before).newest_first.limit(EVENTS).ids.each_slice(SLICE) do |ids|
       break if paths.all? { values.key?(it) }
       seen(ids).reverse_each { |one| paths.each { |path| values[path] ||= one.fields[path] if one.fields[path].present? } }
     end
@@ -90,12 +90,25 @@ class Shape::Judge
       fields.transform_values { |field| Gone.new(field.since, Time.zone.at(field.since_at), newest.select { |from, _| from >= field.since }.values.flatten) }
     end
 
+    # Whether a field that was gone from these topics is back with this event. Another topic can have it all the time, so a
+    # topic that lacks it for long enough by itself still does. One that forgot the field never had it since.
+    def back?(path, one, topics)
+      one.fields.include?(path) && (topics.include?(one.topic) || topics.none? do |name|
+        field = (topic(name) || @every).known[path]
+        field.nil? || field.gone?(one.event.created_at.to_i)
+      end)
+    end
+
     # Nil for an event that names none, or one too many.
     def topic(name)
-      @topics.fetch(name) { @topics[name] = @source.shapes.build(topic: name) if name.present? && @topics.size < Shape::TOPICS }
+      @topics.fetch(name) { @topics[name] = (@source.shapes.find_by(topic: name) || new_topic(name) if name.present?) }
+    end
+
+    def new_topic(name)
+      @source.shapes.build(topic: name) if @source.shapes.count + @topics.values.compact.count(&:new_record?) <= Shape::TOPICS
     end
 
     def usual?(path, topic)
-      (@topics[topic] || @every).usual?(path)
+      (topic(topic) || @every).usual?(path)
     end
 end
