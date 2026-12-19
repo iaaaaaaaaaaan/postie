@@ -68,8 +68,7 @@ class Connection < ApplicationRecord
 
   private
     def change_lines
-      Delivery.make_due(deliveries)
-      destination.line_up
+      destination.line_up if Delivery.make_due(deliveries).positive?
     end
 
     def transform_runs

@@ -130,7 +130,7 @@ class Destination::LineTest < ActiveSupport::TestCase
     @connection.update!(transform: Transform.starter("http").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "is not", "right" => "1" } ]) })
     receive 1..4
     @destination.update_columns(health: "down", next_turn_at: Time.current)
-    run_due_jobs
+    LineJob.perform_now(@destination.id)
 
     assert_equal [ 2, 3, 4 ], numbers
     assert Delivery.skipped.exists?(event: event(1))
@@ -230,6 +230,43 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal paced, Destination.kinds.select { it.new(config: { chat_id: "42" }).rate }
   end
 
+  test "a line that waits for its next turn holds no thread, however many events come in" do
+    @destination.update!(most_per_second: "2")
+    receive 1..10
+    run_due_jobs
+    receive 11..20
+    run_due_jobs
+
+    assert_equal [ 1, 1 ], [ numbers.size, line_jobs.size ]
+    run_jobs_for 1.minute
+    assert_equal (1..20).to_a, numbers
+    assert_equal 0.1, @waits.max
+  end
+
+  test "a line with quick turns leaves its thread to others after a second" do
+    @destination.update_columns(health: "catching_up")
+    receive 1..30
+    @destination.line_up
+    assert_changes -> { numbers.size }, from: 0, to: 11 do
+      LineJob.perform_now(@destination.id)
+    end
+
+    run_jobs_for 5.seconds
+    assert_equal (1..30).map { [ it, (0.1 * (it - 1)).round(1) ] }, @got
+  end
+
+  test "the next event goes on with a line whose job was lost" do
+    @destination.update!(most_per_second: "1")
+    receive 1..3
+    run_due_jobs
+    clear_enqueued_jobs
+
+    travel 10.seconds
+    receive 4..4
+    run_jobs_for 5.seconds
+    assert_equal [ [ 1, 0 ], [ 2, 10 ], [ 3, 11 ], [ 4, 12 ] ], @got
+  end
+
   test "a change of its setup tries a destination at once" do
     @answer = 503
     receive 1..3
@@ -301,13 +338,13 @@ class Destination::LineTest < ActiveSupport::TestCase
     @answer = 503
     assert_raises(JSON::ParserError) { LineJob.perform_now(@destination.id) }
     assert_equal [ 2 ], numbers
-    assert_equal [ 5.minutes.from_now.to_f ], enqueued_jobs.filter_map { it[:at] if it["job_class"] == "LineJob" }
+    assert_equal [ 5.minutes.from_now, 1 ], [ @destination.reload.next_turn_at, line_jobs.size ]
 
     Event.where(id: [ event(2), event(3) ]).update_all(body: "not JSON")
     travel 5.minutes
     clear_enqueued_jobs
     assert_raises(JSON::ParserError) { LineJob.perform_now(@destination.id) }
-    assert_equal 5.minutes.from_now.to_f, enqueued_jobs.sole[:at]
+    assert_equal [ 5.minutes.from_now, 1 ], [ @destination.reload.next_turn_at, line_jobs.size ]
 
     @answer = 200
     receive 4..5
@@ -334,6 +371,7 @@ class Destination::LineTest < ActiveSupport::TestCase
       numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
     end
 
+    def line_jobs = enqueued_jobs.select { it["job_class"] == "LineJob" }
     def now = (Time.current - @start).round(3)
     def numbers = @got.map(&:first)
     def number_of(delivery) = delivery.event.payload["n"]

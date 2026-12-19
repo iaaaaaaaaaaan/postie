@@ -7,21 +7,30 @@
 #   down        answers "try again", so postie holds its deliveries and tries it every 5 minutes, until one gets through
 #   catching_up takes deliveries again, and gets those that waited
 #
-# The line moves while next_turn_at is set. A turn sends one delivery, sets the time of the next turn, and leaves
-# a LineJob for it. A job too many finds no turn to take. For a job that was lost, Delivery.recover makes another.
+# The line moves while next_turn_at is set. A turn sends one delivery and sets the time of the next one, and a LineJob
+# comes for that. A job too many finds no turn to take. For a job that was lost, Delivery.recover makes another.
 module Destination::Line
   extend ActiveSupport::Concern
 
   STREAK = 3 # times "try again" in a row, and the destination is down
   TRY_EVERY = 5.minutes
   CATCH_UP_RATE = 10 # a second, for a destination without a rate
-  SOON = 1.second
+
+  # A job comes this early for its turn, since the queue needs about as long to start it (config/queue.yml), and waits
+  # for the rest. When the next turn is as close, the job stays for it.
+  SOON = 0.1.seconds
+
+  # How long one job stays, at most. Then the line stands behind the other jobs again, so quick turns leave them a thread.
+  SHIFT = 1.second
+
+  # A turn that is so late lost its job.
+  LATE = 5.seconds
 
   # More than a turn takes, unless a slow mail server has the first message of its thread. After it, the line goes on
   # without the job that took the turn. A delivery that is still on its way keeps its lock, so none goes twice.
   TURN = 1.minute
 
-  # How early a turn may be. A clock can be a little behind, and a turn that no job takes stops the line.
+  # How early a turn may be. A sleep can end a little early, and a turn that no job takes stops the line.
   EARLY = 0.005.seconds
 
   # FOR UPDATE would hold up a new connection to this destination.
@@ -40,9 +49,9 @@ module Destination::Line
   # The most requests a second that this destination may get, or nil. A kind says what its platform allows.
   def rate = nil
 
-  # How long its pace takes for that many messages, with the time until the queue looks for each job.
+  # How long its pace takes for that many messages, with a second for each in which a busy queue starts its job.
   def seconds_for(messages)
-    rate ? messages * (gap + SOON) : 0
+    rate ? messages * (gap + 1) : 0
   end
 
   def line?
@@ -51,29 +60,44 @@ module Destination::Line
 
   # Starts the line, unless it moves already.
   def line_up
-    with_lock(LOCK) { next_turn [ next_turn_at, Time.current ].compact.max if next_turn_at.nil? || next_turn_at < SOON.from_now }
+    change_line { next_turn Time.current if next_turn_at.nil? || next_turn_at < LATE.ago }
   end
 
-  def take_turn
-    delivery = with_lock(LOCK) { start_turn } or return
-    outcome, sent_at = down? ? try_out(delivery) : try_one(delivery)
+  # The turn that a job came for, and those that follow it soon. A job that comes a whole shift early is one too many.
+  def take_turns
+    over = SHIFT.from_now
+    return if next_turn_at.nil? || next_turn_at > over
 
-    with_lock(LOCK) do
-      learn(outcome, sent_at) if outcome
-      next_turn time_after(sent_at) unless outcome && (throttled? || down?)
+    loop do
+      sleep [ next_turn_at - Time.current, 0 ].max
+      take_turn or return
+      break if @fault || next_turn_at > SOON.from_now || over.past?
     end
+    come_for_next_turn
     raise @fault if @fault
   end
 
   # What the answer to a delivery outside of the line says about the destination.
   def hear(outcome, sent_at)
-    with_lock(LOCK) { learn(outcome, sent_at) }
+    change_line { learn(outcome, sent_at) }
   end
 
   private
     # What waits for this destination, without what waits for a paused connection.
     def waiting
       Delivery.waiting.where(connection: connections)
+    end
+
+    # Sends one delivery. Returns nil when there was no turn to take, or the line ended.
+    def take_turn
+      delivery = with_lock(LOCK) { start_turn } or return
+      outcome, sent_at = down? ? try_out(delivery) : try_one(delivery)
+
+      with_lock(LOCK) do
+        learn(outcome, sent_at) if outcome
+        next_turn time_after(sent_at) unless outcome && (throttled? || down?)
+      end
+      true
     end
 
     # The delivery whose turn it is. Without one, the line ends.
@@ -158,16 +182,22 @@ module Destination::Line
       1.0 / (rate || CATCH_UP_RATE)
     end
 
-    # The job for a turn that comes soon runs now and waits by itself, since the queue looks for later jobs only
-    # once a second. It holds a thread, so only when more is due.
     def next_turn(time)
       update_columns(next_turn_at: time)
-      job = time.future? && (time > SOON.from_now || waiting.due.none?) ? LineJob.set(wait_until: time) : LineJob
-      job.perform_later(id)
+    end
+
+    # Outside of a turn, another time for the next one needs a job.
+    def change_line
+      before = with_lock(LOCK) { next_turn_at.tap { yield } }
+      come_for_next_turn if next_turn_at && next_turn_at != before
+    end
+
+    def come_for_next_turn
+      LineJob.set(wait_until: next_turn_at - SOON).perform_later(id)
     end
 
     # After a change of its setup, such as a new URL or token, what waits need not wait any longer.
     def try_now
-      with_lock(LOCK) { next_turn Time.current if down? || throttled? }
+      change_line { next_turn Time.current if down? || throttled? }
     end
 end

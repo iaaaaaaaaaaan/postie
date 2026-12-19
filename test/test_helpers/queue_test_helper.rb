@@ -5,9 +5,11 @@ module QueueTestHelper
   included do
     setup do
       test = self
-      LineJob.define_method(:sleep) { |seconds| test.travel seconds, with_usec: true }
+      @waits = []
+      waits = @waits
+      Destination.define_method(:sleep) { |seconds| test.travel (waits << seconds).last, with_usec: true }
     end
-    teardown { LineJob.remove_method(:sleep) }
+    teardown { Destination.remove_method(:sleep) }
   end
 
   private
