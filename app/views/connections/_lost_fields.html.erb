@@ -1,6 +1,5 @@
 <%# locals: (connection:) -%>
-<% open = connection.lost_fields.select { it.closed_at.nil? } %>
-<% lost = open.select(&:missed?).presence || open %>
+<% lost = LostField.news(connection.lost_fields.select { it.closed_at.nil? }) %>
 <% if lost.any? %>
   <% moves = moves_of(lost) %>
   <div id="lost-fields" data-action="turbo:submit-end->transform-editor#closedAlarm">

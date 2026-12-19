@@ -446,6 +446,61 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ event_path(event) ], lines.map(&:first)
   end
 
+  test "a field that is gone says so once for its source, and what each connection makes of it" do
+    travel_to Time.utc(2026, 12, 19, 12)
+    receive_event(@github)
+    eng, deploys, ops, qa = %w[ eng deploys ops qa ].map { connect(@github, it) }
+    around = lose(eng, "body.sender", moved_to: "body.actor", fix: { "body.sender.login" => "body.actor.login" })
+    moved = lose(eng, "body.sender.login", moved_to: "body.actor.login", fix: { "body.sender.login" => "body.actor.login" })
+    gone = lose(deploys, "body.number")
+    settled = lose(ops, "body.sender.login", standing: :settled)
+    silent = lose(qa, "body.sender.login", standing: :silent)
+
+    get root_path
+
+    assert_select "section[aria-labelledby]", count: 1 do
+      assert_select "h2", "2 fields are missing from the events of github"
+      assert_select ".alert-body", "For about 3 hours, push events have come without sender.login and number, and with actor.login instead."
+      assert_equal [
+        "The message to eng reads sender.login, and has not missed it yet. Use actor.login instead",
+        "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. Open the message",
+        "The message to ops no longer misses it.",
+        "The message to qa no longer reads it, but it sends nothing for these events. Open the message"
+      ], css_select(".wire-readers li").map { it.text.squish }
+      assert_equal [ edit_connection_path(eng, fix: 1), edit_connection_path(deploys), edit_connection_path(qa) ], css_select(".wire-readers a").pluck("href")
+    end
+
+    assert_select "form[action^='/lost_fields']", false, "One press would hide what two messages still miss."
+    [ around, moved, gone, silent ].each(&:settled!)
+    get root_path
+    delete css_select("form[action^='/lost_fields']").sole["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
+    assert_redirected_to root_path(find: "x")
+    assert_not_includes [ around, moved, gone, settled, silent ].map { it.reload.closed_at }, nil
+    follow_redirect!
+    assert_select ".wire-readers, .shell-alarm, .shell-need", false
+  end
+
+  test "the navigation says which connections read a field that is gone, after those that fail" do
+    failing, missing = connect(@github, "eng"), connect(@github, "deploys")
+    lose(failing, "body.sender")
+    lose(failing, "body.sender.login")
+    lose(missing, "body.sender.login")
+    lose(missing, "body.number")
+    lose(connect(@github, "ops"), "body.number", standing: :settled)
+
+    get users_path
+    assert_equal [ [ root_path, "3 fields gone Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
+    assert_equal [ "github to eng 1 field gone", "github to deploys 2 fields gone" ], css_select(".shell-need").map { it.text.squish }
+    assert_equal edit_connection_path(missing), css_select(".shell-need").last["href"]
+    assert_select ".shell-place", /2 of 3 missing a field/
+
+    receive_event(@github, { failing => :failed })
+    get users_path
+    assert_select ".shell-alarm", /1\s+failed/
+    assert_equal [ "github to eng 1 failed", "github to deploys 2 fields gone" ], css_select(".shell-need").map { it.text.squish }
+    assert_select ".shell-place", /1 of 3 failing/
+  end
+
   test "the navigation says what is happening in each place" do
     connection = connect(@github)
     event = receive_event(@github, { connection => :failed })
@@ -479,6 +534,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   private
     def watching(name, **attributes)
       Watch.for_new_source(name:, url: "https://example.com/feed.xml", **attributes).tap(&:save!)
+    end
+
+    def lose(connection, path, **attributes)
+      connection.lost_fields.create!(path:, read_as: [ "text" ], topics: [ "push" ], since: 3.hours.ago, last_had_id: 1, last_event_id: 1, **attributes)
     end
 
     def notes

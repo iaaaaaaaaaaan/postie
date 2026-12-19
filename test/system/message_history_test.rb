@@ -1,10 +1,11 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
+require "test_helpers/live_page_test_helper"
 require "test_helpers/sender_streams"
 require "test_helpers/slack_test_helper"
 
 class MessageHistoryTest < ApplicationSystemTestCase
-  include DesignAudit, SenderStreams, SlackTestHelper
+  include DesignAudit, LivePageTestHelper, SenderStreams, SlackTestHelper
 
   LONG_NAME = "billing" * 20
   ISSUES = { repository: "acme/billing", token: "github_pat_11ACMEsecret00" }
@@ -266,18 +267,27 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_no_text "A field is missing"
   end
 
-  test "a link to the fix opens the editor with the corrected draft, in JavaScript too" do
+  test "the wire says that a field is gone without a reload, and leads to the corrected draft, in JavaScript too" do
     connection = travel_to(1.week.ago) { connect_as users(:one), "Hello" }
     travel_to(6.days.ago) { connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.sender.login}` }" }) }
-    newest = Event.find(lose_sender.last)
     sign_in_as users(:one)
+    assert_selector "h1", text: "The wire"
+    newest = Event.find(lose_sender.last)
 
-    visit edit_connection_path(connection)
-    assert_text "This message reads sender.login, and has not missed it yet."
-    visit edit_connection_path(connection, fix: 1)
+    assert_text "The message to deploys reads sender.login, and has not missed it yet.", wait: CATCH_UP
+    assert_selector ".shell-need", text: "1 field gone"
+    click_on "Use actor.login instead"
     assert_field "JavaScript", with: "return { text: `By ${body.actor.login}` }"
     assert_preview "By #{newest.payload.dig("actor", "login")}"
     assert_equal "return { text: `By ${body.sender.login}` }", connection.reload.transform["code"]
+
+    click_on "Save"
+    click_on "The wire"
+    assert_text "The message to deploys no longer misses it."
+    assert_no_selector ".shell-need"
+    click_on "Got it"
+    assert_no_text "A field is missing"
+    assert_current_path root_path
   end
 
   test "the fix keeps the steps and the code, whichever of them shows" do
@@ -349,8 +359,13 @@ class MessageHistoryTest < ApplicationSystemTestCase
       find("summary", text: "History").click
       within(".history-version:last-child") { click_on "Use this version" }
       assert_button "Back to your draft"
-      save_screenshot ENV["SHOTS"] + "/history-#{scheme}-#{width}-#{touch}.png" if ENV["SHOTS"]
       assert_design "history and lost field #{label}", lacking: [ "scroll regions" ]
+
+      connect_as users(:one), "About ", { path: "body.repository.full_name" }
+      connection.source.connections.last.lost_fields.create!(connection.lost_fields.sole.attributes.slice("read_as", "since", "last_had_id", "last_event_id", "topics").merge(path: "body.#{LONG_NAME}"))
+      visit root_path
+      assert_link "Open the message"
+      assert_design "a lost field on the wire #{label}", lacking: [ "scroll regions" ]
     end
   end
 

@@ -16,6 +16,7 @@
     </header>
     <%= render "wire/first_#{first_run.step}" unless first_run.over? %>
 
+    <%= render partial: "wire/changed_shape", collection: changed_shapes %>
     <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
     <%= render "wire/failing_watches", watches: failing_watches %>
     <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
