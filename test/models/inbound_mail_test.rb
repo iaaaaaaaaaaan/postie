@@ -43,6 +43,10 @@ class InboundMailTest < ActiveSupport::TestCase
       [ "a charset that is not true", { "Content-Type": "text/plain; charset=utf-8" }, "caf\xE9", { "text" => "café" } ],
       [ "an encoding that nobody knows", { "Content-Transfer-Encoding": "x-odd" }, "plain", { "text" => "plain" } ],
       [ "quoted-printable with bytes that are not", { Subject: "=?utf-8?Q?H=C\xE2\x823=A9?=" }, "x", { "subject" => "H=Câ‚3=A9", "text" => "x" } ],
+      [ "an encoded word next to bytes that are not", { Subject: "=?utf-8?Q?Caf=C3=A9?= \xE9" }, "x", { "subject" => "=?utf-8?Q?Caf=C3=A9?= é", "text" => "x" } ],
+      [ "a name that no header has", { "Bad name": "x" }, "x", { "text" => "x" } ],
+      [ "two senders and two subjects", { From: "Ada <ada@example.com>\r\nFrom: Bob <bob@example.com>", Subject: "One\r\nSubject: Two" }, "x",
+        { "from" => "bob@example.com", "from_name" => "Bob", "subject" => "Two", "text" => "x" } ],
       [ "a null character, and the text of one", { Subject: "a\0b" }, "c\0d \\u0000", { "subject" => "ab", "text" => "cd \\u0000" } ],
       [ "an address that is none", { From: "nobody at all" }, "x", { "from" => "nobody at all", "from_name" => nil, "text" => "x" } ],
       [ "no sender, no subject and no text", { From: nil, Subject: nil }, "", { "from" => nil, "from_name" => nil, "subject" => "", "text" => "" } ],
@@ -120,6 +124,7 @@ class InboundMailTest < ActiveSupport::TestCase
   end
 
   test "a mail goes to each source that the mail server says, or else to each one that it names" do
+    webhooks = Source.create!(name: "Deploys", kind: "github")
     other = mail_source(name: "Backups")
     from = { From: other.mail_address }
     to_both = { To: "#{@source.mail_address}, Backups <#{other.mail_address}>" }
@@ -129,7 +134,7 @@ class InboundMailTest < ActiveSupport::TestCase
     assert_equal [ other ], InboundMail.receive(mail_to(@source, To: "team@example.com", "Delivered-To": other.mail_address)).map(&:source)
     assert_equal [ @source ], InboundMail.receive(mail_to(@source, To: "team@example.com", Cc: "\r\n\t<#{@source.mail_address.upcase}>", **from)).map(&:source)
     assert_equal [ @source ], InboundMail.receive(mail_to(@source, To: "#{@source.mail_address}, #{@source.mail_address}")).map(&:source)
-    assert_empty InboundMail.receive(mail_to(@source, To: "team@example.com", "X-Original-To": "#{sources(:github).token}@in.example.com"))
+    assert_empty InboundMail.receive(mail_to(@source, To: "team@example.com", "X-Original-To": "#{webhooks.token}@in.example.com"))
   end
 
   test "no event, and no refused mail, says what the address is" do
