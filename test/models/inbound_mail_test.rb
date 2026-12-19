@@ -82,7 +82,7 @@ class InboundMailTest < ActiveSupport::TestCase
       [ {}, "a" * 10.megabytes, /\AThe mail is \d+ Bytes over the limit of 10 MiB/, false ],
       [ {}, "\u0001" * 2.megabytes, /\AThe text of the mail is over the limit of 10 MiB/, false ],
       [ { Date: "1 " * 200 }, "x", /\Apostie cannot read this mail\.\z/, false ],
-      [ { "X-Loop": ApplicationMailer.host }, "x", /postie sent this mail itself/, false ],
+      [ { "X-Loop": "lists.example.com\r\nX-Loop: #{ApplicationMailer.host}" }, "x", /postie sent this mail itself/, false ],
       [ { "Auto-Submitted": "auto-replied (vacation)" }, "I am away.", /automatic answer/, true ],
       [ { "Content-Type": 'multipart/report; report-type="delivery-status"; boundary=b' }, report, /automatic answer/, true ],
       [ { "Content-Type": "multipart/report; boundary=b; report-type=disposition-notification" }, report, /automatic answer/, true ]
@@ -142,8 +142,10 @@ class InboundMailTest < ActiveSupport::TestCase
     headers = { "X-Original-To": @source.mail_address, "X-Hidden": "=?utf-8?B?#{encoded}?=", Subject: "To #{@source.token.upcase}" }
     event = receive(@source, [ "Sent to #{@source.mail_address}" ].pack("m"), "Content-Transfer-Encoding": "base64", **headers)
     receive(@source, "Sent to #{@source.mail_address}", "Auto-Submitted": "auto-replied", **headers)
+    html = receive(@source, "<b>#{@source.token.first(5)}</b>#{@source.token.from(5)}@in.example.com", "Content-Type": "text/html", "X-Null": @source.token.dup.insert(9, "\0"))
 
     assert_equal [ "To hidden", "Sent to hidden@in.example.com", "hidden@in.example.com" ], [ event.payload["subject"], event.payload["text"], event.headers["x-hidden"] ]
+    assert_equal [ "hidden@in.example.com", "hidden" ], [ html.payload["text"], html.headers["x-null"] ]
     kept = [ event, @source.refused_requests.sole ].map { it.attributes.to_s }.join
     assert_no_match(/#{@source.token}|#{Regexp.escape(encoded)}/i, kept)
   end

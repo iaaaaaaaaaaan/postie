@@ -20,8 +20,8 @@ class ProductionInboundMailTest < ActiveSupport::TestCase
     {
       "INBOUND_MAIL_DOMAIN" => [ { "INBOUND_MAIL_DOMAIN" => nil }, { ingress_password: "a password" } ],
       "INBOUND_MAIL_INGRESS must be relay, mailgun, mandrill, postmark, or sendgrid." => [ { "INBOUND_MAIL_INGRESS" => "carrier_pigeon" }, { ingress_password: "a password" } ],
-      "ingress_password" => [ {}, { ingress_password: "" } ],
-      "mandrill_api_key" => [ { "INBOUND_MAIL_INGRESS" => "mandrill" }, { ingress_password: "a password" } ]
+      "INBOUND_MAIL_INGRESS needs action_mailbox.ingress_password in the credentials." => [ {}, { ingress_password: "" } ],
+      "INBOUND_MAIL_INGRESS needs action_mailbox.mandrill_api_key in the credentials." => [ { "INBOUND_MAIL_INGRESS" => "mandrill" }, { ingress_password: "a password" } ]
     }.each do |message, (variables, action_mailbox)|
       output, status = boot(SCRIPT, { **MAIL, **variables }, credentials: { action_mailbox: })
 

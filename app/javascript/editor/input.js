@@ -97,8 +97,9 @@ export class InputPane {
   }
 
   howToGetOne(smaller) {
-    const { hookUrl, sourceKind, sourceName } = this.editor.state
-    if (sourceKind === "mail") return `Send a ${smaller ? "smaller " : ""}mail to the address of ${sourceName}, or a sample from the page of the source.`
+    const { hookUrl, mailAddress, sourceKind, sourceName } = this.editor.state
+    if (mailAddress) return `Send a ${smaller ? "smaller " : ""}mail to the address of ${sourceName}.`
+    if (sourceKind === "mail") return `postie gets no mail yet. Send a sample from the page of ${sourceName}.`
     return hookUrl ? `Send a ${smaller ? "smaller " : ""}webhook to the URL of ${sourceName}.` : `postie watches a URL for ${sourceName}. Send the newest item from the page of the source, or wait for a new one.`
   }
 

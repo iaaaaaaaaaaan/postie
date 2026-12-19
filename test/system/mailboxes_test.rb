@@ -62,6 +62,12 @@ class MailboxesTest < ApplicationSystemTestCase
     assert_text source.mail_address
     assert_no_text "Webhook URL"
 
+    Rails.configuration.x.inbound_mail.domain = nil
+    visit new_connection_path
+    select "Device alerts", from: "Source"
+    assert_text "postie gets no mail yet. Send a sample from the page of Device alerts."
+    Rails.configuration.x.inbound_mail.domain = "in.example.com"
+
     InboundMail.receive(mail_to(source, "The disk is full.", Subject: "Disk of db-1"))
     visit source_path(source)
     assert_text "Works"
