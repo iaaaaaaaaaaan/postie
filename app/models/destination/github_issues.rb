@@ -1,7 +1,8 @@
 # Issues of one repository on GitHub. https://docs.github.com/en/rest/issues/issues
 #
-# postie ends what it writes with its marks, in an HTML comment that GitHub does not show. GitHub takes about 80 issues
-# and comments a minute, and says in its headers how long to wait.
+# postie ends what it writes with two marks, of the issue and of the delivery that wrote it. They are on a line of their
+# own, in an HTML comment that GitHub does not show, and a person can write more text under it. GitHub takes about 80
+# issues and comments a minute, and says in its headers how long to wait.
 # https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 class Destination::GithubIssues < Destination
   include IssueTracker
@@ -10,8 +11,7 @@ class Destination::GithubIssues < Destination
   PAGE = 100
   PAGES = 20 # of one look. More than 2,000 new issues since the event are too many to look through.
   SKEW = 1.hour # between the clocks, and for a try that a crash of postie left no trace of
-  MARK = /<!-- postie (\h{64}) (\h{64}) -->\s*\z/ # of the issue, and of the delivery that wrote it
-  GONE = [ 301, 404, 410 ] # moved to another repository, or deleted
+  NOT_THERE = [ 301, 404, 410 ] # the issue moved or someone deleted it, or the same holds for the whole repository
 
   setup :repository, as: :text, label: "Repository", placeholder: "acme/billing"
   setup :token, as: :password, label: "GitHub token", secret: true, placeholder: "github_pat_…",
@@ -25,36 +25,38 @@ class Destination::GithubIssues < Destination
 
   # After a lost answer, the next try looks as far back as this one, whichever event it is of.
   def deliver(message)
-    super.tap do |outcome|
-      remember message, since: first_try(message) if outcome.is_a?(Destination::Retry) && known_issue(message).nil?
-    end
+    super.tap { |outcome| remember message, since: first_try(message) if outcome.is_a?(Destination::Retry) }
   end
 
   private
+    Seen = Data.define(:outcome, :issue)
+
     def act(message)
-      follow_up(message) || open_issue(message)
-    end
+      seen = look_at_known_issue(message) || find_issue(message) or return open_issue(message)
+      remember message, **seen.issue, since: nil
 
-    # Comments on the issue of this value or closes it. Gives nil when there is none, or when someone deleted it.
-    def follow_up(message)
-      catch :gone do
-        issue = known_issue(message)
-        found = find_issue(message) if issue.nil? || issue["by"] == own_mark(message)
-        issue = found.root if found
-
-        if issue.nil? then nil
-        elsif closing?(message) then ask_about request_to_close(issue)
-        elsif issue["by"] == own_mark(message) then already(found, "opened #{name_of(issue)}")
-        else find_comment(issue, message) || ask_about(request_to_comment(issue, message))
-        end
+      if closing?(message) then ask(request_to_close(seen.issue))
+      elsif seen.issue["by"] == own_mark(message) then already(seen.outcome, "opened #{name_of(seen.issue)}")
+      else find_comment(seen.issue, message) || ask(request_to_comment(seen.issue, message))
       end
     end
 
+    # The issue that postie knows, when it is there. A repository with a new name has the issues that postie knows by the
+    # old one. The ID of an issue tells it from one with its number in another repository.
+    def look_at_known_issue(message)
+      Array.wrap(known_issue(message) || known_elsewhere(message)).each do |issue|
+        next unless issue["id"]
+
+        outcome = ask(request("GET", "/#{issue["number"]}")) { |response, _| response.is_a?(Net::HTTPSuccess) || NOT_THERE.include?(response.code.to_i) }
+        return Seen.new(outcome:, issue: issue.slice("number", "id", "by")) if outcome.root["id"] == issue["id"]
+      end
+      nil
+    end
+
     def open_issue(message)
-      remember message, issue: nil
       opened = ask(request_to_open(message))
-      issue = { "number" => opened.root["number"], "by" => own_mark(message) }
-      remember message, issue:, since: nil
+      issue = { **opened.root.slice("number", "id"), "by" => own_mark(message) }
+      remember message, **issue, since: nil
 
       closing?(message) ? ask(request_to_close(issue)) : opened
     end
@@ -62,46 +64,41 @@ class Destination::GithubIssues < Destination
     # The newest issues first, until they are older than every try that can have opened this one.
     def find_issue(message)
       since = first_try(message) - SKEW
+      mark = /^<!-- postie #{issue_mark(message)} (\h{64}) -->/
 
       1.upto(PAGES) do |page|
         outcome = ask(request_for_list("", since:, page:, state: "all", sort: "created", direction: "desc"), Array)
-        issues = outcome.root
-        issue = issues.find { it["body"].to_s[MARK, 1] == issue_mark(message) }
+        issue = outcome.root.find { it["body"].to_s.match?(mark) }
 
-        if issue
-          root = { "number" => issue["number"], "by" => issue["body"][MARK, 2] }
-          remember message, issue: root, since: nil
-          return found(outcome, issue).with(root:)
-        end
-        return if issues.size < PAGE || Time.iso8601(issues.last["created_at"]) < since
+        return Seen.new(outcome: with_answer(outcome, issue), issue: { **issue.slice("number", "id"), "by" => issue["body"][mark, 1] }) if issue
+        return if outcome.root.size < PAGE || Time.iso8601(outcome.root.last["created_at"]) < since
         throw :outcome, Destination::Rejected.new(outcome.exchange.with(error: "More issues are newer than this event than postie can look through.")) if page == PAGES
       end
     end
 
     def find_comment(issue, message)
-      1.upto(PAGES) do |page|
-        outcome = ask_about(request_for_list("/#{issue["number"]}/comments", since: message.since - SKEW, page:), Array)
-        comment = outcome.root.find { it["body"].to_s[MARK, 2] == own_mark(message) }
+      mark = /^<!-- postie \h{64} #{own_mark(message)} -->/
 
-        return already(found(outcome, comment), "commented on #{name_of(issue)}") if comment
+      1.upto(PAGES) do |page|
+        outcome = ask(request_for_list("/#{issue["number"]}/comments", since: message.since - SKEW, page:), Array)
+        comment = outcome.root.find { it["body"].to_s.match?(mark) }
+
+        return already(with_answer(outcome, comment), "commented on #{name_of(issue)}") if comment
         return if outcome.root.size < PAGE
       end
     end
 
-    # What postie keeps of a list is the one thing that it looked for.
-    def found(outcome, thing)
-      outcome.with(exchange: outcome.exchange.with(response_body: JSON.generate(thing.slice("number", "html_url", "state"))))
-    end
-
     def first_try(message)
-      [ message.since, message.conversation&.root&.dig("since")&.to_time ].compact.min
+      [ message.since, known(message)["since"]&.to_time ].compact.min
     end
 
-    def ask_about(request, shape = Hash)
-      outcome = ask(request, Object) { |response, _| response.is_a?(Net::HTTPSuccess) || GONE.include?(response.code.to_i) }
-      throw :gone if GONE.include?(outcome.exchange.response_code)
-      unreadable outcome unless outcome.root.is_a?(shape)
-      outcome
+    # An answer has the text of the whole issue, or of a hundred. postie keeps what says which issue it is.
+    def ask(...)
+      super.then { it.root.is_a?(Hash) ? with_answer(it, it.root) : it }
+    end
+
+    def with_answer(outcome, thing)
+      outcome.with(exchange: outcome.exchange.with(response_body: JSON.generate(thing.slice("number", "html_url", "state"))))
     end
 
     # ---------- requests ----------
@@ -127,7 +124,7 @@ class Destination::GithubIssues < Destination
     end
 
     def request(method, path, body = nil)
-      headers = { "accept" => "application/vnd.github+json", "authorization" => "Bearer #{token}", "x-github-api-version" => "2022-11-28", "user-agent" => "postie/1.0" }
+      headers = { "accept" => "application/vnd.github+json", "authorization" => "Bearer #{needed(:token)}", "x-github-api-version" => "2022-11-28", "user-agent" => "postie/1.0" }
       headers["content-type"] = "application/json" if body
 
       Request.new(method, uri_of("#{API}/repos/#{repository}/issues#{path}"), headers, body ? JSON.generate(body) : "")
@@ -138,6 +135,7 @@ class Destination::GithubIssues < Destination
       "#{message.payload["body"]}\n\n<!-- postie #{issue_mark(message)} #{own_mark(message)} -->"
     end
 
+    def home = needed(:repository).downcase
     def place = repository
     def name_of(issue) = "##{issue["number"]}"
 
@@ -163,25 +161,38 @@ class Destination::GithubIssues < Destination
     def meaning(code, body)
       case code
       when 200..299 then done(body)
-      when 301 then "The repository has another name now, or another owner. Save the name that it has today."
+      when 301 then "The repository has another name now, or another owner. Save the name that it has today, and postie goes on with the same issues."
       when 401 then "It does not take this token. It may have expired, or someone revoked it."
-      when 403, 429
-        if code == 429 || slow_down?(body) then "It asked postie to slow down: it takes about 80 new issues and comments a minute."
-        else "The token cannot write issues in this repository. It needs the permission Issues: Read and write."
-        end
-      when 404 then "This repository does not exist, or the token cannot see it."
+      when 403, 429 then code == 429 || slow_down?(body) ? "It asked postie to slow down: it takes about 80 new issues and comments a minute." : refusal(value_in(body, "message").to_s)
+      when 404 then "This repository does not exist, or the token cannot see it or write to it."
       when 410 then "Issues are turned off in this repository."
-      when 422 then "It does not take this issue."
+      when 422 then "#{[ "It does not take this issue", faults(body) ].compact_blank.join(": ").chomp(".")}."
       else super
       end
     end
 
+    def refusal(message)
+      case message
+      when /archived/i then "The repository is archived, so nobody can write in it."
+      when "", /not accessible by/i then "The token cannot write issues in this repository. It needs the permission Issues: Read and write."
+      else "It says: #{message.truncate(200).chomp(".")}."
+      end
+    end
+
+    # https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#validation-failed
+    def faults(body)
+      faults = Array.wrap(value_in(body, "errors")).map do |fault|
+        fault.is_a?(Hash) ? fault["message"].presence || "#{fault["field"] || fault["resource"]}: #{fault["code"].to_s.tr("_", " ")}" : fault.to_s
+      end
+      (faults.presence || [ value_in(body, "message").to_s ]).first(5).to_sentence.truncate(300)
+    end
+
     def done(body)
       commented_on = value_in(body, "html_url").to_s[/(\d+)#issuecomment/, 1]
+      number = value_in(body, "number")
 
       if commented_on then "It commented on issue ##{commented_on}."
-      elsif value_in(body, "state") == "closed" then "It closed issue ##{value_in(body, "number")}."
-      else "It opened issue ##{value_in(body, "number")}."
+      elsif number then "It #{value_in(body, "state") == "closed" ? "closed" : "opened"} issue ##{number}."
       end
     end
 end

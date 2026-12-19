@@ -1,6 +1,6 @@
 # The messages of a connection that belong together, such as those of one pull request. The first one that the other
 # side takes leaves its root, and the next ones join the thread under it. In a tracker it is one issue, which belongs to
-# the destination: every connection of a source and every test finds the same one.
+# the destination: every connection of a source and every test finds the same one. Its root also says in which place.
 class Conversation < ApplicationRecord
   belongs_to :connection, optional: true
   belongs_to :destination, optional: true
@@ -34,7 +34,7 @@ class Conversation < ApplicationRecord
   def self.key_of(connection, value)
     destination = connection.destination
     place = destination.fields.reject(&:secret).map { destination.public_send(it.name) }
-    parts = destination.class.tracker? ? [ "issue", connection.source_id, destination.id, *place ] : [ connection.id, destination.id, *place, connection.transform["thread"] ]
+    parts = destination.class.tracker? ? [ "issue", connection.source_id, destination.id ] : [ connection.id, destination.id, *place, connection.transform["thread"] ]
 
     Digest::SHA256.hexdigest([ *parts, value ].to_json)
   end

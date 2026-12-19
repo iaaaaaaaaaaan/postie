@@ -12,10 +12,11 @@ class Destination::Linear < Destination
 
   LOOK = <<~GRAPHQL.squish
     query Look($team: String!, $issue: ID!, $comment: ID!) {
-      teams(filter: { key: { eq: $team } }) { nodes { id states(filter: { type: { eq: "completed" } }) { nodes { id position } } } }
-      issues(filter: { id: { eq: $issue } }, includeArchived: true) { nodes { id identifier } }
-      comments(filter: { id: { eq: $comment } }, includeArchived: true) { nodes { id } }
+      teams(first: 1, filter: { key: { eq: $team } }) { nodes { id ...Completed } }
+      issues(first: 1, filter: { id: { eq: $issue } }, includeArchived: true) { nodes { id identifier trashed team { ...Completed } } }
+      comments(first: 1, filter: { id: { eq: $comment } }, includeArchived: true) { nodes { id } }
     }
+    fragment Completed on Team { states(filter: { type: { eq: "completed" } }) { nodes { id position } } }
   GRAPHQL
   OPEN = "mutation Open($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }"
   COMMENT = "mutation Comment($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { issue { identifier url } } } }"
@@ -33,49 +34,53 @@ class Destination::Linear < Destination
   def self.who = "Linear"
 
   private
-    Seen = Data.define(:outcome, :team, :completed, :issue, :commented)
+    Seen = Data.define(:outcome, :team, :id, :issue, :commented)
 
     def act(message)
       seen = look(message)
-      if seen.issue.nil? && known_issue(message) # someone deleted it, and its ID may never be free again
-        remember message, issue: nil, instead_of: known_issue(message)["id"]
-        seen = look(message)
-      end
       return open_issue(message, seen) if seen.issue.nil?
 
-      remember message, issue: seen.issue
-      if closing?(message) then ask(request_to_close(seen.issue, seen.completed))
+      remember message, **seen.issue.slice("id", "identifier"), team: seen.team["id"]
+      if closing?(message) then ask(request_to_close(seen.issue, completed_in(seen.issue["team"])))
       elsif seen.commented then already(seen.outcome, "commented on #{name_of(seen.issue)}")
-      elsif opened_by?(message) then already(seen.outcome, "opened #{name_of(seen.issue)}")
+      elsif message.conversation.nil? || known(message)["opened"] == [ seen.id, message.id ] then already(seen.outcome, "opened #{name_of(seen.issue)}")
       else ask(request_to_comment(seen.issue, message))
       end
     end
 
-    # What Linear has of this team, of the issue and of the comment, in one request.
-    def look(message)
-      outcome = ask(query(LOOK, team:, issue: issue_id(message), comment: uuid("comment #{message.id}")))
+    # What Linear has of this team, of the issue and of the comment, in one request, and the ID that the issue has or gets.
+    def look(message, id = issue_id(message))
+      outcome = ask(query(LOOK, team:, issue: id, comment: uuid("comment #{message.id}")))
       teams, issues, comments = %w[ teams issues comments ].map { outcome.root.dig("data", it, "nodes") || unreadable(outcome) }
       throw :outcome, Destination::Rejected.new(outcome.exchange.with(error: "No team in Linear has the key #{team}, or the API key cannot see it.")) if teams.empty?
 
-      completed = teams.first.dig("states", "nodes").min_by { it["position"] }
-      Seen.new(outcome:, team: teams.first["id"], completed: completed&.dig("id"), issue: issues.first, commented: comments.any?)
+      issue = issues.find { it["id"] == id }
+      known_by_old_key = known_elsewhere(message).find { it["team"] == teams.first["id"] } if known(message).empty?
+      if known_by_old_key
+        remember message, **known_by_old_key
+        look(message)
+      elsif issue ? issue["trashed"] : id == known(message)["id"] # an ID may never be free again
+        look(message, uuid("the issue after #{id}"))
+      else
+        Seen.new(outcome:, team: teams.first, id:, issue:, commented: comments.any?)
+      end
     end
 
     # Who opens it is kept before its answer comes, since the issue does not tell.
     def open_issue(message, seen)
-      remember message, opened_by: message.id
-      opened = ask(request_to_open(message, seen.team, seen.completed))
-      remember message, issue: opened.root.dig("data", "issueCreate", "issue").slice("id", "identifier")
+      remember message, opened: [ seen.id, message.id ]
+      opened = ask(request_to_open(message, seen.id, seen.team["id"], completed_in(seen.team)))
+      remember message, **opened.root.dig("data", "issueCreate", "issue").slice("id", "identifier"), team: seen.team["id"]
 
       opened
     end
 
-    def opened_by?(message)
-      message.conversation.nil? || message.conversation.root.to_h["opened_by"] == message.id
+    def completed_in(team)
+      team.dig("states", "nodes").to_a.min_by { it["position"] }&.dig("id")
     end
 
     def issue_id(message)
-      known_issue(message)&.dig("id") || uuid([ "issue", message.conversation&.key || message.id, message.conversation&.root&.dig("instead_of") ].compact.join(" "))
+      known(message)["id"] || uuid("issue #{message.conversation&.key || message.id} #{home}")
     end
 
     def uuid(text)
@@ -87,10 +92,10 @@ class Destination::Linear < Destination
     # ---------- requests ----------
 
     # What only Linear knows stands here in words, as a preview shows it.
-    def request_to_open(message, team_id = "(the ID of team #{team})", completed = "(the first completed status of #{team})")
+    def request_to_open(message, id = issue_id(message), team_id = "(the ID of team #{team})", completed = "(the first completed status of #{team})")
       title, description = message.payload.values_at("title", "body")
 
-      query(OPEN, input: { id: issue_id(message), teamId: team_id, title:, description:, stateId: (completed if closing?(message)) }.compact)
+      query(OPEN, input: { id:, teamId: team_id, title:, description:, stateId: (completed if closing?(message)) }.compact)
     end
 
     def request_to_follow_up(issue, message)
@@ -101,14 +106,16 @@ class Destination::Linear < Destination
       query(COMMENT, input: { id: uuid("comment #{message.id}"), issueId: issue["id"], body: message.payload["body"] })
     end
 
-    def request_to_close(issue, completed = "(the first completed status of #{team})")
+    # It takes only a status of the team that has the issue now.
+    def request_to_close(issue, completed = "(the first completed status of its team)")
       query(CLOSE, id: issue["id"], input: { stateId: completed })
     end
 
     def query(query, **variables)
-      Request.new("POST", uri_of("#{API}/graphql"), { "content-type" => "application/json", "authorization" => api_key, "user-agent" => "postie/1.0" }, JSON.generate(query:, variables:))
+      Request.new("POST", uri_of("#{API}/graphql"), { "content-type" => "application/json", "authorization" => needed(:api_key), "user-agent" => "postie/1.0" }, JSON.generate(query:, variables:))
     end
 
+    def home = needed(:team)
     def place = "Team #{team}"
     def name_of(issue) = issue["identifier"]
 

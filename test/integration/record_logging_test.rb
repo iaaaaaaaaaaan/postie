@@ -47,26 +47,44 @@ class RecordLoggingTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an address that is saved and cannot be read fails in words, and stays out of the log" do
+  # As a row can be that no form has seen.
+  test "a setup that is saved and cannot work fails in words, and stays out of the log and of the page" do
     sign_in_as users(:one)
+    unreadable = "postie cannot read the URL of team. Edit this destination and paste the URL again."
+    missing = ->(label) { "team has no #{label}. Edit this destination and fill it in." }
+    sqs, s3 = "https://sqs.us-east-1.amazonaws.com/123456789012/orders", "https://storage.example.com/events"
 
-    {
-      Destination::GithubIssues => { repository: "acme/sec|ret", token: GITHUB_TOKEN },
-      Destination::Sqs => { queue_url: "https://sqs.us-east-1.amazonaws.com/sec|ret", **KEY },
-      Destination::S3 => { bucket_url: "https://storage.example.com/sec|ret", region: "", **KEY }
-    }.each do |kind, setup|
+    [
+      [ Destination::GithubIssues, { repository: "acme/sec|ret", token: GITHUB_TOKEN }, unreadable ],
+      [ Destination::GithubIssues, { token: GITHUB_TOKEN }, missing["Repository"] ],
+      [ Destination::GithubIssues, { repository: "acme/billing" }, missing["GitHub token"] ],
+      [ Destination::Linear, { team: "ENG" }, missing["API key"] ],
+      [ Destination::Linear, { api_key: LINEAR_KEY }, missing["Team key"] ],
+      [ Destination::Sqs, { queue_url: "https://sqs.us-east-1.amazonaws.com/sec|ret", **KEY }, unreadable ],
+      [ Destination::Sqs, { queue_url: "orders", **KEY }, unreadable ],
+      [ Destination::Sqs, { **KEY }, unreadable ],
+      [ Destination::Sqs, { queue_url: sqs, secret_access_key: "a" }, missing["Access key ID"] ],
+      [ Destination::S3, { bucket_url: "https://storage.example.com/sec|ret", region: "", **KEY }, unreadable ],
+      [ Destination::S3, { bucket_url: "acme-events", **KEY }, unreadable ],
+      [ Destination::S3, { bucket_url: "https://ops:sec|ret@storage.example.com/events".tr("|", "-"), **KEY }, unreadable ],
+      [ Destination::S3, { **KEY }, missing["Bucket URL"] ],
+      [ Destination::S3, { bucket_url: s3, access_key_id: "AKIAIOSFODNN7EXAMPLE" }, missing["Secret access key"] ]
+    ].each do |kind, setup, words|
       destination = kind.new(name: "team", **setup).tap { it.save!(validate: false) }
-      connection = Connection.create!(source: sources(:github), destination:, transform: { "mode" => "javascript", "code" => "return { body: 'a' }" })
+      transform = { "mode" => "javascript", "code" => "return { body: 'a' }" }
+      connection = Connection.create!(source: sources(:github), destination:, transform:)
 
       log = capture_log do
         post hook_path(sources(:github).token), params: +"{}"
         perform_enqueued_jobs
+        post destination_test_path(destination), params: { event_id: Event.last.id, transform: transform.to_json }
       end
 
-      assert_equal [ "failed", "postie cannot read the URL of team. Edit this destination and paste the URL again." ],
-        Delivery.find_by!(connection:).then { [ it.status, it.last_error ] }, kind
+      delivery = Delivery.find_by!(connection:)
+      assert_equal [ "failed", words, 0 ], [ delivery.status, delivery.last_error, delivery.attempts.count ], setup
+      assert_includes response.parsed_body.to_json, words
       assert_match "DeliveryJob", log
-      assert_no_match(/sec\|ret/, log, kind)
+      assert_no_match(/sec.ret/, log, kind)
       connection.destroy!
     end
   end

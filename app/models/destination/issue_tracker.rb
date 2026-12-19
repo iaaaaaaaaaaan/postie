@@ -56,13 +56,19 @@ module Destination::IssueTracker
 
     def closing?(message) = message.payload["state"] == "closed"
 
-    def known_issue(message) = message.conversation&.root&.dig("issue")
+    # What postie knows of a value: for each place, the issue there and what the next try has to know about this one.
+    # A person can point the destination to another place, and back. postie forgets an issue only for a new one that is
+    # there, since a tracker also answers "not found" when a token is wrong or a whole repository is closed.
+    def places(message) = message.conversation&.root.to_h
+    def known(message) = places(message).fetch(home, {})
+    def known_elsewhere(message) = places(message).except(home).values
+    def known_issue(message) = known(message).then { it if it["id"] }
 
-    # Keeps what the next try and the next event need to know. nil forgets a thing.
+    # nil forgets a thing.
     def remember(message, **things)
       conversation = message.conversation or return
 
-      conversation.update!(root: conversation.root.to_h.merge(things.stringify_keys).compact)
+      conversation.update!(root: places(message).merge(home => known(message).merge(things.stringify_keys).compact))
     end
 
     # The mark of an issue and of what one delivery wrote. An event without a value has an issue to itself.
