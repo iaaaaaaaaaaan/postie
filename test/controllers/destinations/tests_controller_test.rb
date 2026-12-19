@@ -101,6 +101,6 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
 
   private
     def send_test(destination, transform)
-      post destination_test_path(destination), params: { transform: transform.to_json, event_id: events(:push).id }, as: :json
+      post destination_test_path(destination), params: { transform: transform.to_json, event_id: events(:push).id }
     end
 end

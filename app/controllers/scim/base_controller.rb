@@ -22,7 +22,7 @@ class Scim::BaseController < ActionController::Metal
   before_action :authenticate
 
   rescue_from(Error) { |error| render_error error.status, error.message, error.scim_type }
-  rescue_from(ActionDispatch::Http::Parameters::ParseError, ActionController::BadRequest) { render_error :bad_request, "The body is not JSON, or the request is not UTF-8.", "invalidSyntax" }
+  rescue_from(JSON::ParserError, ActionController::BadRequest) { render_error :bad_request, "The body is not JSON, or the request is not UTF-8.", "invalidSyntax" }
 
   def not_found
     render_error :not_found, "No SCIM resource is at this path."
