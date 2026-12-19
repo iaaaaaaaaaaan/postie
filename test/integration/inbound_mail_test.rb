@@ -71,9 +71,10 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
     post hook_path(@source.token), params: +"{}"
     assert_response :not_found
 
-    relay mail_to(@source, To: "#{sources(:shop).token}@in.example.com")
+    webhooks = Source.create!(name: "Deploys", kind: "github")
+    relay mail_to(@source, To: "#{webhooks.token}@in.example.com")
     assert_response :no_content
-    assert_empty Event.where(source: [ @source, sources(:shop) ])
+    assert_empty Event.where(source: [ @source, webhooks ])
   end
 
   test "neither the log nor the standard error has the address, or what a mail says" do
@@ -81,7 +82,11 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
       relay mail_to(@source, "a private note", "X-Original-To": @source.mail_address, "Content-Type": "a private header #{@source.mail_address}", Date: "a private date #{@source.token}")
       assert_response :no_content
       post "http://www.example.com//rails//action_mailbox/relay/inbound_emails", params: "a private note #{@source.token}", headers: { **BASIC, "Content-Type" => "message/rfc822" }
-      relay mail_to(@source, "x", "Content-Type": "multipart/mixed; boundary=b")
+      relay mail_to(@source, "x", "A private name": "a private value #{@source.token}")
+      assert_response :no_content
+      ActionMailbox.ingress = :mailgun
+      post rails_mailgun_inbound_emails_path, params: { recipient: @source.mail_address, "body-mime": "Subject: a private subject", timestamp: "1", token: "a-token", signature: "a-signature" }
+      assert_response :unauthorized
       get new_session_path
     end
 

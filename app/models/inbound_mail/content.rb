@@ -60,9 +60,14 @@ class InboundMail::Content
 
       {
         from: list(:from), from_name: name_of_sender, to: list(:to), cc: list(:cc), reply_to: list(:reply_to), date:,
-        subject: @clean.call(@mail.subject).squish, text: text_in(texts).presence || text_of(html), html:,
+        subject:, text: text_in(texts).presence || text_of(html), html:,
         attachments: files.map { { name: @clean.call(it.filename).presence, type: type_of(it), size: bytes_of(it).bytesize } }
       }
+    end
+
+    def subject
+      field = @mail[:subject]
+      field ? @clean.call(InboundMail::Content.value_of(field)).squish : ""
     end
 
     # The parts that have no parts. The gem takes seconds for many, so this counts them first.
