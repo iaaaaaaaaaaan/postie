@@ -41,27 +41,27 @@ module ChangesHelper
     end
   end
 
-  # What was, and what is since. Of a secret there is only a word for both.
+  # What was, and what is since. Where the log has only a word, that can be the same for both.
   def aspect_words(change, aspect)
     if change.created? then aspect.is.text
     elsif change.deleted? then aspect.was.text
-    elsif aspect.was.text == aspect.is.text then "changed"
+    elsif aspect.was.text == aspect.is.text then aspect.is.text == Change::Side::TYPED.text ? "changed" : "changed, #{aspect.is.text}"
     else safe_join([ tag.del(aspect.was.text), ui_icon(:arrow_right, label: "to"), tag.ins(aspect.is.text) ], " ")
     end
   end
 
   # As "Stripe is deleted in 30 s, with 2 connections and 14 events."
-  def going_words(thing, change)
-    left = seconds_to(change.deletes_at)
-    time = tag.span(left.positive? ? "in #{left} s" : "any moment now", data: { countdown_target: "left" })
+  def going_words(change)
+    along = going_along(change.subject)
 
-    along = going_along(thing)
-
-    safe_join([ thing.name, " is deleted ", time, (", with #{along}" if along), "." ])
+    safe_join([ change.subject.name, " is deleted ", countdown_to(change.deletes_at), (", with #{along}" if along), "." ])
   end
 
-  def seconds_to(time)
-    [ (time - Time.current).ceil, 0 ].max
+  # Counts down, and then the page asks postie whether it is done.
+  def countdown_to(time)
+    left = [ (time - Time.current).ceil, 0 ].max
+
+    tag.span(left.positive? ? "in #{left} s" : "any moment now", data: { controller: "countdown", countdown_seconds_value: left })
   end
 
   private

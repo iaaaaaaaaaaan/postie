@@ -11,6 +11,7 @@ class Change::UndoTest < ActiveSupport::TestCase
 
   test "an undo puts the old state back, and is a change of its own" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "none")
+    bucket = Destination::S3.create!(name: "archive", bucket_url: "https://storage.example.com/events", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "canary" * 5)
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     mina = User.create!(email_address: "mina@example.com")
     mina.update_handles([ { kind: "github", name: "mina" }, { kind: "slack", name: "U024BE7LH" } ])
@@ -21,9 +22,9 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { @source.update!(signature_check: "github") } => @source,
       -> { @source.update!(signature_check: "stripe") } => @source,
       -> { @destination.update!(name: "releases") } => @destination,
-      -> { http.update!(url: "https://api.example.com/v2/orders") } => http,
-      -> { http.update!(url: "https://other.example.com/orders") } => http,
       -> { http.update!(sign_in: "bearer", token: "canary") } => http,
+      -> { http.update!(sign_in: "header", header_name: "x-api-key", header_value: "canary") } => http,
+      -> { bucket.update!(region: "eu-central-1") } => bucket,
       -> { @connection.update!(destination: other) } => @connection,
       -> { @connection.update!(source: sources(:shop)) } => @connection,
       -> { mina.update_handles([ { kind: "github", name: "mina-park" }, { kind: "slack", name: "" } ]) } => mina,
@@ -36,7 +37,7 @@ class Change::UndoTest < ActiveSupport::TestCase
 
       assert_nil Change::Undo.new(made, by: @person).run, made.did
       assert_equal before, state(thing), made.did
-      assert_equal [ made, "undid “#{made.done} by one@example.com” on", "Undone" ], Change.last.then { [ it.undoes, it.did, it.done ] }
+      assert_equal [ made, "undid “#{made.done} by one@example.com” on", "“#{made.done} by one@example.com” undone" ], Change.last.then { [ it.undoes, it.did, it.done ] }
       assert_equal "It is undone already.", Change::Undo.new(made.reload, by: users(:two)).run
       assert_equal "Make the change again instead.", Change::Undo.new(Change.last, by: @person).run
       assert_equal before, state(thing)
@@ -56,12 +57,13 @@ class Change::UndoTest < ActiveSupport::TestCase
 
   test "what cannot come back says why, and stays as it is" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary-1")
-    keyed = Destination::Http.create!(name: "keyed", url: "https://api.example.com/in/9f8e7d6c5b4a")
+    matrix = Destination::Matrix.create!(name: "room", homeserver: "https://matrix.example.org", room_id: "!abc:example.org", access_token: "canary")
     sqs = Destination::Sqs.create!(name: "queue", queue_url: "https://sqs.us-east-1.amazonaws.com/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "canary" * 5)
     mina = User.create!(email_address: "mina@example.com")
     fresh = Source.create!(name: "fresh").tap { it.update_columns(kind: nil) }.reload
     checked = Source.create!(name: "checked", kind: "stripe", signature_check: "stripe").tap { it.paste_signing_secret("whsec_one") }
     secret = ->(label) { "postie never keeps a secret, so it cannot put the old one back (#{label})." }
+    typed = ->(label) { "postie did not keep the old one, because it is long or can have a key in it (#{label})." }
 
     {
       -> { Source.create!(name: "new") } => "It may have events by now. Delete it on its page instead.",
@@ -79,8 +81,9 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { http.update!(token: "canary-2", name: "Orders") } => secret["Token"],
       -> { http.update!(sign_in: "none") } => secret["Token"],
       -> { http.replace_signing_secret } => secret["Signing secret"],
-      -> { keyed.update!(url: "https://api.example.com/in") } => "postie did not keep all of the old one, because it is long or can have a key in it (Endpoint URL).",
-      -> { sqs.update!(access_key_id: "AKIAI44QH8DHBEXAMPLE") } => secret["Access key ID"],
+      -> { http.update!(url: "https://api.example.com/in", name: "orders in") } => typed["Endpoint URL"],
+      -> { matrix.update!(room_id: "!def:example.org") } => typed["Room ID"],
+      -> { sqs.update!(access_key_id: "AKIAI44QH8DHBEXAMPLE") } => typed["Access key ID"],
       -> { mina.update!(email_address: "mina.park@example.com") } => "The address comes from your identity provider. Change it there.",
       -> { mina.update!(password: "a long password") } => "postie never keeps a password.",
       -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "canary") } => "Their next sign-in with SSO would link it again.",
@@ -148,7 +151,7 @@ class Change::UndoTest < ActiveSupport::TestCase
     http.update!(sign_in: "bearer", token: "canary")
     before = state(http)
 
-    assert_equal "Token must be pasted again, because postie gives the saved one to no other place.", Change::Undo.new(moved, by: @person).run
+    assert_match "postie did not keep the old one", Change::Undo.new(moved, by: @person).run
     assert_equal before, state(http)
   end
 
@@ -159,7 +162,7 @@ class Change::UndoTest < ActiveSupport::TestCase
     renamed = Change.last
     ravi.update_handles([ { kind: "github", name: "octo" } ])
 
-    assert_match "belongs to another person", Change::Undo.new(renamed, by: @person).run
+    assert_equal "GitHub login belongs to another person.", Change::Undo.new(renamed, by: @person).run
     assert_equal "mina", mina.handles.sole.name
     assert_equal ravi.id, Change.last.subject_id
   end
@@ -197,7 +200,7 @@ class Change::UndoTest < ActiveSupport::TestCase
 
   private
     def state(thing)
-      thing.class.find(thing.id).then { [ it.attributes.except("updated_at", "deactivated_at"), it.try(:deactivated_at?), it.try(:handles)&.map { |handle| [ handle.kind, handle.name ] }&.sort ] }
+      thing.class.find(thing.id).then { [ it.attributes.except("updated_at", "deactivated_at").deep_transform_values(&:presence).then { |all| all.merge("config" => all["config"]&.compact) }, it.try(:deactivated_at?), it.try(:handles)&.map { |handle| [ handle.kind, handle.name ] }&.sort ] }
     end
 
     def everything

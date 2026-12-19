@@ -40,18 +40,22 @@ class Change < ApplicationRecord
       open_changes[subject] = change
     end
 
-    # What a page says at each of these things, by thing: that it is about to go, or the last change there.
+    # What a page says at each of these things, by thing: that it is about to go, or else the last change there.
     def newest_of(things)
-      going = leaving.where(subject: things).index_by { [ it.subject_type, it.subject_id ] }
+      going = leaving.to_a
       last = last_at(things.map(&:change_place))
 
-      things.index_with { going[[ it.class.polymorphic_name, it.id ]] || last[it.change_place] }
+      things.index_with { |thing| going.find { it.takes?(thing) } || last[thing.change_place] }
     end
 
-    # Everyone who made one of them, as the value for `by`, with the last name there.
+    # Everyone who made one of them, as [ name, value for `by` ]. An address can be somebody else's by now, so a person who
+    # got another one has both here.
     def authors
-      select("DISTINCT ON (actor_id, CASE WHEN actor_id IS NULL THEN actor_name END) actor_id, actor_name")
-        .order(Arel.sql("actor_id, CASE WHEN actor_id IS NULL THEN actor_name END, id DESC")).to_h { [ (it.actor_id || it.actor_name).to_s, it.actor_name ] }
+      last = select("DISTINCT ON (actor_id, CASE WHEN actor_id IS NULL THEN actor_name END) actor_id, actor_name")
+        .order(Arel.sql("actor_id, CASE WHEN actor_id IS NULL THEN actor_name END, id DESC"))
+      now = User.where(id: last.map(&:actor_id)).pluck(:id, :email_address).to_h
+
+      last.map { [ [ now[it.actor_id], it.actor_name ].compact.uniq.join(", earlier "), (it.actor_id || it.actor_name).to_s ] }.sort
     end
 
     # Queues the deletions that are due again, for the job of one can be lost.
@@ -112,7 +116,7 @@ class Change < ApplicationRecord
     end
   end
 
-  # What it did, as in "mina@example.com renamed github", and as in "Renamed by mina@example.com".
+  # What it did, as in "mina@example.com renamed github", and as in "Renamed by mina@example.com". An undo says of what.
   def did
     if undoes then "undid “#{undoes.done} by #{undoes.actor_name}” on"
     elsif undoes_id then "undid a change of"
@@ -121,7 +125,10 @@ class Change < ApplicationRecord
   end
 
   def done
-    undoes_id ? "Undone" : words.fetch(:done)
+    if undoes then "“#{undoes.done} by #{undoes.actor_name}” undone"
+    elsif undoes_id then "A change undone"
+    else words.fetch(:done)
+    end
   end
 
   # Words about one thing: those for handle.slack, or else those for any handle.
@@ -131,6 +138,11 @@ class Change < ApplicationRecord
 
   def about?(record)
     subject_type == record.class.polymorphic_name && subject_id == record.id
+  end
+
+  # Whether the thing goes with this deletion that was announced.
+  def takes?(thing)
+    deletes_at? && thing.goes_with.any? { about?(it) }
   end
 
   private

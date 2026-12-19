@@ -18,7 +18,7 @@
     <% elsif obstacle %>
       <p class="change-note">No undo: <%= obstacle %></p>
     <% elsif change.deletes_at? %>
-      <p class="change-note"><%= change.deletes_at.past? ? "It goes any moment now." : "It is still there, and goes in #{span change.deletes_at - Time.current}." %></p>
+      <p class="change-note">It is still there, and goes <%= countdown_to change.deletes_at %>.</p>
     <% end %>
   </div>
   <%= undo_button change unless obstacle %>

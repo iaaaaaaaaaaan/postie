@@ -135,6 +135,33 @@ class ChangeTest < ActiveSupport::TestCase
     assert_empty Change.newest_of([])
   end
 
+  test "a connection says first that it goes with its source or its destination, and nothing else that a source touches does" do
+    other = Connection.create!(source: sources(:shop), destination: @destination, transform: sending("An order"))
+    @source.delete_later
+    going = Change.last
+    @connection.update!(transform: sending("Another push"))
+    edited = Change.last
+
+    assert_equal({ @connection => going, @source => going, @destination => edited }, Change.newest_of([ @connection, @source, @destination ]))
+    assert_equal [ true, true, false, false ], [ @connection, @source, @destination, other ].map { going.takes?(it) }
+
+    assert_nil Change::Undo.new(going, by: @person).run
+    assert_equal "“Deleted by one@example.com” undone", Change.newest_of([ @source ])[@source].done
+    assert_equal false, going.reload.takes?(@connection)
+  end
+
+  test "two people with one address after the other are two, and a person has the address of today first" do
+    first = User.create!(email_address: "desk@example.com")
+    Current.set(actor: first) { @source.update!(name: "a") }
+    first.update!(email_address: "old-desk@example.com")
+    second = User.create!(email_address: "desk@example.com")
+    Current.set(actor: second) { @source.update!(name: "b") }
+    Current.set(actor: "Okta") { @source.update!(name: "c") }
+
+    assert_equal [ [ "Okta", "Okta" ], [ "desk@example.com", second.id.to_s ], [ "old-desk@example.com, earlier desk@example.com", first.id.to_s ], [ "one@example.com", @person.id.to_s ], [ "postie", "postie" ] ], Change.authors
+    assert_equal [ "a" ], Change.by(first.id.to_s).map(&:subject_name)
+  end
+
   test "a change outlives the person and the thing" do
     person = User.create!(email_address: "mina@example.com")
     Current.set(actor: person) { @source.update!(name: "GitHub main") }

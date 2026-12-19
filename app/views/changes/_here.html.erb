@@ -1,0 +1,11 @@
+<%# The same on the page of one thing. It is a frame, so it keeps itself true and leaves alone what a person types there. -%>
+<%# locals: (thing:, only_going: false) -%>
+<% change = Change.newest_of([ thing ])[thing] %>
+<% going = change&.takes?(thing) %>
+<%= turbo_frame_tag "newest-change", target: "_top", refresh: :morph, hidden: !going && (only_going || change.nil?) do %>
+  <% if going %>
+    <%= render "changes/going", change: %>
+  <% elsif !only_going %>
+    <%= render "changes/newest", thing:, change: %>
+  <% end %>
+<% end %>

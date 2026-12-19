@@ -68,7 +68,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal index, request.path
       assert_equal words, css_select(".going p").map { it.text.squish }.join(" ")
-      assert_select ".going[data-controller=countdown][data-countdown-reload-value=true]"
+      assert_select ".going [data-controller=countdown][data-countdown-seconds-value='30']", "in 30 s"
       post css_select(".going form").sole["action"], headers: { "Referer" => "http://www.example.com#{index}" }
       follow_redirect!
       assert_select ".alert", /stays, and lost nothing\./
@@ -78,6 +78,46 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     travel 1.minute
     perform_enqueued_jobs only: DeletionJob
     assert_equal [ 1, 1 ], [ Connection.count, Delivery.count ]
+  end
+
+  test "everything that goes with a source says so, and counts down" do
+    connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("A push"))
+    get edit_connection_path(connection)
+    assert_select "turbo-frame#newest-change[hidden]", ""
+
+    freeze_time do
+      @source.delete_later
+      words = "github is deleted in 30 s, with 1 connection and 1 event."
+
+      { source_path(@source) => words, edit_source_path(@source) => words, edit_connection_path(connection) => words }.each do |page, expected|
+        get page
+        assert_select "turbo-frame#newest-change:not([hidden]) .going" do
+          assert_select ".alert-title", expected
+          assert_select "button[aria-label='Undo: one@example.com deleted the source github']"
+        end
+      end
+
+      { connections_path => "github is deleted in 30 s by one@example.com, and this with it", destinations_path => "github is deleted in 30 s by one@example.com" }.each do |page, expected|
+        get page
+        assert_equal [ expected ], css_select(".last-change").map { it.text.squish }
+      end
+
+      get changes_path
+      assert_select ".change-note", "It is still there, and goes in 30 s."
+      assert_select ".change-note [data-controller=countdown]"
+    end
+  end
+
+  test "a press that comes after the end says so where the log has it" do
+    @source.delete_later
+    deletion = Change.last
+    travel 1.minute
+    perform_enqueued_jobs only: DeletionJob
+
+    post change_undo_path(deletion), headers: { "Referer" => "http://www.example.com#{source_path(@source)}" }
+    2.times { follow_redirect! }
+    assert_equal changes_path(at: @source.change_place), request.fullpath
+    assert_select ".alert", "Its events and connections went with it."
   end
 
   test "a person cannot undo what they could not do on the page" do

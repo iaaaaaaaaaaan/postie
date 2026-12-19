@@ -1,4 +1,6 @@
 class DestinationsController < ApplicationController
+  include DeletionKnown
+
   before_action :set_destination, only: %i[ edit update destroy ]
 
   def index

@@ -3,6 +3,6 @@
       (ui_button("Connect it", href: new_connection_path(destination_id: @destination), variant: :primary) if Connection.where(destination: @destination).none?),
       render("destinations/delete_dialog", destination: @destination)
     ].compact) %>
-<%= render "changes/newest", thing: @destination, change: Change.newest_of([ @destination ])[@destination] %>
+<%= render "changes/here", thing: @destination %>
 <%= render "destinations/form", destination: @destination, submit: "Save" %>
 <%= render "destinations/signing_secret", destination: @destination if @destination.signed? %>

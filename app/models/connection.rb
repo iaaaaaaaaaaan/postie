@@ -22,6 +22,8 @@ class Connection < ApplicationRecord
     super(Transform.parse(transform))
   end
 
+  def goes_with = [ self, source, destination ]
+
   # Reads all ids, which is one query for a whole page of changes.
   def why_not_back(name, side)
     ends = { "source_id" => Source, "destination_id" => Destination }[name]

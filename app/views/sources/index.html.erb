@@ -16,7 +16,7 @@
           <% elsif source.checker %>
             <span><%= ui_badge "Needs a secret", tone: :warning, icon: :alert %></span>
           <% end %>
-          <div class="list-details"><%= render "changes/newest", thing: source, change: @changes[source], reload: true %></div>
+          <div class="list-details"><%= render "changes/newest", thing: source, change: @changes[source] %></div>
         </li>
       <% end %>
     </ul>

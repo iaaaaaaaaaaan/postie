@@ -7,7 +7,7 @@ class User < ApplicationRecord
 
   before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
 
-  records_changes shows: %i[ email_address deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer ]
+  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer ]
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 

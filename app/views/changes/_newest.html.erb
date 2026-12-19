@@ -1,15 +1,13 @@
-<%# What a page says at a thing: that it is about to go, or the last change there, with the way to the others. -%>
-<%# locals: (thing:, change:, reload: false) -%>
+<%# What a list says at a thing: that it is about to go, or the last change there, with the way to the others. -%>
+<%# locals: (thing:, change:) -%>
 <% if change&.deletes_at? && change.about?(thing) %>
-  <%= tag.div class: "going", data: { controller: "countdown", countdown_seconds_value: seconds_to(change.deletes_at), countdown_reload_value: reload } do %>
-    <%= render "ui/alert", tone: :warning, title: going_words(thing, change), body: "Until then it works as before.", actions: undo_button(change) %>
-  <% end %>
+  <%= render "changes/going", change: %>
 <% elsif change %>
   <%= link_to changes_path(at: thing.change_place), class: "last-change" do %>
     <%= ui_icon :clock %>
     <span>
       <% if change.deletes_at? %>
-        <%= change.subject_name %> is about to be deleted by <%= change.actor_name %>
+        <%= change.subject_name %> is deleted <%= countdown_to change.deletes_at %> by <%= change.actor_name %><%= ", and this with it" if change.takes?(thing) %>
       <% else %>
         <%= change.done %> by <%= change.actor_name %> <%= ago change.created_at %><%= " · #{change.subject_name}" unless change.about?(thing) %>
       <% end %>

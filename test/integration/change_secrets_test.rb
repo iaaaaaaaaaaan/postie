@@ -3,38 +3,24 @@ require "test_helper"
 # No secret gets into the change log, in no way that it changes, and none gets from there into a page or into postie's own
 # log. A new kind of destination and a new field are in this test by themselves.
 class ChangeSecretsTest < ActionDispatch::IntegrationTest
-  # The fields of a destination that the log keeps as they are. Whoever adds one says here that it lets nobody in.
-  SHOWN = {
-    "telegram" => %w[ chat_id ], "matrix" => %w[ room_id ], "github_issues" => %w[ repository ], "linear" => %w[ team ],
-    "s3" => %w[ region ], "http" => %w[ sign_in header_name ]
-  }
-
   setup { sign_in_as users(:one) }
 
-  test "the log keeps a value of no field that can let someone in" do
+  test "whatever is typed for a destination is in no change and on no page of the log, when it is new, when it changes and when it goes" do
     Destination.kinds.each do |kind|
-      shown = kind.fields.select { |field| kind.new(name: "team").side_of(field.name.to_s, "canary").whole? }
-
-      assert_equal SHOWN.fetch(kind.kind, []), (shown.reject { it.as.in?(%i[ url email ]) }).map { it.name.to_s }, kind
-    end
-  end
-
-  test "no secret of any kind of destination is in the change log or on its page, when it is new, when it changes and when it goes" do
-    Destination.kinds.each do |kind|
-      hidden = kind.fields.map { it.name.to_s } - SHOWN.fetch(kind.kind, []) + %w[ signing_secret of_no_field ]
+      typed = kind.fields.map { it.name.to_s } + %w[ signing_secret of_no_field ]
       value = ->(name, i) do
         case kind.fields.find { it.name.to_s == name }
-        in { as: :url, secret: false } then "https://canary#{i}a:canary#{i}b@example.com/canary#{i}c/in?key=canary#{i}d#canary#{i}e"
-        in { as: :email } then "canary#{i}f@example.com"
+        in { as: :url, secret: false } then "https://canary#{i}a:canary#{i}b@canary#{i}h.example.com/canary#{i}c/in?key=canary#{i}d&canary#{i}k=1#canary#{i}e"
+        in { as: :email } then "canary#{i}f@canary#{i}m.example.com"
         else "canary#{i}g"
         end
       end
 
       destination = kind.new(name: "team")
       log = capture_log do
-        destination.config = hidden.index_with { value[it, 12345] }
+        destination.config = typed.index_with { value[it, 12345] }
         destination.save!(validate: false)
-        destination.reload.config = hidden.index_with { value[it, 67890] }
+        destination.reload.config = typed.index_with { value[it, 67890] }
         destination.save!(validate: false)
         destination.reload.config = { "of_no_field" => "" }
         destination.save!(validate: false)
@@ -44,12 +30,35 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
 
       changes = Change.where(subject_type: "Destination", subject_id: destination.id)
       assert_equal 4, changes.count
-      assert_operator changes.second.aspects.size, :>=, hidden.size, "each says that it changed"
+      assert_operator changes.second.aspects.size, :>=, typed.size, "each says that it changed"
       assert_select ".change", minimum: 4
       assert_no_match(/canary/, changes.map { it.aspects.to_json }.join, kind)
       assert_no_match(/canary/, response.body, kind)
       assert_no_match(/canary/, log, kind)
     end
+  end
+
+  # On a page they would be a correction: the key goes to the field that it belongs in.
+  test "a key that a person put into the wrong field is gone from every page once it is corrected" do
+    key = "7f3a9c1e5b8d2046a1c3e5f7092b4d6f"
+    post destinations_path(kind: "http"), params: { destination: { name: "orders", url: "https://api.example.com/in/#{key}", sign_in: "header", header_name: key, header_value: "x-api-key" } }
+    destination = Destination.find_by!(name: "orders")
+    patch destination_path(destination), params: { destination: { url: "https://api.example.com/in", header_name: "x-api-key", header_value: key } }
+    corrected = Change.last
+
+    assert_equal [ [ "Endpoint URL", "at example.com", "at example.com" ], [ "Header name", "saved", "saved" ], [ "Header value", "saved", "saved" ] ],
+      corrected.aspects.map { [ it.label, it.was.text, it.is.text ] }
+    get changes_path
+    assert_select "dd", "changed, at example.com"
+    assert_select "dd", text: "changed", count: 2
+    assert_select "#change_#{corrected.id} .change-note", /No undo: postie did not keep the old one, because it is long or can have a key in it \(Endpoint URL\)\./
+
+    post change_undo_path(corrected)
+    [ changes_path, changes_path(at: destination.change_place), destinations_path, edit_destination_path(destination) ].each do |page|
+      get page
+      assert_not_includes response.body, key, page
+    end
+    assert_not_includes Change.all.map { it.attributes.to_json }.join, key
   end
 
   test "no secret of a source or a person is in the change log, on its page, in an answer or in postie's log" do
