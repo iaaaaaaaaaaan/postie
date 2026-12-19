@@ -16,6 +16,7 @@ module Destination::OverHttp
   MASK = "••••••••"
   CREDENTIALS = /authorization|\bauth\b|cookie|token|secret|password|(?<!idempotency-)key\b/
   SHORT = 4 # characters. A shorter secret is in too many other texts to take it out of all of them.
+  KEY = 16 # characters. A shorter user is a name, such as "postie", which is in too many other texts too.
 
   def deliver(message)
     outcome_of request_for(message)
@@ -185,14 +186,14 @@ module Destination::OverHttp
     end
 
     # The credentials that a request carries. An endpoint can also repeat a part of one: the token after "Bearer",
-    # the password in "Basic", or the value of a cookie.
+    # the password in "Basic", or the value of a cookie. The user in "Basic" can be a key, with any password.
     def credentials_in(headers)
       headers.select { |name, _| credential?(name) }.flat_map do |name, value|
         scheme, credential = value.split(/ +/, 2) if name.end_with?("authorization")
         credential ||= value
-        password = credential.unpack1("m").force_encoding(Encoding::UTF_8).scrub.split(":", 2).last if scheme&.casecmp?("basic")
+        *user, password = credential.unpack1("m").force_encoding(Encoding::UTF_8).scrub.split(":", 2) if scheme&.casecmp?("basic")
 
-        [ credential, password, *credential.scan(/=\s*"?([^;,\s"]+)/).flatten ]
+        [ credential, password, *user&.select { it.size >= KEY }, *credential.scan(/=\s*"?([^;,\s"]+)/).flatten ]
       end
     end
 end

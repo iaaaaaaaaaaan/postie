@@ -35,9 +35,9 @@ class EndpointTest < ActionDispatch::IntegrationTest
     endpoint = start_endpoint { [ 400, {}, [ "a private answer" ] ] }
 
     log = capture_log do
-      { sign_in: "bearer", token: "secret-1" }.then { |config| post destinations_path, params: { kind: "http", destination: { name: "billing", url: endpoint.url, **config } } }
+      { sign_in: "bearer", token: "secret-1" }.then { |config| post destinations_path, params: { kind: "http", destination: { name: "billing", url: "#{endpoint.url}/?key=private-key", **config } } }
       assert_redirected_to edit_destination_path(Destination.find_by!(name: "billing"))
-      { sign_in: "basic", user: "postie", password: "secret-2" }.then { |config| patch destination_path(Destination.find_by!(name: "billing")), params: { destination: config } }
+      { sign_in: "basic", user: "private-user", password: "secret-2" }.then { |config| patch destination_path(Destination.find_by!(name: "billing")), params: { destination: config } }
       { sign_in: "header", header_name: "x-api-key", header_value: "secret-3" }.then { |config| patch destination_path(Destination.find_by!(name: "billing")), params: { destination: config } }
 
       Connection.create!(source: sources(:github), destination: Destination.find_by!(name: "billing"), transform: Transform.starter("http"))

@@ -124,6 +124,31 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "a-secret", response.body
   end
 
+  # Many services take a key as the user, with any password.
+  test "the user of an endpoint is never in a page, and can be kept, replaced and removed" do
+    destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks", sign_in: "basic", user: "a-secret-key", password: "x")
+    saved = -> { Destination.find(destination.id).then { [ it.user, it.password ] } }
+
+    get edit_destination_path(destination)
+    assert_select "#destination_user[type=password]:not([value]):not([required])[placeholder=?]", "Saved. Paste to replace it."
+    assert_no_match "a-secret-key", response.body
+
+    patch destination_path(destination), params: { destination: { name: "invoices", sign_in: "basic", user: "", password: "" } }
+    assert_redirected_to destinations_path
+    assert_equal [ "a-secret-key", "x" ], saved.call
+
+    patch destination_path(destination), params: { destination: { sign_in: "basic", user: "another:key", password: "" } }
+    assert_response :unprocessable_content
+    assert_select "#destination_user_error", "User must be one line without a colon"
+    assert_no_match /a-secret-key|another:key/, response.body
+
+    patch destination_path(destination), params: { destination: { sign_in: "basic", user: "another-key", password: "" } }
+    assert_equal [ "another-key", "x" ], saved.call
+
+    patch destination_path(destination), params: { destination: { sign_in: "none" } }
+    assert_equal [ nil, nil ], saved.call
+  end
+
   test "replacing the signing secret of an endpoint" do
     destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks")
 

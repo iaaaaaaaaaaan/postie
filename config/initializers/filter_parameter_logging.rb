@@ -6,3 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc, :webhook_url, :request_body, :response_body, :query_string, :request_line, :request_headers, :header_value, :transform, :last_error, /\A(body|code|headers)\z/
 ]
+
+# What can be a credential of a destination, or have one in it: a key as the user or in the query of a URL, and the address
+# of a channel, where anyone can post who knows it.
+Rails.application.config.filter_parameters += %w[ destination.user destination.url destination.address ]

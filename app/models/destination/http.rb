@@ -14,7 +14,7 @@ class Destination::Http < Destination
     hint: "postie sends each event here as a signed POST. Use http:// only inside your own network, where nobody can read the event on its way."
   setup :sign_in, as: :select, label: "Sign in", choices: SIGN_INS
   setup :token, as: :password, label: "Token", secret: true, only: { sign_in: "bearer" }
-  setup :user, as: :text, label: "User", only: { sign_in: "basic" }
+  setup :user, as: :password, label: "User", secret: true, only: { sign_in: "basic" } # Some services take a key as the user.
   setup :password, as: :password, label: "Password", secret: true, only: { sign_in: "basic" }
   setup :header_name, as: :text, label: "Header name", placeholder: "x-api-key", only: { sign_in: "header" }
   setup :header_value, as: :password, label: "Header value", secret: true, only: { sign_in: "header" }
@@ -23,7 +23,7 @@ class Destination::Http < Destination
   validates :url, web_url: true
   validates :sign_in, inclusion: { in: SIGN_INS.keys }
   validates :token, presence: true, **ONE_LINE, if: -> { sign_in == "bearer" }
-  validates :user, presence: true, format: { without: /[:\r\n\0]/, message: "must be one line without a colon" }, length: { maximum: 200 }, if: -> { sign_in == "basic" }
+  validates :user, presence: true, format: { without: /[:\r\n\0]/, message: "must be one line without a colon" }, length: { maximum: 4096 }, if: -> { sign_in == "basic" }
   validates :password, presence: true, **ONE_LINE, if: -> { sign_in == "basic" }
   with_options if: -> { sign_in == "header" } do
     validates :header_name, format: { with: HEADER_NAME, message: "must be letters, digits and dashes" }
