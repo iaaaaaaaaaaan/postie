@@ -22,6 +22,9 @@ class Source::Kind
     end
   end
 
+  # A header that says what happened, such as x-event-key, and ce-type of CloudEvents.
+  NAMES_EVENT = /(?:\A|-)(?:event|topic)(?:-(?:key|type|name))?\z|\Ace-type\z/
+
   ACCEPTED = Receipt.new(status: 202, content_type: "text/plain", body: "Accepted.\n")
   # For a sender that takes only a 200 for a success, and sends the webhook again after a 202.
   OK = ACCEPTED.with(status: 200)
@@ -384,7 +387,10 @@ class Source::Kind
       check: "Shared secret",
       secret_hint: "Give it to the sender. The sender puts the HMAC-SHA256 of the body, made with this secret, in x-signature as hexadecimal digits.",
       sends: ->(_) { true },
-      topic: ->(webhook) { webhook.fields.values_at("type", "event", "event_type", "topic", "action").find { it.is_a?(String) } },
+      topic: ->(webhook) {
+        header = webhook.headers.find { |name, _| NAMES_EVENT.match?(name) }&.last
+        [ header || webhook.fields.values_at(*%w[ type event event_type eventType event_name webhookEvent object_kind kind topic ]).find { it.is_a?(String) }, webhook.fields["action"] ]
+      },
       sample: -> {
         { name: "Any JSON", headers: {}, payload: { app: "hello-world", stage: "production", version: "1.2.0", by: "octocat" } }
       }

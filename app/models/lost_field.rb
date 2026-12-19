@@ -36,7 +36,6 @@ class LostField < ApplicationRecord
   def add(one, read_as, sent: true)
     unsettle
     self.topics |= [ one.topic ]
-    self.first_event_id = [ first_event_id, one.event.id ].compact.min
     self.last_event_id = [ last_event_id, one.event.id ].compact.max
     self.event_ids |= [ one.event.id ] if sent
     self.read_as = read_as if self.read_as.nil? || read_as == "text"

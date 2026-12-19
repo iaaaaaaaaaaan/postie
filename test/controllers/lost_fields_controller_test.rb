@@ -3,7 +3,7 @@ require "test_helper"
 class LostFieldsControllerTest < ActionDispatch::IntegrationTest
   setup do
     @connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending({ path: "body.sender.login" }))
-    @lost = @connection.lost_fields.create!(path: "body.sender.login", read_as: "text", topics: [ "push" ], since: 1.hour.ago, first_event_id: events(:push).id, last_event_id: events(:push).id)
+    @lost = @connection.lost_fields.create!(path: "body.sender.login", read_as: "text", topics: [ "push" ], since: 1.hour.ago, last_had_id: events(:push).id, last_event_id: events(:push).id)
   end
 
   test "the editor says what the message misses, and offers the new field" do
