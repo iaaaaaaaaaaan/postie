@@ -126,6 +126,19 @@ class Destination::MailTest < ActiveSupport::TestCase
     assert_equal (4..8).map { "• Build #{it}" }, mails.last.decoded.split(/\r?\n/)
   end
 
+  test "a burst that mail is off for fails as one" do
+    freeze_time
+    connect_team(sending("Build ", path: "body.n")).update!(bundle_over: 3)
+    start_smtp
+    (1..8).each { |n| sources(:github).events.create!(headers: {}, body: { n: }.to_json) }
+    run_due_jobs
+
+    travel 1.minute
+    without_mail { Delivery.due.order(:id).first.deliver }
+
+    assert_equal [ [ "delivered", nil ] ] * 3 + [ [ "failed", Destination::Mail::OFF ] ] * 5, Delivery.order(:id).pluck(:status, :last_error)
+  end
+
   test "postie says so when mail is off, and sends nothing" do
     assert_nil Destination::Mail.obstacle
     ActionMailer::Base.perform_deliveries = false
