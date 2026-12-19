@@ -20,6 +20,7 @@ module Transform
   TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the transform
   MEMORY_LIMIT = 32.megabytes
   MAX_SIZE = 64.kilobytes
+  LISTED = 10 # lines of a bundle, at most, as in edges.js
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
@@ -92,8 +93,11 @@ module Transform
     (@bundles ||= {}).fetch(kind) { @bundles[kind] = read(evaluate([ [ "postieBundles", kind ] ]).sole) }
   end
 
-  # The payload of one message for events whose messages have these lines.
+  # The payload of one message for events whose messages have these lines. Past the first ones it only counts them, and
+  # mentions their people, so a burst of any size stays within the limits of one event.
   def bundle(lines, kind, source:, seconds:)
+    lines = lines.each_with_index.map { |line, index| index < LISTED ? line : line.select { it["t"] == "mention" } }
+
     read evaluate([ [ "postieBundle", kind, lines.to_json, { source:, seconds: }.to_json ] ]).sole
   end
 

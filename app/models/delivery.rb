@@ -54,8 +54,14 @@ class Delivery < ApplicationRecord
     transaction { Delivery.waiting.lock("FOR UPDATE SKIP LOCKED").find_by(id:, next_attempt_at:)&.run }
   end
 
+  # After a fault of postie. A burst comes apart, since one of its events can be the reason: each goes by itself again,
+  # and what is still too much for that makes a new burst.
   def put_off
-    update_columns(next_attempt_at: Time.current + backoff)
+    if bundle_at
+      connection.deliveries.pending.where(bundle_at:).update_all(bundle_at: nil)
+    else
+      update_columns(next_attempt_at: Time.current + backoff)
+    end
   end
 
   protected

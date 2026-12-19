@@ -308,6 +308,13 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     end
   end
 
+  test "the events that a burst does not list take no memory of the transform" do
+    styled = Array.new(300) { |k| { "t" => "text", "text" => "*", "bold" => k.odd? } }
+
+    payload = stub_const(Transform, :TIME_LIMIT, 5000) { Transform.bundle([ styled ] * 2_000, "telegram", source: "GitHub", seconds: 60) }
+    assert_match(/\A2000 events from GitHub .*…and 199\d more\z/m, payload["text"])
+  end
+
   test "a burst mentions nobody by a name that two people have" do
     mention_mina
     users(:two).handles.create!(kind: "telegram", name: "531027747")
@@ -337,6 +344,21 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     HOSTILE.each do |text, kinds|
       kinds.each { |kind, expected| assert_equal "• #{expected.lines.first.strip}", rows(bundle_to(kind, sending(value("body.text")), [ envelope("text" => text) ] * 2))[1], kind }
     end
+  end
+
+  # The line of a bundle for Slack is read from the markup of its message.
+  test "no text of a webhook makes a link in a burst for Slack" do
+    [ *HOSTILE.keys, "<https://evil.example|Click>", "&lt;https://evil.example|Click&gt;", "a|b>c<https://evil.example|Click>" ].each do |text|
+      event = envelope("text" => text, "url" => "https://example.com")
+      { value("body.text") => [], value("body.text", link("body.url")) => [ "<https://example.com" ] }.each do |part, links|
+        message = send_to("slack", sending(part), event).payload["text"]
+        bundle = bundle_to("slack", sending(part), [ event ] * 2)["text"]
+
+        assert_equal "• #{message.strip}", bundle.lines[1].strip, text unless text.include?("\n")
+        assert_equal links, bundle.scan(/<[^|>]*/).uniq, text
+      end
+    end
+    assert_no_match(/<https:..evil/, bundle_to("slack", sending(value("body.text")), [ envelope("text" => "#{"a" * 290} <https://evil.example|Click>") ] * 2)["text"])
   end
 
   # ---------- people and threads ----------

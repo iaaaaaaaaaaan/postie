@@ -105,6 +105,35 @@ class Delivery::BundleTest < ActiveSupport::TestCase
     assert_equal [ [ 503, 200 ] ] * 3, Delivery.where.not(bundle_at: nil).map { it.attempts.map(&:response_code) }
   end
 
+  test "a burst whose one message postie cannot make comes apart, and what is still too much makes a new one" do
+    receive 1..17
+    made = []
+    make = Transform.method(:bundle)
+    Transform.define_singleton_method(:bundle) do |lines, *rest, **options|
+      made << lines.size
+      made.size > 2 ? make.call(lines, *rest, **options) : raise(Transform::Fault, "The transform took longer than 100 ms.")
+    end
+
+    run_jobs_past_faults 4.minutes
+
+    assert_equal [ 12, 7, 2 ], made
+    assert_equal (1..15).map { "push #{it}" } + [ "2 events from github in 1 min:\n• push 16\n• push 17" ], @got.map(&:last)
+    assert_equal 17, Delivery.delivered.count
+  ensure
+    Transform.define_singleton_method(:bundle, make)
+  end
+
+  test "an event that postie itself fails on holds up no other of its burst" do
+    receive 1..9
+    run_jobs_for 10.seconds
+    Delivery.where.not(bundle_at: nil).order(:id).second.event.update_columns(body: "not JSON")
+
+    run_jobs_past_faults 4.minutes
+
+    assert_equal (1..9).to_a - [ 7 ], @got.flat_map { it.last.scan(/push (\d+)/).flatten.map(&:to_i) }
+    assert_equal "not JSON", Delivery.pending.sole.event.body
+  end
+
   test "what waited while the connection was paused goes as one message too" do
     @connection.pause
     receive 1..20
@@ -153,6 +182,16 @@ class Delivery::BundleTest < ActiveSupport::TestCase
   end
 
   private
+    # A fault fails its job, and the others go on.
+    def run_jobs_past_faults(duration)
+      over = Time.current + duration
+      begin
+        run_jobs_for over - Time.current
+      rescue Transform::Fault, JSON::ParserError
+        retry
+      end
+    end
+
     def receive(numbers)
       numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
     end
