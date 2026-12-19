@@ -453,7 +453,7 @@
   const MATTERMOST = {
     ...mattermostSyntax,
     code: (string) => (string.includes("|") ? mattermostText(string) : mattermostSyntax.code(string)),
-    mention: ({ id }) => `@${id}${JOINER}` // else the text after it could make it another name
+    mention: ({ id }) => `${JOINER}@${id}${JOINER}` // else the text before or after it could make it another name
   }
   const mattermost = messenger({
     title: "Mattermost", helper: "mattermost", badge: "Bot", mentions: "Mattermost username", most: 16_383,
@@ -644,9 +644,10 @@
 
   // Finds the id that a destination mentions a person by, from a value that names them: an address, or a handle in
   // Users. `people` has their names by kind. A handle is one person's only within its kind, so where the source says
-  // of which kind its values are, no other counts, and where two people fit, neither is mentioned. Why a value stays
-  // plain text is said in `missing`. GitHub has no IDs of its own here, and a name that a person has elsewhere can be
-  // someone else's login there, so for GitHub every value is a login.
+  // of which kind its values are, no other counts, and where two people fit, neither is mentioned. A deactivated person
+  // still has their names, and nobody mentions them. Why a value stays plain text is said in `missing`. GitHub has no
+  // IDs of its own here, and a name that a person has elsewhere can be someone else's login there, so for GitHub every
+  // value is a login.
   function finder(people, d, missing, { people: own = d.handle === "github" ? sources.github.people : undefined } = {}) {
     const bare = (name) => name.replace(/^@/, "").toLowerCase()
     const called = (kind) => (kind === "email" ? "address" : kind === sources.github.people.kind ? sources.github.people.called : destinations[kind].mentions)
@@ -656,17 +657,19 @@
       if (!known) {
         known = new Map()
         for (const person of people) {
-          for (const kind of Object.keys(person)) {
-            const key = bare(person[kind])
+          const { deactivated, ...names } = person
+          for (const kind of Object.keys(names)) {
+            const key = bare(names[kind])
             if (!own || kind === own.kind || kind === "email") known.set(key, [ ...(known.get(key) || []), { person, kind } ])
           }
         }
       }
       const found = known.get(bare(name)) || [], { person } = found[0] || {}, shown = name.length > 60 ? `${name.slice(0, 59)}…` : name
       const doubtful = found.some((one) => one.person !== person)
-      if (d.mentions && person && !doubtful && person[d.handle]) return person[d.handle]
+      if (d.mentions && person && !doubtful && !person.deactivated && person[d.handle]) return person[d.handle]
       missing.add(!d.mentions ? `${d.title} has no mentions here, so ${shown} stays plain text.`
         : doubtful ? `${shown} is ${found.map((one) => `the ${called(one.kind)} of ${one.person.email}`).join(" and ")}, so it stays plain text.`
+        : person && person.deactivated ? `${shown} is deactivated in Users, so it stays plain text.`
         : person ? `${shown} has no ${d.mentions} in Users, so it stays plain text.`
         : `Nobody in Users has the ${own ? own.called : "handle"} ${shown}, so it stays plain text.`)
       return null

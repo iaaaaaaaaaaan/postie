@@ -61,7 +61,7 @@ class Destination::ChatsTest < ActiveSupport::TestCase
         assert_equal [ "Webhook URL #{UNREADABLE}" ], destination.errors.full_messages
       end
     end
-    assert_equal [ "Homeserver URL #{UNREADABLE}" ], build("Matrix", homeserver: "https://matrix.bücher.example").tap(&:validate).errors.full_messages
+    [ "https://matrix.bücher.example", "mailto:ops" ].each { |homeserver| assert_equal [ "Homeserver URL #{UNREADABLE}" ], build("Matrix", homeserver:).tap(&:validate).errors.full_messages }
     assert build("Mattermost", webhook_url: "https://chat.xn--bcher-kva.example/hooks/abc").valid?
   end
 

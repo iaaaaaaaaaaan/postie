@@ -24,9 +24,12 @@ class Handle < ApplicationRecord
       (options[:base]&.definition&.label if name.to_s == "name") || super
     end
 
-    # The names of everyone who can sign in, for the mentions of a transform.
+    # The names of everyone, for the mentions of a transform. A person who is deactivated is never mentioned, but a name
+    # that they share with someone else still says nothing about who is meant.
     def directory
-      User.active.joins(:handles).distinct.order(:id).includes(:handles).map { |user| { email: user.email_address, **user.handles.to_h { [ it.kind, it.name ] } } }
+      User.joins(:handles).distinct.order(:id).includes(:handles).map do |user|
+        { email: user.email_address, **({ deactivated: true } if user.deactivated_at?), **user.handles.to_h { [ it.kind, it.name ] } }
+      end
     end
   end
 

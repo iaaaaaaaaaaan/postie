@@ -49,13 +49,13 @@ class HandleTest < ActiveSupport::TestCase
     [ "mail", "teams", "http", nil ].each { |kind| assert handle(kind, "mina").invalid?, kind.inspect }
   end
 
-  test "the directory has the handles and the address of everyone who can sign in" do
+  test "the directory has the handles and the address of everyone, and says who is deactivated" do
     handle("github", "mina").save!
     handle("slack", "U024BE7LH").save!
     handle("github", "jun", users(:two)).save!
     users(:two).deactivate
 
-    assert_equal [ { email: users(:one).email_address, "github" => "mina", "slack" => "U024BE7LH" } ], Handle.directory
+    assert_equal [ { email: users(:one).email_address, "github" => "mina", "slack" => "U024BE7LH" }, { email: users(:two).email_address, deactivated: true, "github" => "jun" } ].to_set, Handle.directory.to_set
   end
 
   private
