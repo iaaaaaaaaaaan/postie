@@ -43,6 +43,9 @@ class Destination < ApplicationRecord
   # Whether a conversation is one issue, which every connection of a source and every test of one shares.
   def self.tracker? = false
 
+  # How long one try can take, for everything that it asks of the other side.
+  def self.time_limit = Deadline::LIMIT
+
   # What this kind mentions a person by, as a Handle::Kind, or nil when it cannot mention anyone.
   def self.handle = nil
 
