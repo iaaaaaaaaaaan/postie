@@ -2,6 +2,10 @@
 # side does not take it for a repeat. postie keeps nothing of it but the issue that it opens in a tracker, since the next
 # event with the same value belongs there.
 class TestDelivery
+  # A person waits for the answer, and the proxy in front of postie ends a request after 30 seconds.
+  TIME_LIMIT = 20.seconds
+  TURN_LIMIT = 3.seconds # for the messages that are on their way to the same issue
+
   Result = Data.define(:status, :title, :text, :answer) do
     def initialize(status:, title:, text:, answer: nil) = super
   end
@@ -12,7 +16,7 @@ class TestDelivery
 
   def deliver
     case Transform.run(@transform, @event.envelope, @destination.kind)
-    in Transform::Sent(payload:, thread:) then post(payload, thread)
+    in Transform::Sent(payload:, thread:) then Deadline.within(TIME_LIMIT) { post(payload, thread) }
     in Transform::Skipped then Result.new(status: "skip", title: "Nothing sent", text: "The transform skipped this event, so nothing went to #{@destination.name}.")
     in Transform::Failed(message:) then Result.new(status: "error", title: "The test failed", text: message)
     end
@@ -42,6 +46,11 @@ class TestDelivery
       return yield(nil) unless @destination.class.tracker?
 
       connection = Connection.new(source: @event.source, destination: @destination, transform: @transform)
-      Conversation.transaction { Conversation.join(connection, value, &) }
+      Conversation.transaction do
+        Conversation.lease_connection.execute "SET LOCAL lock_timeout = #{TURN_LIMIT.in_milliseconds.to_i}"
+        Conversation.join(connection, value, &)
+      end
+    rescue ActiveRecord::LockWaitTimeout
+      raise Destination::Unsendable, "Another message is on its way to the same issue. Try again in a moment."
     end
 end

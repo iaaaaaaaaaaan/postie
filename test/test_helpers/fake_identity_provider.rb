@@ -4,12 +4,15 @@ require "puma/server"
 
 # An OpenID Connect provider on 127.0.0.1 for the code flow with PKCE. It signs in whoever the test names.
 class FakeIdentityProvider
+  attr_writer :token_url
+
   def initialize(issuer:, client_id:, client_secret:)
     @issuer, @client_id, @client_secret = issuer, client_id, client_secret
     @key = OpenSSL::PKey::RSA.generate(2048)
     @codes, @tokens = {}, {}
     @server = Puma::Server.new(method(:answer), nil, log_writer: Puma::LogWriter.null)
     @url = "http://127.0.0.1:#{@server.add_tcp_listener("127.0.0.1", 0).local_address.ip_port}"
+    @token_url = "#{@url}/token"
     @server.run
   end
 
@@ -29,7 +32,7 @@ class FakeIdentityProvider
   # The discovery document of the issuer, for SWD.cache, with the endpoints of this provider.
   def fetch(*)
     OpenIDConnect::Discovery::Provider::Config::Response.new(
-      issuer: @issuer, authorization_endpoint: "#{@url}/authorize", token_endpoint: "#{@url}/token", userinfo_endpoint: "#{@url}/userinfo", jwks_uri: "#{@url}/jwks",
+      issuer: @issuer, authorization_endpoint: "#{@url}/authorize", token_endpoint: @token_url, userinfo_endpoint: "#{@url}/userinfo", jwks_uri: "#{@url}/jwks",
       response_types_supported: [ "code" ], subject_types_supported: [ "public" ], id_token_signing_alg_values_supported: [ "RS256" ]
     )
   end

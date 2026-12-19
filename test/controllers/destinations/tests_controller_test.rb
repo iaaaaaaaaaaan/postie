@@ -1,5 +1,6 @@
 require "test_helper"
 require "test_helpers/endpoint_test_helper"
+require "test_helpers/raw_server"
 
 class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
   include EndpointTestHelper
@@ -57,6 +58,16 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_equal "Telegram answered 400 Bad Request. The bot cannot find this chat. Check the chat ID, and add the bot to the chat.", response.parsed_body["text"]
+  end
+
+  test "an endpoint that never finishes its answer holds nobody for long" do
+    endpoint = RawServer.new { |client| client.write("HTTP/1.1 200 OK\r\n") && RawServer.drip(client, "x-a: 1\r\n") }
+
+    stub_const(TestDelivery, :TIME_LIMIT, 0.5) { Timeout.timeout(5) { send_test forward(url: endpoint.url), Transform.starter("http") } }
+
+    assert_equal({ "status" => "error", "title" => "The test failed", "text" => "The endpoint did not answer in time.", "answer" => nil }, response.parsed_body)
+  ensure
+    endpoint.stop
   end
 
   test "an endpoint that nobody runs" do

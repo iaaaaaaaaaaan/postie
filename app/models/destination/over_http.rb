@@ -53,7 +53,7 @@ module Destination::OverHttp
       shown = shown(request, kept_out) # before it goes out, so that it goes out once whatever this takes
 
       begin
-        response, body = send_out(request)
+        response, body = Deadline.enforce { send_out(request) }
         exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
 
         if down?(response) then Destination::Retry.new(exchange, nil)
