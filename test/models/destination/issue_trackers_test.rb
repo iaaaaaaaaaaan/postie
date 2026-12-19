@@ -241,6 +241,16 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
       assert_equal [ 1, 1 ], [ issues(tracker).size, comments(tracker).size ]
     end
 
+    test "#{tracker}: all requests of one try share its time, and the next try goes on from there" do
+      connect tracker
+      @refuse = ->(_) { sleep 0.6; nil }
+      delivery = stub_const(Deadline, :LIMIT, 1) { receive(id: "dp_1") }
+      assert_equal [ "pending", "#{delivery.connection.destination.who} did not answer in time." ], [ delivery.status, delivery.attempts.sole.error ]
+
+      @refuse = nil
+      assert_equal [ "delivered", 1 ], [ try_again(delivery).status, issues(tracker).size ]
+    end
+
     test "#{tracker}: Send test opens a real issue, and the next event with its value comments on it" do
       connection = connect(tracker)
       event = sources(:github).events.create!(headers: {}, body: { id: "dp_1", text: "Tested" }.to_json)

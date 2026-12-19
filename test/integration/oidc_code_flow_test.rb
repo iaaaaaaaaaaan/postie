@@ -1,5 +1,6 @@
 require "test_helper"
 require "test_helpers/fake_identity_provider"
+require "test_helpers/raw_server"
 
 class OidcCodeFlowTest < ActionDispatch::IntegrationTest
   setup do
@@ -21,5 +22,18 @@ class OidcCodeFlowTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
     assert_equal [ "https://idp.example.com", "jun" ], users(:no_password).reload.values_at(:oidc_issuer, :oidc_subject)
     assert_equal 1, users(:no_password).sessions.count
+  end
+
+  test "an identity provider that never finishes its answer holds nobody for long" do
+    stalled = RawServer.new { |client| client.write("HTTP/1.1 200 OK\r\n") && RawServer.drip(client, "x-a: 1\r\n") }
+    post "/auth/oidc"
+    back = URI(@provider.sign_in(response.location, sub: "jun", email: "no-password@example.com", email_verified: true)).request_uri
+
+    @provider.token_url = "#{stalled.url}/token"
+    Timeout.timeout(9) { get back }
+
+    assert_redirected_to %r{/auth/failure}
+  ensure
+    stalled.stop
   end
 end

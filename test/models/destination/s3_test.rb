@@ -9,6 +9,7 @@ class Destination::S3Test < ActiveSupport::TestCase
     @objects = {}
     @readable = true
     @store = start_endpoint do |request|
+      sleep @wait if @wait
       there = @objects[request.path]
       if request.method == "HEAD" then !@readable ? [ 403, {}, [] ] : there ? [ 200, { **there.headers.slice("x-amz-meta-postie-event", "x-amz-meta-postie-delivery"), "content-length" => there.body.bytesize.to_s }, [] ] : [ 404, {}, [] ]
       elsif there then [ 412, {}, [ "<Error><Code>PreconditionFailed</Code></Error>" ] ]
@@ -93,6 +94,25 @@ class Destination::S3Test < ActiveSupport::TestCase
       assert_equal [ 412, "An earlier try had stored it already." ], [ again.exchange.response_code, again.exchange.error ]
       assert_equal 1, @objects.size
     end
+  end
+
+  test "the look at an object that is there already has only the time that is left" do
+    bucket.deliver a_message({ "body" => "a", "key" => "a.json" })
+    @wait = 0.6
+
+    again = Deadline.within(1) { bucket.deliver(a_message({ "body" => "a", "key" => "a.json" })) }
+
+    assert_instance_of Destination::Retry, again
+    assert_equal "The bucket did not answer in time.", again.exchange.error
+  end
+
+  test "Send test has one deadline for everything that it asks of the bucket" do
+    event = sources(:github).events.create!(headers: {}, body: { id: 7 }.to_json)
+    try_out bucket, event
+    @wait = 0.4
+
+    # It writes and then looks twice, and the second look has too little time left to find the event.
+    assert_equal "error", stub_const(TestDelivery, :TIME_LIMIT, 1) { try_out(bucket, event) }.status
   end
 
   test "a retry after the source got another name stores no second object" do

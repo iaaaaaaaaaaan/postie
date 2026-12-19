@@ -14,6 +14,12 @@ if oidc.issuer
       client_options: { identifier: oidc.client_id, secret: oidc.client_secret, redirect_uri: }
   end
 
+  # A sign-in holds a web request, and asks the identity provider for up to four answers.
+  time_limit = Class.new(Faraday::Middleware) do
+    def call(env) = Deadline.enforce(5.seconds) { app.call(env) }
+  end
+  OpenIDConnect.http_config { |faraday| faraday.use time_limit }
+
   # SSO refuses a forged Host. Development and test answer on other hosts than the one of their URL options.
   OmniAuth.config.allowed_hosts = [ base_url.fetch(:host) ] unless Rails.env.local?
 end

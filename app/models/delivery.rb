@@ -38,7 +38,7 @@ class Delivery < ApplicationRecord
       message = Destination::Message.new(id: "postie-#{id}", payload:, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = Conversation.join(connection, thread) { |conversation| connection.destination.deliver(message.with(conversation:)) }
+      outcome = Conversation.join(connection, thread) { |conversation| Deadline.within { connection.destination.deliver(message.with(conversation:)) } }
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
       record(sent_at:, duration:, **outcome.exchange.to_h)
 

@@ -71,6 +71,28 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
     Conversation.where(destination:).destroy_all
   end
 
+  test "Send test waits only a moment for its turn at an issue" do
+    tracker = start_endpoint { |request| [ 200, {}, [ (request.method == "GET" ? [] : { number: 1, id: 1, gate: @gate.pop }).to_json ] ] }
+    destination = Destination::GithubIssues.create!(name: "billing", repository: "acme/billing", token: "github_pat_11ACMEsecret00")
+    @connection.update!(destination:, transform: { "mode" => "javascript", "code" => "return { title: body.text, body: body.text, key: body.pr }" })
+
+    stub_const(Destination::GithubIssues, :API, tracker.url) do
+      first = send_message("first")
+      Timeout.timeout(5) { sleep 0.01 until @gate.num_waiting == 1 }
+
+      test = stub_const(TestDelivery, :TURN_LIMIT, 0.2.seconds) do
+        Timeout.timeout(4) { TestDelivery.new(destination:, event: sources(:shop).events.last, transform: @connection.transform).deliver }
+      end
+      assert_equal [ "error", "Another message is on its way to the same issue. Try again in a moment." ], [ test.status, test.text ]
+
+      @gate << true
+      first.value
+    end
+    assert Delivery.where(connection: @connection).sole.delivered?
+  ensure
+    Conversation.where(destination:).destroy_all
+  end
+
   private
     def assert_second_waits_and_joins
       first = send_message("first")
