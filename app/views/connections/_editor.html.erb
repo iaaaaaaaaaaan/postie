@@ -1,6 +1,11 @@
 <%# locals: (connection:, sources:, destinations:, title:, submit:) -%>
 <% starter = Transform.starter((connection.destination || destinations.first).kind) %>
-<div class="editor" data-controller="transform-editor" data-transform-editor-starter-value="<%= connection.new_record? && connection.transform == starter %>" data-transform-editor-people-value="<%= Handle.directory.to_json %>" data-pane="flow" data-action="keydown->transform-editor#keepForm">
+<% lost = connection.lost_fields.select { it.closed_at.nil? } %>
+<%= tag.div class: "editor", data: {
+      controller: "transform-editor", pane: "flow", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit",
+      transform_editor_starter_value: connection.new_record? && connection.transform == starter, transform_editor_people_value: Handle.directory, transform_editor_refused_value: connection.errors.any?,
+      transform_editor_lost_value: lost.reject(&:settled?).map(&:last_event_id).max, transform_editor_moved_value: LostField.innermost(lost).filter_map { [ it.path, it.moved_to ] if it.moved_to }.to_h
+    } do %>
   <header class="page-header editor-header">
     <h1 class="page-header-title"><%= title %></h1>
     <%= fields :connection, model: connection do |form| %>
@@ -26,6 +31,7 @@
       <div id="connection_transform_error"><%= render "ui/alert", title: "postie cannot save this flow", body: error, tone: :danger %></div>
     <% end %>
   <% end %>
+  <%= render("connections/lost_fields", connection:) if connection.persisted? %>
   <p class="editor-notice" role="status" data-transform-editor-target="notice"></p>
 
   <div class="editor-tabs" role="tablist" aria-label="Panes" data-action="keydown->transform-editor#moveTab">
@@ -40,10 +46,11 @@
     <% end %>
   </div>
 
+  <%= render "connections/history", connection: %>
   <div class="editor-popover" popover role="dialog" aria-label="Menu" data-transform-editor-target="popover"></div>
   <template data-transform-editor-target="icons">
     <% %i[ alert check check_circle chevron_down chevron_right close copy destinations filter minus_circle plus route sources x_circle ].each do |name| %>
       <%= tag.span ui_icon(name), data: { icon: name } %>
     <% end %>
   </template>
-</div>
+<% end %>

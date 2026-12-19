@@ -1,4 +1,6 @@
 class Connection < ApplicationRecord
+  include History, ReadsFields
+
   belongs_to :source
   belongs_to :destination
 

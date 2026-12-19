@@ -13,6 +13,7 @@ class Source < ApplicationRecord
   has_many :events
   has_many :connections
   has_many :refused_requests
+  has_many :shapes
   has_one :watch
 
   normalizes :kind, :signature_check, with: ->(key) { key.presence }

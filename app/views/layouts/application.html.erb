@@ -1,7 +1,7 @@
 <% foot = ui_button("Sign out", href: session_path, method: :delete, variant: :ghost, icon: :sign_out, class: "shell-sign-out") %>
 
 <% content_for :content do %>
-  <%= render "ui/shell", nav: places, alarm: render("layouts/alarm", troubles:), needs:, foot: do %>
+  <%= render "ui/shell", nav: places, alarm: (render("layouts/alarm", **alarm) if alarm), needs:, foot: do %>
     <%= render "application/flash" %>
     <%= yield %>
   <% end %>
