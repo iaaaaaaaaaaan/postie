@@ -33,6 +33,8 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "a value in upper case" => [ text_with({ "fn" => "upper" }), { "body.sender.login" => "text" } ],
     "the URL of a link" => [ sending("By ").tap { it["steps"][0]["fields"]["text"] << value("body.title", { "fn" => "link", "url" => { "path" => "body.sender.url", "fns" => [] } }) }, { "body.sender.url" => "text" } ],
     "a rule that compares it" => [ checking("is", "octocat"), { "body.sender.login" => "rule" } ],
+    "a rule that compares it with something else" => [ checking("is one of", "hubot, octobot"), { "body.sender.login" => "rule" } ],
+    "a rule for larger numbers than it had" => [ checking("greater than", "5000", path: "body.number"), { "body.number" => "rule" } ],
     "a rule that asks whether it is there" => [ checking("is not empty"), {} ],
     "a rule that asks whether it is missing" => [ checking("is empty"), {} ],
     "a rule and the text behind it" => [ checking("is not", "bot", steps: [ send_step("s1", "By ", LOGIN) ]), { "body.sender.login" => "text" } ],
@@ -53,8 +55,16 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "code with a name for the object" => [ code("const { sender } = body\nreturn { text: `By ${sender.login}` }"), { "body.sender.login" => "text" } ],
     "code with a text for when it is missing" => [ code("return { text: `By ${body.sender?.login ?? 'someone'}` }"), {} ],
     "code that leaves out the words around it" => [ code("return { text: body.title + (body.sender ? ` by ${body.sender.login}` : '') }"), {} ],
+    "code that leaves out the colon before it" => [ code("return { text: body.title + (body.sender ? `: ${body.sender.login}` : '') }"), {} ],
+    "code that joins what is there" => [ code("return { text: [ body.title, body.sender?.login ].filter(Boolean).join(' ') }"), {} ],
+    "code that joins whatever it gets" => [ code("return { text: [ body.title, body.sender?.login ].join(' ') }"), { "body.sender.login" => "text" } ],
     "code that asks whether it is there" => [ code("if (!body.sender) return null\nreturn { text: body.title }"), {} ],
     "code that compares it" => [ code("if (body.sender?.login !== 'octocat') return null\nreturn { text: body.title }"), { "body.sender.login" => "rule" } ],
+    "code that skips when it is true" => [ code("if (body.sender?.admin) return null\nreturn { text: body.title }"), { "body.sender.admin" => "rule" } ],
+    "code that looks it up in a table" => [ code("return { text: { octocat: 'Ana' }[body.sender?.login] }"), { "body.sender.login" => "text" } ],
+    "code that looks it up, with something for the others" => [ code("return { text: { octocat: 'Ana' }[body.sender?.login] || 'Someone' }"), { "body.sender.login" => "rule" } ],
+    "code that gives up on events without it" => [ code("if (body.sender?.login && body.sender.login !== 'octocat') return null\nreturn { text: body.title }"), {} ],
+    "code that sends what Slack does not take" => [ code("return { blocks: [ { text: body.sender?.login } ] }"), {} ],
     "code that sends the whole body" => [ code("return { text: JSON.stringify(body) }"), {} ],
     "code that names it only in a comment" => [ code("// sender.login is the person\nreturn { text: body.title }"), {} ],
     "code that fails for another reason" => [ code("return { text: body.nothing.login }"), {} ]
@@ -63,6 +73,55 @@ class Transform::ReadsTest < ActiveSupport::TestCase
       assert_nil Transform.validate(transform, "slack")
       assert_equal missed, missed(transform, "slack")
     end
+  end
+
+  ORDER = { "body.customer" => { "name" => "Ana", "id" => 42 }, "body.customer.name" => "Ana", "body.customer.id" => 42, "body.total" => 2900, "body.paid_at" => "2026-12-19T09:00:00Z", "body.tags" => [ "new", "vip" ], "body.note" => nil }
+
+  # What an output with more than one text in it goes without.
+  {
+    http: {
+      "{ body: { person: body.customer?.name, n: 1 } }" => "customer.name",
+      "{ body: { rows: [ [ 'Total', body.total ] ] } }" => "total",
+      "{ body: JSON.stringify({ person: body.customer?.name, n: 1 }, null, 2) }" => "customer.name",
+      "{ body: `data=${JSON.stringify({ customer: body.customer })}` }" => "customer",
+      "{ body: { amount: body.total / 100 } }" => "total",
+      "{ body: { paid_at: new Date(body.paid_at) } }" => "paid_at",
+      "{ body: `Paid on ${new Date(body.paid_at).toDateString()}` }" => "paid_at",
+      "{ body: { tags: body.tags ?? [] } }" => "tags",
+      "{ body: { person: body.customer?.name ?? null } }" => "customer.name",
+      "{ body: { note: body.note } }" => "note",
+      "{ body: 1, headers: { 'x-customer': body.customer?.id } }" => "customer.id",
+      "{ body: { person: body.customer?.name ?? 'someone' } }" => nil,
+      "{ body: { n: 1, ...(body.customer && { person: body.customer.name }) } }" => nil,
+      "{ body: JSON.stringify(body.customer ? { person: body.customer.name } : { n: 1 }) }" => nil,
+      "{ body: { rows: [ body.total && { total: body.total }, { n: 1 } ].filter(Boolean) } }" => nil,
+      "{ body: { ...body, n: 1 } }" => nil
+    },
+    github_issues: {
+      "{ title: `Order of ${body.customer?.name}`, body: 'Paid' }" => "customer.name",
+      "{ title: 'Order', body: 'Paid', key: body.customer?.id }" => "customer.id",
+      "{ title: 'Order', body: 'Paid', labels: [ 'order', ...(body.tags ?? []) ] }" => nil
+    },
+    s3: {
+      "{ body: { person: body.customer?.name }, key: 'a.json' }" => "customer.name",
+      "{ body, key: `${body.customer?.id}/a.json` }" => "customer.id"
+    }
+  }.each do |kind, outputs|
+    outputs.each do |output, path|
+      test "#{kind} code that returns #{output} goes without #{path || "nothing"}" do
+        transform = self.class.code("return #{output}")
+
+        assert_nil Transform.validate(transform, kind.to_s)
+        assert_equal({ "body.#{path}" => "text" }.slice("body.#{path.presence || "*"}"), Transform.missed(transform, [ [ EVENT, ORDER ] ], kind.to_s).sole)
+      end
+    end
+  end
+
+  test "each text of a step goes without its own fields" do
+    flow = Transform.starter("github_issues")
+    flow["steps"][0]["fields"] = { title: "total", body: "paid_at", labels: "tags", key: "customer.id", state: "note" }.transform_values { [ self.class.value("body.#{it}") ] }
+
+    assert_equal %w[ total paid_at tags customer.id note ].to_h { [ "body.#{it}", "text" ] }, Transform.missed(flow, [ [ EVENT, ORDER ] ], "github_issues").sole
   end
 
   test "code that a flow became goes without the same fields" do
