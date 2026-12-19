@@ -9,6 +9,7 @@
 - `wire-lines` lists the events, newest first, 50 at a time. A line says when its event is a repeat, or came by an old URL or secret.
 - `wire-live` adds events and changes their statuses without a reload. The line that a person points at, has focused, or reads further down stays where it is.
 - `wire-refused` says for each source how many requests postie refused in the last 7 days, why it refused the newest, and how many can come in now.
+- `wire-changed-shape` says which fields a source stopped sending, and which messages read them. [Message history and changed shapes](./message-history.md) drives it.
 - `wire-filters` leaves the events of one source, those that need attention, those of a time, and those with some text. They work together.
 - `wire-older` adds older events under the others, and from 200 on shows them on a page of their own.
 - `wire-navigation` leads to every place, with the count of failed deliveries on top. It is 240 px wide from 1280 px, 80 px below that, and a bar at the bottom below 768 px.
