@@ -7,13 +7,11 @@ module DestinationsHelper
     ok = signature.split(" ").includes("v1," + mac)
   CODE
 
-  SAVED = "Saved. Paste to replace it."
-
-  # A field of the setup of a destination. A secret is never in the page, only that it is saved.
+  # A field of the setup of a destination.
   def setup_field(form, field)
-    saved = form.object.saved?(field)
-    options = { hint: field.hint, required: !field.optional && !(field.secret && saved), autocomplete: "off", spellcheck: "false", placeholder: field.placeholder }
-    options.merge!(value: nil, placeholder: (SAVED if form.object.keeps?(field)) || field.placeholder) if field.secret
+    options = { hint: field.hint, required: !field.optional, placeholder: field.placeholder }
+    options = secret_options(form.object, field.name, **options) if field.secret
+    options.merge!(autocomplete: "off", spellcheck: "false")
 
     case field.as
     when :select then form.select field.name, field.choices.invert, {}, hint: field.hint, data: { setup_target: "choice", action: "setup#choose" }

@@ -225,6 +225,32 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "https://other.example.com/hooks", "another-secret" ], Destination.find(destination.id).then { [ it.url, it.token ] }
   end
 
+  test "a new secret that comes with a mistake elsewhere is not saved, and the form says so" do
+    post destinations_path, params: { destination: { name: "", webhook_url: URL } }
+    assert_select "#destination_name[autofocus]"
+    assert_select "#destination_webhook_url[required]:not([value])"
+    assert_select "#destination_webhook_url_hint", /\ANothing was saved, so paste it again\./
+
+    patch destination_path(@destination), params: { destination: { name: "", webhook_url: URL } }
+    assert_select "#destination_webhook_url[required]:not([value]):not([placeholder^=Saved])"
+    assert_select "#destination_webhook_url_hint", /\ANothing was saved, so paste it again\./
+
+    patch destination_path(@destination), params: { destination: { name: "", webhook_url: "" } }
+    assert_select "#destination_webhook_url[placeholder=?]:not([required])", "Saved. Paste to replace it."
+    assert_no_match "Nothing was saved", response.body
+  end
+
+  test "after a refusal the focus is on the first field with a mistake, and on the name before that" do
+    get edit_destination_path(@destination)
+    assert_equal [ "destination_name" ], css_select("[autofocus]").map { it["id"] }
+
+    patch destination_path(@destination), params: { destination: { name: "deploys", webhook_url: "https://example.com/" } }
+    assert_equal [ "destination_webhook_url" ], css_select("[autofocus]").map { it["id"] }
+
+    post destinations_path, params: { kind: "http", destination: { name: "billing", url: "nowhere", sign_in: "bearer", token: "" } }
+    assert_equal [ "destination_url" ], css_select("[autofocus]").map { it["id"] }
+  end
+
   test "update without a name" do
     patch destination_path(@destination), params: { destination: { name: "", webhook_url: URL } }
 

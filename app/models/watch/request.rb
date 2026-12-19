@@ -80,7 +80,7 @@ class Watch::Request
       raise unreadable("It redirects to something that is not a web address.", response) unless target.is_a?(URI::HTTP) && target.hostname.present?
       raise unreadable("It redirects from https to http, where anyone on the way could change the answer.", response) if uri.scheme == "https" && target.scheme == "http"
 
-      @left ||= target.hostname if Watch::SignIn.place(target) != Watch::SignIn.place(uri)
+      @left ||= target.hostname if SavedSecrets.place_of(target) != SavedSecrets.place_of(uri)
       target
     rescue URI::Error
       raise unreadable("It redirects to something that is not a web address.", response)

@@ -46,7 +46,37 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#watch_url_error", "URL must start with https:// or http://"
     assert_select "#watch_every_error", "Minutes between checks must be from 5 to 1440"
     assert_select "#watch_token_error", "Token must be one line"
+    assert_select "#watch_token_hint", "Nothing was saved, so paste it again."
+    assert_equal [ "watch_url" ], css_select("[autofocus]").map { it["id"] }
     assert_no_match(/a b/, response.body)
+  end
+
+  test "another place asks for the secret again, says why, and does not say that one is saved" do
+    watch = watching(sign_in: "bearer", token: "t0ken-of-ada")
+
+    patch watch_path(watch), params: { watch: { name: "Releases", url: "https://example.com/feed", every: "15", sign_in: "bearer", token: "" } }
+
+    assert_response :unprocessable_content
+    assert_select "#watch_token_error", "Token must be pasted again, because postie gives the saved one to no other place"
+    assert_select "#watch_token[required][autofocus]:not([placeholder])"
+  end
+
+  test "a new secret that comes with a mistake elsewhere is not saved, and the form says so" do
+    watch = watching(sign_in: "basic", user: "ada", password: "pass-of-ada")
+    attributes = { url: @site.url, every: "15", sign_in: "basic", user: "" }
+
+    patch watch_path(watch), params: { watch: { **attributes, name: "", password: "another" } }
+
+    assert_select "#watch_name[autofocus]"
+    assert_select "#watch_password[required]:not([placeholder]):not([value])"
+    assert_select "#watch_password_hint", "Nothing was saved, so paste it again."
+    assert_select "#watch_user[placeholder=?]:not([required])", "Saved. Paste to replace it."
+    assert_select "#watch_user_hint", "Hidden like a password, because some services take a key here."
+    assert_equal %w[ ada pass-of-ada ], Watch.find(watch.id).then { [ it.user, it.password ] }
+
+    patch watch_path(watch), params: { watch: { **attributes, name: "Releases", password: "another" } }
+    assert_redirected_to source_path(watch.source)
+    assert_equal %w[ ada another ], Watch.find(watch.id).then { [ it.user, it.password ] }
   end
 
   test "edit shows what is saved, but not the secret" do
@@ -57,7 +87,7 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
 
     assert_equal [ @site.url, "x-api-key", nil, "data.deploys" ], %w[ url header_name header_value items_path ].map { css_select("#watch_#{it}").first["value"] }
-    assert_select "#watch_header_value[placeholder=?]:not([required])", "Saved. Paste a new one to replace it."
+    assert_select "#watch_header_value[placeholder=?]:not([required])", "Saved. Paste to replace it."
     assert_select "button", "Save"
     get source_path(watch.source)
     assert_select "code", /x-api-key: ••••••••/
@@ -68,7 +98,7 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     watch = watching(sign_in: "basic", user: "k3y-of-ada", password: "pass-of-ada")
 
     get edit_watch_path(watch)
-    %w[ user password ].each { assert_select "#watch_#{it}[type=password][placeholder=?]:not([required]):not([value])", "Saved. Paste a new one to replace it." }
+    %w[ user password ].each { assert_select "#watch_#{it}[type=password][placeholder=?]:not([required]):not([value])", "Saved. Paste to replace it." }
     patch watch_path(watch), params: { watch: { name: "", url: @site.url, every: "15", sign_in: "basic", user: "k3y-of-bob", password: "" } }
     assert_select "#watch_name_error"
     assert_no_match(/k3y-of|pass-of/, response.body)
