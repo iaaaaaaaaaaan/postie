@@ -157,8 +157,12 @@ class Watch::ListingTest < ActiveSupport::TestCase
   end
 
   test "an answer that takes too long to read is refused" do
-    with_time_limit(0.1.seconds) do
-      assert_equal "postie could not read the answer within 0.1 seconds. Watch a URL that lists less.", unreadable("[{\"id\":1,\"n\":#{"9" * 1_000_000}}]")
+    [ "[]", "<rss><channel/></rss>" ].each do |body|
+      listing = Watch::Listing.of(body)
+      listing.define_singleton_method(:parse) { sleep(3) && super() }
+
+      error = with_time_limit(0.1.seconds) { assert_raises(Watch::Unreadable) { listing.items } }
+      assert_equal "postie could not read the answer within 0.1 seconds. Watch a URL that lists less.", error.message
     end
   end
 
