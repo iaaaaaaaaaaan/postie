@@ -310,6 +310,25 @@ class ShapeTest < ActiveSupport::TestCase
     end
   end
 
+  test "items of a watched URL lack a field now and then, which is no alarm, and lose one, which is" do
+    source = Watch.for_new_source(name: "Deploys", url: "https://example.com/deploys.json").tap(&:save!).source
+    connection = connect("author.login", "summary", source:)
+    look = ->(numbers, author:) do
+      items = numbers.map do |n|
+        item = { id: n, title: "Deploy #{n}", environment: "production", author => { login: %w[ ana ben chloe ][n % 3] }, summary: "Fix #{n}", note: "Second try" }
+        item.except(*(:summary if n % 10 == 4 || (56..59).cover?(n)), *(:note if n < 56))
+      end
+      Watch::Listing.of(JSON.generate(items), id_path: "id").items.reverse_each { |item| receive(source, JSON.parse(item.body)).update!(headers: {}) }
+      Shape::Judge.new(source).judge
+    end
+
+    12.times { |n| look.(n * 5...(n + 1) * 5, author: :author) }
+    assert_empty connection.lost_fields
+
+    look.(60...70, author: :creator)
+    assert_equal "body.creator.login", connection.lost_fields.sole.fix["body.author.login"]
+  end
+
   test "a sender with more kinds of events than postie keeps raises no alarm for those" do
     source = Source.create!(name: "Builds")
     connection = connect("note", source:)
