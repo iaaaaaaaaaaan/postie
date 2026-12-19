@@ -4,7 +4,7 @@ class ConnectionsController < ApplicationController
 
   def index
     @connections = Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id)
-    @held = Delivery.pending.group(:connection_id).count
+    @backlogs = Connection::Backlog.all
   end
 
   def new

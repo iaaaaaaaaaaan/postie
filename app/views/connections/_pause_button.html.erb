@@ -1,6 +1,6 @@
-<%# locals: (connection:, held:, **options) -%>
+<%# locals: (connection:, backlog:, **options) -%>
 <% if connection.paused? %>
-  <% text = resume_label(connection, held) %>
+  <% text = resume_label(connection, backlog) %>
   <%= ui_button text, href: connection_pause_path(connection), method: :delete, icon: :play, aria: { label: "#{text}, #{connection.name}" }, **options %>
 <% else %>
   <%= ui_button "Pause", href: connection_pause_path(connection), method: :post, icon: :pause, aria: { label: "Pause #{connection.name}" }, **options %>

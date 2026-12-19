@@ -53,7 +53,7 @@ Preconditions:
 - The queue fails a job only when it prunes the dead worker, after the worker misses its heartbeat for 5 minutes. Until then, `SolidQueue::FailedExecution` is empty.
 - The recovery runs at every fifth minute of the clock, such as 00:05 and 00:10. It takes a delivery at its first run more than 5 minutes after the attempt, so a message waits up to 10 minutes.
 - The queue looks for due jobs ten times a second (`config/queue.yml`), so a message goes out about 0.1 s after its time.
-- In **Burst**, Slack got the 100 messages in 103 s, without a `429`. Webhooks that arrive within the same few milliseconds can change places.
+- In **Burst**, Slack got the 100 messages in 108 to 114 s on a busy machine, without a `429`. Webhooks that arrive within the same few milliseconds can change places.
 - A single delivery that gets `503` again and again does not take its destination down. **Retrying** shows this: the others would still go out.
 - A change of the URL or of another setting of a destination that is down tries it at once, so don't edit it between **Down** and **Back**.
 - `verify stop` deletes `slack.log` and `server.log`. Copy them to the evidence dir first.

@@ -36,15 +36,13 @@ class Connection < ApplicationRecord
     paused? ? :paused : (destination.health.to_sym unless destination.up?)
   end
 
-  # Whether that many pending deliveries wait for their turn or for the rest of their burst. One without a burst is on
-  # its way.
-  def in_line?(held)
-    held.positive? && ((held > 1 && destination.next_turn_at?) || bundle_due_at.present?)
+  def backlog
+    Backlog.all(deliveries)[id]
   end
 
-  # When the burst goes out that waits, or nil.
-  def bundle_due_at
-    deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at)
+  # Whether its backlog waits for the rest of a burst, or for its turn. One alone in a line is on its way.
+  def in_line?(backlog)
+    backlog.burst_at.present? || (backlog.count > 1 && destination.next_turn_at?)
   end
 
   # postie still takes every event, and its deliveries wait here. Neither of these two may lock this row FOR UPDATE:
@@ -74,7 +72,7 @@ class Connection < ApplicationRecord
     return unless bundles?
 
     within = [ bundle_within, destination.seconds_for(bundle_over) ].max.seconds
-    bundle_due_at ||
+    deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at) ||
       deliveries.where(delivered_at: within.ago..).order(delivered_at: :desc).offset(bundle_over - 1).pick(:delivered_at)&.+(within)
   end
 

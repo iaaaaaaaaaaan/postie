@@ -8,16 +8,16 @@ module ConnectionsHelper
   }.freeze
 
   # Why the deliveries of a connection wait, with how many wait, or nil when they go out as they come.
-  def connection_status(connection, held)
-    hold = connection.hold || (:in_line if held > 1 || (held == 1 && connection.destination.failing_since) || connection.in_line?(held))
+  def connection_status(connection, backlog)
+    hold = connection.hold || (:in_line if connection.in_line?(backlog) || backlog.count > 1 || (backlog.any? && connection.destination.failing_since))
     return unless hold
 
     HOLDS.fetch(hold) => { label:, tone:, icon: }
-    { label: [ label, held_count(held) ].compact.join(" · "), tone:, icon:, words: hold_in_words(hold, connection, held) }
+    { label: [ label, held_count(backlog) ].compact.join(" · "), tone:, icon:, words: hold_in_words(hold, connection, backlog) }
   end
 
-  def held_count(held)
-    "#{number_with_delimiter held} held" if held.positive?
+  def held_count(backlog)
+    "#{number_with_delimiter backlog.count} held" if backlog.any?
   end
 
   # What happens to events as long as none of them waits.
@@ -27,8 +27,8 @@ module ConnectionsHelper
     "The first #{connection.bundle_over} events in #{Connection::BUNDLE_WITHIN.fetch(connection.bundle_within)} go out one by one, and those after them as one message."
   end
 
-  def resume_label(connection, held)
-    held.positive? && !connection.destination.down? && !connection.destination.throttled? ? "Resume and send #{number_with_delimiter held}" : "Resume"
+  def resume_label(connection, backlog)
+    backlog.any? && !connection.destination.down? && !connection.destination.throttled? ? "Resume and send #{number_with_delimiter backlog.count}" : "Resume"
   end
 
   # Why a delivery waits, or that its message had more events than this one, or nil.
@@ -53,6 +53,8 @@ module ConnectionsHelper
     end
 
     def turn_in_words(delivery)
+      return "It is on its way." unless delivery.destination.line?
+
       ahead = delivery.ahead
 
       ahead.zero? ? "It goes out next." : "#{pluralize(number_with_delimiter(ahead), "older delivery")} #{ahead == 1 ? "goes" : "go"} out before this one, #{pace(delivery.destination)}."
@@ -64,13 +66,13 @@ module ConnectionsHelper
       safe_join [ *time, (", in one message with the rest of its burst" if delivery.bundle_at && delivery.connection.bundles?), "." ]
     end
 
-    def hold_in_words(hold, connection, held)
-      destination, count = connection.destination, number_with_delimiter(held)
+    def hold_in_words(hold, connection, backlog)
+      destination, count = connection.destination, number_with_delimiter(backlog.count)
       last_answer = "Last answer #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
 
       case hold
       when :paused
-        case held
+        case backlog.count
         when 0 then "New events wait here until you resume."
         when 1 then "1 delivery waits here, and new events join it."
         else "#{count} deliveries wait here, and new events join them."
@@ -78,13 +80,13 @@ module ConnectionsHelper
       when :throttled
         "#{destination.name} asked postie to wait. #{count} waiting, sending again in #{distance_of_time_in_words Time.current, destination.next_turn_at, include_seconds: true}."
       when :down
-        next_try = held.positive? ? "Holding #{count}. Trying the oldest every #{Destination::TRY_EVERY.inspect}." : "The next event tries it."
+        next_try = backlog.any? ? "Holding #{count}. Trying the oldest every #{Destination::TRY_EVERY.inspect}." : "The next event tries it."
         safe_join [ destination.name, " down since ", clock(destination.failing_since), ". ", [ next_try, last_answer ].compact.join(" ") ]
       when :catching_up
-        "#{destination.name} answers again.#{" Sending the #{count} held, oldest first, #{pace(destination)}." if held.positive?}"
+        "#{destination.name} answers again.#{" Sending the #{count} held, oldest first, #{pace(destination)}." if backlog.any?}"
       when :in_line
-        if (time = connection.bundle_due_at)
-          safe_join [ "#{count} waiting, to go #{"as one message " if connection.bundles?}at ", clock(time), "." ]
+        if backlog.burst_at
+          safe_join [ "#{count} waiting, to go #{"as one message " if connection.bundles?}at ", clock(backlog.burst_at), "." ]
         elsif destination.next_turn_at
           "#{count} waiting, sending #{pace(destination)}."
         else

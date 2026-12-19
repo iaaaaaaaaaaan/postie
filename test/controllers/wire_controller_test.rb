@@ -184,6 +184,23 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the wire asks the database as often for 5 connections that hold a burst as for 1" do
+    one, five = [ 1, 4 ].map do |count|
+      Array.new(count) { |number| connect(@github, "channel #{number}") }.each do |connection|
+        connection.update!(bundle_over: 3)
+        receive_event(@github, { connection => :queued }).deliveries.sole.update!(bundle_at: 1.minute.from_now)
+      end
+      get root_path
+
+      queries = 0
+      ActiveSupport::Notifications.subscribed(->(*) { queries += 1 }, "sql.active_record") { get root_path }
+      queries
+    end
+
+    assert_select ".strip-answer", text: /1 waiting, to go as one message/, count: 5
+    assert_equal one, five
+  end
+
   test "the navigation says that a connection is paused" do
     connect(@github)
     connect(@shop).pause

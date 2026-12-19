@@ -9,8 +9,8 @@
       <strong><%= health[:label] %></strong>
       <% if trouble %>
         <span><%= trouble_count trouble %></span>
-      <% elsif held && strip.held.positive? %>
-        <span><%= held_count strip.held %></span>
+      <% elsif held && strip.backlog.any? %>
+        <span><%= held_count strip.backlog %></span>
       <% end %>
     </span>
     <span class="strip-path">
@@ -43,7 +43,7 @@
       <% unless held %>
         <strong><%= WireHelper::HEALTHS.dig(strip.hold, :label) %>:</strong>
       <% end %>
-      <%= connection_status(connection, strip.held)[:words] %>
+      <%= connection_status(connection, strip.backlog)[:words] %>
     </p>
   <% end %>
 </li>

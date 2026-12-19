@@ -100,6 +100,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     "asked to wait" => [ -> { destination.update!(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 2)) }, "deploys asked postie to wait until 14:02 UTC." ],
     "catching up" => [ -> { destination.update!(health: "catching_up") }, "deploys answers again. 2 older deliveries go out before this one, up to 1 a second." ],
     "in line" => [ -> { }, "2 older deliveries go out before this one, up to 1 a second." ],
+    "on its way, next to others" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) }, "It is on its way." ],
     "first in line" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) }, "It goes out next." ],
     "waiting for a burst" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3), next_attempt_at: Time.utc(2026, 12, 19, 14, 3)) }, "It goes out at 14:03 UTC, in one message with the rest of its burst." ],
     "waiting for another try of a burst" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 13, 59), next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "Next try: again in 1 min, in one message with the rest of its burst." ],
