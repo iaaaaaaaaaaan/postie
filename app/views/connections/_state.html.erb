@@ -4,6 +4,6 @@
 <% status = connection_status(connection, held) %>
 <%= turbo_frame_tag connection, :state, class: "editor-state" do %>
   <%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %>
-  <p role="status"><%= status ? status[:words] : "Events go out as they come." %></p>
+  <p role="status"><%= status ? status[:words] : flow_in_words(connection) %></p>
   <%= render "connections/pause_button", connection:, held:, size: :sm, autofocus: turbo_frame_request? %>
 <% end %>

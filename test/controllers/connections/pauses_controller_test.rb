@@ -10,21 +10,36 @@ class Connections::PausesControllerTest < ActionDispatch::IntegrationTest
     post connection_pause_path(@connection)
 
     assert_redirected_to connections_path
-    assert_match "Paused github to deploys.", flash[:notice]
     assert @connection.reload.paused?
   end
 
-  test "destroy resumes the connection and says what goes out" do
-    { 0 => "Resumed github to deploys.", 1 => "Resumed github to deploys. 1 held delivery goes out now, oldest first.", 2 => "Resumed github to deploys. 2 held deliveries go out now, oldest first." }.each do |held, notice|
-      @connection.pause
-      held.times { sources(:github).events.create!(headers: {}, body: "{}") }
+  test "destroy resumes the connection" do
+    @connection.pause
+
+    delete connection_pause_path(@connection)
+
+    assert_redirected_to connections_path
+    assert_not @connection.reload.paused?
+  end
+
+  test "the list says what happens after a click, and not that held deliveries go out while their destination takes none" do
+    2.times { sources(:github).events.create!(headers: {}, body: "{}") }
+
+    {
+      { health: "up" } => [ "Resume and send 2", "2 waiting, sending up to 1 a second." ],
+      { health: "down", failing_since: Time.utc(2026, 12, 19, 9) } => [ "Resume", /down since .* Holding 2\. Trying the oldest every 5 minutes/ ],
+      { health: "throttled", next_turn_at: 1.hour.from_now } => [ "Resume", "deploys asked postie to wait. 2 waiting, sending again in about 1 hour." ]
+    }.each do |state, (button, words)|
+      destinations(:deploys).update_columns(failing_since: nil, next_turn_at: nil, **state)
+      post connection_pause_path(@connection)
+      follow_redirect!
+      assert_select "[role=status]", false, "a notice would move the list"
+      assert_select ".list-item button", button
 
       delete connection_pause_path(@connection)
-
-      assert_redirected_to connections_path
-      assert_equal notice, flash[:notice]
-      assert_not @connection.reload.paused?
-      Delivery.destroy_all
+      follow_redirect!
+      assert_select "[role=status]", false
+      assert_select ".list-item p", words
     end
   end
 

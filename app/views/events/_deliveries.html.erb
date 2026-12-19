@@ -12,6 +12,9 @@
             <% elsif delivery.state == :retrying %>
               <p>Next try: <%= delivery_reason delivery %>.</p>
             <% end %>
+            <% if (words = delivery_in_words(delivery)) %>
+              <p><%= words %></p>
+            <% end %>
           </div>
           <span><%= ui_status delivery.state %></span>
           <% if delivery.attempts.any? %>

@@ -120,7 +120,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_button "Resume and send 1"
       show_pane "Output", width
       check "Bundle a burst"
-      assert_text "Below: the last 12 events, bundled."
+      assert_text "Below: the last 12 events as one message."
       assert_design "edit connection #{label}, with bursts", lacking: [ "scroll regions" ]
     end
 
@@ -235,7 +235,8 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit connections_path
     click_on "Pause"
-    assert_text "Paused github to deploys. postie still takes every event"
+    assert_text "New events wait here until you resume."
+    assert_equal "Resume, github to deploys", page.active_element["aria-label"]
     2.times { sources(:github).events.create!(headers: {}, body: "{}") }
     perform_enqueued_jobs
     assert_empty slack.messages
@@ -243,9 +244,34 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit connections_path
     assert_selector ".badge", text: "Paused · 2 held"
     click_on "Resume and send 2"
-    assert_text "2 held deliveries go out now, oldest first."
+    assert_text "2 waiting, sending up to 1 a second."
     perform_enqueued_jobs { Delivery.recover }
     assert_equal [ "Hello", "Hello" ], texts_sent_to(slack)
+  end
+
+  { 1440 => false, 320 => true }.each do |width, touch|
+    test "a second click at the same place never changes another connection, #{width} px wide" do
+      connect_github(sending("Hello"))
+      %w[ alerts billing ].each { |name| Connection.create!(source: sources(:github), destination: Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
+      2.times { sources(:github).events.create!(headers: {}, body: "{}") }
+      emulate(scheme: "light", width:, touch:)
+      sign_in_as users(:one)
+      billing = Connection.joins(:destination).find_by!(destinations: { name: "billing" })
+
+      [ [ "Pause github to billing", "Resume and send 2, github to billing" ], [ "Resume and send 2, github to billing", "Pause github to billing" ] ].each do |before, after|
+        visit connections_path
+        button = find("button[aria-label='#{before}']").rect
+        click = -> { page.driver.browser.action.move_to_location((button.x + button.width - 8).round, (button.y + button.height / 2).round).click.perform }
+        click.call
+        assert_selector "button[aria-label='#{after}']:focus"
+        click.call
+
+        sleep 0.3
+        assert_empty Connection.paused - [ billing ]
+        assert_no_selector ".alert"
+        billing.reload.tap { before.start_with?("Pause") ? it.pause : it.resume }
+      end
+    end
   end
 
   test "a pause in the editor keeps what the user did not save" do
@@ -279,10 +305,10 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Off: each event goes to deploys as a message of its own."
       assert_no_selector ".output-message"
       check "Bundle a burst"
-      assert_text "Past 5 events within a minute, the rest of that time goes as one message, a line each, as many as fit deploys. Below: the last 12 events, bundled."
+      assert_text "The first 5 events in a minute go to deploys one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: the last 12 events as one message."
       select "10", from: "More than"
       select "15 minutes", from: "events within"
-      assert_text "Past 10 events within 15 minutes"
+      assert_text "The first 10 events in 15 minutes go to deploys one by one."
 
       lines = sources(:github).events.newest_first.limit(12).reverse.map { Transform.run(connection.transform, it.envelope, "slack", line: true).line }
       assert_equal Transform.bundle(lines, "slack", source: "github", seconds: 900)["text"].gsub("&lt;", "<").gsub("&gt;", ">"), find(".output-message-body").text

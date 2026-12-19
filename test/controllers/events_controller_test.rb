@@ -94,6 +94,40 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".panel-footer", false
   end
 
+  {
+    "paused" => [ -> { pause }, "Its connection is paused, so it waits until someone resumes it." ],
+    "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) }, "deploys is down since 09:00 UTC. postie tries the oldest delivery every 5 minutes, and sends the others once one gets through." ],
+    "asked to wait" => [ -> { destination.update!(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 2)) }, "deploys asked postie to wait until 14:02 UTC." ],
+    "catching up" => [ -> { destination.update!(health: "catching_up") }, "deploys answers again. 2 older deliveries go out before this one, up to 1 a second." ],
+    "in line" => [ -> { }, "2 older deliveries go out before this one, up to 1 a second." ],
+    "first in line" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) }, "It goes out next." ],
+    "waiting for a burst" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3), next_attempt_at: Time.utc(2026, 12, 19, 14, 3)) }, "It goes out at 14:03 UTC, in one message with the rest of its burst." ],
+    "waiting for another try of a burst" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 13, 59), next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "The next try is at 14:01 UTC, in one message with the rest of its burst." ],
+    "waiting for another try" => [ -> { deliveries.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "The next try is at 14:01 UTC." ]
+  }.each do |state, (change, words)|
+    test "show says why a delivery waits that is #{state}, and leads to its connection" do
+      travel_to Time.utc(2026, 12, 19, 14)
+      connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello"))
+      3.times { sources(:github).events.create!(headers: {}, body: "{}") }
+      connection.instance_exec(&change)
+
+      get event_path(Event.last)
+
+      assert_select ".list-item p:not(.list-title)", "#{words} See github to deploys."
+      assert_select ".list-item a[href=?]", edit_connection_path(connection), "github to deploys"
+    end
+  end
+
+  test "show says that a message had more events than this one" do
+    event = create_event
+    create_delivery event, :delivered, bundle_at: Time.utc(2026, 12, 19, 14), delivered_at: Time.utc(2026, 12, 19, 14, 0, 1)
+    [ "It went out in one message with 1 other event.", "It went out in one message with 2 other events." ].each do |words|
+      create_event.deliveries.sole.update!(status: "delivered", bundle_at: Time.utc(2026, 12, 19, 14), delivered_at: Time.utc(2026, 12, 19, 14, 0, 1))
+      get event_path(event)
+      assert_select ".list-item p", words
+    end
+  end
+
   test "show has the tries of a delivery, oldest first, with what went out and what came back" do
     event = create_event
     create_delivery event, :delivered, [
@@ -162,6 +196,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   test "show asks the database as often for 3 deliveries as for 1" do
     one, three = [ 1, 3 ].map do |count|
+      Connection.destroy_all
       event = create_event
       count.times { create_delivery event, :failed, [ { response_code: 503, response_body: "busy" } ] * 4 }
       get event_path(event)

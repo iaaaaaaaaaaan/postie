@@ -6,15 +6,17 @@
     <ul class="list">
       <% @connections.each do |connection| %>
         <% held = @held.fetch(connection.id, 0) %>
+        <% status = connection_status(connection, held) %>
         <li class="list-item">
-          <div>
-            <%= link_to connection.name, edit_connection_path(connection), class: "list-title" %>
-            <% if (status = connection_status(connection, held)) %>
-              <p><%= status[:words] %></p>
+          <%# A frame, so a click changes this row alone, and the rows above it keep their place under the pointer. %>
+          <%= turbo_frame_tag connection do %>
+            <%= link_to connection.name, edit_connection_path(connection), class: "list-title", data: { turbo_frame: "_top" } %>
+            <span class="list-status"><%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %></span>
+            <div class="list-actions"><%= render "connections/pause_button", connection:, held:, size: :sm, autofocus: turbo_frame_request? %></div>
+            <% if status %>
+              <p class="list-details list-status"><%= status[:words] %></p>
             <% end %>
-          </div>
-          <span><%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %></span>
-          <div class="list-actions"><%= render "connections/pause_button", connection:, held:, size: :sm %></div>
+          <% end %>
         </li>
       <% end %>
     </ul>

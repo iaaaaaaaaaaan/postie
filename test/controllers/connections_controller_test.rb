@@ -27,7 +27,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       "deploys down since 09:00 UTC. Holding 36. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", "Pause" ],
     "down since the day before" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 18, 21), last_answer: "Slack did not answer in time.") }, 0, "Retrying",
       "deploys down since 18 Dec 21:00 UTC. The next event tries it. Last answer Slack did not answer in time.", "Pause" ],
-    "throttled" => [ -> { destination.update!(health: "throttled", next_turn_at: 2.minutes.from_now) }, 2, "Waiting · 2 held", "Slack asked postie to wait. 2 waiting, sending again in 2 minutes.", "Pause" ],
+    "throttled" => [ -> { destination.update!(health: "throttled", next_turn_at: 2.minutes.from_now) }, 2, "Waiting · 2 held", "deploys asked postie to wait. 2 waiting, sending again in 2 minutes.", "Pause" ],
     "catching up" => [ -> { destination.update!(health: "catching_up", next_turn_at: Time.current) }, 2, "Catching up · 2 held", "deploys answers again. Sending the 2 held, oldest first, up to 1 a second.", "Pause" ],
     "in line" => [ -> { destination.update!(next_turn_at: Time.current) }, 12, "Waiting · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ],
     "in line for a slow destination" => [ -> { update!(destination: Destination::Telegram.create!(name: "ops", bot_token: "1:#{"a" * 35}", chat_id: "-1")) }, 12, "Waiting · 12 held", "12 waiting, sending up to 20 a minute.", "Pause" ],
@@ -47,6 +47,19 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
         assert_select "#{place} button", button
       end
     end
+  end
+
+  test "a connection that bundles bursts says so on its page, when its destination takes bundles" do
+    { [ nil, 60 ] => "Events go out as they come.", [ 3, 60 ] => "The first 3 events in a minute go out one by one, and those after them as one message.",
+      [ 20, 900 ] => "The first 20 events in 15 minutes go out one by one, and those after them as one message." }.each do |(bundle_over, bundle_within), words|
+      @connection.update!(bundle_over:, bundle_within:)
+      get edit_connection_path(@connection)
+      assert_select "turbo-frame p", words
+    end
+
+    @connection.update!(destination: Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks"), transform: Transform.starter("http"))
+    get edit_connection_path(@connection)
+    assert_select "turbo-frame p", "Events go out as they come."
   end
 
   test "a connection whose events go out as they come needs no words in the list" do

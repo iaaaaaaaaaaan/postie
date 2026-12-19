@@ -40,6 +40,16 @@ class Delivery < ApplicationRecord
     connection.hold if pending?
   end
 
+  # How many due deliveries the destination gets before this one, in its line.
+  def ahead
+    Delivery.waiting.due.where(connection: destination.connections, id: ...id).count
+  end
+
+  # How many others went out in the same message. They were delivered at the same moment.
+  def others_in_message
+    bundle_at && delivered? ? connection.deliveries.where(delivered_at:, bundle_at:).count - 1 : 0
+  end
+
   # Sends it now, or lets it wait for its turn. Only the first of a bundle has a job, so it brings the others along.
   def deliver_or_line_up
     if destination.line? || connection.bundles? || bundle_at
@@ -93,9 +103,10 @@ class Delivery < ApplicationRecord
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
       outcome = Conversation.join(connection, sent.thread) { |conversation| destination.deliver(message.with(conversation:)) }
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
-      again_at = Time.current + (outcome.wait || backoff) if outcome.is_a?(Destination::Retry)
+      answered_at = Time.current
+      again_at = answered_at + (outcome.wait || backoff) if outcome.is_a?(Destination::Retry)
 
-      deliveries.each { it.keep(outcome, again_at:, sent_at:, duration:) }
+      deliveries.each { it.keep(outcome, answered_at:, again_at:, sent_at:, duration:) }
       deliveries.find(&:pending?)&.then { DeliveryJob.set(wait_until: again_at).perform_later(it.id) }
       [ outcome, sent_at ]
     rescue Destination::Unsendable => error
@@ -103,11 +114,11 @@ class Delivery < ApplicationRecord
       nil
     end
 
-    def keep(outcome, again_at:, **attempt)
+    def keep(outcome, answered_at:, again_at:, **attempt)
       record(**attempt, **outcome.exchange.to_h)
 
       case outcome
-      in Destination::Delivered then update!(status: :delivered, delivered_at: Time.current, last_error: nil)
+      in Destination::Delivered then update!(status: :delivered, delivered_at: answered_at, last_error: nil)
       in Destination::Rejected then end_as :failed
       in Destination::Retry then again_at > give_up_at ? end_as(:failed, GAVE_UP) : update!(next_attempt_at: again_at, last_error: nil)
       end

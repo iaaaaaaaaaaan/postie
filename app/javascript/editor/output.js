@@ -46,11 +46,11 @@ export class OutputPane {
       bundleHintTarget.textContent = cannot
       return bundlePreviewTarget.replaceChildren()
     }
-    const on = bundleTarget.checked, alone = this.editor.threading.thread ? " It joins no thread." : ""
+    const on = bundleTarget.checked, alone = this.editor.threading.thread ? " That message joins no thread." : ""
     const sent = on ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
     const name = chosen.textContent
     bundleHintTarget.textContent = on
-      ? `Past ${over.value} events within ${within.selectedOptions[0].textContent}, the rest of that time goes as one message, a line each, as many as fit ${name}.${alone}${sent.length > 1 ? ` Below: the last ${sent.length} events, bundled.` : ""}`
+      ? `The first ${over.value} events in ${within.selectedOptions[0].textContent} go to ${name} one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them.${alone}${sent.length > 1 ? ` Below: the last ${sent.length} events as one message.` : ""}`
       : `Off: each event goes to ${name} as a message of its own.`
     bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.bundled(sent[0].input, this.editor.bundle(sent.toReversed(), Number(within.value))) ] : []))
   }
