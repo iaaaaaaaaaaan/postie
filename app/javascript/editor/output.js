@@ -86,16 +86,19 @@ export class OutputPane {
     const result = state.results[state.selected]
     if (state.unanswered) return [ h("p", { class: "editor-note", text: "postie could not run this. Reload the page to try again." }) ]
     if (!result) return [ h("p", { class: "editor-note", text: "Running the code…" }) ]
-    const status = STATUS[result.status]
-    const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? this.reason(result) : result.message
+    // The flow sends it, and the destination never gets it, such as an event that an agent caused itself.
+    const turnedAway = result.status === "send" && state.request?.id === input.event.id && state.request.turned_away
+    const outcome = turnedAway ? "skip" : result.status
+    const status = STATUS[outcome]
+    const why = turnedAway || (result.status === "send" ? destination.words.becomes : result.status === "skip" ? this.reason(result) : result.message)
     const out = [
-      h("div", { class: `alert ${status.tone} output-status`, "data-status": result.status }, icon(status.icon),
+      h("div", { class: `alert ${status.tone} output-status`, "data-status": outcome }, icon(status.icon),
         h("div", null, h("p", { class: "alert-title", text: `${status.label} · ${this.editor.describe(input)} #${input.event.id}` }), h("p", { text: why })))
     ]
     const { obstacle } = this.editor.chosen.dataset
-    const warnings = [ obstacle, ...(result.status === "send" ? result.missing || [] : []) ].filter(Boolean)
+    const warnings = [ obstacle, ...(outcome === "send" ? result.missing || [] : []) ].filter(Boolean)
     if (warnings.length) out.push(h("div", { class: "alert tone-warning output-warnings" }, icon("alert"), h("div", null, warnings.map((text) => h("p", { text })))))
-    if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
+    if (outcome === "send") out.push(...this[destination.frame](result.payload, input, result))
     if (result.logs && result.logs.length) out.push(h("h3", { class: "output-title", text: "console.log" }), h("pre", { class: "output-payload", tabindex: "0", text: result.logs.join("\n") }))
     return out
   }

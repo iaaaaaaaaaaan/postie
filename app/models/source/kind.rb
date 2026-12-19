@@ -274,7 +274,7 @@ class Source::Kind
       sends: ->(webhook) { webhook.dig("events", 0, "action").is_a?(String) && webhook.dig("events", 0, "resource").is_a?(Hash) },
       names: ->(webhook) { [ webhook.dig("events", 0, "resource", "resource_type"), webhook.dig("events", 0, "action") ] },
       # One webhook can have the events of several people.
-      actors: ->(webhook) { webhook.fields["events"].each_index.map { webhook.dig("events", it, "user", "gid") } },
+      actors: ->(webhook) { Array.wrap(webhook.fields["events"]).each_index.map { webhook.dig("events", it, "user", "gid") } },
       receipt: OK,
       handshake: Source::Handshake.new(
         says: "Asana checks this URL with a POST request that has a secret, and waits 10 seconds for postie to send it back. postie keeps the secret, and checks each webhook with it. A heartbeat comes every 8 hours.",

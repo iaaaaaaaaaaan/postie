@@ -16,7 +16,7 @@ class Destinations::PreviewsController < ApplicationController
 
       case outcome
       in Transform::Sent(payload:, shown:, missing:, thread:)
-        request = destination.preview(Destination::Message.new(id: "postie-…", payload:, event:, subscription:)) if event.id == params[:event_id].to_i
+        request = request_of(destination, event, payload, subscription) if event.id == params[:event_id].to_i
         result.merge(status: "send", payload:, shown:, missing:, thread:, request:)
       in Transform::Skipped
         result.merge(status: "skip")
@@ -25,5 +25,14 @@ class Destinations::PreviewsController < ApplicationController
       end
     rescue Destination::Unsendable => error
       result.merge(status: "error", message: error.message)
+    end
+
+    # The request that would go out, or why a subscription keeps this event from its agent.
+    def request_of(destination, event, payload, subscription)
+      if (reason = subscription&.turns_away(event))
+        { turned_away: reason }
+      else
+        destination.preview(Destination::Message.new(id: "postie-…", payload:, event:, subscription:))
+      end
     end
 end

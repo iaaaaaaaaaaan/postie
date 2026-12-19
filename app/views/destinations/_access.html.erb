@@ -1,7 +1,7 @@
 <%# locals: (destination:) -%>
 <%= render "ui/panel", title: "Access", actions: render("destinations/replace_access_token_dialog", destination:) do %>
   <div class="stack">
-    <p>Give these two to the agent. It signs in with the token as a bearer token, and subscribes to the events that it wants.</p>
+    <p>The agent needs this address and its access token. It signs in with the token as a bearer token, and subscribes to the events that it wants.</p>
     <%= render "ui/code_block", title: "MCP server", code: mcp_url %>
     <% if flash[:access_token] %>
       <div class="stack" data-turbo-temporary>

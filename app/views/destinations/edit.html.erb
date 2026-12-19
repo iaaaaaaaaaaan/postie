@@ -3,6 +3,8 @@
 <%= render "destinations/form", destination: @destination, submit: "Save" %>
 <%= render "destinations/signing_secret", destination: @destination if @destination.signed? %>
 <% if @destination.class.subscribes? %>
-  <%= render "destinations/access", destination: @destination %>
+  <%# A token that is shown only once comes first, and after that what a person has to decide. %>
+  <%= render "destinations/access", destination: @destination if flash[:access_token] %>
   <%= render "destinations/subscriptions", destination: @destination %>
+  <%= render "destinations/access", destination: @destination unless flash[:access_token] %>
 <% end %>

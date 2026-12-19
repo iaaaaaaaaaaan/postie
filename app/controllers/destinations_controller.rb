@@ -23,6 +23,8 @@ class DestinationsController < ApplicationController
   end
 
   def edit
+    # Or the back button of the browser would show the token a second time.
+    no_store if flash[:access_token]
   end
 
   def update

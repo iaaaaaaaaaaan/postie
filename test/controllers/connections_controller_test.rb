@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/agent_test_helper"
 
 class ConnectionsControllerTest < ActionDispatch::IntegrationTest
+  include AgentTestHelper
+
   setup do
     sign_in_as users(:one)
     @source, @destination = sources(:github), destinations(:deploys)
@@ -47,6 +50,33 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
         assert_select "#{place} button", button
       end
     end
+  end
+
+  test "nobody connects an AI agent, which asks for a source by itself" do
+    agent = create_agent
+    get new_connection_path
+    assert_select "select[name='connection[destination_id]'] option", text: agent.name, count: 0
+
+    assert_no_difference -> { Connection.count } do
+      post connections_path, params: { connection: { source_id: @source.id, destination_id: agent.id, transform: Transform.starter("agent").to_json } }
+    end
+    assert_response :unprocessable_content
+  end
+
+  test "what an agent asked for has a transform of its own, and stays between its source and the agent" do
+    connection = subscription_of(create_agent, "https://agent.example.com/hooks").connection
+    get edit_connection_path(connection)
+    assert_equal [ "github", "Release bot" ], css_select(".editor-header option").map(&:text)
+
+    patch connection_path(connection), params: { connection: { transform: { mode: "javascript", code: "return { data: { ref: body.ref } }" }.to_json } }
+    assert_redirected_to connections_path
+    assert_equal "javascript", connection.reload.transform["mode"]
+
+    [ { source_id: sources(:shop).id }, { destination_id: @destination.id } ].each do |change|
+      patch connection_path(connection), params: { connection: change }
+      assert_response :unprocessable_content
+    end
+    assert_equal [ @source, "agent" ], connection.reload.then { [ it.source, it.destination.kind ] }
   end
 
   test "a connection whose events go out as they come needs no words in the list" do

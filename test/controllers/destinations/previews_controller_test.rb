@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/agent_test_helper"
 
 class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
+  include AgentTestHelper
+
   setup do
     sign_in_as users(:one)
     @event = events(:push)
@@ -27,6 +30,22 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     preview destination, { mode: "javascript", code: "return { body, headers: { 'webhook-id': '1' } }" }
 
     assert_equal [ "error", "postie sets webhook-id itself." ], response.parsed_body["results"].last.values_at("status", "message")
+  end
+
+  test "an agent gets its event as MCP Events has it, and never its own doing" do
+    agent = create_agent(acts_as: "octocat")
+    subscription = subscription_of(agent, "https://agent.example.com/hooks?key=a-secret", approved: false)
+
+    preview agent, Transform.starter("agent"), subscription_id: subscription.id
+    request = response.parsed_body["results"].last["request"]
+    assert_equal "POST https://agent.example.com/hooks?key=••••••••", request["request_line"]
+    assert_equal [ "postie-event-#{@event.id}", "webhook.received", @event.payload ], JSON.parse(request["request_body"]).values_at("eventId", "name", "data")
+    assert_equal subscription.uid, request["request_headers"]["x-mcp-subscription-id"]
+    assert_no_match(/a-secret|whsec_/, response.body)
+
+    @event.update_columns(body: { sender: { login: "Octocat" } }.to_json)
+    preview agent, Transform.starter("agent"), subscription_id: subscription.id
+    assert_equal({ "turned_away" => "Octocat caused this event, and that is Release bot itself. postie never sends an agent its own doing." }, response.parsed_body["results"].last["request"])
   end
 
   test "a flow of steps and Slack go the same way" do
@@ -78,7 +97,7 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def preview(destination, transform)
-      post destination_preview_path(destination), params: { transform: transform.to_json, event_id: @event.id, event_ids: [ @event.id, @other.id ] }, as: :json
+    def preview(destination, transform, **subscription)
+      post destination_preview_path(destination, **subscription), params: { transform: transform.to_json, event_id: @event.id, event_ids: [ @event.id, @other.id ] }, as: :json
     end
 end

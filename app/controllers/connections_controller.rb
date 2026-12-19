@@ -34,8 +34,9 @@ class ConnectionsController < ApplicationController
   end
 
   def destroy
+    agent = @connection.destination if @connection.subscription
     @connection.destroy!
-    redirect_to @connection.subscription ? edit_destination_path(@connection.destination) : connections_path, status: :see_other, notice: "Deleted #{@connection.name}."
+    redirect_to agent ? edit_destination_path(agent) : connections_path, status: :see_other, notice: "Deleted #{@connection.name}."
   end
 
   private

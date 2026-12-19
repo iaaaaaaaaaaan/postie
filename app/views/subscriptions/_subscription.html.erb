@@ -26,10 +26,10 @@
   <% unless subscription.closed? %>
     <div class="list-details stack">
       <%= form_with model: subscription, namespace: subscription.id, class: "form-narrow" do |form| %>
-        <%= form.select :per_hour, Subscription::PER_HOUR, label: "Most an hour" %>
-        <%= form.submit "Save", variant: :secondary, aria: { label: "Save the most an hour for #{connection.name}" } %>
+        <%= form.select :per_hour, Subscription::PER_HOUR, label: "Most events an hour" %>
+        <%= form.submit "Save", variant: :secondary, aria: { label: "Save the most events an hour for #{connection.name}" } %>
       <% end %>
-      <p>Past it, events wait and none is lost. The agent hears that they are delayed.</p>
+      <p>Past that, events wait and none is lost. The agent hears that they are delayed.</p>
       <% if (own = own_doings_in_words(subscription.source, destination)) %>
         <p><%= own %></p>
       <% end %>

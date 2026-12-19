@@ -84,6 +84,23 @@ class Source::KindTest < ActiveSupport::TestCase
     assert_nil Source::Kind::GENERIC.sender_id(Webhook.new(body: '{"id":"1"}'))
   end
 
+  test "who acted, where the sender says it" do
+    {
+      "github" => [ %w[ ana ], { sender: { login: "ana" }, issue: { user: { login: "ben" } } } ],
+      "trello" => [ %w[ ana ], { action: { memberCreator: { username: "ana" } } } ],
+      "asana" => [ %w[ 1201 1202 ], { events: [ { user: { gid: "1201" } }, { user: { gid: "1202" } } ] } ]
+    }.each do |key, (names, payload)|
+      kind = Source::Kind.find(key)
+      assert kind.says_who_acted?
+      assert_equal names, kind.actors(Webhook.new(body: payload.to_json)), key
+    end
+
+    [ {}, { sender: "ana" }, { sender: { login: nil } }, { events: "none" }, { events: [ 1, { user: nil } ] }, { action: [] }, [ 1 ] ].each do |payload|
+      Source::Kind::ALL.each { |kind| assert_empty kind.actors(Webhook.new(body: payload.to_json)).compact_blank, "#{kind.key} #{payload}" }
+    end
+    assert_not Source::Kind.find("stripe").says_who_acted?
+  end
+
   test "the editor of a connection knows the same kinds, and names events the same" do
     vm = Quickjs::VM.new
     vm.eval_code(Transform::SOURCE)

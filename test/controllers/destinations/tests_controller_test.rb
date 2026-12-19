@@ -1,8 +1,8 @@
 require "test_helper"
-require "test_helpers/endpoint_test_helper"
+require "test_helpers/agent_test_helper"
 
 class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
-  include EndpointTestHelper
+  include AgentTestHelper
 
   setup { sign_in_as users(:one) }
 
@@ -20,6 +20,27 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     assert signed?(first, destination.signing_secret)
     assert_match(/\Apostie-test-\h{16}\z/, first.headers["webhook-id"])
     assert_not_equal first.headers["webhook-id"], second.headers["webhook-id"]
+  end
+
+  test "a test goes to an agent that a person approved, and to no other" do
+    endpoint = start_agent_endpoint
+    agent = create_agent(acts_as: "octocat")
+    subscription = subscription_of(agent, "#{endpoint.url}/hooks", approved: false)
+
+    send_test agent, Transform.starter("agent"), subscription_id: subscription.id
+    assert_equal [ "skip", "Nothing goes to Release bot before you approve its subscription." ], response.parsed_body.values_at("status", "text")
+
+    subscription.approve(users(:one))
+    2.times { send_test agent, Transform.starter("agent"), subscription_id: subscription.id }
+    assert_equal [ "send", "The agent answered 204 No Content." ], response.parsed_body.values_at("status", "text")
+    first, second = Array.new(2) { endpoint.requests.pop(true) }
+    assert signed?(first, SECRET)
+    assert_not_equal(*[ first, second ].map { JSON.parse(it.body)["eventId"] }, "or the agent would drop the second one")
+
+    events(:push).update_columns(body: { sender: { login: "octocat" } }.to_json)
+    send_test agent, Transform.starter("agent"), subscription_id: subscription.id
+    assert_equal "skip", response.parsed_body["status"]
+    assert_empty endpoint.requests
   end
 
   {
@@ -89,7 +110,7 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def send_test(destination, transform)
-      post destination_test_path(destination), params: { transform: transform.to_json, event_id: events(:push).id }, as: :json
+    def send_test(destination, transform, **subscription)
+      post destination_test_path(destination, **subscription), params: { transform: transform.to_json, event_id: events(:push).id }, as: :json
     end
 end

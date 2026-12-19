@@ -41,9 +41,10 @@ class Event < ApplicationRecord
   end
 
   # Who acted, by the logins that the sender gives them, or empty when it does not say. An unknown one is an empty text.
+  # The webhook shows who sent it, and where it does not, the source is of a kind.
   def actors
     webhook = Webhook.new(headers:, body:)
-    Source::Kind.of(webhook).actors(webhook)
+    [ Source::Kind.of(webhook), source.sender ].compact.find(&:says_who_acted?)&.actors(webhook) || []
   end
 
   # What a transform reads. The editor gets the same JSON as the server.

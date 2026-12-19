@@ -264,10 +264,22 @@ class SubscriptionTest < ActiveSupport::TestCase
     assert_equal [ "ben", [ "1201", "1300" ], [ "1201", nil ] ], @got
   end
 
+  test "a webhook says who acted by what it looks like, or by the kind of its source" do
+    @agent.update!(acts_as: "octocat")
+    [ sources(:github), sources(:shop) ].each { subscription_of(@agent, @url, source: it) }
+    payload = { sender: { login: "octocat" } }
+    receive(n: "a GitHub source", **payload)
+    sources(:shop).events.create!(headers: { "x-github-event" => "push" }, body: { n: "a GitHub webhook", **payload }.to_json)
+    receive(sources(:shop), n: "neither", **payload)
+    run_jobs_for 1.minute
+
+    assert_equal [ "neither" ], @got
+  end
+
   test "a login of a person elsewhere in the event is not who acted" do
     @agent.update!(acts_as: "octocat")
     subscription_of(@agent, @url)
-    receive n: 1, sender: { login: "octocat" }
+    receive n: 1, issue: { user: { login: "octocat" } }, sender: { login: "ana" }
     sources(:github).events.create!(headers: { "x-github-event" => "push" }, body: { n: 2, pusher: { name: "octocat" }, sender: { login: "ana" } }.to_json)
     run_jobs_for 1.minute
 
