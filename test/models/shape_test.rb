@@ -94,16 +94,33 @@ class ShapeTest < ActiveSupport::TestCase
     end
   end
 
-  test "a sample from postie and a request that was let in later teach nothing" do
+  test "a sample from postie, a request that was let in later and a repeat teach nothing" do
     connection = connect("sender.login")
     stream_to(@source, :github, 100, random: Random.new(1))
-    let_in, samples = stream_to(@source, :github, 20, random: Random.new(2)) { |payload, _| payload.except(:sender) }.each_slice(10).to_a
+    let_in, samples, repeats = stream_to(@source, :github, 30, random: Random.new(2)) { |payload, _| payload.except(:sender) }.each_slice(10).to_a
     Event.where(id: let_in).update_all(refused_at: Time.current)
+    Event.where(id: repeats).update_all(repeat_of_id: Event.minimum(:id))
     Event.where(id: samples).update_all("headers = headers || '{\"user-agent\":\"postie\"}'")
 
     judge
 
     assert_empty connection.lost_fields
+  end
+
+  test "a form and a text have a shape too, and each kind of sender names its topics" do
+    connect("From", "text")
+    [ [ "From=%2B14155550100&MessageSid=SM1&AccountSid=AC1&MessageStatus=sent", "application/x-www-form-urlencoded" ], [ "The disk is full", "text/plain" ] ].each do |body, type|
+      travel_to(1.minute.ago) { @source.receive(Webhook.new(body:, headers: { "content-type" => type })) }
+    end
+    judge
+    assert_equal [ "", "SMS · sent" ], @source.shapes.order(:topic).map(&:topic)
+    assert_includes @source.shapes.find_by!(topic: "SMS · sent").fields, "body.From"
+
+    topics = Source::Kind::ALL.to_h { |kind| [ kind.key, kind.sample.then { |sample| kind.topic(Webhook.new(headers: sample.headers, body: sample.body)) } ] }
+    assert_equal({
+      "github" => "push", "stripe" => "payment_intent.succeeded", "shopify" => "orders/create", "trello" => "createCard", "dropbox" => nil, "meta" => "page · feed",
+      "asana" => "task · changed", "sns" => "Notification", "twilio" => "SMS", "uptime" => "down", "generic" => nil
+    }, topics)
   end
 
   test "only what this message sent counts as a blank" do
