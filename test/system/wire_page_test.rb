@@ -91,13 +91,13 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line", text: "needle"
 
     # Without its controller, the field does not search by itself.
-    page.execute_script "document.querySelector('.wire-find').dataset.controller = ''"
+    page.execute_script "document.querySelector('.wire-filters').dataset.controller = ''"
     fill_in "Find in events", with: "need"
     receive_event(@github, body: '{"note":"haystack"}')
     assert_selector ".line", text: "haystack"
     assert_field "Find in events", with: "need"
 
-    page.execute_script "document.querySelector('.wire-find').dataset.controller = 'filter'"
+    page.execute_script "document.querySelector('.wire-filters').dataset.controller = 'filter'"
     find_field("Find in events").send_keys "le"
     assert_no_selector ".line", text: "haystack"
     assert_selector ".line", text: "needle"
@@ -137,7 +137,7 @@ class WirePageTest < ApplicationSystemTestCase
     find("[aria-label='How far back']").select "Last hour"
     receive_event(@github)
 
-    assert_current_path root_path(find: "", range: "hour"), wait: 10
+    assert_filters range: "hour"
   end
 
   test "the page goes on after a form that did not arrive" do
@@ -189,17 +189,40 @@ class WirePageTest < ApplicationSystemTestCase
     receive_event(sources(:shop), body: '{"note":"fine"}')
     sign_in_as users(:one)
 
-    click_on "Needs attention"
+    check "Needs attention"
     assert_no_selector ".line", text: "fine"
     find("[aria-label='How far back']").select "Last hour"
-    assert_current_path root_path(attention: 1, find: "", range: "hour")
+    assert_filters attention: 1, range: "hour"
 
     find(".line", text: "broken").find("a").click
     assert_selector "h1", text: "Event #{failed.id}"
     click_on "Back to the wire"
 
-    assert_current_path root_path(attention: 1, find: "", range: "hour")
+    assert_filters attention: 1, range: "hour"
     assert_selector ".line", count: 1
+  end
+
+  { "before the first one leaves" => false, "while the first one is on its way" => true }.each do |moment, on_its_way|
+    test "a person who uses one filter after another #{moment} gets both" do
+      receive_event(@github, body: '{"note":"beat 1"}')
+      receive_event(@github, body: '{"note":"other"}')
+      receive_event(sources(:shop), body: '{"note":"beat 2"}')
+      sign_in_as users(:one)
+      visit root_path
+      slow_down 1500
+
+      fill_in "Find in events", with: "beat"
+      assert_selector ".wire-filters[aria-busy]" if on_its_way
+      choose "github"
+      assert_selector ".line", count: 1, text: "beat 1", wait: 10
+      assert_filters source_id: @github.id, find: "beat"
+
+      choose "shop"
+      assert_selector ".wire-filters[aria-busy]" if on_its_way
+      fill_in "Find in events", with: "other"
+      assert_selector ".empty-state", text: "“other”", wait: 10
+      assert_filters source_id: sources(:shop).id, find: "other"
+    end
   end
 
   test "older events come under the ones on the page, which does not jump" do
@@ -294,6 +317,10 @@ class WirePageTest < ApplicationSystemTestCase
   end
 
   private
+    def assert_filters(**filters)
+      assert_current_path "/?#{URI.encode_www_form({ source_id: "", attention: nil, find: "", range: "", **filters }.compact)}", wait: 10
+    end
+
     def slow_down(milliseconds)
       cdp "Network.enable"
       cdp "Network.emulateNetworkConditions", offline: false, latency: milliseconds, downloadThroughput: -1, uploadThroughput: -1

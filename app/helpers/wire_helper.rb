@@ -40,10 +40,9 @@ module WireHelper
     render "wire/lines/#{kind}", kind.to_sym => line
   end
 
-  def wire_chip(label, href, on:, count: nil, icon: nil)
-    link_to href, class: "chip", aria: { current: ("true" if on) }, data: { turbo_action: "replace" } do
-      safe_join([ (ui_icon(icon) if icon), tag.span(label), (tag.span(count, class: "chip-count") if count) ].compact, " ")
-    end
+  # A filter with its field, and not a link, which would carry the other filters as they were when the page was made.
+  def wire_chip(label, field, count: nil, icon: nil)
+    tag.label safe_join([ field, (ui_icon(icon) if icon), tag.span(label), (tag.span(count, class: "chip-count") if count) ].compact, " "), class: "chip"
   end
 
   def ago(time)

@@ -107,11 +107,11 @@
   <% end %>
 
   <%= render "components/section", title: "Filter chips" do %>
-    <nav class="chips" aria-label="Show events from">
-      <%= wire_chip "All sources", "#", on: true, count: "1,018" %>
-      <%= wire_chip "github", "#", on: false, count: "912" %>
-      <%= wire_chip "Needs attention", "#", on: false, icon: :x_circle %>
-    </nav>
+    <div class="chips" role="group" aria-label="Show events from">
+      <%= wire_chip "All sources", radio_button_tag(:chip, "all", true), count: "1,018" %>
+      <%= wire_chip "github", radio_button_tag(:chip, "github"), count: "912" %>
+      <%= wire_chip "Needs attention", check_box_tag(:attention), icon: :x_circle %>
+    </div>
   <% end %>
 
   <%= render "components/section", title: "Panel and bar chart" do %>

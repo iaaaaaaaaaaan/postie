@@ -1,25 +1,22 @@
 <%# locals: (wire:, sources:) -%>
-<% to = ->(**changes) { root_path(wire.with(before: nil, limit: nil, **changes)) } %>
-<div class="wire-filters">
-  <nav class="chips" aria-label="Show events from">
-    <%= wire_chip "All sources", to.(source_id: nil), on: wire.source.nil?, count: counted(sources) %>
+<% choose = { action: "filter#submit" } %>
+<%= form_with url: root_path, method: :get, class: "wire-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do %>
+  <div class="chips" role="group" aria-label="Show events from">
+    <%= wire_chip "All sources", radio_button_tag(:source_id, "", wire.source.nil?, data: choose), count: counted(sources) %>
     <% sources.each do |source| %>
-      <%= wire_chip source.name, to.(source_id: source.id), on: wire.source == source, count: counted([ source ]) %>
+      <%= wire_chip source.name, radio_button_tag(:source_id, source.id, wire.source == source, data: choose), count: counted([ source ]) %>
     <% end %>
-    <%= wire_chip "Needs attention", to.(attention: (1 unless wire.attention?)), on: wire.attention?, icon: :x_circle %>
-  </nav>
+    <%= wire_chip "Needs attention", check_box_tag(:attention, 1, wire.attention?, data: choose), icon: :x_circle %>
+  </div>
 
-  <%= form_with url: root_path, method: :get, class: "wire-find", data: { controller: "filter", turbo_action: "replace" } do %>
-    <% wire.with(find: nil, range: nil, before: nil, limit: nil).each do |name, value| %>
-      <%= hidden_field_tag name, value, id: nil %>
-    <% end %>
-    <%= search_field_tag :find, wire.find, id: "wire-find", class: "input", placeholder: "Find in events", autocomplete: "off", autocapitalize: "off", spellcheck: false,
+  <div class="wire-find">
+    <%= search_field_tag :find, wire.find, id: "wire-find", class: "input", placeholder: "Find in events", autocapitalize: "off", spellcheck: false,
           aria: { label: "Find in events" }, data: { action: "filter#type" } %>
     <div class="select">
       <%= select_tag :range, options_for_select(WireHelper::RANGES.invert, wire.range), id: "wire-range", class: "input", include_blank: "Any time",
-            aria: { label: "How far back" }, data: { action: "filter#submit" } %>
+            aria: { label: "How far back" }, data: choose %>
       <%= ui_icon :chevron_down %>
     </div>
     <%= ui_button "Find", type: "submit", class: "wire-find-go" %>
-  <% end %>
-</div>
+  </div>
+<% end %>

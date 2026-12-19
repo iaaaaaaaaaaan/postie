@@ -127,13 +127,15 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path(source_id: @github.id, find: "a", range: "day", limit: 100)
 
-    chips = css_select(".chip").to_h { |chip| [ chip.text.squish, [ chip["href"], chip["aria-current"] ] ] }
-    assert_equal [ root_path(find: "a", range: "day"), nil ], chips["All sources 1"]
-    assert_equal [ root_path(source_id: @github.id, find: "a", range: "day"), "true" ], chips["github 1"]
-    assert_equal [ root_path(source_id: @github.id, find: "a", range: "day", attention: 1), nil ], chips["Needs attention"]
-    assert_equal [ [ "source_id", @github.id.to_s ] ], css_select(".wire-find input[type=hidden]").map { [ it["name"], it["value"] ] }
-    assert_select ".wire-find input[name=find][value=a]"
-    assert_select ".wire-find option[selected]", "Last day"
+    assert_select "form[action='/'][method=get]" do
+      chips = css_select(".chip").to_h { |chip| [ chip.text.squish, chip.at("input").then { [ it["name"], it["value"], it["checked"] ] } ] }
+      assert_equal [ "source_id", "", nil ], chips["All sources 1"]
+      assert_equal [ "source_id", @github.id.to_s, "checked" ], chips["github 1"]
+      assert_equal [ "attention", "1", nil ], chips["Needs attention"]
+      assert_select "input[name=find][value=a]"
+      assert_select "select[name=range] option[selected]", "Last day"
+      assert_select "input[type=hidden], input[name=limit], input[name=before]", 0
+    end
   end
 
   {
