@@ -1,34 +1,39 @@
-// The earlier messages of a connection, in the list that the page brings. "Use this version" puts one into the editor
-// as a draft, so the preview and the recent events show what it does before anyone saves it.
-import { h } from "editor/dom"
-
+// The earlier messages of a connection, in the list that the page brings, and the drafts that gave way to another one.
+// "Use this version" puts a version into the editor as a draft, so the preview and the recent events show what it does
+// before anyone saves it. What was there before comes back with "Back to your draft".
 export class History {
-  constructor(editor, element) {
+  constructor(editor, element, { kept = [], known = [] } = {}) {
     this.editor = editor
-    this.element = element || h("div", { hidden: true }) // a new connection has none
-    this.rows = [ ...this.element.querySelectorAll("[data-version]") ]
-    this.back = this.element.querySelector("[data-back]")
-    this.before = null // what a version replaced, when nothing else keeps it
-    if (this.rows.length && "saved" in this.element.dataset) this.remember(this.rows[0])
+    this.element = element
+    this.rows = [ ...element.querySelectorAll("[data-version]") ]
+    this.back = element.querySelector("[data-back]")
+    this.kept = kept // what the editor held, the last one at the end
+    this.known = known // the draft that each version made here, the last one first
+    const { saved } = element.dataset
+    if (saved && !known.length) this.remember(this.rows[0], editor.draftOf(JSON.parse(saved)))
   }
 
   // The version that the draft still is.
   get used() {
-    return this.inDraft?.draft === this.editor.draft() ? this.inDraft.row : null
+    const draft = this.editor.draft()
+    return this.known.find((one) => one.draft === draft)
   }
 
-  remember(row) {
-    this.inDraft = { row, draft: this.editor.draft() }
+  remember(row, draft = this.editor.draft()) {
+    const version = row?.dataset.version
+    this.known = [ { version, draft }, ...this.known.filter((one) => one.version !== version) ]
   }
 
   render() {
-    const { used } = this
+    const version = this.used?.version
     for (const row of this.rows) {
-      row.querySelector("[data-in-draft]")?.toggleAttribute("hidden", row !== used) // the saved one does not say it
-      row.querySelector("button").hidden = row === used
+      const used = row.dataset.version === version
+      row.querySelector("[data-in-draft]")?.toggleAttribute("hidden", !used) // the saved one does not say it
+      row.querySelector("button").hidden = used
       row.querySelector("[data-made-for]").hidden = row.dataset.kind === this.editor.kind
     }
-    if (this.back) this.back.hidden = !this.before
+    this.back.hidden = !this.kept.length
+    this.back.querySelector("p").textContent = this.kept.length > 1 ? `${this.kept.length} earlier drafts are not saved, and still here.` : "What you had before is not saved, and still here."
   }
 
   async use(row) {
@@ -41,7 +46,7 @@ export class History {
       return this.editor.notice("postie could not load this version. Try again.")
     }
     const { editor } = this
-    if (!this.used) this.before = { kind: editor.kind, transform: JSON.parse(editor.draft()) }
+    if (this.unsaved) this.keep()
     const lost = editor.use(version)
     this.remember(row)
     editor.changed({ rerender: true })
@@ -56,10 +61,20 @@ export class History {
     return `${kind === editor.kind ? "This version is now the draft." : `This version was made for ${title}. ${changes}`} The connection changes when you save.`
   }
 
+  // Whether the editor has anything that no version has.
+  get unsaved() {
+    return !this.used || this.editor.hidesCode
+  }
+
+  keep(work = this.editor.work()) {
+    this.kept.push(work)
+  }
+
+  // The drafts take turns, so that none of them is lost.
   restore() {
-    const { editor, before } = this
-    this.before = null
-    editor.use(before)
+    const { editor } = this, work = this.kept.pop()
+    if (this.unsaved) this.kept.unshift(editor.work())
+    editor.resume(work)
     editor.changed({ rerender: true })
     editor.focusTransform()
   }

@@ -49,6 +49,94 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_equal [ "Saved" ], all(".history-version:first-child .badge").map(&:text)
   end
 
+  test "a draft that the browser brought back gives way to a version, and comes back" do
+    connection = connect_as users(:one), "Someone pushed"
+    save_as users(:one), connection, "Somebody pushed"
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-gap", text: "Somebody pushed").send_keys " a commit"
+    leave_and_go_back
+    assert_preview "Somebody pushed a commit"
+    use_version 2
+    assert_preview "Someone pushed"
+    assert_button "Back to your draft"
+    leave_and_go_back
+    assert_preview "Someone pushed"
+    assert_selector ".history-version:last-child", text: "In the draft"
+    click_on "Back to your draft"
+    assert_preview "Somebody pushed a commit"
+    assert_no_button "Back to your draft"
+
+    visit new_connection_path
+    find(".flow-gap", match: :first).send_keys "Mine: "
+    leave_and_go_back
+    assert_preview(/\AMine: /)
+  end
+
+  test "every draft that gave way comes back" do
+    connection = connect_as users(:one), "First"
+    save_as users(:one), connection, "Second"
+    save_as users(:one), connection, "Third"
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-gap", text: "Third").send_keys " draft"
+    use_version 2
+    find(".flow-gap", text: "Second").send_keys " draft"
+    use_version 3
+    assert_preview "First"
+    assert_text "2 earlier drafts are not saved, and still here."
+
+    [ "Second draft", "Third draft", "Second draft" ].each do |draft|
+      click_on "Back to your draft"
+      assert_preview draft
+      assert_text "What you had before is not saved, and still here."
+    end
+  end
+
+  test "code that a person wrote stays behind the steps, and comes back" do
+    connection = connect_as users(:one), "First"
+    save_as users(:one), connection, "Second"
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    click_on "JavaScript"
+    fill_in "JavaScript", with: "return { text: 'By hand' }"
+    assert_preview "By hand"
+    click_on "Visual"
+    assert_text "Code does not turn back into steps, so these are as you left them."
+    use_version 2
+    assert_preview "First"
+    click_on "Back to your draft"
+    assert_preview "Second"
+    leave_and_go_back
+    click_on "JavaScript"
+    assert_preview "By hand"
+
+    click_on "Visual"
+    find(".flow-gap", text: "Second").send_keys " draft"
+    click_on "JavaScript"
+    assert_text "Your own code is still here, under Back to your draft."
+    assert_preview "Second draft"
+    click_on "Back to your draft"
+    assert_field "JavaScript", with: "return { text: 'By hand' }"
+    assert_preview "By hand"
+  end
+
+  test "code that only postie wrote is no draft" do
+    connection = connect_as users(:one), "First"
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    click_on "JavaScript"
+    click_on "Visual"
+    find(".flow-gap", text: "First").send_keys " draft"
+    click_on "JavaScript"
+    assert_preview "First draft"
+    assert_no_button "Back to your draft"
+  end
+
   test "a version that was made for another kind of destination says so, and gives what this kind can take" do
     connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
     connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } })
@@ -128,6 +216,22 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_no_text "changed the shape of its events"
   end
 
+  test "the keyboard goes on from the message after Got it, at any width" do
+    travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+    lose_sender
+    sign_in_as users(:one)
+
+    { 1440 => "Visual", 320 => "Output" }.each do |width, name|
+      LostField.update_all(closed_at: nil)
+      emulate(scheme: "light", width:, touch: false)
+      visit edit_connection_path(Connection.last)
+      click_on "Output" if width == 320
+      find_button("Got it").send_keys :enter
+      assert_no_text "changed the shape of its events"
+      assert_equal name, page.active_element.text
+    end
+  end
+
   test "a link to the fix opens the editor with the corrected draft, in JavaScript too" do
     connection = travel_to(1.week.ago) { connect_as users(:one), "Hello" }
     travel_to(6.days.ago) { connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.sender.login}` }" }) }
@@ -182,6 +286,19 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
     def save_as(user, connection, *parts)
       Current.set(session: user.sessions.create!) { connection.update!(transform: sending(*parts)) }
+    end
+
+    def use_version(nth)
+      find("summary", text: "History").click unless has_button?("Use this version", wait: 0)
+      within(".history-version:nth-child(#{nth})") { click_on "Use this version" }
+      assert_text "This version is now the draft."
+    end
+
+    def leave_and_go_back
+      click_on "Events"
+      assert_selector "h1", text: "Events"
+      go_back
+      assert_selector ".editor-pane-header"
     end
 
     def versions_shown

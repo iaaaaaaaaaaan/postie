@@ -2,7 +2,7 @@
 <% lost, settled = connection.lost_fields.select { it.closed_at.nil? }.partition { it.settled_at.nil? } %>
 <% shown = lost.presence || settled %>
 <% if shown.any? %>
-  <div id="lost-fields">
+  <div id="lost-fields" data-action="turbo:submit-end->transform-editor#closedAlarm">
     <% actions = capture do %>
       <% if moves = moves_of(lost) %>
         <%= ui_button use_instead(lost), size: :sm, data: { transform_editor_target: "fix", moves: moves.to_json, action: "transform-editor#fix" } %>
