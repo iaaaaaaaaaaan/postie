@@ -1,8 +1,9 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
+require "test_helpers/mail_test_helper"
 
 class WireControllerTest < ActionDispatch::IntegrationTest
-  include DeliveryTestHelper
+  include DeliveryTestHelper, MailTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -19,7 +20,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "[aria-current=step]", /What sends/
     assert_select ".shell-place", /No source yet/
     forms = css_select(".beacon-choices form").to_h { [ it.text.squish, it["action"] ] }
-    assert_select ".beacon a[href=?]", new_watch_path, "Watch a URL"
+    assert_equal [ [ "Get its mails", new_mailbox_path ], [ "Watch a URL", new_watch_path ] ], css_select(".beacon a").map { [ it.text, it["href"] ] }
     assert_equal Source::Kind::ALL.map(&:title) - [ "Generic webhook" ], forms.keys - [ "Something else" ]
 
     post forms["Stripe"]
@@ -231,6 +232,44 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_select ".line-words", /\AA feed\s+Version 2\s+Faster\.\z/
+  end
+
+  test "without an event, the wire has the address of a source that gets mail, or says that postie gets none" do
+    source = mail_source
+
+    get root_path(source_id: source.id)
+    assert_select "h1", "Send a mail here"
+    assert_select "[role=status]", "Listening for the first mail to Device alerts"
+    assert_equal [ source.mail_address ], css_select(".code-block code").map(&:text)
+    assert_select ".beacon form[action=?]", source_samples_path(source), "Send a sample"
+
+    Rails.configuration.x.inbound_mail.domain = nil
+    get root_path(source_id: source.id)
+    assert_select "h1", "postie gets no mail yet"
+    assert_select ".beacon a[href=?]", source_path(source), "See what to set up"
+    assert_select "[role=status], .code-block", 0
+  ensure
+    Rails.configuration.x.inbound_mail.domain = "in.example.com"
+  end
+
+  test "a line of a mail has its subject, its sender and its first words" do
+    source = mail_source
+    receive(source, "\r\n  The disk of db-1 is full since 10:04, and nobody has looked at it yet.\r\nHost: db-1", Subject: "Disk")
+    old = source.mail_address
+    source.replace_token(keep: 1.hour)
+    receive(source, "", "X-Original-To": old, "Message-ID": "<2@example.com>")
+
+    get root_path
+    assert_equal [ "Device alerts Hello · from ada@example.com Old address", "Device alerts Disk · from ada@example.com The disk of db-1 is full since 10:04, and nobody has looked at it yet." ],
+      css_select(".line-words").map { it.text.squish }
+  end
+
+  test "the wire says which mails postie refused" do
+    receive(mail_source, "I am away.", "Auto-Submitted": "auto-replied")
+
+    get root_path
+    assert_select ".wire-note", /1 mail refused at Device alerts, the newest now\. It is an automatic answer to another mail/
+    assert_select ".wire-note a", "See the mails"
   end
 
   test "a watched URL that cannot be read is on the wire and in the navigation" do
@@ -458,6 +497,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path(source_id: @shop.id)
 
     assert_select ".empty-state a[href='#{source_path(@shop)}']", "See its URL"
+
+    get root_path(source_id: mail_source.id)
+    assert_select ".empty-state a", "See its address"
   end
 
   test "the wire filters only by a source that exists" do

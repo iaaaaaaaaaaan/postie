@@ -1,0 +1,18 @@
+<%# locals: (source:) -%>
+<section class="beacon">
+  <% if address = source.mail_address %>
+    <span class="beacon-pulse"></span>
+    <p role="status">Listening for the first mail to <strong><%= source.name %></strong></p>
+    <h1 class="page-header-title">Send a mail here</h1>
+    <div class="beacon-ways">
+      <%= render "ui/code_block", title: "Address", code: address %>
+    </div>
+    <p>It shows up here by itself, within a minute or so. Keep the address secret, because anyone who has it can send events.</p>
+  <% else %>
+    <h1 class="page-header-title">postie gets no mail yet</h1>
+    <p>Whoever runs this server has to set it up, and <strong><%= source.name %></strong> has no address until then.</p>
+    <div><%= ui_button "See what to set up", href: source_path(source) %></div>
+  <% end %>
+  <p>To see an event now, send a sample.</p>
+  <div><%= sample_control source %></div>
+</section>

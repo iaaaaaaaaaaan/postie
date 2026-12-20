@@ -94,7 +94,7 @@ module WireHelper
     [
       ("Let in, sent #{ago event.refused_at}" if event.let_in?),
       ("Repeat, sent anyway" if event.sent_anyway_at),
-      ("Old URL" if event.old_url_id),
+      ("Old #{event.source.token_name}" if event.old_url_id),
       ("Old secret" if event.old_secret_id),
       (number_to_human_size event.size if event.size > 1.megabyte)
     ].compact
@@ -130,7 +130,9 @@ module WireHelper
 
   # A source keeps only so many of them.
   def refused_count(refusal)
-    refusal.count < RefusedRequest::KEPT ? pluralize(refusal.count, "request") : "#{RefusedRequest::KEPT}+ requests"
+    thing = refused_thing(refusal.newest.source)
+
+    refusal.count < RefusedRequest::KEPT ? pluralize(refusal.count, thing) : "#{RefusedRequest::KEPT}+ #{thing}s"
   end
 
   # An answer is worth repeating when it is a few words, such as no_service, and not a page or a JSON document.
@@ -184,7 +186,7 @@ module WireHelper
     elsif wire.before
       { title: "There is no older event." }
     else
-      { title: "No event from this source yet.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
+      { title: "No event from this source yet.", action: ui_button(wire.source.watch ? "See its checks" : "See its #{wire.source.token_name}", href: source_path(wire.source)) }
     end
   end
 end

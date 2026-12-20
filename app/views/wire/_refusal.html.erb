@@ -10,5 +10,5 @@
       <%= refusal.newest.reason %>
     <% end %>
   </p>
-  <%= ui_button "See the requests", href: source_path(refusal.newest.source), size: :sm %>
+  <%= ui_button "See the #{refused_thing(refusal.newest.source)}s", href: source_path(refusal.newest.source), size: :sm %>
 </div>

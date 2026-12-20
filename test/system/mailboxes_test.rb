@@ -14,6 +14,7 @@ class MailboxesTest < ApplicationSystemTestCase
     label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
 
     test "the screens of a source that gets mail #{label} meet the design criteria" do
+      Event.delete_all
       emulate(scheme:, width:, touch:)
       sign_in_as users(:one)
       assert_emulated(scheme:, width:, touch:)
@@ -23,15 +24,23 @@ class MailboxesTest < ApplicationSystemTestCase
       assert_button "Get an address"
       assert_design "new mail source #{label}", lacking: [ "scroll regions" ]
 
-      fill_in "Name", with: "Every device alert of the shop and of its warehouse " * 3
+      fill_in "Name", with: ("Every device alert of the shop and of its warehouse " * 3).first(150)
       click_on "Get an address"
       assert_text "No mail yet"
       assert_design "mail source #{label}", lacking: [ "controls", "scroll regions" ]
 
       source = Source.order(:id).last
-      receive(source)
+      visit root_path(source_id: source.id)
+      assert_text "Send a mail here"
+      assert_design "wire before the first mail #{label}", lacking: [ "controls", "scroll regions" ]
+
+      receive(source, "The disk of db-1 is full. " * 5, Subject: "Every disk of the shop and of its warehouse " * 3)
       receive(source, "I am away.", "Auto-Submitted": "auto-replied")
-      refresh
+      visit root_path
+      assert_text "1 mail refused at"
+      assert_design "wire with a mail #{label}", lacking: [ "scroll regions" ]
+
+      visit source_path(source)
       assert_text "1 mail refused"
       click_on "Replace address"
       assert_text "Give the new address"

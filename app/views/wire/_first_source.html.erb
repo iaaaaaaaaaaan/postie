@@ -9,6 +9,9 @@
     <%= ui_button "Something else", href: sources_path(source: { name: Source::FIRST_NAME }), method: :post %>
   </div>
   <p>Not sure? Take <strong>Something else</strong>. The first webhook tells postie where it comes from.</p>
-  <p>Does a service send no webhooks? postie can look at a URL of it and tell you what is new.</p>
-  <%= ui_button "Watch a URL", href: new_watch_path %>
+  <p>Does a service send no webhooks? postie can take the mails that it sends, or look at a URL of it and tell you what is new.</p>
+  <div class="panel-actions">
+    <%= ui_button "Get its mails", href: new_mailbox_path %>
+    <%= ui_button "Watch a URL", href: new_watch_path %>
+  </div>
 </section>
