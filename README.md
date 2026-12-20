@@ -164,8 +164,8 @@ Write `/usr/local/etc/to-postie.conf`, which only a new system user `postie` can
 
 ```sh
 useradd --system postie
+install -m 600 -o postie /dev/null /usr/local/etc/to-postie.conf
 echo 'user = "actionmailbox:<the password in your credentials>"' > /usr/local/etc/to-postie.conf
-chown postie /usr/local/etc/to-postie.conf && chmod 600 /usr/local/etc/to-postie.conf
 postfix reload
 ```
 
