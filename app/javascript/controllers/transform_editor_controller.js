@@ -17,6 +17,8 @@ const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen } = globalT
 
 const FIELD_TYPE = "application/x-postie-field"
 const MAX_KB = 64
+// The server says so too, but it reads no request that is far larger, and the page would have no answer.
+const TOO_LARGE = `The transform is larger than ${MAX_KB} KB.`
 const PAUSE = 300 // milliseconds without typing, before the server runs the code
 
 // The editor of a connection: the recent events of its source (Input), the flow (Transform) and what
@@ -204,7 +206,9 @@ export default class extends Controller {
     const version = this.version()
     this.pause = setTimeout(async () => {
       try {
-        const { results } = await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
+        const { results } = this.tooLarge()
+          ? { results: events.map(({ event }) => ({ id: event.id, logs: [], status: "error", message: TOO_LARGE })) }
+          : await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
         if (events === state.events) state.ranWith = version
         for (const { request, ...result } of results) {
           if (request) state.request = { id: result.id, ...request }
@@ -256,8 +260,16 @@ export default class extends Controller {
   }
 
   size() {
-    const bytes = new TextEncoder().encode(this.fieldTarget.value).length
+    const bytes = this.bytes()
     return `${bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`} of ${MAX_KB} KB`
+  }
+
+  bytes() {
+    return new TextEncoder().encode(this.fieldTarget.value).length
+  }
+
+  tooLarge() {
+    return this.bytes() > MAX_KB * 1024
   }
 
   // ---------- Send test ----------
@@ -280,7 +292,10 @@ export default class extends Controller {
     this.showPane({ currentTarget: this.tabTargets.find((tab) => tab.dataset.pane === "output") })
     this.outputPane.render()
     try {
-      state.test = { subject, ...await ask(this.chosen.dataset.testUrl, { transform: this.fieldTarget.value, event_id: this.selectedEvent().event.id }) }
+      const answer = this.tooLarge()
+        ? { status: "error", title: "The test failed", text: TOO_LARGE }
+        : await ask(this.chosen.dataset.testUrl, { transform: this.fieldTarget.value, event_id: this.selectedEvent().event.id })
+      state.test = { subject, ...answer }
     } catch {
       state.test = { subject, status: "error", title: "The test failed", text: "postie did not answer. Reload the page and try again." }
     }
@@ -333,6 +348,12 @@ export default class extends Controller {
       this.carried = left ? null : this.fieldTarget.value
     }
     this.changed({ rerender: true })
+  }
+
+  keepLarge(event) {
+    if (!this.tooLarge()) return
+    event.preventDefault()
+    this.notice(TOO_LARGE)
   }
 
   // Enter in a field of the editor does not submit the form.

@@ -683,6 +683,26 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_empty Connection.all
   end
 
+  test "a transform far over its limit gets the words of the server, and stays in the editor" do
+    record_events
+    sign_in_as users(:one)
+
+    visit new_connection_path
+    select "github", from: "Source"
+    assert_selector ".editor-event", count: EVENTS.size
+    click_on "JavaScript"
+    code = "return null // #{"a" * 600.kilobytes}"
+    execute_script "arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", find_field("JavaScript"), code
+    assert_text "The transform is larger than 64 KB."
+
+    click_on "Send test"
+    assert_selector "[data-test=error]", text: "The transform is larger than 64 KB."
+    click_on "Create connection"
+    assert_selector ".editor-notice", text: "The transform is larger than 64 KB."
+    assert_equal code, find_field("JavaScript").value
+    assert_empty Connection.all
+  end
+
   test "the editor loads the events of a source after another failed to load" do
     record_events
     sign_in_as users(:one)
