@@ -284,6 +284,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_equal "return { text: `By ${body.sender.login}` }", connection.reload.transform["code"]
 
     click_on "Save"
+    assert_text "Updated github to deploys."
     click_on "The wire"
     assert_text "The message to deploys no longer misses it."
     assert_no_selector ".shell-need"
