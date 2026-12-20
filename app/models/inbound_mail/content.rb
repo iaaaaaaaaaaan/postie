@@ -1,4 +1,4 @@
-# What a mail says, as the JSON of its event.
+# What a mail says, for its event. InboundMail::Reading starts a process for it, which has little of Rails.
 #
 #   from, from_name        who it says that it is from, which anyone can write
 #   to, cc, reply_to       addresses, with commas between them
@@ -16,30 +16,48 @@ class InboundMail::Content
   TooMuch = Class.new(StandardError)
   MANY_PARTS = "The mail has more than #{MOST_PARTS} parts, or more than #{DEEPEST} inside each other."
 
-  # The content, or nil with a fault that says why postie does not read it.
-  attr_reader :json, :fault
+  # The other end of InboundMail::Reading. In: a line with the size of the head, the head and the body. Out: a line that says that it has
+  # them, so that only the mail can be at fault from there on, and a line of JSON with what they say.
+  def self.serve(input, output)
+    input.binmode # A mail is bytes, whatever the process takes for text.
+    size = input.gets.to_i
+    head, body = InboundMail::Head.new(input.read(size).to_s), input.read.to_s
+    output.puts "started"
+    output.flush
+    read = { headers: head.to_h { InboundMail::Text.header(it) }, content: nil, fault: nil, error: nil }
 
-  # Everything that goes into the content goes through clean.
-  def initialize(head, body, clean:)
-    @mail, @body, @clean, @parts, @heads = Mail.new(head), body, clean, 0, 0
-    @json = JSON.generate(fields)
-  rescue TooMuch => error
-    @fault = error.message
-  rescue StandardError => error
-    Rails.logger.error "postie could not read a mail: #{error.class}"
-    @fault = "postie cannot read this mail."
+    begin
+      read[:content] = new(head, body).to_h
+    rescue TooMuch => error
+      read[:fault] = error.message
+    rescue StandardError => error
+      read.update(fault: "postie cannot read this mail.", error: error.class.name) # Its message can quote the mail.
+    end
+
+    output.puts JSON.generate(read)
+  end
+
+  def initialize(head, body)
+    @mail, @body, @parts, @heads = parse(Mail::Message, head.to_s), body, 0, 0
+  end
+
+  def to_h
+    files, texts = leaves_of(@mail, @body).partition(&:file?)
+    plain, html = texts.partition { it.type == "text/plain" }.map { text_in(it) }
+
+    {
+      from: list(:from), from_name: name_of_sender, to: list(:to), cc: list(:cc), reply_to: list(:reply_to), date:,
+      subject: header(@mail[:subject]).squish, text: plain.presence || text_of(html), html: html.presence,
+      attachments: files.map { { name: it.name.presence, type: InboundMail::Text.utf8(it.type), size: it.bytes.bytesize } }
+    }
   end
 
   private
-    def fields
-      files, texts = leaves_of(@mail, @body).partition(&:file?)
-      plain, html = texts.partition { it.type == "text/plain" }.map { text_in(it) }
-
-      {
-        from: list(:from), from_name: name_of_sender, to: list(:to), cc: list(:cc), reply_to: list(:reply_to), date:,
-        subject: header(@mail[:subject]).squish, text: plain.presence || @clean.call(text_of(html)), html: html.presence,
-        attachments: files.map { { name: @clean.call(it.name).presence, type: @clean.call(it.type), size: it.bytes.bytesize } }
-      }
+    # The gem raises for a date that Ruby cannot read, such as one of more than 128 characters.
+    def parse(type, head)
+      type.new(head)
+    rescue ArgumentError
+      type.new(head.gsub(/^(resent-)?date[ \t]*:.*(\r?\n[ \t].*)*/i, ""))
     end
 
     # The parts that have no parts. The gem reads only the headers, because it takes seconds for some bodies.
@@ -50,7 +68,7 @@ class InboundMail::Content
 
       sections_of(body, boundary).flat_map.with_index do |section, index|
         head, inner = head_and_body(section)
-        leaves_of(Mail::Part.new(head), inner, depth + 1, shown: index.zero? || part.sub_type.casecmp?("alternative"))
+        leaves_of(parse(Mail::Part, head), inner, depth + 1, shown: index.zero? || part.sub_type.casecmp?("alternative"))
       end
     end
 
@@ -93,7 +111,7 @@ class InboundMail::Content
       texts = leaves.map do |leaf|
         text = leaf.text(room)
         room = [ room - text.bytesize, 0 ].max
-        @clean.call(text).strip
+        text.strip
       end
 
       texts.compact_blank.join("\n\n")
@@ -106,17 +124,17 @@ class InboundMail::Content
     end
 
     def header(field)
-      @clean.call(InboundMail::Text.header(field&.unparsed_value.to_s))
+      InboundMail::Text.header(field&.unparsed_value.to_s)
     end
 
-    # What a sender wrote instead of an address stays as it is.
+    # What a sender wrote instead of an address stays as it is. The gem takes 2 ms to decode one word.
     def list(name)
-      (@clean.call(addresses(name).map(&:address).join(", ")).presence || header(@mail[name])).presence
+      (addresses(name).map { InboundMail::Text.header(it.address(:encode).to_s) }.join(", ").presence || header(@mail[name])).presence
     end
 
     def name_of_sender
       header_name = addresses(:from).first&.display_name(:encode)
-      @clean.call(InboundMail::Text.header(header_name)).presence if header_name
+      InboundMail::Text.header(header_name).presence if header_name
     end
 
     def addresses(name)
@@ -124,8 +142,7 @@ class InboundMail::Content
     end
 
     def date
-      @mail.date&.to_time&.utc&.iso8601
-    rescue ArgumentError
-      nil
+      date = @mail.date
+      date.to_time.utc.iso8601 if date.is_a?(Date) # Otherwise it is what the sender wrote.
     end
 end

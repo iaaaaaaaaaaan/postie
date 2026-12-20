@@ -58,6 +58,7 @@ class InboundMailTest < ActiveSupport::TestCase
       [ "no sender, no subject and no text", { From: nil, Subject: nil }, "", { "from" => nil, "from_name" => nil, "subject" => "", "text" => "" } ],
       [ "a date that is none", { Date: "yesterday" }, "x", { "text" => "x" } ],
       [ "a date that no clock shows", { Date: "Thu, 99 Foo 999999999 99:99:99 +9999" }, "x", { "text" => "x" } ],
+      [ "a date longer than any date", { Date: "Sat, 19 Dec 2026 10:00:00 +0000 #{"UTC " * 30}" }, "x", { "text" => "x" } ],
       [ "parts without a boundary", { "Content-Type": "multipart/mixed" }, "x", { "text" => "x" } ],
       [ "a boundary that comes nowhere", { "Content-Type": "multipart/mixed; boundary=b" }, "x", { "text" => "x" } ],
       [ "a part without the empty line", { "Content-Type": "multipart/mixed; boundary=b" }, "--b\r\nAll is well\r\n--b--", { "text" => "All is well" } ],
@@ -74,6 +75,8 @@ class InboundMailTest < ActiveSupport::TestCase
       [ "two ways to read a text, with names", { "Content-Type": "multipart/alternative; boundary=b" }, named, { "text" => "one", "html" => "<p>one</p>" } ],
       [ "a log after the text", { "Content-Type": "multipart/mixed; boundary=b" }, two.sub("plain\r\n\r\ntwo", "plain; name==?utf-8?Q?=C3=A9t=C3=A9.log?=\r\n\r\ntwo"),
         { "text" => "one", "attachments" => [ { "name" => "été.log", "type" => "text/plain", "size" => 3 } ] } ],
+      [ "a byte in the header of a part that is not UTF-8", { "Content-Type": "multipart/mixed; boundary=b" }, two.sub("plain\r\n\r\ntwo", "plain; name=\"caf\xE9.log\"\r\n\r\ntwo"),
+        { "text" => "one\n\ntwo" } ],
       [ "a file alone", { "Content-Type": "application/pdf; name=a.pdf", "Content-Transfer-Encoding": "base64" }, "JVBERg==",
         { "text" => "", "attachments" => [ { "name" => "a.pdf", "type" => "application/pdf", "size" => 4 } ] } ],
       [ "a text as a file", { "Content-Disposition": "attachment; filename=a.txt" }, "x", { "text" => "", "attachments" => [ { "name" => "a.txt", "type" => "text/plain", "size" => 1 } ] } ]
@@ -104,7 +107,6 @@ class InboundMailTest < ActiveSupport::TestCase
       [ { "Content-Type": "multipart/mixed; boundary=b" }, "--b\r\nX-Long: #{"a" * 43.kilobytes}\r\n\r\n\r\n" * 3, /\AThe headers of the parts of the mail are over the limit of 128 KiB\.\z/, false ],
       [ { "Content-Type": "multipart/mixed; boundary=#{"b" * 201}" }, "x", /\AThe boundary between the parts of the mail is over the limit of 200 characters\.\z/, false ],
       [ {}, "a" * 10.megabytes, /\AThe mail is \d+ Bytes over the limit of 10 MiB/, false ],
-      [ { Date: "1 " * 200 }, "x", /\Apostie cannot read this mail\.\z/, false ],
       [ { "X-Loop": "lists.example.com\r\nX-Loop: #{ApplicationMailer.host}" }, "x", /postie sent this mail itself/, false ],
       [ { "Auto-Submitted": "auto-replied (vacation)" }, "I am away.", /automatic answer/, true ],
       [ { "Content-Type": 'multipart/report; report-type="delivery-status"; boundary=b' }, report, /automatic answer/, true ],
@@ -159,15 +161,18 @@ class InboundMailTest < ActiveSupport::TestCase
 
     {
       "many addresses" => [ { Cc: "a@b.c, " * 9_000 }, "x" ],
+      "an address of words in an odd charset" => [ { Cc: "a@#{"=?x?Q?a?=" * 6_000}" }, "x" ],
+      "an address with many comments" => [ { Cc: "a@b#{Array.new(8_000) { "(#{it})" }.join}" }, "x" ],
       "many words in the name of a file" => [ { "Content-Type": "multipart/mixed; boundary=b" }, file ],
       "odd charsets in an encoding" => [ { "Content-Transfer-Encoding": "=?a?Q?a?= =?b?Q?a?= " * 3_000 }, "x" ],
       "tags that nothing ends" => [ { "Content-Type": "text/html" }, "<b><p>a" * 100_000 ]
     }.each do |label, (headers, body)|
       mail = mail_to(@source, body, **headers)
       started = Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID)
-      InboundMail.receive(mail).sole
+      result = InboundMail.receive(mail).sole
 
-      assert_operator Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) - started, :<, 2, label
+      assert_not_equal "The mail is too much for postie to read.", result.try(:reason), label
+      assert_operator Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) - started, :<, 1, label
     end
   end
 

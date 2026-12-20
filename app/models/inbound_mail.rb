@@ -1,9 +1,8 @@
 # A mail, before postie knows whether it becomes an event. A stranger wrote it, so nothing in it can make postie fail, or keep
-# postie busy for long. Its event has its headers, and its Content as JSON.
+# postie busy for long. Only who it is for is read here, and the rest in a process of its own: InboundMail::Reading.
 class InboundMail
   METHOD = "MAIL" # in place of the method of a request
   MAX_SIZE = Webhook::MAX_BODY_SIZE
-  LONGEST_HEAD = 64.kilobytes # that postie reads. A longer one only takes time.
   MOST_RECIPIENTS = 20
 
   # A mail server writes these, for the address that it got the mail for. To and Cc can name a list, or nobody.
@@ -22,9 +21,11 @@ class InboundMail
     # the database when this returns. When it raises, nothing is, and the mail server sends the mail again.
     def receive(raw)
       mail = new(raw)
+      recipients = mail.recipients
+      mail.reading if recipients.any? # before the transaction, which would stay open for as long as that takes
 
       ApplicationRecord.transaction do
-        mail.recipients.map { |source, old_address| source.receive_mail(mail, old_address:) }
+        recipients.map { |source, old_address| source.receive_mail(mail, old_address:) }
       end
     end
 
@@ -43,8 +44,11 @@ class InboundMail
 
   def initialize(raw, request_method: METHOD)
     @raw, @request_method, @size = raw, request_method, raw.bytesize
-    head, @rest = raw.b.lstrip.split(/\r?\n\r?\n/, 2)
-    @head = head.to_s.byteslice(0, LONGEST_HEAD)
+    raw = raw.b.lstrip
+    # Without a regular expression, which has a second, and on a busy server a long mail takes more.
+    ends_at, blank_line = [ "\n\r\n", "\n\n" ].filter_map { |line| [ raw.index(line), line ] if raw.include?(line) }.min
+    @head = Head.new(raw[...ends_at])
+    @body = ends_at ? raw[(ends_at + blank_line.size)..] : ""
   end
 
   # Each source that the mail is for, with its old address when the mail came to that.
@@ -61,13 +65,18 @@ class InboundMail
     elsif answer?
       "It is an automatic answer to another mail, such as an out-of-office note."
     else
-      content.fault
+      reading.fault
     end
   end
 
   # The mail as what a webhook has. One that postie does not read, or sent itself, has no body.
   def webhook(old_address: nil)
-    Webhook.new(request_method: @request_method, old_url_id: old_address&.id, headers:, body: (content.json unless too_large? || own?), size: @size, checksum:)
+    Webhook.new(request_method: @request_method, old_url_id: old_address&.id, headers: clean(reading.headers), body: content, size: @size, checksum:)
+  end
+
+  # Of a mail that has no body above, only the headers.
+  def reading
+    @reading ||= Reading.of(@head, too_large? || own? ? "" : @body)
   end
 
   private
@@ -76,20 +85,17 @@ class InboundMail
     end
 
     def own?
-      headers["x-loop"].to_s.split(", ").include?(ApplicationMailer.host)
+      @head.values("x-loop").flat_map { it.split(/[\s,]+/) }.include?(ApplicationMailer.host)
     end
 
     # RFC 3834 and RFC 3464. An alert is auto-generated, which is no answer.
     def answer?
-      headers["auto-submitted"].to_s.match?(/\A\s*auto-replied\b/i) ||
-        headers["content-type"].to_s.match?(/report-type\s*=\s*"?(delivery-status|disposition-notification)\b/i)
+      @head.values("auto-submitted").grep(/\A\s*auto-replied\b/i).any? ||
+        @head.values("content-type").grep(/report-type\s*=\s*"?(delivery-status|disposition-notification)\b/i).any?
     end
 
-    # Without the gem, which takes seconds for many addresses. A name can come more than once.
-    def headers
-      @headers ||= lines.group_by { |name, _| name.downcase }.transform_values do |fields|
-        fields.map { |_, value| clean Text.header(value.strip) }.join(", ")
-      end
+    def content
+      JSON.generate(clean(reading.content)) unless reading.content.nil? || too_large? || own?
     end
 
     # What a mail without an id is known by, when the mail server sends it again.
@@ -97,13 +103,14 @@ class InboundMail
       @checksum ||= OpenSSL::Digest::SHA256.hexdigest(@raw) unless too_large?
     end
 
-    def content
-      @content ||= Content.new(@head, @rest.to_s, clean: method(:clean))
-    end
-
     # One secret after another, because one pattern for all takes seconds.
-    def clean(text)
-      secrets.reduce(text.delete("\0")) { |rest, secret| rest.gsub(secret, HIDDEN) }
+    def clean(value)
+      case value
+      when String then secrets.reduce(value) { |rest, secret| rest.gsub(secret, HIDDEN) }
+      when Array then value.map { clean it }
+      when Hash then value.transform_values { clean it }
+      else value
+      end
     end
 
     # The tokens that the mail came to, and the one of any other address that a source has, or had until a person stopped it.
@@ -122,12 +129,6 @@ class InboundMail
     end
 
     def tokens_in(names)
-      values = lines.filter_map { |name, value| value if names.include?(name.downcase) }
-      values.flat_map { it.scan(/#{TOKEN}(?=#{AT})/) }.map(&:downcase).uniq.first(MOST_RECIPIENTS)
-    end
-
-    # The name and the value of each header.
-    def lines
-      @lines ||= @head.gsub(/\r?\n[ \t]+/, " ").scan(/^([!-9;-~]+)[ \t]*:(.*)$/)
+      @head.values(*names).flat_map { it.scan(/#{TOKEN}(?=#{AT})/) }.map(&:downcase).uniq.first(MOST_RECIPIENTS)
     end
 end

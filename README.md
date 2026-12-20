@@ -144,10 +144,10 @@ transport_maps = inline:{ in.example.com=postie: }
 postie_destination_recipient_limit = 1
 ```
 
-Add this to `master.cf`. The flag `O` tells postie which address the mail came to, also when the mail does not name it.
+Add this to `master.cf`. The flag `O` tells postie which address the mail came to, also when the mail does not name it. The `2` is how many mails Postfix passes on at once. Keep it below the threads of postie's web server, so that many mails do not keep people and webhooks waiting.
 
 ```
-postie unix - n n - 10 pipe
+postie unix - n n - 2 pipe
   flags=O user=postie argv=/usr/local/bin/to-postie
 ```
 
@@ -169,7 +169,7 @@ chown postie /usr/local/etc/to-postie.conf && chmod 600 /usr/local/etc/to-postie
 postfix reload
 ```
 
-An event of a mail has the headers, the sender, the recipients, the subject, the text and the HTML, and the name, the type and the size of each attached file. It has the first 512 KiB of a longer text, and of longer HTML. postie keeps neither the mail nor the files. It refuses a mail over 10 MiB, one with more than 500 parts or with over 128 KiB of headers in its parts, an automatic answer such as an out-of-office note, and its own mail. The page of the source shows what it refused, for 7 days, and nobody else is told.
+An event of a mail has the headers, the sender, the recipients, the subject, the text and the HTML, and the name, the type and the size of each attached file. It has the first 512 KiB of a longer text, and of longer HTML. postie keeps neither the mail nor the files. It refuses a mail over 10 MiB, one with more than 500 parts or with over 128 KiB of headers in its parts, one that takes over 5 seconds to read, an automatic answer such as an out-of-office note, and its own mail. The page of the source shows what it refused, for 7 days, and nobody else is told.
 
 - The address of a source is a secret, because anyone who has it can send events. postie does not log it, and an event says `hidden` in its place. The log of your mail server has it.
 - postie does not learn from Mandrill which address a mail came to. A mail through it must name the address in its `To` or `Cc`, or postie drops it.

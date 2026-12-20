@@ -1,5 +1,5 @@
-# The bytes of a mail as UTF-8. The gem loses the text in a charset that it does not know, and a character that a sender split over
-# two words of a header.
+# The bytes of a mail as UTF-8, without null characters, which PostgreSQL does not take. The gem loses the text in a charset that it
+# does not know, and a character that a sender split over two words of a header.
 module InboundMail::Text
   # What a sender means by the name of a smaller charset, as a browser reads it: https://encoding.spec.whatwg.org/#names-and-labels
   MEANT = {
@@ -23,7 +23,7 @@ module InboundMail::Text
       text = bytes.unpack1("a*").force_encoding(CHARSETS[charset.to_s.downcase.delete("-_ ")] || Encoding::UTF_8)
       text.force_encoding("Windows-1252") if text.encoding == Encoding::UTF_8 && !text.valid_encoding? && text.scrub("").ascii_only?
 
-      text.encode("UTF-8", invalid: :replace, undef: :replace)
+      text.encode("UTF-8", invalid: :replace, undef: :replace).delete("\0")
     rescue Encoding::ConverterNotFoundError
       utf8(bytes)
     end
