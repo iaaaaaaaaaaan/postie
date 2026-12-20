@@ -31,7 +31,7 @@ module Postie
     # Routes ignore a repeated slash, so this does too.
     UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim|rails/+action_mailbox)/}
     config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: UNLOGGED_PATHS
-    config.middleware.insert_before Rack::MethodOverride, MailIngress
+    config.middleware.insert_before Rack::Runtime, MailIngress # so before everything that reads a body, or says how long one can be
     config.middleware.insert_before Rack::MethodOverride, BodyLimit
 
     # UiFormBuilder marks invalid fields itself.

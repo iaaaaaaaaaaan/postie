@@ -29,12 +29,11 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
   end
 
   test "the mail services that Rails knows hand a mail over" do
-    address = @source.mail_address
     named = mail_to(@source, "Très bien")
 
     via(:mailgun) { mailgun @mail }
     via(:mandrill) { mandrill named }
-    via(:postmark) { post rails_postmark_inbound_emails_path, params: { RawEmail: @mail.dup.force_encoding("UTF-8"), OriginalRecipient: address }, headers: BASIC, as: :json }
+    via(:postmark) { postmark @mail }
     via(:sendgrid) { sendgrid @mail }
   end
 
@@ -42,7 +41,7 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
     file = "\r\n--b\r\nContent-Type: application/zip; name=a.zip\r\nContent-Transfer-Encoding: base64\r\n\r\n"
     mail = ->(size) { mail_to(@source, "--b\r\n\r\nTrès bien#{file}#{"UEsDB+/=\r\n" * (size / 10)}--b--", "Message-ID": "<#{size}@example.com>", "Content-Type": "multipart/mixed; boundary=b") }
 
-    { mailgun: 25, mandrill: 25, sendgrid: 30 }.each do |ingress, largest|
+    { mailgun: 25, mandrill: 25, postmark: 35, sendgrid: 30 }.each do |ingress, largest|
       via(ingress) { send ingress, mail[9.megabytes] }
 
       assert_difference(-> { @source.refused_requests.where("reason LIKE '%over the limit of 10 MiB.'").count }, 1, ingress) { send ingress, mail[largest * 1_000_000] }
@@ -62,6 +61,50 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
 
       post rails_postmark_inbound_emails_path, params: { RawEmail: mail_to(@source) }, headers: BASIC
       assert_response :not_found
+    end
+  end
+
+  test "postie reads nothing of a request without the password, and nothing for a mail service that it does not use" do
+    wrong = { "Authorization" => ActionController::HttpAuthentication::Basic.encode_credentials("actionmailbox", "a guess") }
+
+    [ [ :relay, "message/rfc822" ], [ :relay, "application/json" ], [ :postmark, "application/json" ], [ :sendgrid, "multipart/form-data; boundary=part" ], [ :sendgrid, nil ] ].each do |ingress, type|
+      ActionMailbox.ingress = ingress
+      assert_equal [ 0, 401 ], bytes_read(ingress, type), [ ingress, type ]
+      assert_equal [ 0, 401 ], bytes_read(ingress, type, **wrong), [ ingress, type ]
+
+      ActionMailbox.ingress = :mailgun
+      assert_equal [ 0, 404 ], bytes_read(ingress, type, **BASIC), [ ingress, type ]
+    end
+  end
+
+  test "a long number does not keep postie busy before it knows who sent it" do
+    ActionMailbox.ingress = :mailgun
+
+    mailgun @mail, timestamp: "7" * 4096
+    assert_response :unauthorized
+    mailgun @mail, timestamp: "7" * 4097
+    assert_response :bad_request
+  end
+
+  test "postie finds the mail in the JSON of a service, whatever else that has" do
+    tricky = mail_to(@source, %(Très bien), Subject: %q(a "RawEmail": "b" \ \" c), "X-Original-To": nil)
+    extra = { Headers: [ { Name: "RawEmail", Value: ": \"x\"" }, { Name: "\"RawEmail\":\"x\"", Value: "1" } ], Attachments: [ { Name: "a.txt", Content: "eA==" } ] }
+
+    via(:postmark) { postmark tricky, **extra }
+    assert_equal %q(a "RawEmail": "b" \ \" c), @source.events.sole.payload["subject"]
+
+    post rails_postmark_inbound_emails_path, params: { Headers: [] }.to_json, headers: { **BASIC, "Content-Type" => "application/json" }
+    assert_response :unprocessable_content
+  end
+
+  test "postie says what is wrong with the JSON of a service" do
+    ActionMailbox.ingress = :postmark
+
+    { "{" => "not JSON", "" => nil, "[]" => "not an object", "#{"[" * 200}" => "not JSON", "[#{"{}," * 1_000_000}{}]" => "more than 1000000 objects" }.each do |json, reason|
+      post rails_postmark_inbound_emails_path, params: json, headers: { **BASIC, "Content-Type" => "application/json" }
+
+      assert_equal reason ? 400 : 422, response.status
+      assert_match reason, response.body if reason
     end
   end
 
@@ -97,7 +140,7 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
       relay "a private note to #{@source.mail_address}", headers: { **BASIC, "Content-Type" => "multipart/form-data; boundary=b" }
 
       ActionMailbox.ingress = :postmark
-      post rails_postmark_inbound_emails_path, params: %({"a private note": #{@source.mail_address}), headers: { **BASIC, "Content-Type" => "application/json" }
+      post rails_postmark_inbound_emails_path, params: %({"a private note": #{@source.mail_address}, "RawEmail": "\\q#{@source.mail_address}"), headers: { **BASIC, "Content-Type" => "application/json" }
       assert_response :bad_request
 
       ActionMailbox.ingress = :sendgrid
@@ -143,6 +186,19 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
       events = [ { event: "inbound", msg: { raw_msg: mail.dup.force_encoding("UTF-8") } } ].to_json
       signature = Base64.strict_encode64(OpenSSL::HMAC.digest("SHA1", "an API key", "#{rails_mandrill_inbound_emails_url}mandrill_events#{events}"))
       post rails_mandrill_inbound_emails_path, params: form(mandrill_events: events), headers: { "X-Mandrill-Signature" => signature }
+    end
+
+    def postmark(mail, **fields)
+      body = { **fields, OriginalRecipient: @source.mail_address, RawEmail: mail.dup.force_encoding("UTF-8") }.to_json
+      post rails_postmark_inbound_emails_path, params: body, headers: { **BASIC, "Content-Type" => "application/json" }
+    end
+
+    # How much of a request postie reads, and what it answers.
+    def bytes_read(ingress, type, **headers)
+      body = StringIO.new("a=b&" * 1000)
+      post "/rails/action_mailbox/#{ingress}/inbound_emails", headers: { **headers, "Content-Type" => type }, env: { "rack.input" => body, "CONTENT_LENGTH" => body.size.to_s }
+
+      [ body.pos, response.status ]
     end
 
     # Rails needs seconds to make this of a large mail.
