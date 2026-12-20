@@ -115,6 +115,14 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal text, Event.sole.payload
   end
 
+  test "a form can have what is too much in JSON" do
+    value = "#{"7" * 1_001} #{"[" * 1_000_001}"
+    send_webhook "order=#{value}", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_response :accepted
+    assert_equal({ "order" => value }, Event.sole.payload)
+  end
+
   test "plain text becomes an event" do
     send_webhook "Deploy 2.10 is done", "CONTENT_TYPE" => "text/plain"
 

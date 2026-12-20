@@ -40,9 +40,9 @@ module JsonBody
       JSON.parse(json, allow_duplicate_key: true, max_nesting: DEEPEST)
     end
 
-    # One string has none, and the body of a text is one.
+    # postie writes the JSON of a form and of a text itself, with their brackets in strings.
     def too_many_lists?
-      !body.match?(/\A[ \t\r\n]*+"/) && body.count("[{") > MOST_LISTS
+      read_as.in?(%w[ json payload ]) && body.count("[{") > MOST_LISTS
     end
 
     # Each run of more digits than a number may have, with the text in its place. A regular expression would try again at
