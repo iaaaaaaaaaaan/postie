@@ -55,7 +55,7 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "{\"a\":#{"7" * 1001}.5}", FORM, 400, LONG_NUMBER ],
     [ "[0.#{"7" * 2002}e-#{"7" * 1001}]", "application/json", 400, LONG_NUMBER ],
     [ "payload=[#{"7" * 1001}]", FORM, 400, LONG_NUMBER ],
-    [ "#{"[" * 91}#{"7" * 1001}#{"]" * 91}", "application/json", 400, TOO_DEEP ],
+    [ "{\"a\":#{"[" * 90}#{"7" * 1001}#{"]" * 90}}", "application/json", 400, TOO_DEEP ],
     [ "[#{"{}," * 1_000_000}{}]", "application/json", 400, "The JSON has more than 1,000,000 [ and {, which is more than postie reads." ],
     [ "[\"#{"[" * 1_000_001}\"]", "application/json", 400, "The JSON has more than 1,000,000 [ and {, which is more than postie reads." ],
     [ "[#{"7" * 1001}\"#{"\\\"" * 32_000}\\", "application/json", 400, NOT_JSON ],

@@ -4,8 +4,9 @@ module JsonBody
 
   # Every other request waits while JSON.parse runs, since no other thread of Ruby does. The time for a number grows with
   # the square of its digits, so 10 million take more than 10 seconds, and 3 million lists take more than a second.
+  # Brackets in strings count too: only a look at each string would tell, and that can take longer than the parse.
   LONGEST_NUMBER = 1_000 # digits
-  MOST_LISTS = 1_000_000 # [ and {, also in strings, since only a look at each string would tell, and that can take longer than the parse.
+  MOST_LISTS = 1_000_000 # [ and {
 
   LONG_DIGITS = "0" * (LONGEST_NUMBER + 1)
 
@@ -21,7 +22,7 @@ module JsonBody
     false
   end
 
-  # Why a body that is not json? would be, but for a limit of postie, or nil.
+  # Which limit keeps a body that is not json? out, in words, or nil when it is no JSON at all.
   def excess
     return unless body.valid_encoding?
     return "The JSON has more than #{MOST_LISTS.to_fs(:delimited)} [ and {, which is more than postie reads." if too_many_lists?
@@ -39,22 +40,21 @@ module JsonBody
       JSON.parse(json, allow_duplicate_key: true, max_nesting: DEEPEST)
     end
 
+    # One string has none, and the body of a text is one.
     def too_many_lists?
-      body.count("[{") > MOST_LISTS
+      !body.match?(/\A[ \t\r\n]*+"/) && body.count("[{") > MOST_LISTS
     end
 
     # Each run of more digits than a number may have, with the text in its place. A regular expression would try again at
-    # each digit of a run, so this takes the same time for any body of a size.
+    # each digit of a run, and tr takes longer for characters of more than a byte.
     def with_long_digits_as(text)
-      digits = body.tr("1-9", "0")
-      from = 0
+      digits = body.b.tr("1-9", "0")
+      json, from = +"", 0
 
-      +"".tap do |json|
-        while (long = digits.byteindex(LONG_DIGITS, from))
-          json << body.byteslice(from...long) << text
-          from = long + LONG_DIGITS.bytesize
-        end
-        json << body.byteslice(from..)
+      while (long = digits.byteindex(LONG_DIGITS, from))
+        json << body.byteslice(from...long) << text
+        from = long + LONG_DIGITS.bytesize
       end
+      json << body.byteslice(from..)
     end
 end
