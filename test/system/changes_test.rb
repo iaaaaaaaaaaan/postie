@@ -111,6 +111,7 @@ class ChangesTest < ApplicationSystemTestCase
 
     Change::Undo.new(Change.last, by: users(:two)).run
     assert_no_text "github is deleted", wait: 12
+    assert_equal "none", evaluate_script("getComputedStyle(document.getElementById('newest-change')).display"), "the empty frame takes no room"
     assert_field "Name", with: "GitHub main"
     click_on "Save"
     assert_text "Saved GitHub main."
@@ -131,7 +132,7 @@ class ChangesTest < ApplicationSystemTestCase
 
       Change.finish_deletions
       perform_enqueued_jobs only: DeletionJob
-      assert_no_text "shop"
+      assert_no_text "shop", wait: 10 # the page asks every 2 seconds
       assert_selector "h1", text: "Sources"
     end
   end

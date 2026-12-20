@@ -98,6 +98,11 @@
     }
   }
 
+  /* With nothing to say, it takes no room. A reload changes only what is in a frame, so no attribute of the frame says it. */
+  .newest-change:not(:has(*)) {
+    display: none;
+  }
+
   /* At a thing: the last change there, and the way to the others. */
   .last-change {
     display: inline-flex;

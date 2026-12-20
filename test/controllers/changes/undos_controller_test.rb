@@ -83,7 +83,8 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
   test "everything that goes with a source says so, and counts down" do
     connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("A push"))
     get edit_connection_path(connection)
-    assert_select "turbo-frame#newest-change[hidden]", ""
+    assert_select "turbo-frame#newest-change"
+    assert_select "turbo-frame#newest-change *", false
 
     freeze_time do
       @source.delete_later
@@ -91,7 +92,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
 
       { source_path(@source) => words, edit_source_path(@source) => words, edit_connection_path(connection) => words }.each do |page, expected|
         get page
-        assert_select "turbo-frame#newest-change:not([hidden]) .going" do
+        assert_select "turbo-frame#newest-change .going" do
           assert_select ".alert-title", expected
           assert_select "button[aria-label='Undo: one@example.com deleted the source github']"
         end
@@ -114,7 +115,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
 
     [ source_path(watch.source), edit_watch_path(watch) ].each do |page|
       get page
-      assert_select "turbo-frame#newest-change:not([hidden]) .going .alert-title", /\AReleases is deleted in \d+ s\.\z/
+      assert_select "turbo-frame#newest-change .going .alert-title", /\AReleases is deleted in \d+ s\.\z/
     end
   end
 
