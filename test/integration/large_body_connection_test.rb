@@ -1,16 +1,20 @@
 require "test_helper"
+require "test_helpers/slack_test_helper"
 
 # libpq keeps a buffer as large as the largest value that a connection sent or read, so a connection that took a large body
 # starts again. A test in a transaction would keep its connection.
 class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
+  include SlackTestHelper
+
   self.use_transactional_tests = false
 
   setup do
     @source = sources(:github)
-    @last_event = Event.maximum(:id).to_i
+    @last_event, @last_destination = Event.maximum(:id).to_i, Destination.maximum(:id).to_i
   end
 
   teardown do
+    Destination.where("id > ?", @last_destination).delete_all
     Delivery.where("event_id > ?", @last_event).delete_all
     Event.where("id > ?", @last_event).delete_all
     sign_out
@@ -42,11 +46,14 @@ class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
   end
 
   test "the connection of a large delivery starts again" do
-    event = @source.events.create!(headers: {}, body: "{}")
+    slack = start_slack
+    connect @source, "#{slack.url}/services/deploys"
+    delivery = @source.events.create!(headers: {}, body: "{}").deliveries.sole
     connection = ApplicationRecord.lease_connection.raw_connection
 
-    LargeDeliveryJob.perform_now(event.deliveries.first&.id)
+    LargeDeliveryJob.perform_now(delivery.id)
 
     assert_not ApplicationRecord.lease_connection.raw_connection.equal?(connection)
+    assert_equal [ "delivered", 1 ], [ delivery.reload.status, slack.messages.size ]
   end
 end
