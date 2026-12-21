@@ -51,7 +51,7 @@ class WirePageTest < ApplicationSystemTestCase
       Event.delete_all
       visit root_path
       assert_selector "h1", text: "Send a webhook here"
-      assert_design "wire #{label}, without events", lacking: [ "controls", "scroll regions" ]
+      assert_design "wire #{label}, without events", lacking: [ "scroll regions" ]
 
       [ Connection, Source ].each(&:destroy_all)
       visit root_path

@@ -127,7 +127,7 @@ class ChangeTest < ActiveSupport::TestCase
   test "a first webhook that says what the source is, is a change by postie" do
     Current.session = nil
     source = Source.create!(name: Source::FIRST_NAME, kind: nil).tap { it.update_columns(kind: nil) }
-    source.receive(source.sample(Source::Kind.find("stripe")))
+    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
 
     assert_equal [ "postie", nil, "set the kind of", "Stripe" ], Change.last.then { [ it.actor_name, it.actor_id, it.did, it.subject_name ] }
   end
