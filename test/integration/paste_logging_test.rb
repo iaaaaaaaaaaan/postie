@@ -16,6 +16,8 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
 
       post source_pastes_path(source), params: { paste: { text: "#{command} -X PUT -d 'note=a private note'" } }, headers: TURBO
       assert_response :unprocessable_content
+      post source_pastes_path(source), params: { paste: { text: "#{command} -H $'X-Note: a\\x00b' --json '{}'" } }, headers: TURBO
+      assert_response :unprocessable_content
       post source_pastes_path(source), params: { paste: { text: "a private note" } }
       assert_equal "postie made no event of what you pasted. That is neither JSON nor a curl command.", flash[:alert]
     end

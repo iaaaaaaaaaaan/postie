@@ -79,6 +79,9 @@ class Webhook::Paste
     # What a curl command sends, as curl sends it.
     def command
       words = split(@text.gsub(CONTINUATION, " ")) or return unreadable("A quote in this command has no end.")
+      unless words.all? { it.text.valid_encoding? && !it.text.include?("\0") }
+        return unreadable("This command has a null character, or a byte that is no text in UTF-8. Write the text itself.")
+      end
       request_method, get, url, headers, bodies = nil, false, nil, {}, []
 
       options(words.drop(1)) do |option, word|

@@ -77,6 +77,14 @@ class Webhook::PasteTest < ActiveSupport::TestCase
     assert_kind_of Webhook, read(%(curl #{URL} -H "Authorization: Bearer $TOKEN" -d '{}')), "postie keeps no authorization"
   end
 
+  test "a byte that a $'' quote makes is sent when it is text in UTF-8" do
+    assert_equal "note=caf\u00e9", read(%(curl #{URL} -d $'note=caf\\xc3\\xa9')).body
+
+    [ %(curl #{URL} -H $'X-Note: a\\x00b' --json '{}'), %(curl #{URL} -H $'X-Note: \\u0000' --json '{}'), %(curl #{URL} -d $'note=caf\\xe9') ].each do |command|
+      assert_equal Webhook::Unreadable.new(422, "This command has a null character, or a byte that is no text in UTF-8. Write the text itself."), read(command), command
+    end
+  end
+
   test "a paste that is neither says why" do
     {
       "" => "Paste a JSON body or a curl command first.",
