@@ -463,6 +463,7 @@ class WirePageTest < ApplicationSystemTestCase
     newest = receive_event(@github)
     assert_current_path new_session_path, wait: CATCH_UP
 
+    click_on "Sign in as the owner"
     fill_in "Email address", with: "one@example.com"
     fill_in "Password", with: "password"
     click_on "Sign in"
