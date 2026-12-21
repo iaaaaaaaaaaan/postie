@@ -479,6 +479,21 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ 1, LargeDeliveryJob.new(1).concurrency_key ], [ LargeDeliveryJob.concurrency_limit, LargeDeliveryJob.new(2).concurrency_key ]
   end
 
+  test "the bytes of its body tell whether an event is large, so its job and its transform agree" do
+    slack = start_slack
+    connect sources(:github), "#{slack.url}/services/deploys", transform: { "mode" => "javascript", "code" => "return { text: String('x'.repeat(40_000_000).length) }" }
+    # A < takes 7 bytes in the code that carries the envelope, and the spaces between values none.
+    bodies = [ %({"note":"#{"<" * 600.kilobytes}"}), %({"note":#{" " * 1.megabyte}"x"}) ]
+
+    small, large = bodies.map { sources(:github).events.create!(headers: {}, body: it).deliveries.sole }
+    assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
+    run_due_jobs
+
+    assert_failed "The transform needed more than 32 MB.", small.reload
+    assert large.reload.delivered?
+    assert_equal [ "40000000" ], texts_sent_to(slack)
+  end
+
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"

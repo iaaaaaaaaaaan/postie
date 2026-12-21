@@ -179,19 +179,17 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a run that needs too much memory stops" do
-    stub_const(Transform, :LARGE_EVENT, 16.megabytes) do
-      stub_const(Transform, :MEMORY_LIMIT, 4.megabytes) do
-        assert_equal Transform::Failed.new("The transform needed more than 4 MB."), run_flow(Transform.starter("slack"), envelope(text: "x" * 8.megabytes))
-      end
+    stub_const(Transform, :MEMORY_LIMIT, 4.megabytes) do
+      assert_equal Transform::Failed.new("The transform needed more than 4 MB."), run_flow(Transform.starter("slack"), envelope(text: "x" * 8.megabytes))
     end
   end
 
   test "a large event has more memory, and one that needs more than that is too large to transform" do
-    flow, large = Transform.starter("slack"), envelope(text: "x" * 8.megabytes)
-    assert_instance_of Transform::Sent, run_flow(flow, large)
+    flow, event = Transform.starter("slack"), envelope(text: "x" * 8.megabytes)
+    assert_instance_of Transform::Sent, run_flow(flow, event, large: true)
 
     stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
-      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/, run_flow(flow, large).message)
+      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/, run_flow(flow, event, large: true).message)
     end
   end
 
@@ -277,7 +275,7 @@ class TransformTest < ActiveSupport::TestCase
       Transform.bundle(lines, "slack", source: "git<!here>hub", seconds:)["text"]
     end
 
-    def run_flow(flow, envelope, kind = "slack") = Transform.run(flow, envelope, kind)
+    def run_flow(flow, envelope, kind = "slack", large: false) = Transform.run(flow, envelope, kind, large:)
     def validate_flow(flow, kind = "slack") = Transform.validate(flow, kind)
     def sent(text) = Transform::Sent.new({ "text" => text })
     def read_too_much = Transform::Failed.new("The transform reads more than 10 million characters. A search reads its text once for every 8 characters it looks for.")

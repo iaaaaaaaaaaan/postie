@@ -5,7 +5,7 @@ class DeliveryJob < ApplicationJob
 
   # The job that delivers an event whose body has so many bytes.
   def self.for(bytes)
-    bytes > Transform::LARGE_EVENT ? LargeDeliveryJob : DeliveryJob
+    Transform.large?(bytes) ? LargeDeliveryJob : DeliveryJob
   end
 
   def perform(id)

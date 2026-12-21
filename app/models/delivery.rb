@@ -95,7 +95,8 @@ class Delivery < ApplicationRecord
     end
 
     def transformed(**)
-      Transform.too_large(event_bytes) || Transform.run(connection.transform, event.envelope.to_json, destination.kind, **)
+      Transform.too_large(event_bytes) ||
+        Transform.run(connection.transform, event.envelope.to_json, destination.kind, large: Transform.large?(event_bytes), **)
     end
 
     # What there is to send. Any other result of the transform ends the delivery.

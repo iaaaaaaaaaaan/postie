@@ -110,10 +110,10 @@ class Transform::CodeTest < ActiveSupport::TestCase
   test "code for a large event has more memory, and an event that needs more than that is too large to transform" do
     code = "return { body: 'x'.repeat(40_000_000).length }"
 
-    assert_equal "The transform needed more than 32 MB.", run_code(code, envelope_of("x" * 1.kilobyte)).message
-    assert_equal Transform::Sent.new({ "body" => 40_000_000 }), run_code(code, envelope_of("x" * 2.megabytes))
+    assert_equal "The transform needed more than 32 MB.", run_code(code).message
+    assert_equal Transform::Sent.new({ "body" => 40_000_000 }), run_code(code, large: true)
     assert_equal "The event is too large to transform. The transform needed more than 64 MB.",
-      run_code("return { body: 'x'.repeat(80_000_000).length }", envelope_of("x" * 2.megabytes)).message
+      run_code("return { body: 'x'.repeat(80_000_000).length }", large: true).message
   end
 
   test "results that are too much together stop, so postie does not hold them all" do
@@ -142,14 +142,17 @@ class Transform::CodeTest < ActiveSupport::TestCase
     end
   end
 
-  test "a flow of steps gets a process of its own too when its event is large" do
+  test "a flow of steps gets a process of its own too when its event is large or its envelope long" do
     stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "exit 1" ]) do
-      small, large = [ 1.kilobyte, 2.megabytes ].map { Transform.run(Transform.starter("http"), envelope_of("x" * it), "http") }
+      small, long, large = [ [ 1.kilobyte, false ], [ 2.megabytes, false ], [ 1.kilobyte, true ] ].map do |size, large|
+        Transform.run(Transform.starter("http"), envelope_of("x" * size), "http", large:)
+      end
 
       assert_instance_of Transform::Sent, small
+      assert_match(/\AThe transform ended without a result/, long.message)
       assert_match(/\AThe event is too large to transform. The transform ended without a result/, large.message)
     end
-    assert_instance_of Transform::Sent, Transform.run(Transform.starter("http"), envelope_of("x" * 2.megabytes), "http")
+    assert_instance_of Transform::Sent, Transform.run(Transform.starter("http"), envelope_of("x" * 2.megabytes), "http", large: true)
   end
 
   test "code can reach nothing of postie: no process, no files, no environment and no network" do
@@ -173,7 +176,7 @@ class Transform::CodeTest < ActiveSupport::TestCase
 
   private
     def code(text) = { "mode" => "javascript", "code" => text }
-    def run_code(text, envelope = envelope_of({}), kind = "http") = Transform.run(code(text), envelope, kind)
+    def run_code(text, envelope = envelope_of({}), kind = "http", large: false) = Transform.run(code(text), envelope, kind, large:)
 
     def envelope_of(body, headers: {})
       { body:, headers:, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }

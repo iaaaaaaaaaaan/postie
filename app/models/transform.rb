@@ -4,7 +4,8 @@
 # what the transform may send.
 #
 # A transform is a flow of steps, or the body of a JavaScript function. Only the server runs the second, with
-# code.js, and in a process of its own (Transform::Sandbox). A flow goes there only with a large event.
+# code.js, and in a process of its own (Transform::Sandbox). A flow goes there only with a large event, or with an envelope
+# that makes long code.
 module Transform
   extend self
 
@@ -76,18 +77,21 @@ module Transform
     transform
   end
 
+  # Whether an event whose body has so many bytes is large. The job that delivers it and its transform both ask.
+  def large?(bytes) = bytes > LARGE_EVENT
+
   def run(transform, envelope, kind, **)
     run_all(transform, [ envelope ], kind, **).sole
   end
 
-  # The outcome of a transform for each envelope. An envelope can come as its JSON, so that a large one is no tree of
-  # Ruby objects while the transform runs.
-  def run_all(transform, envelopes, kind, line: false)
+  # The outcome of a transform for each envelope, with more memory when an event is large?. An envelope can come as its
+  # JSON, so that a large one is no tree of Ruby objects while the transform runs.
+  def run_all(transform, envelopes, kind, line: false, large: false)
     json = json_of(transform)
     people = people_for(json)
     calls = envelopes.map { [ "postieRun", kind, json, it.is_a?(String) ? it : it.to_json, SecureRandom.hex(8), people, line ] }
 
-    evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
+    evaluate(calls, code: code?(transform), large:).map { |result| outcome_of(result) }
   rescue Fault => fault
     envelopes.map { Failed.new(fault.message) }
   end
@@ -174,14 +178,13 @@ module Transform
       end
     end
 
-    # Every argument goes into the code as a JSON string, which is also a JavaScript string. A fault of memory says how much
-    # there was.
-    def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT, shared: false)
+    # Every argument goes into the code as a JSON string, which is also a JavaScript string. Long code goes to a process of
+    # its own too, whatever memory it has. A fault of memory says how much there was.
+    def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT, shared: false, large: false)
       codes = calls.map { |function, *arguments| "#{function}(#{arguments.map(&:to_json).join(", ")})" }
-      large = codes.any? { it.bytesize > LARGE_EVENT }
       limits = { time_limit:, memory_limit: large ? LARGE_EVENT_MEMORY_LIMIT : MEMORY_LIMIT, shared: }
 
-      if code || large
+      if code || large || codes.any? { it.bytesize > LARGE_EVENT }
         Sandbox.new(source: "#{SOURCE};\n#{also}", **limits).evaluate_all(codes)
       else
         Engine.new(source: "#{SOURCE};\n#{also}", **limits).then { |engine| codes.map { engine.evaluate(it) } }
