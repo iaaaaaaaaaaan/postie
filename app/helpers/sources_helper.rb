@@ -34,6 +34,11 @@ module SourcesHelper
     end
   end
 
+  # One more event to try a connection with.
+  def another_event_control(source)
+    source.watch ? ui_button("Send the newest item", href: watch_newest_item_path(source.watch), method: :post) : sample_control(source)
+  end
+
   def refused_request_badge(refused_request)
     refused_request.passes? ? ui_badge("Passes", tone: :success, icon: :check_circle) : ui_badge("Fails", tone: :danger, icon: :x_circle)
   end

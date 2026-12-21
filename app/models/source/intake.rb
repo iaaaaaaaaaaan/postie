@@ -3,6 +3,9 @@ module Source::Intake
   # What the sender gets instead of an event.
   Refusal = Data.define(:status, :reason)
 
+  # The user agent of a webhook that postie sends to itself.
+  SAMPLED_BY = "postie"
+
   # Returns an Event, a Refusal, or the Answer to a check of the URL.
   def receive(webhook)
     if kind = checked_by(webhook)
@@ -24,7 +27,7 @@ module Source::Intake
     example = kind.sample
     body = example.body
     url = Rails.application.routes.url_helpers.hook_url(token)
-    headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => "postie", **example.headers }
+    headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => SAMPLED_BY, **example.headers }
     headers[checker.signature.header] = checker.signature.write(body, url:, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
 
     Webhook.new(url:, headers:, body:)

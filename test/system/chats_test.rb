@@ -101,6 +101,7 @@ class ChatsTest < ApplicationSystemTestCase
     click_on "Create connection"
     assert_text "Created github to eng."
 
+    visit connections_path
     click_on "github to eng"
     assert_select "Same thread when", selected: "number matches (45 here)"
     find(".editor-event", text: "##{sources(:github).events.order(:id).second.id} ").click

@@ -22,8 +22,8 @@ class RecordLoggingTest < ActionDispatch::IntegrationTest
       @refuse = ->(request) { [ 200, {}, [ echo[request].to_json ] ] } unless kind.in?(%w[ github_issues linear ])
 
       log = capture_log { post destinations_path, params: { kind:, destination: { name: "team", **setup } } }
-      assert_redirected_to destinations_path
       destination = Destination.find_by!(name: "team")
+      assert_redirected_to new_connection_path(destination_id: destination)
       log << capture_log { get edit_destination_path(destination) }
       assert_not_includes response.body, secret
       Connection.create!(source: sources(:github), destination:, transform: { "mode" => "javascript", "code" => "return { body: 'a private note' }" })

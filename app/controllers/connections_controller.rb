@@ -7,7 +7,7 @@ class ConnectionsController < ApplicationController
   end
 
   def new
-    @connection = Connection.new(destination: @destinations.first)
+    @connection = Connection.new(source_id: params[:source_id] || Event.newest_first.pick(:source_id), destination: @destinations.find { it.id.to_s == params[:destination_id] } || @destinations.first)
     @connection.transform = @connection.starter if @connection.destination
   end
 
@@ -15,7 +15,7 @@ class ConnectionsController < ApplicationController
     @connection = Connection.new(connection_params)
 
     if @connection.save
-      redirect_to connections_path, notice: "Created #{@connection.name}."
+      redirect_to (FirstRun.new.step.in?(%i[ event message ]) ? root_path : connections_path), notice: "Created #{@connection.name}."
     else
       render :new, status: :unprocessable_content
     end
@@ -26,7 +26,7 @@ class ConnectionsController < ApplicationController
 
   def update
     if @connection.update(connection_params)
-      redirect_to connections_path, status: :see_other, notice: "Updated #{@connection.name}."
+      redirect_to (FirstRun.new.stuck? ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}."
     else
       render :edit, status: :unprocessable_content
     end

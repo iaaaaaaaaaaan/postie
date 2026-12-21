@@ -1,12 +1,30 @@
 <%# locals: (source:) -%>
-<% url = hook_url(source.token) %>
+<% kind, url = source.sender, hook_url(source.token) %>
+<% url_check = source.url_checks.newest_first.first %>
 <section class="beacon">
+  <%= render "wire/first_steps", done: 1 %>
   <span class="beacon-pulse"></span>
-  <p role="status">Listening for the first webhook from <strong><%= source.name %></strong></p>
+  <p role="status">Listening for the first webhook<% if kind %> from <strong><%= source.name %></strong><% end %></p>
   <h1 class="page-header-title">Send a webhook here</h1>
   <div class="beacon-ways">
     <%= render "ui/code_block", title: "URL", code: url %>
+    <p><%= kind&.setup || "In the settings of the service, look for webhooks, and paste this URL there." %></p>
+    <% if kind&.handshake&.verify_token? %>
+      <%= render "ui/code_block", title: "Verify token", code: source.verify_token %>
+    <% end %>
+    <% if url_check %>
+      <%= render "ui/alert", title: "#{url_check.sender.title} checked this URL #{ago url_check.created_at}.", body: url_check.note, tone: url_check.passed? ? :success : :warning %>
+    <% end %>
+    <% if out_of_reach?(request.host) %>
+      <%= render "ui/alert", title: "Only this network knows #{request.host}.", body: "A service on the internet cannot send to it. A sample works from here, and so does a terminal." %>
+    <% end %>
+  </div>
+  <p>The webhook shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
+
+  <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
+  <%= sample_control source %>
+  <div class="beacon-ways">
     <%= render "ui/code_block", title: "Or try it from a terminal", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
   </div>
-  <p>It shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
+  <%= ui_button "Name, signature check and more", href: source_path(source), variant: :ghost %>
 </section>

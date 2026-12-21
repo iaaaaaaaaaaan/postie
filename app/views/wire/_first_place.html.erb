@@ -1,0 +1,18 @@
+<% event = first_run.event %>
+<% ends = ->(destination) { new_connection_path(source_id: event.source_id, destination_id: destination) } %>
+<%= render layout: "wire/guide", locals: { title: "Where should it go?", done: 2 } do %>
+  <p role="status">An event is here: <strong><%= event.summary.title %></strong> from <strong><%= event.source.name %></strong>. Pick a place, and postie makes a message of it. Nothing goes out before you have seen it.</p>
+  <% if (destinations = Destination.order(:name).limit(6)).any? %>
+    <div class="guide-actions">
+      <% destinations.each do |destination| %>
+        <%= ui_button destination.name, href: ends.(destination), icon: :destinations, variant: :primary %>
+      <% end %>
+    </div>
+    <p>Or a new place:</p>
+  <% end %>
+  <div class="guide-actions">
+    <% Destination.kinds.reject(&:obstacle).each do |kind| %>
+      <%= ui_button kind.title, href: new_destination_path(kind: kind.kind) %>
+    <% end %>
+  </div>
+<% end %>

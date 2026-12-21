@@ -37,6 +37,14 @@ class Watches::LooksControllerTest < ActionDispatch::IntegrationTest
     assert_match(/\AThe answer has no list at a+\. There is one at k+1 and at k+2 and at k+3\.\z/, flash[:alert])
   end
 
+  test "a person who sends the newest item stays where they are" do
+    [ source_path(@watch.source), root_path ].each do |path|
+      post watch_newest_item_path(@watch), headers: { "Referer" => "http://#{host}#{path}" }
+
+      assert_redirected_to "http://#{host}#{path}"
+    end
+  end
+
   test "a person sends the newest item again" do
     assert_difference(-> { @watch.source.events.count }) { post watch_newest_item_path(@watch) }
     assert_equal "Made an event of the newest item. It is event #{Event.last.id}.", flash[:notice]

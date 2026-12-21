@@ -13,6 +13,7 @@ class UrlCheck < ApplicationRecord
   encrypts :confirm_url
 
   after_create_commit -> { ConfirmSubscriptionJob.perform_later(id) }, if: :confirm_url
+  after_save_commit -> { OpenPages.refresh(:wire) }
 
   scope :newest_first, -> { order(id: :desc) }
 
