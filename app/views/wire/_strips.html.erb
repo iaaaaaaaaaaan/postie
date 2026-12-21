@@ -10,10 +10,12 @@
   <% if strips.size > shown.size %>
     <%= link_to "#{strips.size - shown.size} more in Connections", connections_path, class: "strips-more" %>
   <% end %>
+  <%# Nothing connects to what is about to go. -%>
+  <% going = Change.leaving.where(subject_type: "Source", subject_id: idle.map(&:id)).pluck(:subject_id) %>
   <% idle.each do |source| %>
     <div class="wire-note">
       <p><strong><%= source.name %></strong> sends events that go nowhere yet.</p>
-      <%= ui_button "Send it somewhere", href: new_connection_path(source_id: source), size: :sm %>
+      <%= ui_button "Send it somewhere", href: new_connection_path(source_id: source), size: :sm unless source.id.in?(going) %>
     </div>
   <% end %>
 </section>

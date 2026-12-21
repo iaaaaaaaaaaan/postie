@@ -85,6 +85,15 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "Connect it", count: 0
   end
 
+  test "edit leads on to no connection while the destination is about to go, because the connection would be refused" do
+    Connection.where(destination: @destination).delete_all
+    @destination.delete_later
+    get edit_destination_path(@destination)
+
+    assert_select ".going", /is deleted in/
+    assert_select "a", text: "Connect it", count: 0
+  end
+
   test "create without a name and with the URL of another site" do
     assert_no_difference -> { Destination.count } do
       post destinations_path, params: { destination: { name: " ", webhook_url: "https://example.com/" } }

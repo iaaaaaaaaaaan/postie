@@ -259,6 +259,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
     assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
     assert_select ".wire-note a[href=?]", new_connection_path(source_id: @github), "Send it somewhere"
+
+    @github.delete_later
+    get root_path
+    assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
+    assert_select ".wire-note a", false, "a connection to what is about to go would be refused"
   end
 
   test "a line of an event that was refused first says so" do
