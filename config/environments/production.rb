@@ -78,11 +78,11 @@ Rails.application.configure do
       password: Rails.application.credentials.dig(:smtp, :password),
       address: ENV["SMTP_ADDRESS"],
       port: smtp_port,
-      domain: config.action_mailer.default_url_options[:host],
       authentication: ENV["SMTP_AUTHENTICATION"].presence,
       tls: smtp_port == 465,
-      # A server that scans a mail can need more than the default 5 seconds. Then postie would send it again.
-      read_timeout: 30
+      # Net::SMTP's own default. A server that scans a mail can take far more than Rails' 5 seconds to answer, and it can
+      # take the mail after postie has left, so each new try would send one more.
+      read_timeout: 60
     }
   else
     config.action_mailer.perform_deliveries = false
