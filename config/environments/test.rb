@@ -39,9 +39,6 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "example.com" }
 
-  config.action_mailbox.ingress = :relay
-  config.x.inbound_mail.domain = "in.example.com"
-
   config.x.destinations.stand_in = %r{http://127\.0\.0\.1:\d+/\S*}
 
   config.x.oidc.issuer = "https://idp.example.com"

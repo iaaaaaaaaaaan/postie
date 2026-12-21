@@ -83,23 +83,20 @@ export class InputPane {
   empty() {
     const { state } = this.editor
     const hidden = state.leftOut > 0
-    const address = state.hookUrl || state.mailAddress
     return h("div", { class: "editor-empty" },
       h("p", { class: "editor-empty-title", text: hidden ? "No events to show" : "No events yet" }),
       hidden && h("p", { text: this.tooLarge() }),
       h("p", { text: `${this.howToGetOne(hidden)} Its events will appear here, and the flow runs on each of them.` }),
-      address && h("figure", { class: "code-block", "data-controller": "clipboard" },
-        h("figcaption", { class: "code-block-header" }, state.hookUrl ? "Webhook URL" : "Mail address",
+      state.hookUrl && h("figure", { class: "code-block", "data-controller": "clipboard" },
+        h("figcaption", { class: "code-block-header" }, "Webhook URL",
           h("span", { class: "code-block-copy" },
             h("span", { role: "status", "data-clipboard-target": "status" }),
             button("Copy", { "data-action": "clipboard#copy" }, icon("copy"), h("span", { text: "Copy" })))),
-        h("pre", null, h("code", { "data-clipboard-target": "source", text: address }))))
+        h("pre", null, h("code", { "data-clipboard-target": "source", text: state.hookUrl }))))
   }
 
   howToGetOne(smaller) {
-    const { hookUrl, mailAddress, sourceKind, sourceName } = this.editor.state
-    if (mailAddress) return `Send a ${smaller ? "smaller " : ""}mail to the address of ${sourceName}.`
-    if (sourceKind === "mail") return `postie gets no mail yet. Send a sample from the page of ${sourceName}.`
+    const { hookUrl, sourceName } = this.editor.state
     return hookUrl ? `Send a ${smaller ? "smaller " : ""}webhook to the URL of ${sourceName}.` : `postie watches a URL for ${sourceName}. Send the newest item from the page of the source, or wait for a new one.`
   }
 

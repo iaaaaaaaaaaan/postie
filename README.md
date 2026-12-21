@@ -66,7 +66,6 @@ docker run --rm --env RAILS_MASTER_KEY="$(cat config/master.key)" --env SECRET_K
 | `active_record_encryption` | Required. The `primary_key`, `deterministic_key`, and `key_derivation_salt` that encrypt secrets in the database. If postie already stores data, use the three values that encrypted it, such as the values of the `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` variables of an earlier postie. postie cannot read that data with other keys. Without the keys, postie starts, but each request that reads or writes an encrypted value fails, such as a webhook. |
 | `smtp.user_name`, `smtp.password` | The sign-in for the SMTP server. |
 | `oidc.client_secret` | The client secret for sign-in with SSO. Required with `OIDC_ISSUER`. |
-| `action_mailbox` | The password or the key of what brings the mail for sources. Required with `INBOUND_MAIL_INGRESS`. [Receive mail](#receive-mail) says which one. |
 | `scim.token` | A random bearer token that turns on SCIM provisioning at `<BASE_URL>/scim/v2`. |
 
 ### Start postie
@@ -102,78 +101,6 @@ To create the first user after the first start, add both variables to `postie.en
 docker exec --env-file postie.env postie ./bin/rails db:seed
 ```
 
-### Receive mail
-
-A source can get its events by mail, from a service that cannot send a webhook. Each such source has an address of its own, such as `k3v9…@in.example.com`. postie is no mail server, so something else takes the mail for the domain and passes it on to postie over HTTPS. Until you set that up, postie gives no source an address, and says so on the page.
-
-1. Choose a domain that gets mail for postie and for nothing else, such as `in.example.com`.
-
-2. Choose what takes its mail, a mail service or a mail server of your own, and point the MX record of the domain at it. Make it take mail for every address of the domain, and give each mail to this URL, under your `BASE_URL`:
-
-   | `INBOUND_MAIL_INGRESS` | URL | Credential |
-   | --- | --- | --- |
-   | `relay`, for your own mail server | `/rails/action_mailbox/relay/inbound_emails` | `action_mailbox.ingress_password` |
-   | `mailgun` | `/rails/action_mailbox/mailgun/inbound_emails/mime`, as the forward of a route | `action_mailbox.mailgun_signing_key`, which Mailgun gives you |
-   | `mandrill` | `/rails/action_mailbox/mandrill/inbound_emails` | `action_mailbox.mandrill_api_key`, which Mandrill gives you |
-   | `postmark` | `/rails/action_mailbox/postmark/inbound_emails`, with the raw email content in the JSON payload | `action_mailbox.ingress_password` |
-   | `sendgrid` | `/rails/action_mailbox/sendgrid/inbound_emails`, with the raw, full MIME message | `action_mailbox.ingress_password` |
-
-   You make up the `ingress_password` yourself. The user name for it is `actionmailbox`, so a service gets a URL such as `https://actionmailbox:<password>@postie.example.com/rails/action_mailbox/postmark/inbound_emails`.
-
-3. Add the credential to the file of [Make your credentials](#make-your-credentials), and repeat steps 4 and 5 there:
-
-   ```yaml
-   action_mailbox:
-     ingress_password: <a long random password>
-   ```
-
-4. Add both variables to `postie.env`, and start postie again:
-
-   ```sh
-   INBOUND_MAIL_DOMAIN=in.example.com
-   INBOUND_MAIL_INGRESS=relay
-   ```
-
-5. In postie, make a source **By mail**, and send a mail to its address from your own mailbox. The page of the source says when a mail came.
-
-With Postfix as your own mail server, add this to `main.cf`:
-
-```
-relay_domains = in.example.com
-transport_maps = inline:{ in.example.com=postie: }
-postie_destination_recipient_limit = 1
-```
-
-Add this to `master.cf`. The flag `O` tells postie which address the mail came to, also when the mail does not name it. The `2` is how many mails Postfix passes on at once. Keep it below the threads of postie's web server, so that many mails do not keep people and webhooks waiting.
-
-```
-postie unix - n n - 2 pipe
-  flags=O user=postie argv=/usr/local/bin/to-postie
-```
-
-Write `/usr/local/bin/to-postie`, and make it executable. The exit status 75 makes Postfix try again later when postie does not answer.
-
-```sh
-#!/bin/sh
-curl --silent --show-error --fail --max-time 60 --config /usr/local/etc/to-postie.conf \
-  --header "Content-Type: message/rfc822" --data-binary @- \
-  https://postie.example.com/rails/action_mailbox/relay/inbound_emails || exit 75
-```
-
-Write `/usr/local/etc/to-postie.conf`, which only a new system user `postie` can read, and reload Postfix:
-
-```sh
-useradd --system postie
-install -m 600 -o postie /dev/null /usr/local/etc/to-postie.conf
-echo 'user = "actionmailbox:<the password in your credentials>"' > /usr/local/etc/to-postie.conf
-postfix reload
-```
-
-An event of a mail has the headers, the sender, the recipients, the subject, the text and the HTML, and the name, the type and the size of each attached file. It has the first 512 KiB of a longer text, and of longer HTML. postie keeps neither the mail nor the files. It refuses a mail over 10 MiB, one with more than 500 parts or with over 128 KiB of headers in its parts, one that takes over 5 seconds to read, an automatic answer such as an out-of-office note, and its own mail. The page of the source shows what it refused, for 7 days, and nobody else is told.
-
-- The address of a source is a secret, because anyone who has it can send events. postie does not log it, and an event says `hidden` in its place. The log of your mail server has it.
-- postie does not learn from Mandrill which address a mail came to. A mail through it must name the address in its `To` or `Cc`, or postie drops it.
-
 ### Required variables
 
 | Variable | Value |
@@ -192,7 +119,6 @@ An event of a mail has the headers, the sender, the recipients, the subject, the
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
 | `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |
 | `SMTP_AUTHENTICATION` | How postie signs in to the SMTP server with `smtp.user_name` and `smtp.password`, such as `plain` or `login`. |
-| `INBOUND_MAIL_INGRESS`, `INBOUND_MAIL_DOMAIN` | What brings the mail for sources, and the domain of their addresses. Set both, and a credential. [Receive mail](#receive-mail) shows each step. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Sign-in with SSO through an OpenID Connect provider. Set both, and `oidc.client_secret` in the credentials. The redirect URI to register is `<BASE_URL>/auth/oidc/callback`. |
 | `RAILS_LOG_LEVEL` | `info` when not set. |
 | `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |

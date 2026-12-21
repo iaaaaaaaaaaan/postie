@@ -39,19 +39,6 @@ class Event::SummaryTest < ActiveSupport::TestCase
     body = { id: "post-2", title: "Version 2", link: "https://example.com/v2", summary: "Faster." }.to_json
 
     assert_equal "post-2", Event::Summary.new("Version 2", body).detail
-    assert_equal "Faster.", Event::Summary.new("Version 2", body, kind: "watched").detail
-  end
-
-  {
-    "\n  Disk of DB-1 \n\nIt is   full." => "It is full.",
-    "It is full. #{"a" * 100}" => "It is full. #{"a" * 65}...",
-    "Disk of db-1" => nil,
-    nil => nil
-  }.each do |text, detail|
-    test "the detail of a mail that says #{text.inspect.truncate(30)} is the first line that its name does not have" do
-      body = { from: "ada@example.com", from_name: "Ada", to: "hidden@in.example.com", subject: "Disk of db-1", text: }.to_json
-
-      assert_equal [ detail ], [ Event::Summary.new("Disk of db-1 · from ada@example.com", body, kind: "mail").detail ]
-    end
+    assert_equal "Faster.", Event::Summary.new("Version 2", body, item: true).detail
   end
 end

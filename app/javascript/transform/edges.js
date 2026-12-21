@@ -130,15 +130,6 @@
         cases: []
       }
     },
-    mail: {
-      title: "Mail",
-      match: ({ body }) => typeof at(body, "subject") === "string" && "from_name" in body && Array.isArray(body.attachments),
-      describe: ({ body }) => named([ body.subject, body.from && `from ${body.from}` ]),
-      hints: {
-        starter: { format: "{subject} · from {from}\n{text}", values: { subject: pill("body.subject", { fn: "fallback", value: "No subject" }), from: pill("body.from"), text: pill("body.text", { fn: "first", n: 500 }) } },
-        cases: [ "body.from", "body.subject" ]
-      }
-    },
     generic: {
       title: "Webhook",
       match: () => true,

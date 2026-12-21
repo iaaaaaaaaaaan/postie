@@ -91,17 +91,6 @@ Rails.application.configure do
     config.action_mailer.perform_deliveries = false
   end
 
-  if config.action_mailbox.ingress
-    secret =
-      case config.action_mailbox.ingress
-      when :relay, :postmark, :sendgrid then :ingress_password
-      when :mailgun then :mailgun_signing_key
-      when :mandrill then :mandrill_api_key
-      else raise "INBOUND_MAIL_INGRESS must be relay, mailgun, mandrill, postmark, or sendgrid."
-      end
-    raise "INBOUND_MAIL_INGRESS needs action_mailbox.#{secret} in the credentials." if Rails.application.credentials.dig(:action_mailbox, secret).blank?
-  end
-
   config.x.oidc.client_secret = Rails.application.credentials.oidc!.client_secret! if config.x.oidc.issuer
   config.x.scim.token = Rails.application.credentials.dig(:scim, :token)
 
