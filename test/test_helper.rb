@@ -30,6 +30,14 @@ module ActiveSupport
       ActionMailer::Base.perform_deliveries = true
     end
 
+    # In the block, Rails checks the token and the Origin of a form, as in production.
+    def with_forgery_protection
+      ActionController::Base.allow_forgery_protection = true
+      yield
+    ensure
+      ActionController::Base.allow_forgery_protection = false
+    end
+
     # In the block, postie takes 127.0.0.1 for the address of a metadata service, and a fake stands in for the service
     # there. A test that sends to it reaches the fake, and never a real service, whatever postie does.
     def metadata_service

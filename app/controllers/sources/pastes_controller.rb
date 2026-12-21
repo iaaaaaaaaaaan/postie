@@ -3,7 +3,7 @@ class Sources::PastesController < ApplicationController
 
   def create
     @source = Source.find(params[:source_id])
-    @text = params.dig(:paste, :text).to_s
+    @text = pasted_text
 
     case @source.paste(@text, by: Current.user)
     in Event => event
@@ -18,6 +18,13 @@ class Sources::PastesController < ApplicationController
   end
 
   private
+    # The form sends one text in the body. A URL with a paste in it would be in the log of every server on its way.
+    def pasted_text
+      raise ActionController::BadRequest, "A paste goes in the body of the request." if request.query_parameters.key?("paste")
+
+      params.expect(paste: [ :text ])[:text]
+    end
+
     # A page can still wait for a source that is deleted elsewhere.
     def place_in_log = "source:#{params[:source_id]}"
 end

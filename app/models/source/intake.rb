@@ -56,6 +56,8 @@ module Source::Intake
   # without a signature gets the signature of the source, as a sample does. postie keeps no paste that it refuses, and
   # answers no check of the URL with it. Returns the Event, or a Refusal that says why there is none.
   def paste(text, by:)
+    return Refusal.new(404, "This source gets mail, and makes events of mail only.") unless takes_webhooks?
+
     case Webhook::Paste.read(text, url: hook_url)
     in Webhook::Unreadable(status:, reason:)
       Refusal.new(status, reason)
