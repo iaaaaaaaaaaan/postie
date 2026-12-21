@@ -91,6 +91,10 @@ POSTIE_ADMIN_PASSWORD=...
 
 The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_URL`. When `BASE_URL` is an `https` address, put a proxy in front of postie that serves HTTPS for that address and sends the `X-Forwarded-Proto: https` header. Without that header, postie rejects the sign-in form.
 
+### Memory
+
+In [one run](https://github.com/iaaaaaaaaaaan/postie/pull/52#issuecomment-7919788386) of the image, limited to 1 GiB, with jobs in the web server, postie used 317 MiB after 5 minutes idle. While it took a webhook a second for 150 seconds and sent 3 deliveries by mail and a password link to a slow mail server, it used at most 427 MiB, as `docker stats` showed every 3 seconds, and 442 MiB with page cache, the cgroup's `memory.peak`.
+
 ### Create the first user
 
 postie creates the first user from `POSTIE_ADMIN_EMAIL` and `POSTIE_ADMIN_PASSWORD` when it initializes its databases, at its first start. A later start does not create the user. When only one variable is set, or a value is invalid, the first start stops with a message.
