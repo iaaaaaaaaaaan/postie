@@ -73,7 +73,8 @@ class LostFieldsHelperTest < ActionView::TestCase
     %w[ silent silent ] => "This message no longer reads them, but it sends nothing for these events.",
     %w[ settled blank ] => "This message no longer reads them, but it goes out with a blank where it had none.",
     %w[ blank failing ] => "This message no longer reads them, but it fails for some events.",
-    %w[ unknown unknown ] => "This message changed, and postie cannot tell whether it still misses them."
+    %w[ unknown unknown ] => "This message changed, and postie cannot tell whether it still misses them: it took too long, or no recent event is without them. " \
+      "postie looks again when the next events come. Until then, Output in the editor shows what it sends."
   }.each do |standings, words|
     test "a message that a person changed, and that is now #{standings.to_sentence}" do
       assert_equal words, effect(*standings.zip(%w[ body.a body.b ]).map { |standing, path| lost(path, standing:) })
