@@ -11,7 +11,7 @@ namespace :users do
   desc "Change the email address of the owner to EMAIL, when the owner's mailbox is lost"
   task owner_email: :environment do
     owner = User.find_by(owner: true)
-    abort [ "Cannot change the email address of the owner. No owner exists.", ("Create it with bin/rails db:seed." unless User.exists?) ].compact.join(" ") unless owner
+    abort "Cannot change the email address of the owner. No owner exists. Create it with bin/rails db:seed." unless owner
     abort "Cannot change the email address of the owner. #{owner.errors.full_messages.to_sentence}." unless owner.update(email_address: ENV["EMAIL"].to_s)
 
     puts "The owner's email address is now #{owner.email_address}. Print a password link with bin/rails users:password_link EMAIL=#{owner.email_address}"

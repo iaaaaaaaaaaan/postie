@@ -22,9 +22,10 @@ class User < ApplicationRecord
   scope :active, -> { where(deactivated_at: nil) }
   scope :with_password, -> { where.not(password_digest: nil) }
 
-  # The first user is the owner: an account, not a person, that a group mailbox can hold.
-  def self.create_first(email_address:, password:)
-    new(email_address:, password:, owner: true).save!(context: :set_password) unless exists?
+  # The owner is an account, not a person, that a group mailbox can hold. It comes when none exists, also after SCIM made
+  # users. The address of a user is taken, so a person never becomes the owner.
+  def self.create_owner(email_address:, password:)
+    new(email_address:, password:, owner: true).save!(context: :set_password) unless exists?(owner: true)
   end
 
   # SSO never finds the owner. A user that it finds has SSO in place of a password from then on, so the password goes, and

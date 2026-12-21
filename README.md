@@ -109,7 +109,7 @@ Each proxy in front of postie has to let a body of 25 MiB through:
 
 ### Create the owner
 
-postie creates its first user, the owner, from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create it. When only one variable is set, or a value is invalid, the first start stops with a message.
+postie creates the owner from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create it. When only one variable is set, a value is invalid, or the address is a user's, the first start stops with a message.
 
 The owner is an account, not a person. With SSO on, it alone signs in with an email address and a password, also while the identity provider is down, and it alone adds, deactivates and reactivates users. Without SSO, every user does both. SSO and SCIM never see the owner, and nobody can deactivate it. Each sign-in to it sends a mail to its address.
 
@@ -119,7 +119,7 @@ The owner is an account, not a person. With SSO on, it alone signs in with an em
 
 When the password is lost, print a password link with `docker exec postie ./bin/rails users:password_link EMAIL=postie-owner@example.com`, and open it at your `BASE_URL`. When the mailbox is lost, give the owner another address with `docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com`.
 
-To create the owner after the first start, add both variables to `postie.env`. Start postie again if it stopped, and create the owner in the running container:
+To create the owner after the first start, also when SCIM has added users, add both variables to `postie.env`, with an address that no user has. Start postie again if it stopped, and create the owner in the running container:
 
 ```sh
 docker exec --env-file postie.env postie ./bin/rails db:seed
@@ -138,7 +138,7 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 | Variable | Value |
 | --- | --- |
 | `SOLID_QUEUE_IN_PUMA` | Any value, `false` and an empty one included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event, watches no URL, and sends no mail. |
-| `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | The owner, the first user, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the owner](#create-the-owner) says what the owner is, and how to create it later. |
+| `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | The owner, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the owner](#create-the-owner) says what the owner is, and how to create it later. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
 | `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |

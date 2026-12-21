@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SeedsTest < ActionDispatch::IntegrationTest
+  NO_OWNER = "No owner exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the owner."
+
   setup { User.destroy_all }
 
   test "creates the owner, once, who signs in with the password while SSO is on" do
@@ -15,20 +17,29 @@ class SeedsTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
-  test "creates no user when a user exists, even a deactivated one" do
+  test "creates the owner in a postie whose users came first, as from SCIM" do
+    User.create!(email_address: "ada@example.com")
     User.create!(email_address: "old@example.com", deactivated_at: Time.current)
 
-    [ { email: "admin@example.com", password: "first password" }, {}, { email: "admin@example.com" } ].each do |variables|
-      assert_equal [ "", "", true ], seed(**variables)
-    end
+    assert_equal [ "#{NO_OWNER}\n", "", true ], seed
+    assert_equal [ "Created the owner, admin@example.com.\n", "", true ], seed(email: "admin@example.com", password: "first password")
 
     post session_path, params: { email_address: "admin@example.com", password: "first password" }
-    assert_redirected_to new_session_path
+    assert_redirected_to root_path
+  end
+
+  test "refuses the address of a user, who stays a person signed in with SSO" do
+    person = User.create!(email_address: "ada@example.com", oidc_issuer: "https://idp.example.com", oidc_subject: "ada")
+
+    assert_equal [ "", "Cannot create the owner. Email address has already been taken.\n", false ], seed(email: "Ada@example.com", password: "first password")
+
+    assert_equal [ person ], User.all
+    assert_equal [ false, nil, "ada" ], person.reload.values_at(:owner, :password_digest, :oidc_subject)
   end
 
   test "creates no user, and tells the operator which variables to set, when neither is set" do
     [ {}, { email: "", password: "" } ].each do |variables|
-      assert_equal [ "No user exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the owner.\n", "", true ], seed(**variables)
+      assert_equal [ "#{NO_OWNER}\n", "", true ], seed(**variables)
     end
 
     assert_empty User.all

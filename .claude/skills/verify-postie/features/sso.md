@@ -1,6 +1,6 @@
 # Sign-in with SSO
 
-When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `oidc.client_secret` in the Rails credentials, the sign-in page starts with a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user whose email address the provider has verified, and later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails. The owner, the first user, stays outside SSO: it alone signs in with a password, on a form behind **Sign in as the owner**.
+When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `oidc.client_secret` in the Rails credentials, the sign-in page starts with a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user whose email address the provider has verified, and later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails. The owner stays outside SSO: it alone signs in with a password, on a form behind **Sign in as the owner**.
 
 ## Sub-features
 

@@ -39,30 +39,33 @@ class UserTest < ActiveSupport::TestCase
     end
   end
 
-  test "create_first makes one user, however often it runs" do
+  test "create_owner makes one owner, however often it runs" do
     User.destroy_all
 
-    User.create_first(email_address: "first@example.com", password: "first password")
-    User.create_first(email_address: "second@example.com", password: "second password")
+    User.create_owner(email_address: "first@example.com", password: "first password")
+    User.create_owner(email_address: "second@example.com", password: "second password")
 
-    assert_equal [ "first@example.com" ], User.pluck(:email_address)
+    assert_equal [ [ "first@example.com", true ] ], User.pluck(:email_address, :owner)
     assert User.first.authenticate("first password")
   end
 
-  test "create_first makes no user when only a deactivated user exists" do
-    User.excluding(users(:deactivated)).destroy_all
+  test "create_owner makes the owner when users exist and none of them is the owner" do
+    User.update_all(owner: false)
 
-    User.create_first(email_address: "first@example.com", password: "first password")
-
-    assert_equal [ users(:deactivated) ], User.all
+    assert_difference -> { User.count } do
+      User.create_owner(email_address: "owner@example.com", password: "first password")
+    end
+    assert_equal [ "owner@example.com" ], User.where(owner: true).pluck(:email_address)
   end
 
-  [ [ "first@example.com", "" ], [ "first@example.com", nil ], [ "first", "first password" ] ].each do |email_address, password|
-    test "create_first refuses the email address #{email_address.inspect} with the password #{password.inspect}" do
-      User.destroy_all
+  [ [ "first@example.com", "" ], [ "first@example.com", nil ], [ "first", "first password" ], [ "Two@example.com", "first password" ] ].each do |email_address, password|
+    test "create_owner refuses the email address #{email_address.inspect} with the password #{password.inspect}" do
+      User.update_all(owner: false)
 
-      assert_raises(ActiveRecord::RecordInvalid) { User.create_first(email_address:, password:) }
-      assert_empty User.all
+      assert_no_difference -> { User.count } do
+        assert_raises(ActiveRecord::RecordInvalid) { User.create_owner(email_address:, password:) }
+      end
+      assert_not User.exists?(owner: true)
     end
   end
 
@@ -97,14 +100,6 @@ class UserTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordInvalid) { owner.deactivate }
     assert_not owner.reload.deactivated_at?
     assert_raises(ActiveRecord::RecordNotUnique) { users(:two).update!(owner: true) }
-  end
-
-  test "create_first makes the owner" do
-    User.destroy_all
-
-    User.create_first(email_address: "owner@example.com", password: "first password")
-
-    assert_equal [ [ "owner@example.com", true ] ], User.pluck(:email_address, :owner)
   end
 
   test "under SSO is everyone but the owner, while SSO is on" do
