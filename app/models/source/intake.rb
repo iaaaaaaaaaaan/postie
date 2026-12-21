@@ -50,7 +50,7 @@ module Source::Intake
     headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => SAMPLED_BY, **example.headers }
     headers[checker.signature.header] = checker.signature.write(body, url:, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
 
-    Webhook.new(url:, headers:, body:)
+    Webhook.new(url:, headers:, body:, sample: true)
   end
 
   # Makes events of the refused requests that pass now, oldest first. Returns how many.
@@ -114,7 +114,7 @@ module Source::Intake
     end
 
     def accept(webhook, kind: Source::Kind.of(webhook), refused_at: nil)
-      settle_kind webhook
+      settle_kind webhook unless webhook.sample?
       reading = webhook.reading
 
       events.create!(
@@ -153,7 +153,7 @@ module Source::Intake
       end
     end
 
-    # A person need not say what sends to their first source. The first webhook that it accepts does. The lock makes a second
+    # A person need not say what sends to their first source. The first webhook that it accepts does, unless postie made it. The lock makes a second
     # one at the same time wait, and then it finds no source without a kind. This copy stays as it was when it let the
     # webhook in.
     def settle_kind(webhook)
