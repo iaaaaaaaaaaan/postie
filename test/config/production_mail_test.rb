@@ -48,11 +48,13 @@ class ProductionMailTest < ActiveSupport::TestCase
     assert_equal "http://localhost:8080/passwords/new", link
   end
 
-  test "postie does not start with SMTP_ADDRESS when MAILER_FROM_ADDRESS is empty" do
-    output, status = boot(SCRIPT, { **MAIL, "MAILER_FROM_ADDRESS" => "" })
+  [ nil, "" ].each do |value|
+    test "postie does not start with SMTP_ADDRESS when MAILER_FROM_ADDRESS is #{value.inspect}" do
+      output, status = boot(SCRIPT, { **MAIL, "MAILER_FROM_ADDRESS" => value })
 
-    assert_not status.success?
-    assert_match "MAILER_FROM_ADDRESS", output
+      assert_not status.success?
+      assert_match "SMTP_ADDRESS needs MAILER_FROM_ADDRESS.", output
+    end
   end
 
   private

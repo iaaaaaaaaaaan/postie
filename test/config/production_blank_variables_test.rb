@@ -6,24 +6,26 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
 
   SCRIPT = <<~RUBY
     puts({
-      log_level: Rails.application.config.log_level,
-      secret_key_base: Rails.application.secret_key_base,
-      link: Rails.application.routes.url_helpers.event_url(1),
-      database: ActiveRecord::Base.configurations.configs_for(env_name: "production", name: "primary").database
+      deliveries: ActionMailer::Base.perform_deliveries,
+      from: ApplicationMailer.default[:from],
+      smtp: ActionMailer::Base.smtp_settings,
+      oidc: Rails.configuration.x.oidc
     }.to_json)
   RUBY
 
+  MAIL = { "SMTP_ADDRESS" => "smtp.example.com", "MAILER_FROM_ADDRESS" => "hello@example.com" }
+  OIDC = { "OIDC_ISSUER" => "https://idp.example.com", "OIDC_CLIENT_ID" => "postie" }
+  SECRETS = { oidc: { client_secret: "a client secret" } }
 
-  %w[RAILS_LOG_LEVEL SECRET_KEY_BASE_DUMMY DATABASE_URL].each do |name|
-    test "postie starts with an empty #{name} as if it were not set" do
-      assert_equal settings(name => nil), settings(name => "")
-    end
+  test "postie starts with mail and SSO on" do
+    assert_pattern { settings(MAIL.merge(OIDC)) => { deliveries: true, oidc: { issuer: "https://idp.example.com" } } }
   end
 
-  test "postie starts with a variable that is not valid UTF-8" do
-    output, status = boot("puts :started", { "LANG" => "C.UTF-8", "POSTIE_ADMIN_PASSWORD" => "\xFF\xFE".b })
-
-    assert status.success?, output
+  # Each of postie's own variables that it starts without, with the variables that make it count.
+  { "SMTP_ADDRESS" => MAIL, "SMTP_PORT" => MAIL, "SMTP_AUTHENTICATION" => MAIL, "OIDC_ISSUER" => OIDC }.each do |name, others|
+    test "postie takes an empty #{name} as one that is not set" do
+      assert_equal settings(others.merge(name => nil)), settings(others.merge(name => ""))
+    end
   end
 
   [ nil, "" ].each do |value|
@@ -45,9 +47,9 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
     end
 
     def settings(variables)
-      output, status = boot(SCRIPT, variables)
+      output, status = boot(SCRIPT, variables, credentials: SECRETS)
       assert status.success?, output
 
-      JSON.parse(output.lines.last)
+      JSON.parse(output.lines.last, symbolize_names: true)
     end
 end

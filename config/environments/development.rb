@@ -30,7 +30,7 @@ Rails.application.configure do
 
   # Show mail at /letter_opener instead of sending it.
   config.action_mailer.delivery_method = :letter_opener_web
-  LetterOpenerWeb.config.letters_location = Pathname(ENV["LETTERS_LOCATION"]) if ENV["LETTERS_LOCATION"]
+  LetterOpenerWeb.config.letters_location = Pathname(ENV["LETTERS_LOCATION"]) if ENV["LETTERS_LOCATION"].present?
 
   # Don't care if the mailer can't send.
   config.action_mailer.raise_delivery_errors = false
@@ -39,17 +39,17 @@ Rails.application.configure do
   config.action_mailer.perform_caching = false
 
   # Set localhost to be used by links generated in mailer templates.
-  config.action_mailer.default_url_options = { host: "localhost", port: ENV.fetch("PORT", 3000) }
+  config.action_mailer.default_url_options = { host: "localhost", port: ENV["PORT"].presence || 3000 }
 
   config.x.destinations.stand_in = %r{http://127\.0\.0\.1:\d+/\S*}
-  config.x.destinations.telegram_api = ENV["TELEGRAM_API_URL"]
-  config.x.destinations.github_api = ENV["GITHUB_API_URL"]
-  config.x.destinations.linear_api = ENV["LINEAR_API_URL"]
-  config.x.sns.fake_url = ENV["SNS_FAKE_URL"]
+  config.x.destinations.telegram_api = ENV["TELEGRAM_API_URL"].presence
+  config.x.destinations.github_api = ENV["GITHUB_API_URL"].presence
+  config.x.destinations.linear_api = ENV["LINEAR_API_URL"].presence
+  config.x.sns.fake_url = ENV["SNS_FAKE_URL"].presence
 
   # A contributor has no key to the credentials, so development reads these secrets from the environment.
-  config.x.oidc.client_secret = ENV.fetch("OIDC_CLIENT_SECRET") if config.x.oidc.issuer
-  config.x.scim.token = ENV["SCIM_TOKEN"]
+  config.x.oidc.client_secret = ENV["OIDC_CLIENT_SECRET"].presence || raise("OIDC_ISSUER needs OIDC_CLIENT_SECRET.") if config.x.oidc.issuer
+  config.x.scim.token = ENV["SCIM_TOKEN"].presence
 
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log

@@ -6,7 +6,7 @@
 
 ## Run postie from the Docker image
 
-postie ships as a Docker image that you build from this repository. postie keeps its secrets in Rails credentials, in `config/credentials.yml.enc`, and `RAILS_MASTER_KEY` decrypts them. Its other settings are environment variables, and an empty variable counts as not set.
+postie ships as a Docker image that you build from this repository. postie keeps its secrets in Rails credentials, in `config/credentials.yml.enc`, and `RAILS_MASTER_KEY` decrypts them. Its other settings are environment variables. [Empty variables](#empty-variables) shows what an empty one does.
 
 ### Make your credentials
 
@@ -113,7 +113,7 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 
 | Variable | Value |
 | --- | --- |
-| `SOLID_QUEUE_IN_PUMA` | Any value, `false` included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event, watches no URL, and sends no mail. |
+| `SOLID_QUEUE_IN_PUMA` | Any value, `false` and an empty one included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event, watches no URL, and sends no mail. |
 | `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD` | The first user, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the first user](#create-the-first-user) shows how to create it later. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
@@ -124,6 +124,19 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 | `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |
 | `JOB_CONCURRENCY` | Job processes, `1` when not set. |
 | `http_proxy`, `no_proxy` | An HTTP proxy for the requests that postie sends, such as deliveries and watched URLs, and the hosts that go around it. postie sends no request to the metadata service of a cloud, such as `169.254.169.254`. Behind a proxy, postie still refuses a URL whose host is such an address, but the proxy looks up and connects to a name, so the proxy has to refuse a name that leads to one. |
+
+### Empty variables
+
+A line such as `SMTP_ADDRESS=` in an env file, and a Kamal secret that reads a shell variable you have not set, give postie an empty value. postie takes an empty value as not set in the variables that it reads itself: `BASE_URL`, `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD`, `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS`, `SMTP_PORT`, `SMTP_AUTHENTICATION`, `OIDC_ISSUER`, and `OIDC_CLIENT_ID`. Rails, Puma, Solid Queue, and Ruby read the other variables as they are:
+
+| Variable | An empty value |
+| --- | --- |
+| `RAILS_MASTER_KEY`, `POSTIE_DATABASE_PASSWORD`, `http_proxy`, `no_proxy` | Counts as not set. |
+| `PORT` | Changes nothing, because Thruster sets the port of the web server. |
+| `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL`, `RAILS_LOG_LEVEL`, `RAILS_MAX_THREADS`, `PIDFILE` | postie does not start. |
+| `JOB_CONCURRENCY` | The jobs do not start. With `SOLID_QUEUE_IN_PUMA`, the web server then stops too, a few seconds after it starts. |
+| `SOLID_QUEUE_IN_PUMA` | Runs the jobs in the web server, as any value does. |
+| `SECRET_KEY_BASE_DUMMY` | Makes Rails sign cookies with the key in the image's `tmp/local_secret.txt` instead of `secret_key_base` in the credentials. Anyone who has the image has that key. Set this variable only to build the image. |
 
 ### Variables the image sets
 
