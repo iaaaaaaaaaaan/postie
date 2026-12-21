@@ -115,7 +115,7 @@ The fake Slack writes each message to `tmp/verify/<RUN_ID>/slack.log` as one lin
 DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p User.count'
 ```
 
-A command that reads the queue or enqueues a job also needs `QUEUE_DATABASE_URL="$(cat tmp/verify/<RUN_ID>/queue_database_url)"`. Without it, the command uses `postie_development_queue`.
+A command that reads the queue or enqueues a job also needs `QUEUE_DATABASE_URL="$(cat tmp/verify/<RUN_ID>/queue_database_url)"`. Without it, the command uses `postie_development_queue`. A command that changes what an open page shows also needs `CABLE_DATABASE_URL="$(cat tmp/verify/<RUN_ID>/cable_database_url)"`, or the page of the run never hears of the change. It has to live a second after the change too, because Solid Cable sends from a thread of its own.
 
 ## Evidence
 
