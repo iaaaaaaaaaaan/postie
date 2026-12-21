@@ -29,6 +29,12 @@ module ActiveSupport
       ActionMailer::Base.perform_deliveries = true
     end
 
+    # In the block, an address of the loopback stands in for the metadata service of a cloud, so that a test that sends
+    # there reaches a fake of its own, and never a real service, whatever postie does.
+    def metadata_service_at(address = "127.0.0.1", &)
+      stub_const(OutboundHttp, :METADATA, [ IPAddr.new(address) ], &)
+    end
+
     def capture_log
       log = StringIO.new
       logger = ActiveSupport::Logger.new(log)

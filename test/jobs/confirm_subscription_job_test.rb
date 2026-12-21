@@ -47,6 +47,17 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
     assert_equal [ false, nil, "It asked postie to confirm a subscription to deploys at AWS. postie tried, and got no answer. Ask Amazon SNS to send the confirmation again." ], check.reload.values_at(:passed, :confirm_url, :note)
   end
 
+  test "it does not visit the metadata service of a cloud, nor try again" do
+    check = check_at(200)
+
+    metadata_service_at { perform_enqueued_jobs }
+
+    assert_empty @sns.visits
+    assert_no_enqueued_jobs
+    assert_equal [ false, nil, "It asked postie to confirm a subscription to deploys at AWS. postie does not connect to 127.0.0.1. A cloud gives out the credentials of its servers there." ],
+      check.reload.values_at(:passed, :confirm_url, :note)
+  end
+
   test "it leaves a check that is gone" do
     check = check_at(200)
     check.destroy!

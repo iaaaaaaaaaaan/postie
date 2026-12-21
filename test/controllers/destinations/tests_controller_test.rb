@@ -40,6 +40,16 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a test to the metadata service of a cloud fails, and says why" do
+    endpoint = start_endpoint
+
+    metadata_service_at { send_test forward(url: endpoint.url), Transform.starter("http") }
+
+    text = "The request to the endpoint failed. postie does not connect to 127.0.0.1. A cloud gives out the credentials of its servers there."
+    assert_equal({ "status" => "error", "title" => "The test failed", "text" => text, "answer" => nil }, response.parsed_body)
+    assert_empty endpoint.requests
+  end
+
   test "Slack says what it does not like" do
     endpoint = start_endpoint { [ 403, {}, [ "invalid_token" ] ] }
     destination = Destination::Slack.create!(name: "alerts", webhook_url: "#{endpoint.url}/services/T000/B000/secret")

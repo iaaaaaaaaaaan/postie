@@ -71,12 +71,32 @@ class Watch::RequestTest < ActiveSupport::TestCase
     assert_nil away.requests.pop.headers["x-api-key"]
   end
 
-  %w[ localhost 2130706433 10.0.0.1 169.254.169.254 100.64.0.1 0.0.0.0 [::1] [::ffff:127.0.0.1] [::ffff:a9fe:a9fe] [64:ff9b::a00:1] [fd00::1] [fe80::1] ].each do |inside|
+  %w[ localhost 2130706433 10.0.0.1 169.254.1.1 100.64.0.1 0.0.0.0 [::1] [::ffff:127.0.0.1] [::ffff:a9fe:101] [64:ff9b::a00:1] [fd00::1] [fe80::1] ].each do |inside|
     test "a redirect does not lead to #{inside}, inside the network" do
       message, = unreadable { [ 302, { "location" => "http://#{inside}:1/" }, [] ] }
 
       assert_equal "The URL redirects to #{inside.delete("[]")}, which is inside a private network. Watch that URL itself.", message
     end
+  end
+
+  { "169.254.169.254" => "169.254.169.254", "[::ffff:a9fe:a9fe]" => "::ffff:a9fe:a9fe, which is at ::ffff:169.254.169.254" }.each do |metadata, words|
+    test "a redirect does not lead to #{metadata}, the metadata service of a cloud, and says so" do
+      message, = unreadable { [ 302, { "location" => "http://#{metadata}/latest/meta-data/" }, [] ] }
+
+      assert_equal "postie does not connect to #{words}. A cloud gives out the credentials of its servers there.", message
+    end
+  end
+
+  test "a watched URL at the metadata service of a cloud is not read, nor one whose name leads there" do
+    site = start_endpoint
+
+    errors = metadata_service_at do
+      [ site.url, site.url.sub("127.0.0.1", "localhost") ].map { |url| assert_raises(Watch::Unreadable) { answer_of(url) }.message }
+    end
+
+    assert_equal "postie does not connect to 127.0.0.1. A cloud gives out the credentials of its servers there.", errors.first
+    assert_match(/\Apostie does not connect to localhost, which is at 127\.0\.0\.1\./, errors.last)
+    assert_empty site.requests
   end
 
   # Whoever owns a name can let it mean another address a moment later.
