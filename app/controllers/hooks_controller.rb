@@ -28,10 +28,15 @@ class HooksController < ActionController::Metal
   # The server closes the body once it has sent the answer.
   def to_a
     status, headers, body = super
-    [ status, headers, @event ? Rack::BodyProxy.new(body) { Rails.error.handle { @event.answered } } : body ]
+    [ status, headers, Rack::BodyProxy.new(body) { answered } ]
   end
 
   private
+    def answered
+      Rails.error.handle { @event.answered } if @event
+      ApplicationRecord.drop_buffers if request.content_length.to_i > Transform::LARGE_EVENT
+    end
+
     def reply(status:, body:, content_type: "text/plain")
       self.status = status
       self.content_type = content_type

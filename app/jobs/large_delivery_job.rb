@@ -3,4 +3,6 @@
 # holds one.
 class LargeDeliveryJob < DeliveryJob
   limits_concurrency to: 1, key: "all"
+
+  after_perform { ApplicationRecord.drop_buffers }
 end

@@ -7,5 +7,7 @@ class Events::BodiesController < ApplicationController
     else
       send_data event.body, filename: "event-#{event.id}.json", type: "application/json"
     end
+
+    ApplicationRecord.drop_buffers if (event.raw_body || event.body).bytesize > Transform::LARGE_EVENT
   end
 end
