@@ -5,7 +5,7 @@
     <% if !@preview.possible? %>
       <%= render "ui/alert", tone: :danger, title: "postie did not look yet.", body: "#{@preview.watch.errors.full_messages.to_sentence}." %>
     <% elsif @preview.problem %>
-      <%= render "ui/alert", tone: :danger, title: "postie cannot read this URL.", body: [ look_title(@preview.problem), @preview.problem.message ].join(". ") %>
+      <%= render "ui/alert", tone: :danger, title: "postie cannot read this URL.", body: [ (look_title(@preview.problem) if @preview.problem.status), @preview.problem.message ].compact.join(". ") %>
       <div><%= save_button @preview.watch, anyway: true %></div>
     <% else %>
       <%= render "watches/found", preview: @preview %>
