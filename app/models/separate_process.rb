@@ -19,18 +19,28 @@ module SeparateProcess
   #
   # The command gets no environment, so nothing of postie's, and no stderr, since an error of Ruby can quote what the process
   # works on, and stderr is in postie's log.
+  #
+  # It writes the input as the command reads it, and reads at the same time, so a command that never reads, or that writes before it
+  # has read all, ends at the deadline too.
   def self.run(command, input, deadline:, max_output:, cpu: deadline + 1)
     ends_at = now + deadline
-    output, fault = "".b, "time"
+    output, fault, written = "".b, "time", 0
 
     IO.popen(command, "r+b", err: File::NULL, unsetenv_others: true, rlimit_cpu: cpu) do |process|
-      process.write input
-      process.close_write
-      while (left = ends_at - now).positive? && process.wait_readable(left)
-        output << process.read_nonblock(64.kilobytes)
+      process.close_write if input.empty?
+      while (left = ends_at - now).positive? && (readable, writable = IO.select([ process ], written < input.bytesize ? [ process ] : [], nil, left))
+        if writable.any?
+          count = process.write_nonblock(input.byteslice(written, 64.kilobytes), exception: false)
+          written += count if count.is_a?(Integer)
+          process.close_write if written == input.bytesize
+        end
+        next if readable.empty?
+
+        break fault = "crash" unless (piece = process.read_nonblock(64.kilobytes, exception: false))
+        output << piece if piece.is_a?(String)
         break fault = "size" if output.bytesize > max_output
       end
-    rescue EOFError, Errno::EPIPE
+    rescue Errno::EPIPE
       fault = "crash"
     ensure
       Process.kill(:KILL, process.pid)
