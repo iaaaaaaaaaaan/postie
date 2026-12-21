@@ -11,7 +11,8 @@ Rails.application.config.filter_parameters += [
 # address can have a key in any part of it, and a key can be in the wrong field.
 Rails.application.config.filter_parameters += [ /\A(?:destination|watch)\.(?!name\z)/ ]
 # What a person pastes to make an event, in any shape, which can be a command with passwords, keys and the URL of a source.
-Rails.application.config.filter_parameters += [ /\Apaste(?:\.|\z)/ ]
+# A query string comes to the filter with its names as they were sent, such as paste[text] or paste%5Btext%5D.
+Rails.application.config.filter_parameters += [ /\Apaste\b/ ]
 # The lines of the queries have the columns alone. These two are typed and are not encrypted.
 Rails.application.config.filter_parameters += [ /\A(?:items|id)_path\z/ ]
 

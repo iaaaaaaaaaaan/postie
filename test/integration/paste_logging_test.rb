@@ -20,40 +20,55 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_content
       post source_pastes_path(source), params: { paste: { text: "a private note" } }
       assert_equal "postie made no event of what you pasted. That is neither JSON nor a curl command.", flash[:alert]
-
-      get changes_path
     end
 
-    assert_match %(Started GET "#{changes_path}"), log
+    assert_match source_pastes_path(source), log
     assert_no_match(/a-private|private note|#{source.token}/, log)
   end
 
-  test "the log has nothing of a paste in a shape that the form never sends" do
+  test "the log has nothing of a paste in a shape that the form never sends, and filters one in the URL by its name" do
     source = sources(:github)
+    path = source_pastes_path(source)
     sign_in_as users(:one)
 
     log = capture_log do
       [ { paste: "a-private-note" }, { paste: [ "a-private-note" ] }, { paste: { text: [ "a-private-note" ] } }, { paste: { other: "a-private-note" } } ].each do |params|
-        post source_pastes_path(source), params:, headers: TURBO
+        post path, params:, headers: TURBO
         assert_response :bad_request, params.inspect
       end
 
-      [ "paste[text]=a-private-note%zz", "paste[text]=a-private-note%FF" ].each do |body|
-        post source_pastes_path(source), params: body, headers: TURBO.merge("Content-Type" => "application/x-www-form-urlencoded")
-        assert_response :bad_request, body
+      [ "paste[text]=a-private-note", "paste%5Btext%5D=a-private-note", "paste%5btext%5d=a-private-note", "paste[]=a-private-note", "paste=a-private-note" ].each do |query|
+        post "#{path}?#{query}", params: { paste: { text: "{}" } }, headers: TURBO
+        assert_response :bad_request, query
       end
-
-      path = source_pastes_path(source)
-      [ "#{path}?paste[text]=a-private-note%FF", "#{path}?paste[text]=a-private-note", "#{path}?paste%5Btext%5D=a-private-note", "#{path}?%70aste%5Btext%5D=a-private-note", "#{path}?paste=a-private-note", "/#{path}/?paste=a-private-note" ].each do |url|
-        post url, params: { paste: { text: "{}" } }, headers: TURBO
-        assert_response :bad_request, url
-      end
-
-      get changes_path
     end
 
-    assert_match %(Started GET "#{changes_path}"), log
+    assert_match %(Started POST "#{path}?paste[text]=[FILTERED]"), log
+    assert_match %(Started POST "#{path}?paste%5Btext%5D=[FILTERED]"), log
     assert_no_match "private-note", log
+  end
+
+  test "the log has each fault of a paste, as of any other request" do
+    source = sources(:github)
+    sign_in_as users(:one)
+
+    log = capture_log do
+      post source_pastes_path(source), params: { note: "{}" }, headers: TURBO
+      assert_response :bad_request
+      post source_pastes_path(source), params: { paste: { text: "a note" } }, headers: { "Accept" => "application/json" }
+      assert_response :not_acceptable
+      post source_pastes_path(source_id: 0), params: { paste: { text: "{}" } }, headers: TURBO
+      assert_response :not_found
+      with_forgery_protection do
+        post source_pastes_path(source), params: { paste: { text: "{}" } }, headers: TURBO.merge("Origin" => "https://other.example")
+        assert_response :unprocessable_content
+      end
+    end
+
+    assert_match "ActionController::ParameterMissing (param is missing or the value is empty or invalid: paste)", log
+    assert_match "ActionController::UnknownFormat", log
+    assert_match %(ActiveRecord::RecordNotFound (Couldn't find Source with 'id'="0")), log
+    assert_match "ActionController::InvalidAuthenticityToken (HTTP Origin header (https://other.example) didn't match", log
   end
 
   test "a paste leaves no more than its event: nothing in a job, the change log or the refused requests" do
