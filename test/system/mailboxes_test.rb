@@ -26,13 +26,13 @@ class MailboxesTest < ApplicationSystemTestCase
 
       fill_in "Name", with: ("Every device alert of the shop and of its warehouse " * 3).first(150)
       click_on "Get an address"
-      assert_text "No mail yet"
-      assert_design "mail source #{label}", lacking: [ "controls", "scroll regions" ]
-
-      source = Source.order(:id).last
-      visit root_path(source_id: source.id)
       assert_text "Send a mail here"
       assert_design "wire before the first mail #{label}", lacking: [ "controls", "scroll regions" ]
+
+      source = Source.order(:id).last
+      click_on "Address, refused mails and more"
+      assert_text "No mail yet"
+      assert_design "mail source #{label}", lacking: [ "controls", "scroll regions" ]
 
       receive(source, "The disk of db-1 is full. " * 5, Subject: "Every disk of the shop and of its warehouse " * 3)
       receive(source, "I am away.", "Auto-Submitted": "auto-replied")

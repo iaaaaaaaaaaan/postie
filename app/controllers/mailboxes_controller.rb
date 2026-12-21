@@ -7,7 +7,7 @@ class MailboxesController < ApplicationController
     @source = Source.new(kind: Source::Kind::MAIL.key, **params.expect(source: [ :name ]))
 
     if @source.save
-      redirect_to @source, notice: "Created #{@source.name}."
+      redirect_to (FirstRun.new.step == :event ? root_path : @source), notice: "Created #{@source.name}."
     else
       render :new, status: :unprocessable_content
     end

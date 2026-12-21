@@ -237,11 +237,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "without an event, the wire has the address of a source that gets mail, or says that postie gets none" do
     source = mail_source
 
-    get root_path(source_id: source.id)
+    get root_path
     assert_select "h1", "Send a mail here"
+    assert_select "[aria-current=step]", /First event/
     assert_select "[role=status]", "Listening for the first mail to Device alerts"
     assert_equal [ source.mail_address ], css_select(".code-block code").map(&:text)
     assert_select ".beacon form[action=?]", source_samples_path(source), "Send a sample"
+    assert_select ".beacon a[href=?]", source_path(source), "Address, refused mails and more"
 
     Rails.configuration.x.inbound_mail.domain = nil
     get root_path(source_id: source.id)
@@ -250,6 +252,23 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "[role=status], .code-block", 0
   ensure
     Rails.configuration.x.inbound_mail.domain = "in.example.com"
+  end
+
+  test "the first run of a source that gets mail speaks of its address, and knows a sample mail" do
+    receive_event(@github)
+    source = mail_source
+    connection = connect(source)
+
+    get root_path
+    assert_select ".guide", /The next event from Device alerts goes there by itself/
+    assert_select ".guide a[href=?]", source_path(source), "See its address"
+    assert_select ".guide form[action=?]", source_samples_path(source), "Send a sample"
+
+    event = source.receive_sample(Source::Kind::MAIL)
+    event.deliveries.find_by!(connection:).update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_select ".guide", /This event was a sample\. For real ones, the sender needs the address of Device alerts\./
+    assert_select ".guide a[href=?]", source_path(source), "See the address"
   end
 
   test "a line of a mail has its subject, its sender and its first words" do

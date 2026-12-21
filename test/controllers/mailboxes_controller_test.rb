@@ -28,6 +28,16 @@ class MailboxesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match %r{/hooks/}, response.body
   end
 
+  test "create leads to the wire while no event has ever come" do
+    Event.delete_all
+
+    post mailboxes_path, params: { source: { name: "Device alerts" } }
+    assert_redirected_to root_path
+    follow_redirect!
+
+    assert_select "[role=status]", "Listening for the first mail to Device alerts"
+  end
+
   test "create says what is wrong" do
     assert_no_difference(-> { Source.count }) { post mailboxes_path, params: { source: { name: " " } } }
 

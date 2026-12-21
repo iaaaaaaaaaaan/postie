@@ -33,7 +33,7 @@ class InboundMail
     def sample(source)
       example = source.sender.sample
 
-      mail = Mail.new(to: source.mail_address || "sample@example.com", **example.headers)
+      mail = Mail.new(to: source.mail_address || "sample@example.com", "User-Agent": Source::Intake::SAMPLED_BY, **example.headers)
       mail.text_part = Mail::Part.new(content_type: "text/plain; charset=UTF-8", body: example.payload[:text])
       mail.html_part = Mail::Part.new(content_type: "text/html; charset=UTF-8", body: example.payload[:html])
       example.payload[:attachments].each { |name, content| mail.attachments[name] = content }
