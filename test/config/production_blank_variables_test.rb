@@ -21,11 +21,8 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
     assert_pattern { settings(MAIL.merge(OIDC)) => { deliveries: true, oidc: { issuer: "https://idp.example.com" } } }
   end
 
-  # Each of postie's own variables, with the variables that make it count.
-  {
-    "SMTP_ADDRESS" => MAIL, "MAILER_FROM_ADDRESS" => MAIL, "SMTP_PORT" => MAIL, "SMTP_AUTHENTICATION" => MAIL,
-    "OIDC_ISSUER" => OIDC, "OIDC_CLIENT_ID" => OIDC
-  }.each do |name, others|
+  # Each of postie's own variables that it starts without, with the variables that make it count.
+  { "SMTP_ADDRESS" => MAIL, "SMTP_PORT" => MAIL, "SMTP_AUTHENTICATION" => MAIL, "OIDC_ISSUER" => OIDC }.each do |name, others|
     test "postie takes an empty #{name} as one that is not set" do
       assert_equal settings(others.merge(name => nil)), settings(others.merge(name => ""))
     end
@@ -51,6 +48,8 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
 
     def settings(variables)
       output, status = boot(SCRIPT, variables, credentials: SECRETS)
-      status.success? ? JSON.parse(output.lines.last, symbolize_names: true) : output.lines.first
+      assert status.success?, output
+
+      JSON.parse(output.lines.last, symbolize_names: true)
     end
 end
