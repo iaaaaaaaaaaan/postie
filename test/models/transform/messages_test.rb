@@ -333,7 +333,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     flow = sending value("body.by", { fn: "person" }), text(" pushed")
 
     assert_equal [ "• mina pushed", "• mina pushed" ], rows(bundle_to("telegram", flow, [ envelope("by" => "mina") ] * 2))[1..]
-    assert_match "tg://user?id=531027746", rows(bundle_to("telegram", flow, [ envelope("by" => "one@example.com") ] * 2))[1]
+    assert_match "tg://user?id=531027746", rows(bundle_to("telegram", flow, [ envelope("by" => "no-password@example.com") ] * 2))[1]
   end
 
   test "no text of a webhook has an effect in a burst either" do
