@@ -603,6 +603,25 @@ class WirePageTest < ApplicationSystemTestCase
     end
   end
 
+  test "the navigation keeps each count of trouble on one line" do
+    connection = connect(@github, "a connection with a long name")
+    12.times { |index| connection.lost_fields.create!(path: "body.field#{index}", read_as: [ "text" ], topics: [ "push" ], since: 3.hours.ago, last_had_id: 1, last_event_id: 1) }
+    emulate(scheme: "light", width: 1440, touch: false)
+    sign_in_as users(:one)
+
+    assert_selector ".shell-alarm", text: /12\s+fields gone/
+    assert_selector ".shell-need", text: "12 fields gone"
+    lines = page.evaluate_script(<<~JS)
+      [ ...document.querySelectorAll(".shell-alarm > *, .shell-need-count") ].map((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        return [ element.textContent.trim(), new Set([ ...range.getClientRects() ].map((rect) => Math.round(rect.top))).size ]
+      })
+    JS
+    assert_equal [ [ "", 1 ], [ "12", 1 ], [ "fields gone", 1 ], [ "Show them", 1 ], [ "12 fields gone", 1 ] ], lines
+    assert page.evaluate_script("[ ...document.querySelectorAll('.shell-alarm, .shell-need') ].every((element) => element.scrollWidth <= element.clientWidth)")
+  end
+
   private
     def fill_wire(count = 60)
       Event.insert_all!(Array.new(count) { { source_id: @github.id, headers: {}, body: "1" } })
