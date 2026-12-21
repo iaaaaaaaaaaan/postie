@@ -459,9 +459,10 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal 1, slack.messages.size
   end
 
+  # Slack takes its deliveries in a line, so an endpoint without a rate gets these.
   test "a large event goes to a job that delivers one at a time, also when it goes again and when it is recovered" do
-    slack = start_slack { [ 503, {}, [ "unavailable" ] ] }
-    connect sources(:github), "#{slack.url}/services/deploys"
+    site = start_endpoint { [ 503, {}, [ "unavailable" ] ] }
+    Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
 
     stub_const(Transform, :LARGE_EVENT, 1.kilobyte) do
       [ "{}", %({"note":"#{"x" * 1.kilobyte}"}) ].each { sources(:github).events.create!(headers: {}, body: it) }
