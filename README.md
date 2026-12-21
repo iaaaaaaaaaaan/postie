@@ -95,6 +95,18 @@ The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_U
 
 In [one run](https://github.com/iaaaaaaaaaaan/postie/pull/52#issuecomment-7919788386) of the image, limited to 1 GiB, with jobs in the web server, postie used 317 MiB after 5 minutes idle. While it took a webhook a second for 150 seconds and sent 3 deliveries by mail and a password link to a slow mail server, it used at most 427 MiB, as `docker stats` showed every 3 seconds, and 442 MiB with page cache, the cgroup's `memory.peak`.
 
+postie takes a webhook of up to 25 MiB. In runs of the image limited to 1 GiB, with jobs in the web server, postie answered three webhooks of 25 MiB sent at once within 1.9 seconds, three rounds in a row, with 8 CPUs and with 2. It used at most 681 MiB, counted as `docker stats` counts it every 0.1 seconds. While it delivered large events with 2 CPUs, nine webhooks at once, three of 25 MiB and six of 8 MB, three rounds in a row, took postie to its limit: Linux took back page cache, and nothing stopped. Without a limit, the same load used 914 MiB, and 1009 MiB with page cache. Give postie at least 1 GiB.
+
+### Large webhooks
+
+postie keeps a webhook body of up to 25 MiB, and answers `413 Content Too Large` to a larger one. A transform has 32 MB for an event of up to 1 MB. A larger event gets 64 MB in a process of its own, and postie transforms one such event at a time. An event over 8 MB stays on the wire, where its page shows its start and downloads all of it, but its deliveries fail with "The event is too large to transform." So does an event whose transform needs more than 64 MB. A transform that sends an event as it is needs about 8 times its size, and up to twice that when the event has text outside Latin-1, such as curly quotes.
+
+Each proxy in front of postie has to let a body of 25 MiB through:
+
+- Thruster, which serves port 80 in the image, takes a body of any size. It ends a request whose headers and body take more than 30 seconds, its `HTTP_READ_TIMEOUT`, so a sender that reaches it directly needs about 7 Mbit/s for 25 MiB.
+- kamal-proxy, as `config/deploy.yml` runs it, keeps a request body of up to 1 GB before it passes the request on, and waits 30 seconds for the answer.
+- A proxy of your own has to take a body of 25 MiB, and give a sender the time it needs to send one.
+
 ### Create the first user
 
 postie creates the first user from `POSTIE_ADMIN_EMAIL` and `POSTIE_ADMIN_PASSWORD` when it initializes its databases, at its first start. A later start does not create the user. When only one variable is set, or a value is invalid, the first start stops with a message.
