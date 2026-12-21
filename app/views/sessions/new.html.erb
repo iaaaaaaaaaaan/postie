@@ -1,22 +1,13 @@
+<% content_for :title, "Sign in" %>
 <% sso = Rails.configuration.x.oidc.issuer %>
-<% if sso && !params[:owner] %>
-  <% content_for :title, "Sign in" %>
+<% if sso %>
   <%# Turbo cannot follow the redirect to the identity provider. %>
   <%= ui_button "Sign in with SSO", href: "/auth/oidc", method: :post, variant: :primary, data: { turbo: false } %>
-  <div><%= ui_button "Sign in as the owner", href: new_session_path(owner: true), variant: :ghost, size: :sm %></div>
-<% else %>
-  <% content_for :title, sso ? "Sign in as the owner" : "Sign in" %>
-  <% if sso %>
-    <p>The owner account alone signs in with a password. Everyone else signs in with SSO.</p>
-  <% end %>
-  <%= form_with url: session_path do |form| %>
-    <%= hidden_field_tag :owner, true if sso %>
-    <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "username", value: params[:email_address] %>
-    <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
-    <%= form.submit "Sign in" %>
-    <%= ui_button "Forgot password?", href: new_password_path %>
-  <% end %>
-  <% if sso %>
-    <div><%= ui_button "Sign in with SSO", href: new_session_path, variant: :ghost, size: :sm %></div>
-  <% end %>
+  <p class="signed-out-divider">or</p>
+<% end %>
+<%= form_with url: session_path do |form| %>
+  <%= form.email_field :email_address, required: true, autofocus: !sso, autocomplete: "username", value: params[:email_address] %>
+  <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
+  <%= form.submit "Sign in", variant: sso ? :secondary : :primary %>
+  <%= ui_button "Forgot password?", href: new_password_path %>
 <% end %>

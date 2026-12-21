@@ -86,21 +86,14 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Sign-in with SSO failed. Try again.", flash[:alert]
   end
 
-  test "the sign-in page leads with the button for SSO, and keeps the form of the owner behind a link" do
+  test "the sign-in page leads with the button for SSO, its one primary action" do
     get new_session_path
 
     assert_select "form[action='/auth/oidc'][method=post] button", "Sign in with SSO"
-    assert_equal [ "Sign in with SSO", "Sign in as the owner" ], css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip }
+    assert_equal [ "Sign in with SSO", "email_address", "password", "Sign in", "Forgot password?" ],
+      css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip.presence || it["name"] }
     assert_equal [ "Sign in with SSO" ], css_select(".button-primary").map { it.text.strip }
     assert_select "[autofocus]", count: 0
-
-    get css_select("main a").sole["href"]
-
-    assert_select "h1", "Sign in as the owner"
-    assert_equal [ "email_address", "password", "Sign in", "Forgot password?", "Sign in with SSO" ],
-      css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip.presence || it["name"] }
-    assert_equal [ "Sign in" ], css_select(".button-primary").map { it.text.strip }
-    assert_select "#email_address[autofocus]"
   end
 
   test "the owner is outside SSO: no sign-in finds it by its address, or by a subject that it had" do

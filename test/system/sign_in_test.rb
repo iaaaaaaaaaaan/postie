@@ -14,11 +14,7 @@ class SignInTest < ApplicationSystemTestCase
       visit new_session_path
       assert_emulated(scheme:, width:, touch:)
       assert_button "Sign in with SSO"
-      assert_design "sign-in #{label}", lacking: [ "controls", "scroll regions" ]
-
-      click_on "Sign in as the owner"
-      assert_selector "h1", text: "Sign in as the owner"
-      assert_design "sign-in as the owner #{label}", lacking: [ "scroll regions" ]
+      assert_design "sign-in #{label}", lacking: [ "scroll regions" ]
 
       fill_in "Email address", with: "one@example.com"
       fill_in "Password", with: "wrong"
@@ -115,7 +111,7 @@ class SignInTest < ApplicationSystemTestCase
     end
   end
 
-  test "with SSO on, a person signs in with SSO, and the owner alone with a password behind a link" do
+  test "with SSO on, a person signs in with SSO, and the owner alone with a password" do
     OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(provider: "oidc", uid: "two", info: { email: "two@example.com", email_verified: true })
 
     visit new_session_path
@@ -125,12 +121,11 @@ class SignInTest < ApplicationSystemTestCase
     assert_text "You sign in with SSO."
     within("main") { click_on "Sign out" }
 
-    click_on "Sign in as the owner"
     fill_in "Email address", with: "two@example.com"
     fill_in "Password", with: "password"
     click_on "Sign in"
     assert_text "Try another email address or password."
-    assert_selector "h1", text: "Sign in as the owner"
+    assert_button "Sign in with SSO"
 
     mail = capture_emails do
       fill_in "Email address", with: "one@example.com"

@@ -44,7 +44,7 @@ class SsoOnlySignInTest < ActionDispatch::IntegrationTest
     assert_equal REFUSAL, flash[:alert]
     assert_nil users(:one).reload.oidc_subject
 
-    mail = capture_emails { post session_path, params: { email_address: "one@example.com", password: "password", owner: true } }.sole
+    mail = capture_emails { post session_path, params: { email_address: "one@example.com", password: "password" } }.sole
 
     assert_redirected_to root_path
     assert_equal [ "one@example.com" ], mail.to

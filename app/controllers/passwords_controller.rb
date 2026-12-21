@@ -30,7 +30,7 @@ class PasswordsController < ApplicationController
 
     if @user.save(context: :set_password)
       @user.sessions.destroy_all
-      redirect_to new_session_path(owner: (true if @user.owner?)), notice: "Password has been set."
+      redirect_to new_session_path, notice: "Password has been set."
     else
       render :edit, status: :unprocessable_content
     end

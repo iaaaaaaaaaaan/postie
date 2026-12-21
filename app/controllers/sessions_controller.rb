@@ -1,7 +1,7 @@
 class SessionsController < ApplicationController
   layout "signed_out"
   allow_unauthenticated_access only: %i[ new create ]
-  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path(owner: params[:owner].presence), alert: "Try again later." }
+  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: "Try again later." }
   around_action ->(_, action) { User.transaction(&action) }, only: :create
 
   def new
@@ -13,7 +13,7 @@ class SessionsController < ApplicationController
       OwnerMailer.signed_in(user, session.created_at, session.ip_address, session.user_agent).deliver_later if user.owner?
       redirect_to after_authentication_url
     else
-      redirect_to new_session_path(owner: params[:owner].presence), alert: "Try another email address or password."
+      redirect_to new_session_path, alert: "Try another email address or password."
     end
   end
 

@@ -42,12 +42,14 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
   end
 
-  test "with SSO on, create refuses the right password of anyone but the owner, as it refuses a wrong one" do
-    post session_path, params: { email_address: users(:two).email_address, password: "password" }
+  test "with SSO on, create refuses the right password of anyone but the owner, as it refuses a wrong one or an unknown address" do
+    answers = { "two@example.com" => "password", "one@example.com" => "wrong", "missing@example.com" => "password" }.map do |email_address, password|
+      post session_path, params: { email_address:, password: }
+      [ response.location, flash[:alert] ]
+    end
 
-    assert_redirected_to new_session_path
+    assert_equal [ [ new_session_url, "Try another email address or password." ] ] * 3, answers
     assert_nil cookies[:session_id]
-    assert_equal "Try another email address or password.", flash[:alert]
     assert_empty users(:two).sessions
   end
 
@@ -56,21 +58,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to root_path
     assert_equal [ "password" ], users(:two).sessions.pluck(:signed_in_with)
-  end
-
-  test "a failed sign-in on the form of the owner leads back to that form" do
-    post session_path, params: { email_address: @user.email_address, password: "wrong", owner: true }
-
-    assert_redirected_to new_session_path(owner: true)
-  end
-
-  test "new without SSO has the password form alone" do
-    without_sso { get new_session_path(owner: true) }
-
-    assert_select "h1", "Sign in"
-    assert_equal [ "email_address", "password", "Sign in", "Forgot password?" ],
-      css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip.presence || it["name"] }
-    assert_select "input[name=owner]", false
   end
 
   test "create sets a cookie that lasts as long as the session" do
