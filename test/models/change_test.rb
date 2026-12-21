@@ -209,6 +209,14 @@ class ChangeTest < ActiveSupport::TestCase
     assert_nil renamed.subject
   end
 
+  test "a line of an older postie, of a part that has no words now, says that the setup changed, and why it has no undo" do
+    stopped = Change::Aspect.new(name: "retired_credential.address", label: "Old address", was: Change::Side.word("works until 10:00 UTC on December 21"), is: Change::Side::NOTHING)
+    change = Change.create!(subject: @source, subject_name: @source.name, action: "updated", aspects: [ stopped ], places: [ @source.change_place ], actor_name: @person.name)
+
+    assert_equal [ "changed the setup of", "Setup changed" ], [ change.did, change.done ]
+    assert_equal "What stopped cannot work again.", Change::Undo.new(change, by: @person).obstacle
+  end
+
   test "a long value and many connections take little room" do
     @source.update_columns(name: "n" * 5000) # from before a name had a limit
     @source.update!(name: "m")
