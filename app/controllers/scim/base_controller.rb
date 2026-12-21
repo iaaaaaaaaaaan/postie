@@ -1,7 +1,4 @@
-# ActionController::API would parse the body before authentication, to log it, and outside rescue_from.
-class Scim::BaseController < ActionController::Metal
-  ActionController::API.without_modules(:Instrumentation, :ParamsWrapper).each { include it }
-  include Rails.application.routes.url_helpers
+class Scim::BaseController < ActionController::API
   include ActionController::HttpAuthentication::Token::ControllerMethods
 
   LIST_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse"
