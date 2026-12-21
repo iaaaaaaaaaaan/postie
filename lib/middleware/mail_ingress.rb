@@ -2,7 +2,7 @@ require_relative "mail_ingress/form"
 
 # Reads the request of a mail service, or of a mail server, for the controllers of Action Mailbox. Rack and Rails would read all of
 # it before a controller asks who sent it, and take seconds for some. This reads nothing of a request without the right password.
-# Mailgun and Mandrill have no password but sign the form, so of theirs it keeps the mail in a file until the signature is right.
+# Mailgun and Mandrill have no password but sign the form, so of theirs it hands on the mail only when the signature is right.
 class MailIngress
   PATH = %r{\A/+rails/+action_mailbox/+(\w+)/}
   KEYS = { "mailgun" => [ :mailgun_signing_key, "MAILGUN_INGRESS_SIGNING_KEY" ], "mandrill" => [ :mandrill_api_key, "MANDRILL_INGRESS_API_KEY" ] }
