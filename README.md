@@ -125,6 +125,25 @@ To create the owner after the first start, also when SCIM has added users, add b
 docker exec --env-file postie.env postie ./bin/rails db:seed
 ```
 
+### Set up SSO
+
+Register postie at your identity provider as an OpenID Connect web app, with the authorization code flow and a client secret. Then set `OIDC_ISSUER` and `OIDC_CLIENT_ID`, and `oidc.client_secret` in the credentials. Give the identity provider two addresses:
+
+- The redirect URI, for every identity provider: `<BASE_URL>/auth/oidc/callback`.
+- The address of postie's tile on the identity provider's dashboard: `<BASE_URL>/auth/oidc/initiate`. A click on the tile signs the person in to postie, with no sign-in page. Without JavaScript in the browser, they click **Sign in with SSO** once.
+
+| Identity provider | Where the tile address goes |
+| --- | --- |
+| Okta | **Initiate login URI**, with **Login initiated by** set to **Either Okta or App**. Choose the redirect flow, not **Okta Simplified**. |
+| Microsoft Entra ID | **Home page URL**. |
+| authentik | **Launch URL**. When it is empty, authentik guesses one. |
+| Keycloak | **Home URL**. Turn **Front channel logout** off, because its URL defaults to the Home URL. |
+| JumpCloud | **Login URL**, with **Show in User Portal** on. |
+| OneLogin | **Login Url**. |
+| Google Workspace | None. It shows no tile for a custom OpenID Connect app, so people bookmark `<BASE_URL>`. |
+
+A link to the tile address that names another identity provider in its `iss` gets the sign-in page. A person who is signed in already goes to the wire.
+
 ### Required variables
 
 | Variable | Value |
@@ -143,7 +162,7 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
 | `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |
 | `SMTP_AUTHENTICATION` | How postie signs in to the SMTP server with `smtp.user_name` and `smtp.password`, such as `plain` or `login`. |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Sign-in with SSO through an OpenID Connect provider. Set both, and `oidc.client_secret` in the credentials. The redirect URI to register is `<BASE_URL>/auth/oidc/callback`. With SSO on, everyone but [the owner](#create-the-owner) signs in with SSO alone. postie refuses their password, sends them no password link, and ends their password sessions, and a sign-in with SSO removes the password that they had. When SSO is off again, they set a new password with **Forgot password?**. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Sign-in with SSO through an OpenID Connect provider. Set both, and `oidc.client_secret` in the credentials. [Set up SSO](#set-up-sso) gives the two addresses to register at the identity provider. With SSO on, everyone but [the owner](#create-the-owner) signs in with SSO alone. postie refuses their password, sends them no password link, and ends their password sessions, and a sign-in with SSO removes the password that they had. When SSO is off again, they set a new password with **Forgot password?**. |
 | `RAILS_LOG_LEVEL` | `info` when not set. |
 | `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |
 | `JOB_CONCURRENCY` | Job processes, `1` when not set. |

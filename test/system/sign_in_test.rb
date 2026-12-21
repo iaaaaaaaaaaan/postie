@@ -138,6 +138,17 @@ class SignInTest < ApplicationSystemTestCase
     OmniAuth.config.mock_auth[:oidc] = nil
   end
 
+  test "the address for the dashboard of the identity provider signs a person in with no click" do
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(provider: "oidc", uid: "two", info: { email: "two@example.com", email_verified: true })
+
+    visit "/auth/oidc/initiate?iss=https://idp.example.com"
+
+    assert_selector ".shell-foot", text: "two@example.com"
+    assert_current_path root_path
+  ensure
+    OmniAuth.config.mock_auth[:oidc] = nil
+  end
+
   test "a phone signs out from the page of the account" do
     emulate(scheme: "light", width: 320, touch: true)
     sign_in_as users(:one)

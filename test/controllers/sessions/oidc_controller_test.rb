@@ -123,6 +123,34 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "sso" ], users(:two).sessions.pluck(:signed_in_with)
   end
 
+  test "the address for the dashboard of the identity provider shows the button for SSO, with its token" do
+    with_forgery_protection { get "/auth/oidc/initiate", params: { iss: "https://idp.example.com/oauth2/default" } }
+
+    assert_response :success
+    assert_select "form[action='/auth/oidc'][method=post]" do
+      assert_select "input[name=authenticity_token]"
+      assert_select "button", "Sign in with SSO"
+    end
+  end
+
+  test "the address for the dashboard sends a link from another identity provider to the sign-in page" do
+    [ "https://other.example.com", "https://idp.example.com.other.example.com", "not a URL" ].each do |iss|
+      get "/auth/oidc/initiate", params: { iss: }
+
+      assert_redirected_to new_session_path
+      assert_equal "That link is from an identity provider that Postie does not use.", flash[:alert]
+    end
+  end
+
+  test "the address for the dashboard keeps the session of a signed-in user" do
+    sign_in_as users(:two)
+
+    assert_no_difference -> { Session.count } do
+      get "/auth/oidc/initiate", params: { iss: "https://idp.example.com" }
+    end
+    assert_redirected_to root_path
+  end
+
   test "the log has no authorization code" do
     OmniAuth.config.mock_auth[:oidc] = auth_hash(subject: "two", email: "two@example.com")
 

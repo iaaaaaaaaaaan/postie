@@ -77,6 +77,15 @@ class SsoOnlySignInTest < ActionDispatch::IntegrationTest
     assert_equal "Added new@example.com.", flash[:notice]
   end
 
+  test "the address for the dashboard of the identity provider leads a person to the root, signed in with SSO" do
+    get "/auth/oidc/initiate", params: { iss: Rails.configuration.x.oidc.issuer }
+    post css_select("main form").sole["action"]
+    get URI(@provider.sign_in(response.location, sub: "two", email: "two@example.com", email_verified: true)).request_uri
+
+    assert_redirected_to root_url
+    assert_equal 1, users(:two).sessions.sso.count
+  end
+
   test "with SSO off later, a person who lost the password to SSO sets a new one with the reset mail" do
     sign_in_with_sso sub: "two", email: "two@example.com"
     delete session_path
