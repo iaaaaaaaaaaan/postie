@@ -45,6 +45,8 @@ class Watch::Request
       Answer.new(304, nil, nil, nil)
     else raise unreadable(explain(response), response)
     end
+  rescue OutboundHttp::Refused => error
+    raise unreadable(error.message)
   rescue Timeout::Error
     raise unreadable("The server did not answer in time.")
   rescue OpenSSL::SSL::SSLError => error
