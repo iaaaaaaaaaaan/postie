@@ -28,8 +28,9 @@ module Postie
 
     config.action_mailer.default_options = { from: "postie@example.com" }
 
-    # Routes ignore a repeated slash, so this does too.
-    UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim|rails/+action_mailbox)/}
+    # Routes ignore a repeated slash, so this does too. A paste is a webhook that a person brings, with the URL of the source,
+    # and a URL of its own that Rails logs before a filter can read the names in it.
+    UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim|rails/+action_mailbox)/|\A/+sources/+[^/]+/+pastes\b}
     config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: UNLOGGED_PATHS
     config.middleware.insert_before Rack::Runtime, MailIngress # so before everything that reads a body, or says how long one can be
     config.middleware.insert_before Rack::MethodOverride, BodyLimit

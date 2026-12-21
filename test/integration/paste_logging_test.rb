@@ -20,9 +20,11 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_content
       post source_pastes_path(source), params: { paste: { text: "a private note" } }
       assert_equal "postie made no event of what you pasted. That is neither JSON nor a curl command.", flash[:alert]
+
+      get changes_path
     end
 
-    assert_match source_pastes_path(source), log
+    assert_match %(Started GET "#{changes_path}"), log
     assert_no_match(/a-private|private note|#{source.token}/, log)
   end
 
@@ -31,16 +33,22 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
     sign_in_as users(:one)
 
     log = capture_log do
-      [ { paste: "a private note" }, { paste: [ "a private note" ] }, { paste: { text: [ "a private note" ] } }, { paste: { other: "a private note" } } ].each do |params|
+      [ { paste: "a-private-note" }, { paste: [ "a-private-note" ] }, { paste: { text: [ "a-private-note" ] } }, { paste: { other: "a-private-note" } } ].each do |params|
         post source_pastes_path(source), params:, headers: TURBO
         assert_response :bad_request, params.inspect
+      end
+
+      path = source_pastes_path(source)
+      [ "#{path}?paste[text]=a-private-note", "#{path}?paste%5Btext%5D=a-private-note", "#{path}?%70aste%5Btext%5D=a-private-note", "#{path}?paste=a-private-note", "/#{path}/?paste=a-private-note" ].each do |url|
+        post url, params: { paste: { text: "{}" } }, headers: TURBO
+        assert_response :bad_request, url
       end
 
       get changes_path
     end
 
     assert_match %(Started GET "#{changes_path}"), log
-    assert_no_match "private note", log
+    assert_no_match "private-note", log
   end
 
   test "a paste leaves no more than its event: nothing in a job, the change log or the refused requests" do
