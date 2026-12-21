@@ -8,6 +8,7 @@
 #   letter:Text              click a link in the newest mail, after mail:N
 #   toggle:Text              open or close a menu by the text of its <summary>
 #   fill:Label=value         fill a field by its label, placeholder, name or id
+#   paste:Text               paste Text where the keyboard is, with the paste event of Ctrl+V or Cmd+V; \n is a line break
 #   check:Label | uncheck:Label | choose:Label | select:Option@Label
 #   see:Text                 assert text is visible (waits up to 5s)
 #   nosee:Text               assert text is absent
@@ -63,6 +64,12 @@ begin
     when "letter" then page.within_frame(page.find("iframe")) { page.within_frame(page.find("iframe")) { page.click_on(arg) } }
     when "toggle" then page.find("summary", text: arg).click
     when "fill"   then label, value = arg.split("=", 2); page.fill_in(label, with: value)
+    when "paste"
+      page.execute_script(<<~JS, arg.gsub("\\n", "\n"))
+        const data = new DataTransfer()
+        data.setData("text/plain", arguments[0])
+        document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
     when "check"  then page.check(arg)
     when "uncheck" then page.uncheck(arg)
     when "choose" then page.choose(arg)

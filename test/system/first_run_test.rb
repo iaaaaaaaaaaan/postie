@@ -148,6 +148,39 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".beacon .alert", text: "Dropbox checked this URL", wait: 10
   end
 
+  test "a person whose sender cannot reach postie pastes its command anywhere on the page, and has a first event" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+    command = find(".code-block", text: "Or try it from a terminal").find("code").text
+
+    paste "Deploy is done"
+    assert_selector "#paste_text_error", text: "That is neither JSON nor a curl command."
+    read_again
+    assert_selector "#paste_text_error", text: "That is neither JSON nor a curl command."
+    assert_field "Or paste a JSON body or a curl command", with: "Deploy is done", focused: true
+    assert_empty Event.all
+
+    find("h1", text: "Send a webhook here").click
+    paste command
+    assert_selector ".guide-title", text: "Where should it go?"
+    assert_no_selector "#paste"
+    assert_equal({ "hello" => "postie" }, Event.sole.payload)
+
+    page.refresh
+    assert_selector ".guide-title", text: "Where should it go?"
+  end
+
+  test "a person on a touchscreen pastes a body into the field" do
+    Source.create!(name: "Shop orders", kind: "stripe")
+    emulate(scheme: "light", width: 390, touch: true)
+    sign_in_as users(:one)
+
+    fill_in "Or paste a JSON body or a curl command", with: JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
+    click_on "Make it an event"
+
+    assert_selector ".guide", text: "An event is here: invoice.paid from Shop orders."
+  end
+
   test "the menu of samples stays open, with the keyboard in it, while the wire reads itself again" do
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
@@ -186,7 +219,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       source.check_url
       visit root_path
       assert_selector ".beacon .alert", text: "Meta checked this URL"
-      assert_design "first run #{label}, first event", lacking: [ "controls", "scroll regions" ]
+      assert_design "first run #{label}, first event", lacking: [ "scroll regions" ]
 
       event = receive_event(source, name: long)
       destination = Destination::Slack.create!(name: long, webhook_url: "http://127.0.0.1:9/a")
@@ -217,6 +250,15 @@ class FirstRunSystemTest < ApplicationSystemTestCase
   end
 
   private
+    # As a person pastes with the keyboard or a menu, where the keyboard is.
+    def paste(text)
+      page.execute_script <<~JS, text
+        const data = new DataTransfer()
+        data.setData("text/plain", arguments[0])
+        document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+    end
+
     # Waits until the wire has read itself again, as it does a second after it loads and then each minute.
     def read_again
       page.execute_script <<~JS

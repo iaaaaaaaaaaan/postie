@@ -17,6 +17,11 @@ class Webhook
     @sample
   end
 
+  # The same request with one more header.
+  def with_header(name, value)
+    Webhook.new(request_method:, url:, old_url_id:, query_string:, headers: headers.merge(name => value), body:, size:, sample: sample?)
+  end
+
   # The URLs that the sender can mean, for a signature that covers the URL: the one that the request names, and the one
   # at the address that postie has in its configuration, which a proxy can hide.
   def urls

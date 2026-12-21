@@ -56,8 +56,8 @@ module WireHelper
   # What still gets to a source that no service on the internet can reach.
   def out_of_reach_note(source)
     ways = case source.admits
-    when :anything then "A sample works from here, and so does a terminal."
-    when :signed then "A sample works from here, because postie signs it with the secret of the check."
+    when :anything then "A sample or a paste works from here, and so does a terminal."
+    when :signed then "A sample or a paste works from here, because postie signs them with the secret of the check."
     end
 
     [ "A service on the internet cannot send to it.", ways ].compact.join(" ")

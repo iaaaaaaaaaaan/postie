@@ -46,11 +46,28 @@ module Source::Intake
   def sample(kind, forged: false)
     example = kind.sample
     body = example.body
-    url = Rails.application.routes.url_helpers.hook_url(token)
     headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => SAMPLED_BY, **example.headers }
-    headers[checker.signature.header] = checker.signature.write(body, url:, secret: forged ? SecureRandom.hex : signing_secret) if signing_secret
+    webhook = Webhook.new(url: hook_url, headers:, body:, sample: true)
 
-    Webhook.new(url:, headers:, body:, sample: true)
+    signing_secret ? signed(webhook, secret: forged ? SecureRandom.hex : signing_secret) : webhook
+  end
+
+  # Makes an event of what a person pasted, as of a webhook: a JSON body, or what a curl command sends. One
+  # without a signature gets the signature of the source, as a sample does. postie keeps no paste that it refuses, and
+  # answers no check of the URL with it. Returns the Event, or a Refusal that says why there is none.
+  def paste(text, by:)
+    case Webhook::Paste.read(text, url: hook_url)
+    in Webhook::Unreadable(status:, reason:)
+      Refusal.new(status, reason)
+    in webhook
+      webhook = signed(webhook) if signing_secret && webhook.headers[checker.signature.header].nil?
+
+      if kind = checked_by(webhook)
+        Refusal.new(400, "That is #{kind.title}'s check of the URL. postie answers it when #{kind.title} sends it, and makes no event of it.")
+      else
+        refusal_of(webhook, at: Time.current) || transaction { accept webhook, pasted_by: by }
+      end
+    end
   end
 
   # Makes events of the refused requests that pass now, oldest first. Returns how many.
@@ -66,6 +83,14 @@ module Source::Intake
   end
 
   private
+    def hook_url
+      Rails.application.routes.url_helpers.hook_url(token)
+    end
+
+    def signed(webhook, secret: signing_secret)
+      webhook.with_header(checker.signature.header, checker.signature.write(webhook.body, url: webhook.url, secret:))
+    end
+
     # Without at, the age of a signature does not count.
     def refusal_of(webhook, at: nil)
       if webhook.request_method != "POST"
@@ -113,7 +138,7 @@ module Source::Intake
       retired_credentials.working.secrets.find { fault_with(it.signing_secret, webhook, at:).nil? }
     end
 
-    def accept(webhook, kind: Source::Kind.of(webhook), refused_at: nil)
+    def accept(webhook, kind: Source::Kind.of(webhook), refused_at: nil, pasted_by: nil)
       settle_kind webhook unless webhook.sample?
       reading = webhook.reading
 
@@ -122,7 +147,7 @@ module Source::Intake
         **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body),
         name: kind.event_name(webhook), sender_id: kind.sender_id(webhook),
         signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && fault_with(signing_secret, webhook)),
-        refused_at:, answer_status: kind.receipt.status
+        refused_at:, answer_status: kind.receipt.status, pasted_by:
       )
     end
 

@@ -411,6 +411,17 @@
     text-align: start;
   }
 
+  /* A body or a command, for a first event without a sender. */
+  .paste {
+    inline-size: 100%;
+    color: var(--color-text);
+    text-align: start;
+
+    textarea {
+      font-family: var(--font-mono);
+    }
+  }
+
   .beacon-pulse {
     position: relative;
     inline-size: var(--space-16);

@@ -85,16 +85,17 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     @github.update!(signature_check: "github")
     get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
 
-    assert_select ".beacon .alert", /A sample works from here, because postie signs it with the secret of the check\./
+    assert_select ".beacon .alert", /A sample or a paste works from here, because postie signs them with the secret of the check\./
     assert_select ".beacon", { text: /terminal/, count: 0 }
     assert_select ".beacon form[action=?]", source_samples_path(@github)
 
     @github.update!(signature_check: "shopify")
     get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
 
-    assert_select ".beacon .alert", /postie refuses every webhook until the signature check has a secret, also a sample\./
+    assert_select ".beacon .alert", /postie refuses every webhook until the signature check has a secret, also a sample and a paste\./
     assert_select ".beacon", { text: /terminal/, count: 0 }
     assert_select ".beacon form[action=?]", source_samples_path(@github), count: 0
+    assert_select ".beacon form[action=?]", source_pastes_path(@github), count: 0
   end
 
   test "the first event asks where it goes, and each place leads on with it" do
@@ -205,6 +206,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { connection => :failed })
     get root_path
     assert_select ".guide", /This event was a sample/
+    assert_select ".guide a[href=?]", source_path(@github), "See the URL"
+
+    event.update!(headers: {}, pasted_by: users(:one))
+    get root_path
+    assert_select ".guide", /This event was pasted\. For real ones, the sender needs the URL of github\./
     assert_select ".guide a[href=?]", source_path(@github), "See the URL"
 
     travel 61.minutes

@@ -3,6 +3,7 @@ class Event < ApplicationRecord
   include JsonBody, Repeat
 
   belongs_to :source
+  belongs_to :pasted_by, class_name: "User", optional: true # The person who pasted it, see Source::Intake#paste.
   has_many :deliveries
 
   validate -> { errors.add(:body, "must be JSON in UTF-8") unless json? }
