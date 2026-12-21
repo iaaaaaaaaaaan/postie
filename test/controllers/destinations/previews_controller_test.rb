@@ -59,13 +59,13 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
   test "events that are too much together are left out before they load" do
     large = sources(:github).events.create!(headers: {}, body: { pad: "x" * Source::RECENT_BYTES }.to_json)
 
-    post destination_preview_path(destinations(:deploys)), params: { transform: Transform.starter("slack").to_json, event_id: @event.id, event_ids: [ @event.id, large.id ] }, as: :json
+    post destination_preview_path(destinations(:deploys)), params: { transform: Transform.starter("slack").to_json, event_id: @event.id, event_ids: [ @event.id, large.id ] }
 
     assert_equal [ @event.id ], response.parsed_body["results"].map { it["id"] }
   end
 
   test "text that is no transform is an error in words" do
-    post destination_preview_path(destinations(:deploys)), params: { transform: "{", event_id: @event.id, event_ids: [ @event.id ] }, as: :json
+    post destination_preview_path(destinations(:deploys)), params: { transform: "{", event_id: @event.id, event_ids: [ @event.id ] }
 
     assert_match(/\AA transform is /, response.parsed_body["results"].sole["message"])
   end
@@ -79,6 +79,6 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
 
   private
     def preview(destination, transform)
-      post destination_preview_path(destination), params: { transform: transform.to_json, event_id: @event.id, event_ids: [ @event.id, @other.id ] }, as: :json
+      post destination_preview_path(destination), params: { transform: transform.to_json, event_id: @event.id, event_ids: [ @event.id, @other.id ] }
     end
 end

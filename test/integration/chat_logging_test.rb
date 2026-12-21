@@ -47,7 +47,7 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
       words = "postie cannot read the URL of team. Edit this destination and paste the URL again."
 
       log = capture_log do
-        post destination_test_path(destination), params: { transform: sending("Hello"), event_id: events(:push).id }, as: :json
+        post destination_test_path(destination), params: { transform: sending("Hello"), event_id: events(:push).id }
         assert_equal [ 200, "error", words ], [ response.status, *response.parsed_body.values_at("status", "text") ], kind
         post hook_path(sources(:github).token), params: +"{}"
         perform_enqueued_jobs

@@ -38,7 +38,7 @@ module EventsHelper
   end
 
   def pretty_json(json)
-    JSON.pretty_generate(JSON.parse(json))
+    Webhook::Reading.new("json", json).json? ? JSON.pretty_generate(JSON.parse(json)) : json
   rescue JSON::ParserError
     json
   end

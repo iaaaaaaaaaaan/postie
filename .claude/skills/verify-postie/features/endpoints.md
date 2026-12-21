@@ -9,7 +9,7 @@ An HTTP endpoint is a kind of [destination](./destinations.md): any URL that tak
 - `endpoints-move` asks for the credential again when the URL leads to another host, port, or scheme, because the saved one goes to no other place. A Matrix room and a bucket do the same, but Amazon is one place.
 - `endpoints-request` shows in the editor the method, the URL, the headers with the signature, and the body. Credentials are masked.
 - `endpoints-test` sends the open event for real through the transform as it is in the editor, saved or not, and shows the answer in words. It keeps nothing.
-- `endpoints-javascript` turns the flow into code, runs the code on the recent events, and saves it.
+- `endpoints-javascript` turns the flow into code, runs the code on the recent events, and saves it. Code over 64 KB is not sent: Output, **Send test** and **Create connection** say `The transform is larger than 64 KB.`, and the code stays. `test/system/connections_test.rb` covers that, since a browser here types 64 KB too slowly for a recipe.
 - `endpoints-signature` signs each request, so the receiver can check it.
 
 ## How to get to it (user POV)

@@ -66,6 +66,12 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 10.megabytes + 1, "large" ], [ refused.size, refused.headers["x-name"] ]
   end
 
+  test "a larger form with parts is refused and kept like any other" do
+    send_webhook "--x\r\ncontent-disposition: form-data; name=\"a\"\r\n\r\n#{"a" * 17.megabytes}\r\n--x--\r\n", "CONTENT_TYPE" => "multipart/form-data; boundary=x"
+
+    assert_refused :content_too_large, "The body is 7 MB over the limit of 10 MiB.\n"
+  end
+
   {
     "empty" => [ "", "The body is not JSON in UTF-8.\n" ],
     "broken JSON" => [ "{hello", "The body is not JSON in UTF-8.\n" ],
@@ -92,6 +98,38 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     event = Event.sole
     assert_equal({ "Body" => "On my way", "From" => "+14155550100", "To" => %w[ a b ] }, event.payload)
     assert_equal [ "form", "Body=On+my+way&From=%2B14155550100&To=a&To=b" ], [ event.read_as, event.raw_body ]
+  end
+
+  test "a form field cannot change the method of a webhook" do
+    send_webhook "_method=delete&a=1", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_response :accepted
+    assert_equal [ "POST", { "_method" => "delete", "a" => "1" } ], Event.sole.then { [ it.request_method, it.payload ] }
+  end
+
+  test "a text can have what is too much in JSON" do
+    text = "Order #{"7" * 1_001} #{"[" * 1_000_001}"
+    send_webhook text, "CONTENT_TYPE" => "text/plain"
+
+    assert_response :accepted
+    assert_equal text, Event.sole.payload
+  end
+
+  test "a body with half of a character is text, or a refused request that the source keeps" do
+    body = "[\"\\ud801#{"7" * 1000}\"]"
+    send_webhook body, "CONTENT_TYPE" => "text/plain"
+    send_webhook body, "CONTENT_TYPE" => "application/json"
+
+    assert_equal [ body ], Event.all.map(&:payload)
+    assert_equal [ [ 400, "The body is not JSON in UTF-8.", body ] ], @source.refused_requests.pluck(:status, :reason, :body)
+  end
+
+  test "a form can have what is too much in JSON" do
+    value = "#{"7" * 1_001} #{"[" * 1_000_001}"
+    send_webhook "order=#{value}", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_response :accepted
+    assert_equal({ "order" => value }, Event.sole.payload)
   end
 
   test "plain text becomes an event" do

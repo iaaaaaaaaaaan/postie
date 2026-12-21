@@ -82,6 +82,14 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a body that is not an object is refused" do
+    [ [ :post, scim_users_path ], [ :patch, scim_user_path(users(:one)) ] ].each do |verb, path|
+      scim verb, path, [ { userName: "list@example.com" } ]
+
+      assert_scim_error :bad_request, "invalidSyntax"
+    end
+  end
+
   test "a query that is not UTF-8 is refused" do
     scim :get, "/scim/v2/Users?filter=%FF"
 
