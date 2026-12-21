@@ -9,7 +9,7 @@
 #   end
 
 unless User.exists?
-  email_address, password = ENV.values_at("POSTIE_ADMIN_EMAIL", "POSTIE_ADMIN_PASSWORD").map(&:presence)
+  email_address, password = ENV.values_at("POSTIE_OWNER_EMAIL", "POSTIE_OWNER_PASSWORD").map(&:presence)
 
   if email_address && password
     begin
@@ -19,8 +19,8 @@ unless User.exists?
     end
     puts "Created the first user, #{email_address}."
   elsif email_address || password
-    abort "Cannot create the first user. Set both POSTIE_ADMIN_EMAIL and POSTIE_ADMIN_PASSWORD."
+    abort "Cannot create the first user. Set both POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD."
   else
-    puts "No user exists. Set POSTIE_ADMIN_EMAIL and POSTIE_ADMIN_PASSWORD, and run bin/rails db:seed to create the first user."
+    puts "No user exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the first user."
   end
 end

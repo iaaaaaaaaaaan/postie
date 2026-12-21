@@ -27,7 +27,7 @@ FileUtils.chdir APP_ROOT do
   system! "docker compose --file compose.dev.yaml up --detach --wait"
 
   email, password = "admin@example.com", "postie-development"
-  development_user_env = { "POSTIE_ADMIN_EMAIL" => email, "POSTIE_ADMIN_PASSWORD" => password }
+  development_user_env = { "POSTIE_OWNER_EMAIL" => email, "POSTIE_OWNER_PASSWORD" => password }
 
   puts "\n== Preparing database =="
   system! development_user_env, "bin/rails db:prepare"

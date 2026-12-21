@@ -27,15 +27,15 @@ class SeedsTest < ActionDispatch::IntegrationTest
 
   test "creates no user, and tells the operator which variables to set, when neither is set" do
     [ {}, { email: "", password: "" } ].each do |variables|
-      assert_equal [ "No user exists. Set POSTIE_ADMIN_EMAIL and POSTIE_ADMIN_PASSWORD, and run bin/rails db:seed to create the first user.\n", "", true ], seed(**variables)
+      assert_equal [ "No user exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the first user.\n", "", true ], seed(**variables)
     end
 
     assert_empty User.all
   end
 
   {
-    "only the email address" => [ { email: "admin@example.com" }, "Set both POSTIE_ADMIN_EMAIL and POSTIE_ADMIN_PASSWORD." ],
-    "only the password" => [ { password: "first password" }, "Set both POSTIE_ADMIN_EMAIL and POSTIE_ADMIN_PASSWORD." ],
+    "only the email address" => [ { email: "admin@example.com" }, "Set both POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD." ],
+    "only the password" => [ { password: "first password" }, "Set both POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD." ],
     "a short password" => [ { email: "admin@example.com", password: "hunter2" }, "Password is too short (minimum is 12 characters)." ],
     "an invalid email address" => [ { email: "admin", password: "first password" }, "Email address is invalid." ]
   }.each do |problem, (variables, message)|
@@ -49,7 +49,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
     # Returns what bin/rails db:seed prints to stdout and to stderr, and whether it succeeds.
     def seed(email: nil, password: nil)
       original = ENV.to_h
-      ENV.update("POSTIE_ADMIN_EMAIL" => email, "POSTIE_ADMIN_PASSWORD" => password)
+      ENV.update("POSTIE_OWNER_EMAIL" => email, "POSTIE_OWNER_PASSWORD" => password)
       success = true
       output = capture_io do
         Rails.application.load_seed
