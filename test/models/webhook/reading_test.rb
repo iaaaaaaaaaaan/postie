@@ -68,8 +68,7 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "a=\0", FORM, 400, "The body has a null character." ],
     [ "a=%FF", FORM, 400, "The form is not in UTF-8." ],
     [ "a=%zz", FORM, 400, "The form has a % that stands for no character." ],
-    [ "a&" * 4097 + "a=1", FORM, 400, "The form is too large. postie reads at most 4,096 fields, in 4 MiB." ],
-    [ "a=#{"b" * 4.megabytes}", FORM, 400, "The form is too large. postie reads at most 4,096 fields, in 4 MiB." ],
+    [ "a&" * 4097 + "a=1", FORM, 400, "The form is too large. postie reads at most 4,096 fields." ],
     [ "<a/>", "Application/XML", 415, "The body came as application/xml. postie reads JSON, form fields and plain text." ],
     [ "a", "multipart/form-data; boundary=a", 415, "The body came as multipart/form-data. postie reads JSON, form fields and plain text." ]
   ].each do |body, content_type, status, reason|

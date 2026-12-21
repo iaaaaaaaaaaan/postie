@@ -73,6 +73,17 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 25.megabytes + 1, "large" ], [ refused.size, refused.headers["x-name"] ]
   end
 
+  test "a form of 25 MiB with JSON in its payload field is accepted" do
+    json = %({"note":"#{"x" * (25.megabytes - 33)}"})
+    form = "payload=#{CGI.escape(json)}"
+
+    send_webhook form, "CONTENT_TYPE" => "application/x-www-form-urlencoded"
+
+    assert_response :accepted
+    event = Event.sole
+    assert_equal [ 25.megabytes, "payload", true, true ], [ form.bytesize, event.read_as, event.body == json, event.raw_body == form ]
+  end
+
   test "a larger form with parts is refused and kept like any other" do
     send_webhook "--x\r\ncontent-disposition: form-data; name=\"a\"\r\n\r\n#{"a" * 32.megabytes}\r\n--x--\r\n", "CONTENT_TYPE" => "multipart/form-data; boundary=x"
 

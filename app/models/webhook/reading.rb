@@ -10,6 +10,9 @@ class Webhook::Reading < Data.define(:read_as, :body)
   FORM = "application/x-www-form-urlencoded"
   TEXT = "text/plain"
   JSON_TYPE = %r{\A(application/([\w.-]+\+)?json)?\z}
+  # Rack reads at most 4096 fields, since more would keep postie busy for seconds, and here as many bytes as a webhook has.
+  # URL encoding makes JSON about half as large again, so Rack's own 4 MiB would refuse JSON of under 3 MiB.
+  FORM_PARSER = Rack::QueryParser.make_default(Rack::Utils.param_depth_limit, bytesize_limit: Webhook::MAX_BODY_SIZE)
 
   class << self
     # A Reading, or a Webhook::Unreadable.
@@ -44,9 +47,8 @@ class Webhook::Reading < Data.define(:read_as, :body)
         body.match?(/\A\s*[\[{"]/)
       end
 
-      # Rack reads at most 4096 fields, in 4 MiB. More would keep postie busy for seconds.
       def form(body)
-        fields = Rack::Utils.parse_query(body).transform_values { |value| value.is_a?(Array) ? value.map(&:to_s) : value.to_s }
+        fields = FORM_PARSER.parse_query(body).transform_values { |value| value.is_a?(Array) ? value.map(&:to_s) : value.to_s }
         payload = new("payload", fields["payload"]) if fields.one? && fields["payload"].is_a?(String) && like_json?(fields["payload"])
 
         checked = payload.checked if payload && !payload.too_many_lists?
@@ -54,7 +56,7 @@ class Webhook::Reading < Data.define(:read_as, :body)
 
         (excess = payload&.excess) ? unreadable(excess) : new("form", JSON.generate(fields))
       rescue Rack::QueryParser::QueryLimitError
-        unreadable "The form is too large. postie reads at most 4,096 fields, in 4 MiB."
+        unreadable "The form is too large. postie reads at most 4,096 fields."
       rescue Rack::QueryParser::InvalidParameterError
         unreadable "The form has a % that stands for no character."
       rescue JSON::GeneratorError
