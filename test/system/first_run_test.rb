@@ -170,6 +170,23 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".guide-title", text: "Where should it go?"
   end
 
+  test "a paste goes to the source that the waiting wire shows, also after another one comes" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+    paste "Deploy is done"
+    assert_selector "#paste_text_error"
+
+    newest = Source.create!(name: "Shop orders")
+    read_again
+    assert_selector ".code-block", text: hook_url(newest.token, host: page.server.host, port: page.server.port)
+    assert_no_selector "#paste_text_error"
+
+    find("h1", text: "Send a webhook here").click
+    paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
+    assert_selector ".guide-title", text: "Where should it go?"
+    assert_equal newest, Event.sole.source
+  end
+
   test "a person on a touchscreen pastes a body into the field" do
     Source.create!(name: "Shop orders", kind: "stripe")
     emulate(scheme: "light", width: 390, touch: true)

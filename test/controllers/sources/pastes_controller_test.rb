@@ -38,7 +38,7 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
 
     post source_pastes_path(@source), params: { paste: { text: %(curl #{hook_url(@source.token)} -H 'X-Hub-Signature-256: sha256=0000' --json '{"zen": "Forged."}') } }, headers: TURBO
     assert_response :unprocessable_content
-    assert_select "turbo-stream[action=update][target=paste] #paste_text_error", "The signature did not match."
+    assert_select "turbo-stream[action=update][target=?] #paste_text_error", "paste_source_#{@source.id}", "The signature did not match."
     assert_equal 1, Event.count
     assert_empty @source.refused_requests
   end
@@ -52,7 +52,7 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
       post source_pastes_path(@source), params: { paste: { text: } }, headers: TURBO
 
       assert_response :unprocessable_content
-      assert_select "turbo-stream[action=update][target=paste]" do
+      assert_select "turbo-stream[action=update][target=?]", "paste_source_#{@source.id}" do
         assert_select "#paste_text_error", reason
         assert_select "textarea[aria-invalid=true]", text
       end

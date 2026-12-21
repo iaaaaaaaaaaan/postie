@@ -26,8 +26,7 @@
   <% else %>
     <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
     <%= sample_control source %>
-    <%# It stays as it is while the wire reads itself again, with what a person wrote in it. %>
-    <div id="paste" class="paste" data-turbo-permanent><%= render "sources/pastes/form", source: %></div>
+    <div id="<%= dom_id source, :paste %>" class="paste"><%= render "sources/pastes/form", source: %></div>
   <% end %>
   <% if source.admits == :anything %>
     <div class="beacon-ways">

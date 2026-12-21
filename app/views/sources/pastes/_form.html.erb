@@ -1,6 +1,6 @@
 <%# locals: (source:, text: nil, reason: nil) -%>
 <%= form_with scope: :paste, url: source_pastes_path(source),
-      data: { controller: "paste", paste_largest_value: Webhook::Paste::MAX_SIZE, action: "paste@window->paste#take submit->paste#check" } do |form| %>
+      data: { controller: "paste", paste_largest_value: Webhook::Paste::MAX_SIZE, action: "paste@window->paste#take submit->paste#check turbo:before-morph-element->paste#keep" } do |form| %>
   <%= form.textarea :text, value: text, label: "Or paste a JSON body or a curl command", rows: 4, spellcheck: false, autocomplete: "off", error: reason,
         hint: "Anywhere on this page works too. postie reads a curl command, and runs nothing of it.", data: { paste_target: "field" } %>
   <%= form.submit "Make it an event", variant: :secondary %>

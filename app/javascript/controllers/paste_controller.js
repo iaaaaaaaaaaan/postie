@@ -23,6 +23,13 @@ export default class extends Controller {
     this.element.requestSubmit()
   }
 
+  // The wire reads itself again while a person writes here, or reads the reason for a refusal. Both stay, as long as the
+  // form sends to the same source.
+  keep(event) {
+    const { target, detail: { newElement } } = event
+    if (target === this.element && newElement?.action === this.element.action) event.preventDefault()
+  }
+
   check(event) {
     if (new TextEncoder().encode(this.fieldTarget.value.trim()).length <= this.largestValue) return
 
