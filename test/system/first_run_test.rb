@@ -148,6 +148,29 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".beacon .alert", text: "Dropbox checked this URL", wait: 10
   end
 
+  test "the menu of samples stays open, with the keyboard in it, while the wire reads itself again" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+    find("summary", text: "Send a sample").click
+    page.execute_script "document.querySelector('.menu-item').focus()"
+
+    2.times { read_again }
+
+    assert_selector "details.menu[open]"
+    assert_equal "A GitHub push", page.evaluate_script("document.activeElement.textContent").squish
+  end
+
+  test "the keyboard goes on to the next step when the wire moves on by itself" do
+    source = Source.create!(name: "Shop orders", kind: "stripe")
+    sign_in_as users(:one)
+    find(".code-block button", match: :first).click
+
+    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+
+    assert_selector ".guide-title", text: "Where should it go?", wait: 10
+    assert_equal "Where should it go?", page.evaluate_script("document.activeElement.textContent").squish
+  end
+
   %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
     label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
     long = "Payments of all business customers #{"billing" * 10}"
@@ -192,4 +215,17 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_design "first run #{label}, done", lacking: [ "scroll regions" ]
     end
   end
+
+  private
+    # Waits until the wire has read itself again, as it does a second after it loads and then each minute.
+    def read_again
+      page.execute_script <<~JS
+        window.read = false
+        addEventListener("turbo:load", () => { window.read = true }, { once: true })
+        document.dispatchEvent(new Event("visibilitychange"))
+      JS
+      deadline = 10.seconds.from_now
+      sleep 0.1 until page.evaluate_script("window.read") || Time.current > deadline
+      assert page.evaluate_script("window.read"), "The wire did not read itself again."
+    end
 end

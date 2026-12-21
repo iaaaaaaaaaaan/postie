@@ -5,7 +5,7 @@
   <%= render "wire/first_steps", done: 1 %>
   <span class="beacon-pulse"></span>
   <p role="status">Listening for the first webhook<% if kind %> from <strong><%= source.name %></strong><% end %></p>
-  <h1 class="page-header-title">Send a webhook here</h1>
+  <h1 class="page-header-title" tabindex="-1" data-live-target="landing">Send a webhook here</h1>
   <div class="beacon-ways">
     <%= render "ui/code_block", title: "URL", code: url %>
     <p><%= kind&.setup || "In the settings of the service, look for webhooks, and paste this URL there." %></p>

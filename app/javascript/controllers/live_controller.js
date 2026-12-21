@@ -10,7 +10,7 @@ const RESTING = 30_000
 // Turbo morphs it. Turbo's own refresh waits until the signals pause, which on a busy postie they never do, and drops
 // one that comes during another visit.
 export default class extends Controller {
-  static targets = [ "stream", "line", "older" ]
+  static targets = [ "stream", "line", "older", "landing" ]
 
   // Moving the element connects this again, with what it knew before. A timer that was cleared then would stop it for good.
   connect() {
@@ -57,9 +57,10 @@ export default class extends Controller {
     if (document.hidden) return
     if (this.leaving || this.started) return this.ask()
 
+    // As with a refresh of Turbo's own, the page as it was is no snapshot to keep: what is open on it stays open.
     this.started = performance.now()
     this.refreshing = true
-    Turbo.visit(window.location.href, { action: "replace" })
+    Turbo.visit(window.location.href, { action: "replace", shouldCacheSnapshot: false })
     this.refreshing = false
   }
 
@@ -126,8 +127,11 @@ export default class extends Controller {
       const { atTop } = this
       const line = this.line = this.heldLine(newPage)
       const before = line?.getBoundingClientRect().top
+      const focused = document.activeElement
 
       render(page, newPage)
+
+      if (!focused?.isConnected) this.land()
 
       if (line) {
         this.scroll(line.getBoundingClientRect().top - before)
@@ -136,6 +140,11 @@ export default class extends Controller {
       }
       this.top = atTop ? scrollY : 0
     }
+  }
+
+  // The keyboard goes on with the page when what it was on is gone, to the step that the page is at now.
+  land() {
+    if (this.hasLandingTarget) this.landingTarget.focus({ preventScroll: true })
   }
 
   // Scrolls also where the page is too short for it.
