@@ -2,19 +2,22 @@ import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 
 const ASK_EVERY = 1000
+const ASK_LATE_EVERY = 5000 // once the time is up, until the worker of postie gets to it
 const READ_AGAIN_AFTER = 5000
 const asking = new Map() // by deletion, so its countdowns on one page ask once
 let refreshed = -Infinity // by any countdown of the page, since one new page is for all of them
 
 // Counts down to a deletion, and says what postie says of it. A page knows only what was true when it was drawn, and Back
-// shows it again as it was, so the countdown asks at once and then each second. When the deletion is over, done or taken
-// back by anyone, it reads the page again, or only the frame around it, so it leaves alone what a person types there, and
-// gives back a Delete that waited for it. When its page is gone, it goes where that page leads.
+// shows it again as it was, so the countdown asks at once, then each second, and every 5 once postie is late. When the
+// deletion is over, done or taken back by anyone, it reads the page again, or only the frame around it, so it leaves alone
+// what a person types there, and gives back a Delete that waited for it. When its page is gone, it goes where that page
+// leads.
 export default class extends Controller {
   static values = { seconds: Number, url: String, endsAt: Number }
 
   connect() {
     this.refreshed = -Infinity
+    this.askAt = 0
     this.frame = this.element.closest("turbo-frame")
     this.frame?.addEventListener("turbo:frame-missing", this.leave)
     this.tick()
@@ -34,7 +37,7 @@ export default class extends Controller {
 
   tick() {
     this.show()
-    this.ask()
+    if (Date.now() >= this.askAt) this.ask()
   }
 
   show() {
@@ -53,6 +56,7 @@ export default class extends Controller {
       if (Date.now() >= this.endsAtValue) this.readAgain()
     } else {
       this.endsAtValue = Date.now() + seconds * 1000
+      this.askAt = seconds > 0 ? 0 : Date.now() + ASK_LATE_EVERY
       this.show()
     }
   }

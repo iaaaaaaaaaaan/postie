@@ -487,6 +487,33 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal two, five
   end
 
+  test "a message that is about to go says so where a field is gone, instead of a way to change it" do
+    freeze_time
+    receive_event(@github)
+    lose(connection = connect(@github, "deploys"), "body.number")
+    connection.destination.delete_later
+
+    get root_path
+    assert_equal [ "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. deploys is deleted in 30 s, with 1 connection." ],
+      css_select(".wire-readers li").map { it.text.squish }
+    assert_select ".wire-readers a", 0
+    assert_select ".wire-readers [data-controller=countdown]", 1
+  end
+
+  test "the wire listens for the first event of a source that stays, and asks what sends when none does" do
+    newest, other = [ @github, @shop ].sort_by(&:id).reverse
+    newest.delete_later
+
+    get root_path
+    assert_select ".beacon h1", "Send a webhook here"
+    assert_includes css_select(".beacon").text, hook_url(other.token)
+    assert_not_includes css_select(".beacon").text, hook_url(newest.token)
+
+    other.delete_later
+    get root_path
+    assert_select ".beacon h1", "What should postie listen to?"
+  end
+
   test "a wire with odd filters is the whole wire" do
     event = receive_event(@github)
 

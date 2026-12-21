@@ -86,7 +86,7 @@ class ChangesTest < ApplicationSystemTestCase
     within_window windows[edit_source_path(source)] do
       assert_text "github is deleted any moment now", wait: 15
       fill_in "Name", with: "typed while postie is late"
-      sleep 5 # longer than the page waits before it asks again
+      sleep 6 # longer than the page waits before it asks again, once postie is late
       assert_field "Name", with: "typed while postie is late"
       assert_text "github is deleted any moment now"
     end
@@ -203,12 +203,12 @@ class ChangesTest < ApplicationSystemTestCase
       left = find(".going [data-controller=countdown]", text: /\Ain \d s\z/).text
       assert_no_selector ".going", text: left
       assert_text "shop is deleted any moment now.", wait: 15
-      sleep 5 # longer than the page waits before it asks again
+      sleep 6 # longer than the page waits before it asks again, once postie is late
       assert_text "shop is deleted any moment now."
 
       Change.finish_deletions
       perform_enqueued_jobs only: DeletionJob
-      assert_no_text "shop", wait: 10 # the page asks every 2 seconds
+      assert_no_text "shop", wait: 10 # the page asks every 5 seconds once postie is late
       assert_selector "h1", text: "Sources"
     end
   end

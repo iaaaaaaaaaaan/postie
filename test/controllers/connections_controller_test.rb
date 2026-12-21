@@ -50,6 +50,14 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
   end
 
+  test "a link to a new connection with what is about to go says why it is not there" do
+    sources(:shop).delete_later
+    get new_connection_path(source_id: sources(:shop).id, destination_id: @destination.id)
+
+    assert_select ".alert", /shop is about to be deleted, so nothing new connects to it\./
+    assert_equal [ [ "github", @source.id.to_s ] ], options_of("#connection_source_id")
+  end
+
   test "new without a source leads to a new source" do
     Source.destroy_all
 
