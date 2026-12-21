@@ -37,7 +37,7 @@ class Webhook::PasteTest < ActiveSupport::TestCase
 
   test "data goes as a form unless the command says otherwise, as curl sends it" do
     assert_request read(%(curl #{URL} -d '{"a":1}')), body: %({"a":1}), headers: { "content-type" => FORM }
-    assert_request read(%(curl #{URL} -d a=1 --data b=2 --data-urlencode 'note=caf\u00e9 & co')), body: "a=1&b=2&note=caf%C3%A9%20%26%20co", headers: { "content-type" => FORM }
+    assert_request read(%(curl #{URL} -d a=1 --data b=2 --data-urlencode 'note=caf\u00e9 & co' --data-urlencode =ada@example.com)), body: "a=1&b=2&note=caf%C3%A9%20%26%20co&ada%40example.com", headers: { "content-type" => FORM }
     assert_request read(%(curl #{URL} -H 'Content-Type: text/plain' -d 'Deploy 2.10 is done')), body: "Deploy 2.10 is done", headers: { "content-type" => "text/plain" }
   end
 
@@ -61,6 +61,7 @@ class Webhook::PasteTest < ActiveSupport::TestCase
       %(curl #{URL} --json @-) => "This command sends what it reads from the terminal, which postie does not read. Paste what is in it instead.",
       %(curl #{URL} -H @headers.txt -d '{}') => "This command sends the file headers.txt, which postie does not read. Paste what is in it instead.",
       %(curl #{URL} -T event.json) => "This command sends the file event.json, which postie does not read. Paste what is in it instead.",
+      %(curl #{URL} --data-urlencode 'ada@example.com') => "This command sends the file example.com, which postie does not read. Paste what is in it instead.",
       %(curl #{URL} -d "$BODY") => "This command takes $BODY from the shell, which postie does not run. Write the value in its place.",
       %(curl #{URL} -H "X-Event: $(date)" -d '{}') => "This command takes $( from the shell, which postie does not run. Write the value in its place.",
       %(curl #{URL} -F 'file=@event.json') => "This command sends a form with files in it, which postie does not read. Paste the JSON that the sender sends.",

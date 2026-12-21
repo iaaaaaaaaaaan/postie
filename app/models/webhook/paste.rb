@@ -86,11 +86,11 @@ class Webhook::Paste
         when "-X", "--request" then request_method = word.text
         when "-G", "--get" then get = true
         when "-A", "--user-agent" then headers["user-agent"] = word
-        when "-H", "--header" then header(word, headers) or return unreadable(file_words(word.text))
+        when "-H", "--header" then header(word, headers) or return unreadable(file_words(word.text.delete_prefix("@")))
         when "--url", nil then url ||= word
         when *BODIES.keys then bodies << [ BODIES.fetch(option), word ]
         when "-F", "--form", "--form-string" then return unreadable("This command sends a form with files in it, which postie does not read. Paste the JSON that the sender sends.")
-        when "-T", "--upload-file" then return unreadable(file_words("@#{word.text}"))
+        when "-T", "--upload-file" then return unreadable(file_words(word.text))
         end
       end
       return unreadable("This curl command sends no body. Paste one that sends JSON with -d or --json, or paste the JSON itself.") if bodies.empty?
@@ -99,8 +99,8 @@ class Webhook::Paste
       if word = [ *kept.values, *bodies.map(&:last) ].find(&:expansion)
         return unreadable("This command takes #{word.text[EXPANSION]} from the shell, which postie does not run. Write the value in its place.")
       end
-      if file = bodies.find { |kind, word| kind != :raw && word.text.start_with?("@") }
-        return unreadable(file_words(file.last.text))
+      if file = bodies.filter_map { |kind, word| file_in(kind, word.text) }.first
+        return unreadable(file_words(file))
       end
 
       body = bodies.map { |kind, word| kind == :encoded ? encoded(word.text) : word.text }.join(bodies.first.first == :json ? "" : "&")
@@ -151,14 +151,22 @@ class Webhook::Paste
       true
     end
 
+    # The file that a body reads, as curl reads it: @file, and for --data-urlencode also name@file, where no = comes first.
+    def file_in(kind, text)
+      case kind
+      when :raw then nil
+      when :encoded then text[/\A[^@=]*@(.*)\z/m, 1]
+      else text[/\A@(.*)\z/m, 1]
+      end
+    end
+
     # --data-urlencode: content, =content, name=content.
     def encoded(text)
       name, content = text.include?("=") ? text.split("=", 2) : [ "", text ]
       [ name.presence, ERB::Util.url_encode(content) ].compact.join("=")
     end
 
-    def file_words(text)
-      file = text.delete_prefix("@")
+    def file_words(file)
       "This command sends #{file == "-" ? "what it reads from the terminal" : "the file #{file}"}, which postie does not read. Paste what is in it instead."
     end
 
