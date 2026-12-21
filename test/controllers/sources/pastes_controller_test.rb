@@ -85,7 +85,7 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_empty Event.all
   end
 
-  test "create reads a file or a bare name under paste[text] as a paste that is no JSON body or curl command" do
+  test "create answers 422 to a file or a bare name under paste[text], as to a paste that is no JSON body or curl command" do
     post source_pastes_path(@source), params: { paste: { text: Rack::Test::UploadedFile.new(StringIO.new("{}"), "application/json", original_filename: "body.json") } }, headers: TURBO
     assert_response :unprocessable_content
     assert_select "#paste_text_error", "That is neither JSON nor a curl command."
