@@ -156,8 +156,13 @@ class Shape::Losses
       @lost.each_value { it.assign_attributes(moved_to: moves[it.path], fix: it.missed? ? fix : {}) }
     end
 
+    # Next to the message as it is, or to the one that missed the first field, since a person can have fixed half of it.
     def whole_with?(fix)
-      before, after = { kind: @kind, transform: @transform }, Transform.move(@transform, fix)
+      after = Transform.move(@transform, fix)
+      [ { kind: @kind, transform: @transform }, ({ kind: earlier.kind, transform: earlier.transform } if corrected?) ].compact.any? { keeps?(after, it) }
+    end
+
+    def keeps?(after, before)
       [ samples, delivered ].any? do |cases|
         outcomes = compare(after, before, cases)
         return false unless outcomes.all? { it && (it[:same] || it.values_at(:now, :before) == %w[ error error ]) }

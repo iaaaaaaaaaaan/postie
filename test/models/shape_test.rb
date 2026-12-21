@@ -407,6 +407,7 @@ class ShapeTest < ActiveSupport::TestCase
 
   # ---------- when a message is whole again ----------
 
+  SHAPE_RULE = { id: "f1", type: "filter", match: "all", rules: [ { value: { path: "body.customer.login", fns: [] }, op: "is not empty" } ] }
   ORDERS = %w[ ana ben chloe dana emil fay ].each_with_index.map { |login, n| { login:, id: 70 + n, email: "#{login}@example.com" } }
 
   # The judgment that closes an alarm is the one that opened it, on the same output: what the message sends now for an
@@ -500,6 +501,27 @@ class ShapeTest < ActiveSupport::TestCase
       assert_equal [ true ], lost.reload.map(&:settled?).uniq
 
       assert_equal "By dana", Transform.run(connection.transform, source.events.order(:id).last.envelope, "slack").payload["text"]
+    end
+  end
+
+  {
+    "a guard that still reads the old field, in steps" => [ sending("By ", { path: "body.customer.login" }).tap { it["steps"].unshift(JSON.parse(SHAPE_RULE.to_json)) },
+      sending("By ", { path: "body.buyer.login" }).tap { it["steps"].unshift(JSON.parse(SHAPE_RULE.to_json)) } ],
+    "the other field of the object, in code" => [ { "mode" => "javascript", "code" => "return { text: `${body.customer.login} <${body.customer.email}>` }" },
+      { "mode" => "javascript", "code" => "return { text: `${body.buyer.login} <${body.customer?.email}>` }" } ]
+  }.each do |name, (message, half)|
+    test "after half of a fix by hand, postie offers the rest: #{name}" do
+      source, connection = order_source(message)
+      orders(source, 40..45) { |order| order.except(:customer).merge(buyer: order[:customer]) }
+
+      connection.update!(transform: half)
+      rest = connection.lost_fields.reload.find(&:missed?).fix
+      assert_not_empty rest
+
+      connection.update!(transform: Transform.move(half, rest))
+      assert_equal [ true ], connection.lost_fields.reload.map(&:settled?).uniq
+      assert_equal Transform.run(message, Event.new(source:, id: 1, headers: {}, created_at: Time.current, body: ORDERS[3].then { { type: "order.paid", n: 1, customer: it } }.to_json).envelope, "slack").payload,
+        Transform.run(connection.transform, source.events.order(:id).last.envelope, "slack").payload
     end
   end
 
