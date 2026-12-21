@@ -147,7 +147,7 @@ module Destination::OverHttp
       uri = request.uri
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-      Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", max_retries: 0, **TIMEOUTS) do |http|
+      OutboundHttp.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", max_retries: 0, **TIMEOUTS) do |http|
         http.request(Net::HTTPGenericRequest.new(request.method, request.body.present?, request.method != "HEAD", uri.request_uri, request.headers), request.body.presence) do |response|
           body = "".b
           response.read_body do |chunk|

@@ -37,6 +37,15 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#watch_items_path", false
   end
 
+  test "a URL at the metadata service of a cloud is not read, and postie says why" do
+    metadata_service do |service|
+      post watches_preview_path, params: { watch: attributes(url: "#{service.url}/latest/meta-data/") }
+
+      assert_select ".alert", /postie cannot read this URL.\s+postie sends no request to localhost, which is at 127.0.0.1, the metadata service of a cloud./
+      assert_equal "", service.connection
+    end
+  end
+
   test "an entry that has the id of another one is not left out without a word" do
     @answer = { version: "https://jsonfeed.org/version/1.1", items: [ { id: "a", title: "One" }, { id: "b", title: "Two" }, { id: "a", title: "Three" } ] }
     post watches_preview_path, params: { watch: attributes }

@@ -24,13 +24,15 @@ class UrlCheck < ApplicationRecord
   # Raises Unconfirmed when another try can help.
   def confirm
     uri = URI(confirm_url)
-    response = Deadline.enforce { Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", **TIMEOUTS) { |http| http.get(uri.request_uri) } }
+    response = Deadline.enforce { OutboundHttp.start(uri.host, uri.port, use_ssl: uri.scheme == "https", **TIMEOUTS) { |http| http.get(uri.request_uri) } }
 
     case response
     when Net::HTTPOK then settle passed: true, with: "postie confirmed it."
     when Net::HTTPServerError then raise Unconfirmed, "postie tried, and the answer was #{response.code}."
     else settle passed: false, with: "postie tried, and the answer was #{response.code}. Ask #{sender.title} to send the confirmation again."
     end
+  rescue OutboundHttp::Refused => error
+    settle passed: false, with: error.message
   rescue Timeout::Error, SystemCallError, SocketError, IOError, OpenSSL::SSL::SSLError
     raise Unconfirmed, "postie tried, and got no answer."
   end

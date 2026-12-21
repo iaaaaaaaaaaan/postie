@@ -197,6 +197,7 @@ An event of a mail has the headers, the sender, the recipients, the subject, the
 | `RAILS_LOG_LEVEL` | `info` when not set. |
 | `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |
 | `JOB_CONCURRENCY` | Job processes, `1` when not set. |
+| `http_proxy`, `no_proxy` | An HTTP proxy for the requests that postie sends, such as deliveries and watched URLs, and the hosts that go around it. postie sends no request to the metadata service of a cloud, such as `169.254.169.254`. Behind a proxy, postie still refuses a URL whose host is such an address, but the proxy looks up and connects to a name, so the proxy has to refuse a name that leads to one. |
 
 ### Variables the image sets
 

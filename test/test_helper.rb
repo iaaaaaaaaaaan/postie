@@ -4,6 +4,7 @@ require "rails/test_help"
 require_relative "test_helpers/session_test_helper"
 require_relative "test_helpers/flow_test_helper"
 require_relative "test_helpers/setup_watch"
+require_relative "test_helpers/fake_metadata_service"
 
 OmniAuth.config.test_mode = true
 ActionDispatch::IntegrationTest.register_encoder :scim, param_encoder: :to_json.to_proc, response_parser: JSON.method(:parse)
@@ -27,6 +28,15 @@ module ActiveSupport
       yield
     ensure
       ActionMailer::Base.perform_deliveries = true
+    end
+
+    # In the block, postie takes 127.0.0.1 for the address of a metadata service, and a fake stands in for the service
+    # there. A test that sends to it reaches the fake, and never a real service, whatever postie does.
+    def metadata_service
+      service = FakeMetadataService.new
+      stub_const(OutboundHttp, :METADATA, [ IPAddr.new("127.0.0.1") ]) { yield service }
+    ensure
+      service&.stop
     end
 
     def capture_log

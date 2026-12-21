@@ -367,6 +367,23 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_no_answer
   end
 
+  test "a message to the metadata service of a cloud fails at once, and is not retried" do
+    metadata_service do |service|
+      delivery = deliver_to "#{service.url.sub("localhost", "127.0.0.1")}/latest/meta-data/"
+
+      assert_failed "The request to Slack failed. postie sends no request to 127.0.0.1, the metadata service of a cloud.", delivery
+    end
+  end
+
+  test "a message to a name that leads to the metadata service of a cloud fails at once, and sends it not a byte" do
+    metadata_service do |service|
+      delivery = deliver_to "#{service.url}/latest/meta-data/"
+
+      assert_failed "The request to Slack failed. postie sends no request to localhost, which is at 127.0.0.1, the metadata service of a cloud.", delivery
+      assert_equal "", service.connection
+    end
+  end
+
   test "a connection that closes without an answer is retried" do
     assert_retried "The request to Slack failed. end of file reached", deliver_to_server_answering("")
   end

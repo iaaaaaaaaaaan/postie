@@ -79,6 +79,15 @@ class Watch::RequestTest < ActiveSupport::TestCase
     end
   end
 
+  test "a watched URL at the metadata service of a cloud is not read, and gets not a byte" do
+    metadata_service do |service|
+      error = assert_raises(Watch::Unreadable) { answer_of("#{service.url}/latest/meta-data/") }
+
+      assert_equal [ "postie sends no request to localhost, which is at 127.0.0.1, the metadata service of a cloud.", nil ], [ error.message, error.status ]
+      assert_equal "", service.connection
+    end
+  end
+
   # Whoever owns a name can let it mean another address a moment later.
   test "a redirect to the same host goes to the same address, whatever its name means by then" do
     site = start_endpoint { |request| request.path == "/" ? [ 302, { "location" => "/admin" }, [] ] : [ 200, {}, [ "[]" ] ] }

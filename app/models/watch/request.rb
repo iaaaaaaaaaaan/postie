@@ -45,6 +45,8 @@ class Watch::Request
       Answer.new(304, nil, nil, nil)
     else raise unreadable(explain(response), response)
     end
+  rescue OutboundHttp::Refused => error
+    raise unreadable(error.message)
   rescue Timeout::Error
     raise unreadable("The server did not answer in time.")
   rescue OpenSSL::SSL::SSLError => error
@@ -93,7 +95,7 @@ class Watch::Request
     def get(uri)
       raise unreadable(NO_SERVER) if uri.hostname.size > LONGEST_HOST
 
-      http = Net::HTTP.new(uri.hostname, uri.port)
+      http = OutboundHttp.new(uri.hostname, uri.port)
       TIMEOUTS.each { |name, seconds| http.public_send(:"#{name}=", seconds) }
       http.use_ssl = uri.scheme == "https"
       http.max_retries = 0

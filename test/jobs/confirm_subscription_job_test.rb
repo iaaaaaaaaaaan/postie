@@ -47,6 +47,19 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
     assert_equal [ false, nil, "It asked postie to confirm a subscription to deploys at AWS. postie tried, and got no answer. Ask Amazon SNS to send the confirmation again." ], check.reload.values_at(:passed, :confirm_url, :note)
   end
 
+  test "it sends no request to the metadata service of a cloud, nor tries again" do
+    metadata_service do |service|
+      check = check_at(200, at: service.url)
+
+      perform_enqueued_jobs
+
+      assert_equal "", service.connection
+      assert_no_enqueued_jobs
+      assert_equal [ false, nil, "It asked postie to confirm a subscription to deploys at AWS. postie sends no request to localhost, which is at 127.0.0.1, the metadata service of a cloud." ],
+        check.reload.values_at(:passed, :confirm_url, :note)
+    end
+  end
+
   test "it leaves a check that is gone" do
     check = check_at(200)
     check.destroy!
@@ -57,9 +70,9 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
   end
 
   private
-    def check_at(*answers)
+    def check_at(*answers, at: nil)
       @sns = FakeSns.new(*answers)
-      Rails.configuration.x.sns.fake_url = @sns.url
+      Rails.configuration.x.sns.fake_url = at || @sns.url
       body = { TopicArn: "arn:aws:sns:us-west-2:123456789012:deploys", Token: "2336412f" }.to_json
       sources(:github).receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body:))
       sources(:github).url_checks.sole
