@@ -48,7 +48,7 @@ class Webhook::Reading < Data.define(:read_as, :body)
       end
 
       def form(body)
-        fields = FORM_PARSER.parse_query(body).transform_values { |value| value.is_a?(Array) ? value.map(&:to_s) : value.to_s }
+        fields = FORM_PARSER.parse_query(body) { unescape(it) }.transform_values { |value| value.is_a?(Array) ? value.map(&:to_s) : value.to_s }
         payload = new("payload", fields["payload"]) if fields.one? && fields["payload"].is_a?(String) && like_json?(fields["payload"])
 
         checked = payload.checked if payload && !payload.too_many_lists?
@@ -61,6 +61,16 @@ class Webhook::Reading < Data.define(:read_as, :body)
         unreadable "The form has a % that stands for no character."
       rescue JSON::GeneratorError
         unreadable "The form is not in UTF-8."
+      end
+
+      # Rack decodes a field with URI's decoder, which first looks for a stray % with a regular expression. Rails ends one
+      # after a second, and over a field of 25 MiB the look can take longer while other requests run. CGI.unescape has no
+      # regular expression and keeps a stray % as it is. Each %XX it decodes makes the field 2 bytes shorter, so a kept %
+      # leaves the field longer than that.
+      def unescape(text)
+        CGI.unescape(text, Encoding::UTF_8).tap do |decoded|
+          raise Rack::QueryParser::InvalidParameterError if text.bytesize - decoded.bytesize != text.count("%") * 2
+        end
       end
 
       def unreadable(reason, status: 400)
