@@ -56,5 +56,18 @@ module ActiveSupport
     ensure
       Rails.logger.stop_broadcasting_to(logger)
     end
+
+    # How many times the block parses this JSON text.
+    def parses_of(json)
+      parse, parses = ::JSON.method(:parse), 0
+      ::JSON.define_singleton_method(:parse) do |source, *rest, **options|
+        parses += 1 if source == json
+        parse.call(source, *rest, **options)
+      end
+      yield
+      parses
+    ensure
+      ::JSON.define_singleton_method(:parse, parse)
+    end
   end
 end

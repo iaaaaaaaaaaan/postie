@@ -184,6 +184,22 @@ class TransformTest < ActiveSupport::TestCase
     end
   end
 
+  test "a large event has more memory, and one that needs more than that is too large to transform" do
+    flow, event = Transform.starter("slack"), envelope(text: "x" * 8.megabytes)
+    assert_instance_of Transform::Sent, run_flow(flow, event, large: true)
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/, run_flow(flow, event, large: true).message)
+    end
+  end
+
+  test "an envelope can come as its JSON" do
+    flow, envelope = send_flow(value("body.text")), envelope(text: "é <b>")
+
+    assert_equal run_flow(flow, envelope), run_flow(flow, envelope.to_json)
+    assert_equal sent("é &lt;b&gt;"), run_flow(flow, envelope.to_json)
+  end
+
   test "a run that would read too much text fails before it searches" do
     flow = filter_flow(op: "contains", right: "#{"a" * 99}b")
 
@@ -259,7 +275,7 @@ class TransformTest < ActiveSupport::TestCase
       Transform.bundle(lines, "slack", source: "git<!here>hub", seconds:)["text"]
     end
 
-    def run_flow(flow, envelope, kind = "slack") = Transform.run(flow, envelope, kind)
+    def run_flow(flow, envelope, kind = "slack", large: false) = Transform.run(flow, envelope, kind, large:)
     def validate_flow(flow, kind = "slack") = Transform.validate(flow, kind)
     def sent(text) = Transform::Sent.new({ "text" => text })
     def read_too_much = Transform::Failed.new("The transform reads more than 10 million characters. A search reads its text once for every 8 characters it looks for.")

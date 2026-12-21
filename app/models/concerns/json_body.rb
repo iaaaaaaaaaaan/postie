@@ -24,10 +24,17 @@ module JsonBody
 
   # JSON within DEEPEST levels, without a number of more than LONGEST_NUMBER digits.
   def json?
-    return false unless body.valid_encoding?
+    body.valid_encoding? && checked_payload.then { true }
+  rescue JSON::ParserError
+    false
+  end
 
+  # The payload of a body in UTF-8, from the parse that tells whether it is json?, or JSON::ParserError when it is not.
+  # The parse of a large body takes a while, and several times its size.
+  def checked_payload
     copy = with_long_digits_as("0000x")
-    parses?(copy) && (copy.equal?(body) || parses?(body))
+    payload = parse(copy)
+    copy.equal?(body) ? payload : parse(body)
   end
 
   # A body that a sender wrote. Brackets in strings count too: only a look at each string would tell, and that can take
@@ -52,13 +59,6 @@ module JsonBody
   private
     def parse(json)
       JSON.parse(json, allow_duplicate_key: true, max_nesting: DEEPEST)
-    end
-
-    def parses?(json)
-      parse(json)
-      true
-    rescue JSON::ParserError
-      false
     end
 
     # The body itself when it has no long run of digits. A search for LONG_DIGITS finds a run in parts, and a part that

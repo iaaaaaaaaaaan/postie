@@ -7,11 +7,12 @@ class HooksController < ActionController::Metal
 
     if source
       webhook = received_webhook(old_url_id: old_url&.id)
+      receipt = Source::Kind.of(webhook).receipt # while the webhook has the fields of its body
 
       case source.receive(webhook)
       in Event => event
         @event = event
-        reply(**Source::Kind.of(webhook).receipt.to_h)
+        reply(**receipt.to_h)
       in Source::Handshake::Answer(status:, body:, headers: answered)
         headers.merge!(answered)
         reply status:, body:
@@ -27,10 +28,15 @@ class HooksController < ActionController::Metal
   # The server closes the body once it has sent the answer.
   def to_a
     status, headers, body = super
-    [ status, headers, @event ? Rack::BodyProxy.new(body) { Rails.error.handle { @event.answered } } : body ]
+    [ status, headers, Rack::BodyProxy.new(body) { answered } ]
   end
 
   private
+    def answered
+      Rails.error.handle { @event.answered } if @event
+      ApplicationRecord.drop_buffers if request.content_length.to_i > Transform::LARGE_EVENT
+    end
+
     def reply(status:, body:, content_type: "text/plain")
       self.status = status
       self.content_type = content_type

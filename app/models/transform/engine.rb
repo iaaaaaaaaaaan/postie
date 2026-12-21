@@ -8,13 +8,15 @@ module Transform
       @source, @limits, @shared = source, { timeout_msec: time_limit, memory_limit: }, shared
     end
 
-    # The JSON text that the code gives, as { json: }, or why there is none, as { fault: }.
+    # The JSON text that the code gives, as { json: }, or why there is none, as { fault: }. Code can catch the error of
+    # memory that ran out, so refused: true says that the VM had no more to give.
     #
     # vm.call would hold Ruby's lock while JavaScript runs, and eval_code does not.
     def evaluate(code)
       vm, @vm = @vm, nil
       vm ||= Quickjs::VM.new(**@limits).tap { it.eval_code(@source) }
-      { json: vm.eval_code(code) }.tap { vm, @vm = nil, vm if @shared }
+      json = vm.eval_code(code)
+      vm.memory_usage[:alloc_refusals].zero? ? { json: }.tap { vm, @vm = nil, vm if @shared } : { json:, refused: true }
     rescue Quickjs::InterruptedError
       { fault: "time" }
     rescue Quickjs::RuntimeError => error
@@ -23,8 +25,12 @@ module Transform
       vm&.dispose!
     end
 
-    # The other end of Transform::Sandbox: one line of JSON for each piece of code, as soon as it ran.
+    OOM_SCORE = "/proc/self/oom_score_adj" # of Linux, which ends the process with the highest first when memory runs out
+
+    # The other end of Transform::Sandbox: one line of JSON for each piece of code, as soon as it ran. When memory runs
+    # out, Linux ends this process before postie.
     def self.serve(input, output)
+      File.write(OOM_SCORE, "1000") if File.exist?(OOM_SCORE)
       request = JSON.parse(input.read, symbolize_names: true)
       engine = new(**request[:engine])
 

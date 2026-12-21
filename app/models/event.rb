@@ -6,7 +6,7 @@ class Event < ApplicationRecord
   belongs_to :pasted_by, class_name: "User", optional: true # The person who pasted it, see Source::Intake#paste.
   has_many :deliveries
 
-  validate -> { errors.add(:body, "must be JSON in UTF-8") unless json? }
+  validate -> { errors.add(:body, "must be JSON in UTF-8") unless read? || json? }
 
   after_create :deliver_later, unless: :repeat?
   after_create_commit -> { @stored_at = Time.current }
@@ -25,6 +25,13 @@ class Event < ApplicationRecord
       size = event.envelope.to_json.bytesize
       bytes -= size if size <= bytes
     end
+  end
+
+  # The body as a Webhook::Reading read it. The reading checked it already, and a second parse of a large body takes as
+  # long as the first.
+  def reading=(reading)
+    self.read_as, self.body = reading.read_as, reading.body
+    @read_body = reading.body
   end
 
   def url
@@ -61,10 +68,15 @@ class Event < ApplicationRecord
   end
 
   private
+    def read?
+      !@read_body.nil? && body == @read_body
+    end
+
     # Returns how many connections take it.
     def deliver_later
+      job = DeliveryJob.for(body.bytesize)
       source.connections.lock("FOR KEY SHARE SKIP LOCKED").each { |connection|
-        DeliveryJob.perform_later(deliveries.create!(connection:).id)
+        job.perform_later(deliveries.create!(connection:).id)
       }.size
     end
 end

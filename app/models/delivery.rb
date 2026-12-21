@@ -26,13 +26,18 @@ class Delivery < ApplicationRecord
       Destination.where(next_turn_at: ..Time.current).ids.each { LineJob.perform_later(it) }
 
       waiting.where(next_attempt_at: ...LOST_AFTER.ago).joins(connection: :destination).where(destinations: { next_turn_at: nil })
-        .find_each { DeliveryJob.perform_later(it.id) }
+        .find_each { DeliveryJob.for(it.event_bytes).perform_later(it.id) }
     end
 
     # One that is on its way right now is left to its answer.
     def make_due(deliveries, **changes)
       where(id: deliveries.pending.lock("FOR UPDATE SKIP LOCKED").select(:id)).update_all(next_attempt_at: Time.current, **changes)
     end
+  end
+
+  # The bytes of the body of the event, told without loading it.
+  def event_bytes
+    @event_bytes ||= Event.where(id: event_id).pick(Arel.sql("octet_length(body)"))
   end
 
   # Why it waits, when that is not for its own next_attempt_at. See Connection#hold.
@@ -85,8 +90,13 @@ class Delivery < ApplicationRecord
       return end_as(:failed, GAVE_UP) if give_up_at.past?
       return run_bundle if bundle_at && connection.bundles?
 
-      sent = settle(Transform.run(connection.transform, event.envelope, destination.kind)) or return
+      sent = settle(transformed) or return
       (time = connection.next_bundle_at) ? wait_for_bundle(time) : post(sent)
+    end
+
+    def transformed(**)
+      Transform.too_large(event_bytes) ||
+        Transform.run(connection.transform, event.envelope.to_json, destination.kind, large: Transform.large?(event_bytes), **)
     end
 
     # What there is to send. Any other result of the transform ends the delivery.
@@ -111,7 +121,7 @@ class Delivery < ApplicationRecord
       again_at = answered_at + (outcome.wait || backoff) if outcome.is_a?(Destination::Retry)
 
       deliveries.each { it.keep(outcome, answered_at:, again_at:, sent_at:, duration:) }
-      deliveries.find(&:pending?)&.then { DeliveryJob.set(wait_until: again_at).perform_later(it.id) }
+      deliveries.find(&:pending?)&.then { DeliveryJob.for(it.event_bytes).set(wait_until: again_at).perform_later(it.id) }
       [ outcome, sent_at ]
     rescue Destination::Unsendable => error
       deliveries.each { it.end_as :failed, error.message }
@@ -145,7 +155,7 @@ class Delivery < ApplicationRecord
     def wait_for_bundle(time)
       opens = connection.deliveries.pending.where(bundle_at: time).none?
       update!(bundle_at: time, next_attempt_at: time)
-      DeliveryJob.set(wait_until: time).perform_later(id) if opens
+      DeliveryJob.for(event_bytes).set(wait_until: time).perform_later(id) if opens
       nil
     end
 
@@ -153,7 +163,7 @@ class Delivery < ApplicationRecord
     def run_bundle
       bundle = connection.deliveries.pending.where(bundle_at:).order(:id).limit(BUNDLED).lock("FOR UPDATE SKIP LOCKED")
       going = bundle.filter_map do |delivery|
-        sent = delivery.settle(Transform.run(connection.transform, delivery.event.envelope, destination.kind, line: true))
+        sent = delivery.settle(delivery.transformed(line: true))
         delivery.association(:event).reset
         [ delivery, sent ] if sent
       end
