@@ -49,6 +49,23 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the limit of the body of a request never refuses a mail, whether the request says how long it is or not" do
+    mail = mail_to(@source, "x" * 600.kilobytes)
+    time = Time.current.to_i
+    signed = form(timestamp: time, token: "a-token", signature: OpenSSL::HMAC.hexdigest("SHA256", "a signing key", "#{time}a-token"), "body-mime": mail)
+    assert_operator mail.bytesize, :>, BodyLimit::MAX_SIZE
+
+    [ [ :relay, mail, "message/rfc822" ], [ :mailgun, signed, "application/x-www-form-urlencoded" ] ].product([ true, false ]).each do |(ingress, body, type), length|
+      ActionMailbox.ingress = ingress
+      path = ingress == :relay ? rails_relay_inbound_emails_path : rails_mailgun_inbound_emails_path
+      env = Rack::MockRequest.env_for(path, method: "POST", input: body, "CONTENT_TYPE" => type, "HTTP_AUTHORIZATION" => BASIC["Authorization"])
+      env.delete("CONTENT_LENGTH") unless length
+
+      assert_equal 200, Rails.application.call(env).first, [ ingress, length ]
+    end
+    assert_equal 4, @source.events.count
+  end
+
   test "a service can send what it read of a mail in another charset" do
     via(:mailgun) { mailgun @mail, subject: "Caf\xE9", "X-List[a": "x", "X-List": "x" }
     via(:sendgrid) { sendgrid @mail, subject: "Caf\xE9" }

@@ -96,6 +96,13 @@ class InboundMailTest < ActiveSupport::TestCase
     assert_match(/\Aé+\n\né+\z/, event.payload["text"])
   end
 
+  test "the brackets in the text of a mail do not count against the JSON that postie writes of it" do
+    parts = %w[ plain html ].map { "--b\r\nContent-Type: text/#{it}\r\n\r\n#{"{" * 600_000}\r\n" }
+    event = receive(@source, parts.join, "Content-Type": "multipart/alternative; boundary=b")
+
+    assert_equal [ 512.kilobytes, 512.kilobytes ], event.payload.values_at("text", "html").map(&:bytesize)
+  end
+
   test "a mail that postie does not read is refused, and kept with the reason" do
     many = "--b\r\n\r\n\r\n" * 501
     deep = (1..30).map { "--b#{it - 1}\r\nContent-Type: multipart/mixed; boundary=b#{it}\r\n\r\n" }.join

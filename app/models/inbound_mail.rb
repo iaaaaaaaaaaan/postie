@@ -69,9 +69,13 @@ class InboundMail
     end
   end
 
-  # The mail as what a webhook has. One that postie does not read, or sent itself, has no body.
+  # The mail as what a webhook has. One that postie does not read, or sent itself, has no body. postie writes the JSON of the
+  # body itself, so the brackets in its strings do not count against the limits of JSON from a sender.
   def webhook(old_address: nil)
-    Webhook.new(request_method: @request_method, old_url_id: old_address&.id, headers: clean(reading.headers), body: content, size: @size, checksum:)
+    body = content
+
+    Webhook.new(request_method: @request_method, old_url_id: old_address&.id, headers: clean(reading.headers), body:, size: @size, checksum:,
+      reading: (Webhook::Reading.new("json", body) if body))
   end
 
   # Of a mail that has no body above, only the headers.
