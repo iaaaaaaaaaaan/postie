@@ -1,5 +1,6 @@
 require "test_helper"
 require "puma/configuration"
+require "puma/server"
 
 class PumaTest < ActiveSupport::TestCase
   setup do
@@ -13,16 +14,21 @@ class PumaTest < ActiveSupport::TestCase
 
   teardown { @server.stop(true) }
 
-  test "a method that nobody knows gets 405, and the log has no token" do
+  test "a method that Puma does not know gets 501, and the log has no token" do
+    password_token = users(:one).password_reset_token
     rails_log = capture_log do
-      %w[ PROPFIND FOO ].each do |method|
-        assert_match(/ 405 /, answer_to("#{method} /hooks/#{@token} HTTP/1.1", @port), method)
+      %W[ /hooks/#{@token} /passwords/#{password_token}/edit ].product(%w[ PROPFIND FOO ]).each do |path, method|
+        assert_match(/ 501 /, answer_to("#{method} #{path} HTTP/1.1", @port), "#{method} #{path}")
       end
     end
+    @server.stop(true)
 
-    assert_match "PROPFIND", rails_log
-    assert_no_match @token, rails_log
-    assert_empty @puma_log.string
+    assert_empty rails_log
+    assert_equal 4, @puma_log.string.scan("method is not supported").size
+    assert_match '"FOO /hooks/[FILTERED]"', @puma_log.string
+    assert_match '"PROPFIND /passwords/[FILTERED]"', @puma_log.string
+    assert_no_match @token, @puma_log.string
+    assert_no_match password_token, @puma_log.string
   end
 
   test "a request that Puma cannot read is in the log without its token" do
