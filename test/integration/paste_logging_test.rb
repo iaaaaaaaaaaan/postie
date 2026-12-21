@@ -26,6 +26,23 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
     assert_no_match(/a-private|private note|#{source.token}/, log)
   end
 
+  test "the log has nothing of a paste in a shape that the form never sends" do
+    source = sources(:github)
+    sign_in_as users(:one)
+
+    log = capture_log do
+      [ { paste: "a private note" }, { paste: [ "a private note" ] }, { paste: { text: [ "a private note" ] } }, { paste: { other: "a private note" } } ].each do |params|
+        post source_pastes_path(source), params:, headers: TURBO
+        assert_response :bad_request, params.inspect
+      end
+
+      get changes_path
+    end
+
+    assert_match %(Started GET "#{changes_path}"), log
+    assert_no_match "private note", log
+  end
+
   test "a paste leaves no more than its event: nothing in a job, the change log or the refused requests" do
     source = sources(:github).tap { it.update_columns(kind: nil) }
     Connection.create!(source:, destination: destinations(:deploys), transform: sending("Hello"))
