@@ -24,8 +24,9 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     page.driver.browser.logs.get(:browser).map(&:message).grep(/Content Security Policy/)
   end
 
+  # With a password, on the form that the sign-in page keeps for the owner while SSO is on.
   def sign_in_as(user, password: "password")
-    visit new_session_path
+    visit new_session_path(owner: true)
     fill_in "Email address", with: user.email_address
     fill_in "Password", with: password
     click_on "Sign in"

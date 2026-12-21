@@ -3,9 +3,10 @@ require "test_helper"
 class SeedsTest < ActionDispatch::IntegrationTest
   setup { User.destroy_all }
 
-  test "creates the first user, once" do
-    assert_equal [ "Created the first user, admin@example.com.\n", "", true ], seed(email: "admin@example.com", password: "first password")
+  test "creates the owner, once, who signs in with the password while SSO is on" do
+    assert_equal [ "Created the owner, admin@example.com.\n", "", true ], seed(email: "admin@example.com", password: "first password")
     assert_equal [ "", "", true ], seed(email: "other@example.com", password: "other password")
+    assert_equal [ [ "admin@example.com", true ] ], User.pluck(:email_address, :owner)
 
     post session_path, params: { email_address: "admin@example.com", password: "first password" }
     assert_redirected_to root_path
@@ -27,7 +28,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
 
   test "creates no user, and tells the operator which variables to set, when neither is set" do
     [ {}, { email: "", password: "" } ].each do |variables|
-      assert_equal [ "No user exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the first user.\n", "", true ], seed(**variables)
+      assert_equal [ "No user exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the owner.\n", "", true ], seed(**variables)
     end
 
     assert_empty User.all
@@ -40,7 +41,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
     "an invalid email address" => [ { email: "admin", password: "first password" }, "Email address is invalid." ]
   }.each do |problem, (variables, message)|
     test "fails on #{problem} and does not print the password" do
-      assert_equal [ "", "Cannot create the first user. #{message}\n", false ], seed(**variables)
+      assert_equal [ "", "Cannot create the owner. #{message}\n", false ], seed(**variables)
       assert_empty User.all
     end
   end

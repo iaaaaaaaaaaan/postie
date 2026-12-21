@@ -1,6 +1,7 @@
 module SessionTestHelper
+  # As the user signs in on the pages: the owner with a password, everyone else with SSO.
   def sign_in_as(user)
-    Current.session = user.sessions.create!
+    Current.session = user.sessions.create!(signed_in_with: user.owner? ? :password : :sso)
 
     ActionDispatch::TestRequest.create.cookie_jar.tap do |cookie_jar|
       cookie_jar.signed[:session_id] = Current.session.id

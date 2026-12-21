@@ -11,8 +11,12 @@ class Users::DeactivationsController < ApplicationController
   end
 
   def destroy
-    @user.reactivate
-    redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.email_address}."
+    if refusal = @user.refusal_for(Current.user, "deactivated_at" => nil)
+      redirect_to users_path, status: :see_other, alert: refusal
+    else
+      @user.reactivate
+      redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.email_address}."
+    end
   end
 
   private

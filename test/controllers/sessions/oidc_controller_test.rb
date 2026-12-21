@@ -26,7 +26,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
 
   test "the sign-in leads back to the screen that the visitor asked for" do
     get users_path
-    sign_in_with_sso subject: "one", email: "one@example.com"
+    sign_in_with_sso subject: "two", email: "two@example.com"
 
     assert_redirected_to users_url
   end
@@ -86,18 +86,52 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Sign-in with SSO failed. Try again.", flash[:alert]
   end
 
-  test "the sign-in page leads with the button for SSO, its one primary action" do
+  test "the sign-in page leads with the button for SSO, and keeps the form of the owner behind a link" do
     get new_session_path
 
     assert_select "form[action='/auth/oidc'][method=post] button", "Sign in with SSO"
-    assert_equal [ "Sign in with SSO", "email_address", "password", "Sign in", "Forgot password?" ],
-      css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip.presence || it["name"] }
+    assert_equal [ "Sign in with SSO", "Sign in as the owner" ], css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip }
     assert_equal [ "Sign in with SSO" ], css_select(".button-primary").map { it.text.strip }
     assert_select "[autofocus]", count: 0
+
+    get css_select("main a").sole["href"]
+
+    assert_select "h1", "Sign in as the owner"
+    assert_equal [ "email_address", "password", "Sign in", "Forgot password?", "Sign in with SSO" ],
+      css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip.presence || it["name"] }
+    assert_equal [ "Sign in" ], css_select(".button-primary").map { it.text.strip }
+    assert_select "#email_address[autofocus]"
+  end
+
+  test "the owner is outside SSO: no sign-in finds it by its address, or by a subject that it had" do
+    sign_in_with_sso subject: "kim", email: "one@example.com"
+    assert_refused
+    assert_nil users(:one).reload.oidc_subject
+
+    users(:one).update!(oidc_issuer: "https://idp.example.com", oidc_subject: "kim")
+    sign_in_with_sso subject: "kim", email: "one@example.com"
+    assert_refused
+  end
+
+  test "a sign-in with SSO takes the password away, and every password link with it" do
+    token = users(:two).password_reset_token
+
+    sign_in_with_sso subject: "two", email: "two@example.com"
+
+    assert_redirected_to root_path
+    assert_nil users(:two).reload.password_digest
+    assert_nil User.find_by_password_reset_token(token)
+    assert_equal "two@example.com", Change.where(subject: users(:two)).last.actor_name
+  end
+
+  test "a sign-in with SSO makes a session that says so" do
+    sign_in_with_sso subject: "two", email: "two@example.com"
+
+    assert_equal [ "sso" ], users(:two).sessions.pluck(:signed_in_with)
   end
 
   test "the log has no authorization code" do
-    OmniAuth.config.mock_auth[:oidc] = auth_hash(subject: "one", email: "one@example.com")
+    OmniAuth.config.mock_auth[:oidc] = auth_hash(subject: "two", email: "two@example.com")
 
     log = capture_log { get "/auth/oidc/callback?code=a-secret-code&state=a-state" }
 

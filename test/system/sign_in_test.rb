@@ -14,7 +14,11 @@ class SignInTest < ApplicationSystemTestCase
       visit new_session_path
       assert_emulated(scheme:, width:, touch:)
       assert_button "Sign in with SSO"
-      assert_design "sign-in #{label}", lacking: [ "scroll regions" ]
+      assert_design "sign-in #{label}", lacking: [ "controls", "scroll regions" ]
+
+      click_on "Sign in as the owner"
+      assert_selector "h1", text: "Sign in as the owner"
+      assert_design "sign-in as the owner #{label}", lacking: [ "scroll regions" ]
 
       fill_in "Email address", with: "one@example.com"
       fill_in "Password", with: "wrong"
@@ -36,7 +40,7 @@ class SignInTest < ApplicationSystemTestCase
         assert_design "forgot password #{label}, without mail", lacking: [ "controls", "scroll regions" ]
       end
 
-      visit edit_password_path(users(:no_password).password_reset_token)
+      visit edit_password_path(users(:one).password_reset_token)
       assert_selector "h1", text: "Set password"
       assert_design "set password #{label}", lacking: [ "scroll regions" ]
 
@@ -55,7 +59,7 @@ class SignInTest < ApplicationSystemTestCase
       assert_design "users #{label}", lacking: [ "controls", "scroll regions" ]
 
       visit account_path
-      assert_text "You sign in with your password."
+      assert_text "This is the owner account."
       assert_design "account #{label}", lacking: [ "controls", "scroll regions" ]
       visit users_path
 
@@ -72,10 +76,12 @@ class SignInTest < ApplicationSystemTestCase
       assert_selector ".field-error", count: 1
       assert_design "add user #{label}, with an error", lacking: [ "scroll regions" ]
 
-      without_mail do
-        visit new_user_path
-        assert_text "Postie cannot send mail."
-        assert_design "add user #{label}, without mail", lacking: [ "scroll regions" ]
+      without_sso do
+        without_mail do
+          visit new_user_path
+          assert_text "Postie cannot send mail."
+          assert_design "add user #{label}, without mail", lacking: [ "scroll regions" ]
+        end
       end
 
       fill_in "Email address", with: "#{"new" * 20}@example.com"
@@ -85,26 +91,56 @@ class SignInTest < ApplicationSystemTestCase
     end
   end
 
-  test "a new user sets a password and signs in" do
-    sign_in_as users(:one)
-    click_on "Users"
-    click_on "Add user"
-    fill_in "Email address", with: "new@example.com"
-    mail = capture_emails do
+  test "without SSO, a new user sets a password and signs in" do
+    without_sso do
+      sign_in_as users(:one)
+      click_on "Users"
       click_on "Add user"
-      assert_text "Added new@example.com."
-    end.sole
+      fill_in "Email address", with: "new@example.com"
+      mail = capture_emails do
+        click_on "Add user"
+        assert_text "Added new@example.com."
+      end.sole
 
-    using_session "new user" do
-      visit URI(mail.text_part.decoded[/http\S+/]).request_uri
-      fill_in "Password", with: "a new password"
-      fill_in "Password confirmation", with: "a new password"
-      click_on "Set password"
-      assert_text "Password has been set."
+      using_session "new user" do
+        visit URI(mail.text_part.decoded[/http\S+/]).request_uri
+        fill_in "Password", with: "a new password"
+        fill_in "Password confirmation", with: "a new password"
+        click_on "Set password"
+        assert_text "Password has been set."
 
-      sign_in_as User.find_by!(email_address: "new@example.com"), password: "a new password"
-      assert_selector ".shell-foot", text: "new@example.com"
+        sign_in_as User.find_by!(email_address: "new@example.com"), password: "a new password"
+        assert_selector ".shell-foot", text: "new@example.com"
+      end
     end
+  end
+
+  test "with SSO on, a person signs in with SSO, and the owner alone with a password behind a link" do
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(provider: "oidc", uid: "two", info: { email: "two@example.com", email_verified: true })
+
+    visit new_session_path
+    click_on "Sign in with SSO"
+    assert_selector ".shell-foot", text: "two@example.com"
+    visit account_path
+    assert_text "You sign in with SSO."
+    within("main") { click_on "Sign out" }
+
+    click_on "Sign in as the owner"
+    fill_in "Email address", with: "two@example.com"
+    fill_in "Password", with: "password"
+    click_on "Sign in"
+    assert_text "Try another email address or password."
+    assert_selector "h1", text: "Sign in as the owner"
+
+    mail = capture_emails do
+      fill_in "Email address", with: "one@example.com"
+      fill_in "Password", with: "password"
+      click_on "Sign in"
+      assert_selector ".shell-foot", text: "one@example.com"
+    end.sole
+    assert_equal [ "one@example.com" ], mail.to
+  ensure
+    OmniAuth.config.mock_auth[:oidc] = nil
   end
 
   test "a phone signs out from the page of the account" do

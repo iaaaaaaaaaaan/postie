@@ -16,14 +16,14 @@ class Scim::UsersController < Scim::BaseController
   end
 
   def index
-    users = User.where(filter).order(:id)
+    users = people.where(filter).order(:id)
     page = users.offset(start_index - 1).limit(count).to_a
 
     render_scim({ schemas: [ LIST_SCHEMA ], totalResults: users.count, startIndex: start_index, itemsPerPage: page.size, Resources: page.map { resource(it) } })
   end
 
   def show
-    render_scim resource(User.find(request.path_parameters[:id]))
+    render_scim resource(people.find(request.path_parameters[:id]))
   end
 
   def create
@@ -36,14 +36,14 @@ class Scim::UsersController < Scim::BaseController
     attributes = request.put? ? user_attributes : patched_attributes
 
     User.transaction do
-      user = User.lock.find(request.path_parameters[:id])
+      user = people.lock.find(request.path_parameters[:id])
       bring_to_requested_state user, **attributes
       render_scim resource(user)
     end
   end
 
   def destroy
-    User.transaction { User.lock.find(request.path_parameters[:id]).deactivate }
+    User.transaction { people.lock.find(request.path_parameters[:id]).deactivate }
     head :no_content
   end
 
@@ -53,6 +53,11 @@ class Scim::UsersController < Scim::BaseController
   end
 
   private
+    # The owner is outside SSO, so the identity provider neither sees it nor changes it.
+    def people
+      User.where(owner: false)
+    end
+
     def bring_to_requested_state(user, email_address: user.email_address, active: user.deactivated_at.nil?)
       User.transaction do
         user.update!(email_address:)

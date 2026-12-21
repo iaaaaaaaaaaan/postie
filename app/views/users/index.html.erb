@@ -1,5 +1,5 @@
 <% content_for :title, "Users" %>
-<%= render "ui/page_header", title: "Users", actions: safe_join([ changes_button("user"), ui_button("Add user", href: new_user_path, icon: :plus, variant: :primary) ]) %>
+<%= render "ui/page_header", title: "Users", actions: safe_join([ changes_button("user"), (ui_button("Add user", href: new_user_path, icon: :plus, variant: :primary) unless Current.user.under_sso?) ]) %>
 
 <%= render "ui/panel" do %>
   <ul class="list">
@@ -9,7 +9,7 @@
         <span><%= user_status user %></span>
         <div class="list-actions">
           <%= ui_button "Edit handles", href: edit_user_handles_path(user), size: :sm, aria: { label: "Edit handles of #{user.email_address}" } %>
-          <% unless user == Current.user %>
+          <% unless user == Current.user || user.owner? || Current.user.under_sso? %>
             <% if user.deactivated_at? %>
               <%= ui_button "Reactivate", href: user_deactivation_path(user), method: :delete, size: :sm, aria: { label: "Reactivate #{user.email_address}" } %>
             <% else %>

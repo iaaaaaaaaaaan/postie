@@ -10,14 +10,27 @@ class Users::DeactivationsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes User.active, users(:two)
   end
 
-  test "create refuses to deactivate yourself" do
+  test "create refuses to deactivate the owner, also with SSO off and for another user" do
     post user_deactivation_path(users(:one))
+    assert_equal "The owner cannot be deactivated.", flash[:alert]
+
+    sign_in_as users(:two)
+    without_sso { post user_deactivation_path(users(:one)) }
+
+    assert_redirected_to users_path
+    assert_equal "The owner cannot be deactivated.", flash[:alert]
+    assert_includes User.active, users(:one)
+  end
+
+  test "create refuses to deactivate yourself" do
+    sign_in_as users(:two)
+    without_sso { post user_deactivation_path(users(:two)) }
 
     assert_redirected_to users_path
     assert_equal "You cannot deactivate yourself.", flash[:alert]
-    assert_includes User.active, users(:one)
+    assert_includes User.active, users(:two)
 
-    get users_path
+    without_sso { get users_path }
     assert_response :success
   end
 
@@ -26,5 +39,22 @@ class Users::DeactivationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to users_path
     assert_includes User.active, users(:deactivated)
+  end
+
+  test "with SSO on, only the owner deactivates or reactivates a user" do
+    sign_in_as users(:two)
+
+    assert_no_changes -> { User.active.ids.sort } do
+      post user_deactivation_path(users(:no_password))
+      assert_redirected_to users_path
+      assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]
+
+      delete user_deactivation_path(users(:deactivated))
+      assert_redirected_to users_path
+      assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]
+    end
+
+    without_sso { post user_deactivation_path(users(:no_password)) }
+    assert_not_includes User.active, users(:no_password)
   end
 end

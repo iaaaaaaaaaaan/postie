@@ -83,7 +83,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a body that is not an object is refused" do
-    [ [ :post, scim_users_path ], [ :patch, scim_user_path(users(:one)) ] ].each do |verb, path|
+    [ [ :post, scim_users_path ], [ :patch, scim_user_path(users(:two)) ] ].each do |verb, path|
       scim verb, path, [ { userName: "list@example.com" } ]
 
       assert_scim_error :bad_request, "invalidSyntax"
@@ -97,7 +97,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a userName that another user has, in any case, is a conflict" do
-    [ users(:one), users(:deactivated) ].each do |user|
+    [ users(:two), users(:deactivated) ].each do |user|
       assert_no_difference -> { User.count } do
         scim :post, scim_users_path, { userName: user.email_address.upcase }
       end
@@ -131,8 +131,36 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ user.id.to_s, "deactivated@example.com", false ], body.values_at("id", "userName", "active")
   end
 
+  test "the owner is outside SCIM: no list has it, and no request reaches it" do
+    owner = users(:one)
+
+    assert_not_includes scim(:get, scim_users_path)["Resources"].pluck("id"), owner.id.to_s
+    assert_equal 0, scim(:get, scim_users_path(filter: 'userName eq "one@example.com"'))["totalResults"]
+
+    assert_no_changes -> { owner.reload.attributes } do
+      scim :get, scim_user_path(owner)
+      assert_scim_error :not_found
+      scim :put, scim_user_path(owner), { userName: "one@example.com", active: false }
+      assert_scim_error :not_found
+      scim :patch, scim_user_path(owner), patch_op({ op: "replace", value: { active: false } })
+      assert_scim_error :not_found
+      scim :delete, scim_user_path(owner)
+      assert_scim_error :not_found
+    end
+  end
+
+  test "neither a new user nor a rename takes the address of the owner" do
+    scim :post, scim_users_path, { userName: "ONE@example.com" }
+    assert_scim_error :conflict, "uniqueness"
+
+    scim :put, scim_user_path(users(:two)), { userName: "one@example.com" }
+    assert_scim_error :conflict, "uniqueness"
+
+    assert_equal [ [ "one@example.com", true ], [ "two@example.com", false ] ], User.where(id: [ users(:one), users(:two) ]).order(:email_address).pluck(:email_address, :owner)
+  end
+
   test "an id that no user has is not found" do
-    id = users(:one).id
+    id = users(:two).id
 
     [ 0, "0#{id}", "#{id}abc", "#{id}.json", 10**30, "999999999" ].each do |unknown|
       scim :get, "/scim/v2/Users/#{unknown}"
@@ -183,7 +211,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "pages list every user once, in order of id" do
-    ids = User.order(:id).ids.map(&:to_s)
+    ids = User.where(owner: false).order(:id).ids.map(&:to_s)
 
     pages = (1..ids.size).step(3).map do |start_index|
       body = scim :get, scim_users_path(startIndex: start_index, count: 3)
@@ -196,7 +224,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a page has from 0 to 100 users, and starts at 1 or later" do
-    assert_equal User.count, scim(:get, scim_users_path)["itemsPerPage"]
+    assert_equal User.where(owner: false).count, scim(:get, scim_users_path)["itemsPerPage"]
     assert_equal [ 1, 0, [] ], scim(:get, scim_users_path(startIndex: -5, count: -1)).values_at("startIndex", "itemsPerPage", "Resources")
     assert_equal [ 1, 1 ], scim(:get, scim_users_path(startIndex: "x", count: 1)).values_at("startIndex", "itemsPerPage")
 
@@ -205,27 +233,29 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a startIndex past the last user answers an empty page" do
-    [ User.count + 1, 10**21 ].each do |start_index|
+    people = User.where(owner: false).count
+
+    [ people + 1, 10**21 ].each do |start_index|
       body = scim :get, scim_users_path(startIndex: start_index)
 
       assert_response :ok
-      assert_equal [ User.count, 0, [] ], body.values_at("totalResults", "itemsPerPage", "Resources")
+      assert_equal [ people, 0, [] ], body.values_at("totalResults", "itemsPerPage", "Resources")
     end
   end
 
   test "a PUT of the whole user changes the email address" do
-    user = users(:one)
-    okta_user = scim(:get, scim_user_path(user)).merge("userName" => "One.New@example.com", "name" => { "givenName" => "One" })
+    user = users(:two)
+    okta_user = scim(:get, scim_user_path(user)).merge("userName" => "Two.New@example.com", "name" => { "givenName" => "Two" })
 
     body = scim :put, scim_user_path(user), okta_user
 
     assert_response :ok
-    assert_equal [ "one.new@example.com", true ], body.values_at("userName", "active")
-    assert_equal "one.new@example.com", user.reload.email_address
+    assert_equal [ "two.new@example.com", true ], body.values_at("userName", "active")
+    assert_equal "two.new@example.com", user.reload.email_address
   end
 
   test "a PUT with active false deactivates the user and ends their sessions, and a PUT with active true reactivates them" do
-    user = users(:one)
+    user = users(:two)
     user.sessions.create!
 
     body = scim :put, scim_user_path(user), { userName: user.email_address, active: false }
@@ -262,22 +292,22 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a PUT with a NUL character in the userName is refused" do
-    assert_no_changes -> { users(:one).reload.attributes } do
-      scim :put, scim_user_path(users(:one)), { userName: "one\u0000@example.com" }
+    assert_no_changes -> { users(:two).reload.attributes } do
+      scim :put, scim_user_path(users(:two)), { userName: "two\u0000@example.com" }
     end
 
     assert_scim_error :bad_request, "invalidValue"
   end
 
   test "a PUT to the userName of another user is a conflict" do
-    scim :put, scim_user_path(users(:one)), { userName: users(:two).email_address, active: true }
+    scim :put, scim_user_path(users(:two)), { userName: users(:no_password).email_address, active: true }
 
     assert_scim_error :conflict, "uniqueness"
-    assert_equal "one@example.com", users(:one).reload.email_address
+    assert_equal "two@example.com", users(:two).reload.email_address
   end
 
   test "Okta's PATCH deactivates the user and ends their sessions, and reactivates them" do
-    user = users(:one)
+    user = users(:two)
     user.sessions.create!
 
     body = scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: false } })
@@ -294,7 +324,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a repeated deactivation keeps the time of the first" do
-    user = users(:one)
+    user = users(:two)
     scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: false } })
 
     travel 1.hour do
@@ -307,7 +337,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a DELETE deactivates the user and ends their sessions, and keeps the user" do
-    user = users(:one)
+    user = users(:two)
     user.sessions.create!
 
     scim :delete, scim_user_path(user)
@@ -320,7 +350,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a repeated DELETE answers 204" do
-    user = users(:one)
+    user = users(:two)
 
     2.times do
       scim :delete, scim_user_path(user)
@@ -337,7 +367,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a PUT with active true reactivates a user after a DELETE" do
-    user = users(:one)
+    user = users(:two)
     scim :delete, scim_user_path(user)
 
     body = scim :put, scim_user_path(user), { userName: user.email_address, active: true }
@@ -348,7 +378,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a PATCH can name the attribute in a path" do
-    user = users(:one)
+    user = users(:two)
 
     scim :patch, scim_user_path(user), patch_op({ op: "Replace", path: "active", value: false }, { op: "replace", path: "userName", value: "One.Path@example.com" })
 
@@ -358,7 +388,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a PATCH path can start with the schema of a User, in any case" do
-    user = users(:one)
+    user = users(:two)
 
     scim :patch, scim_user_path(user), patch_op(
       { op: "replace", path: "#{USER_SCHEMA}:active", value: false },
@@ -371,7 +401,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a PATCH changes the userName in Okta's form" do
-    user = users(:one)
+    user = users(:two)
 
     scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { userName: "one.value@example.com" } })
 
@@ -380,7 +410,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a PATCH of attributes that postie does not keep changes nothing" do
-    user = users(:one)
+    user = users(:two)
     # The paths of RFC 7644 Figure 8 and section 3.10, and others that name no attribute that postie keeps.
     paths = [
       "members", "name.familyName", 'addresses[type eq "work"]',
@@ -402,8 +432,8 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     "a value that is not an object" => { schemas: [ PATCH_SCHEMA ], Operations: [ { op: "replace", value: false } ] }
   }.each do |problem, patch|
     test "a PATCH with #{problem} is refused" do
-      assert_no_changes -> { users(:one).reload.attributes } do
-        scim :patch, scim_user_path(users(:one)), patch
+      assert_no_changes -> { users(:two).reload.attributes } do
+        scim :patch, scim_user_path(users(:two)), patch
       end
 
       assert_scim_error :bad_request, "invalidSyntax"
@@ -412,8 +442,8 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
   [ 5, true, [ "active" ], { "active" => true }, "/active", "", "active ", "1active", "active.", "emails[" ].each do |path|
     test "a PATCH with the path #{path.inspect} is refused and changes nothing" do
-      assert_no_changes -> { users(:one).reload.attributes } do
-        scim :patch, scim_user_path(users(:one)), patch_op({ op: "replace", value: { active: false } }, { op: "replace", path:, value: false })
+      assert_no_changes -> { users(:two).reload.attributes } do
+        scim :patch, scim_user_path(users(:two)), patch_op({ op: "replace", value: { active: false } }, { op: "replace", path:, value: false })
       end
 
       assert_scim_error :bad_request, "invalidPath"
@@ -421,19 +451,19 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a PATCH with an active that is not a boolean is refused" do
-    scim :patch, scim_user_path(users(:one)), patch_op({ op: "replace", value: { active: "False" } })
+    scim :patch, scim_user_path(users(:two)), patch_op({ op: "replace", value: { active: "False" } })
 
     assert_scim_error :bad_request, "invalidValue"
-    assert_not users(:one).reload.deactivated_at?
+    assert_not users(:two).reload.deactivated_at?
   end
 
   {
-    "a value object" => { op: "replace", value: { userName: "one\u0000@example.com" } },
+    "a value object" => { op: "replace", value: { userName: "two\u0000@example.com" } },
     "a path" => { op: "replace", path: "userName", value: "one\u0000@example.com" }
   }.each do |form, operation|
     test "a NUL character in the userName of a PATCH with #{form} is refused" do
-      assert_no_changes -> { users(:one).reload.attributes } do
-        scim :patch, scim_user_path(users(:one)), patch_op(operation)
+      assert_no_changes -> { users(:two).reload.attributes } do
+        scim :patch, scim_user_path(users(:two)), patch_op(operation)
       end
 
       assert_scim_error :bad_request, "invalidValue"
@@ -441,7 +471,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "deactivation ends a session that is open, and stops sign-in" do
-    user = users(:one)
+    user = users(:two)
     sign_in_as user
     get users_path
     assert_response :ok
@@ -450,7 +480,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
     assert_redirected_to new_session_path
 
-    post session_path, params: { email_address: user.email_address, password: "password" }
+    without_sso { post session_path, params: { email_address: user.email_address, password: "password" } }
     assert_redirected_to new_session_path
     assert_equal "Try another email address or password.", flash[:alert]
   end
@@ -483,7 +513,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "SCIM refuses other methods" do
-    { [ :post, scim_user_path(users(:one)) ] => "GET, PUT, PATCH, DELETE", [ :put, scim_users_path ] => "GET, POST", [ :delete, scim_users_path ] => "GET, POST" }.each do |(method, path), allowed|
+    { [ :post, scim_user_path(users(:two)) ] => "GET, PUT, PATCH, DELETE", [ :put, scim_users_path ] => "GET, POST", [ :delete, scim_users_path ] => "GET, POST" }.each do |(method, path), allowed|
       scim method, path
 
       assert_scim_error :method_not_allowed
@@ -514,13 +544,13 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     end
 
     def assert_refused(headers)
-      [ [ :get, scim_users_path ], [ :post, scim_users_path ], [ :put, scim_user_path(users(:one)) ], [ :delete, scim_user_path(users(:one)) ], [ :get, "/scim/v2/Groups" ] ].each do |method, path|
-        process method, path, params: { userName: "one.new@example.com", active: false }.to_json, headers: headers.merge("Content-Type" => "application/scim+json")
+      [ [ :get, scim_users_path ], [ :post, scim_users_path ], [ :put, scim_user_path(users(:two)) ], [ :delete, scim_user_path(users(:two)) ], [ :get, "/scim/v2/Groups" ] ].each do |method, path|
+        process method, path, params: { userName: "two.new@example.com", active: false }.to_json, headers: headers.merge("Content-Type" => "application/scim+json")
 
         assert_scim_error :unauthorized
         assert_equal "Bearer", response.headers["WWW-Authenticate"]
       end
 
-      assert_equal [ "one@example.com", nil ], users(:one).reload.values_at(:email_address, :deactivated_at)
+      assert_equal [ "two@example.com", nil ], users(:two).reload.values_at(:email_address, :deactivated_at)
     end
 end

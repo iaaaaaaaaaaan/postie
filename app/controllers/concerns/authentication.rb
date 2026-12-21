@@ -26,7 +26,7 @@ module Authentication
     end
 
     def find_session_by_cookie
-      Session.live.find_by(id: cookies.signed[:session_id]) if cookies.signed[:session_id]
+      Session.resume(cookies.signed[:session_id]) if cookies.signed[:session_id]
     end
 
     def request_authentication
@@ -38,8 +38,8 @@ module Authentication
       session.delete(:return_to_after_authenticating) || root_url
     end
 
-    def start_new_session_for(user)
-      user.sessions.create!(user_agent: request.user_agent, ip_address: request.remote_ip).tap do |session|
+    def start_new_session_for(user, signed_in_with:)
+      user.sessions.create!(signed_in_with:, user_agent: request.user_agent, ip_address: request.remote_ip).tap do |session|
         Current.session = session
         cookies.signed[:session_id] = { value: session.id, httponly: true, same_site: :lax, expires: Session::LIFETIME }
       end

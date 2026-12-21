@@ -1,23 +1,27 @@
 require "test_helper"
 
 class AccountsControllerTest < ActionDispatch::IntegrationTest
-  ISSUER = Rails.configuration.x.oidc.issuer
+  test "the account of the owner says that it is the owner, which signs in with its password and never with SSO" do
+    sign_in_as users(:one)
+
+    get account_path
+
+    assert_select "main", /one@example\.com\s+This is the owner account\. It signs in with its password and never with SSO, and each sign-in sends a mail to one@example\.com\./
+    assert_select "main form[action='#{session_path}'] button", text: "Sign out"
+  end
 
   {
-    "a password" => [ {}, "You sign in with your password." ],
-    "SSO" => [ { password_digest: nil, oidc_issuer: ISSUER, oidc_subject: "1" }, "You sign in with SSO." ],
-    "SSO and a password" => [ { oidc_issuer: ISSUER, oidc_subject: "1" }, "You sign in with SSO, or with your password." ],
-    "only the SSO of before" => [ { password_digest: nil, oidc_issuer: "https://old.example.com", oidc_subject: "1" }, "You have no password. To sign in again, ask for a link with “Forgot password?”." ],
-    "a password and the SSO of before" => [ { oidc_issuer: "https://old.example.com", oidc_subject: "1" }, "You sign in with your password." ]
-  }.each do |ways, (attributes, words)|
+    "SSO on" => [ true, {}, "You sign in with SSO." ],
+    "SSO off and a password" => [ false, {}, "You sign in with your password." ],
+    "SSO off and no password" => [ false, { password_digest: nil }, "You have no password. To sign in again, ask for a link with “Forgot password?”." ]
+  }.each do |ways, (sso, attributes, words)|
     test "the account of a person with #{ways}" do
-      sign_in_as users(:one)
-      users(:one).update_columns(oidc_issuer: nil, **attributes)
+      sign_in_as users(:two)
+      users(:two).update_columns(attributes) if attributes.any?
 
-      get account_path
+      sso ? get(account_path) : without_sso { get account_path }
 
-      assert_select "main", /one@example\.com\s+#{Regexp.escape(words)}/
-      assert_select "main form[action='#{session_path}'] button", text: "Sign out"
+      assert_select "main", /two@example\.com\s+#{Regexp.escape(words)}/
     end
   end
 end

@@ -379,7 +379,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     users(:two).handles.create!(kind: "github", name: "jun")
     flow = sending value("body.by", { fn: "person" })
 
-    [ "mina", "MINA", "@mina", "U04MINA", "one@example.com" ].each do |by|
+    [ "mina", "MINA", "@mina", "U04MINA", "no-password@example.com" ].each do |by|
       assert_equal [ "<@80351110224678912>", [] ], send_to("discord", flow, envelope("by" => by)).then { [ text_of(it), it.missing ] }, by
       assert_equal "<@U04MINA>", send_to("slack", flow, envelope("by" => by)).payload["text"]
     end
@@ -387,7 +387,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_equal [ "jun", [ "jun has no Discord user ID in Users, so it stays plain text." ] ], send_to("discord", flow, envelope("by" => "jun")).then { [ text_of(it), it.missing ] }
     assert_equal [ "mina", [ "Mail has no mentions here, so mina stays plain text." ] ], send_to("mail", flow, envelope("by" => "mina")).then { [ text_of(it), it.missing ] }
 
-    users(:one).deactivate
+    users(:no_password).deactivate
     assert_equal [ "mina", [ "mina is deactivated in Users, so it stays plain text." ] ], send_to("discord", flow, envelope("by" => "mina")).then { [ text_of(it), it.missing ] }
   end
 
@@ -399,11 +399,11 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     { "github" => "bobby", "mattermost" => "mina", "slack" => "U04BOB", "discord" => "555555555555555555", "google_chat" => "5555555", "telegram" => "5555555", "matrix" => "@bob:example.org" }
       .each { |kind, name| users(:two).handles.create!(kind:, name:) }
     flow = ->(kind) { [ sending(value("body.by", { fn: "person" })), code("return { text: #{kind.camelize(:lower)}.person(body.by) }") ] }
-    fits = { users(:one) => "GitHub login", users(:two) => "Mattermost username" }.sort_by { |user, _| user.id }.map { |user, name| "the #{name} of #{user.email_address}" }
+    fits = { users(:no_password) => "GitHub login", users(:two) => "Mattermost username" }.sort_by { |user, _| user.id }.map { |user, name| "the #{name} of #{user.email_address}" }
     why = "mina is #{fits.join(" and ")}, so it stays plain text."
 
     MENTIONING.each do |kind|
-      id = users(:one).handles.find_by!(kind:).name
+      id = users(:no_password).handles.find_by!(kind:).name
       flow.(kind).each do |transform|
         assert_match id, text_of(send_to(kind, transform, envelope({ "by" => "mina" }, FROM_GITHUB))), kind
         assert_equal [ "mina", [ why ] ], send_to(kind, transform, envelope("by" => "mina")).then { [ text_of(it), it.missing ] }, kind
@@ -416,10 +416,10 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     users(:two).handles.create!([ { kind: "mattermost", name: "mina" }, { kind: "discord", name: "555555555555555555" } ])
     flow = sending value("body.by", { fn: "person" })
 
-    users(:one).deactivate
+    users(:no_password).deactivate
     assert_equal "mina", text_of(send_to("discord", flow, envelope("by" => "mina")))
 
-    users(:one).reactivate
+    users(:no_password).reactivate
     users(:two).deactivate
     assert_equal "mina", text_of(send_to("discord", flow, envelope("by" => "mina")))
     assert_equal "<@80351110224678912>", text_of(send_to("discord", flow, envelope({ "by" => "mina" }, FROM_GITHUB)))
@@ -438,7 +438,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
   test "a person who has one name in two places is still one person" do
     mention_mina
-    users(:one).handles.find_by!(kind: "mattermost").update!(name: "mina")
+    users(:no_password).handles.find_by!(kind: "mattermost").update!(name: "mina")
 
     assert_equal [ "<@80351110224678912>", [] ], send_to("discord", sending(value("body.by", { fn: "person" })), envelope("by" => "mina")).then { [ text_of(it), it.missing ] }
   end
@@ -503,6 +503,6 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
     def mention_mina
       { "github" => "mina", "slack" => "U04MINA", "discord" => "80351110224678912", "google_chat" => "107394625510", "telegram" => "531027746", "matrix" => "@mina:example.org", "mattermost" => "mina.p" }
-        .each { |kind, name| users(:one).handles.create!(kind:, name:) }
+        .each { |kind, name| users(:no_password).handles.create!(kind:, name:) }
     end
 end

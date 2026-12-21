@@ -9,10 +9,38 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [
       [ "deactivated@example.com", "Deactivated", [ "Edit handles", "Reactivate" ] ],
       [ "no-password@example.com", "No password", [ "Edit handles", "Deactivate" ] ],
-      [ "one@example.com", "Active", [ "Edit handles" ] ],
+      [ "one@example.com", "Owner", [ "Edit handles" ] ],
       [ "two@example.com", "Active", [ "Edit handles", "Deactivate" ] ]
     ], listed_users
     assert_select ".list-item .badge svg", 4
+    assert_select "a", "Add user"
+  end
+
+  test "with SSO on, a user other than the owner adds and deactivates nobody, and sees no button for it" do
+    sign_in_as users(:two)
+
+    get users_path
+    assert_equal [ [ "Edit handles" ] ], listed_users.map(&:last).uniq
+    assert_select "a", text: "Add user", count: 0
+
+    get new_user_path
+    assert_redirected_to users_path
+    assert_equal "Only the owner adds users while SSO is on.", flash[:alert]
+
+    assert_no_difference -> { User.count } do
+      post users_path, params: { user: { email_address: "new@example.com" } }
+    end
+    assert_redirected_to users_path
+  end
+
+  test "with SSO off, every user adds and deactivates users, but nobody deactivates the owner" do
+    sign_in_as users(:two)
+
+    without_sso { get users_path }
+
+    assert_includes listed_users, [ "one@example.com", "Owner", [ "Edit handles" ] ]
+    assert_includes listed_users, [ "no-password@example.com", "No password", [ "Edit handles", "Deactivate" ] ]
+    assert_select "a", "Add user"
   end
 
   test "a user who signs in with SSO and has no password is active" do
@@ -38,22 +66,38 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "new" do
-    get new_user_path
+    without_sso { get new_user_path }
 
     assert_select "form.form-narrow .field-hint", "Postie mails a password link to this address."
     assert_select ".alert", false
   end
 
   test "new without mail names the way out" do
-    without_mail { get new_user_path }
+    without_sso { without_mail { get new_user_path } }
 
     assert_select ".alert", /Postie cannot send mail.*bin\/rails users:password_link/m
     assert_select "form.form-narrow"
     assert_select ".field-hint", false
   end
 
+  test "new with SSO on says that the user signs in with SSO, with mail or without" do
+    [ -> { get new_user_path }, -> { without_mail { get new_user_path } } ].each do |visit|
+      visit.call
+
+      assert_select "form.form-narrow .field-hint", "They sign in with SSO, with this address at your identity provider."
+      assert_select ".alert", false
+    end
+  end
+
+  test "with SSO on, create adds a user and mails no password link" do
+    assert_no_emails { post users_path, params: { user: { email_address: "new@example.com" } } }
+
+    assert_redirected_to users_path
+    assert_nil User.find_by!(email_address: "new@example.com").password_digest
+  end
+
   test "create adds a user and mails a password link to them" do
-    mail = capture_emails { post users_path, params: { user: { email_address: " New@Example.com " } } }.sole
+    mail = without_sso { capture_emails { post users_path, params: { user: { email_address: " New@Example.com " } } } }.sole
 
     user = User.find_by!(email_address: "new@example.com")
     assert_nil user.password_digest

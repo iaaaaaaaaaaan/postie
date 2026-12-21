@@ -51,20 +51,20 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
   end
 
   test "a session of a user who loses access ends at once" do
-    sign_in_as users(:one)
+    sign_in_as users(:two)
     get users_path
     assert_response :success
 
-    users(:one).update!(deactivated_at: Time.current)
+    users(:two).update!(deactivated_at: Time.current)
     get users_path
 
     assert_redirected_to new_session_path
   end
 
   test "reactivation does not bring back a session" do
-    sign_in_as users(:one)
-    users(:one).deactivate
-    users(:one).reactivate
+    sign_in_as users(:two)
+    users(:two).deactivate
+    users(:two).reactivate
 
     get users_path
 
@@ -81,6 +81,21 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_redirected_to new_session_path
+  end
+
+  test "with SSO on, a password session ends, unless it is the owner's" do
+    { users(:one) => :success, users(:two) => :redirect }.each do |user, outcome|
+      cookies["session_id"] = signed_cookie(user.sessions.create!(signed_in_with: :password).id)
+      get users_path
+      assert_response outcome
+    end
+
+    without_sso { get users_path }
+    assert_response :success
+
+    cookies["session_id"] = signed_cookie(users(:two).sessions.create!(signed_in_with: :sso).id)
+    get users_path
+    assert_response :success
   end
 
   test "sign-in leads back to the screen that asked for it" do
@@ -100,5 +115,9 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
   private
     def sign_in
       post session_path, params: { email_address: users(:one).email_address, password: "password" }
+    end
+
+    def signed_cookie(value)
+      ActionDispatch::TestRequest.create.cookie_jar.tap { it.signed[:session_id] = value }[:session_id]
     end
 end

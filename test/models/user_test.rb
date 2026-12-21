@@ -78,9 +78,9 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "deactivate and reactivate" do
-    user = users(:one)
+    user = users(:two)
     user.sessions.create!
-    other_session = users(:two).sessions.create!
+    other_session = users(:one).sessions.create!
 
     user.deactivate
     assert_not_includes User.active, user
@@ -89,6 +89,27 @@ class UserTest < ActiveSupport::TestCase
     user.reactivate
     assert_includes User.active, user
     assert_equal [ other_session ], Session.all
+  end
+
+  test "the owner is never deactivated, and a second owner is never made" do
+    owner = users(:one)
+
+    assert_raises(ActiveRecord::RecordInvalid) { owner.deactivate }
+    assert_not owner.reload.deactivated_at?
+    assert_raises(ActiveRecord::RecordNotUnique) { users(:two).update!(owner: true) }
+  end
+
+  test "create_first makes the owner" do
+    User.destroy_all
+
+    User.create_first(email_address: "owner@example.com", password: "first password")
+
+    assert_equal [ [ "owner@example.com", true ] ], User.pluck(:email_address, :owner)
+  end
+
+  test "under SSO is everyone but the owner, while SSO is on" do
+    assert_equal [ false, true ], [ users(:one), users(:two) ].map(&:under_sso?)
+    assert_equal [ false, false ], without_sso { [ users(:one), users(:two) ].map(&:under_sso?) }
   end
 
   test "deactivating again keeps the time of the first deactivation" do

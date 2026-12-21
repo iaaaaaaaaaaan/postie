@@ -115,8 +115,10 @@ en:
           cleared: { did: "reactivated", done: "Reactivated" }
         password_digest:
           set: { did: "set the password of", done: "Password set" }
+          cleared: { did: "removed the password of", done: "Password removed" }
           changed: { did: "changed the password of", done: "Password changed" }
         oidc_subject:
+          leads: true
           changed: { did: "linked SSO to", done: "SSO linked" }
         handle:
           changed: { did: "changed the handles of", done: "Handles changed" }

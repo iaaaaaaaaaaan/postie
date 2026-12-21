@@ -21,7 +21,7 @@ class PasswordLoggingTest < ActionDispatch::IntegrationTest
       assert_redirected_to new_password_path
 
       patch password_path(token), params: { user: { password: "a new password", password_confirmation: "a new password" } }
-      assert_redirected_to new_session_path
+      assert_redirected_to new_session_path(owner: true)
 
       get new_session_path
     end
