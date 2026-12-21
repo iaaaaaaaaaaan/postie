@@ -27,7 +27,7 @@ class ProductionMailTest < ActiveSupport::TestCase
     assert_equal true, deliveries
     assert_equal "https://postie.example.com/passwords/new", link
     assert_equal "hello@example.com", from
-    assert_equal [ "smtp.example.com", 587, false, 5, 60 ], smtp.values_at(:address, :port, :tls, :open_timeout, :read_timeout)
+    assert_equal [ "smtp.example.com", 587, "postie.example.com", false, 5, 60 ], smtp.values_at(:address, :port, :domain, :tls, :open_timeout, :read_timeout)
   end
 
   test "postie signs in to the SMTP server with the user name and password in the credentials" do

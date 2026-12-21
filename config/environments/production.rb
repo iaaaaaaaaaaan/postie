@@ -78,6 +78,7 @@ Rails.application.configure do
       password: Rails.application.credentials.dig(:smtp, :password),
       address: ENV["SMTP_ADDRESS"],
       port: smtp_port,
+      domain: config.action_mailer.default_url_options[:host],
       authentication: ENV["SMTP_AUTHENTICATION"].presence,
       tls: smtp_port == 465,
       # Net::SMTP's own default. A server that scans a mail can take far more than Rails' 5 seconds to answer, and it can
