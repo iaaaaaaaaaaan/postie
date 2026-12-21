@@ -409,6 +409,74 @@ class ShapeTest < ActiveSupport::TestCase
 
   ORDERS = %w[ ana ben chloe dana emil fay ].each_with_index.map { |login, n| { login:, id: 70 + n, email: "#{login}@example.com" } }
 
+  # The judgment that closes an alarm is the one that opened it, on the same output: what the message sends now for an
+  # event, next to what it sent for the same event while the field was there. A save after which postie would still
+  # count a blank there is no fix. Each edit here goes to both judgments, which have to agree, after the save and after
+  # the next events.
+  WHOLE = [ "the offered fix", "the right field, written another way", "a text for when it is empty", "no name at all" ] # by the edit; the rest leave a blank
+  TEXT_HELPER = "\nfunction text(value) {\n  if (value == null) return \"\"\n  return typeof value === \"object\" ? JSON.stringify(value) : String(value)\n}"
+  code = ->(source) { { "mode" => "javascript", "code" => source } }
+  # By the name of the buyer, which no order has, or else this text.
+  if_empty = ->(text) { sending("By ", { path: "body.buyer.name" }, " paid ", { path: "body.n" }).tap { it["steps"][0]["fields"]["text"][1]["value"]["fns"] = [ { "fn" => "fallback", "value" => text } ] } }
+  {
+    "code from steps, with its text()" => [ code.("return { text: `By ${text(body?.customer?.login)} paid ${text(body?.n)}` }#{TEXT_HELPER}"), {
+      "a typo" => code.("return { text: `By ${text(body?.buyr?.login)} paid ${text(body?.n)}` }#{TEXT_HELPER}"),
+      "a field that is not there" => code.("return { text: `By ${text(body?.buyer?.name)} paid ${text(body?.n)}` }#{TEXT_HELPER}"),
+      "the right field, written another way" => code.("return { text: `By ${text(body[\"buyer\"][\"login\"])} paid ${text(body?.n)}` }#{TEXT_HELPER}"),
+      "a text for when it is empty" => code.("return { text: `By ${text(body?.buyer?.name) || \"someone\"} paid ${text(body?.n)}` }#{TEXT_HELPER}"),
+      "no name at all" => code.("return { text: `Paid ${text(body?.n)}` }#{TEXT_HELPER}")
+    } ],
+    "code with || ''" => [ code.("return { text: `By ${body.customer?.login || ''} paid ${body.n}` }"), {
+      "a typo" => code.("return { text: `By ${body.buyr?.login || ''} paid ${body.n}` }"),
+      "a field that is not there" => code.("return { text: `By ${body.buyer?.name || ''} paid ${body.n}` }")
+    } ],
+    "code with ?? ''" => [ code.("return { text: `By ${body.customer?.login ?? ''} paid ${body.n}` }"), {
+      "a typo" => code.("return { text: `By ${body.buyr?.login ?? ''} paid ${body.n}` }")
+    } ],
+    "code that reads two fields" => [ code.("return { text: `${body.customer?.login || ''} <${body.customer?.email || ''}>` }"), {
+      "half of the fix" => code.("return { text: `${body.buyer?.login || ''} <${body.customer?.email || ''}>` }"),
+      "a typo in the other half" => code.("return { text: `${body.buyer?.login || ''} <${body.buyer?.mail || ''}>` }"),
+      "a typo in both halves" => code.("return { text: `${body.buyr?.login || ''} <${body.buyr?.email || ''}>` }")
+    } ],
+    "steps" => [ sending("By ", { path: "body.customer.login" }, " paid ", { path: "body.n" }), {
+      "a typo" => sending("By ", { path: "body.buyer.logn" }, " paid ", { path: "body.n" }),
+      "a field that is not there" => sending("By ", { path: "body.buyer.name" }, " paid ", { path: "body.n" }),
+      "an empty text for when it is empty" => if_empty.(""),
+      "a text for when it is empty" => if_empty.("someone"),
+      "no name at all" => sending("Paid ", { path: "body.n" })
+    } ]
+  }.each do |name, (message, edits)|
+    test "a save of #{name} is whole exactly when the judgment that opened the alarm finds no blank" do
+      source, connection = order_source(message)
+      orders(source, 40..45) { |order| order.except(:customer).merge(buyer: order[:customer]) }
+      lost = connection.lost_fields.reload
+      fix = lost.find(&:missed?).fix
+      assert_operator fix.size, :>=, 1
+      next_orders = 46
+
+      { **edits, "the offered fix" => Transform.move(message, fix), "the offered fix, and then a typo" => JSON.parse(Transform.move(message, fix).to_json.gsub("buyer?.login", "buyr?.login").gsub("buyer.login", "buyer.logn")), "the message from before" => message }.each do |edit, transform|
+        connection.update!(transform:)
+        assert_agree source, connection, message, "#{edit}, saved", whole: WHOLE.include?(edit)
+
+        orders(source, next_orders..next_orders + 2) { |order| order.except(:customer).merge(buyer: order[:customer]) }
+        next_orders += 3
+        assert_agree source, connection, message, "#{edit}, three events later", whole: WHOLE.include?(edit)
+      end
+    end
+  end
+
+  test "a save of code for an endpoint that sends null is whole exactly when the judgment that opened the alarm finds no blank" do
+    message = { "mode" => "javascript", "code" => "return { body: { who: body.customer?.login ?? null, n: body.n } }" }
+    source, connection = order_source(message, destination: Destination::Http.create!(name: "orders", url: "https://api.example.com/orders"))
+    orders(source, 40..45) { |order| order.except(:customer).merge(buyer: order[:customer]) }
+    fix = connection.lost_fields.reload.find(&:missed?).fix
+
+    { "a typo" => { "mode" => "javascript", "code" => "return { body: { who: body.buyr?.login ?? null, n: body.n } }" }, "the offered fix" => Transform.move(message, fix) }.each do |edit, transform|
+      connection.update!(transform:)
+      assert_agree source, connection, message, edit, whole: WHOLE.include?(edit)
+    end
+  end
+
   # Each message fails in its own way when only the text reads the new field.
   {
     "code that asks for the object first" => { mode: "javascript", code: "if (!body.customer) return null\nreturn { text: `By ${body.customer.login}` }" },
@@ -616,10 +684,40 @@ class ShapeTest < ActiveSupport::TestCase
       source.events.create!(headers: { "content-type" => "application/json", **headers }, body: payload.to_json, created_at: at)
     end
 
+    # Whether the message is whole, and the alarm of the connection settled, exactly when none of the newest events
+    # without the field has a blank, by the judgment that opened it: a message that sends what `message` sent for the event
+    # while it had the field, and what the connection sends now without it.
+    def assert_agree(source, connection, message, edit, whole:)
+      kind = connection.destination.kind
+      lost = connection.lost_fields.reload.to_a
+      counted = source.events.order(id: :desc).first(20).select { it.payload.key?("buyer") }.first(6)
+
+      blanks = counted.select do |event|
+        before = Transform.run(message, as_before(event).envelope, kind)
+        now = Transform.run(connection.transform, event.envelope, kind)
+        opened?(lost.map(&:path), event, before, now, kind)
+      end
+
+      assert_equal [ whole, whole ], [ blanks.empty?, lost.all?(&:settled?) ], "#{edit}: #{lost.map { [ it.path, it.standing ] }}, #{blanks.size} of #{counted.size} counted events still have a blank"
+    end
+
+    def as_before(event)
+      Event.new(source: event.source, id: event.id, headers: event.headers, created_at: event.created_at, body: event.payload.then { |payload| payload.except("buyer").merge("customer" => payload["buyer"]) }.to_json)
+    end
+
+    def opened?(paths, event, before, now, kind)
+      return true unless now.is_a?(Transform::Sent)
+
+      there = paths.map { "body#{it.delete_prefix("body").gsub(".", "?.")} !== undefined" }.join(" || ")
+      replay = { "mode" => "javascript", "code" => "return #{there} ? #{before.payload.to_json} : #{now.payload.to_json}" }
+      values = paths.index_with { as_before(event).payload.dig(*it.split(".").drop(1)) }
+      Transform.missed(replay, [ [ event.envelope, values ] ], kind).sole&.value?("text")
+    end
+
     # Orders of a shop, and the connection that sends `transform` for each. The block can change the events that follow.
-    def order_source(transform)
+    def order_source(transform, destination: destinations(:deploys))
       source = Source.create!(name: "Orders")
-      connection = travel_to(1.week.ago) { Connection.create!(source:, destination: destinations(:deploys), transform:) }
+      connection = travel_to(1.week.ago) { Connection.create!(source:, destination:, transform:) }
       orders(source, 0...40)
       yield source if block_given?
 

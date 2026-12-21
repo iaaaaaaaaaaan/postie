@@ -44,13 +44,18 @@
 
   // What the message does for an event of the new shape, next to what another one did for the same event in the old shape.
   // `old` says that the event has the old one. { now: status, before: status, same: payload and thread, blank: more blanks }
+  //
+  // A blank is what opened the alarm, measured on the same output: a hole where the value was, next to what the other
+  // message made of the event while it had the field. So no message that postie counted as a blank is whole after a save
+  // that still leaves one, however the code writes a value that is not there.
   function compare(kind, transform, earlier, input, old, lost, moves, nonce, people) {
-    const [ before, now ] = markingBlanks(() => [
-      [ earlier, old ? input : asBefore(input, lost, moves) ], [ { kind, transform }, old ? asNow(input, lost, moves) : input ]
-    ].map(([ message, event ]) => root.PostieEdges.deliver(message.kind, message.transform, event, nonce, { people })))
+    const [ was, is ] = old ? [ input, asNow(input, lost, moves) ] : [ asBefore(input, lost, moves), input ]
+    const [ before, now ] = markingBlanks(() => [ [ earlier, was ], [ { kind, transform }, is ] ]
+      .map(([ message, event ]) => root.PostieEdges.deliver(message.kind, message.transform, event, nonce, { people })))
     const sent = ({ payload, thread }) => stringify([ payload, thread ])
+    const holes = before.status === "send" && now.status === "send" && hole(before.output, now.output, Object.keys(lost).map((path) => valueAt(was, path)))
 
-    return { now: now.status, before: before.status, same: now.status === before.status && sent(now) === sent(before), blank: blanks(now) > blanks(before) }
+    return { now: now.status, before: before.status, same: now.status === before.status && sent(now) === sent(before), blank: holes || blanks(now) > blanks(before) }
   }
 
   // The values that a flow reached and that are empty, or the words that code has for a value that is not there.
@@ -164,7 +169,7 @@
 
     return markingBlanks(() => usesOf(named, (path) => {
       const full = run(put(base, path, lost[path])), without = run(put(base, path, undefined))
-      if (without.status === "error" || full.status === "send" && without.status === "send" && hole(full.output, without.output, lost[path])) return "text"
+      if (without.status === "error" || full.status === "send" && without.status === "send" && hole(full.output, without.output, Object.values(lost))) return "text"
       return decides(run, base, path, lost[path], known, sure.has(path))
     }))
   }
@@ -183,12 +188,13 @@
     try { return fn() } finally { JSON.stringify = stringify }
   }
 
-  // Whether an output without a value has a blank somewhere, where the one with it has more. A part that the code leaves
-  // out, or writes in another way, is no blank.
-  function hole(full, without, value) {
-    if (isObject(full) && isObject(without)) return Object.keys(full).some((key) => key in without && hole(full[key], without[key], value))
-    if (Array.isArray(full) && Array.isArray(without) && without.length) return full.length === without.length && full.some((item, k) => hole(item, without[k], value))
-    return marks(without) > marks(full) || cutOut(flat(full), flat(without), value)
+  // Whether an output without some of these values has a blank somewhere, where the one with them has more. A part that
+  // the code leaves out, or writes in another way, is no blank.
+  function hole(full, without, values) {
+    if (isObject(full) && isObject(without)) return Object.keys(full).some((key) => key in without && hole(full[key], without[key], values))
+    if (Array.isArray(full) && Array.isArray(without) && without.length) return full.length === without.length && full.some((item, k) => hole(item, without[k], values))
+    const a = flat(full), b = flat(without)
+    return marks(without) > marks(full) || values.some((value) => cutOut(a, b, value)) || cutOutAll(a, b, values)
   }
 
   const marks = (value) => (text(value).match(/undefined|NaN|Invalid Date/g) || []).length
@@ -209,6 +215,13 @@
     const cut = words(inner), all = words(shown)
     return gaps.includes(b.slice(start, b.length - end)) && cut.length > 0 && shown.startsWith(before) && shown.endsWith(after) &&
       (all.join("").includes(cut.join("")) || typeof value === "object" && cut.every((word) => all.includes(word)))
+  }
+
+  // Whether b is a with all of these values cut out, the longest first, since one can hold another, as an address holds a
+  // name.
+  function cutOutAll(a, b, values) {
+    const shown = [ ...new Set(values.map((value) => text(value)).filter(Boolean)) ].sort((x, y) => y.length - x.length)
+    return a !== b && shown.length > 1 && [ "", "null" ].some((gap) => shown.reduce((rest, one) => rest.split(one).join(gap), a) === b)
   }
 
   // ---------- deciding ----------
