@@ -72,7 +72,7 @@ class Webhook::Reading < Data.define(:read_as, :body)
     super(read_as:, body:)
   end
 
-  def payload(...) = @payload.nil? ? super : @payload
+  def payload(**options) = @payload.nil? || options.any? ? super : @payload
 
   # The same reading with its payload when its body is json?, or nil.
   def checked

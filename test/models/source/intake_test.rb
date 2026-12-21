@@ -27,6 +27,13 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ "issues · opened", "payload", '{"action":"opened"}', body ], event.values_at(:name, :read_as, :body, :raw_body)
   end
 
+  test "the webhook lets go of the payload of its body before the event is stored, so a later field parses it again" do
+    webhook = Webhook.new(headers: { "x-github-event" => "issues" }, body: '{"action":"opened"}')
+
+    assert_equal 1, parses_of(webhook.body) { @source.receive(webhook) }
+    assert_equal 1, parses_of(webhook.body) { assert_equal "opened", webhook.fields["action"] }
+  end
+
   test "an event is stored before it is answered" do
     event = @source.receive(Webhook.new(body: "{}"))
     event.answered

@@ -283,18 +283,6 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def parses_of(body)
-      parse, parses = JSON.method(:parse), 0
-      JSON.define_singleton_method(:parse) do |source, *rest, **options|
-        parses += 1 if source == body
-        parse.call(source, *rest, **options)
-      end
-      yield
-      parses
-    ensure
-      JSON.define_singleton_method(:parse, parse)
-    end
-
     def send_webhook(body, token: @source.token, **headers)
       post hook_path(token), params: body.dup, headers:
     end
