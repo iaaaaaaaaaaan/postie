@@ -40,14 +40,14 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a test to the metadata service of a cloud fails, and says why" do
-    endpoint = start_endpoint
+  test "a test to the metadata service of a cloud fails, says why, and sends it not a byte" do
+    metadata_service do |service|
+      send_test forward(url: service.url), Transform.starter("http")
 
-    metadata_service_at { send_test forward(url: endpoint.url), Transform.starter("http") }
-
-    text = "The request to the endpoint failed. postie does not connect to 127.0.0.1. A cloud gives out the credentials of its servers there."
-    assert_equal({ "status" => "error", "title" => "The test failed", "text" => text, "answer" => nil }, response.parsed_body)
-    assert_empty endpoint.requests
+      text = "The request to the endpoint failed. postie sends no request to localhost, which is at 127.0.0.1, the metadata service of a cloud."
+      assert_equal({ "status" => "error", "title" => "The test failed", "text" => text, "answer" => nil }, response.parsed_body)
+      assert_equal "", service.connection
+    end
   end
 
   test "Slack says what it does not like" do

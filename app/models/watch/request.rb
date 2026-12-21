@@ -124,7 +124,7 @@ class Watch::Request
     # that it looked at, so that the name cannot mean another one a moment later. Nor can the name of the watched URL, which
     # nobody looks at: a redirect to it goes to the address that answered first.
     def public_address(hostname)
-      addresses = OutboundHttp.addresses_of(hostname)
+      addresses = Addrinfo.getaddrinfo(hostname, nil, nil, :STREAM).map(&:ip_address)
       inside = addresses.any? { |address| IPAddr.new(address).native.then { |ip| INSIDE.any? { it.include?(ip) } } }
       raise unreadable("The URL redirects to #{hostname}, which is inside a private network. Watch that URL itself.") if inside
 

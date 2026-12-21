@@ -71,7 +71,7 @@ class Watch::RequestTest < ActiveSupport::TestCase
     assert_nil away.requests.pop.headers["x-api-key"]
   end
 
-  %w[ localhost 2130706433 10.0.0.1 169.254.1.1 100.64.0.1 0.0.0.0 [::1] [::ffff:127.0.0.1] [::ffff:a9fe:101] [64:ff9b::a00:1] [fd00::1] [fe80::1] ].each do |inside|
+  %w[ localhost 2130706433 10.0.0.1 169.254.169.254 100.64.0.1 0.0.0.0 [::1] [::ffff:127.0.0.1] [::ffff:a9fe:a9fe] [64:ff9b::a00:1] [fd00::1] [fe80::1] ].each do |inside|
     test "a redirect does not lead to #{inside}, inside the network" do
       message, = unreadable { [ 302, { "location" => "http://#{inside}:1/" }, [] ] }
 
@@ -79,33 +79,22 @@ class Watch::RequestTest < ActiveSupport::TestCase
     end
   end
 
-  { "169.254.169.254" => "169.254.169.254", "[::ffff:a9fe:a9fe]" => "::ffff:a9fe:a9fe, which is at ::ffff:169.254.169.254" }.each do |metadata, words|
-    test "a redirect does not lead to #{metadata}, the metadata service of a cloud, and says so" do
-      message, = unreadable { [ 302, { "location" => "http://#{metadata}/latest/meta-data/" }, [] ] }
+  test "a watched URL at the metadata service of a cloud is not read, and gets not a byte" do
+    metadata_service do |service|
+      error = assert_raises(Watch::Unreadable) { answer_of("#{service.url}/latest/meta-data/") }
 
-      assert_equal "postie does not connect to #{words}. A cloud gives out the credentials of its servers there.", message
+      assert_equal [ "postie sends no request to localhost, which is at 127.0.0.1, the metadata service of a cloud.", nil ], [ error.message, error.status ]
+      assert_equal "", service.connection
     end
-  end
-
-  test "a watched URL at the metadata service of a cloud is not read, nor one whose name leads there" do
-    site = start_endpoint
-
-    errors = metadata_service_at do
-      [ site.url, site.url.sub("127.0.0.1", "localhost") ].map { |url| assert_raises(Watch::Unreadable) { answer_of(url) }.message }
-    end
-
-    assert_equal "postie does not connect to 127.0.0.1. A cloud gives out the credentials of its servers there.", errors.first
-    assert_match(/\Apostie does not connect to localhost, which is at 127\.0\.0\.1\./, errors.last)
-    assert_empty site.requests
   end
 
   # Whoever owns a name can let it mean another address a moment later.
   test "a redirect to the same host goes to the same address, whatever its name means by then" do
     site = start_endpoint { |request| request.path == "/" ? [ 302, { "location" => "/admin" }, [] ] : [ 200, {}, [ "[]" ] ] }
 
-    looked_up = hosts_that_mean_this_one { assert_equal "[]", answer_of(site.url.sub("127.0.0.1", "feeds.example.com")).body }
+    connected = hosts_that_mean_this_one { assert_equal "[]", answer_of(site.url.sub("127.0.0.1", "feeds.example.com")).body }
 
-    assert_equal [ "feeds.example.com", "127.0.0.1" ], looked_up
+    assert_equal [ "feeds.example.com", "127.0.0.1" ], connected
     assert_equal [ "/", "/admin" ], Array.new(2) { site.requests.pop.path }
   end
 
@@ -266,15 +255,15 @@ class Watch::RequestTest < ActiveSupport::TestCase
       thread.join
     end
 
-    # Every host leads to 127.0.0.1 in the block. Returns the hosts that were looked up.
+    # Every host leads to 127.0.0.1 in the block. Returns the hosts that were asked for.
     def hosts_that_mean_this_one
       hosts = []
-      look_up = Addrinfo.method(:getaddrinfo)
-      Addrinfo.define_singleton_method(:getaddrinfo) { |host, *rest, **options| look_up.call((hosts << host) && "127.0.0.1", *rest, **options) }
+      connect = TCPSocket.method(:open)
+      TCPSocket.define_singleton_method(:open) { |host, *rest, **options| connect.call((hosts << host) && "127.0.0.1", *rest, **options) }
       yield
       hosts
     ensure
-      Addrinfo.define_singleton_method(:getaddrinfo, look_up)
+      TCPSocket.singleton_class.remove_method(:open)
     end
 
     # The words and the status.
