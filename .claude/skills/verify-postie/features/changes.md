@@ -44,6 +44,6 @@ Preconditions:
 - A list says **Deleted by …** at a thing, and `click:Delete` can take that link while the page that the click before opens is still loading. Wait for that page with `title:` first.
 - Each **Undo** names its change for screen readers, so write the whole name, such as `click:Undo: admin@example.com renamed GitHub main`. `click:Undo` alone matches several buttons.
 - `path:` compares the query too, and the list has its filter there. Use `title:Changes · Postie`.
-- A deletion needs the worker of the run. When the worker is down, the pages say **any moment now** until it is back, and ask again every 5 seconds.
+- A deletion needs the worker of the run. When the worker is down, the pages say **any moment now** until it is back, and ask again each second, and every 5 seconds once postie is more than 10 seconds late.
 - The first user of a run is a change by postie.
 - Until a source has an event, a new or saved watch leads to the wire, which shows the first run. Open the source from `/sources`.

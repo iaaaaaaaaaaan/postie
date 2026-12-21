@@ -1,8 +1,9 @@
 require "application_system_test_case"
+require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
 
 class ChangesTest < ApplicationSystemTestCase
-  include DesignAudit
+  include DeliveryTestHelper, DesignAudit
 
   LONG_NAME = "billing" * 20
   COUNTDOWN = /in \d+ s\b|any moment now/
@@ -86,7 +87,7 @@ class ChangesTest < ApplicationSystemTestCase
     within_window windows[edit_source_path(source)] do
       assert_text "github is deleted any moment now", wait: 15
       fill_in "Name", with: "typed while postie is late"
-      sleep 6 # longer than the page waits before it asks again, once postie is late
+      sleep 6 # the page asks again meanwhile
       assert_field "Name", with: "typed while postie is late"
       assert_text "github is deleted any moment now"
     end
@@ -181,6 +182,41 @@ class ChangesTest < ApplicationSystemTestCase
     assert_no_text "deploys", wait: 3
   end
 
+  test "a page that waits for a deletion past its time sees at once when postie has done it" do
+    stub_const(Deletable, :TIME_TO_TAKE_BACK, 3.seconds) do
+      sign_in_as users(:one)
+      destinations(:deploys).delete_later
+      visit destinations_path
+      assert_text "deploys is deleted any moment now", wait: 6
+      sleep 1.5 # postie has said at least once that the time is up
+
+      end_now Change.last
+      assert_no_text "deploys", wait: 2.5
+    end
+  end
+
+  test "where a field is gone, a message that is about to go counts down, and is back or gone with its end" do
+    receive_event(sources(:github))
+    connection = connect(sources(:github), "alerts")
+    connection.lost_fields.create!(path: "body.number", read_as: [ "text" ], topics: [ "push" ], since: 3.hours.ago, last_had_id: 1, last_event_id: 1)
+    sign_in_as users(:one)
+    assert_selector ".wire-readers li", text: "Open the message"
+    page.execute_script "window.firstDocument = true"
+
+    connection.destination.delete_later
+    assert_selector ".wire-readers li", text: /alerts is deleted in \d+ s, with 1 connection\./, wait: 10
+    assert_no_selector ".wire-readers a"
+
+    Change::Undo.new(Change.last, by: users(:two)).run
+    assert_selector ".wire-readers li", text: "Open the message", wait: 3
+
+    connection.destination.delete_later
+    assert_selector ".wire-readers li", text: "alerts is deleted in", wait: 10
+    end_now Change.last
+    assert_no_selector ".wire-readers", wait: 3
+    assert page.evaluate_script("window.firstDocument")
+  end
+
   test "a countdown that postie no longer answers reads its page again after its time" do
     stub_const(Deletable, :TIME_TO_TAKE_BACK, 3.seconds) do
       sign_in_as users(:one)
@@ -203,12 +239,12 @@ class ChangesTest < ApplicationSystemTestCase
       left = find(".going [data-controller=countdown]", text: /\Ain \d s\z/).text
       assert_no_selector ".going", text: left
       assert_text "shop is deleted any moment now.", wait: 15
-      sleep 6 # longer than the page waits before it asks again, once postie is late
+      sleep 6 # the page asks again meanwhile
       assert_text "shop is deleted any moment now."
 
       Change.finish_deletions
       perform_enqueued_jobs only: DeletionJob
-      assert_no_text "shop", wait: 10 # the page asks every 5 seconds once postie is late
+      assert_no_text "shop", wait: 10
       assert_selector "h1", text: "Sources"
     end
   end
