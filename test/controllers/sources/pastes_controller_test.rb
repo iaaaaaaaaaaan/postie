@@ -72,6 +72,16 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_empty @source.url_checks
   end
 
+  test "create makes no event for a source that gets mail, as a webhook to it makes none" do
+    source = Source.create!(name: "Device alerts", kind: "mail")
+
+    post source_pastes_path(source), params: { paste: { text: %({"zen": "Keep it simple."}) } }, headers: TURBO
+
+    assert_response :unprocessable_content
+    assert_select "#paste_text_error", "This source gets mail, and makes events of mail only."
+    assert_empty Event.all
+  end
+
   test "create says that the source is gone, when another tab deleted it" do
     @source.destroy!
 

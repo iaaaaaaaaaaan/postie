@@ -100,6 +100,11 @@ class Source < ApplicationRecord
     sender == Kind::MAIL
   end
 
+  # Whoever mails a source knows its token, but gets no second way in: no webhook, and no paste.
+  def takes_webhooks?
+    !mail?
+  end
+
   # What a person knows the token by.
   def token_name
     mail? ? "address" : "URL"
