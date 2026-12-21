@@ -29,4 +29,11 @@ class ProductionLinksTest < ActiveSupport::TestCase
 
     assert status.success?, output
   end
+
+  test "postie does not start without BASE_URL when SECRET_KEY_BASE_DUMMY is empty" do
+    output, status = boot(SCRIPT, { **BUILD, "SECRET_KEY_BASE_DUMMY" => "" })
+
+    assert_not status.success?
+    assert_match "BASE_URL", output
+  end
 end

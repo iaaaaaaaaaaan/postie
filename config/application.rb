@@ -47,9 +47,9 @@ module Postie
     # UiFormBuilder marks invalid fields itself.
     config.action_view.field_error_proc = proc { |html_tag| html_tag }
 
-    if ENV["OIDC_ISSUER"]
+    if ENV["OIDC_ISSUER"].present?
       config.x.oidc.issuer = ENV["OIDC_ISSUER"]
-      config.x.oidc.client_id = ENV.fetch("OIDC_CLIENT_ID")
+      config.x.oidc.client_id = ENV["OIDC_CLIENT_ID"].presence || raise("OIDC_ISSUER needs OIDC_CLIENT_ID.")
     end
   end
 end

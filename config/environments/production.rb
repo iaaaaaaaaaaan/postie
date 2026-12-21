@@ -57,7 +57,7 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "example.com" }
 
-  building_image = ENV["SECRET_KEY_BASE_DUMMY"]
+  building_image = ENV["SECRET_KEY_BASE_DUMMY"].present?
   unless building_image
     base_url = URI(ENV.fetch("BASE_URL"))
     raise "BASE_URL must be an http or https URL." unless base_url.is_a?(URI::HTTP) && base_url.host.present?
@@ -67,10 +67,10 @@ Rails.application.configure do
   end
 
   # Mail is off until SMTP_ADDRESS is set.
-  if ENV["SMTP_ADDRESS"]
-    smtp_port = Integer(ENV.fetch("SMTP_PORT", 587))
+  if ENV["SMTP_ADDRESS"].present?
+    smtp_port = Integer(ENV["SMTP_PORT"].presence || 587)
 
-    config.action_mailer.default_options = { from: ENV.fetch("MAILER_FROM_ADDRESS") }
+    config.action_mailer.default_options = { from: ENV["MAILER_FROM_ADDRESS"].presence || raise("SMTP_ADDRESS needs MAILER_FROM_ADDRESS.") }
 
     # Specify outgoing SMTP server. Remember to add smtp/* credentials via bin/rails credentials:edit.
     config.action_mailer.smtp_settings = {
@@ -79,7 +79,7 @@ Rails.application.configure do
       address: ENV["SMTP_ADDRESS"],
       port: smtp_port,
       domain: config.action_mailer.default_url_options[:host],
-      authentication: ENV["SMTP_AUTHENTICATION"],
+      authentication: ENV["SMTP_AUTHENTICATION"].presence,
       tls: smtp_port == 465,
       # A server that scans a mail can need more than the default 5 seconds. Then postie would send it again.
       read_timeout: 30

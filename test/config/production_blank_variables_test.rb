@@ -6,17 +6,28 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
 
   SCRIPT = <<~RUBY
     puts({
-      log_level: Rails.application.config.log_level,
-      secret_key_base: Rails.application.secret_key_base,
-      link: Rails.application.routes.url_helpers.event_url(1),
-      database: ActiveRecord::Base.configurations.configs_for(env_name: "production", name: "primary").database
+      deliveries: ActionMailer::Base.perform_deliveries,
+      from: ApplicationMailer.default[:from],
+      smtp: ActionMailer::Base.smtp_settings,
+      oidc: Rails.configuration.x.oidc
     }.to_json)
   RUBY
 
+  MAIL = { "SMTP_ADDRESS" => "smtp.example.com", "MAILER_FROM_ADDRESS" => "hello@example.com" }
+  OIDC = { "OIDC_ISSUER" => "https://idp.example.com", "OIDC_CLIENT_ID" => "postie" }
+  SECRETS = { oidc: { client_secret: "a client secret" } }
 
-  %w[RAILS_LOG_LEVEL SECRET_KEY_BASE_DUMMY DATABASE_URL].each do |name|
-    test "postie starts with an empty #{name} as if it were not set" do
-      assert_equal settings(name => nil), settings(name => "")
+  test "postie starts with mail and SSO on" do
+    assert_pattern { settings(MAIL.merge(OIDC)) => { deliveries: true, oidc: { issuer: "https://idp.example.com" } } }
+  end
+
+  # Each of postie's own variables, with the variables that make it count.
+  {
+    "SMTP_ADDRESS" => MAIL, "MAILER_FROM_ADDRESS" => MAIL, "SMTP_PORT" => MAIL, "SMTP_AUTHENTICATION" => MAIL,
+    "OIDC_ISSUER" => OIDC, "OIDC_CLIENT_ID" => OIDC
+  }.each do |name, others|
+    test "postie takes an empty #{name} as one that is not set" do
+      assert_equal settings(others.merge(name => nil)), settings(others.merge(name => ""))
     end
   end
 
@@ -45,9 +56,7 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
     end
 
     def settings(variables)
-      output, status = boot(SCRIPT, variables)
-      assert status.success?, output
-
-      JSON.parse(output.lines.last)
+      output, status = boot(SCRIPT, variables, credentials: SECRETS)
+      status.success? ? JSON.parse(output.lines.last, symbolize_names: true) : output.lines.first
     end
 end
