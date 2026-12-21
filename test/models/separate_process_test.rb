@@ -15,6 +15,12 @@ class SeparateProcessTest < ActiveSupport::TestCase
     assert_equal [ "#{"x" * 1_000_000}1000000", "crash" ], [ output, fault ]
   end
 
+  test "a command gets all of an input with a character across the end of a piece" do
+    input = "#{"x" * (SeparateProcess::PIECE - 1)}#{"é" * 10}"
+
+    assert_equal [ input.bytesize.to_s, "crash" ], SeparateProcess.run(ruby("print $stdin.read.bytesize"), input, deadline: 10, max_output: 100)
+  end
+
   test "a command without input" do
     assert_equal [ "done", "crash" ], SeparateProcess.run(ruby("print $stdin.read, :done"), "", deadline: 10, max_output: 100)
   end

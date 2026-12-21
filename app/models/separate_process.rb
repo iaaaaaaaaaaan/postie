@@ -26,7 +26,7 @@ module SeparateProcess
   #
   # A piece of the input or of the output is in the same string each time, so a long one leaves no garbage behind.
   def self.run(command, input, deadline:, max_output:)
-    ends_at = now + deadline
+    ends_at, input = now + deadline, input.b # A piece can end inside a character.
     output, fault, written, piece = "".b, "time", 0, "".b
 
     IO.popen(command, "r+b", err: File::NULL, unsetenv_others: true, rlimit_cpu: deadline + 1) do |process|
