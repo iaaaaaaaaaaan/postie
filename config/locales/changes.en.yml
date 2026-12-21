@@ -25,6 +25,9 @@ en:
         token:
           leads: true
           changed: { did: "replaced the URL of", done: "URL replaced" }
+        address:
+          leads: true
+          changed: { did: "replaced the address of", done: "Address replaced" }
         watch:
           changed: { did: "changed the setup of", done: "Setup changed" }
           url:
@@ -44,12 +47,15 @@ en:
         retired_credential:
           url:
             changed: { did: "stopped the old URL of", done: "Old URL stopped" }
+          address:
+            changed: { did: "stopped the old address of", done: "Old address stopped" }
           secret:
             changed: { did: "stopped the old secret of", done: "Old secret stopped" }
       no_undo:
         created: "It may have events by now. Delete it on its page instead."
         deleted: "Its events and connections went with it."
         token: "postie never keeps an old URL, because whoever has it can send events."
+        address: "postie never keeps an old address, because whoever has it can send mail."
         retired_credential: "What stopped cannot work again."
     destination:
       created: { did: "added the destination", done: "Added" }

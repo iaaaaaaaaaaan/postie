@@ -116,6 +116,36 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     assert_no_match(/whsec|canary/, Change.connection.select_values("SELECT changes::text FROM changes").join)
   end
 
+  test "the address of a source that gets mail is in no change, on no page of the log and not in postie's log, and its replacement has no undo" do
+    post mailboxes_path, params: { source: { name: "Device alerts" } }
+    source = Source.find_by!(name: "Device alerts")
+    old_token = source.token
+
+    log = capture_log do
+      patch source_token_path(source), params: { keep: "day" }
+      delete source_retired_credential_path(source, source.retired_credentials.sole)
+      Change.ids.each { post change_undo_path(it) }
+      get changes_path
+    end
+
+    replaced = Change.where(subject: source).second
+    assert_equal [ [ "Address", "saved", "saved" ], [ "Old address", "none", "works until" ] ], replaced.aspects.map { [ it.label, it.was.text, it.is.text[/\A\D+(?= )|\A\w+\z/] ] }
+    assert_select "#change_#{replaced.id}", /one@example\.com replaced the address of Device alerts.*No undo: postie never keeps an old address, because whoever has it can send mail\./m
+    assert_select "#change_#{replaced.id} button", count: 0
+    assert_select ".change", /one@example\.com stopped the old address of Device alerts/
+    assert_not_equal old_token, source.reload.token
+
+    secrets = /#{old_token}|#{source.token}/i
+    pages = [ changes_path, changes_path(at: source.change_place) ].map { get it; response.body }
+    get source_path(source)
+    assert_includes response.body, source.mail_address, "the page of the source has the address that works"
+    assert_no_match secrets, [ *pages, response.body.remove(source.mail_address) ].join
+    assert_no_match secrets, Change.all.map { it.aspects.to_json }.join
+    assert_no_match secrets, Change.connection.select_values("SELECT changes::text FROM changes").join
+    assert_no_match secrets, log
+    assert_match(/INSERT INTO "changes"/, log)
+  end
+
   test "a transform and an event stay out of the change log" do
     connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: { "mode" => "javascript", "code" => "return { text: 'canary' }" })
     connection.update!(transform: { "mode" => "javascript", "code" => "return { text: 'canary 2' }" })

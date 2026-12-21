@@ -53,11 +53,16 @@ class Source < ApplicationRecord
     connections.includes(:source, :destination)
   end
 
-  # A watch is a part of its source, and a watched source takes no webhooks at a URL of its own.
+  # A watch is a part of its source, and a watched source takes no webhooks at a URL of its own. The token of a source that
+  # gets mail is its address, which is in no list of records_changes either, so the log says only that it changed.
   def setup_values
-    return super unless kind == Kind::WATCHED.key
-
-    { **super.except("token"), **watch&.setup_values.to_h.transform_keys { "watch.#{it}" } }
+    if kind == Kind::WATCHED.key
+      { **super.except("token"), **watch&.setup_values.to_h.transform_keys { "watch.#{it}" } }
+    elsif mail?
+      super.transform_keys { it == "token" ? "address" : it }
+    else
+      super
+    end
   end
 
   def side_of(name, value)

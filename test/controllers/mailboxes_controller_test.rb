@@ -129,6 +129,17 @@ class MailboxesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ source ], InboundMail.receive(mail_to(source, To: old)).map(&:source)
   end
 
+  test "the page of a source that gets mail says who replaced its address, and counts down to its deletion" do
+    source = mail_source
+    patch source_token_path(source), params: { keep: "day" }
+    get source_path(source)
+    assert_select "#newest-change", /Address replaced by one@example\.com/
+
+    source.delete_later
+    get source_path(source)
+    assert_select ".going", /Device alerts is deleted in/
+  end
+
   test "a source that gets mail stays one, and no other source becomes one" do
     source = mail_source
 
