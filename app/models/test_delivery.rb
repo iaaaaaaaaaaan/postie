@@ -22,12 +22,14 @@ class TestDelivery
     end
   rescue Destination::Unsendable => error
     Result.new(status: "error", title: "The test failed", text: error.message)
+  rescue Timeout::Error
+    Result.new(status: "error", title: "The test failed", text: "#{@destination.who.upcase_first} did not answer in time.")
   end
 
   private
     def post(payload, value)
       message = Destination::Message.new(id: "postie-test-#{SecureRandom.hex(8)}", payload:, event: @event, since: Time.current)
-      outcome = join(value) { |conversation| @destination.deliver(message.with(conversation:)) }
+      outcome = join(value) { |conversation| send_out(message.with(conversation:)) }
       exchange = outcome.exchange
       answer = exchange.response_body.presence&.truncate(500)
 
@@ -40,6 +42,12 @@ class TestDelivery
       else
         Result.new(status: "error", title: "The test was refused", text: @destination.explain(exchange.response_code, exchange.response_body), answer:)
       end
+    end
+
+    # A delivery by mail waits for the server as long as Net::SMTP does, since a server can take a mail after postie has
+    # left, and the next try would send it again. Here a person waits.
+    def send_out(message)
+      @destination.is_a?(Destination::Mail) ? Deadline.enforce { @destination.deliver(message) } : @destination.deliver(message)
     end
 
     def join(value, &)

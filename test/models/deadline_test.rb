@@ -2,9 +2,11 @@ require "test_helper"
 require "test_helpers/raw_server"
 
 # Each of these answers sends something all the time, or leaves postie waiting where no other limit counts. So without the
-# deadline each of them holds postie for much longer, and most without end.
+# deadline each of them holds postie for much longer, and most without end. A mail has no deadline but in Send test, since a
+# mail server can take a mail after postie has left.
 class DeadlineTest < ActiveJob::TestCase
   OK = "HTTP/1.1 200 OK\r\n"
+  A_MAIL = { "mode" => "javascript", "code" => "return { subject: 'a', text: 'b' }" }
 
   setup { stub_limit 1 }
 
@@ -47,31 +49,56 @@ class DeadlineTest < ActiveJob::TestCase
     assert_tried_again delivery, "The endpoint did not answer in time."
   end
 
-  {
-    "a greeting that never ends" => { greeting: "220-fake\r\n" },
-    "an answer to EHLO that never ends" => { "EHLO" => "250-fake\r\n" },
-    "an answer to the mail that never ends" => { "." => "250-Queued\r\n" },
-    "a goodbye that never ends" => { "QUIT" => "221-Bye\r\n" },
-    "no answer to the mail" => { "." => "" }
-  }.each do |problem, drips|
-    test "a mail to a server with #{problem} ends in time, and goes out again later" do
-      destination = Destination::Mail.create!(name: "team", address: "team@example.com")
-      use_mail_server DestinationMailer, drips
-      delivery = delivery_of(destination, { "mode" => "javascript", "code" => "return { subject: 'a', text: 'b' }" })
+  test "a mail to a server that stops answering ends at the read timeout, and goes out again later" do
+    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
+    use_mail_server DestinationMailer, { "." => "" }, read_timeout: 1
+    delivery = delivery_of(destination, A_MAIL)
 
-      in_time { DeliveryJob.perform_now(delivery.id) }
+    in_time { DeliveryJob.perform_now(delivery.id) }
 
-      assert_tried_again delivery, "The mail server did not answer in time."
-    end
+    assert_tried_again delivery, "The mail server did not answer in time."
   end
 
-  test "a password mail ends in time, and goes out again later" do
-    use_mail_server PasswordsMailer, { greeting: "220-fake\r\n" }
+  test "a password mail to a server that stops answering ends at the read timeout, and goes out again later" do
+    use_mail_server PasswordsMailer, { greeting: "" }, read_timeout: 1
     PasswordsMailer.reset(users(:one)).deliver_later
 
     in_time { perform_enqueued_jobs }
 
     assert_enqueued_jobs 1
+  end
+
+  # Each answer comes well within the read timeout, and all of them together take longer than the deadline of a request.
+  test "a mail to a server that is slow and honest goes out once" do
+    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
+    use_mail_server DestinationMailer, {}, pause: 0.3
+    delivery = delivery_of(destination, A_MAIL)
+
+    DeliveryJob.perform_now(delivery.id)
+
+    assert_equal [ "delivered", 250 ], [ delivery.reload.status, delivery.attempts.sole.response_code ]
+    assert_operator delivery.attempts.sole.duration, :>, 1000
+    assert_equal [ 1, 1 ], [ @taken, @server.clients.size ]
+  end
+
+  test "a password mail to a server that is slow and honest goes out once" do
+    use_mail_server PasswordsMailer, {}, pause: 0.3
+    PasswordsMailer.reset(users(:one)).deliver_later
+
+    perform_enqueued_jobs
+
+    assert_no_enqueued_jobs
+    assert_equal [ 1, 1 ], [ @taken, @server.clients.size ]
+  end
+
+  test "Send test to a mail server that never stops talking ends while the person still waits" do
+    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
+    use_mail_server DestinationMailer, { greeting: "220-fake\r\n" }
+    event = sources(:github).events.create!(headers: {}, body: "{}")
+
+    result = in_time { stub_const(TestDelivery, :TIME_LIMIT, 0.5) { TestDelivery.new(destination:, event:, transform: A_MAIL).deliver } }
+
+    assert_equal [ "error", "The mail server did not answer in time." ], [ result.status, result.text ]
   end
 
   test "the confirmation of a subscription ends in time, and is tried again" do
@@ -129,10 +156,11 @@ class DeadlineTest < ActiveJob::TestCase
       assert_equal 1, @server.clients.size
     end
 
-    # An SMTP server that answers as it should, but for the commands that it has a drip for.
-    def use_mail_server(mailer, drips)
+    # An SMTP server that answers as it should, after a pause, but for the commands that it has a drip for.
+    def use_mail_server(mailer, drips, pause: 0, read_timeout: 30)
+      @taken = 0
       @server = RawServer.new do |client|
-        answer = ->(command, right) { drips.key?(command) ? RawServer.drip(client, drips[command]) : client.write(right) }
+        answer = ->(command, right) { drips.key?(command) ? RawServer.drip(client, drips[command]) : sleep(pause) && client.write(right) }
 
         answer.call :greeting, "220 fake\r\n"
         while line = client.gets
@@ -140,6 +168,7 @@ class DeadlineTest < ActiveJob::TestCase
           when "DATA"
             client.write "354 Go on\r\n"
             nil until client.gets == ".\r\n"
+            @taken += 1
             answer.call ".", "250 Queued\r\n"
           when "QUIT" then answer.call command, "221 Bye\r\n"
           else answer.call command, "250 OK\r\n"
@@ -148,6 +177,6 @@ class DeadlineTest < ActiveJob::TestCase
       end
       @mailer = mailer
       mailer.delivery_method = :smtp
-      mailer.smtp_settings = { address: "127.0.0.1", port: @server.port, read_timeout: 30 }
+      mailer.smtp_settings = { address: "127.0.0.1", port: @server.port, read_timeout: }
     end
 end
