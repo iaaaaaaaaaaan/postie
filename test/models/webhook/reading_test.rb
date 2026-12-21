@@ -68,6 +68,9 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "a=\0", FORM, 400, "The body has a null character." ],
     [ "a=%FF", FORM, 400, "The form is not in UTF-8." ],
     [ "a=%zz", FORM, 400, "The form has a % that stands for no character." ],
+    [ "a=%4", FORM, 400, "The form has a % that stands for no character." ],
+    [ "a=%%41", FORM, 400, "The form has a % that stands for no character." ],
+    [ "%zz=1", FORM, 400, "The form has a % that stands for no character." ],
     [ "a&" * 4097 + "a=1", FORM, 400, "The form is too large. postie reads at most 4,096 fields." ],
     [ "<a/>", "Application/XML", 415, "The body came as application/xml. postie reads JSON, form fields and plain text." ],
     [ "a", "multipart/form-data; boundary=a", 415, "The body came as multipart/form-data. postie reads JSON, form fields and plain text." ]
@@ -75,6 +78,18 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     test "#{body.inspect.truncate(30)} that came as #{content_type.inspect} is unreadable. #{reason}" do
       assert_equal Webhook::Unreadable.new(status, reason), Webhook::Reading.of(body, content_type)
     end
+  end
+
+  # Other requests at the same time, or a slow CPU, take a regular expression over a large field past Regexp.timeout.
+  test "a form is read however little time a regular expression has" do
+    json = JSON.generate(Array.new(30_000) { |i| { "sku" => "SKU-#{i}", "note" => "Leave at the door" } })
+    timeout, Regexp.timeout = Regexp.timeout, 0.001
+
+    reading = Webhook::Reading.of("payload=#{CGI.escape(json)}", FORM)
+
+    assert_equal [ "payload", json ], [ reading.read_as, reading.body ]
+  ensure
+    Regexp.timeout = timeout
   end
 
   test "whatever postie reads, however deep, fits in the envelope of an event" do
