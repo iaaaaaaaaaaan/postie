@@ -60,8 +60,8 @@ Rails.application.configure do
   # Highlight code that triggered database queries in logs.
   config.active_record.verbose_query_logs = true
 
-  # Leave query_log_tags_enabled off. It turns prepared statements off too, and then the SQL log has every
-  # value inside the statement, where config.filter_parameters does not reach it.
+  # Append comments with runtime information tags to SQL queries in logs.
+  config.active_record.query_log_tags_enabled = true
 
   config.active_record.encryption.primary_key = "development primary key"
   config.active_record.encryption.deterministic_key = "development deterministic key"
