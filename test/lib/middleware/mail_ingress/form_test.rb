@@ -1,9 +1,11 @@
 require "test_helper"
 
 class MailIngress::FormTest < ActiveSupport::TestCase
-  # An input that gives at most so many bytes at a time, as a slow sender can.
+  # An input that gives at most so many bytes at a time, as a slow sender can, and that can go back, as Puma's can.
   Trickle = Struct.new(:io, :most) do
     def read(length, buffer = nil) = io.read([ length, most ].min, buffer)
+    def seek(...) = io.seek(...)
+    def pos = io.pos
   end
 
   PARTS = ->(*fields) { fields.map { "--b\r\nContent-Disposition: form-data; #{it}" }.join("\r\n") }
@@ -23,6 +25,18 @@ class MailIngress::FormTest < ActiveSupport::TestCase
     assert_equal({ "token" => "abcd" }, read("token=abcdefgh", nil, 3, limit: 10))
     parts = "--b\r\nContent-Disposition: form-data; name=body-mime\r\n\r\nSubject: Hi"
     assert_equal({ "body-mime" => "Subject" }, read(parts, "b", 7, limit: parts.index(":", 50)))
+  end
+
+  test "postie reads a mail again from a file when the input cannot go back" do
+    once = Struct.new(:io) { def read(...) = io.read(...) }
+
+    forms.first(3).each do |form, boundary|
+      reader = MailIngress::Form.new(64.megabytes, boundary)
+      reader.read once.new(StringIO.new(form.b))
+      assert_equal at_once(form, boundary), reader.pairs(mail: true).to_h
+    ensure
+      reader.close
+    end
   end
 
   test "a part whose head is longer than any service writes is no field" do
