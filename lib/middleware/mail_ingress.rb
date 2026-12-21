@@ -145,7 +145,7 @@ class MailIngress
       fields = JSON.parse(json.force_encoding(Encoding::UTF_8))
       raise Unreadable, "The JSON is not an object." unless fields.is_a?(Hash)
 
-      fields.slice(*MAILS, *FIELDS).transform_values(&:to_s) # Not the files, which Postmark sends too.
+      fields.slice(*MAILS, *FIELDS).transform_values { +it.to_s } # Not the files, which Postmark sends too. It clears the mail.
     rescue JSON::ParserError
       raise Unreadable, "The body is not JSON."
     end

@@ -186,6 +186,12 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
       assert_equal reason ? 400 : 422, response.status
       assert_match reason, response.body if reason
     end
+
+    # Rails reads a value that is not text as the text of a mail.
+    { nil => 422, true => 200, 25 => 200 }.each do |value, status|
+      post rails_postmark_inbound_emails_path, params: { RawEmail: value, OriginalRecipient: @source.mail_address }.to_json, headers: { **BASIC, "Content-Type" => "application/json" }
+      assert_equal status, response.status, value.inspect
+    end
   end
 
   test "a mail server sends a mail again when postie could not store it" do
