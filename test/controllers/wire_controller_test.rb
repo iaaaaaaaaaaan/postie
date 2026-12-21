@@ -435,7 +435,8 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     {
       "451 4.7.1 Come back later" => "451 4.7.1 Come back later", "451-4.7.1 Come back later" => "451 4.7.1 Come back later", "404 page not found\n" => "404 page not found",
       "400: bad thing" => "400 bad thing", "400, bad thing" => "400 bad thing", "400 - bad thing" => "400 bad thing", "410" => "410", "410:" => "410", "4100 is no channel" => "410 4100 is no channel",
-      "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found"
+      "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found",
+      "400:bad" => "400 bad", "404-not-found" => "404 not-found", "400,missing channel" => "400 missing channel"
     }.each do |response_body, answer|
       delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code: response_body.first(3), response_body:)
 

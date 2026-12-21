@@ -140,8 +140,9 @@ module WireHelper
     # The rest of an error is for its event and its connection.
     return attempt.error.split(/\.(?:\s|\z)/).first unless attempt.response_code
 
-    # A mark that no space follows belongs to the answer, as in "400 -1 is no price". Mail servers write 451-4.7.1.
-    body = attempt.response_body.to_s.squish.sub(/\A#{attempt.response_code}(\s*[:,-]?(\s+|\z)|-(?=\d\.\d))/, "")
+    # A mark right after the code parts it from the answer, as in "400:bad" and 451-4.7.1 of a mail server. One after a space
+    # belongs to the answer when no space follows it, as in "400 -1 is no price".
+    body = attempt.response_body.to_s.squish.sub(/\A#{attempt.response_code}([:,-]\s*|\s+([:,-](\s+|\z))?|\z)/, "")
     [ attempt.response_code, (body if body.size <= 60 && !body.start_with?("<", "{", "[")) ].compact_blank.join(" ")
   end
 
