@@ -263,8 +263,8 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal paced, Destination.kinds.select { it.new(config: { chat_id: "42" }).rate }
   end
 
-  test "a line that waits for its next turn holds no thread, however many events come in" do
-    @destination.update!(most_per_second: "2")
+  test "a line of one a second holds no thread while it waits for its next turn, however many events come in" do
+    @destination.update!(most_per_second: "1")
     receive 1..10
     run_due_jobs
     receive 11..20
@@ -274,6 +274,23 @@ class Destination::LineTest < ActiveSupport::TestCase
     run_jobs_for 1.minute
     assert_equal (1..20).to_a, numbers
     assert_equal 0.1, @waits.max.round(3)
+  end
+
+  # The worker looks for jobs once a second, so a job for each turn would take most of the pace of a quicker line. A job
+  # stays for a second, and may take one more turn at its end.
+  { "1" => [ 0 ], "2" => [ 0, 0.5, 1 ], "5" => [ 0, 0.2, 0.4, 0.6, 0.8, 1 ] }.each do |rate, times|
+    test "a line of #{rate} a second takes the turns that come within half a second, for about a second" do
+      @destination.update!(most_per_second: rate)
+      receive 1..10
+      clear_enqueued_jobs
+      @destination.line_up
+
+      LineJob.perform_now(@destination.id)
+
+      taken = @got.map(&:last)
+      assert_equal times, taken.first(times.size)
+      assert_operator taken.size, :<=, times.size + (times.one? ? 0 : 1)
+    end
   end
 
   test "a line with quick turns leaves its thread to others after a second" do

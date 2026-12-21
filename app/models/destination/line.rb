@@ -16,9 +16,13 @@ module Destination::Line
   TRY_EVERY = 5.minutes
   CATCH_UP_RATE = 10 # a second, for a destination without a rate
 
-  # A job comes this early for its turn, since the queue needs about as long to start it (config/queue.yml), and waits
-  # for the rest. When the next turn is as close, the job stays for it.
+  # A job comes this early for its turn, since the dispatcher needs about as long to give it out (config/queue.yml), and
+  # waits for the rest. The worker takes it at its next look, up to a second later.
   SOON = 0.1.seconds
+
+  # When the next turn is this close, the job stays for it. So a line of 2 or more a second keeps its pace, which a look of
+  # the worker for each turn would take, and a line of one a second leaves the thread to others between its turns.
+  STAY = 0.5.seconds
 
   # How long one job stays, at most. Then the line stands behind the other jobs again, so quick turns leave them a thread.
   SHIFT = 1.second
@@ -75,7 +79,7 @@ module Destination::Line
     loop do
       sleep [ next_turn_at - Time.current, 0 ].max
       take_turn or return
-      break if @fault || next_turn_at > SOON.from_now || over.past?
+      break if @fault || next_turn_at > STAY.from_now || over.past?
     end
     come_for_next_turn
     raise @fault if @fault
