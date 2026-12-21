@@ -86,7 +86,8 @@ module Destination::Line
   end
 
   # When a message may go that does not stand in the line, for a person who waits for its answer. The line goes on a turn
-  # later, so its pace holds. See keep_distance.
+  # later, so its pace holds. See keep_distance. While a turn is on its way, its answer sets the time of the next one, so
+  # that turn makes way for the message once it is over, see take_turn.
   def make_room
     time = Time.current
     change_line do
@@ -117,13 +118,29 @@ module Destination::Line
     # Sends one delivery. Returns nil when there was no turn to take, or the line ended.
     def take_turn
       delivery = locked { start_turn } or return
+      turn = next_turn_at
       outcome, sent_at = down? ? try_out(delivery) : try_one(delivery)
 
       locked do
+        made_room = next_turn_at.present? && next_turn_at > turn.floor(6)
         learn(delivery, outcome, sent_at) if outcome
-        next_turn time_after(sent_at) unless outcome && (throttled? || down?)
+        next if outcome && (throttled? || down?)
+
+        time = time_after(sent_at)
+        next_turn made_room ? make_way(time) : time
       end
       true
+    end
+
+    # A check that a person started during the turn takes the next one, and the line goes on after it. The job that the
+    # check got at the start comes when the turn would be over at the latest, and finds that the check went. Gives the
+    # time of the next turn.
+    def make_way(time)
+      Cause::Check.waiting_for(self).each do |check|
+        CauseCheckJob.set(wait_until: time).perform_later(check.id)
+        time += gap
+      end
+      time
     end
 
     # The delivery whose turn it is. Without one, the line ends.

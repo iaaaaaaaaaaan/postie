@@ -12,8 +12,10 @@ class Event::Choice
 
   attr_reader :events
 
-  def initialize(events)
+  # A person who starts from one delivery picks that one.
+  def initialize(events, picked: nil)
     @events = events.newest_first.limit(LIMIT).ids
+    @picked = picked
   end
 
   # Grouped by what a person decides about one by one.
@@ -25,7 +27,7 @@ class Event::Choice
 
   # What did not arrive is why a person is here. All else is for the person to pick, unless there is only one thing to pick.
   def picked?(part)
-    part.kind == :lost || parts.one?
+    @picked ? part.ids.include?(@picked) : part.kind == :lost || parts.one?
   end
 
   # Those that wait for their turn or for their next try already.

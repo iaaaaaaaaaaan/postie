@@ -18,13 +18,13 @@ module ResendsHelper
 
   # What a person would want to know before, as these can fail or wait again.
   def part_warnings(part)
-    connection, destination = part.connection, part.connection.destination
+    connection, destination, one = part.connection, part.connection.destination, part.ids.one?
     problem = problems.find { it.state == :failing && (it.cause.destination == destination || it.cause.connection == connection) }
 
     [
-      ("#{connection.name} is paused, so #{part.ids.one? ? "it waits" : "they wait"} until someone resumes it." if connection.paused?),
-      (safe_join([ destination.name, " has been down since ", clock(destination.failing_since), ", so #{part.ids.one? ? "it waits" : "they wait"} until it answers." ]) if destination.down?),
-      (safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), ". The check there sends one first." ]) if problem)
+      ("#{connection.name} is paused, so #{one ? "it waits" : "they wait"} until someone resumes it." if connection.paused?),
+      (safe_join([ destination.name, " has been down since ", clock(destination.failing_since), ", so #{one ? "it waits" : "they wait"} until it answers." ]) if destination.down?),
+      (safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), ". Send again here sends #{one ? "it" : "them"} without a check. The card there sends one first, and the others only once it arrived." ]) if problem)
     ].compact
   end
 

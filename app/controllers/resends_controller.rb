@@ -1,6 +1,6 @@
 class ResendsController < ApplicationController
   def new
-    @choice = Event::Choice.new(chosen_events)
+    @choice = Event::Choice.new(chosen_events, picked: params[:delivery_id].presence&.to_i)
 
     redirect_to root_path(choose: 1), alert: "Choose at least one event." if @choice.events.empty?
   end

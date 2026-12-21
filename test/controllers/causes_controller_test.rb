@@ -56,6 +56,20 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ edit_connection_path(@deploys), event_path(broken.event) ], cards.last.css(".card-actions > a").map { it["href"] }
   end
 
+  test "a mail server that refuses postie's sign-in leads to where the sign-in is, and not to the destination" do
+    mail = Connection.create!(source: @github, destination: Destination::Mail.create!(name: "Ops mail", address: "ops@example.com"), transform: Transform.starter("mail"))
+    [ 530, 534, 535, 538 ].each do |code|
+      receive_event(@github, { mail => :failed }).deliveries.sole.tap { |delivery| put_under(delivery, code) }
+      get root_path
+
+      assert_equal "Ops mail refuses postie's credential", cards.sole.at_css("h2").text
+      assert_select ".card-muted", "Whoever runs this server gives postie one that works, with smtp.user_name and smtp.password in its credentials " \
+        "and SMTP_AUTHENTICATION in its variables, and starts postie again. Another try with this one gets the same answer, so postie makes none."
+      assert_select ".card-actions a[href='#{edit_destination_path(mail.destination)}']", false
+      Delivery.where(connection: mail).delete_all
+    end
+  end
+
   test "a destination that is down has a card while its deliveries wait" do
     receive_event(@github, { @deploys => :retrying })
     @deploys.destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 5), last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
@@ -106,6 +120,10 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".card-verdict", "The check failed at 14:03 UTC. Slack answered 403 Forbidden. Nothing else went out."
     assert_select ".card form button", "Send all 2 again"
+
+    cause.checks.last.update!(error: "The transform stopped: no total for this order")
+    get root_path
+    assert_select ".card-verdict", "The check failed at 14:03 UTC. The transform stopped: no total for this order. Nothing else went out."
   end
 
   test "what is on its way says how it goes" do
@@ -119,6 +137,16 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_select ".card.tone-info", /Sending 1 to #deploys again\s+This one goes out next\./
     assert second.reload.pending?
+  end
+
+  test "what waits for a paused connection is on its strip, and on no card that says it goes out" do
+    2.times { receive_event(@github, { @deploys => :failed }) }
+    Delivery.failed.update_all(status: "pending")
+    @deploys.pause
+    get root_path
+
+    assert_empty cards
+    assert_select "#strip_connection_#{@deploys.id} .strip-health", /Paused\s+2 held/
   end
 
   test "a check whose answer got lost says that the message may be there" do
@@ -202,6 +230,32 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     travel 11.minutes
     get root_path
     assert_empty cards
+  end
+
+  test "an outage is news when its destination answered again, and says how long it was down only when that was its end" do
+    destination = @deploys.destination
+    outage = Cause.behind(:outage, destination, since: 23.minutes.ago)
+    Cause.settle
+    get root_path
+    assert_equal [ "#deploys delivers again" ], cards.map { it.at_css("h2").text }
+    assert_equal "It was down for 23 min. Settled now.", cards.sole.at_css("p").text.squish
+
+    travel 11.minutes
+    gave_up = 2.times.map { receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) } }
+    gave_up.each { find_cause(it) }
+    assert_not_equal outage, cause
+    travel 1.hour
+    gave_up.first.update!(status: :delivered)
+    post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
+    get root_path
+    assert_equal "1 delivery that had failed arrived. Settled now.", cards.sole.at_css("p").text.squish
+
+    travel 11.minutes
+    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { find_cause(it) }
+    travel 1.hour
+    post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
+    get root_path
+    assert_empty cards, "nothing arrived, and a person let it go"
   end
 
   test "a repair leads back to the wire, and any other change to its list" do

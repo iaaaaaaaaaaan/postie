@@ -1,17 +1,19 @@
 require "test_helper"
 require "test_helpers/endpoint_test_helper"
 require "test_helpers/lock_test_helper"
+require "test_helpers/queue_test_helper"
 
 class CauseConcurrencyTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
   include EndpointTestHelper
   include LockTestHelper
+  include QueueTestHelper
 
   self.use_transactional_tests = false
 
   setup do
     @gate, @answer = Queue.new, 404
-    @endpoint = start_endpoint { [ @answer, {}, [ (@gate.pop.to_s if @held) ].compact ] }
+    @endpoint = start_endpoint { |request| @heard&.call(request); [ @answer, {}, [ (@gate.pop.to_s if @held) ].compact ] }
     @connection = Connection.create!(source: sources(:github), destination: forward(url: @endpoint.url), transform: Transform.starter("http"))
     perform_enqueued_jobs { 3.times { sources(:github).events.create!(body: "{}", headers: {}) } }
     @endpoint.requests.clear
@@ -62,6 +64,20 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
     assert_empty @endpoint.requests
     assert_match(/may have arrived/, Cause::Check.sole.error)
     assert_nil Cause.sole.check(by: users(:one)), "a person can press again"
+  end
+
+  test "a check pressed while a turn of the line is on its way takes the turn after it" do
+    freeze_time
+    @connection.destination.update!(most_per_second: "1")
+    start, sent = Time.current, []
+    @heard = ->(request) do
+      sent << [ JSON.parse(request.body)["n"] || "failed", (Time.current - start).round(1) ]
+      Cause.sole.check(by: users(:one)) if sent.one?
+    end
+
+    3.times { sources(:github).events.create!(body: { n: it + 4 }.to_json, headers: {}) }
+    run_jobs_for 10.seconds
+    assert_equal [ [ 4, 0 ], [ "failed", 1 ], [ "failed", 2 ], [ "failed", 3 ], [ 5, 4 ], [ 6, 5 ] ], sent, "the check, then the older ones that failed"
   end
 
   test "two deliveries that fail at the same moment share a cause" do

@@ -50,6 +50,9 @@ class Destination < ApplicationRecord
   # Why no destination of this kind can send now, in words, or nil.
   def self.obstacle = nil
 
+  # How a person repairs a credential that the other side refuses, in words, when that is not in the destination.
+  def self.sign_in = nil
+
   has_many :causes
 
   delegate :kind, :title, :who, to: :class

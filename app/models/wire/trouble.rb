@@ -26,6 +26,6 @@ class Wire::Trouble < Data.define(:connection, :failed, :retrying, :event_id)
   end
 
   def delivery
-    Delivery.includes(:last_attempt).find_by(connection:, event_id:)
+    Delivery.newest.includes(:last_attempt).find_by(connection:, event_id:)
   end
 end

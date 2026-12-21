@@ -52,7 +52,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     ], parts
     assert_select "li", "2 deliveries are on the way already."
     assert_select "li", "1 event went to no connection: it is a repeat, or came before one was there."
-    assert_select ".resend-warning", /#deploys does not take what postie sends\. The check there sends one first\./
+    assert_select ".resend-warning", "#deploys does not take what postie sends. Send again here sends it without a check. The card there sends one first, and the others only once it arrived."
   end
 
   test "what arrived at a single connection is ticked, since that is all there is to send" do
@@ -157,6 +157,14 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_equal [ "#deploys", "#eng" ], css_select(".line-end strong").map(&:text), "a line has each destination once"
     assert_select ".line-note", "Sent again by one@example.com, now"
+  end
+
+  test "the page of an event sends again from a delivery with that one ticked, and nothing else" do
+    event = receive_event(@github, { @deploys => :failed, @eng => :delivered })
+    get event_path(event)
+    get css_select("a[aria-label='Send again to #eng…']").sole["href"]
+
+    assert_equal [ [ "again[]", false ], [ "second[]", true ] ], parts.map { it.first(2) }
   end
 
   test "a person lets go of one delivery, and can change their mind" do

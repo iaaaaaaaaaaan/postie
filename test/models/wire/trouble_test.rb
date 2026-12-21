@@ -27,6 +27,14 @@ class Wire::TroubleTest < ActiveSupport::TestCase
     assert_equal [ [ @eng, :failing, 2 ] ], facts
   end
 
+  test "an event that arrived and then failed the second time it went shows the answer to the second time" do
+    first = receive_event(@github, { @eng => :delivered }).deliveries.sole
+    again = first.event.deliveries.create!(connection: @eng, resend_of: first, status: :failed)
+    again.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 404, response_body: "no_service")
+
+    assert_equal [ again, 404 ], Wire::Trouble.all.sole.delivery.then { [ it, it.last_attempt.response_code ] }
+  end
+
   private
     def facts
       Wire::Trouble.all.map { [ it.connection, it.health, it.count ] }

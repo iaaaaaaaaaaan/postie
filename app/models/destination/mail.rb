@@ -15,6 +15,8 @@ class Destination::Mail < Destination
   def self.taken = "accepted"
   def self.threads? = true
   def self.obstacle = (OFF unless ActionMailer::Base.perform_deliveries)
+  def self.sign_in = "Whoever runs this server gives postie one that works, with smtp.user_name and smtp.password in its " \
+    "credentials and SMTP_AUTHENTICATION in its variables, and starts postie again."
 
   def deliver(message)
     raise Destination::Unready, OFF if self.class.obstacle

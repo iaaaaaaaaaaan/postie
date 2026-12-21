@@ -64,7 +64,7 @@ module CausesHelper
   # What to do about it. Nothing when postie does all that can be done.
   def problem_advice(problem)
     case problem.cause.reason
-    when "credential" then "Give #{problem.target.name} one that works. Another try with this one gets the same answer, so postie makes none."
+    when "credential" then "#{problem.target.class.sign_in || "Give #{problem.target.name} one that works."} Another try with this one gets the same answer, so postie makes none."
     when "setup" then "Repair it there or in postie. Another try gets the same answer, so postie makes none."
     when "message" then "Change the connection so that it makes a message of them. Another try gets the same result, so postie makes none."
     when "moved" then "It goes to #{problem.target.name} now. What failed at the old destination can go there too."
@@ -75,7 +75,7 @@ module CausesHelper
   def problem_repair(problem)
     destination, connection = problem.cause.destination, problem.cause.connection
 
-    if destination
+    if destination && !(problem.cause.credential? && destination.class.sign_in)
       ui_button "Edit #{destination.name}", href: edit_destination_path(destination)
     elsif problem.cause.message?
       ui_button "Edit the connection", href: edit_connection_path(connection)
@@ -118,7 +118,7 @@ module CausesHelper
     if check.running?
       "postie is sending one message to #{problem.target.name}. The others follow once it arrived."
     elsif check.error
-      safe_join [ tag.strong("The check failed"), " at ", clock(check.ended_at), ". ", check.error, " ", lost_answer(problem, check:), ("Nothing else went out." if problem.failed > 1) ]
+      safe_join [ tag.strong("The check failed"), " at ", clock(check.ended_at), ". ", sentence(check.error), " ", lost_answer(problem, check:), ("Nothing else went out." if problem.failed > 1) ]
     elsif (failed = problem.failed_since_check).positive?
       safe_join [ "One message arrived in ", by, clock(check.created_at), ", but #{number_with_delimiter failed} of the others failed again." ]
     end
@@ -137,7 +137,7 @@ module CausesHelper
     cause = recovery.cause
     arrived = "#{count_of(recovery.arrived, "delivery")} that had failed arrived." if recovery.arrived.positive?
 
-    safe_join [ ("It was down for #{span cause.settled_at - cause.since}. " if cause.outage?), arrived, " ", tag.span("Settled #{ago cause.settled_at}.") ]
+    safe_join [ ("It was down for #{span cause.settled_at - cause.since}. " if recovery.back), arrived, " ", tag.span("Settled #{ago cause.settled_at}.") ]
   end
 
   # Of a person's click on Send again.
@@ -169,7 +169,12 @@ module CausesHelper
     end
 
     def problem_complaint(delivery, attempt)
-      attempt.error.presence&.then { it.end_with?(".") ? it : "#{it}." } || delivery.destination.explain(attempt.response_code, attempt.response_body)
+      attempt.error.presence&.then { sentence(it) } || delivery.destination.explain(attempt.response_code, attempt.response_body)
+    end
+
+    # An error of a transform or a destination can end without a full stop.
+    def sentence(text)
+      text.end_with?(".") ? text : "#{text}."
     end
 
     def last_answer_of(destination)

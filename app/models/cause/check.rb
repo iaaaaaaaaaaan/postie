@@ -9,6 +9,11 @@ class Cause::Check < ApplicationRecord
 
   scope :running, -> { where(ended_at: nil) }
 
+  # Those whose message has not gone yet, oldest first.
+  scope :waiting_for, ->(destination) {
+    running.where(delivery_id: nil, cause: Cause.where(destination:).or(Cause.where(connection: destination.connections))).order(:id)
+  }
+
   after_commit -> { OpenPages.refresh(:wire) }
 
   class << self

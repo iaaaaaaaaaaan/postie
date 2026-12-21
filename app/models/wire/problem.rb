@@ -1,4 +1,5 @@
-# An unsettled cause on the wire, with how many deliveries failed for it and how many of them are on their way again.
+# An unsettled cause on the wire, with how many deliveries failed for it and how many of them are on their way again. What
+# waits for a paused connection is not on its way, and its strip says so.
 class Wire::Problem
   attr_reader :cause, :failed, :going
   delegate :target, to: :cause
@@ -9,7 +10,7 @@ class Wire::Problem
   # Oldest first, which no new failure changes: a card that moves takes its button from under the pointer.
   def self.all
     causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).to_a
-    counts = Delivery.unsettled.where(cause: causes).group(:cause_id, :status).count
+    counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status).count
 
     causes.map { new(cause: it, failed: counts.fetch([ it.id, "failed" ], 0), going: counts.fetch([ it.id, "pending" ], 0)) }
       .select(&:state).sort_by { it.cause.id }
@@ -19,7 +20,7 @@ class Wire::Problem
     @cause, @failed, @going = cause, failed, going
   end
 
-  # Nil when it is over, and the next look for such causes will settle it.
+  # Nil when it is over, and the next look for such causes will settle it, or when the rest waits for a paused connection.
   def state
     if failed.positive? then :failing
     elsif cause.outage? && target.down? then :down
