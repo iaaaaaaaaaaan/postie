@@ -160,7 +160,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_field "Or paste a JSON body or a curl command", with: "Deploy is done", focused: true
     assert_empty Event.all
 
-    find("h1", text: "Send a webhook here").click
     paste command
     assert_selector ".guide-title", text: "Where should it go?"
     assert_no_selector "#paste"
@@ -168,6 +167,25 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
     page.refresh
     assert_selector ".guide-title", text: "Where should it go?"
+  end
+
+  test "a paste of nothing but spaces says what postie reads" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+
+    paste " \n "
+
+    assert_selector "#paste_text_error", text: "Paste a JSON body or a curl command first."
+  end
+
+  test "a second paste while the first is on its way makes no second event" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+
+    2.times { paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid") }
+
+    assert_selector ".guide-title", text: "Where should it go?"
+    assert_equal 1, Event.count
   end
 
   test "a paste goes to the source that the waiting wire shows, also after another one comes" do
