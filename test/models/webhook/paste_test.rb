@@ -21,6 +21,7 @@ class Webhook::PasteTest < ActiveSupport::TestCase
     "lines that go on with a backslash" => %(curl -X POST "#{URL}" \\\n  -H "X-GitHub-Event: push" \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n  "ref": "refs/heads/main"\n}'),
     "a prompt in front" => %($ curl #{URL} -H 'X-GitHub-Event: push' -H 'Content-Type: application/json' -d '{\n  "ref": "refs/heads/main"\n}'),
     "the lines of Windows" => %(curl -X POST "#{URL}" ^\r\n  -H "X-GitHub-Event: push" ^\r\n  -H "Content-Type: application/json" ^\r\n  -d "{\\"ref\\": \\"refs/heads/main\\"}"),
+    "the lines of PowerShell" => %(curl.exe -X POST "#{URL}" `\n  -H "X-GitHub-Event: push" `\n  -H "Content-Type: application/json" `\n  -d '{"ref": "refs/heads/main"}'),
     "the quotes that a browser copies" => %(curl '#{URL}' -H 'x-github-event: push' -H 'content-type: application/json' --data-raw $'{\\n  "ref": "refs/heads/main"\\n}'),
     "short options together" => %(curl -sSXPOST #{URL} -Hx-github-event:push --json '{\n  "ref": "refs/heads/main"\n}'),
     "a command after it" => %(curl #{URL} -H 'X-GitHub-Event: push' --json '{\n  "ref": "refs/heads/main"\n}' | jq . > answer.json)

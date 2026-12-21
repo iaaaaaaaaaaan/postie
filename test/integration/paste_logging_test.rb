@@ -35,6 +35,7 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
     post source_pastes_path(source), params: { paste: { text: "curl -X PUT '#{hook_url(source.token)}' -d 'note=a private note'" } }
 
     assert_equal [ "github", 1 ], [ source.reload.kind, enqueued_jobs.size ]
-    assert_no_match(/a-private|private note|#{source.token}/, [ enqueued_jobs, Change.all.map(&:aspects), RefusedRequest.all.to_a ].inspect)
+    assert_no_match(/a-private|private note|#{source.token}/, [ enqueued_jobs, Change.all.map(&:aspects) ].inspect)
+    assert_empty RefusedRequest.all
   end
 end
