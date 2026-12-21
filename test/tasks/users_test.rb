@@ -69,8 +69,12 @@ class UsersTaskTest < ActiveSupport::TestCase
 
   test "changes no email address when there is no owner" do
     exit = assert_raises(SystemExit) { execute("users:owner_email", "EMAIL" => "ops@example.com") }
-
     assert_equal "Cannot change the email address of the owner. No owner exists. Create it with bin/rails db:seed.", exit.message
+
+    # A postie whose users were all deactivated when the owner came gets none, and the seeds make no user where one exists.
+    User.create!(email_address: "ada@example.com", deactivated_at: Time.current)
+    exit = assert_raises(SystemExit) { execute("users:owner_email", "EMAIL" => "ops@example.com") }
+    assert_equal "Cannot change the email address of the owner. No owner exists.", exit.message
   end
 
   private
