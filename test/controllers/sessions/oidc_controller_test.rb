@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
-  REFUSAL = "Your SSO account has no access to Postie. Ask a Postie user to add you."
+  REFUSAL = "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
 
   teardown { OmniAuth.config.mock_auth[:oidc] = nil }
 

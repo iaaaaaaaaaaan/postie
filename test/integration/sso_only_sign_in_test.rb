@@ -4,7 +4,7 @@ require "test_helpers/fake_identity_provider"
 # With SSO on, the owner alone signs in with a password. Everyone else signs in at the identity provider, here a fake one
 # on 127.0.0.1 that goes through the whole code flow.
 class SsoOnlySignInTest < ActionDispatch::IntegrationTest
-  REFUSAL = "Your SSO account has no access to Postie. Ask a Postie user to add you."
+  REFUSAL = "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
 
   setup do
     OmniAuth.config.test_mode = false

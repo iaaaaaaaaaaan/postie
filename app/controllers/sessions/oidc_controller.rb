@@ -10,7 +10,7 @@ class Sessions::OidcController < ApplicationController
       start_new_session_for user, signed_in_with: :sso
       redirect_to after_authentication_url
     else
-      redirect_to new_session_path, alert: "Your SSO account has no access to Postie. Ask a Postie user to add you."
+      redirect_to new_session_path, alert: "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
     end
   end
 
