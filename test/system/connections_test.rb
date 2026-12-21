@@ -90,6 +90,8 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_selector "dialog"
       assert_design "edit connection #{label}, Delete dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
 
+      # The open editor reads itself again when its destination goes, and can find the connection but not the destination.
+      visit "about:blank"
       Destination.destroy_all
       visit new_connection_path
       assert_text "No destinations yet"
