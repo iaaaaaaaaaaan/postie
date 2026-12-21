@@ -52,7 +52,7 @@ module Source::Intake
     signing_secret ? signed(webhook, secret: forged ? SecureRandom.hex : signing_secret) : webhook
   end
 
-  # Makes an event of what a person pasted, as of a webhook: a JSON body, or what a curl command sends. One
+  # Makes an event of what a person pasted, as it makes one of a webhook: a JSON body, or what a curl command sends. One
   # without a signature gets the signature of the source, as a sample does. postie keeps no paste that it refuses, and
   # answers no check of the URL with it. Returns the Event, or a Refusal that says why there is none.
   def paste(text, by:)
