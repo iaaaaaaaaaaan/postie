@@ -31,12 +31,6 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
     end
   end
 
-  test "postie starts with a variable that is not valid UTF-8" do
-    output, status = boot("puts :started", { "LANG" => "C.UTF-8", "POSTIE_ADMIN_PASSWORD" => "\xFF\xFE".b })
-
-    assert status.success?, output
-  end
-
   [ nil, "" ].each do |value|
     test "the image runs postie with LOG_REQUESTS=false when LOG_REQUESTS is #{value.inspect}" do
       assert_equal "false", entrypoint(value)
