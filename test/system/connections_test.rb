@@ -353,11 +353,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     read_again
     find(".flow-gap").send_keys(" not yet")
-    page.execute_script "window.answers = []; document.addEventListener('turbo:before-fetch-response', (event) => answers.push(event.detail.fetchResponse.statusCode))"
+    page.execute_script "window.answers = []; document.addEventListener('turbo:before-fetch-response', (event) => answers.push(event.detail.fetchResponse.response.url))"
 
     connection.destroy!
 
-    Timeout.timeout(CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").include?(404) }
+    Timeout.timeout(CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").any? { it.include?(changes_path) } }
+    assert_current_path edit_connection_path(connection)
     assert_selector ".output-message-body", text: "Saved not yet"
   end
 

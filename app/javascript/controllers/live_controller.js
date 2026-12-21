@@ -97,10 +97,10 @@ export default class extends Controller {
   }
 
   // While postie restarts, the page stays as it is and asks again later. So does one on which a person works, when what it
-  // is about is gone.
+  // is about is gone, and its address leads elsewhere, such as to the change log.
   receive(event) {
-    const { serverError, failed } = event.detail.fetchResponse
-    if (this.started && event.target === document.documentElement && (serverError || (failed && this.hasOwnTarget))) this.wait(event)
+    const { serverError, failed, redirected } = event.detail.fetchResponse
+    if (this.started && event.target === document.documentElement && (serverError || ((failed || redirected) && this.hasOwnTarget))) this.wait(event)
   }
 
   miss(event) {
