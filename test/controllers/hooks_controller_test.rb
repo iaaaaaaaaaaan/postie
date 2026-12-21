@@ -115,6 +115,15 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal text, Event.sole.payload
   end
 
+  test "a body with half of a character is text, or a refused request that the source keeps" do
+    body = "[\"\\ud801#{"7" * 1000}\"]"
+    send_webhook body, "CONTENT_TYPE" => "text/plain"
+    send_webhook body, "CONTENT_TYPE" => "application/json"
+
+    assert_equal [ body ], Event.all.map(&:payload)
+    assert_equal [ [ 400, "The body is not JSON in UTF-8.", body ] ], @source.refused_requests.pluck(:status, :reason, :body)
+  end
+
   test "a form can have what is too much in JSON" do
     value = "#{"7" * 1_001} #{"[" * 1_000_001}"
     send_webhook "order=#{value}", "CONTENT_TYPE" => "application/x-www-form-urlencoded"

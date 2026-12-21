@@ -17,9 +17,13 @@ module Source::Intake
     end
   end
 
-  # Makes an event of an item that postie found itself. No request brought it.
+  # Makes an event of an item that postie found itself. No request brought it, and postie wrote its JSON from an answer that
+  # it read within its limits, so the brackets in its strings do not count. One that is still no JSON for postie is text.
   def add(item)
-    accept Webhook.new(request_method: nil, query_string: nil, body: item.body), kind: sender
+    json = Webhook::Reading.new("json", item.body)
+    reading = json.json? ? json : Webhook::Reading.new("text", JSON.generate(item.body))
+
+    accept Webhook.new(request_method: nil, query_string: nil, body: item.body, reading:), kind: sender
   end
 
   # A webhook as a sender of this kind sends it, signed with the secret of the source when it has one.

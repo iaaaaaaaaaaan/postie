@@ -194,6 +194,16 @@ class WatchTest < ActiveSupport::TestCase
     assert_equal "Deploys", watch.source.reload.name
   end
 
+  test "an item is an event, even with more [ in a string than a sender may send" do
+    watch = watching
+    look watch
+    @ids, @title = [ 3, 2, 1 ], "[" * 1_000_001
+
+    assert_equal [ 200, true, "1 new item became an event." ], look(watch)
+    assert_equal @title, watch.source.events.sole.payload["title"]
+    assert_equal @title, watch.send_newest.payload["title"]
+  end
+
   test "the newest item is an event again when a person asks for it, and only then" do
     watch = watching
     look watch
@@ -309,7 +319,7 @@ class WatchTest < ActiveSupport::TestCase
         elsif request.headers["if-none-match"] == etag
           [ 304, {}, [] ]
         else
-          [ 200, { "etag" => etag }, [ JSON.generate(@ids.map { |id| { id:, title: "Deploy #{id}" } }) ] ]
+          [ 200, { "etag" => etag }, [ JSON.generate(@ids.map { |id| { id:, title: @title || "Deploy #{id}" } }) ] ]
         end
       end
 

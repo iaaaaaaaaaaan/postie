@@ -21,7 +21,7 @@ class Webhook::Reading < Data.define(:read_as, :body)
       if !body.valid_encoding?
         unreadable "The body is not in UTF-8."
       # A number in a text stays text, or the version 2.10 would become 2.1.
-      elsif (!loose || like_json?(body)) && json.json?
+      elsif (!loose || like_json?(body)) && !json.too_many_lists? && json.json?
         json
       elsif loose && body.include?("\0")
         unreadable "The body has a null character."
@@ -49,7 +49,7 @@ class Webhook::Reading < Data.define(:read_as, :body)
         fields = Rack::Utils.parse_query(body).transform_values { |value| value.is_a?(Array) ? value.map(&:to_s) : value.to_s }
         payload = new("payload", fields["payload"]) if fields.one? && fields["payload"].is_a?(String) && like_json?(fields["payload"])
 
-        return payload if payload&.json?
+        return payload if payload && !payload.too_many_lists? && payload.json?
 
         (excess = payload&.excess) ? unreadable(excess) : new("form", JSON.generate(fields))
       rescue Rack::QueryParser::QueryLimitError

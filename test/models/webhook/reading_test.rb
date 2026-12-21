@@ -6,6 +6,7 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
   NOT_JSON = "The body is not JSON in UTF-8."
   TOO_DEEP = "The JSON has more than 90 levels inside each other, which is all that postie reads."
   LONG_NUMBER = "The JSON has a number of more than 1,000 digits, which is more than postie reads."
+  HALF = "[\"\\ud801#{"7" * 1000}\"]" # half of a character, and the digits of a long number after it
 
   [
     [ '{"a":1}', nil, "json", { "a" => 1 } ],
@@ -32,7 +33,9 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "[\"\\\" #{"7" * 1001}\"]", "application/json", "json", [ "\" #{"7" * 1001}" ] ],
     [ "[\"\\u#{"0" * 3}4#{"7" * 2_000}\"]", "application/json", "json", [ "\u0004#{"7" * 2_000}" ] ],
     [ "[#{"7" * 1001}]", TEXT, "text", "[#{"7" * 1001}]" ],
-    [ "[" * 1_000_001, TEXT, "text", "[" * 1_000_001 ]
+    [ "[" * 1_000_001, TEXT, "text", "[" * 1_000_001 ],
+    [ HALF, TEXT, "text", HALF ],
+    [ "payload=#{CGI.escape(HALF)}", FORM, "form", { "payload" => HALF } ]
   ].each do |body, content_type, read_as, payload|
     test "#{body.inspect.truncate(30)} that came as #{content_type.inspect} is read as #{read_as}" do
       reading = Webhook::Reading.of(body, content_type)
@@ -59,6 +62,8 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "[#{"{}," * 1_000_000}{}]", "application/json", 400, "The JSON has more than 1,000,000 [ and {, which is more than postie reads." ],
     [ "[\"#{"[" * 1_000_001}\"]", "application/json", 400, "The JSON has more than 1,000,000 [ and {, which is more than postie reads." ],
     [ "[#{"7" * 1001}\"#{"\\\"" * 32_000}\\", "application/json", 400, NOT_JSON ],
+    [ HALF, "application/json", 400, NOT_JSON ],
+    [ "{\"a\":\"\\uD999#{"7" * 1000}\"}", nil, 400, NOT_JSON ],
     [ "a\0", TEXT, 400, "The body has a null character." ],
     [ "a=\0", FORM, 400, "The body has a null character." ],
     [ "a=%FF", FORM, 400, "The form is not in UTF-8." ],
