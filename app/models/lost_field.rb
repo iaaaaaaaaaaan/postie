@@ -29,6 +29,15 @@ class LostField < ApplicationRecord
     open.select(&:missed?).presence || open
   end
 
+  # What became of the events that these counted, by connection: { connection id => [ [ status, event id ] ] }, and the
+  # failed ones that a destination refused, { connection id => [ [ event id ] ] }. Two queries for any number of them.
+  def self.outcomes(lost)
+    deliveries = Delivery.where(connection_id: lost.map(&:connection_id).uniq, event_id: lost.flat_map(&:event_ids).uniq)
+
+    [ deliveries.pluck(:connection_id, :status, :event_id), deliveries.failed.where.associated(:attempts).distinct.pluck(:connection_id, :event_id) ]
+      .map { |rows| rows.group_by(&:first).transform_values { |some| some.map { it.drop(1) } } }
+  end
+
   def close
     update!(closed_at: Time.current)
   end

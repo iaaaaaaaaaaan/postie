@@ -2,6 +2,7 @@
 <% source, unsettled = changed_shape.source, changed_shape.unsettled %>
 <% lost = unsettled.presence || changed_shape.lost %>
 <% tone = UiHelper::TONES.fetch(unsettled.any? ? :warning : :success) %>
+<% outcomes = LostField.outcomes(changed_shape.lost.select(&:missed?)) %>
 <section class="<%= token_list "alert", tone[:class] %>" aria-labelledby="<%= dom_id source, :changed_shape %>">
   <%= ui_icon tone[:icon] %>
   <div>
@@ -11,7 +12,7 @@
     <ul class="wire-readers">
       <% changed_shape.connections.each do |connection, news| %>
         <li>
-          <p><%= shape_effect news, who: "The message to #{connection.destination.name}" %></p>
+          <p><%= shape_effect news, who: "The message to #{connection.destination.name}", outcomes: %></p>
           <% if moves_of(news) %>
             <%= ui_button use_instead(news), href: edit_connection_path(connection, fix: 1), size: :sm %>
           <% elsif !news.all?(&:settled?) %>

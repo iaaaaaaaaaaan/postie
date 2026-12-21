@@ -23,12 +23,13 @@ module LostFieldsHelper
   end
 
   # "This message reads sender.login, so 3 messages went out with a blank. 2 messages with a blank did not arrive."
-  def shape_effect(lost, who:)
+  # The wire gives the outcomes of all the connections of a source, as LostField.outcomes has them.
+  def shape_effect(lost, who:, outcomes: nil)
     missed = lost.select(&:missed?)
     return standing_of(lost, who) if missed.empty?
 
     many = LostField.innermost(missed).many?
-    words, refused = effects_on(missed, many)
+    words, refused = effects_on(missed, many, outcomes || LostField.outcomes(missed))
     words = words.any? ? ", so #{words.to_sentence}" : (", and has not missed #{many ? "them" : "it"} yet" if refused.nil?)
 
     safe_join [ "#{who} reads ", field_names(LostField.innermost(missed).map(&:path)), words, ".", *refused, *(" Choose another field, or a text to use when it is empty." if moves_of(missed).nil?) ]
@@ -73,11 +74,11 @@ module LostFieldsHelper
 
     # What became of the events that lack a field, each counted once, and a sentence of its own for the messages that the
     # destination did not take: these can have failed for another reason than the blank.
-    def effects_on(lost, many)
+    def effects_on(lost, many, (statuses, refusals))
       reads = lost.each_with_object(Hash.new { |all, id| all[id] = [] }) { |one, all| one.event_ids.each { all[it] |= one.read_as } }
-      deliveries = Delivery.where(connection_id: lost.first.connection_id, event_id: reads.keys)
-      refused = deliveries.failed.where.associated(:attempts).distinct.pluck(:event_id)
-      ended = deliveries.pluck(:status, :event_id).group_by(&:first).transform_values { |some| some.map { |_, id| [ id, reads[id] ] } }
+      connection = lost.first.connection_id
+      refused = refusals.fetch(connection, []).flatten
+      ended = statuses.fetch(connection, []).select { |_, id| reads.key?(id) }.group_by(&:first).transform_values { |some| some.map { |_, id| [ id, reads[id] ] } }
       blank = ->(status) { ended.fetch(status, []).select { |_, how| how.include?("text") } }
 
       others = ended.fetch("delivered", []) - blank.("delivered")

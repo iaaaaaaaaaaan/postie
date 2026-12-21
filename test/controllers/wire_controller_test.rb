@@ -438,6 +438,25 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
+  test "the wire reads what became of the messages of all alarmed connections of a source at once" do
+    connections = Array.new(5) { connect(@github, "team-#{it}") }
+    events = [ :delivered, :skipped, :failed ].map { |outcome| receive_event(@github, connections.index_with { outcome }) }
+
+    two, five = [ 2, 5 ].map do |count|
+      LostField.delete_all
+      connections.first(count).each { lose(it, "body.sender.login", event_ids: events.map(&:id)) }
+      get root_path
+      assert_equal [ "The message to team-0 reads sender.login, so 1 message went out with a blank and 1 event went nowhere. 1 message with a blank did not arrive. " \
+        "Choose another field, or a text to use when it is empty." ] * count, css_select(".wire-readers li p").map { it.text.squish }.map { it.sub(/team-\d/, "team-0") }
+
+      queries = 0
+      ActiveSupport::Notifications.subscribed(->(*) { queries += 1 }, "sql.active_record") { get root_path }
+      queries
+    end
+
+    assert_equal two, five
+  end
+
   test "a wire with odd filters is the whole wire" do
     event = receive_event(@github)
 
