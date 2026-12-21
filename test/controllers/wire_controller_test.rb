@@ -458,7 +458,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "section[aria-labelledby]", count: 1 do
+    assert_select "section[aria-labelledby=changed_shape_source_#{@github.id}]", count: 1 do
       assert_select "h2", "2 fields are missing from the events of github"
       assert_select ".alert-body", "For about 3 hours, push events have come without sender.login and number, and with actor.login instead."
       assert_equal [
