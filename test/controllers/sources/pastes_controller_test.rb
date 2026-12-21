@@ -72,6 +72,20 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_empty @source.url_checks
   end
 
+  test "create says that the source is gone, when another tab deleted it" do
+    @source.destroy!
+
+    post source_pastes_path(@source), params: { paste: { text: %({"zen": "Keep it simple."}) } }, headers: TURBO
+
+    assert_redirected_to changes_path(at: "source:#{@source.id}")
+    follow_redirect!
+    assert_select ".alert", "This source is deleted."
+    assert_empty Event.all
+
+    post source_pastes_path(0), params: { paste: { text: "{}" } }
+    assert_response :not_found
+  end
+
   test "create says why without Turbo too" do
     post source_pastes_path(@source), params: { paste: { text: "Deploy is done" } }, headers: { "Referer" => "http://#{host}#{root_path}" }
 

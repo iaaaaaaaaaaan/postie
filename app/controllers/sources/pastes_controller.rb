@@ -1,4 +1,6 @@
 class Sources::PastesController < ApplicationController
+  include DeletionKnown
+
   def create
     @source = Source.find(params[:source_id])
     @text = params.dig(:paste, :text).to_s
@@ -14,4 +16,8 @@ class Sources::PastesController < ApplicationController
       end
     end
   end
+
+  private
+    # A page can still wait for a source that is deleted elsewhere.
+    def place_in_log = "source:#{params[:source_id]}"
 end
