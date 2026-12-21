@@ -239,7 +239,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit connections_path
     click_on "Pause"
     assert_text "New events wait here until you resume."
-    assert_equal "Resume, github to deploys", page.active_element["aria-label"]
+    assert_selector "button[aria-label='Resume, github to deploys']:focus"
     2.times { sources(:github).events.create!(headers: {}, body: "{}") }
     perform_enqueued_jobs
     assert_empty slack.messages
@@ -290,7 +290,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "New events wait here until you resume."
     assert connection.reload.paused?
     assert_selector ".output-message-body", text: "Saved not yet"
-    assert_equal "Resume, github to deploys", page.active_element["aria-label"]
+    assert_selector "button[aria-label='Resume, github to deploys']:focus"
 
     click_on "Save"
     assert_text "Updated github to deploys."
@@ -309,7 +309,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".shell-place", text: "1 of 2 paused", wait: CATCH_UP
     shop.pause
     assert_selector ".badge", text: "Paused", count: 2, wait: CATCH_UP
-    assert_equal "Resume, github to deploys", page.active_element["aria-label"]
+    assert_selector "button[aria-label='Resume, github to deploys']:focus"
     assert_equal place, row.rect.y
 
     github.reload.resume
