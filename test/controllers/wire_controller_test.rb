@@ -151,6 +151,21 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".guide a[href=?]", source_path(@github), "See its URL"
   end
 
+  test "a source about to go with every event leaves the first run without a step on the wire, until it is gone" do
+    receive_event(@github)
+    @github.delete_later
+
+    get root_path
+    assert_response :success
+    assert_select ".line", /github/
+    assert_select ".guide, .beacon", 0
+
+    Change.last.update_columns(deletes_at: 1.second.ago)
+    Change.last.finish_deletion
+    get root_path
+    assert_select ".beacon h1", "Send a webhook here"
+  end
+
   test "the wire says that the first message arrived, for an hour" do
     connection = connect(@github)
     event = receive_event(@github, { connection => :delivered })

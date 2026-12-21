@@ -14,7 +14,8 @@
       <h1 class="page-header-title">The wire</h1>
       <p class="wire-rate"><%= wire_rate %></p>
     </header>
-    <%= render "wire/first_#{first_run.step}" unless first_run.over? %>
+    <%# What is about to be deleted can put the first run back before the wire had events. The wire says nothing of it then. %>
+    <%= render "wire/first_#{first_run.step}" if first_run.step.in?(%i[ place message done ]) %>
 
     <%= render partial: "wire/changed_shape", collection: changed_shapes %>
     <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
