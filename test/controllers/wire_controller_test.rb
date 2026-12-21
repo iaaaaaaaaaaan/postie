@@ -95,6 +95,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     without_mail { get root_path }
     assert_select ".guide a.button-primary[href=?]", new_connection_path(source_id: event.source_id, destination_id: destination), "deploys"
     assert_select ".guide a", text: "Mail", count: 0
+
+    destination.delete_later
+    without_mail { get root_path }
+    assert_select ".guide a", text: "deploys", count: 0
   end
 
   test "a first connection offers the event that came before it, and the wire says what becomes of it" do
@@ -147,6 +151,21 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".guide a[href=?]", source_path(@github), "See its URL"
   end
 
+  test "a source about to go with every event leaves the first run without a step on the wire, until it is gone" do
+    receive_event(@github)
+    @github.delete_later
+
+    get root_path
+    assert_response :success
+    assert_select ".line", /github/
+    assert_select ".guide, .beacon", 0
+
+    Change.last.update_columns(deletes_at: 1.second.ago)
+    Change.last.finish_deletion
+    get root_path
+    assert_select ".beacon h1", "Send a webhook here"
+  end
+
   test "the wire says that the first message arrived, for an hour" do
     connection = connect(@github)
     event = receive_event(@github, { connection => :delivered })
@@ -157,6 +176,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".guide", /deploys has your first message.*Slack answered 200 OK\. Each new event from github goes there by itself/m
     assert_select ".guide a[href=?]", event_path(event), "See what was sent"
     assert_select ".guide a", text: "See the URL", count: 0
+
+    @github.delete_later
+    get root_path
+    assert_select ".guide", /deploys has your first message/
+    assert_select ".guide", { text: /goes there/, count: 0 }, "github is about to be deleted"
+    Change::Undo.new(Change.last, by: users(:one)).run
 
     event.update!(headers: { "user-agent" => "postie" })
     receive_event(@github, { connection => :failed })
@@ -259,6 +284,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
     assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
     assert_select ".wire-note a[href=?]", new_connection_path(source_id: @github), "Send it somewhere"
+
+    @github.delete_later
+    get root_path
+    assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
+    assert_select ".wire-note a", false, "a connection to what is about to go would be refused"
   end
 
   test "a line of an event that was refused first says so" do
@@ -455,6 +485,33 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_equal two, five
+  end
+
+  test "a message that is about to go says so where a field is gone, instead of a way to change it" do
+    freeze_time
+    receive_event(@github)
+    lose(connection = connect(@github, "deploys"), "body.number")
+    connection.destination.delete_later
+
+    get root_path
+    assert_equal [ "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. deploys is deleted in 30 s, with 1 connection." ],
+      css_select(".wire-readers li").map { it.text.squish }
+    assert_select ".wire-readers a", 0
+    assert_select ".wire-readers [data-controller=countdown]", 1
+  end
+
+  test "the wire listens for the first event of a source that stays, and asks what sends when none does" do
+    newest, other = [ @github, @shop ].sort_by(&:id).reverse
+    newest.delete_later
+
+    get root_path
+    assert_select ".beacon h1", "Send a webhook here"
+    assert_includes css_select(".beacon").text, hook_url(other.token)
+    assert_not_includes css_select(".beacon").text, hook_url(newest.token)
+
+    other.delete_later
+    get root_path
+    assert_select ".beacon h1", "What should postie listen to?"
   end
 
   test "a wire with odd filters is the whole wire" do

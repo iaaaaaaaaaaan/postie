@@ -6,6 +6,7 @@ module Watch::SignIn
   KINDS = { "none" => "No sign-in", "bearer" => "Bearer token", "basic" => "User and password", "header" => "A header of its own" }
   FIELDS = { "bearer" => %w[ token ], "basic" => %w[ user password ], "header" => %w[ header_name header_value ] }
   SECRETS = { "bearer" => %w[ token ], "basic" => %w[ user password ], "header" => %w[ header_value ] } # Some APIs take a key as the user.
+  SHOWN = FIELDS.values.flatten - SECRETS.values.flatten
   OWN_HEADERS = /\A(accept|accept-encoding|connection|content-length|host|if-modified-since|if-none-match|range|transfer-encoding|user-agent)\z/i
   ONE_LINE = { format: { without: /[\r\n\0]/, message: "must be one line" }, length: { maximum: 4096 } }
 

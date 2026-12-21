@@ -1,6 +1,6 @@
 # A URL that postie looks at for a source, because nothing there sends webhooks. Each new item there becomes an event.
 class Watch < ApplicationRecord
-  include SignIn
+  include Recorded, SignIn
 
   EVERY = 5..1.day.in_minutes.to_i
   LONGEST_WAIT = 6.hours
@@ -10,6 +10,8 @@ class Watch < ApplicationRecord
   has_many :seen_items, dependent: :delete_all
 
   encrypts :url
+  records_changes of: :source, shows: %i[ every sign_in ], types: %i[ url items_path id_path ], hides: %i[ credentials ],
+    skips: %i[ source_id etag last_modified looked_at next_look_at failures ]
 
   delegate :name, :name=, :name_changed?, to: :source
 
@@ -61,11 +63,25 @@ class Watch < ApplicationRecord
     url_changed? || items_path_changed? || id_path_changed?
   end
 
+  # An undo and a deletion lock the source like this too. With a weaker lock, an undo would not see what this saves meanwhile.
   def change(attributes)
-    in_turn do
+    in_turn(Change::LOCK) do
       assign_attributes(attributes)
       assign_attributes(next_look_at: Time.current, failures: 0) if changed?
       save
+    end
+  end
+
+  # The change log knows the credentials one by one. It takes each for a secret, unless SignIn says that a form shows it.
+  def setup_values
+    { **super.except("credentials"), **credentials.compact_blank }
+  end
+
+  def side_of(name, value)
+    if value.nil? then super
+    elsif name == "url" then Change::Side.address(value)
+    elsif name.in?(SHOWN) then Change::Side::TYPED
+    else super
     end
   end
 
@@ -97,7 +113,7 @@ class Watch < ApplicationRecord
 
   # Makes an event of the newest item, for a person who wants to see one now. Returns nil when the URL lists nothing.
   def send_newest
-    in_turn do
+    in_turn("FOR KEY SHARE") do
       items = listing.items
 
       items.first&.then do |item|
@@ -108,10 +124,14 @@ class Watch < ApplicationRecord
   end
 
   private
+    def words_for(name, value)
+      name == "sign_in" ? KINDS[value] : super
+    end
+
     # Waits for a look that runs, or that one would note the items of the old URL for the new one. A deletion locks the source
     # before the watch, so this does too.
-    def in_turn(&)
-      source.with_lock("FOR KEY SHARE") { with_lock(&) }
+    def in_turn(lock, &)
+      source.with_lock(lock) { with_lock(&) }
     end
 
     def listing_in(answer)

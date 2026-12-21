@@ -4,6 +4,7 @@
       ui_button("Edit", href: edit_source_path(@source)),
       render("sources/delete_dialog", source: @source)
     ]) %>
+<%= render "changes/here", thing: @source %>
 
 <%= render "ui/panel", title: "Webhook URL", actions: render("sources/replace_url_dialog", source: @source) do %>
   <div class="stack">

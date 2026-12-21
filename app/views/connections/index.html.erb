@@ -1,11 +1,15 @@
 <% content_for :title, "Connections" %>
-<%= render "ui/page_header", title: "Connections", actions: ui_button("New connection", href: new_connection_path, icon: :plus, variant: :primary) %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= render "ui/page_header", title: "Connections", actions: safe_join([ changes_button("connection"), ui_button("New connection", href: new_connection_path, icon: :plus, variant: :primary) ]) %>
 
 <%= render "ui/panel" do %>
   <% if @connections.any? %>
     <ul class="list">
       <% @connections.each do |connection| %>
-        <li class="list-item"><%= link_to connection.name, edit_connection_path(connection), class: "list-title" %></li>
+        <li class="list-item">
+          <%= link_to connection.name, edit_connection_path(connection), class: "list-title" %>
+          <div class="list-details"><%= render "changes/newest", thing: connection, change: @changes[connection] %></div>
+        </li>
       <% end %>
     </ul>
   <% else %>

@@ -1,8 +1,11 @@
 class SourcesController < ApplicationController
+  include DeletionKnown
+
   before_action :set_source, only: %i[ show edit update destroy ]
 
   def index
     @sources = Source.includes(:watch).order(:name)
+    @changes = Change.newest_of(@sources)
   end
 
   def show
@@ -40,8 +43,8 @@ class SourcesController < ApplicationController
   end
 
   def destroy
-    @source.destroy!
-    redirect_to sources_path, status: :see_other, notice: "Deleted #{@source.name}."
+    @source.delete_later
+    redirect_to sources_path, status: :see_other, notice: "Deleting #{@source.name}. Undo takes that back."
   end
 
   private

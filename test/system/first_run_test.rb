@@ -57,6 +57,37 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".guide", text: "billing has your first message"
   end
 
+  test "the wire says by itself that a connection is about to go, that it stays, and that it went" do
+    source = Source.create!(name: "Shop orders")
+    receive_event(source)
+    connection = connect(source, "Team chat")
+    sign_in_as users(:one)
+    assert_selector ".guide", text: "Shop orders is connected to Team chat"
+    page.execute_script "window.firstDocument = true"
+
+    connection.delete_later
+    assert_selector ".guide-title", text: "Where should it go?", wait: 10
+    assert_no_text "from now on"
+
+    Change::Undo.new(Change.last, by: users(:two)).run
+    assert_selector ".guide", text: "Shop orders is connected to Team chat", wait: 10
+
+    connection.delete_later
+    assert_selector ".guide-title", text: "Where should it go?", wait: 10
+    Change.last.update_columns(deletes_at: 1.second.ago)
+    Change.last.finish_deletion
+    assert_selector ".guide-title", text: "Where should it go?"
+    assert_selector ".guide a", text: "Team chat", wait: 10
+
+    source.delete_later
+    assert_no_selector ".guide", wait: 10
+    assert_no_text "is connected to"
+    Change.last.update_columns(deletes_at: 1.second.ago)
+    Change.last.finish_deletion
+    assert_selector "h1", text: "What should postie listen to?", wait: 10
+    assert page.evaluate_script("window.firstDocument")
+  end
+
   test "a person whose service sends no webhooks gets to a first message with the newest item at its URL" do
     site = start_endpoint { [ 200, {}, [ JSON.generate([ { id: 2, title: "Version 2" }, { id: 1, title: "Version 1" } ]) ] ] }
     sign_in_as users(:one)

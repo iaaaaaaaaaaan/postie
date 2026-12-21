@@ -27,6 +27,9 @@ gem "loofah", "~> 2.25"
 gem "omniauth_openid_connect", ">= 0.8.2"
 gem "omniauth-rails_csrf_protection", "~> 2.0"
 
+# Knows which part of a host somebody registered, for the change log [https://github.com/weppos/publicsuffix-ruby]
+gem "public_suffix", "~> 7.1"
+
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
 

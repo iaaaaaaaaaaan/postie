@@ -1,7 +1,10 @@
 <% connection, event = first_run.connection, first_run.event %>
 <% source, destination = connection.source, connection.destination %>
 <%= render layout: "wire/guide", locals: { title: "#{destination.name} has your first message", done: 4 } do %>
-  <p role="status"><%= answer_in_full first_run.message %> Each new event from <strong><%= source.name %></strong> goes there by itself from now on.</p>
+  <p role="status">
+    <%= answer_in_full first_run.message %>
+    <% if first_run.goes_on? %>Each new event from <strong><%= source.name %></strong> goes there by itself from now on.<% end %>
+  </p>
   <% if event.sample? %>
     <p>This event was a sample. For real ones, the sender needs the URL of <strong><%= source.name %></strong>.</p>
   <% end %>

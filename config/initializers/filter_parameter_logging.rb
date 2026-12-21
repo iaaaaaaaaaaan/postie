@@ -4,9 +4,14 @@
 # Use this to limit dissemination of sensitive information.
 # See the ActiveSupport::ParameterFilter documentation for supported notations and behaviors.
 Rails.application.config.filter_parameters += [
-  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc, :webhook_url, "watch.url", "watch.user", :request_body, :response_body, :query_string, :request_line, :request_headers, :header_value, :transform, :last_error, /\A(body|code|headers)\z/
+  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc, :webhook_url, :request_body, :response_body, :query_string, :request_line, :request_headers, :header_value, :transform, :last_error, /\A(body|code|headers)\z/
 ]
 
-# What can be a credential of a destination, or have one in it: a key as the user or in the query of a URL, and the address
-# of a channel, where anyone can post who knows it.
-Rails.application.config.filter_parameters += %w[ destination.user destination.url destination.address ]
+# Whatever a person sets for a destination or for a watched URL besides its name, also in a field that comes later. An
+# address can have a key in any part of it, and a key can be in the wrong field.
+Rails.application.config.filter_parameters += [ /\A(?:destination|watch)\.(?!name\z)/ ]
+# The lines of the queries have the columns alone. These two are typed and are not encrypted.
+Rails.application.config.filter_parameters += [ /\A(?:items|id)_path\z/ ]
+
+# A person is in the change log by their email address.
+Rails.application.config.filter_parameters += [ /\A(actor|subject)_name\z/ ]

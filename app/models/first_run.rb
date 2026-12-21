@@ -10,9 +10,9 @@ class FirstRun
     @step ||=
       if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) then :over
       elsif message then :done
-      elsif Source.none? then :source
-      elsif Event.none? then :event
-      elsif Connection.none? then :place
+      elsif sources.none? then :source
+      elsif events.none? then :event
+      elsif connections.none? then :place
       else :message
       end
   end
@@ -32,7 +32,7 @@ class FirstRun
   def delivery
     return @delivery if defined?(@delivery)
 
-    @delivery = Delivery.order(:id).last
+    @delivery = Delivery.where(connection: connections).order(:id).last
   end
 
   # A message that its destination did not take, so a person has to change the connection or the destination.
@@ -41,21 +41,32 @@ class FirstRun
   end
 
   def connection
-    (message || delivery)&.connection || Connection.order(:id).last
+    (message || delivery)&.connection || connections.order(:id).last
   end
 
   # What the next step is about: the event of the delivery, or else the newest one that can go out.
   def event
-    @event ||= begin
-      events = Event.described.newest_first
-
+    @event ||=
       if sent = message || delivery
-        events.find(sent.event_id)
+        Event.described.find(sent.event_id)
       elsif connection
-        events.find_by(source_id: connection.source_id)
+        events.described.newest_first.find_by(source_id: connection.source_id)
       else
-        events.first
+        events.described.newest_first.first
       end
-    end
   end
+
+  # Whether new events go on to where the first one went, which may be about to be deleted.
+  def goes_on?
+    connections.exists?(connection.id)
+  end
+
+  private
+    # What is about to be deleted is gone already for the first run: nothing should count on it.
+    def sources = Source.staying
+    def connections = Connection.staying
+
+    def events
+      Event.where(source: sources)
+    end
 end

@@ -43,6 +43,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 ## Features
 
 - [Arrivals](./arrivals.md) covers what reaches `/hooks/<token>` in another way than one webhook with JSON: form fields, plain text, repeats, and the checks that some senders make of the URL.
+- [Changes](./changes.md) covers `/changes`, where signed-in users see who changed what in the setup, and what it was before, and take a change back, also a deletion.
 - [Chats and mail](./chats.md) covers the destinations that take a message besides Slack, with their threads and mentions.
 - [Component gallery](./component-gallery.md) covers `/components` and `/components/explorer`, the development-only samples of the UI components.
 - [Connections](./connections.md) covers `/connections`, where signed-in users decide which webhooks go to which destination, and the messages that arrive there.

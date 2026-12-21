@@ -17,7 +17,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     get destinations_path
 
     assert_equal [ [ "alerts", edit_destination_path(alerts) ], [ "deploys", edit_destination_path(@destination) ] ],
-      css_select(".list a").map { |link| [ link.text, link["href"] ] }
+      css_select(".list-title").map { |link| [ link.text, link["href"] ] }
     assert_select ".empty-state", false
     assert_select "nav [aria-current=page]", /Destinations/
   end
@@ -82,6 +82,15 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     Connection.create!(source: sources(:github), destination: @destination, transform: sending("Hello"))
     get edit_destination_path(@destination)
+    assert_select "a", text: "Connect it", count: 0
+  end
+
+  test "edit leads on to no connection while the destination is about to go, because the connection would be refused" do
+    Connection.where(destination: @destination).delete_all
+    @destination.delete_later
+    get edit_destination_path(@destination)
+
+    assert_select ".going", /is deleted in/
     assert_select "a", text: "Connect it", count: 0
   end
 
@@ -310,7 +319,11 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     delete destination_path(@destination)
 
     assert_redirected_to destinations_path
-    assert_equal "Deleted deploys.", flash[:notice]
+    assert_equal "Deleting deploys. Undo takes that back.", flash[:notice]
+    assert_equal 2, Destination.count
+
+    travel 31.seconds
+    perform_enqueued_jobs
     assert_equal [ alerts ], Destination.all
   end
 end

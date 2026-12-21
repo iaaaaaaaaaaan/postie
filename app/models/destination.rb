@@ -2,7 +2,7 @@
 # setup, its request and the reading of its answers, and an entry in app/javascript/transform/edges.js,
 # with what the editor of a connection needs. The screens draw both as they are.
 class Destination < ApplicationRecord
-  include Nameable, Setup
+  include Deletable, Nameable, Recorded, Setup
 
   KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail GithubIssues Linear Sqs S3 Http ]
 
@@ -22,6 +22,7 @@ class Destination < ApplicationRecord
 
   serialize :config, coder: JSON, type: Hash
   encrypts :config
+  records_changes names: %i[ name ], shows: %i[ type ], hides: %i[ config ]
 
   class << self
     def kinds = KINDS.map { const_get(it) }
@@ -54,4 +55,31 @@ class Destination < ApplicationRecord
 
   # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
   def signed? = false
+
+  def goes_along
+    Connection.where(destination: self).includes(:source, :destination)
+  end
+
+  # The change log knows the fields one by one.
+  def setup_values
+    { **super.except("config"), **config.compact_blank }
+  end
+
+  # Of the config, the log keeps what a person picked from a list, and nothing that they typed, whatever the field is for.
+  # That holds for the fields of a new kind too.
+  def side_of(name, value)
+    field = fields.find { it.name.to_s == name }
+    return super if field.nil? || field.secret || value.nil?
+
+    case field.as
+    when :select then field.choices.key?(value) ? Change::Side.whole(value, field.choices[value]) : Change::Side::TYPED
+    when :url, :email then Change::Side.address(value)
+    else Change::Side::TYPED
+    end
+  end
+
+  private
+    def words_for(name, value)
+      name == "type" ? title : super
+    end
 end

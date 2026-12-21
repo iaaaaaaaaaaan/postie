@@ -1,5 +1,6 @@
 <% content_for :title, "Sources" %>
-<%= render "ui/page_header", title: "Sources", actions: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= render "ui/page_header", title: "Sources", actions: safe_join([ changes_button("source"), ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) ]) %>
 
 <%= render "ui/panel" do %>
   <% if @sources.any? %>
@@ -15,6 +16,7 @@
           <% elsif source.checker %>
             <span><%= ui_badge "Needs a secret", tone: :warning, icon: :alert %></span>
           <% end %>
+          <div class="list-details"><%= render "changes/newest", thing: source, change: @changes[source] %></div>
         </li>
       <% end %>
     </ul>

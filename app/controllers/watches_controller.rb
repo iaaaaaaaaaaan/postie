@@ -1,5 +1,5 @@
 class WatchesController < ApplicationController
-  include WatchParams
+  include DeletionKnown, WatchParams
 
   before_action -> { @watch = Watch.find(params[:id]) }, only: %i[ edit update ]
 
@@ -29,4 +29,8 @@ class WatchesController < ApplicationController
       render :edit, status: :unprocessable_content
     end
   end
+
+  private
+    # The log has a watch under its source.
+    def place_in_log = "source:#{Change.at(super).pick(:subject_id)}"
 end

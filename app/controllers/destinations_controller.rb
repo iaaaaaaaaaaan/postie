@@ -1,8 +1,11 @@
 class DestinationsController < ApplicationController
+  include DeletionKnown
+
   before_action :set_destination, only: %i[ edit update destroy ]
 
   def index
     @destinations = Destination.order(:name)
+    @changes = Change.newest_of(@destinations)
   end
 
   def new
@@ -31,8 +34,8 @@ class DestinationsController < ApplicationController
   end
 
   def destroy
-    @destination.destroy!
-    redirect_to destinations_path, status: :see_other, notice: "Deleted #{@destination.name}."
+    @destination.delete_later
+    redirect_to destinations_path, status: :see_other, notice: "Deleting #{@destination.name}. Undo takes that back."
   end
 
   private

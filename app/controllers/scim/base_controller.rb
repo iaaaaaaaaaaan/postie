@@ -19,7 +19,7 @@ class Scim::BaseController < ActionController::Metal
     end
   end
 
-  before_action :authenticate
+  before_action :authenticate, :name_the_client
 
   rescue_from(Error) { |error| render_error error.status, error.message, error.scim_type }
   rescue_from(JSON::ParserError, ActionController::BadRequest) { render_error :bad_request, "The body is not JSON, or the request is not UTF-8.", "invalidSyntax" }
@@ -35,6 +35,11 @@ class Scim::BaseController < ActionController::Metal
 
       headers["WWW-Authenticate"] = "Bearer"
       render_error :unauthorized, "The bearer token is missing or wrong."
+    end
+
+    # For the change log. Everyone who has the token can say so, as everyone who has it can change the users.
+    def name_the_client
+      Current.actor = request.user_agent.to_s.start_with?("Okta") ? "Okta" : "SCIM"
     end
 
     def start_index

@@ -25,6 +25,9 @@ class PasswordsController < ApplicationController
   def update
     @user.assign_attributes(params.expect(user: [ :password, :password_confirmation ]))
 
+    # Nobody is signed in, but the link went to this person only.
+    Current.actor = @user
+
     if @user.save(context: :set_password)
       @user.sessions.destroy_all
       redirect_to new_session_path, notice: "Password has been set."

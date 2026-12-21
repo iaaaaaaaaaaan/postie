@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_000908) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_043233) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -27,6 +27,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000908) do
     t.string "request_line"
     t.jsonb "request_headers"
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
+  end
+
+  create_table "changes", force: :cascade do |t|
+    t.string "subject_type", null: false
+    t.bigint "subject_id", null: false
+    t.string "subject_name", null: false
+    t.string "action", null: false
+    t.text "aspects"
+    t.string "places", null: false, array: true
+    t.bigint "actor_id"
+    t.string "actor_name", null: false
+    t.bigint "undoes_id"
+    t.datetime "deletes_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_changes_on_created_at"
+    t.index ["deletes_at"], name: "index_changes_on_deletes_at", where: "(deletes_at IS NOT NULL)"
+    t.index ["places"], name: "index_changes_on_places", using: :gin
+    t.index ["subject_type", "subject_id"], name: "index_changes_on_subject_type_and_subject_id"
+    t.index ["undoes_id"], name: "index_changes_on_undoes_id", unique: true
   end
 
   create_table "connection_versions", force: :cascade do |t|

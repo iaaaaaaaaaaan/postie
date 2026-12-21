@@ -66,4 +66,14 @@ class OpenPagesTest < ActionCable::TestCase
   ensure
     Turbo::StreamsChannel.singleton_class.remove_method(:broadcast_refresh_to)
   end
+
+  test "a deletion is a signal to the wire when it is announced, taken back and done" do
+    source = sources(:shop)
+
+    assert_broadcasts("wire", 1) { source.delete_later }
+    assert_broadcasts("wire", 1) { Change::Undo.new(Change.last, by: users(:one)).run }
+    source.delete_later
+    Change.last.update_columns(deletes_at: 1.second.ago)
+    assert_broadcasts("wire", 1) { Change.last.finish_deletion }
+  end
 end

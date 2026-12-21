@@ -37,5 +37,12 @@ class RecurringTest < ActiveSupport::TestCase
       assert_equal "JudgeShapesJob", task["class"]
       assert_equal "* * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
     end
+
+    test "the queue finishes every deletion that is due, and keeps the change log small, in #{environment}" do
+      tasks = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).fetch(environment)
+
+      assert_equal [ "Change.finish_deletions", "Change.expire" ], tasks.values_at("finish_deletions", "expire_changes").map { it["command"] }
+      assert_equal [ "* * * * *", "52 * * * *" ], tasks.values_at("finish_deletions", "expire_changes").map { Fugit.parse(it["schedule"], multi: :fail).to_cron_s }
+    end
   end
 end

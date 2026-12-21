@@ -1,0 +1,25 @@
+# A person has a short time to take a deletion back. Until it is over, the record is there and works as before, so nothing
+# is lost, whatever comes in meanwhile. Then it goes for good, with all that belongs to it.
+module Deletable
+  extend ActiveSupport::Concern
+
+  TIME_TO_TAKE_BACK = 30.seconds
+
+  class_methods do
+    # What is not about to go. Nothing new should count on the rest.
+    def staying
+      where.not(id: Change.leaving.where(subject_type: polymorphic_name).select(:subject_id))
+    end
+  end
+
+  # A second press gives no more time.
+  def delete_later
+    with_lock(Change::LOCK) do
+      announce_deletion at: TIME_TO_TAKE_BACK.from_now unless going?
+    end
+  end
+
+  def going?
+    Change.leaving.exists?(subject: self)
+  end
+end

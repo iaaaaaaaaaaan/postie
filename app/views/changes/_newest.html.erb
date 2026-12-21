@@ -1,0 +1,16 @@
+<%# What a list says at a thing: that it is about to go, or the last change there, with the way to the others. -%>
+<%# locals: (thing:, change:) -%>
+<% if change&.deletes_at? && change.about?(thing) %>
+  <%= render "changes/going", change: %>
+<% elsif change %>
+  <%= link_to changes_path(at: thing.change_place), class: "last-change" do %>
+    <%= ui_icon :clock %>
+    <span>
+      <% if change.deletes_at? %>
+        <%= change.subject_name %> is deleted <%= countdown_to change %> by <%= change.actor_name %><%= ", and this with it" if change.takes?(thing) %>
+      <% else %>
+        <%= change.done %> by <%= change.actor_name %> <%= ago change.created_at %><%= " · #{change.subject_name}" unless change.about?(thing) %>
+      <% end %>
+    </span>
+  <% end %>
+<% end %>

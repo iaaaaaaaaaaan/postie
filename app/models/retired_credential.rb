@@ -1,10 +1,13 @@
 # A URL or a signing secret that a source replaced, and that works for some time still, so that the sender can move to the
 # new one without a gap.
 class RetiredCredential < ApplicationRecord
+  include Recorded
+
   belongs_to :source
 
   encrypts :token, deterministic: true
   encrypts :signing_secret
+  records_changes of: :source, shows: %i[ works_until ], hides: %i[ token signing_secret ], skips: %i[ source_id ]
 
   scope :working, -> { where(works_until: Time.current..) }
   scope :urls, -> { where.not(token: nil) }
@@ -25,5 +28,16 @@ class RetiredCredential < ApplicationRecord
 
   def thing
     token ? "URL" : "secret"
+  end
+
+  # The secret itself is no part of it, only how long it works.
+  def setup_values
+    { thing.downcase => works_until }
+  end
+
+  def label_for(_) = "Old #{thing}"
+
+  def side_of(_, time)
+    time ? Change::Side.word(time.strftime("works until %H:%M UTC on %B %-d")) : Change::Side::NOTHING
   end
 end

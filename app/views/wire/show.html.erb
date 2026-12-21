@@ -2,10 +2,12 @@
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
 <%= live_page :wire, class: "wire" do %>
-  <% if @sources.empty? %>
+  <%# A source that is about to be deleted is no first source any more, unless it has the events of the wire. %>
+  <% staying = Source.staying.ids.then { |ids| @sources.select { it.id.in?(ids) } } %>
+  <% if staying.empty? && @sources.sum(&:events_count).zero? %>
     <%= render "wire/first_source" %>
   <% elsif @sources.sum(&:events_count).zero? %>
-    <% source = @wire.source || @sources.max_by(&:id) %>
+    <% source = staying.find { it == @wire.source } || staying.max_by(&:id) %>
     <%= render source.watch ? "wire/first_item" : "wire/first_event", source: %>
     <%= render "wire/failing_watches", watches: failing_watches %>
     <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
@@ -14,7 +16,8 @@
       <h1 class="page-header-title">The wire</h1>
       <p class="wire-rate"><%= wire_rate %></p>
     </header>
-    <%= render "wire/first_#{first_run.step}" unless first_run.over? %>
+    <%# What is about to be deleted can put the first run back before the wire had events. The wire says nothing of it then. %>
+    <%= render "wire/first_#{first_run.step}" if first_run.step.in?(%i[ place message done ]) %>
 
     <%= render partial: "wire/changed_shape", collection: changed_shapes %>
     <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
