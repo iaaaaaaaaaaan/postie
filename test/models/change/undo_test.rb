@@ -246,12 +246,13 @@ class Change::UndoTest < ActiveSupport::TestCase
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     @connection.update!(source: sources(:shop), destination: other)
     made = Change.last
+    own = Connection.instance_method(:put_back)
     Connection.define_method(:put_back) { |values| update(values.slice("source_id")) }
 
     assert_equal "postie could not put all of it back.", Change::Undo.new(made, by: @person).run
     assert_equal [ sources(:shop), other ], @connection.reload.then { [ it.source, it.destination ] }
   ensure
-    Connection.remove_method :put_back
+    Connection.define_method(:put_back, own)
   end
 
   private
