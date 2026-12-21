@@ -38,8 +38,13 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
         assert_response :bad_request, params.inspect
       end
 
+      [ "paste[text]=a-private-note%zz", "paste[text]=a-private-note%FF" ].each do |body|
+        post source_pastes_path(source), params: body, headers: TURBO.merge("Content-Type" => "application/x-www-form-urlencoded")
+        assert_response :bad_request, body
+      end
+
       path = source_pastes_path(source)
-      [ "#{path}?paste[text]=a-private-note", "#{path}?paste%5Btext%5D=a-private-note", "#{path}?%70aste%5Btext%5D=a-private-note", "#{path}?paste=a-private-note", "/#{path}/?paste=a-private-note" ].each do |url|
+      [ "#{path}?paste[text]=a-private-note%FF", "#{path}?paste[text]=a-private-note", "#{path}?paste%5Btext%5D=a-private-note", "#{path}?%70aste%5Btext%5D=a-private-note", "#{path}?paste=a-private-note", "/#{path}/?paste=a-private-note" ].each do |url|
         post url, params: { paste: { text: "{}" } }, headers: TURBO
         assert_response :bad_request, url
       end

@@ -3,6 +3,7 @@ require_relative "boot"
 require "rails/all"
 require_relative "../lib/middleware/body_limit"
 require_relative "../lib/middleware/mail_ingress"
+require_relative "../lib/middleware/unlogged_request"
 
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
@@ -28,10 +29,13 @@ module Postie
 
     config.action_mailer.default_options = { from: "postie@example.com" }
 
-    # Routes ignore a repeated slash, so this does too. A paste is a webhook that a person brings, with the URL of the source,
-    # and a URL of its own that Rails logs before a filter can read the names in it.
-    UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim|rails/+action_mailbox)/|\A/+sources/+[^/]+/+pastes\b}
+    # Routes ignore a repeated slash, so these do too. postie reads the body of a webhook, of SCIM and of a mail itself.
+    UNLOGGED_PATHS = %r{\A/+(hooks|scim|rails/+action_mailbox)/}
+    # A password link has a token and takes a password, and a paste is a webhook that a person brings, with the URL of the
+    # source. Rails logs the URL before a filter can read the names in it, and quotes a form that it cannot read.
+    UNLOGGED_FORM_PATHS = %r{\A/+(passwords/|sources/+[^/]+/+pastes\b)}
     config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: UNLOGGED_PATHS
+    config.middleware.insert_before Rails::Rack::Logger, UnloggedRequest, path: UNLOGGED_FORM_PATHS
     config.middleware.insert_before Rack::Runtime, MailIngress # so before everything that reads a body, or says how long one can be
     config.middleware.insert_before Rack::MethodOverride, BodyLimit
 
