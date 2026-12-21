@@ -93,7 +93,7 @@ class Watch::Request
     def get(uri)
       raise unreadable(NO_SERVER) if uri.hostname.size > LONGEST_HOST
 
-      http = Net::HTTP.new(uri.hostname, uri.port)
+      http = OutboundHttp.new(uri.hostname, uri.port)
       TIMEOUTS.each { |name, seconds| http.public_send(:"#{name}=", seconds) }
       http.use_ssl = uri.scheme == "https"
       http.max_retries = 0
@@ -122,7 +122,7 @@ class Watch::Request
     # that it looked at, so that the name cannot mean another one a moment later. Nor can the name of the watched URL, which
     # nobody looks at: a redirect to it goes to the address that answered first.
     def public_address(hostname)
-      addresses = Addrinfo.getaddrinfo(hostname, nil, nil, :STREAM).map(&:ip_address)
+      addresses = OutboundHttp.addresses_of(hostname)
       inside = addresses.any? { |address| IPAddr.new(address).native.then { |ip| INSIDE.any? { it.include?(ip) } } }
       raise unreadable("The URL redirects to #{hostname}, which is inside a private network. Watch that URL itself.") if inside
 

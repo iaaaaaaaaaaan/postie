@@ -83,9 +83,9 @@ class Watch::RequestTest < ActiveSupport::TestCase
   test "a redirect to the same host goes to the same address, whatever its name means by then" do
     site = start_endpoint { |request| request.path == "/" ? [ 302, { "location" => "/admin" }, [] ] : [ 200, {}, [ "[]" ] ] }
 
-    connected = hosts_that_mean_this_one { assert_equal "[]", answer_of(site.url.sub("127.0.0.1", "feeds.example.com")).body }
+    looked_up = hosts_that_mean_this_one { assert_equal "[]", answer_of(site.url.sub("127.0.0.1", "feeds.example.com")).body }
 
-    assert_equal [ "feeds.example.com", "127.0.0.1" ], connected
+    assert_equal [ "feeds.example.com", "127.0.0.1" ], looked_up
     assert_equal [ "/", "/admin" ], Array.new(2) { site.requests.pop.path }
   end
 
@@ -246,15 +246,15 @@ class Watch::RequestTest < ActiveSupport::TestCase
       thread.join
     end
 
-    # Every host leads to 127.0.0.1 in the block. Returns the hosts that were asked for.
+    # Every host leads to 127.0.0.1 in the block. Returns the hosts that were looked up.
     def hosts_that_mean_this_one
       hosts = []
-      connect = TCPSocket.method(:open)
-      TCPSocket.define_singleton_method(:open) { |host, *rest, **options| connect.call((hosts << host) && "127.0.0.1", *rest, **options) }
+      look_up = Addrinfo.method(:getaddrinfo)
+      Addrinfo.define_singleton_method(:getaddrinfo) { |host, *rest, **options| look_up.call((hosts << host) && "127.0.0.1", *rest, **options) }
       yield
       hosts
     ensure
-      TCPSocket.singleton_class.remove_method(:open)
+      Addrinfo.define_singleton_method(:getaddrinfo, look_up)
     end
 
     # The words and the status.
