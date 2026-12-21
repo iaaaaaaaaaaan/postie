@@ -85,7 +85,7 @@ CACHE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_c
 QUEUE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_queue
 CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cable
 SOLID_QUEUE_IN_PUMA=true
-POSTIE_OWNER_EMAIL=admin@example.com
+POSTIE_OWNER_EMAIL=postie-owner@example.com
 POSTIE_OWNER_PASSWORD=...
 ```
 
@@ -107,11 +107,19 @@ Each proxy in front of postie has to let a body of 25 MiB through:
 - kamal-proxy, as `config/deploy.yml` runs it, keeps a request body of up to 1 GB before it passes the request on, and waits 30 seconds for the answer.
 - A proxy of your own has to take a body of 25 MiB, and give a sender the time it needs to send one.
 
-### Create the first user
+### Create the owner
 
-postie creates the first user from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create the user. When only one variable is set, or a value is invalid, the first start stops with a message.
+postie creates its first user, the owner, from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create it. When only one variable is set, or a value is invalid, the first start stops with a message.
 
-To create the first user after the first start, add both variables to `postie.env`. Start postie again if it stopped, and create the user in the running container:
+The owner is an account, not a person. With SSO on, it alone signs in with an email address and a password, also while the identity provider is down, and it alone adds, deactivates and reactivates users. Without SSO, every user does both. SSO and SCIM never see the owner, and nobody can deactivate it. Each sign-in to it sends a mail to its address.
+
+- Give it a group mailbox, such as `postie-owner@example.com`, with a few people in it and no mail from outside your company. Whoever reads the mailbox can set the owner's password. When one of them leaves, take them out of the group and set a new password. Nothing in postie has to change.
+- Keep the password in your team's password vault.
+- The change log names the owner, not the person who used it. The sign-in mails and the group tell who that was.
+
+When the password is lost, print a password link with `docker exec postie ./bin/rails users:password_link EMAIL=postie-owner@example.com`, and open it at your `BASE_URL`. When the mailbox is lost, give the owner another address with `docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com`.
+
+To create the owner after the first start, add both variables to `postie.env`. Start postie again if it stopped, and create the owner in the running container:
 
 ```sh
 docker exec --env-file postie.env postie ./bin/rails db:seed
@@ -130,12 +138,12 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 | Variable | Value |
 | --- | --- |
 | `SOLID_QUEUE_IN_PUMA` | Any value, `false` and an empty one included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event, watches no URL, and sends no mail. |
-| `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | The first user, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the first user](#create-the-first-user) shows how to create it later. |
+| `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | The owner, the first user, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the owner](#create-the-owner) says what the owner is, and how to create it later. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
 | `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |
 | `SMTP_AUTHENTICATION` | How postie signs in to the SMTP server with `smtp.user_name` and `smtp.password`, such as `plain` or `login`. |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Sign-in with SSO through an OpenID Connect provider. Set both, and `oidc.client_secret` in the credentials. The redirect URI to register is `<BASE_URL>/auth/oidc/callback`. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Sign-in with SSO through an OpenID Connect provider. Set both, and `oidc.client_secret` in the credentials. The redirect URI to register is `<BASE_URL>/auth/oidc/callback`. With SSO on, everyone but [the owner](#create-the-owner) signs in with SSO alone. postie refuses their password, sends them no password link, and ends their password sessions, and a sign-in with SSO removes the password that they had. When SSO is off again, they set a new password with **Forgot password?**. |
 | `RAILS_LOG_LEVEL` | `info` when not set. |
 | `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |
 | `JOB_CONCURRENCY` | Job processes, `1` when not set. |
@@ -165,7 +173,7 @@ A line such as `SMTP_ADDRESS=` in an env file, and a Kamal secret that reads a s
 
 `config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. Make your credentials as [Make your credentials](#make-your-credentials) shows, and commit `config/credentials.yml.enc`, because Kamal builds the image from a Git clone of your repository. `.kamal/secrets` reads `RAILS_MASTER_KEY` from `config/master.key`, and the four database URLs from the shell that runs Kamal. Export the URLs before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. kamal-proxy serves HTTPS only when the `proxy` section in `config/deploy.yml` sets `ssl`. The comment above that section lists what HTTPS also needs.
 
-For the first user, set `POSTIE_OWNER_EMAIL` in `config/deploy.yml`, uncomment `POSTIE_OWNER_PASSWORD` in `config/deploy.yml` and `.kamal/secrets`, and export it. postie creates the user when the first deploy initializes its databases. To create the user later, set the variables in the same way, and run `bin/kamal deploy`, which passes them to the container. Then create the user in the running container:
+For the owner, set `POSTIE_OWNER_EMAIL` in `config/deploy.yml`, uncomment `POSTIE_OWNER_PASSWORD` in `config/deploy.yml` and `.kamal/secrets`, and export it. postie creates the owner when the first deploy initializes its databases. To create the owner later, set the variables in the same way, and run `bin/kamal deploy`, which passes them to the container. Then create the owner in the running container:
 
 ```sh
 bin/kamal app exec --primary --reuse "bin/rails db:seed"
