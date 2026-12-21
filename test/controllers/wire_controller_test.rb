@@ -81,6 +81,22 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the waiting wire offers only the ways in that the signature check lets through" do
+    @github.update!(signature_check: "github")
+    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
+
+    assert_select ".beacon .alert", /A sample works from here, because postie signs it with the secret of the check\./
+    assert_select ".beacon", { text: /terminal/, count: 0 }
+    assert_select ".beacon form[action=?]", source_samples_path(@github)
+
+    @github.update!(signature_check: "shopify")
+    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
+
+    assert_select ".beacon .alert", /postie refuses every webhook until the signature check has a secret, also a sample\./
+    assert_select ".beacon", { text: /terminal/, count: 0 }
+    assert_select ".beacon form[action=?]", source_samples_path(@github), count: 0
+  end
+
   test "the first event asks where it goes, and each place leads on with it" do
     Destination.delete_all
     receive_event(@shop, name: "older")
