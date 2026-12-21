@@ -433,6 +433,52 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ [ lost.id ] ], enqueued_jobs.map { it[:args] }
   end
 
+  test "an event too large to transform fails in words, and postie neither loads it nor sends it" do
+    slack = start_slack
+    connect sources(:github), "#{slack.url}/services/deploys"
+    body = %({"note":"#{"x" * (2.kilobytes - 11)}"})
+    event = sources(:github).events.create!(headers: {}, body:)
+
+    stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) do
+      assert_no_queries_match(/SELECT "events"\.\*/) { run_due_jobs }
+    end
+
+    assert_failed "The event is too large to transform. It has 2 KB, and a transform takes up to 1 KB.", event.deliveries.sole
+    assert_empty slack.messages
+    assert_equal body, event.reload.body
+  end
+
+  test "an event of the largest size that postie transforms is delivered" do
+    slack = start_slack
+
+    delivery = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) do
+      deliver_to "#{slack.url}/services/deploys", body: %({"note":"#{"x" * (1.kilobyte - 11)}"})
+    end
+
+    assert delivery.delivered?
+    assert_equal 1, slack.messages.size
+  end
+
+  test "a large event goes to a job that delivers one at a time, also when it goes again and when it is recovered" do
+    slack = start_slack { [ 503, {}, [ "unavailable" ] ] }
+    connect sources(:github), "#{slack.url}/services/deploys"
+
+    stub_const(Transform, :LARGE_EVENT, 1.kilobyte) do
+      [ "{}", %({"note":"#{"x" * 1.kilobyte}"}) ].each { sources(:github).events.create!(headers: {}, body: it) }
+      assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
+
+      run_due_jobs
+      assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
+
+      clear_enqueued_jobs
+      travel 6.minutes + 1.second
+      Delivery.recover
+      assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
+    end
+
+    assert_equal [ 1, LargeDeliveryJob.new(1).concurrency_key ], [ LargeDeliveryJob.concurrency_limit, LargeDeliveryJob.new(2).concurrency_key ]
+  end
+
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"

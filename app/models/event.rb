@@ -74,8 +74,9 @@ class Event < ApplicationRecord
 
     # Returns how many connections take it.
     def deliver_later
+      job = DeliveryJob.for(body.bytesize)
       source.connections.lock("FOR KEY SHARE SKIP LOCKED").each { |connection|
-        DeliveryJob.perform_later(deliveries.create!(connection:).id)
+        job.perform_later(deliveries.create!(connection:).id)
       }.size
     end
 end

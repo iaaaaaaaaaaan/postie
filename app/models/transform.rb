@@ -22,6 +22,10 @@ module Transform
   MAX_SIZE = 64.kilobytes
   LISTED = 10 # lines of a bundle, at most, as in edges.js
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
+  # A larger event gets a process of its own with more memory, one at a time, see LargeDeliveryJob.
+  LARGE_EVENT_MEMORY_LIMIT = 64.megabytes
+  LARGEST_EVENT = 8.megabytes # of the body, since postie holds several copies of it while it transforms one
+  TOO_LARGE = "The event is too large to transform."
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
 
@@ -76,15 +80,23 @@ module Transform
     run_all(transform, [ envelope ], kind, **).sole
   end
 
-  # The outcome of a transform for each envelope.
+  # The outcome of a transform for each envelope. An envelope can come as its JSON, so that a large one is no tree of
+  # Ruby objects while the transform runs.
   def run_all(transform, envelopes, kind, line: false)
     json = json_of(transform)
     people = people_for(json)
-    calls = envelopes.map { [ "postieRun", kind, json, it.to_json, SecureRandom.hex(8), people, line ] }
+    calls = envelopes.map { [ "postieRun", kind, json, it.is_a?(String) ? it : it.to_json, SecureRandom.hex(8), people, line ] }
 
     evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
   rescue Fault => fault
     envelopes.map { Failed.new(fault.message) }
+  end
+
+  # The outcome for an event whose body has so many bytes, when it is too large to transform, or nil.
+  def too_large(bytes)
+    if bytes > LARGEST_EVENT
+      Failed.new("#{TOO_LARGE} It has #{size_of bytes}, and a transform takes up to #{size_of LARGEST_EVENT}.")
+    end
   end
 
   # Why a transform cannot run, or nil.
@@ -162,16 +174,18 @@ module Transform
       end
     end
 
-    # Every argument goes into the code as a JSON string, which is also a JavaScript string.
+    # Every argument goes into the code as a JSON string, which is also a JavaScript string. A fault of memory says how much
+    # there was.
     def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT, shared: false)
       codes = calls.map { |function, *arguments| "#{function}(#{arguments.map(&:to_json).join(", ")})" }
-      limits = { time_limit:, memory_limit: MEMORY_LIMIT, shared: }
+      large = codes.any? { it.bytesize > LARGE_EVENT }
+      limits = { time_limit:, memory_limit: large ? LARGE_EVENT_MEMORY_LIMIT : MEMORY_LIMIT, shared: }
 
-      if code || codes.any? { it.bytesize > LARGE_EVENT }
+      if code || large
         Sandbox.new(source: "#{SOURCE};\n#{also}", **limits).evaluate_all(codes)
       else
         Engine.new(source: "#{SOURCE};\n#{also}", **limits).then { |engine| codes.map { engine.evaluate(it) } }
-      end
+      end.map { it[:refused] || it[:fault].in?(%w[ memory crash ]) ? { **it, memory_limit: limits[:memory_limit] } : it }
     end
 
     def outcome_of(evaluated)
@@ -183,7 +197,7 @@ module Transform
       case result["status"]
       when "send" then Sent.new(payload: result["payload"], logs:, thread: result["thread"].to_s.presence, shown: result["shown"], missing: Array(result["missing"]).map(&:to_s), line: result["line"])
       when "skip" then Skipped.new(logs:)
-      else Failed.new(message: result["message"].to_s.truncate(500), logs:)
+      else Failed.new(message: evaluated[:refused] ? needed_more(evaluated[:memory_limit]) : result["message"].to_s.truncate(500), logs:)
       end
     rescue Fault => fault
       Failed.new(fault.message)
@@ -193,8 +207,8 @@ module Transform
       case evaluated
       in { json: } then JSON.parse(json)
       in { fault: "time" } then raise Fault, "The transform took longer than #{TIME_LIMIT} ms."
-      in { fault: "memory" } then raise Fault, "The transform needed more than #{MEMORY_LIMIT / 1.megabyte} MB."
-      in { fault: "crash" } then raise Fault, "The transform ended without a result. It may need more than #{MEMORY_LIMIT / 1.megabyte} MB."
+      in { fault: "memory", memory_limit: } then raise Fault, needed_more(memory_limit)
+      in { fault: "crash", memory_limit: } then raise Fault, "#{too_large_for(memory_limit)}The transform ended without a result. It may need more than #{size_of memory_limit}."
       in { fault: "size" } then raise Fault, "The results of the transform are larger than #{Sandbox::MAX_OUTPUT / 1.megabyte} MB."
       in { fault: "unreached" } then raise Fault, "The transform stopped on another event, so postie did not run this one."
       in { fault: } then raise Fault, "The transform failed inside postie (#{fault})."
@@ -202,4 +216,12 @@ module Transform
     rescue JSON::ParserError, TypeError # the message of the first quotes the result, and so the event
       raise Fault, UNREADABLE
     end
+
+    def needed_more(memory_limit) = "#{too_large_for(memory_limit)}The transform needed more than #{size_of memory_limit}."
+
+    def too_large_for(memory_limit)
+      "#{TOO_LARGE} " if memory_limit == LARGE_EVENT_MEMORY_LIMIT
+    end
+
+    def size_of(bytes) = ActiveSupport::NumberHelper.number_to_human_size(bytes)
 end

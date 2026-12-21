@@ -101,8 +101,19 @@ class Transform::CodeTest < ActiveSupport::TestCase
     end
   end
 
-  test "code that needs too much memory stops" do
-    assert_match(/out of memory|more than 32 MB/, run_code("return { body: 'x'.repeat(40_000_000) }").message)
+  test "code that needs too much memory stops, also when it catches the error" do
+    [ "return { body: 'x'.repeat(40_000_000) }", "try { 'x'.repeat(40_000_000) } catch (e) { throw new Error('No room') }" ].each do |code|
+      assert_equal "The transform needed more than 32 MB.", run_code(code).message
+    end
+  end
+
+  test "code for a large event has more memory, and an event that needs more than that is too large to transform" do
+    code = "return { body: 'x'.repeat(40_000_000).length }"
+
+    assert_equal "The transform needed more than 32 MB.", run_code(code, envelope_of("x" * 1.kilobyte)).message
+    assert_equal Transform::Sent.new({ "body" => 40_000_000 }), run_code(code, envelope_of("x" * 2.megabytes))
+    assert_equal "The event is too large to transform. The transform needed more than 64 MB.",
+      run_code("return { body: 'x'.repeat(80_000_000).length }", envelope_of("x" * 2.megabytes)).message
   end
 
   test "results that are too much together stop, so postie does not hold them all" do
@@ -121,12 +132,22 @@ class Transform::CodeTest < ActiveSupport::TestCase
     end
   end
 
+  test "when memory runs out, Linux ends the process of a transform before postie" do
+    Tempfile.create do |score|
+      stub_const(Transform::Engine, :OOM_SCORE, score.path) do
+        Transform::Engine.serve(StringIO.new({ engine: { source: "", time_limit: 100, memory_limit: 1.megabyte }, codes: [ "1" ] }.to_json), StringIO.new)
+      end
+
+      assert_equal "1000", File.read(score.path)
+    end
+  end
+
   test "a flow of steps gets a process of its own too when its event is large" do
     stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "exit 1" ]) do
       small, large = [ 1.kilobyte, 2.megabytes ].map { Transform.run(Transform.starter("http"), envelope_of("x" * it), "http") }
 
       assert_instance_of Transform::Sent, small
-      assert_match(/\AThe transform ended without a result/, large.message)
+      assert_match(/\AThe event is too large to transform. The transform ended without a result/, large.message)
     end
     assert_instance_of Transform::Sent, Transform.run(Transform.starter("http"), envelope_of("x" * 2.megabytes), "http")
   end

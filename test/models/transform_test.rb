@@ -179,9 +179,27 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a run that needs too much memory stops" do
-    stub_const(Transform, :MEMORY_LIMIT, 4.megabytes) do
-      assert_equal Transform::Failed.new("The transform needed more than 4 MB."), run_flow(Transform.starter("slack"), envelope(text: "x" * 8.megabytes))
+    stub_const(Transform, :LARGE_EVENT, 16.megabytes) do
+      stub_const(Transform, :MEMORY_LIMIT, 4.megabytes) do
+        assert_equal Transform::Failed.new("The transform needed more than 4 MB."), run_flow(Transform.starter("slack"), envelope(text: "x" * 8.megabytes))
+      end
     end
+  end
+
+  test "a large event has more memory, and one that needs more than that is too large to transform" do
+    flow, large = Transform.starter("slack"), envelope(text: "x" * 8.megabytes)
+    assert_instance_of Transform::Sent, run_flow(flow, large)
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/, run_flow(flow, large).message)
+    end
+  end
+
+  test "an envelope can come as its JSON" do
+    flow, envelope = send_flow(value("body.text")), envelope(text: "é <b>")
+
+    assert_equal run_flow(flow, envelope), run_flow(flow, envelope.to_json)
+    assert_equal sent("é &lt;b&gt;"), run_flow(flow, envelope.to_json)
   end
 
   test "a run that would read too much text fails before it searches" do
