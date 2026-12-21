@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 
 const ASK_EVERY = 1000
+const READ_AGAIN_AFTER = 5000
 const asking = new Map() // by deletion, so its countdowns on one page ask once
 let refreshed = -Infinity // by any countdown of the page, since one new page is for all of them
 
@@ -13,7 +14,7 @@ export default class extends Controller {
   static values = { seconds: Number, url: String, endsAt: Number }
 
   connect() {
-    if (!this.endsAtValue) this.endsAtValue = Date.now() + this.secondsValue * 1000
+    this.refreshed = -Infinity
     this.frame = this.element.closest("turbo-frame")
     this.frame?.addEventListener("turbo:frame-missing", this.leave)
     this.tick()
@@ -25,9 +26,15 @@ export default class extends Controller {
     clearInterval(this.clock)
   }
 
+  // The end is kept on the element, so a page that Back brings again counts on from it, until postie answers. A morph
+  // takes it off, and then the seconds are new.
+  endsAtValueChanged() {
+    if (!this.endsAtValue) this.endsAtValue = Date.now() + this.secondsValue * 1000
+  }
+
   tick() {
     this.show()
-    if (!document.hidden) this.ask()
+    this.ask()
   }
 
   show() {
@@ -37,7 +44,7 @@ export default class extends Controller {
 
   async ask() {
     const seconds = await answer(this.urlValue)
-    if (seconds === undefined || !this.element.isConnected || this.over) return
+    if (seconds === undefined || !this.element.isConnected) return
 
     if (seconds === null) {
       this.end()
@@ -47,23 +54,22 @@ export default class extends Controller {
     }
   }
 
+  // Until the page or the frame is new, the countdown goes on asking, and reads it again after a while.
   end() {
-    this.over = true
-    clearInterval(this.clock)
     for (const button of document.querySelectorAll(`[data-countdown-held="${CSS.escape(this.urlValue)}"]`)) {
       button.disabled = false
       button.removeAttribute("title")
       button.removeAttribute("data-countdown-held")
     }
-    this.refresh()
-  }
 
-  refresh() {
+    const now = performance.now()
+    if (now - this.refreshed < READ_AGAIN_AFTER) return
     if (this.frame) {
+      this.refreshed = now
       if (this.frame.src) this.frame.reload()
       else this.frame.src = location.href
-    } else if (performance.now() - refreshed > ASK_EVERY) {
-      refreshed = performance.now()
+    } else if (now - refreshed >= ASK_EVERY) {
+      this.refreshed = refreshed = now
       Turbo.visit(location.href, { action: "replace" })
     }
   }

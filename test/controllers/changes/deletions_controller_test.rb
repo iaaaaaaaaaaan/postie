@@ -19,6 +19,13 @@ class Changes::DeletionsControllerTest < ActionDispatch::IntegrationTest
       assert_equal({ "seconds" => nil }, response.parsed_body)
     end
 
+    sources(:shop).delete_later
+    deletion = Change.last
+    deletion.update_columns(deletes_at: 1.second.ago)
+    deletion.finish_deletion
+    get change_deletion_path(deletion)
+    assert_equal({ "seconds" => nil }, response.parsed_body, "done")
+
     get change_deletion_path(0)
     assert_equal({ "seconds" => nil }, response.parsed_body)
   end

@@ -46,17 +46,19 @@ class FirstRun
 
   # What the next step is about: the event of the delivery, or else the newest one that can go out.
   def event
-    @event ||= begin
-      events = self.events.described.newest_first
-
+    @event ||=
       if sent = message || delivery
-        events.find(sent.event_id)
+        Event.described.find(sent.event_id)
       elsif connection
-        events.find_by(source_id: connection.source_id)
+        events.described.newest_first.find_by(source_id: connection.source_id)
       else
-        events.first
+        events.described.newest_first.first
       end
-    end
+  end
+
+  # Whether new events go on to where the first one went, which may be about to be deleted.
+  def goes_on?
+    connections.exists?(connection.id)
   end
 
   private

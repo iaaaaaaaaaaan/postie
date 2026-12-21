@@ -162,6 +162,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".guide a[href=?]", event_path(event), "See what was sent"
     assert_select ".guide a", text: "See the URL", count: 0
 
+    @github.delete_later
+    get root_path
+    assert_select ".guide", /deploys has your first message/
+    assert_select ".guide", { text: /goes there/, count: 0 }, "github is about to be deleted"
+    Change::Undo.new(Change.last, by: users(:one)).run
+
     event.update!(headers: { "user-agent" => "postie" })
     receive_event(@github, { connection => :failed })
     get root_path
