@@ -36,17 +36,18 @@ class MailIngress
       end
     end
 
-    # Each name and each value in the order of the names, a piece at a time.
+    # Each name and each value in the order of the names, a piece at a time. A piece of a mail is the same string each time.
     def each_piece_by_name
+      piece = "".b
+
       @fields.sort_by(&:first).each do |name, value|
         yield name
+
         if value.is_a?(String)
           yield value
         else
           value.rewind
-          while (piece = value.read(PIECE))
-            yield piece
-          end
+          yield piece while value.read(PIECE, piece)
         end
       end
     end
@@ -67,7 +68,7 @@ class MailIngress
             stop = ends || piece.bytesize
 
             if value
-              unescape piece.byteslice(at, stop - at)
+              unescape piece.byteslice(at, stop - at) if wanted?
             elsif (equals = piece.byteindex("=", at)) && equals < stop
               start name << piece.byteslice(at, equals - at)
               value, at = true, equals + 1
@@ -96,7 +97,7 @@ class MailIngress
 
           if value
             stop = ends || (ended || count >= MOST_FIELDS ? buffer.bytesize : [ buffer.bytesize - delimiter.bytesize + 1, at ].max)
-            add buffer.byteslice(at, stop - at)
+            add buffer.byteslice(at, stop - at) if wanted?
             at = stop
 
             if ends
@@ -126,18 +127,19 @@ class MailIngress
 
           piece = more
           ended = piece.nil?
-          buffer = buffer.byteslice(at..) << piece.to_s
+          buffer.bytesplice(0, at, "") << piece.to_s
           at = 0
         end
 
         finish if value
       end
 
+      # Into the same string each time, so a long form leaves no garbage for Ruby to collect.
       def more
-        return if @left <= 0 || !(piece = @input&.read([ PIECE, @left ].min))
+        return if @left <= 0 || !@input&.read([ PIECE, @left ].min, @piece ||= "".b)
 
-        @left -= piece.bytesize
-        piece
+        @left -= @piece.bytesize
+        @piece
       end
 
       # A mail goes to a file of its own, and another field of the name in its place.
@@ -151,12 +153,13 @@ class MailIngress
           end
       end
 
+      # Whether a value goes anywhere, so that postie makes no copy of a value that it drops.
+      def wanted?
+        @value.is_a?(String) ? @value.bytesize <= LONGEST_FIELD : @value
+      end
+
       def add(bytes)
-        if @value.is_a?(String)
-          @value << bytes if @value.bytesize <= LONGEST_FIELD
-        else
-          @value&.write(bytes)
-        end
+        @value.is_a?(String) ? @value << bytes : @value.write(bytes)
       end
 
       def finish
@@ -182,7 +185,7 @@ class MailIngress
       end
 
       def finish_escaped
-        add CGI.unescape(@carry, Encoding::BINARY)
+        add CGI.unescape(@carry, Encoding::BINARY) if wanted?
         @carry = "".b
         finish
       end

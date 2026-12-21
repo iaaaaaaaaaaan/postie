@@ -3,7 +3,7 @@ require "test_helper"
 class MailIngress::FormTest < ActiveSupport::TestCase
   # An input that gives at most so many bytes at a time, as a slow sender can.
   Trickle = Struct.new(:io, :most) do
-    def read(length) = io.read([ length, most ].min)
+    def read(length, buffer = nil) = io.read([ length, most ].min, buffer)
   end
 
   PARTS = ->(*fields) { fields.map { "--b\r\nContent-Disposition: form-data; #{it}" }.join("\r\n") }
@@ -35,7 +35,7 @@ class MailIngress::FormTest < ActiveSupport::TestCase
     form = MailIngress::Form.new(1.megabyte)
     form.read StringIO.new("token=t&body-mime=#{"m" * 100.kilobytes}&recipient=r&body-mime=#{"n" * 150.kilobytes}")
     pieces = []
-    form.each_piece_by_name { pieces << it }
+    form.each_piece_by_name { pieces << it.dup }
 
     assert_equal [ "body-mime", "n" * 64.kilobytes, "n" * 64.kilobytes, "n" * 22.kilobytes, "recipient", "r", "token", "t" ], pieces
     assert_equal [ "recipient", "token" ], form.pairs(mail: false).map(&:first).sort
