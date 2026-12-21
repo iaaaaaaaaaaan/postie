@@ -44,24 +44,30 @@ export default class extends Controller {
 
   async ask() {
     const seconds = await answer(this.urlValue)
-    if (seconds === undefined || !this.element.isConnected) return
+    if (!this.element.isConnected) return
 
     if (seconds === null) {
-      this.end()
+      this.giveBack()
+      this.readAgain()
+    } else if (seconds === undefined) {
+      if (Date.now() >= this.endsAtValue) this.readAgain()
     } else {
       this.endsAtValue = Date.now() + seconds * 1000
       this.show()
     }
   }
 
-  // Until the page or the frame is new, the countdown goes on asking, and reads it again after a while.
-  end() {
+  giveBack() {
     for (const button of document.querySelectorAll(`[data-countdown-held="${CSS.escape(this.urlValue)}"]`)) {
       button.disabled = false
       button.removeAttribute("title")
       button.removeAttribute("data-countdown-held")
     }
+  }
 
+  // When the deletion is over, or when postie does not answer after its time, such as for a person who is signed out.
+  // Until the page or the frame is new, the countdown goes on asking, and reads it again after a while.
+  readAgain() {
     const now = performance.now()
     if (now - this.refreshed < READ_AGAIN_AFTER) return
     if (this.frame) {

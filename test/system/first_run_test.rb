@@ -78,6 +78,13 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     Change.last.finish_deletion
     assert_selector ".guide-title", text: "Where should it go?"
     assert_selector ".guide a", text: "Team chat", wait: 10
+
+    source.delete_later
+    assert_no_selector ".guide", wait: 10
+    assert_no_text "is connected to"
+    Change.last.update_columns(deletes_at: 1.second.ago)
+    Change.last.finish_deletion
+    assert_selector "h1", text: "What should postie listen to?", wait: 10
     assert page.evaluate_script("window.firstDocument")
   end
 

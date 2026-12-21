@@ -130,8 +130,13 @@ class ChangesTest < ApplicationSystemTestCase
     windows.each do |path, window|
       within_window window do
         assert_no_text "deploys is deleted", wait: 3
-        assert_button "Delete", disabled: false if path == edit_destination_path(destination)
       end
+    end
+
+    within_window windows[edit_destination_path(destination)] do
+      assert_no_selector "[title='It is about to be deleted']"
+      click_on "Delete"
+      assert_selector "dialog[open]", text: "Delete deploys?"
     end
   end
 
@@ -147,13 +152,45 @@ class ChangesTest < ApplicationSystemTestCase
     sleep 6
     go_back
     assert_selector ".going", text: /deploys is deleted in (1\d|2[0-4]) s/, wait: 2
+  end
+
+  test "a page that comes back after the thing went says so" do
+    sign_in_as users(:one)
+    destinations(:deploys).delete_later
+    visit destinations_path
+    assert_text "deploys is deleted in"
 
     click_on "Changes"
     assert_selector "h1", text: "Changes"
-    Change.last.update_columns(deletes_at: 1.second.ago)
-    Change.last.finish_deletion
+    end_now Change.last
     go_back
     assert_no_text "deploys", wait: 3
+  end
+
+  test "a page that comes back sees by itself when the thing goes" do
+    sign_in_as users(:one)
+    destinations(:deploys).delete_later
+    visit destinations_path
+    assert_text "deploys is deleted in"
+
+    click_on "Changes"
+    assert_selector "h1", text: "Changes"
+    go_back
+    assert_text "deploys is deleted in"
+    end_now Change.last
+    assert_no_text "deploys", wait: 3
+  end
+
+  test "a countdown that postie no longer answers reads its page again after its time" do
+    stub_const(Deletable, :TIME_TO_TAKE_BACK, 3.seconds) do
+      sign_in_as users(:one)
+      destinations(:deploys).delete_later
+      visit destinations_path
+      assert_text "deploys is deleted in"
+
+      Session.delete_all
+      assert_field "Email address", wait: 10
+    end
   end
 
   test "a list counts down to a deletion, and shows that it happened, also when postie is late" do
@@ -185,5 +222,10 @@ class ChangesTest < ApplicationSystemTestCase
       raise unless error.message.include?("does not belong to the document") && (tries -= 1).positive?
 
       retry
+    end
+
+    def end_now(deletion)
+      deletion.update_columns(deletes_at: 1.second.ago)
+      deletion.finish_deletion
     end
 end
