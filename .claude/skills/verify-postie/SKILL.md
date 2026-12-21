@@ -19,7 +19,7 @@ Before you drive anything, read `features/README.md` and the feature file that m
 
 Docker must be running. `launch` starts the PostgreSQL container in `compose.dev.yaml`, and every run and worktree shares that container.
 
-This creates `tmp/verify/<RUN_ID>/` and two databases, `postie_verify_<RUN_ID>` for the app and `postie_verify_<RUN_ID>_queue` for Solid Queue (each `-` becomes `_`). It points `DATABASE_URL` and `QUEUE_DATABASE_URL` at them and saves the URLs in `tmp/verify/<RUN_ID>/database_url` and `tmp/verify/<RUN_ID>/queue_database_url`. It runs `bin/rails db:prepare` on them, which loads both schemas and `db/seeds.rb` with the first user, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. As in development, Puma forks the Solid Queue supervisor, which forks a dispatcher, a worker, and a scheduler. The server accepts SCIM requests with the token in `tmp/verify/<RUN_ID>/scim_token`, which is `SCIM_TOKEN` from the environment or a new random token. It also starts a fake Slack on a free port. When `/up` returns 200 and a worker runs, it prints:
+This creates `tmp/verify/<RUN_ID>/` and three databases, `postie_verify_<RUN_ID>` for the app, `postie_verify_<RUN_ID>_queue` for Solid Queue, and `postie_verify_<RUN_ID>_cable` for Action Cable (each `-` becomes `_`). It points `DATABASE_URL`, `QUEUE_DATABASE_URL` and `CABLE_DATABASE_URL` at them and saves the URLs in `tmp/verify/<RUN_ID>/database_url`, `tmp/verify/<RUN_ID>/queue_database_url` and `tmp/verify/<RUN_ID>/cable_database_url`. It runs `bin/rails db:prepare` on them, which loads the three schemas and `db/seeds.rb` with the first user, and starts `bin/rails server -b 127.0.0.1` on the first free port in 3900–3999, with its pidfile and the mail that it sends in the run dir. As in development, Puma forks the Solid Queue supervisor, which forks a dispatcher, a worker, and a scheduler. The server accepts SCIM requests with the token in `tmp/verify/<RUN_ID>/scim_token`, which is `SCIM_TOKEN` from the environment or a new random token. It also starts a fake Slack on a free port. When `/up` returns 200 and a worker runs, it prints:
 
 ```
 RUN_ID=20261209-235959-12345
@@ -45,7 +45,7 @@ Two commands act like a server that crashes and comes back:
 
 The server leads its own process group, and `kill` sends `SIGKILL` to that whole group, as when a container dies. Before the kill, it prints the processes of the group, one per line as `PID PPID PGID COMMAND`. It refuses when the server does not lead its group. The fake Slack and the databases stay. `start` runs no migration, and appends to the same `server.log`. It refuses while the server runs or the port is taken.
 
-Isolation: each launch gets its own port, databases, mail, fake Slack, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, databases `postie_development` and `postie_development_queue`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
+Isolation: each launch gets its own port, databases, mail, fake Slack, and pidfile, so several runs can share the machine with each other and with the user's own `bin/dev` (port 3000, databases `postie_development`, `postie_development_queue` and `postie_development_cable`), which the harness never touches. The one shared thing is `log/development.log`, which every server appends to. Read `tmp/verify/<RUN_ID>/server.log` for your run's log instead.
 
 ## Doctor
 
@@ -53,7 +53,7 @@ Isolation: each launch gets its own port, databases, mail, fake Slack, and pidfi
 .claude/skills/verify-postie/bin/verify doctor <RUN_ID>
 ```
 
-This is read-only. It checks that the pidfile's process is alive, that the same PID owns the port, that `/up` returns 200, that the run's two databases answer, and that its fake Slack listens. Every line must say `ok`. Run it first whenever anything looks off. If it reports FAIL, stop the run and launch a new one. Never drive a server you did not launch, and never drive port 3000.
+This is read-only. It checks that the pidfile's process is alive, that the same PID owns the port, that `/up` returns 200, that the run's three databases answer, and that its fake Slack listens. Every line must say `ok`. Run it first whenever anything looks off. If it reports FAIL, stop the run and launch a new one. Never drive a server you did not launch, and never drive port 3000.
 
 ## Drive
 
@@ -109,13 +109,13 @@ The fake Slack writes each message to `tmp/verify/<RUN_ID>/slack.log` as one lin
 .claude/skills/verify-postie/bin/verify http <RUN_ID> /up health-head --head  # pass the arguments after NAME to curl
 ```
 
-**Data state (side effects):** query the run's own databases. Never query `postie_development` or `postie_development_queue`.
+**Data state (side effects):** query the run's own databases. Never query `postie_development`, `postie_development_queue` or `postie_development_cable`.
 
 ```bash
 DATABASE_URL="$(cat tmp/verify/<RUN_ID>/database_url)" bin/rails runner 'p User.count'
 ```
 
-A command that reads the queue or enqueues a job also needs `QUEUE_DATABASE_URL="$(cat tmp/verify/<RUN_ID>/queue_database_url)"`. Without it, the command uses `postie_development_queue`.
+A command that reads the queue or enqueues a job also needs `QUEUE_DATABASE_URL="$(cat tmp/verify/<RUN_ID>/queue_database_url)"`. Without it, the command uses `postie_development_queue`. A command that changes what an open page shows also needs `CABLE_DATABASE_URL="$(cat tmp/verify/<RUN_ID>/cable_database_url)"`, or the page of the run never hears of the change. It has to live a second after the change too, because Solid Cable sends from a thread of its own.
 
 ## Evidence
 
@@ -135,7 +135,7 @@ Look at the screenshots you cite (open the PNG) before you claim they show somet
 .claude/skills/verify-postie/bin/verify list            # runs still on disk
 ```
 
-`stop` kills only the server, with its job processes, and the fake Slack of that run, then drops only that run's two databases and deletes only its scratch dir, `slack.log` and `server.log` included. Copy them to the evidence dir first if you cite them. Evidence stays. Never `pkill puma`/`ruby`, because that would kill the user's dev server. Stop every run you launched, failed ones included.
+`stop` kills only the server, with its job processes, and the fake Slack of that run, then drops only that run's three databases and deletes only its scratch dir, `slack.log` and `server.log` included. Copy them to the evidence dir first if you cite them. Evidence stays. Never `pkill puma`/`ruby`, because that would kill the user's dev server. Stop every run you launched, failed ones included.
 
 ## Gotchas
 

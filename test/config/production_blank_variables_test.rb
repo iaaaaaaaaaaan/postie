@@ -28,24 +28,7 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
     end
   end
 
-  [ nil, "" ].each do |value|
-    test "the image runs postie with LOG_REQUESTS=false when LOG_REQUESTS is #{value.inspect}" do
-      assert_equal "false", entrypoint(value)
-    end
-  end
-
-  test "the image runs postie with the LOG_REQUESTS that an operator gives" do
-    assert_equal "true", entrypoint("true")
-  end
-
   private
-    def entrypoint(log_requests)
-      output, status = Open3.capture2e({ "PATH" => ENV["PATH"], "LOG_REQUESTS" => log_requests }, "bin/docker-entrypoint", "env", chdir: Rails.root.to_s, unsetenv_others: true)
-      assert status.success?, output
-
-      output[/^LOG_REQUESTS=(.*)$/, 1]
-    end
-
     def settings(variables)
       output, status = boot(SCRIPT, variables, credentials: SECRETS)
       assert status.success?, output

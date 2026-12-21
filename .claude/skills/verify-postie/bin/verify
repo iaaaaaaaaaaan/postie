@@ -21,8 +21,11 @@ stop_process() {
   fi
 }
 port_of() { cat "$(run_dir "$1")/port"; }
-use_databases() { export DATABASE_URL QUEUE_DATABASE_URL; DATABASE_URL="$(cat "$1/database_url")"; QUEUE_DATABASE_URL="$(cat "$1/queue_database_url")"; }
-databases() { basename "$(cat "$1/database_url")"; basename "$(cat "$1/queue_database_url")"; }
+use_databases() {
+  export DATABASE_URL QUEUE_DATABASE_URL CABLE_DATABASE_URL
+  DATABASE_URL="$(cat "$1/database_url")"; QUEUE_DATABASE_URL="$(cat "$1/queue_database_url")"; CABLE_DATABASE_URL="$(cat "$1/cable_database_url")"
+}
+databases() { basename "$(cat "$1/database_url")"; basename "$(cat "$1/queue_database_url")"; basename "$(cat "$1/cable_database_url")"; }
 
 free_port() {
   local p
@@ -40,6 +43,7 @@ cmd_launch() {
   dir="$RUNS/$id"; mkdir -p "$dir" "$EVIDENCE/$id"
   echo "postgresql://postgres:postgres@localhost:5433/$db" > "$dir/database_url"
   echo "postgresql://postgres:postgres@localhost:5433/${db}_queue" > "$dir/queue_database_url"
+  echo "postgresql://postgres:postgres@localhost:5433/${db}_cable" > "$dir/cable_database_url"
   use_databases "$dir"
   bundle exec ruby "$SKILL_DIR/bin/fake_slack.rb" "$dir" > "$dir/fake_slack.log" 2>&1 &
   echo $! > "$dir/slack.pid"

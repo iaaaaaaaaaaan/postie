@@ -24,16 +24,18 @@ class OidcCodeFlowTest < ActionDispatch::IntegrationTest
     assert_equal 1, users(:no_password).sessions.count
   end
 
-  test "an identity provider that never finishes its answer holds nobody for long" do
-    stalled = RawServer.new { |client| client.write("HTTP/1.1 200 OK\r\n") && RawServer.drip(client, "x-a: 1\r\n") }
+  test "an identity provider that never answers holds a sign-in for 5 seconds" do
+    silent = RawServer.new { |client| client.readpartial(10_000) && sleep }
     post "/auth/oidc"
     back = URI(@provider.sign_in(response.location, sub: "jun", email: "no-password@example.com", email_verified: true)).request_uri
 
-    @provider.token_url = "#{stalled.url}/token"
+    @provider.token_url = "#{silent.url}/token"
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     Timeout.timeout(9) { get back }
 
     assert_redirected_to %r{/auth/failure}
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :>=, 5
   ensure
-    stalled.stop
+    silent.stop
   end
 end

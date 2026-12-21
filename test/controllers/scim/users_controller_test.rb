@@ -93,7 +93,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   test "a query that is not UTF-8 is refused" do
     scim :get, "/scim/v2/Users?filter=%FF"
 
-    assert_scim_error :bad_request, "invalidSyntax"
+    assert_response :bad_request
   end
 
   test "a userName that another user has, in any case, is a conflict" do

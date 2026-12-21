@@ -127,7 +127,7 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 
 ### Empty variables
 
-A line such as `SMTP_ADDRESS=` in an env file, and a Kamal secret that reads a shell variable you have not set, give postie an empty value. postie takes an empty value as not set in the variables that it reads itself: `BASE_URL`, `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD`, `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS`, `SMTP_PORT`, `SMTP_AUTHENTICATION`, `OIDC_ISSUER`, and `OIDC_CLIENT_ID`. Rails, Puma, Solid Queue, and Ruby read the other variables as they are:
+A line such as `SMTP_ADDRESS=` in an env file, and a Kamal secret that reads a shell variable you have not set, give postie an empty value. postie takes an empty value as not set in the variables that it reads itself: `BASE_URL`, `POSTIE_ADMIN_EMAIL`, `POSTIE_ADMIN_PASSWORD`, `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS`, `SMTP_PORT`, `SMTP_AUTHENTICATION`, `OIDC_ISSUER`, and `OIDC_CLIENT_ID`. Rails, Puma, Solid Queue, Thruster, and Ruby read the other variables as they are:
 
 | Variable | An empty value |
 | --- | --- |
@@ -136,13 +136,14 @@ A line such as `SMTP_ADDRESS=` in an env file, and a Kamal secret that reads a s
 | `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL`, `RAILS_LOG_LEVEL`, `RAILS_MAX_THREADS`, `PIDFILE` | postie does not start. |
 | `JOB_CONCURRENCY` | The jobs do not start. With `SOLID_QUEUE_IN_PUMA`, the web server then stops too, a few seconds after it starts. |
 | `SOLID_QUEUE_IN_PUMA` | Runs the jobs in the web server, as any value does. |
+| `LOG_REQUESTS` | Turns on Thruster's request log, which holds the secret tokens in the paths of webhooks and password links. Leave it out, or set `false`. |
 | `SECRET_KEY_BASE_DUMMY` | Makes Rails sign cookies with the key in the image's `tmp/local_secret.txt` instead of `secret_key_base` in the credentials. Anyone who has the image has that key. Set this variable only to build the image. |
 
 ### Variables the image sets
 
 | Variable | Image value | Meaning |
 | --- | --- | --- |
-| `LOG_REQUESTS` | `false` | Thruster, the HTTP proxy in front of postie, does not log requests, because the path of a webhook holds a secret token. postie's own log leaves out webhook paths without this variable. |
+| `LOG_REQUESTS` | `false` | Thruster, the HTTP proxy in front of postie, does not log requests, because the path of a webhook holds a secret token. postie's own log leaves out webhook paths without this variable. An empty value turns Thruster's log on, so leave it out or set `false`. |
 
 ## Deploy with Kamal
 

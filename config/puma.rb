@@ -31,9 +31,6 @@ threads threads_count, threads_count
 # Specifies the `port` that Puma will listen on to receive requests; default is 3000.
 port ENV.fetch("PORT", 3000)
 
-# Rails answers 405 to a method that it does not know. Puma would answer 501, and log the URL of a source with its token.
-supported_http_methods :any
-
 # Puma writes the URL of a request that it cannot read to its log. That of a source has its token, and so has a password link.
 Puma::ErrorLogger.prepend(Module.new do
   def title(...)
