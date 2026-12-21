@@ -1,6 +1,6 @@
 # One request to the URL of a source, before postie knows whether it becomes an event.
 class Webhook
-  MAX_BODY_SIZE = 10.megabytes
+  MAX_BODY_SIZE = 25.megabytes
 
   attr_reader :request_method, :url, :old_url_id, :query_string, :headers, :body, :size
 
@@ -47,7 +47,13 @@ class Webhook
 
   # The keys of the body, when postie can read it and it has keys.
   def fields
-    @fields ||= reading.is_a?(Reading) && reading.payload.is_a?(Hash) ? reading.payload : {}
+    @fields ||= (payload = reading.payload if reading.is_a?(Reading)).is_a?(Hash) ? payload : {}
+  end
+
+  # Lets go of the payload that the reading parsed, which takes several times the size of the body.
+  def forget_fields
+    @fields = nil
+    @reading = Reading.new(reading.read_as, reading.body) if reading.is_a?(Reading)
   end
 
   # A value inside the body, or nil when there is none on this path.

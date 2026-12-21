@@ -47,7 +47,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
   {
     "another method" => [ { request_method: "PUT", body: "hello" }, 405, "Send the webhook with POST." ],
-    "a large body" => [ { body: nil, size: 10.megabytes + 512.kilobytes }, 413, "The body is 512 KB over the limit of 10 MiB." ],
+    "a large body" => [ { body: nil, size: 25.megabytes + 512.kilobytes }, 413, "The body is 512 KB over the limit of 25 MiB." ],
     "a body that is not JSON" => [ { body: "hello" }, 400, "The body is not JSON in UTF-8." ],
     "a body that is not UTF-8" => [ { body: "\"\xFF\"" }, 400, "The body is not in UTF-8." ],
     "no signature" => [ { body: "{}" }, 401, "The x-hub-signature-256 header is missing." ],

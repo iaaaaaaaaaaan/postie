@@ -50,26 +50,33 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "caf�", "Zürich" ], Event.sole.headers.values_at("x-name", "x-city")
   end
 
-  test "a body of 10 MiB is accepted" do
-    send_webhook json_of(10.megabytes)
+  test "a body of 25 MiB is accepted" do
+    send_webhook json_of(25.megabytes)
 
     assert_response :accepted
-    assert_equal 10.megabytes, Event.sole.body.bytesize
+    assert_equal 25.megabytes, Event.sole.body.bytesize
+  end
+
+  test "postie parses a webhook once, from its arrival to its answer" do
+    body = { action: "opened", items: Array.new(1_000) { { id: it } } }.to_json
+
+    assert_equal 1, parses_of(body) { send_webhook body }
+    assert_response :accepted
   end
 
   test "a larger body is refused, and only its headers are kept" do
-    send_webhook json_of(10.megabytes + 1), "X-Name" => "large"
+    send_webhook json_of(25.megabytes + 1), "X-Name" => "large"
 
-    assert_refused :content_too_large, "The body is 1 Byte over the limit of 10 MiB.\n"
+    assert_refused :content_too_large, "The body is 1 Byte over the limit of 25 MiB.\n"
     refused = RefusedRequest.sole
     assert_nil refused.body
-    assert_equal [ 10.megabytes + 1, "large" ], [ refused.size, refused.headers["x-name"] ]
+    assert_equal [ 25.megabytes + 1, "large" ], [ refused.size, refused.headers["x-name"] ]
   end
 
   test "a larger form with parts is refused and kept like any other" do
-    send_webhook "--x\r\ncontent-disposition: form-data; name=\"a\"\r\n\r\n#{"a" * 17.megabytes}\r\n--x--\r\n", "CONTENT_TYPE" => "multipart/form-data; boundary=x"
+    send_webhook "--x\r\ncontent-disposition: form-data; name=\"a\"\r\n\r\n#{"a" * 32.megabytes}\r\n--x--\r\n", "CONTENT_TYPE" => "multipart/form-data; boundary=x"
 
-    assert_refused :content_too_large, "The body is 7 MB over the limit of 10 MiB.\n"
+    assert_refused :content_too_large, "The body is 7 MB over the limit of 25 MiB.\n"
   end
 
   {
@@ -276,6 +283,18 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def parses_of(body)
+      parse, parses = JSON.method(:parse), 0
+      JSON.define_singleton_method(:parse) do |source, *rest, **options|
+        parses += 1 if source == body
+        parse.call(source, *rest, **options)
+      end
+      yield
+      parses
+    ensure
+      JSON.define_singleton_method(:parse, parse)
+    end
+
     def send_webhook(body, token: @source.token, **headers)
       post hook_path(token), params: body.dup, headers:
     end

@@ -7,11 +7,12 @@ class HooksController < ActionController::Metal
 
     if source
       webhook = received_webhook(old_url_id: old_url&.id)
+      receipt = Source::Kind.of(webhook).receipt # while the webhook has the fields of its body
 
       case source.receive(webhook)
       in Event => event
         @event = event
-        reply(**Source::Kind.of(webhook).receipt.to_h)
+        reply(**receipt.to_h)
       in Source::Handshake::Answer(status:, body:, headers: answered)
         headers.merge!(answered)
         reply status:, body:

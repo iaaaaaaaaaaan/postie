@@ -1,4 +1,4 @@
-# What the wire and the page of an event read. A body can have 10 MiB, and so can what came instead of it, so neither
+# What the wire and the page of an event read. A body can have 25 MiB, and so can what came instead of it, so neither
 # loads what it cannot show.
 module Event::Wired
   extend ActiveSupport::Concern

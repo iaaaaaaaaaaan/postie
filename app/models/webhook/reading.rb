@@ -21,8 +21,8 @@ class Webhook::Reading < Data.define(:read_as, :body)
       if !body.valid_encoding?
         unreadable "The body is not in UTF-8."
       # A number in a text stays text, or the version 2.10 would become 2.1.
-      elsif (!loose || like_json?(body)) && !json.too_many_lists? && json.json?
-        json
+      elsif (!loose || like_json?(body)) && !json.too_many_lists? && (checked = json.checked)
+        checked
       elsif loose && body.include?("\0")
         unreadable "The body has a null character."
       elsif type != TEXT && like_json?(body) && (excess = json.excess)
@@ -49,7 +49,8 @@ class Webhook::Reading < Data.define(:read_as, :body)
         fields = Rack::Utils.parse_query(body).transform_values { |value| value.is_a?(Array) ? value.map(&:to_s) : value.to_s }
         payload = new("payload", fields["payload"]) if fields.one? && fields["payload"].is_a?(String) && like_json?(fields["payload"])
 
-        return payload if payload && !payload.too_many_lists? && payload.json?
+        checked = payload.checked if payload && !payload.too_many_lists?
+        return checked if checked
 
         (excess = payload&.excess) ? unreadable(excess) : new("form", JSON.generate(fields))
       rescue Rack::QueryParser::QueryLimitError
@@ -63,5 +64,20 @@ class Webhook::Reading < Data.define(:read_as, :body)
       def unreadable(reason, status: 400)
         Webhook::Unreadable.new(status, reason)
       end
+  end
+
+  # A reading keeps the payload that the check of its JSON parsed, so that postie parses a webhook once.
+  def initialize(read_as:, body:, payload: nil)
+    @payload = payload
+    super(read_as:, body:)
+  end
+
+  def payload(...) = @payload.nil? ? super : @payload
+
+  # The same reading with its payload when its body is json?, or nil.
+  def checked
+    self.class.new(read_as:, body:, payload: checked_payload) if body.valid_encoding?
+  rescue JSON::ParserError
+    nil
   end
 end

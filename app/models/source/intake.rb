@@ -122,17 +122,19 @@ module Source::Intake
       retired_credentials.working.secrets.find { fault_with(it.signing_secret, webhook, at:).nil? }
     end
 
+    # The webhook lets go of the fields of its body before the event is stored, which takes a while for a large one.
     def accept(webhook, kind: Source::Kind.of(webhook), refused_at: nil, pasted_by: nil)
       settle_kind webhook unless webhook.sample?
-      reading = webhook.reading
-
-      events.create!(
+      attributes = {
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers_to_keep,
-        **reading.to_h, raw_body: (webhook.body unless reading.body == webhook.body),
         name: kind.event_name(webhook), sender_id: kind.sender_id(webhook),
         signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && fault_with(signing_secret, webhook)),
         refused_at:, answer_status: kind.receipt.status, pasted_by:
-      )
+      }
+      webhook.forget_fields
+      reading = webhook.reading
+
+      events.create!(**attributes, reading:, raw_body: (webhook.body unless reading.body == webhook.body))
     end
 
     # The lock makes a new secret wait, so that no request is kept without a check against it. An error here must not change

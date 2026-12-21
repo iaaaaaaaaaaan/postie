@@ -50,7 +50,7 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
 
   { "\xFF<script>" => "�<script>", "[#{"7" * 1_001}]" => "[#{"7" * 1_001}]", "" => "The request has no body.", nil => "postie did not read the body, because it is over the limit." }.each do |body, shown|
     test "show has #{body.inspect.truncate(30)} as a body" do
-      @source.receive(Webhook.new(body:, size: body ? body.bytesize : 11.megabytes))
+      @source.receive(Webhook.new(body:, size: body ? body.bytesize : Webhook::MAX_BODY_SIZE + 1))
 
       get source_refused_request_path(@source, @source.refused_requests.sole)
 
