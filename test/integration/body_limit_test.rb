@@ -61,8 +61,9 @@ class BodyLimitTest < ActionDispatch::IntegrationTest
     smallest = sending("").to_json.bytesize
     transform = sending("é" * ((Transform::MAX_SIZE - smallest) / 2)).to_json
 
-    post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: destination.id, transform: } }
-    assert_redirected_to connections_path
+    assert_difference -> { Connection.count } do
+      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: destination.id, transform: } }
+    end
     post destination_preview_path(destination), params: { transform:, event_id: event.id, event_ids: [ event.id ] }
     assert_equal "send", response.parsed_body["results"].sole["status"]
   end
