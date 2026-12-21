@@ -21,7 +21,10 @@ class MailIngress
   Unreadable = Class.new(StandardError)
 
   # One mail at a time, since each takes several times its size for a moment, and a few at once fill the memory of a small
-  # server. Another one waits before postie reads it, and gets 503 when the wait ends, so that its sender sends it again.
+  # server. Another one waits before postie reads it, and gets 503 when the wait ends, so that its sender sends it again. Ruby
+  # frees a string only when it collects garbage, which it does after tens of MB of new strings, so the copies of one mail would
+  # still be there when the next one comes, and with them a mail of 9 MB takes 100 MB more. postie collects them at the end of
+  # each turn instead, in about 30 ms.
   TURN = Thread::Queue.new([ :turn ])
   cattr_accessor :longest_wait, default: 10.seconds
 
@@ -81,6 +84,7 @@ class MailIngress
       begin
         yield
       ensure
+        GC.start
         TURN << turn
       end
     end
@@ -90,6 +94,10 @@ class MailIngress
       request.delete_header "CONTENT_LENGTH"
       request.set_header Rack::RACK_REQUEST_FORM_PAIRS, fields.to_a.select { |name, value| needed?(name, value) }
       yield
+    ensure
+      # The mail is in the database now, or its sender sends it again. Ruby frees a cleared string at once.
+      body&.clear
+      fields&.each { |name, value| value.clear if MAILS.include?(name) }
     end
 
     def allowed?(request, ingress)

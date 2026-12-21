@@ -117,6 +117,20 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
     MailIngress.longest_wait = before
   end
 
+  test "a mail leaves no copy of itself behind, so that the next one finds the memory free" do
+    line = "#{SecureRandom.hex(16)}\r\n" # of this mail only
+    file = Tempfile.new("mail", binmode: true) # as Puma keeps a long request
+    file.write "X-Original-To: #{@source.mail_address}\r\n#{mail_to(@source, line * (3.megabytes / line.size))}"
+    file.rewind
+    env = Rack::MockRequest.env_for(rails_relay_inbound_emails_path, method: "POST", input: file, "CONTENT_TYPE" => "message/rfc822", "HTTP_AUTHORIZATION" => BASIC["Authorization"])
+
+    assert_equal 200, Rails.application.call(env).first
+    assert_equal 1, @source.events.count
+    assert_empty ObjectSpace.each_object(String).select { it.bytesize >= 3.megabytes && it.include?(line) }.map(&:bytesize)
+  ensure
+    file&.close!
+  end
+
   test "postie keeps no mail of a form that the key of the service did not sign, and reads a piece of it at a time" do
     fields = { timestamp: Time.current.to_i, token: "a-token", signature: "a guess", "body-mime": mail_to(@source, "x" * 300.kilobytes) }
     parts = fields.map { |name, value| "--b\r\nContent-Disposition: form-data; name=\"#{name}\"\r\n\r\n#{value}\r\n" }.join + "--b--\r\n"
