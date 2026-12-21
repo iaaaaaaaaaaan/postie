@@ -18,7 +18,7 @@ class MailIngress
     def initialize(bytes, boundary = nil)
       @left, @boundary = bytes, boundary
       @fields, @read = {}, 0
-      @piece, @scratch, @carry = "".b, "".b, "".b
+      @piece, @scratch, @spare, @carry = "".b, "".b, "".b, "".b
     end
 
     # Puma keeps a long request in a file, where postie can go back to a mail. Another input goes to a file first.
@@ -124,14 +124,16 @@ class MailIngress
 
           piece = more
           ended = piece.nil?
-          buffer.bytesplice(0, at, "") << piece.to_s
+          buffer, @spare = @spare.bytesplice(0.., buffer, at...buffer.bytesize) << piece.to_s, buffer
           at = 0
         end
 
         finish at: @read if value
       end
 
-      # Into the same string each time, so a long form leaves no garbage for Ruby to collect.
+      # Into the same string each time, so a long form leaves no garbage for Ruby to collect. Ruby shares the bytes of a string
+      # that loses bytes at its start, or gets none there, with a copy that only it collects. So the buffer of a form with
+      # parts moves what is left to a second string, and the carry of a value goes before a piece only when there is one.
       def more
         return if @left <= 0 || !@input&.read([ PIECE, @left ].min, @piece)
 
@@ -197,7 +199,7 @@ class MailIngress
 
       # As CGI.unescape, for a value that comes in pieces, where a %XX can lie across two. It changes the piece.
       def unescape(escaped, last: false)
-        escaped.prepend(@carry)
+        escaped.prepend(@carry) unless @carry.empty?
         cut = (escaped.byteindex("%", [ escaped.bytesize - 2, 0 ].max) unless last)
         @carry = cut ? escaped.byteslice(cut..) : "".b
         escaped.bytesplice(cut.., "") if cut
