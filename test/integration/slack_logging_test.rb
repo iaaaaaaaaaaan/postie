@@ -1,8 +1,10 @@
 require "test_helper"
 require "test_helpers/slack_test_helper"
+require "test_helpers/queue_test_helper"
 
 class SlackLoggingTest < ActionDispatch::IntegrationTest
   include SlackTestHelper
+  include QueueTestHelper
 
   test "the log of a destination has no Slack URL" do
     sign_in_as users(:one)
@@ -29,7 +31,7 @@ class SlackLoggingTest < ActionDispatch::IntegrationTest
       connect sources(:github), "#{slack.url}#{path}", transform: sending("a private note")
       post hook_path(sources(:github).token), params: +"{}"
 
-      log = capture_log { perform_enqueued_jobs }
+      log = capture_log { run_due_jobs }
 
       assert_equal 1, slack.messages.size
       assert_match "DeliveryJob", log

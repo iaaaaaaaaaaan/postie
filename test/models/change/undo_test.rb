@@ -32,6 +32,8 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { watch.change(id_path: "number") } => watch,
       -> { @connection.update!(destination: other) } => @connection,
       -> { @connection.update!(source: sources(:shop)) } => @connection,
+      -> { @connection.pause } => @connection,
+      -> { @connection.update!(bundle_over: 5, bundle_within: 300) } => @connection,
       -> { mina.update_handles([ { kind: "github", name: "mina-park" }, { kind: "slack", name: "" } ]) } => mina,
       -> { mina.deactivate } => mina
     }.each do |change, thing|
@@ -79,6 +81,17 @@ class Change::UndoTest < ActiveSupport::TestCase
     assert_nil Change::Undo.new(Change.last, by: @person).run
     assert mina.reload.deactivated_at?
     assert_empty mina.sessions
+  end
+
+  test "an undo of a pause resumes, so what waited goes out" do
+    @connection.pause
+    held = @source.events.create!(headers: {}, body: "{}").deliveries.sole
+    held.update_columns(next_attempt_at: 1.hour.ago, give_up_at: 1.minute.from_now)
+
+    assert_nil Change::Undo.new(Change.last, by: @person).run
+    assert_not @connection.reload.paused?
+    assert_operator held.reload.give_up_at, :>, 2.days.from_now
+    assert_enqueued_with job: LineJob, args: [ @destination.id, @destination.reload.next_turn_at.floor(6) ]
   end
 
   test "a take-back reaches every page that the deletion reached, so none of them says the deletion last" do
@@ -233,12 +246,13 @@ class Change::UndoTest < ActiveSupport::TestCase
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     @connection.update!(source: sources(:shop), destination: other)
     made = Change.last
+    own = Connection.instance_method(:put_back)
     Connection.define_method(:put_back) { |values| update(values.slice("source_id")) }
 
     assert_equal "postie could not put all of it back.", Change::Undo.new(made, by: @person).run
     assert_equal [ sources(:shop), other ], @connection.reload.then { [ it.source, it.destination ] }
   ensure
-    Connection.remove_method :put_back
+    Connection.define_method(:put_back, own)
   end
 
   private

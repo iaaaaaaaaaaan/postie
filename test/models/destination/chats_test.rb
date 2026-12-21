@@ -188,7 +188,7 @@ class Destination::ChatsTest < ActiveSupport::TestCase
 
     assert_equal 7.seconds, send_through("Discord", &limited.({ "retry-after" => "7" }, {})).last.wait
     assert_equal 9.seconds, send_through("Telegram", &limited.({}, { ok: false, parameters: { retry_after: 9 } })).last.wait
-    [ nil, "soon", -3, { a: 1 } ].each { |wait| assert_nil send_through("Telegram", &limited.({}, { parameters: { retry_after: wait } })).last.wait, wait.inspect }
+    [ nil, "soon", -3, { a: 1 }, 3.days.to_i + 1 ].each { |wait| assert_nil send_through("Telegram", &limited.({}, { parameters: { retry_after: wait } })).last.wait, wait.inspect }
     [ [], "a", { parameters: [] }, { parameters: "a" } ].each { |body| assert_nil send_through("Telegram", &limited.({}, body)).last.wait, body.inspect }
   end
 

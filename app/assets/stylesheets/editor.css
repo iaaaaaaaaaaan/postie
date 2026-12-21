@@ -1,7 +1,7 @@
 /* The editor of a connection: Input, Transform and Output side by side, or as tabs on a narrow screen. */
 @layer components {
   /* The editor fills the window below its header, so the flow has all the height there is. */
-  .shell-main:has(> .editor) {
+  .shell-main:has(.editor) {
     padding: var(--space-16);
   }
 
@@ -14,6 +14,18 @@
 
   .editor-header .page-header-title {
     margin-inline-end: auto;
+  }
+
+  .editor-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-12);
+
+    p {
+      flex: 1 1 var(--space-224);
+      overflow-wrap: anywhere;
+    }
   }
 
   .editor-ends {
@@ -948,6 +960,28 @@
     font-size: var(--text-sm);
     line-height: var(--line-sm);
     text-transform: uppercase;
+  }
+
+  .bursts {
+    margin: 0;
+    border: 0;
+    border-block-start: 1px solid var(--color-border);
+
+    &:disabled :is(.field, .editor-ends) {
+      display: none;
+    }
+
+    .select {
+      min-inline-size: 0;
+    }
+  }
+
+  .bursts-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
   }
 
   .output-message {

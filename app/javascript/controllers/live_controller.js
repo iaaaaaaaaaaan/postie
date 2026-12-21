@@ -10,7 +10,7 @@ const RESTING = 30_000
 // Turbo morphs it. Turbo's own refresh waits until the signals pause, which on a busy postie they never do, and drops
 // one that comes during another visit.
 export default class extends Controller {
-  static targets = [ "stream", "line", "older", "landing" ]
+  static targets = [ "stream", "line", "older", "landing", "own" ]
 
   // Moving the element connects this again, with what it knew before. A timer that was cleared then would stop it for good.
   connect() {
@@ -57,10 +57,11 @@ export default class extends Controller {
     if (document.hidden) return
     if (this.leaving || this.started) return this.ask()
 
-    // As with a refresh of Turbo's own, the page as it was is no snapshot to keep: what is open on it stays open.
+    // As with a refresh of Turbo's own, the page as it was is no snapshot to keep: what is open on it stays open. Only this
+    // visit morphs the page. Any other answer, such as one to a form that failed, replaces it, so it shows all.
     this.started = performance.now()
     this.refreshing = true
-    Turbo.visit(window.location.href, { action: "replace", shouldCacheSnapshot: false })
+    Turbo.visit(window.location.href, { action: "replace", shouldCacheSnapshot: false, refresh: { method: "morph", scroll: "preserve" } })
     this.refreshing = false
   }
 
@@ -77,9 +78,10 @@ export default class extends Controller {
     }
   }
 
-  // A form is on its way before Turbo says so with a visit. When it does not arrive, the person is still here.
-  stay(event) {
-    if (event.detail.success === false) this.leaving = false
+  // A form is on its way before Turbo says so with a visit. When it does not arrive, or its answer is for a frame alone,
+  // the person is still here.
+  stay({ target, detail }) {
+    if (!detail.success || target.closest("turbo-frame:not([target=_top])")) this.leaving = false
   }
 
   // Turbo forgets the place of a page with each visit, also with one of this page, and saves it only when the page
@@ -94,9 +96,11 @@ export default class extends Controller {
     this.started = null
   }
 
-  // While postie restarts, the page stays as it is and asks again later.
+  // While postie restarts, the page stays as it is and asks again later. So does one on which a person works, when what it
+  // is about is gone, and its address leads elsewhere, such as to the change log.
   receive(event) {
-    if (this.started && event.target === document.documentElement && event.detail.fetchResponse.serverError) this.wait(event)
+    const { serverError, failed, redirected } = event.detail.fetchResponse
+    if (this.started && event.target === document.documentElement && (serverError || ((failed || redirected) && this.hasOwnTarget))) this.wait(event)
   }
 
   miss(event) {
@@ -191,18 +195,25 @@ export default class extends Controller {
     return performance.now() - this.pointed < RESTING
   }
 
-  // What a person types, opens or points at is theirs.
+  // What postie told this person, such as "Saved", stays until they leave.
+  keepNotice(event) {
+    if (this.started && event.target.matches("[data-turbo-temporary]")) event.preventDefault()
+  }
+
+  // What a person types, opens or points at is theirs, and so is all that they work on, but for the frames in it.
   spareElement(event) {
     const element = event.target
+    const own = !element.closest("turbo-frame") && this.ownTargets.some((target) => target !== element && target.contains(element))
     const focused = element === document.activeElement && element.matches("input, select")
     const typed = element.matches("input") && element.value !== element.defaultValue
     const held = element === this.line && !event.detail.newElement
 
-    if (focused || (this.started && (typed || held))) event.preventDefault()
+    if (own || focused || (this.started && (typed || held))) event.preventDefault()
   }
 
   spareAttribute(event) {
-    if (event.detail.attributeName === "open" && this.touched.has(event.target)) event.preventDefault()
+    const opened = event.detail.attributeName === "open" && this.touched.has(event.target)
+    if (opened || this.ownTargets.includes(event.target)) event.preventDefault()
   }
 
   touch(event) {

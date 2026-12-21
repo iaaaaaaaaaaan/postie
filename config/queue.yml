@@ -1,6 +1,8 @@
 default: &default
+  # Ten times a second, where the generator says once, so that a job for a later time is ready at its time, such as the
+  # next turn of a line of a destination, see Destination::Line. The worker takes it at its next look, once a second.
   dispatchers:
-    - polling_interval: 1
+    - polling_interval: 0.1
       batch_size: 500
   workers:
     - queues: "*"

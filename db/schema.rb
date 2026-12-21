@@ -65,6 +65,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_142427) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.jsonb "transform", null: false
+    t.datetime "paused_at"
+    t.integer "bundle_over"
+    t.integer "bundle_within", default: 60, null: false
     t.index ["destination_id"], name: "index_connections_on_destination_id"
     t.index ["source_id"], name: "index_connections_on_source_id"
   end
@@ -91,6 +94,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_142427) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "next_attempt_at", null: false
+    t.datetime "give_up_at", default: -> { "(now() + 'P3D'::interval)" }, null: false
+    t.datetime "bundle_at"
+    t.index ["connection_id", "delivered_at"], name: "index_deliveries_on_connection_id_and_delivered_at"
+    t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "((status)::text = 'pending'::text)"
     t.index ["connection_id", "status", "created_at"], name: "index_deliveries_on_connection_id_and_status_and_created_at", include: ["event_id"]
     t.index ["created_at"], name: "index_deliveries_on_created_at"
     t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true
@@ -104,6 +111,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_142427) do
     t.text "config", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "health", default: "up", null: false
+    t.integer "failures", default: 0, null: false
+    t.datetime "failing_since"
+    t.text "last_answer"
+    t.datetime "next_turn_at"
   end
 
   create_table "events", force: :cascade do |t|

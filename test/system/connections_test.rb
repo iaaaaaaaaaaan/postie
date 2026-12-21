@@ -2,12 +2,14 @@ require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/slack_test_helper"
 require "test_helpers/endpoint_test_helper"
+require "test_helpers/live_page_test_helper"
 require Rails.root.join("db/migrate/20261212091631_replace_template_with_transform_on_connections")
 
 class ConnectionsTest < ApplicationSystemTestCase
   include DesignAudit
   include SlackTestHelper
   include EndpointTestHelper
+  include LivePageTestHelper
 
   LONG_NAME = "billing" * 20
   EVENTS = JSON.parse(Rails.root.join("test/fixtures/files/github_events.json").read)
@@ -97,6 +99,31 @@ class ConnectionsTest < ApplicationSystemTestCase
       visit new_connection_path
       assert_text "No sources yet"
       assert_design "new connection #{label}, without a source", lacking: [ "controls", "scroll regions" ]
+    end
+
+    test "connections that hold their deliveries #{label} meet the design criteria" do
+      record_events
+      paused = connect_github(sending("push"))
+      paused.source.update!(name: LONG_NAME)
+      down = forward(url: "https://api.example.com/hooks")
+      down.update!(name: LONG_NAME, health: "down", failing_since: 2.days.ago, last_answer: "The endpoint did not answer in time.")
+      Connection.create!(source: paused.source, destination: down, transform: Transform.starter("http"))
+      paused.pause
+      paused.source.events.create!(headers: {}, body: "{}")
+      emulate(scheme:, width:, touch:)
+      sign_in_as users(:one)
+
+      visit connections_path
+      assert_text "1 delivery waits here"
+      assert_text "Trying the oldest every 5 minutes."
+      assert_design "connections #{label}, with held deliveries", lacking: [ "controls", "scroll regions" ]
+
+      visit edit_connection_path(paused)
+      assert_button "Resume and send 1"
+      show_pane "Output", width
+      check "Bundle a burst"
+      assert_text "Below: the last 12 events as one message."
+      assert_design "edit connection #{label}, with bursts", lacking: [ "scroll regions" ]
     end
 
     test "a transform in JavaScript #{label} meets the design criteria" do
@@ -201,6 +228,205 @@ class ConnectionsTest < ApplicationSystemTestCase
     destinations(:deploys).update!(webhook_url: "#{slack.url}/status/404")
     click_on "Send test"
     assert_selector "[data-test=error]", text: "The test was refused\nSlack answered 404 Not Found. Nothing is at this URL."
+  end
+
+  test "a user pauses and resumes a connection in the list" do
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    connect_github(sending("Hello"))
+    sign_in_as users(:one)
+
+    visit connections_path
+    click_on "Pause"
+    assert_text "New events wait here until you resume."
+    assert_selector "button[aria-label='Resume, github to deploys']:focus"
+    2.times { sources(:github).events.create!(headers: {}, body: "{}") }
+    perform_enqueued_jobs
+    assert_empty slack.messages
+
+    visit connections_path
+    assert_selector ".badge", text: "Paused · 2 held"
+    click_on "Resume and send 2"
+    assert_text "2 waiting, sending up to 1 a second."
+    perform_enqueued_jobs { Delivery.recover }
+    assert_equal [ "Hello", "Hello" ], texts_sent_to(slack)
+  end
+
+  { 1440 => false, 320 => true }.each do |width, touch|
+    test "a second click at the same place never changes another connection, #{width} px wide" do
+      connect_github(sending("Hello"))
+      %w[ alerts billing ].each { |name| Connection.create!(source: sources(:github), destination: Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
+      2.times { sources(:github).events.create!(headers: {}, body: "{}") }
+      emulate(scheme: "light", width:, touch:)
+      sign_in_as users(:one)
+      billing = Connection.joins(:destination).find_by!(destinations: { name: "billing" })
+
+      [ [ "Pause github to billing", "Resume and send 2, github to billing" ], [ "Resume and send 2, github to billing", "Pause github to billing" ] ].each do |before, after|
+        visit connections_path
+        button = find("button[aria-label='#{before}']").rect
+        click = -> { page.driver.browser.action.move_to_location((button.x + button.width - 8).round, (button.y + button.height / 2).round).click.perform }
+        click.call
+        assert_selector "button[aria-label='#{after}']:focus"
+        click.call
+
+        sleep 0.3
+        assert_empty Connection.paused - [ billing ]
+        assert_no_selector ".alert"
+        billing.reload.tap { before.start_with?("Pause") ? it.pause : it.resume }
+      end
+    end
+  end
+
+  test "a pause in the editor keeps what the user did not save" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-gap").send_keys(" not yet")
+    assert_selector ".output-message-body", text: "Saved not yet"
+    click_on "Pause"
+    assert_button "Resume"
+    assert_text "New events wait here until you resume."
+    assert connection.reload.paused?
+    assert_selector ".output-message-body", text: "Saved not yet"
+    assert_selector "button[aria-label='Resume, github to deploys']:focus"
+
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_equal [ sending("Saved not yet"), true ], connection.reload.then { [ it.transform, it.paused? ] }
+  end
+
+  test "the list follows what others and destinations do, after a click in it too, and keeps the focus" do
+    github = connect_github(sending("Hello"))
+    shop = Connection.create!(source: sources(:shop), destination: github.destination, transform: sending("Hello"))
+    sign_in_as users(:one)
+    click_on "Connections"
+    row = find("#row_connection_#{github.id}")
+    place = row.rect.y
+
+    find("button[aria-label='Pause github to deploys']").click
+    assert_selector ".shell-place", text: "1 of 2 paused", wait: CATCH_UP
+    shop.pause
+    assert_selector ".badge", text: "Paused", count: 2, wait: CATCH_UP
+    assert_selector "button[aria-label='Resume, github to deploys']:focus"
+    assert_equal place, row.rect.y
+
+    github.reload.resume
+    assert_selector "button:focus", exact_text: "Pause", wait: CATCH_UP
+    go_down github
+    assert_selector "#row_connection_#{github.id}", text: /Retrying · 3 held.*deploys down since/m, wait: CATCH_UP
+    assert_text "shop to deploys"
+    shop.destroy!
+    assert_no_text "shop to deploys", wait: CATCH_UP
+  end
+
+  test "the page of a connection follows what others and its destination do, and leaves alone what a user works on" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    find(".flow-gap").send_keys(" not yet", :left, :left, :left)
+    assert_selector ".output-message-body", text: "Saved not yet"
+    focused = page.active_element
+
+    connection.pause
+    assert_selector ".editor-state", text: /Paused.*Resume/m, wait: CATCH_UP
+    assert_selector ".shell-place", text: "1 of 1 paused"
+    send_keys "ever "
+    assert_selector ".output-message-body", text: "Saved not ever yet"
+    assert_equal focused, page.active_element
+
+    page.execute_script "document.querySelector('.editor').dataset.pane = 'output'"
+    connection.resume
+    assert_selector ".editor-state", text: /Events go out as they come.*Pause/m, wait: CATCH_UP
+    go_down connection
+    assert_selector ".editor-state", text: /deploys down since/, wait: CATCH_UP
+    assert_selector ".editor[data-pane=output]"
+    assert_selector ".output-message-body", text: "Saved not ever yet"
+  end
+
+  test "a user keeps what they typed when someone else deletes the connection" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    read_again
+    find(".flow-gap").send_keys(" not yet")
+    page.execute_script "window.answers = []; document.addEventListener('turbo:before-fetch-response', (event) => answers.push(event.detail.fetchResponse.response.url))"
+
+    connection.destroy!
+
+    Timeout.timeout(CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").any? { it.include?(changes_path) } }
+    assert_current_path edit_connection_path(connection)
+    assert_selector ".output-message-body", text: "Saved not yet"
+  end
+
+  test "a user sees why the page of a connection cannot save their flow, also after it reads itself again" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    read_again
+
+    page.execute_script "document.querySelector('#connection_transform').value = '{}'"
+    click_on "Save"
+    assert_text "postie cannot save this flow"
+    assert_selector ".editor-event", count: EVENTS.size, visible: :all
+
+    read_again
+    assert_text "postie cannot save this flow"
+  end
+
+  test "a notice stays when its page reads itself again" do
+    connection = connect_github(sending("Hello"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    click_on "Save"
+    assert_text "Updated github to deploys."
+
+    read_again
+
+    assert_text "Updated github to deploys."
+    click_on "Destinations"
+    assert_no_text "Updated github to deploys."
+  end
+
+  test "a user bundles a burst, and the editor shows the message as Slack gets it" do
+    record_events
+    forward(url: "https://api.example.com/hooks")
+    connection = connect_github(sending({ path: "headers.x-github-event" }, " <!here>\nand more"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    within(".bursts") do
+      assert_text "Off: each event goes to deploys as a message of its own."
+      assert_no_selector ".output-message"
+      check "Bundle a burst"
+      assert_text "The first 5 events in a minute go to deploys one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: the last 12 events as one message."
+      select "10", from: "More than"
+      select "15 minutes", from: "events within"
+      assert_text "The first 10 events in 15 minutes go to deploys one by one."
+
+      lines = sources(:github).events.newest_first.limit(12).reverse.map { Transform.run(connection.transform, it.envelope, "slack", line: true).line }
+      assert_equal Transform.bundle(lines, "slack", source: "github", seconds: 900)["text"].gsub("&lt;", "<").gsub("&gt;", ">"), find(".output-message-body").text
+    end
+
+    select "billing", from: "Destination"
+    assert_text "No bundles here: the endpoint reads one event from each request."
+    assert_no_field "Bundle a burst", disabled: :all
+    assert_no_selector ".bursts .output-message"
+    select "deploys", from: "Destination"
+    assert_checked_field "Bundle a burst"
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_equal [ 10, 900 ], connection.reload.values_at(:bundle_over, :bundle_within)
+
+    visit edit_connection_path(connection)
+    uncheck "Bundle a burst"
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_nil connection.reload.bundle_over
   end
 
   test "a flow and its code keep their changes when the user goes back and forth" do
@@ -350,7 +576,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     assert_selector ".output-message-body", text: "First"
     assert_no_text "Updating…"
-    execute_script "window.asked = window.fetch; window.fetch = () => new Promise((_, fail) => { window.fail = fail })"
+    # Only what the editor asks the server. The page also reads itself again meanwhile.
+    execute_script "window.asked = window.fetch; window.fetch = (url, options) => options?.method === 'POST' ? new Promise((_, fail) => { window.fail = fail }) : window.asked(url, options)"
     fill_in "JavaScript", with: "return { text: 'Second' }"
     assert_selector ".output[aria-busy=true] .output-message-body", text: "First"
     assert_text "Updating…"
@@ -884,6 +1111,16 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     def connect_github(transform)
       Connection.create!(source: sources(:github), destination: destinations(:deploys), transform:)
+    end
+
+    # Its destination answers "try again" to as many events as it takes.
+    def go_down(connection)
+      exchange = Destination::Exchange.new(request_line: "POST /", request_headers: {}, request_body: "{}", response_code: 503, response_body: "busy", error: nil)
+
+      Destination::STREAK.times do
+        delivery = connection.source.events.create!(headers: {}, body: "{}").deliveries.find_by!(connection:)
+        connection.destination.hear(delivery, Destination::Retry.new(exchange:, wait: nil), Time.current)
+      end
     end
 
     # Below 900px the panes are tabs.

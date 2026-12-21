@@ -20,7 +20,10 @@ Rails.application.routes.draw do
     end
   end
   resources :connections, except: :show do
-    resources :versions, only: :show, module: :connections
+    scope module: :connections do
+      resources :versions, only: :show
+      resource :pause, only: %i[ create destroy ]
+    end
   end
   resource :lost_fields, only: :destroy
   resources :destinations, except: :show do

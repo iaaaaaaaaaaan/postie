@@ -1,19 +1,32 @@
 <% content_for :title, "Connections" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
-<%= render "ui/page_header", title: "Connections", actions: safe_join([ changes_button("connection"), ui_button("New connection", href: new_connection_path, icon: :plus, variant: :primary) ]) %>
 
-<%= render "ui/panel" do %>
-  <% if @connections.any? %>
-    <ul class="list">
-      <% @connections.each do |connection| %>
-        <li class="list-item">
-          <%= link_to connection.name, edit_connection_path(connection), class: "list-title" %>
-          <div class="list-details"><%= render "changes/newest", thing: connection, change: @changes[connection] %></div>
-        </li>
-      <% end %>
-    </ul>
-  <% else %>
-    <%= render "ui/empty_state", icon: :connections, title: "No connections yet", body: "A connection sends the events of a source to a destination.",
-          action: (ui_button("See what comes first", href: root_path) unless first_run.over?) %>
+<%= live_page :wire, class: "stack" do %>
+  <%= render "ui/page_header", title: "Connections", actions: safe_join([ changes_button("connection"), ui_button("New connection", href: new_connection_path, icon: :plus, variant: :primary) ]) %>
+
+  <%= render "ui/panel", footer: (pause_hint if @connections.any?) do %>
+    <% if @connections.any? %>
+      <ul class="list">
+        <% @connections.each do |connection| %>
+          <% backlog = @backlogs[connection.id] %>
+          <% status = connection_status(connection, backlog) %>
+          <li class="list-item" id="<%= dom_id connection, :row %>">
+            <%# A frame, so a click changes this row alone, and the rows above it keep their place under the pointer. %>
+            <%= turbo_frame_tag connection do %>
+              <%= link_to connection.name, edit_connection_path(connection), class: "list-title", data: { turbo_frame: "_top" } %>
+              <span class="list-status"><%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %></span>
+              <div class="list-actions"><%= render "connections/pause_button", connection:, backlog:, size: :sm, autofocus: turbo_frame_request? %></div>
+              <% if status %>
+                <p class="list-details list-status"><%= status[:words] %></p>
+              <% end %>
+            <% end %>
+            <div class="list-details"><%= render "changes/newest", thing: connection, change: @changes[connection] %></div>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <%= render "ui/empty_state", icon: :connections, title: "No connections yet", body: "A connection sends the events of a source to a destination.",
+            action: (ui_button("See what comes first", href: root_path) unless first_run.over?) %>
+    <% end %>
   <% end %>
 <% end %>

@@ -1,8 +1,10 @@
 require "test_helper"
 require "test_helpers/slack_test_helper"
+require "test_helpers/queue_test_helper"
 
 class DeliveryTest < ActionDispatch::IntegrationTest
   include SlackTestHelper
+  include QueueTestHelper
 
   MAIN = { "id" => "main", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.branch", "fns" => [] }, "op" => "is", "right" => "main" } ] }
 
@@ -17,7 +19,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
     receive
 
     assert_empty @slack.messages
-    perform_enqueued_jobs
+    run_due_jobs
     assert_equal [ "New event from *github*: <http://example.com/events/#{Event.last.id}|View>" ], texts_sent_to(@slack)
     assert Delivery.sole.delivered?
   end
@@ -59,7 +61,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
 
     Delivery.sole.destroy!
 
-    perform_enqueued_jobs
+    run_due_jobs
     assert_empty @slack.messages
   end
 
@@ -80,7 +82,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
       travel 31.seconds
       perform_enqueued_jobs only: DeletionJob
       assert_empty Delivery.all
-      perform_enqueued_jobs
+      run_due_jobs
       assert_empty @slack.messages
     end
   end

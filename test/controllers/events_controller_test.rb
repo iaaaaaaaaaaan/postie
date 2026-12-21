@@ -34,6 +34,18 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     JSON
   end
 
+  test "the page of an event hears of the wire while a delivery waits, since why it waits is up to others" do
+    event = create_event "{}"
+    delivery = event.deliveries.create!(connection: Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello")))
+    { "pending" => :wire, "delivered" => event }.each do |status, stream|
+      delivery.update!(status:)
+
+      get event_path(event)
+
+      assert_select "turbo-cable-stream-source[signed-stream-name=?]", Turbo::StreamsChannel.signed_stream_name(stream)
+    end
+  end
+
   test "show says how and when the webhook arrived" do
     at, answered_at = [ 120_000, 135_000 ].map { Time.utc(2026, 12, 11, 12, 0, 1, it) }
     {
@@ -95,9 +107,45 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    assert_equal [ "deploys Delivered", "alerts Slack answered 404 no_service Failed", "new Queued" ], css_select(".list-item").map { |item| item.text.squish }
+    assert_equal [ "deploys Delivered", "alerts Slack answered 404 no_service Failed", "new It goes out next. See github to new. Queued" ], css_select(".list-item").map { |item| item.text.squish }
     assert_select ".panel", text: /No connection sent this event/, count: 0
     assert_select ".panel-footer", false
+  end
+
+  {
+    "paused" => [ -> { pause }, "Its connection is paused, so it waits until someone resumes it." ],
+    "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) }, "deploys has been down since 09:00 UTC. postie tries the oldest delivery every 5 minutes, and sends the others once one gets through." ],
+    "asked to wait" => [ -> { destination.update!(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 2)) }, "deploys asked postie to wait until 14:02 UTC." ],
+    "catching up" => [ -> { destination.update!(health: "catching_up") }, "deploys answers again. 2 older deliveries go out before this one, up to 1 a second." ],
+    "in line" => [ -> { }, "2 older deliveries go out before this one, up to 1 a second." ],
+    "on its way, next to others" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) }, "It is on its way." ],
+    "first in line" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) }, "It goes out next." ],
+    "waiting for a burst" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3), next_attempt_at: Time.utc(2026, 12, 19, 14, 3)) }, "It goes out at 14:03 UTC, in one message with the rest of its burst." ],
+    "waiting for another try of a burst" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 13, 59), next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "Next try: again in 1 min, in one message with the rest of its burst." ],
+    "waiting for another try" => [ -> { deliveries.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "Next try: again in 1 min." ]
+  }.each do |state, (change, words)|
+    test "show says why a delivery waits that is #{state}, and leads to its connection" do
+      travel_to Time.utc(2026, 12, 19, 14)
+      connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello"))
+      3.times { sources(:github).events.create!(headers: {}, body: "{}") }
+      connection.instance_exec(&change)
+
+      get event_path(Event.last)
+
+      assert_select ".list-item p:not(.list-title)", "#{words} See github to deploys."
+      assert_select ".list-item a[href=?]", edit_connection_path(connection), "github to deploys"
+      assert_select ".list-item .badge", state == "paused" ? "Paused" : "Queued"
+    end
+  end
+
+  test "show says that a message had more events than this one" do
+    event = create_event
+    create_delivery event, :delivered, bundle_at: Time.utc(2026, 12, 19, 14), delivered_at: Time.utc(2026, 12, 19, 14, 0, 1)
+    [ "It went out in one message with 1 other event.", "It went out in one message with 2 other events." ].each do |words|
+      create_event.deliveries.sole.update!(status: "delivered", bundle_at: Time.utc(2026, 12, 19, 14), delivered_at: Time.utc(2026, 12, 19, 14, 0, 1))
+      get event_path(event)
+      assert_select ".list-item p", words
+    end
   end
 
   test "show has the tries of a delivery, oldest first, with what went out and what came back" do
@@ -130,7 +178,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    assert_select ".list-item", /deploys\s+Next try: again in 5 min\.\s+Retrying/
+    assert_select ".list-item", /deploys\s+Next try: again in 5 min\. See github to deploys\.\s+Retrying/
   end
 
   test "show folds 3 or more tries in a row with the same answer, all but the last" do
@@ -168,6 +216,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   test "show asks the database as often for 3 deliveries as for 1" do
     one, three = [ 1, 3 ].map do |count|
+      Connection.destroy_all
       event = create_event
       count.times { create_delivery event, :failed, [ { response_code: 503, response_body: "busy" } ] * 4 }
       get event_path(event)

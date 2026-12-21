@@ -1,9 +1,11 @@
 require "test_helper"
 require "test_helpers/tracker_test_helper"
+require "test_helpers/queue_test_helper"
 
 # Issues, queues and buckets from their form to a delivered event, and nothing on the way that keeps their secrets.
 class RecordLoggingTest < ActionDispatch::IntegrationTest
   include TrackerTestHelper
+  include QueueTestHelper
 
   KEY = { access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secret/Access+key" }
 
@@ -30,10 +32,10 @@ class RecordLoggingTest < ActionDispatch::IntegrationTest
 
       log << capture_log do
         post hook_path(sources(:github).token), params: +"{}"
-        perform_enqueued_jobs
+        run_jobs_for 2.seconds
         @refuse = ->(request) { [ 403, {}, [ echo[request].to_json ] ] }
         post hook_path(sources(:github).token), params: +"{}"
-        perform_enqueued_jobs
+        run_jobs_for 2.seconds
       end
 
       assert_equal %w[ delivered failed ], Delivery.order(:id).pluck(:status)
@@ -76,7 +78,7 @@ class RecordLoggingTest < ActionDispatch::IntegrationTest
 
       log = capture_log do
         post hook_path(sources(:github).token), params: +"{}"
-        perform_enqueued_jobs
+        run_jobs_for 2.seconds
         post destination_test_path(destination), params: { event_id: Event.last.id, transform: transform.to_json }
       end
 

@@ -1,9 +1,11 @@
 require "test_helper"
 require "test_helpers/slack_test_helper"
 require "test_helpers/endpoint_test_helper"
+require "test_helpers/queue_test_helper"
 
 class DeliveryJobTest < ActiveJob::TestCase
   include SlackTestHelper, EndpointTestHelper
+  include QueueTestHelper
 
   setup { freeze_time }
 
@@ -176,16 +178,16 @@ class DeliveryJobTest < ActiveJob::TestCase
   end
 
   test "a delivery keeps its newest 12 tries, and 16 KB of each body" do
-    slack = start_slack { [ 429, { "retry-after" => "1" }, [ "✓✗" * 10_000 ] ] }
+    slack = start_slack { [ 429, { "retry-after" => "2" }, [ "✓✗" * 10_000 ] ] }
     delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("←→" * 10_000)
 
     14.times do
-      travel 1.second
+      travel 2.seconds
       run_due_jobs
     end
 
     assert_equal 15, slack.messages.size
-    assert_equal (3..14).map { delivery.created_at + it.seconds }, delivery.attempts.map(&:sent_at)
+    assert_equal (3..14).map { delivery.created_at + (2 * it).seconds }, delivery.attempts.map(&:sent_at)
     delivery.attempts.each do |attempt|
       assert_match(/\A{"text":"(←→)+←?\n\[postie kept only the first 16 KB\.\]\z/, attempt.request_body)
       assert_match(/\A(✓✗)+✓?\n\[postie kept only the first 16 KB\.\]\z/, attempt.response_body)
@@ -232,7 +234,9 @@ class DeliveryJobTest < ActiveJob::TestCase
     nil => 1.minute,
     "1.5" => 1.minute,
     "-1" => 1.minute,
-    "Wed, 13 Jan 2027 07:28:00 GMT" => 1.minute
+    "Wed, 13 Jan 2027 07:28:00 GMT" => 1.minute,
+    "259200" => 3.days,
+    "259201" => 1.minute
   }.each do |retry_after, wait|
     test "a message that Slack limits with Retry-After #{retry_after.inspect} goes again after #{wait.inspect}" do
       slack = start_slack_answering [ 429, { "retry-after" => retry_after }.compact, [ "rate_limited" ] ]
@@ -264,11 +268,11 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert delivery.reload.delivered?
   end
 
-  test "a message that Slack keeps refusing goes again after 1, 1, 2, 4, 8, 16, then 30 minutes, until postie gives up" do
+  test "a message that Slack keeps refusing goes again after 1, 1, 2, 4, 8, 16, then 30 minutes, until postie gives up after 3 days" do
     slack = start_slack { [ 503, {}, [ "unavailable" ] ] }
     delivery = deliver_to "#{slack.url}/services/deploys"
 
-    [ 1, 1, 2, 4, 8, 16, 30, 30, 30, 30 ].each do |minutes|
+    [ 1, 1, 2, 4, 8, 16, 30, 30 ].each do |minutes|
       sent = slack.messages.size
       assert_retried "Slack answered 503 unavailable", delivery.reload, after: minutes.minutes
 
@@ -281,38 +285,36 @@ class DeliveryJobTest < ActiveJob::TestCase
       assert_equal sent + 1, slack.messages.size
     end
 
-    assert_failed "postie gave up. Slack answered 503 unavailable", delivery.reload
-    assert_equal 152.minutes, Time.current - delivery.created_at
+    travel_to delivery.created_at + 3.days - 30.minutes
+    run_due_jobs
+    assert_equal [ "pending", delivery.created_at + 3.days ], delivery.reload.values_at(:status, :next_attempt_at)
+
+    travel_to delivery.next_attempt_at
+    run_due_jobs
+    assert_failed "postie gave up after 3 days. Slack answered 503 unavailable", delivery.reload
     assert_equal 11, slack.messages.size
   end
 
-  test "a message that Slack asks to wait past 3 hours fails at once" do
-    slack = start_slack_answering [ 429, { "retry-after" => "10801" }, [ "rate_limited" ] ]
-
-    assert_failed "postie gave up. Slack answered 429 rate_limited", deliver_to("#{slack.url}/services/deploys")
-    assert_equal 1, slack.messages.size
-  end
-
-  test "a delivery whose job runs more than 3 hours late fails without a message" do
+  test "a delivery whose job runs more than 3 days late fails without a message" do
     slack = start_slack
     connection = connect(sources(:github), "#{slack.url}/services/deploys")
     sources(:github).events.create!(headers: {}, body: "{}")
 
-    travel 3.hours + 1.second
+    travel 3.days + 1.second
     run_due_jobs
 
-    assert_failed "postie gave up.", Delivery.find_by!(connection:)
+    assert_failed "postie gave up after 3 days.", Delivery.find_by!(connection:)
     assert_empty slack.messages
   end
 
-  test "a retried delivery whose next job runs more than 3 hours late fails with the last answer, without another message" do
+  test "a retried delivery whose next job runs more than 3 days late fails with the last answer, without another message" do
     slack = start_slack_answering [ 500, {}, [ "busy" ] ]
     delivery = deliver_to "#{slack.url}/services/deploys"
 
-    travel 3.hours + 1.second
+    travel 3.days + 1.second
     run_due_jobs
 
-    assert_failed "postie gave up. Slack answered 500 busy", delivery.reload
+    assert_failed "postie gave up after 3 days. Slack answered 500 busy", delivery.reload
     assert_equal 1, slack.messages.size
   end
 
@@ -475,10 +477,6 @@ class DeliveryJobTest < ActiveJob::TestCase
     def start_slack_answering(answer)
       answers = [ answer ]
       start_slack { answers.shift || [ 200, {}, [ "ok" ] ] }
-    end
-
-    def run_due_jobs
-      perform_enqueued_jobs(at: Time.current)
     end
 
     def assert_failed(error, delivery)

@@ -550,13 +550,13 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
 
     def receive(body = nil, source: sources(:github), connection: @connection, **fields)
       event = source.events.create!(headers: {}, body: (body || fields).to_json)
-      event.deliveries.each { DeliveryJob.perform_now(it.id) }
+      event.deliveries.each(&:deliver)
       event.deliveries.find_by!(connection:)
     end
 
     def try_again(delivery)
       travel_to delivery.reload.next_attempt_at + 1.second
-      DeliveryJob.perform_now(delivery.id)
+      delivery.deliver
       delivery.reload
     end
 

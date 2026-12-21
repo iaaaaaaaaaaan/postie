@@ -23,6 +23,78 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "nav [aria-current=page]", /Connections/
   end
 
+  {
+    "paused" => [ -> { pause }, 0, "Paused", "New events wait here until you resume.", "Resume" ],
+    "paused with deliveries" => [ -> { pause }, 3, "Paused · 3 held", "3 deliveries wait here, and new events join them.", "Resume and send 3" ],
+    "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") }, 36, "Retrying · 36 held",
+      "deploys down since 09:00 UTC. Holding 36. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", "Pause" ],
+    "down since the day before" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 18, 21), last_answer: "Slack did not answer in time.") }, 0, "Retrying",
+      "deploys down since 18 Dec 21:00 UTC. The next event tries it. Last answer Slack did not answer in time.", "Pause" ],
+    "throttled" => [ -> { destination.update!(health: "throttled", next_turn_at: 2.minutes.from_now) }, 2, "Waiting · 2 held", "deploys asked postie to wait. 2 waiting, sending again in 2 minutes.", "Pause" ],
+    "catching up" => [ -> { destination.update!(health: "catching_up", next_turn_at: Time.current) }, 2, "Catching up · 2 held", "deploys answers again. Sending the 2 held, oldest first, up to 1 a second.", "Pause" ],
+    "in line" => [ -> { destination.update!(next_turn_at: Time.current) }, 12, "Waiting · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ],
+    "in line for a slow destination" => [ -> { update!(destination: Destination::Telegram.create!(name: "ops", bot_token: "1:#{"a" * 35}", chat_id: "-1")) }, 12, "Waiting · 12 held", "12 waiting, sending up to 20 a minute.", "Pause" ],
+    "waiting for another try" => [ -> { tried(1) && destination.update!(failing_since: Time.current, last_answer: "500 Internal Server Error") }, 1, "Retrying · 1 held",
+      "1 waiting for another try. Last answer 500 Internal Server Error.", "Pause" ],
+    "waiting for another try, next to events on their way" => [ -> { tried(2) }, 3, "Retrying · 3 held", "2 waiting for another try.", "Pause" ],
+    "in line with one that waits for another try" => [ -> { tried(1) && destination.update!(next_turn_at: Time.current) }, 12, "Retrying · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ],
+    "gathering a bundle" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 35, "Waiting · 35 held", "35 waiting, to go as one message at 14:03 UTC.", "Pause" ],
+    "gathering a bundle that has one event so far" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 1, "Waiting · 1 held", "1 waiting, to go as one message at 14:03 UTC.", "Pause" ],
+    "gathering no more since a person switched bursts off" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 2, "Waiting · 2 held", "2 waiting, to go at 14:03 UTC.", "Pause" ]
+  }.each do |state, (change, held, label, words, button)|
+    test "the list and the page of a connection say that it is #{state}, and why, and the wire has the same word" do
+      travel_to Time.utc(2026, 12, 19, 14)
+      held.times { @source.events.create!(headers: {}, body: "{}") }
+      @connection.define_singleton_method(:tried) { |count| deliveries.first(count).each { it.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 500) } }
+      @connection.instance_exec(&change)
+
+      { connections_path => ".list-item", edit_connection_path(@connection) => "turbo-frame" }.each do |path, place|
+        get path
+
+        assert_select "#{place} .badge", label
+        assert_select "#{place} p", /\A\s*#{Regexp.escape words}/
+        assert_select "#{place} button", button
+      end
+
+      get root_path
+      assert_select ".strip-health strong", label.split(" · ").first
+    end
+  end
+
+  test "a connection that bundles bursts says so on its page, when its destination takes bundles" do
+    { [ nil, 60 ] => "Events go out as they come.", [ 3, 60 ] => "The first 3 events in a minute go out one by one, and those after them as one message.",
+      [ 20, 900 ] => "The first 20 events in 15 minutes go out one by one, and those after them as one message." }.each do |(bundle_over, bundle_within), words|
+      @connection.update!(bundle_over:, bundle_within:)
+      get edit_connection_path(@connection)
+      assert_select "turbo-frame p", /\A\s*#{words}/
+    end
+
+    @connection.update!(destination: Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks"), transform: Transform.starter("http"))
+    get edit_connection_path(@connection)
+    assert_select "turbo-frame p", /\A\s*Events go out as they come\./
+  end
+
+  test "the list and the page of a connection say what Pause does before a person presses it" do
+    [ connections_path, edit_connection_path(@connection) ].each do |path|
+      get path
+      assert_select "#pause-hint", "Pause holds new events here until you resume. None is lost."
+      assert_select "button[aria-describedby=pause-hint]", "Pause"
+    end
+
+    @connection.pause
+    get edit_connection_path(@connection)
+    assert_select "#pause-hint", false
+  end
+
+  test "a connection whose events go out as they come needs no words in the list" do
+    2.times { @source.events.create!(headers: {}, body: "{}") }
+
+    get connections_path
+
+    assert_select ".list-item .badge, .list-item p", false
+    assert_select ".list-item button", "Pause"
+  end
+
   test "index without connections says what a connection is for" do
     Connection.delete_all
 
@@ -179,6 +251,23 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to connections_path
     assert_equal "Updated shop to deploys.", flash[:notice]
     assert_equal [ sources(:shop), sending("Paid") ], @connection.reload.then { [ it.source, it.transform ] }
+  end
+
+  test "update bundles a burst, and stops to" do
+    patch connection_path(@connection), params: { connection: { bundle_over: "10", bundle_within: "300" } }
+    assert_equal [ 10, 300 ], @connection.reload.values_at(:bundle_over, :bundle_within)
+
+    get edit_connection_path(@connection)
+    assert_select "input[role=switch][checked]"
+    assert_select "#connection_bundle_over [selected]", "10"
+    assert_select "#connection_bundle_within [selected]", "5 minutes"
+
+    patch connection_path(@connection), params: { connection: { bundle_over: "" } }
+    assert_nil @connection.reload.bundle_over
+
+    get edit_connection_path(@connection)
+    assert_select "input[role=switch][checked]", false
+    assert_select "#connection_bundle_over[disabled] [selected]", "5"
   end
 
   test "update with a destination that another user deleted" do

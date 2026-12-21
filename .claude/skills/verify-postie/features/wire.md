@@ -1,12 +1,12 @@
 # The wire
 
-`/` is the first screen. Above, one strip for each of the first six connections says how it does: **Failing**, **Retrying**, **Healthy** or **Quiet**, with the last hour in twelve bars of 5 minutes. Below, each event is one line: what it was, where it came from, and what became of it. The page updates itself. The navigation is beside it, as on every screen, and says what happens in each place.
+`/` is the first screen. Above, one strip for each of the first six connections says how it does: **Failing**, **Retrying**, **Healthy** or **Quiet**, or why it holds what came: **Paused**, **Waiting** or **Catching up**, with the last hour in twelve bars of 5 minutes. Below, each event is one line: what it was, where it came from, and what became of it. The page updates itself. The navigation is beside it, as on every screen, and says what happens in each place.
 
 ## Sub-features
 
 - `wire-first-run` leads an empty postie to its first message in four steps: what sends, the first event, where it goes, and the message. The event comes from a webhook, from a sample, from a JSON body or a curl command pasted anywhere on the page, which postie reads and never runs, or from a URL that postie watches. Each step is on the wire until it is done, and the page goes on by itself. Creating a source, a destination or a connection leads to the next step. The end stays for an hour.
-- `wire-strips` has a strip for each of six connections, those that need a person first, with the last answer of those, and a link to the rest.
-- `wire-lines` lists the events, newest first, 50 at a time. A line says when its event is a repeat, or came by an old URL or secret.
+- `wire-strips` has a strip for each of six connections, those that need a person first, with the last answer of those, then those that hold something, with how much and why, and a link to the rest.
+- `wire-lines` lists the events, newest first, 50 at a time. A line says when its event is a repeat, or came by an old URL or secret, why a delivery waits, and when it went out in one message with others.
 - `wire-live` adds events and changes their statuses without a reload. The line that a person points at, has focused, or reads further down stays where it is.
 - `wire-refused` says for each source how many requests postie refused in the last 7 days, why it refused the newest, and how many can come in now.
 - `wire-changed-shape` says which fields a source stopped sending, and which messages read them. [Message history and changed shapes](./message-history.md) drives it.

@@ -14,9 +14,10 @@ export class OutputPane {
   constructor(editor, element) {
     this.editor = editor
     this.header = h("header", { class: "editor-pane-header" })
-    this.output = h("div", { class: "editor-scroll output", tabindex: "0", role: "region", "aria-label": "Output of the selected event" })
+    this.output = h("div", { class: "output" })
     this.test = h("div", { class: "output-test", role: "status" })
-    element.replaceChildren(this.header, this.output, this.test)
+    element.replaceChildren(this.header,
+      h("div", { class: "editor-scroll", tabindex: "0", role: "region", "aria-label": "Output of the selected event" }, this.output, editor.burstsTarget), this.test)
   }
 
   render() {
@@ -32,7 +33,30 @@ export class OutputPane {
         h("span", { class: "badge tone-danger", title: "Recent events that fail", text: `${count("error")} error` })) : null ].filter(Boolean))
     this.output.setAttribute("aria-busy", String(state.asking))
     this.output.replaceChildren(...this.body())
+    this.bursts()
     this.tell()
+  }
+
+  // What a burst becomes: the recent events that the flow sends, bundled. Or why this destination takes no bundles.
+  bursts() {
+    const { state, destination, chosen, burstsTarget, bundleTarget, bundleHintTarget, bundlePreviewTarget, bundleSizeTargets: [ over, within ] } = this.editor
+    const { cannot } = destination.bundle
+    burstsTarget.disabled = Boolean(cannot)
+    if (cannot) {
+      bundleHintTarget.textContent = cannot
+      return bundlePreviewTarget.replaceChildren()
+    }
+    const on = bundleTarget.checked, alone = this.editor.threading.thread ? " That message joins no thread." : ""
+    const sent = on ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
+    const name = chosen.textContent
+    bundleHintTarget.textContent = on
+      ? `The first ${over.value} events in ${within.selectedOptions[0].textContent} go to ${name} one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them.${alone}${sent.length > 1 ? ` Below: the last ${sent.length} events as one message.` : ""}`
+      : `Off: each event goes to ${name} as a message of its own.`
+    bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.bundled(sent[0].input, this.editor.bundle(sent.toReversed(), Number(within.value))) ] : []))
+  }
+
+  bundled(input, bundle) {
+    return this.editor.destination.frame === "mail" ? this.letter(bundle.payload) : this.message(input, bundle)
   }
 
   // A screen reader says whatever changes here, so only news does.
@@ -150,10 +174,7 @@ export class OutputPane {
     const first = this.firstOf(result)
     return [
       h("h3", { class: "output-title", text: this.editor.destination.words.preview }),
-      h("div", { class: "output-request" },
-        h("dl", { class: "output-headers" }, entry("From", headers.from), entry("To", request.request_line.replace(/^To: /, ""))),
-        h("p", { class: "output-subject", text: first ? `Re: ${first.result.payload.subject}` : subject }),
-        h("p", { class: "output-message-body", text: request.request_body })),
+      this.letter({ From: headers.from, To: request.request_line.replace(/^To: /, ""), subject: first ? `Re: ${first.result.payload.subject}` : subject, text: request.request_body }),
       result.thread && h("p", { class: "editor-muted", text: first ? `This mail answers the first one for ${result.thread}, from event #${first.input.event.id}, and keeps its subject.` : `The first mail for ${result.thread}. The next ones answer it.` }),
       h("p", { class: "editor-muted" }, "Plain text, with the Message-ID ", h("code", { text: headers["message-id"] }))
     ].filter(Boolean)
@@ -177,6 +198,14 @@ export class OutputPane {
       h("p", { class: "output-request-line", text: request.request_line }),
       request.request_body !== body && h("pre", { class: "output-payload", tabindex: "0", text: pretty(request.request_body) })
     ].filter(Boolean)
+  }
+
+  letter({ subject, text, ...headers }) {
+    const entries = Object.entries(headers).map(([ name, value ]) => entry(name, value))
+    return h("div", { class: "output-request" },
+      entries.length > 0 && h("dl", { class: "output-headers" }, entries),
+      h("p", { class: "output-subject", text: subject }),
+      h("p", { class: "output-message-body", text }))
   }
 
   reason(result) {

@@ -18,6 +18,8 @@ class Destination::Sqs < Destination
 
   validates :queue_url, format: { with: /\A(?:#{Regexp.union([ QUEUE_URL, Rails.configuration.x.destinations.stand_in ].compact)})\z/, message: "must look like https://sqs.us-east-1.amazonaws.com/123456789012/orders" }
 
+  # No pace: a FIFO queue takes 300 messages a second, and a standard one many more.
+  # https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html
   def self.title = "SQS queue"
   def self.who = "SQS"
   def self.taken = "queued"

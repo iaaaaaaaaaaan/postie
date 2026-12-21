@@ -45,7 +45,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     page.execute_script "window.firstDocument = true"
     click_on "Send it now"
     assert_selector ".guide", text: "The first message is on its way"
-    perform_enqueued_jobs
+    deliver
     assert_selector ".guide", text: "billing has your first message", wait: 10
     assert_text "Slack answered 200 OK."
     assert page.evaluate_script("window.firstDocument")
@@ -109,7 +109,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     click_on "Create connection"
     click_on "Send it now"
     assert_selector ".guide", text: "The first message is on its way"
-    perform_enqueued_jobs
+    deliver
     assert_selector ".guide", text: "Slack has your first message", wait: 10
     assert_no_text "This event was a sample."
   end
@@ -121,7 +121,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     click_on "Send a sample"
     assert_selector ".guide", text: "The first message is on its way"
-    perform_enqueued_jobs
+    deliver
 
     assert_selector ".guide", text: "deploys did not take the message", wait: 10
     assert_selector ".guide", text: "Slack answered 404 Not Found."
@@ -133,7 +133,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_text "Updated deploys."
     click_on "Send a sample"
     assert_selector ".guide", text: "The first message is on its way"
-    perform_enqueued_jobs
+    deliver
     assert_selector ".guide", text: "deploys has your first message", wait: 10
     assert_text "This event was a sample."
   end
@@ -304,5 +304,10 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       deadline = 10.seconds.from_now
       sleep 0.1 until page.evaluate_script("window.read") || Time.current > deadline
       assert page.evaluate_script("window.read"), "The wire did not read itself again."
+    end
+
+    # A delivery to Slack joins the line of the channel, and the job of the line sends it.
+    def deliver
+      2.times { perform_enqueued_jobs }
     end
 end

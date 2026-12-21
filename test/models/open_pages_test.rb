@@ -38,6 +38,42 @@ class OpenPagesTest < ActionCable::TestCase
     assert_broadcasts("wire", 1) { connection.lost_fields.sole.close }
   end
 
+  test "a connection that a person makes, pauses, resumes, changes or deletes is a signal to the wire" do
+    connection = connect(sources(:github))
+    assert_broadcasts("wire", 1) { connection.dup.save! }
+
+    assert_broadcasts("wire", 1) { connection.pause }
+    assert_broadcasts("wire", 1) { connection.resume }
+    assert_broadcasts("wire", 1) { connection.update!(bundle_over: 3) }
+    assert_broadcasts("wire", 1) { connection.destroy! }
+  end
+
+  test "a destination is a signal to the wire when the pages say something else about it, and not at each turn" do
+    freeze_time
+    destination = connect(sources(:github)).destination
+    delivery = receive_event(sources(:github), { destination.connections.sole => :queued }).deliveries.sole
+    exchange = Destination::Exchange.new(request_line: "POST /", request_headers: {}, request_body: "{}", response_code: 503, response_body: "busy", error: nil)
+    hear = ->(outcome) { destination.hear(delivery, outcome, Time.current) }
+    busy, asks_to_wait = [ nil, 30 ].map { |wait| Destination::Retry.new(exchange:, wait:) }
+
+    assert_broadcasts("wire", 1) { hear.(busy) }
+    assert_no_broadcasts("wire") { hear.(busy) }
+    assert_broadcasts("wire", 1) { hear.(busy) }
+    assert destination.down?
+    assert_broadcasts("wire", 1) { hear.(Destination::Delivered.new(exchange:)) }
+    assert destination.catching_up?
+    assert_broadcasts("wire", 1) { hear.(asks_to_wait) }
+    assert_no_broadcasts("wire") { hear.(asks_to_wait) }
+    travel 10.seconds
+    assert_broadcasts("wire", 1) { hear.(asks_to_wait) }
+
+    delivery.delete
+    travel 30.seconds
+    assert_broadcasts("wire", 1) { destination.take_turns }
+    assert destination.up?
+    assert_no_broadcasts("wire") { destination.line_up || destination.take_turns }
+  end
+
   test "a repeat that a person sends anyway is a signal to the wire and to its page" do
     connect(sources(:github))
     _, repeat = Array.new(2) { receive_event(sources(:github), sender_id: "1") }

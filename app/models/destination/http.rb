@@ -19,6 +19,8 @@ class Destination::Http < Destination
   setup :password, as: :password, label: "Password", secret: true, only: { sign_in: "basic" }
   setup :header_name, as: :text, label: "Header name", placeholder: "x-api-key", only: { sign_in: "header" }
   setup :header_value, as: :password, label: "Header value", secret: true, only: { sign_in: "header" }
+  setup :most_per_second, as: :text, label: "Most requests a second", placeholder: "No limit", optional: true,
+    hint: "postie then sends one request at a time, oldest first, and no faster than this."
   store_accessor :config, :signing_secret
 
   validates :url, web_url: true
@@ -32,6 +34,8 @@ class Destination::Http < Destination
     validates :header_value, presence: true, **ONE_LINE
   end
 
+  validates :most_per_second, allow_blank: true, format: { with: /\A([1-9]\d{0,2}|1000)\z/, message: "must be a whole number from 1 to 1000, or empty for no limit" }
+
   before_create { self.signing_secret = new_signing_secret }
 
   def self.title = "HTTP endpoint"
@@ -39,6 +43,7 @@ class Destination::Http < Destination
   def self.taken = "accepted"
 
   def signed? = true
+  def rate = most_per_second.presence&.to_i
   def sign_in = super || "none"
 
   def replace_signing_secret

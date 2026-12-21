@@ -22,6 +22,8 @@ module UiHelper
     info: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM8 7.5V11M8 5v.01",
     menu: "M2.5 4h11M2.5 8h11M2.5 12h11",
     minus_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8h5",
+    pause: "M5.5 3v10M10.5 3v10",
+    play: "M4.5 2.5 13 8l-8.5 5.5Z",
     person: "M10.8 5.5a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0ZM2.5 14c0-3 2.5-5 5.5-5s5.5 2 5.5 5",
     plus: "M8 3v10M3 8h10",
     refresh: "M13 8a5 5 0 1 1-1.5-3.5M13.5 2v3h-3",
@@ -58,6 +60,7 @@ module UiHelper
   STATUSES = {
     queued: { label: "Queued", tone: :info, icon: :clock },
     retrying: { label: "Retrying", tone: :warning, icon: :refresh },
+    paused: { label: "Paused", tone: :info, icon: :pause },
     delivered: { label: "Delivered", tone: :success, icon: :check_circle },
     skipped: { label: "Skipped", tone: :neutral, icon: :minus_circle },
     failed: { label: "Failed", tone: :danger, icon: :x_circle }
