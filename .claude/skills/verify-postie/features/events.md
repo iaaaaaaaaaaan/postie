@@ -5,7 +5,7 @@ A service sends a webhook by POSTing JSON, form fields, or plain text to the URL
 ## Sub-features
 
 - `events-receive` stores the JSON, whatever its content type, and answers `202`.
-- `events-refuse` answers any other request with `404`, `405`, `413`, `415`, `400`, or `401` and one sentence, and stores no event. [Sources](./sources.md) covers the refused requests that a source keeps.
+- `events-refuse` answers any other request with `404`, `405`, `413`, `415`, `400`, or `401` and one sentence, or with `501` to a method that Puma does not know, and stores no event. [Sources](./sources.md) covers the refused requests that a source keeps.
 - `events-log` keeps the URL and the JSON out of the server log.
 - `events-row` opens the details of an event under its row on the page of its source.
 - `events-show` shows the payload and the headers of one event, when postie stored it, and when postie answered.
