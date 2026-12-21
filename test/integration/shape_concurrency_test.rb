@@ -22,6 +22,7 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     while_judging do
       event = within_seconds { Source.find(@source.id).receive(Webhook.new(body: { sender: { login: "octocat" } }.to_json)) }
       within_seconds { DeliveryJob.perform_now(event.deliveries.sole.id) }
+      within_seconds { LineJob.perform_now(@connection.destination_id) } # Slack takes one message at a time, in a line.
       within_seconds { Shape.judge }
 
       assert_equal [ "By octocat" ], texts_sent_to(@slack)
