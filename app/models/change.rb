@@ -171,11 +171,13 @@ class Change < ApplicationRecord
       one || I18n.t("changes.#{type}.updated")
     end
 
+    # An older line can name a part that has no words any more, of a group that has words for its other parts only.
     def words_of(aspect)
       happened = if aspect.set? then :set elsif aspect.cleared? then :cleared else :changed end
       words = phrase(:aspects, aspect.name)
+      said = words && (words[happened] || words[:changed])
 
-      words && { leads: words[:leads], **(words[happened] || words.fetch(:changed)) }
+      said && { leads: words[:leads], **said }
     end
 
     def type = subject_type.underscore

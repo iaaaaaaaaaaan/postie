@@ -1,14 +1,14 @@
 <%# locals: (source:) -%>
 <%= render "ui/dialog",
       id: "replace-url",
-      title: "Replace the #{source.token_name} of #{source.name}?",
-      trigger: ui_button("Replace #{source.token_name}", size: :sm, icon: :refresh, data: { action: "dialog#open" }),
+      title: "Replace the URL of #{source.name}?",
+      trigger: ui_button("Replace URL", size: :sm, icon: :refresh, data: { action: "dialog#open" }),
       footer: safe_join([
         ui_button("Cancel", data: { action: "dialog#close" }),
         ui_button("Replace", type: "submit", form: "replace-url-form", variant: :danger)
       ]) do %>
-  <p>Give the new <%= source.token_name %> to whoever sends <%= source.mail? ? "mail" : "webhooks" %> to this source. Nothing is lost on the way while the old one works. Stop the old one now if somebody else has it.</p>
+  <p>Give the new URL to whoever sends webhooks to this source. Nothing is lost on the way while the old one works. Stop the old one now if somebody else has it.</p>
   <%= form_with url: source_token_path(source), method: :patch, id: "replace-url-form" do %>
-    <%= render "sources/keep_field", thing: source.token_name, namespace: "url" %>
+    <%= render "sources/keep_field", thing: "URL", namespace: "url" %>
   <% end %>
 <% end %>

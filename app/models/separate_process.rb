@@ -25,11 +25,11 @@ module SeparateProcess
   # has read all, ends at the deadline too.
   #
   # A piece of the input or of the output is in the same string each time, so a long one leaves no garbage behind.
-  def self.run(command, input, deadline:, max_output:, cpu: deadline + 1)
+  def self.run(command, input, deadline:, max_output:)
     ends_at = now + deadline
     output, fault, written, piece = "".b, "time", 0, "".b
 
-    IO.popen(command, "r+b", err: File::NULL, unsetenv_others: true, rlimit_cpu: cpu) do |process|
+    IO.popen(command, "r+b", err: File::NULL, unsetenv_others: true, rlimit_cpu: deadline + 1) do |process|
       process.close_write if input.empty?
       while (left = ends_at - now).positive? && (readable, writable = IO.select([ process ], written < input.bytesize ? [ process ] : [], nil, left))
         if writable.any?

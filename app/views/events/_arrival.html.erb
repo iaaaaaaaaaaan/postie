@@ -1,11 +1,6 @@
 <%# locals: (event:) -%>
 <%= render "events/repeat", event: event if event.repeat? %>
-<% if event.source.mail? %>
-  <p>
-    <%= event.request_method ? "It came by mail. postie stored it at" : "postie made this sample itself, and stored it at" %> <%= clock_time event.created_at %>.
-    <%= "It came to an address that was replaced, while that one still worked." if event.old_url_id %>
-  </p>
-<% elsif event.request_method %>
+<% if event.request_method %>
   <p>
     <%= request_line event %><%= ", no query" if event.query_string.blank? %>.
     <% if event.pasted_by %>

@@ -27,7 +27,7 @@ class RetiredCredential < ApplicationRecord
   end
 
   def thing
-    token ? source.token_name : "secret"
+    token ? "URL" : "secret"
   end
 
   # The secret itself is no part of it, only how long it works.

@@ -21,7 +21,7 @@
     <p>The next event from <strong><%= source.name %></strong> goes there by itself.</p>
     <div class="guide-actions">
       <%= another_event_control source %>
-      <%= ui_button source.watch ? "See its checks" : "See its #{source.token_name}", href: source_path(source) %>
+      <%= ui_button source.watch ? "See its checks" : "See its URL", href: source_path(source) %>
     </div>
   <% end %>
 <% end %>
