@@ -72,9 +72,11 @@
     gap: var(--space-8);
   }
 
-  /* On a phone the button of an item stands above the status that it changes, so it stays under the finger. */
+  /* On a phone the button of an item stands above the status that it changes, so it stays under the finger. What
+     follows the frame, such as the last change, still comes after the status. */
   @media (width < 768px) {
-    .list-status {
+    .list-status,
+    .list-item > turbo-frame ~ * {
       order: 1;
     }
 
