@@ -21,6 +21,22 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     assert_select ".change button", false
   end
 
+  test "after a take-back, the rows of what would have gone along say so too" do
+    destination = destinations(:deploys)
+    connection = Connection.create!(source: @source, destination:, transform: sending("A push"))
+    delete destination_path(destination)
+    post change_undo_path(Change.last)
+
+    [ connections_path, sources_path, source_path(@source) ].each do |page|
+      get page
+      assert_select ".last-change", /“Deleted by one@example\.com” undone by one@example\.com now · deploys/, page
+      assert_select ".last-change", { text: /\ADeleted by/, count: 0 }, page
+    end
+
+    get edit_connection_path(connection)
+    assert_select ".newest-change", text: /deleted/i, count: 0
+  end
+
   test "a second press and a press that comes too late change nothing, and say why" do
     @source.update!(name: "GitHub main")
     made = Change.last

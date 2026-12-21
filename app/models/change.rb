@@ -104,7 +104,8 @@ class Change < ApplicationRecord
     end
 
     self.subject_name = subject.name.truncate(LONGEST_NAME)
-    self.places |= [ subject, *along ].flat_map(&:change_places)
+    # An undo reaches every page that the change reached, so that none of them says the change last.
+    self.places |= [ subject, *along ].flat_map(&:change_places) | Array(undoes&.places)
     save!
   end
 

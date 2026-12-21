@@ -6,6 +6,18 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     @source, @destination = sources(:github), destinations(:deploys)
   end
 
+  test "a change of a message says where the old one is, and it is there" do
+    connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
+    patch connection_path(connection), params: { connection: { transform: sending("Another push").to_json } }
+
+    get changes_path
+    assert_select ".change", /changed the message of github to deploys.*No undo: the log keeps no message, because its code can have a key in it\. The page of the connection has the last 20 under History\./m
+
+    get edit_connection_path(connection)
+    assert_select ".editor-history summary", /History\s+1 earlier version/
+    assert_equal sending("A push"), connection.versions.second.transform
+  end
+
   test "without a change the page says so" do
     get changes_path
 

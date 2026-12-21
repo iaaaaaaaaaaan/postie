@@ -42,6 +42,7 @@ class Change::UndoTest < ActiveSupport::TestCase
 
       assert_nil Change::Undo.new(made, by: @person).run, made.did
       assert_equal before, state(thing), made.did
+      assert_empty made.places - Change.last.places, "the undo reaches every page of #{made.did}"
       assert_equal [ made, "undid “#{made.done} by one@example.com” on", "“#{made.done} by one@example.com” undone" ], Change.last.then { [ it.undoes, it.did, it.done ] }
       assert_equal "It is undone already.", Change::Undo.new(made.reload, by: users(:two)).run
       assert_equal "Make the change again instead.", Change::Undo.new(Change.last, by: @person).run
@@ -80,6 +81,19 @@ class Change::UndoTest < ActiveSupport::TestCase
     assert_empty mina.sessions
   end
 
+  test "a take-back reaches every page that the deletion reached, so none of them says the deletion last" do
+    shop_orders = Connection.create!(source: sources(:shop), destination: @destination, transform: sending("An order"))
+    @destination.delete_later
+    deletion = Change.last
+    assert_equal [ deletion ] * 4, Change.newest_of([ @destination, @connection, shop_orders, @source ]).values
+
+    assert_nil Change::Undo.new(deletion, by: users(:two)).run
+    kept = Change.last
+    assert_equal [ deletion, "kept" ], [ kept.undoes, kept.action ]
+    assert_empty deletion.places - kept.places
+    assert_equal [ kept ] * 5, Change.newest_of([ @destination, @connection, shop_orders, @source, sources(:shop) ]).values
+  end
+
   test "what cannot come back says why, and stays as it is" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary-1")
     matrix = Destination::Matrix.create!(name: "room", homeserver: "https://matrix.example.org", room_id: "!abc:example.org", access_token: "canary")
@@ -102,7 +116,7 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { fresh.update!(kind: "stripe") } => "Its next webhook would say again what sends to it.",
       -> { checked.paste_signing_secret("whsec_two") } => secret["Signing secret"],
       -> { checked.update!(signature_check: nil) } => secret["Signing secret"],
-      -> { @connection.update!(transform: sending("Another push")) } => "postie keeps no old message here, because its code can have a key in it.",
+      -> { @connection.update!(transform: sending("Another push")) } => "the log keeps no message, because its code can have a key in it. The page of the connection has the last #{Connection::History::KEPT} under History.",
       -> { @destination.update!(webhook_url: "https://hooks.slack.com/services/T0/B0/y") } => secret["Webhook URL"],
       -> { http.update!(token: "canary-2", name: "Orders") } => secret["Token"],
       -> { http.update!(sign_in: "none") } => secret["Token"],

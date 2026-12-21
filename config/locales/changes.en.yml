@@ -83,7 +83,7 @@ en:
       no_undo:
         created: "It may have sent by now. Delete it on its page instead."
         deleted: "Its deliveries went with it."
-        transform: "postie keeps no old message here, because its code can have a key in it."
+        transform: "the log keeps no message, because its code can have a key in it. The page of the connection has the last 20 under History."
     user:
       created: { did: "added the user", done: "Added" }
       updated: { did: "changed the setup of", done: "Setup changed" }
