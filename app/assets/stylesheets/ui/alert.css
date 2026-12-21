@@ -11,10 +11,26 @@
       block-size: var(--line-md);
       color: var(--tone-text);
     }
+
+    & > div {
+      flex: 1;
+      min-inline-size: 0;
+    }
   }
 
   .alert-title {
     color: var(--tone-text);
     font-weight: 600;
+  }
+
+  .alert-body {
+    overflow-wrap: anywhere;
+  }
+
+  .alert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    margin-block-start: var(--space-8);
   }
 }

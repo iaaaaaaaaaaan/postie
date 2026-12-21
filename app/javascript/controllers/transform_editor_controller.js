@@ -3,6 +3,7 @@ import "transform/core"
 import "transform/rich_text"
 import "transform/edges"
 import "transform/codegen"
+import "transform/reads"
 import { h, button, useIcons } from "editor/dom"
 import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
@@ -10,10 +11,11 @@ import { FlowPane } from "editor/flow"
 import { CodePane } from "editor/code"
 import { OutputPane } from "editor/output"
 import { ThreadSetting } from "editor/thread"
+import { History } from "editor/history"
 import { Popover } from "editor/menus"
 import { ask } from "editor/server"
 
-const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen } = globalThis
+const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen, PostieReads: Reads } = globalThis
 
 const FIELD_TYPE = "application/x-postie-field"
 const MAX_KB = 64
@@ -21,30 +23,39 @@ const MAX_KB = 64
 const TOO_LARGE = `The transform is larger than ${MAX_KB} KB.`
 const PAUSE = 300 // milliseconds without typing, before the server runs the code
 
+let submitted = null // what the editor had when the user saved. The page comes back without it when the server refuses that.
+
 // The editor of a connection: the recent events of its source (Input), the flow (Transform) and what
 // the flow makes of the selected event (Output). The flow runs in the page on every change, with the
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test" ]
-  static values = { starter: Boolean, people: Array }
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix" ]
+  static values = { starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
     useIcons(this.iconsTarget)
     this.people = this.peopleValue // read from the page once, since every pill asks for them
     this.useDestination()
-    const { thread, ...stored } = JSON.parse(this.fieldTarget.value) || {}
-    const code = stored.mode === "javascript" && typeof stored.code === "string" ? stored.code : null
-    this.state = { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow: normalize(this.storedFlow(stored), this.destination), events: [], results: [], selected: 0, loading: true, pills: "values" }
-    if (code !== null) this.state.writtenFrom = compact(this.state.flow)
+    const stored = JSON.parse(this.fieldTarget.value) || {}
+    this.state = { events: [], results: [], selected: 0, loading: true, pills: "values" }
+    this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? stored : null
     this.left = {} // by kind of destination, what the user made for it
+    const { work, past, ...rest } = (this.refusedValue && submitted) || this.awayValue
+    submitted = null
+    if (work) {
+      this.resume(work)
+      Object.assign(this, rest)
+    }
     this.popover = new Popover(this.popoverTarget)
     this.thread = new ThreadSetting(this)
+    this.history = new History(this, this.historyTarget, past)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
     this.codePane = new CodePane(this, this.flowTarget)
     this.outputPane = new OutputPane(this, this.outputTarget)
+    if (!work && new URLSearchParams(location.search).has("fix")) this.fix()
     this.load()
   }
 
@@ -54,6 +65,21 @@ export default class extends Controller {
     clearTimeout(this.pause)
     this.flowPane.destroy()
     clearTimeout(this.noticeTimer)
+  }
+
+  // The Back button of the browser shows a copy of the page, which Turbo makes when the user leaves. It takes along what
+  // the page does not show, so that the user finds everything as it was.
+  putAway() {
+    this.awayValue = this.belongings()
+  }
+
+  submit() {
+    submitted = this.belongings()
+  }
+
+  belongings() {
+    const { kept, known } = this.history
+    return { work: this.work(), starter: this.starter, left: this.left, past: { kept, known } }
   }
 
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
@@ -87,10 +113,87 @@ export default class extends Controller {
     this.noticeTimer = setTimeout(() => { this.noticeTarget.textContent = "" }, 6000)
   }
 
-  // The flow in the field. One that the editor cannot show, from a request that did not come from it,
-  // gives way to the starter.
-  storedFlow(flow) {
-    return Array.isArray(flow.steps) && !Core.validate(flow, this.edge) ? flow : Edges.starter(this.kind, Edges.sources.generic)
+  // Puts a transform into the editor. A flow that the editor cannot show, from a request that did not come from it, gives
+  // way to the starter. One for another kind of destination keeps what this one can send, and the mentions that it had to
+  // leave out come back.
+  use({ kind, transform: { thread, ...stored } }) {
+    const from = Edges.destinations[kind]
+    const shown = Array.isArray(stored.steps) && !Core.validate(stored, Edges.edge(kind, NONCE, this.peopleValue))
+    const own = shown ? stored : Edges.starter(this.kind, Edges.sources.generic)
+    const { flow, lost } = shown && kind !== this.kind ? convert(own, from, this.destination) : { flow: normalize(own, this.destination), lost: [] }
+    const code = stored.mode === "javascript" && typeof stored.code === "string" ? this.renameHelper(stored.code, from) : null
+    Object.assign(this.state, { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow, converted: false, writtenFrom: code === null ? null : compact(flow), results: [], ranWith: null, request: null })
+    return lost
+  }
+
+  // The draft that a transform would make here.
+  draftOf(version) {
+    const { state } = this
+    this.state = { ...state }
+    this.use(version)
+    const draft = this.draft()
+    this.state = state
+    return draft
+  }
+
+  // All that the user made here, also the code behind the steps.
+  work() {
+    const { mode, flow, code, thread, writtenFrom, converted } = this.state
+    return structuredClone({ kind: this.kind, mode, flow, code, thread, writtenFrom, converted })
+  }
+
+  // Work for another kind of destination keeps what this one can send.
+  resume({ kind, ...work }) {
+    const { state } = this, from = Edges.destinations[kind]
+    Object.assign(state, structuredClone(work), { results: [], ranWith: null, request: null })
+    if (kind === this.kind) return
+    state.flow = convert(state.flow, from, this.destination).flow
+    if (state.code !== null) state.code = this.renameHelper(state.code, from)
+  }
+
+  // Code of a person behind the steps. Code that postie wrote is not kept there, since it can write that again.
+  get hidesCode() { return !this.isCode && this.state.code !== null }
+
+  useVersion({ currentTarget }) { this.history.use(currentTarget.closest("[data-version]")) }
+  restoreDraft() { this.history.restore() }
+
+  // The helpers that every kind has go by the name of the kind.
+  renameHelper(code, from) {
+    const { helper } = this.destination
+    return from.helper && helper && from.helper !== helper ? code.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|person|date)\\()`, "g"), `${helper}.`) : code
+  }
+
+  // ---------- fields that the source stopped sending ----------
+
+  // Whether the draft reads none of these fields from its old place, as far as postie can change it.
+  reads(moves) {
+    const draft = JSON.parse(this.draft())
+    return JSON.stringify(Reads.move(draft, moves)) === JSON.stringify(draft)
+  }
+
+  // Reads those fields from their new places, in the steps as well as in the code, whichever of them shows.
+  fix() {
+    if (!this.hasFixTarget) return
+    const { state } = this, { moves, names } = this.fixTarget.dataset
+    const moved = (transform) => Reads.move(transform, JSON.parse(moves))
+    const written = state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)
+    Object.assign(state, {
+      flow: normalize(moved(compact(state.flow)), this.destination), writtenFrom: state.writtenFrom && moved(state.writtenFrom),
+      code: state.code === null ? null : moved({ mode: "javascript", code: state.code }).code, thread: moved({ ...this.threading, steps: [] }).thread ?? state.thread,
+      results: [], ranWith: null, request: null
+    })
+    if (written) this.write()
+    this.changed({ rerender: true })
+    this.focusTransform()
+    this.notice(`The draft reads ${names} now. The connection changes when you save.`)
+  }
+
+  // The recent events from before a field moved, which the draft now reads from its new place. What becomes of them says
+  // nothing about the next ones.
+  get outdated() {
+    const moves = Object.entries(this.movedValue), draft = this.draft()
+    if (!moves.length || !this.reads(this.movedValue) || !moves.some(([ , to ]) => draft.includes(Core.segments(to).at(-1)))) return []
+    return this.state.events.filter((event) => moves.some(([ from, to ]) => Reads.has(event, from) && !Reads.has(event, to)))
   }
 
   // ---------- events ----------
@@ -105,7 +208,9 @@ export default class extends Controller {
       const response = await fetch(option.dataset.eventsUrl, { headers: { accept: "application/json" }, signal: request.signal })
       if (!response.ok) throw new Error(response.statusText)
       const { hook_url: hookUrl, events, left_out: leftOut } = await response.json()
-      Object.assign(this.state, { loading: false, hookUrl, events, leftOut })
+      // An event without a field that the message reads shows what went wrong, and what a change makes of it.
+      const selected = Math.max(0, events.findIndex(({ event }) => event.id === this.lostValue))
+      Object.assign(this.state, { loading: false, hookUrl, events, leftOut, selected })
     } catch (error) {
       if (request.signal.aborted) return
       Object.assign(this.state, { loading: false, failed: true })
@@ -155,7 +260,14 @@ export default class extends Controller {
     if (loaded && this.isCode) this.pane.paint()
     else this.pane.render()
     this.thread.render()
+    this.renderDraft()
     this.outputPane.render()
+  }
+
+  // What the page says about the draft: which version it is, and whether it still reads a field that is gone.
+  renderDraft() {
+    this.history.render()
+    if (this.hasFixTarget) this.fixTarget.disabled = this.reads(JSON.parse(this.fixTarget.dataset.moves))
   }
 
   paint() {
@@ -172,6 +284,7 @@ export default class extends Controller {
     if (rerender) this.pane.render()
     else this.pane.paint()
     this.thread.render()
+    this.renderDraft()
     this.inputPane.paintResults()
     this.outputPane.render()
   }
@@ -188,8 +301,12 @@ export default class extends Controller {
     return this.state.thread && this.destination.threads?.by ? { thread: this.state.thread } : {}
   }
 
+  draft() {
+    return JSON.stringify({ ...(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow)), ...this.threading })
+  }
+
   save() {
-    this.fieldTarget.value = JSON.stringify({ ...(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow)), ...this.threading })
+    this.fieldTarget.value = this.draft()
     if (this.meter) this.meter.textContent = this.size()
   }
 
@@ -226,19 +343,38 @@ export default class extends Controller {
 
   // ---------- steps or code ----------
 
-  // The flow becomes code once, and again only after the flow changed, so going back and forth loses nothing.
+  // The flow becomes code once, and again only after one of them changed, so going back and forth loses nothing.
   useMode(mode) {
     const { state } = this
     if (mode === state.mode) return
     if (mode === "javascript" && !(state.writtenFrom && sameFlow(state.flow, state.writtenFrom))) {
       const fault = Core.validate(compact(state.flow), this.edge)
       if (fault) return this.notice(fault.message)
+      if (this.hidesCode) {
+        this.history.keep({ ...this.work(), mode })
+        this.notice("This is the code of the steps as they are now. Your own code is still here, under Back to your draft.")
+      }
       this.write()
     }
-    if (mode === "visual" && !state.converted) this.notice("Code does not turn back into steps, so these start over. Until you save, JavaScript still has your code.")
+    if (mode === "visual") {
+      if (state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)) Object.assign(state, { code: null, writtenFrom: null, converted: false })
+      else this.notice(`Code does not turn back into steps, so these ${state.converted ? "are as you left them" : "start over"}. Until you save, JavaScript still has your code.`)
+    }
     Object.assign(state, { mode, results: [], ranWith: null })
     this.changed({ rerender: true })
-    this.flowTarget.querySelector(`[data-mode="${mode}"]`).focus()
+    this.focusTransform()
+  }
+
+  // After a change that takes away what had the focus. A narrow screen can show another pane.
+  focusTransform() {
+    const mode = this.flowTarget.querySelector(`[data-mode="${this.state.mode}"]`)
+    const target = mode.checkVisibility() ? mode : this.tabTargets.find((tab) => tab.tabIndex === 0)
+    target.focus()
+  }
+
+  // "Got it" takes the alarm away, with the button.
+  closedAlarm({ currentTarget, detail }) {
+    if (detail.success && (currentTarget.contains(document.activeElement) || document.activeElement === document.body)) this.focusTransform()
   }
 
   write() {
@@ -323,11 +459,10 @@ export default class extends Controller {
       this.notice("") // of the move before this one
       const untouched = this.starter && sameFlow(state.flow, this.starter)
       const own = this.fieldTarget.value !== this.carried && !(untouched && (!this.isCode || asWritten))
-      const { mode, flow, code, thread, writtenFrom, converted } = state
-      if (own) this.left[kind] = structuredClone({ mode, flow, code, thread, writtenFrom, converted })
+      if (own) this.left[kind] = { ...this.work(), kind }
       const left = this.left[this.kind]
       if (left) {
-        Object.assign(state, structuredClone(left))
+        this.resume(left)
         if (own) this.notice(`This is the transform you had for ${this.destination.title}. Switch back to ${from.title} for the one you just left.`)
       } else {
         const { flow: moved, lost } = convert(state.flow, from, this.destination)
@@ -337,8 +472,7 @@ export default class extends Controller {
         if (asWritten) this.write()
         else {
           if (written) state.writtenFrom = compact(state.flow)
-          // The helpers that every kind has go by the name of the kind.
-          if (from.helper && this.destination.helper) state.code = state.code?.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|person|date)\\()`, "g"), `${this.destination.helper}.`)
+          if (state.code) state.code = this.renameHelper(state.code, from)
         }
         // Code that a person wrote still has its mention, and Output says what is wrong with it.
         if (lost.length && (!this.isCode || asWritten)) this.notice(`${this.destination.title} has no ${lost.join(" and no ")}, so the message goes without. Switch back to ${from.title} and it is there again.`)
