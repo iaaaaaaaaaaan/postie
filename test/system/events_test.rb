@@ -48,7 +48,9 @@ class EventsTest < ApplicationSystemTestCase
       assert_text "Latest events"
       assert_design "source with events #{label}"
 
-      within(".log-row", text: LONG_PAYLOAD.first(20)) { find(".log-toggle").click }
+      row = find(".log-row", text: LONG_PAYLOAD.first(20))
+      scroll_to row, align: :center # its details load once they are in view, as a person who opens them sees them
+      row.find(".log-toggle").click
       assert_text "x-signature"
       assert_attempts_open
       assert_design "source with events #{label}, row expanded"
