@@ -11,10 +11,12 @@ module ChangesHelper
     ui_button "Undo", href: change_undo_path(change), method: :post, size: :sm, aria: { label: "Undo: #{change.actor_name} #{change.did} #{change.subject_name}" }
   end
 
-  # Opens the dialog. What is about to go has a way back instead, and its time is not given twice.
+  # Opens the dialog. What is about to go has a way back instead, and its time is not given twice. The countdown gives the
+  # button back once the deletion is taken back.
   def delete_button(thing)
-    going = thing.going?
-    ui_button "Delete", disabled: going, title: ("It is about to be deleted" if going), data: { action: "dialog#open" }
+    going = Change.leaving.find_by(subject: thing)
+    ui_button "Delete", disabled: going.present?, title: ("It is about to be deleted" if going),
+      data: { action: "dialog#open", countdown_held: (change_deletion_path(going) if going) }
   end
 
   # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.
@@ -54,14 +56,14 @@ module ChangesHelper
   def going_words(change)
     along = going_along(change.subject)
 
-    safe_join([ change.subject.name, " is deleted ", countdown_to(change.deletes_at), (", with #{along}" if along), "." ])
+    safe_join([ change.subject.name, " is deleted ", countdown_to(change), (", with #{along}" if along), "." ])
   end
 
-  # Counts down, and then the page asks postie whether it is done.
-  def countdown_to(time)
-    left = [ (time - Time.current).ceil, 0 ].max
+  # Counts down to a deletion, with what postie says of it each second.
+  def countdown_to(change)
+    left = [ (change.deletes_at - Time.current).ceil, 0 ].max
 
-    tag.span(left.positive? ? "in #{left} s" : "any moment now", data: { controller: "countdown", countdown_seconds_value: left })
+    tag.span(left.positive? ? "in #{left} s" : "any moment now", data: { controller: "countdown", countdown_seconds_value: left, countdown_url_value: change_deletion_path(change) })
   end
 
   private

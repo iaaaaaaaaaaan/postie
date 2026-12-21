@@ -41,6 +41,15 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal Transform.starter("slack"), transform_in_form
   end
 
+  test "new offers nothing that is about to be deleted, because a connection to it would be refused" do
+    sources(:shop).delete_later
+    Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/b").delete_later
+    get new_connection_path
+
+    assert_equal [ [ "github", @source.id.to_s ] ], options_of("#connection_source_id")
+    assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
+  end
+
   test "new without a source leads to a new source" do
     Source.destroy_all
 

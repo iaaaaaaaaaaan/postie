@@ -54,6 +54,7 @@ Rails.application.routes.draw do
 
   resources :changes, only: :index do
     resource :undo, only: :create, module: :changes
+    resource :deletion, only: :show, module: :changes
   end
 
   resources :users, only: %i[ index new create ] do

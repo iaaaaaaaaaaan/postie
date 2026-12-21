@@ -23,6 +23,8 @@ class Change < ApplicationRecord
   enum :action, %w[ created updated deleted kept ].index_by(&:itself)
 
   after_create_commit -> { DeletionJob.set(wait_until: deletes_at).perform_later(id) }, if: :deletes_at?
+  # The wire counts only what stays.
+  after_create_commit :tell_the_wire, if: :deletes_at?
 
   scope :newest_first, -> { order(id: :desc) }
   scope :by, ->(author) { author.match?(/\A\d+\z/) ? where(actor_id: author) : where(actor_id: nil, actor_name: author) }
@@ -113,7 +115,13 @@ class Change < ApplicationRecord
       next unless deletes_at&.past?
 
       thing ? thing.destroy! : update!(deletes_at: nil)
+      tell_the_wire
     end
+  end
+
+  # Once the deletion is announced, taken back or done for good.
+  def tell_the_wire
+    ActiveRecord.after_all_transactions_commit { OpenPages.refresh(:wire) }
   end
 
   # What it did, as in "mina@example.com renamed github", and as in "Renamed by mina@example.com". An undo says of what.

@@ -24,6 +24,9 @@ class Connection < ApplicationRecord
 
   def goes_with = [ self, source, destination ]
 
+  # A connection goes with either end.
+  def self.staying = super.where(source: Source.staying, destination: Destination.staying)
+
   # Reads all ids, which is one query for a whole page of changes.
   def why_not_back(name, side)
     ends = { "source_id" => Source, "destination_id" => Destination }[name]

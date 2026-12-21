@@ -29,6 +29,20 @@ class FirstRunTest < ActiveSupport::TestCase
     travel_to(FirstRun::NEWS.from_now + 1.second) { assert_equal :over, step }
   end
 
+  test "what is about to be deleted is not there for the first run, and is back once a person takes that back" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    receive_event(source)
+    connection = connect(source)
+    assert_equal :message, step
+
+    { connection => :place, connection.destination => :place, source => :source }.each do |thing, before_it|
+      thing.delete_later
+      assert_equal before_it, step, thing.name
+      assert_nil Change::Undo.new(Change.last, by: users(:one)).run
+      assert_equal :message, step
+    end
+  end
+
   test "a connection that came before the first event does not hide that the event is missing" do
     connect(Source.create!(name: "GitHub"))
 

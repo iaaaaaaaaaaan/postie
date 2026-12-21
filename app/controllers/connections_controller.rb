@@ -45,9 +45,10 @@ class ConnectionsController < ApplicationController
       @connection = Connection.find(params[:id])
     end
 
+    # Nothing new connects to what is about to go. A connection keeps the ends that it has.
     def set_ends
-      @sources = Source.order(:name)
-      @destinations = Destination.order(:name)
+      @sources = Source.staying.or(Source.where(id: @connection&.source_id)).order(:name)
+      @destinations = Destination.staying.or(Destination.where(id: @connection&.destination_id)).order(:name)
     end
 
     def connection_params

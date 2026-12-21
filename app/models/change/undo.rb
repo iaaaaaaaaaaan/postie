@@ -97,6 +97,7 @@ class Change::Undo
     # It is still there, and nothing of it is gone.
     def keep(subject)
       change.update!(deletes_at: nil)
+      change.tell_the_wire
       Change.record(subject, "kept", [])
       nil
     end

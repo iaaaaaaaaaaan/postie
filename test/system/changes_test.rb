@@ -119,6 +119,43 @@ class ChangesTest < ApplicationSystemTestCase
     assert_text "Saved GitHub main."
   end
 
+  test "an open page says at once that somebody else took a deletion back, and gives Delete back" do
+    destination = destinations(:deploys)
+    sign_in_as users(:one)
+    destination.delete_later
+    windows = [ destinations_path, edit_destination_path(destination) ].to_h { |path| [ path, open_new_window.tap { |window| within_window(window) { visit path } } ] }
+    windows.each_value { |window| within_window(window) { assert_text "deploys is deleted in" } }
+
+    Change::Undo.new(Change.last, by: users(:two)).run
+    windows.each do |path, window|
+      within_window window do
+        assert_no_text "deploys is deleted", wait: 3
+        assert_button "Delete", disabled: false if path == edit_destination_path(destination)
+      end
+    end
+  end
+
+  test "a page that comes back says what is true now, not what it said when it went" do
+    destination = destinations(:deploys)
+    sign_in_as users(:one)
+    destination.delete_later
+    visit destinations_path
+    assert_text "deploys is deleted in"
+
+    click_on "Changes"
+    assert_selector "h1", text: "Changes"
+    sleep 6
+    go_back
+    assert_selector ".going", text: /deploys is deleted in (1\d|2[0-4]) s/, wait: 2
+
+    click_on "Changes"
+    assert_selector "h1", text: "Changes"
+    Change.last.update_columns(deletes_at: 1.second.ago)
+    Change.last.finish_deletion
+    go_back
+    assert_no_text "deploys", wait: 3
+  end
+
   test "a list counts down to a deletion, and shows that it happened, also when postie is late" do
     stub_const(Deletable, :TIME_TO_TAKE_BACK, 8.seconds) do
       sign_in_as users(:one)

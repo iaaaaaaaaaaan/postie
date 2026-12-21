@@ -7,7 +7,7 @@
     <%= ui_icon :clock %>
     <span>
       <% if change.deletes_at? %>
-        <%= change.subject_name %> is deleted <%= countdown_to change.deletes_at %> by <%= change.actor_name %><%= ", and this with it" if change.takes?(thing) %>
+        <%= change.subject_name %> is deleted <%= countdown_to change %> by <%= change.actor_name %><%= ", and this with it" if change.takes?(thing) %>
       <% else %>
         <%= change.done %> by <%= change.actor_name %> <%= ago change.created_at %><%= " · #{change.subject_name}" unless change.about?(thing) %>
       <% end %>

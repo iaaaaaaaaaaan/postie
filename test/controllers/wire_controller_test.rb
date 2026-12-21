@@ -95,6 +95,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     without_mail { get root_path }
     assert_select ".guide a.button-primary[href=?]", new_connection_path(source_id: event.source_id, destination_id: destination), "deploys"
     assert_select ".guide a", text: "Mail", count: 0
+
+    destination.delete_later
+    without_mail { get root_path }
+    assert_select ".guide a", text: "deploys", count: 0
   end
 
   test "a first connection offers the event that came before it, and the wire says what becomes of it" do
