@@ -7,7 +7,9 @@ class Source < ApplicationRecord
   # The name of a first source until its first webhook says what sends to it.
   FIRST_NAME = "Webhooks"
 
-  has_secure_token
+  TOKEN_LENGTH = 24
+
+  has_secure_token length: TOKEN_LENGTH
   encrypts :token, deterministic: true
   encrypts :signing_secret
   records_changes names: %i[ name ], shows: %i[ kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made ]
@@ -20,10 +22,11 @@ class Source < ApplicationRecord
   normalizes :kind, :signature_check, with: ->(key) { key.presence }
   normalizes :signing_secret, with: ->(secret) { secret.strip.presence }
 
-  validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }, unless: :watch
+  validates :kind, inclusion: { in: [ *Kind::ALL, Kind::MAIL ].map(&:key), allow_nil: true }, unless: :watch
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
   validates :kind, inclusion: { in: [ Kind::WATCHED.key ] }, if: :watch
-  validates :signature_check, absence: true, if: :watch
+  validates :signature_check, absence: true, if: -> { watch || mail? }
+  validates :kind, comparison: { equal_to: :kind_in_database, message: "cannot change" }, on: :update, if: -> { [ kind, kind_in_database ].include?(Kind::MAIL.key) }
   validate on: :signing_secret do
     errors.add(:base, "Turn on a signature check first.") if checker.nil?
     errors.add(:base, "Paste the secret first.") if signing_secret.nil?
@@ -32,6 +35,11 @@ class Source < ApplicationRecord
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
   before_save :replace_signing_secret, if: -> { signature_check_changed? && !signing_secret_changed? }
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
+
+  # In lower case, because a token is also the name in a mail address, and services write those in lower case.
+  def self.generate_unique_secure_token(length:)
+    SecureRandom.base36(length)
+  end
 
   def recent_events
     newest_events.fitting(RECENT_BYTES)
@@ -45,11 +53,16 @@ class Source < ApplicationRecord
     connections.includes(:source, :destination)
   end
 
-  # A watch is a part of its source, and a watched source takes no webhooks at a URL of its own.
+  # A watch is a part of its source, and a watched source takes no webhooks at a URL of its own. The token of a source that
+  # gets mail is its address, which is in no list of records_changes either, so the log says only that it changed.
   def setup_values
-    return super unless kind == Kind::WATCHED.key
-
-    { **super.except("token"), **watch&.setup_values.to_h.transform_keys { "watch.#{it}" } }
+    if kind == Kind::WATCHED.key
+      { **super.except("token"), **watch&.setup_values.to_h.transform_keys { "watch.#{it}" } }
+    elsif mail?
+      super.transform_keys { it == "token" ? "address" : it }
+    else
+      super
+    end
   end
 
   def side_of(name, value)
@@ -81,6 +94,26 @@ class Source < ApplicationRecord
   # What sends to the source, or nil until its first webhook says so.
   def sender
     Kind.find(kind)
+  end
+
+  def mail?
+    sender == Kind::MAIL
+  end
+
+  # What a person knows the token by.
+  def token_name
+    mail? ? "address" : "URL"
+  end
+
+  # Where the source gets its mail, or nil while postie gets none.
+  def mail_address
+    domain = Rails.configuration.x.inbound_mail.domain
+    "#{token}@#{domain}" if domain
+  end
+
+  # When a mail server last brought a mail, whether postie took it or refused it. It never brings a sample.
+  def last_mail_at
+    [ events, refused_requests ].filter_map { it.where(request_method: InboundMail::METHOD).newest_first.pick(:created_at) }.max
   end
 
   # The kind whose signature the source checks, or nil.

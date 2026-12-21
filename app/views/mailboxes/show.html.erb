@@ -1,0 +1,39 @@
+<% address = @source.mail_address %>
+<% last_mail_at = @source.last_mail_at %>
+<% content_for :title, @source.name %>
+<%= render "ui/page_header", title: @source.name, actions: safe_join([
+      ui_button("Send a sample", href: source_samples_path(@source), method: :post),
+      ui_button("Edit", href: edit_source_path(@source)),
+      render("sources/delete_dialog", source: @source)
+    ]) %>
+<%= render "changes/here", thing: @source %>
+
+<% if address %>
+  <%= render "ui/panel", title: "Mail address", actions: render("sources/replace_url_dialog", source: @source) do %>
+    <div class="stack">
+      <%= render "ui/code_block", title: "Address", code: address %>
+      <p>Give this address to the service. Each mail to it becomes an event, with its sender, its subject, its text, and the names of its files. postie keeps neither the mail nor the files.</p>
+      <p>Keep the address secret, because anyone who has it can send events. An event says <code><%= InboundMail::HIDDEN %></code> in its place.</p>
+      <%= render "sources/old_credentials", old_credentials: @source.retired_credentials.working.urls %>
+      <%= render "ui/attributes", items: {
+            "State" => mailbox_badge(@source),
+            "Last mail (UTC)" => last_mail_at ? time_tag(last_mail_at, last_mail_at.to_fs(:db)) : "None yet"
+          } %>
+      <% if last_mail_at.nil? %>
+        <p>Send a mail to the address from your own mailbox, to see that mail gets here. It is an event within a minute or so.</p>
+      <% end %>
+      <%= render "ui/disclosure", title: "When no mail comes", open: last_mail_at.nil? do %>
+        <%= render "mailboxes/way_in" %>
+      <% end %>
+      <p>A sample is an event like any other, so the connections of this source send it on. No mail server takes part in it.</p>
+    </div>
+  <% end %>
+<% else %>
+  <%= render "mailboxes/set_up" %>
+<% end %>
+
+<% if @refused_requests.any? %>
+  <%= render "mailboxes/refused_mails", source: @source, refused_requests: @refused_requests %>
+<% end %>
+
+<%= render "sources/events", source: @source, events: @events, hint: address ? "Send a mail to the address, then reload this page." : "Send a sample to see one." %>

@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `wire-first-run` leads an empty postie to its first message in four steps: what sends, the first event, where it goes, and the message. The event comes from a webhook, from a sample, or from a URL that postie watches. Each step is on the wire until it is done, and the page goes on by itself. Creating a source, a destination or a connection leads to the next step. The end stays for an hour.
+- `wire-first-run` leads an empty postie to its first message in four steps: what sends, the first event, where it goes, and the message. The event comes from a webhook, from a [mail](./mail-sources.md), from a sample, or from a URL that postie watches. Each step is on the wire until it is done, and the page goes on by itself. Creating a source, a destination or a connection leads to the next step. The end stays for an hour.
 - `wire-strips` has a strip for each of six connections, those that need a person first, with the last answer of those, and a link to the rest.
 - `wire-lines` lists the events, newest first, 50 at a time. A line says when its event is a repeat, or came by an old URL or secret.
 - `wire-live` adds events and changes their statuses without a reload. The line that a person points at, has focused, or reads further down stays where it is.

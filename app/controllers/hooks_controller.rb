@@ -5,7 +5,8 @@ class HooksController < ActionController::Metal
   def create
     source, old_url = Source.at(request.path_parameters[:token])
 
-    if source
+    # Whoever mails a source knows its token, but gets no second way in.
+    if source && !source.mail?
       webhook = received_webhook(old_url_id: old_url&.id)
 
       case source.receive(webhook)

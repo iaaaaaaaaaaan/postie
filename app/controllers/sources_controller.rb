@@ -13,6 +13,8 @@ class SourcesController < ApplicationController
     return render "watches/show" if @source.watch
 
     @refused_requests = @source.refused_requests.kept
+    return render "mailboxes/show" if @source.mail?
+
     @url_checks = @source.url_checks.newest_first.limit(5)
   end
 

@@ -6,18 +6,12 @@ class Watch::Listing < Data.define(:items, :repeats, :sample, :asks_for_paths)
   TIME_LIMIT = 5 # seconds, to start the process and to read
   MAX_OUTPUT = 16.megabytes # of all items together, which postie holds at once
 
-  # Ruby with only what the reader needs starts in about a tenth of a second.
-  GEMS = %w[ json loofah activesupport ].tap do |gems|
-    gems.each { |name| gems.concat(Gem.loaded_specs.fetch(name).runtime_dependencies.map(&:name) & Gem.loaded_specs.keys - gems) }
-  end
-  LIBRARIES = %w[ rubygems digest json strscan time loofah active_support active_support/core_ext/object/blank active_support/core_ext/object/inclusion active_support/core_ext/string/filters ]
-  FILES = %w[ concerns/json_body watch/item watch/listing/entry watch/listing/entry/html watch/listing/reader watch/listing/feed watch/listing/json ]
-  COMMAND = [
-    { "GEM_HOME" => File::NULL, "GEM_PATH" => File::NULL }, # So a gem that is missing above is missing on every machine.
-    RbConfig.ruby, "--disable-gems", "-EUTF-8", *GEMS.flat_map { Gem.loaded_specs.fetch(it).full_require_paths }.map { "-I#{it}" }, *LIBRARIES.map { "-r#{it}" },
-    "-e", "class Watch; class Listing; end; end; ARGV.each { require it }; Watch::Listing::Reader.serve($stdin, $stdout)",
-    *FILES.map { Rails.root.join("app/models", it).to_s }
-  ]
+  COMMAND = SeparateProcess.ruby(
+    "class Watch; class Listing; end; end; ARGV.each { require it }; Watch::Listing::Reader.serve($stdin, $stdout)",
+    gems: %w[ json loofah activesupport ],
+    libraries: %w[ rubygems digest json strscan time loofah active_support active_support/core_ext/object/blank active_support/core_ext/object/inclusion active_support/core_ext/string/filters ],
+    files: %w[ concerns/json_body watch/item watch/listing/entry watch/listing/entry/html watch/listing/reader watch/listing/feed watch/listing/json ]
+  )
 
   # Raises Watch::Unreadable.
   def self.of(body, items_path: nil, id_path: nil)

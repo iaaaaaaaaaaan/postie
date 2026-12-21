@@ -3,9 +3,9 @@
 class Event::Summary
   UNTELLING = %r{\Ahttps?:|\A\h{20,}\z|\A\d{4}-\d\d-\d\dT}i
 
-  def initialize(name, body, item: false)
+  def initialize(name, body, kind: nil)
     @name = name
-    @item = item
+    @kind = kind
     @body = JSON.parse(body, allow_duplicate_key: true) if body
   end
 
@@ -15,8 +15,9 @@ class Event::Summary
 
   def detail
     return unless @body.is_a?(Hash)
+    return first_line if @kind == Source::Kind::MAIL.key
 
-    body = @item ? @body.except("id") : @body # An item of a watched URL begins with it.
+    body = @kind == Source::Kind::WATCHED.key ? @body.except("id") : @body # An item of a watched URL begins with it.
     nested = body.values.first(12).grep(Hash)
     [ body, *nested ].lazy.flat_map { it.values.first(12) }.find { telling?(it) }
   end
@@ -33,6 +34,11 @@ class Event::Summary
     def first_values
       values = enum_for(:each_value, @body).first(2) unless @body.nil?
       values&.map { |path, value| [ path&.truncate(40), value.to_s.truncate(18) ].compact_blank.join(" ") }&.join(" · ").presence
+    end
+
+    # What a mail says besides its subject and its sender, which are its name.
+    def first_line
+      @body["text"].to_s.lines.lazy.map(&:squish).find { it.present? && !title.downcase.include?(it.downcase) }&.truncate(80)
     end
 
     def each_value(value, path = nil, &)

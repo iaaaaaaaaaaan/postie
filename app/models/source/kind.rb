@@ -414,8 +414,36 @@ class Source::Kind
     sample: nil
   )
 
+  # A mail to the address of the source. No webhook makes a source one of these.
+  MAIL = new(
+    key: "mail",
+    title: "Mail",
+    sends: ->(_) { false },
+    names: ->(mail) {
+      subject, from = mail.fields.values_at("subject", "from")
+      [ subject, ("from #{from}" if from) ]
+    },
+    # A mail without an id comes again to the byte as it was.
+    identifies: ->(mail) { mail.headers["message-id"].presence || mail.checksum },
+    sample: -> {
+      device = "iPad-#{rand(10..99)}"
+      {
+        name: "A mail",
+        headers: {
+          message_id: "<#{SecureRandom.uuid}@mdm.example.com>", from: "Device alerts <alerts@mdm.example.com>", subject: "Non-compliance: #{device}", date: Time.current,
+          "Auto-Submitted": "auto-generated"
+        },
+        payload: {
+          text: "#{device} is out of compliance: no passcode is set.\nPolicy: Staff devices",
+          html: "<p>#{device} is out of compliance: no passcode is set.<br>Policy: Staff devices</p>",
+          attachments: { "#{device}-report.csv" => "check,result\npasscode,missing\n" }
+        }
+      }
+    }
+  )
+
   def self.find(key)
-    [ *ALL, WATCHED ].find { |kind| kind.key == key }
+    [ *ALL, WATCHED, MAIL ].find { |kind| kind.key == key }
   end
 
   # The first kind that a webhook looks like.

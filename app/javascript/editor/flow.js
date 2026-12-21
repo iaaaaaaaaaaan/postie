@@ -47,7 +47,7 @@ export class FlowPane {
       h("div", { class: "flow-node flow-webhook" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("sources")),
-          h("h3", { class: "flow-title", text: state.hookUrl === null ? "On new item" : "On webhook" }),
+          h("h3", { class: "flow-title", text: `On ${this.editor.arrival.toLowerCase()}` }),
           h("span", { class: "flow-note", text: `${state.sourceName} · every event starts here` }),
           h("span", { class: "flow-spacer" }),
           h("span", { class: "flow-count", text: state.loading ? "" : `${state.events.length} event${state.events.length === 1 ? "" : "s"}` }))),
