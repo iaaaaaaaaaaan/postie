@@ -23,12 +23,16 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path(source_id: @source.id)
   end
 
-  test "create sends the sample that a person picks for a first source" do
+  test "create sends the sample that a person picks for a first source, and leaves what sends to the first webhook" do
     @source.update_columns(kind: nil, name: Source::FIRST_NAME)
 
-    post source_samples_path(@source, kind: "shopify")
+    post source_samples_path(@source, kind: "stripe")
 
-    assert_equal [ "shopify", "Shopify" ], [ @source.reload.kind, @source.name ]
+    assert_equal "payment_intent.succeeded", Event.sole.name
+    assert_equal [ nil, Source::FIRST_NAME ], [ @source.reload.kind, @source.name ]
+
+    @source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+    assert_equal [ "stripe", "Stripe" ], [ @source.reload.kind, @source.name ]
   end
 
   test "create needs a kind that postie knows" do

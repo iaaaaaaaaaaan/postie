@@ -1,11 +1,11 @@
 <%# locals: (source:) -%>
 <% kind, url = source.sender, hook_url(source.token) %>
 <% url_check = source.url_checks.newest_first.first %>
-<section class="beacon">
+<section class="beacon" id="first-event">
   <%= render "wire/first_steps", done: 1 %>
   <span class="beacon-pulse"></span>
   <p role="status">Listening for the first webhook<% if kind %> from <strong><%= source.name %></strong><% end %></p>
-  <h1 class="page-header-title">Send a webhook here</h1>
+  <h1 class="page-header-title" tabindex="-1" data-live-target="landing">Send a webhook here</h1>
   <div class="beacon-ways">
     <%= render "ui/code_block", title: "URL", code: url %>
     <p><%= kind&.setup || "In the settings of the service, look for webhooks, and paste this URL there." %></p>
@@ -16,15 +16,22 @@
       <%= render "ui/alert", title: "#{url_check.sender.title} checked this URL #{ago url_check.created_at}.", body: url_check.note, tone: url_check.passed? ? :success : :warning %>
     <% end %>
     <% if out_of_reach?(request.host) %>
-      <%= render "ui/alert", title: "Only this network knows #{request.host}.", body: "A service on the internet cannot send to it. A sample works from here, and so does a terminal." %>
+      <%= render "ui/alert", title: "Only this network knows #{request.host.delete_suffix(".")}.", body: out_of_reach_note(source) %>
     <% end %>
   </div>
   <p>The webhook shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
 
-  <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
-  <%= sample_control source %>
-  <div class="beacon-ways">
-    <%= render "ui/code_block", title: "Or try it from a terminal", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
-  </div>
+  <% if source.admits == :nothing %>
+    <%= render "ui/alert", title: "postie refuses every webhook until the signature check has a secret, also a sample and a paste.", body: source.checker.secret_advice, tone: :warning %>
+  <% else %>
+    <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
+    <%= sample_control source %>
+    <div id="<%= dom_id source, :paste %>" class="paste"><%= render "sources/pastes/form", source: %></div>
+  <% end %>
+  <% if source.admits == :anything %>
+    <div class="beacon-ways">
+      <%= render "ui/code_block", title: "Or try it from a terminal", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
+    </div>
+  <% end %>
   <%= ui_button "Name, signature check and more", href: source_path(source), variant: :ghost %>
 </section>

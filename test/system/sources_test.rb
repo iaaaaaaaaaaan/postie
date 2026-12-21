@@ -160,7 +160,7 @@ class SourcesTest < ApplicationSystemTestCase
     assert_text(/POST, no query\. Stored at [\d:.]+, then answered 202 at [\d:.]+\. The signature matched \(GitHub\)\./)
   end
 
-  test "the first webhook names the first source" do
+  test "the first webhook names the first source, and a sample leaves it to that" do
     Source.delete_all
     sign_in_as users(:one)
     visit new_source_path
@@ -170,7 +170,12 @@ class SourcesTest < ApplicationSystemTestCase
 
     find("summary", text: "Send a sample").click
     click_on "A Shopify order"
+    assert_text "Sent a sample. It is event"
+    assert_selector "h1", text: "Webhooks"
 
+    example = Source::Kind.find("shopify").sample
+    Source.sole.receive(Webhook.new(headers: { "content-type" => "application/json", **example.headers }, body: example.body))
+    refresh
     assert_selector "h1", text: "Shopify"
   end
 

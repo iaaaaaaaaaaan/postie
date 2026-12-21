@@ -30,7 +30,7 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix" ]
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix", "refusal" ]
   static values = { starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
@@ -310,6 +310,10 @@ export default class extends Controller {
   save() {
     this.fieldTarget.value = this.draft()
     if (this.meter) this.meter.textContent = this.size()
+    if (this.refused && !this.tooLarge()) {
+      this.refused.remove()
+      this.refused = null
+    }
   }
 
   // The results of these events on the server, for code, and the request of the selected one, for a
@@ -486,10 +490,13 @@ export default class extends Controller {
     this.changed({ rerender: true })
   }
 
+  // The form says what the server would, in its place, for as long as the transform is too large.
   keepLarge(event) {
     if (!this.tooLarge()) return
     event.preventDefault()
-    this.notice(TOO_LARGE)
+    event.target.querySelector("#connection_transform_error")?.remove()
+    this.refused = this.refusalTarget.content.firstElementChild.cloneNode(true)
+    event.target.append(this.refused)
   }
 
   // Enter in a field of the editor does not submit the form.

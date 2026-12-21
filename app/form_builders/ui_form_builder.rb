@@ -33,14 +33,15 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
   end
 
   private
+    # An error can come in the options, for a form without a model.
     def field(method, options, field_class: "field", control_class: "input")
       hint = options[:hint]
       hint_id = field_id(method, :hint) if hint
-      error = error_for(method)
+      error = options[:error] || error_for(method)
       error_id = field_id(method, :error) if error
 
-      control = yield options.except(:label, :hint).merge(
-        autofocus: refused? ? first_error?(error) : options[:autofocus],
+      control = yield options.except(:label, :hint, :error).merge(
+        autofocus: refused? || options[:error] ? first_error?(error) : options[:autofocus],
         class: @template.token_list(control_class, options[:class]),
         aria: {
           describedby: [ error_id, hint_id ].compact.join(" ").presence,

@@ -1,6 +1,6 @@
 <section class="beacon">
   <%= render "wire/first_steps", done: 0 %>
-  <h1 class="page-header-title">What should postie listen to?</h1>
+  <h1 class="page-header-title" tabindex="-1" data-live-target="landing">What should postie listen to?</h1>
   <p>A service sends a webhook when something happens there. postie takes it, and tells a chat, a mailbox or another system. Pick the service, and postie gives you a URL for it.</p>
   <div class="beacon-choices" role="group" aria-label="What sends">
     <% Source::Kind::ALL.excluding(Source::Kind::GENERIC).each do |kind| %>

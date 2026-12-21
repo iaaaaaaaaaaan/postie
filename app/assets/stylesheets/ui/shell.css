@@ -202,8 +202,12 @@
       }
     }
 
+    /* Each part keeps its words together, and Show them goes under the count when both do not fit. */
     .shell-alarm {
+      flex-wrap: wrap;
       justify-content: start;
+      padding-block: var(--space-4);
+      white-space: nowrap;
     }
 
     .shell-alarm-go {

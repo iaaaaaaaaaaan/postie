@@ -121,6 +121,15 @@ class Source < ApplicationRecord
     Kind.find(signature_check)
   end
 
+  # What gets in: :anything without a signature check, only what is :signed with a check that has its secret, as a sample
+  # is, and :nothing before the check has a secret.
+  def admits
+    if checker.nil? then :anything
+    elsif signing_secret then :signed
+    else :nothing
+    end
+  end
+
   private
     # Gone with the source, when the log writes down what that was.
     def watch_as_it_was = watch || Watch.new

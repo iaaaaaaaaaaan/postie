@@ -28,9 +28,13 @@
   <%= form_with model: connection, id: "connection-form", class: "editor-form", data: { action: "transform-editor#keepLarge" } do |form| %>
     <%= form.hidden_field :transform, value: JSON.generate(connection.transform.is_a?(Hash) ? connection.transform : starter), data: { transform_editor_target: "field" } %>
     <% if (error = connection.errors.full_messages_for(:transform).to_sentence.presence) %>
-      <div id="connection_transform_error"><%= render "ui/alert", title: "postie cannot save this flow", body: error, tone: :danger %></div>
+      <div id="connection_transform_error" role="alert"><%= render "ui/alert", title: "postie cannot save this flow", body: error, tone: :danger %></div>
     <% end %>
   <% end %>
+  <%# What the server says of a transform that is too large for it to read. %>
+  <template data-transform-editor-target="refusal">
+    <div id="connection_transform_error" role="alert"><%= render "ui/alert", title: "postie cannot save this flow", body: "The transform is larger than #{Transform::MAX_SIZE / 1.kilobyte} KB.", tone: :danger %></div>
+  </template>
   <%= render("connections/lost_fields", connection:) if connection.persisted? %>
   <p class="editor-notice" role="status" data-transform-editor-target="notice"></p>
 

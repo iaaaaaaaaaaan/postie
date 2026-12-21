@@ -35,15 +35,32 @@ module WireHelper
     @first_run ||= FirstRun.new
   end
 
-  # A name that only one machine or one network knows, and the addresses that a private network shares with others.
-  LOCAL_NAME = /\A[^.:]+\z|\.(localhost|local|internal|home\.arpa)\z/
+  # A name that only one machine or one network knows: one without a dot, one under a name that no registry gives out,
+  # and one under a name that private networks use, as RFC 6762 lists them. Also the addresses that a private network
+  # shares with others, and the ones that name no machine.
+  LOCAL_NAME = /\A[^.:]+\z|\.(localhost|local|internal|home\.arpa|test|example|invalid|lan|home|corp|intranet|private)\z/
   SHARED_ADDRESSES = IPAddr.new("100.64.0.0/10")
+  NO_ADDRESS = [ IPAddr.new("0.0.0.0/8"), IPAddr.new("::/128") ]
 
-  # Whether no service on the internet can send to a host.
+  # Whether no service on the internet can send to a host. A name can end with the dot of the root.
   def out_of_reach?(host)
-    host.match?(LOCAL_NAME) || IPAddr.new(host).then { it.loopback? || it.private? || it.link_local? || SHARED_ADDRESSES.include?(it) }
+    host = host.delete_suffix(".")
+
+    host.match?(LOCAL_NAME) || IPAddr.new(host).then do |address|
+      address.loopback? || address.private? || address.link_local? || SHARED_ADDRESSES.include?(address) || NO_ADDRESS.any? { it.include?(address) }
+    end
   rescue IPAddr::InvalidAddressError
     false
+  end
+
+  # What still gets to a source that no service on the internet can reach.
+  def out_of_reach_note(source)
+    ways = case source.admits
+    when :anything then "A sample or a paste works from here, and so does a terminal."
+    when :signed then "A sample or a paste works from here, because postie signs them with the secret of the check."
+    end
+
+    [ "A service on the internet cannot send to it.", ways ].compact.join(" ")
   end
 
   def first_message_title(source, destination, delivery)
@@ -140,8 +157,9 @@ module WireHelper
     # The rest of an error is for its event and its connection.
     return attempt.error.split(/\.(?:\s|\z)/).first unless attempt.response_code
 
-    # A mark that no space follows belongs to the answer, as in "400 -1 is no price". Mail servers write 451-4.7.1.
-    body = attempt.response_body.to_s.squish.sub(/\A#{attempt.response_code}(\s*[:,-]?(\s+|\z)|-(?=\d\.\d))/, "")
+    # A mark right after the code parts it from the answer, as in "400:bad" and 451-4.7.1 of a mail server. One after a space
+    # belongs to the answer when no space follows it, as in "400 -1 is no price".
+    body = attempt.response_body.to_s.squish.sub(/\A#{attempt.response_code}([:,-]\s*|\s+([:,-](\s+|\z))?|\z)/, "")
     [ attempt.response_code, (body if body.size <= 60 && !body.start_with?("<", "{", "[")) ].compact_blank.join(" ")
   end
 

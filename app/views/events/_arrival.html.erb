@@ -8,14 +8,16 @@
 <% elsif event.request_method %>
   <p>
     <%= request_line event %><%= ", no query" if event.query_string.blank? %>.
-    <% if event.let_in? %>
+    <% if event.pasted_by %>
+      Pasted by <%= event.pasted_by.name %>, and stored at <%= clock_time event.created_at %>.
+    <% elsif event.let_in? %>
       Refused at <%= clock_time event.refused_at %>, then let in and stored at <%= clock_time event.created_at %>.
     <% elsif event.answered_at %>
       Stored at <%= clock_time event.stored_at %>, then answered <%= event.answer_status %> at <%= clock_time event.answered_at %>.
     <% else %>
       Stored at <%= clock_time event.created_at %>. postie has no record of its answer.
     <% end %>
-    <% if event.signature_check %>
+    <% if event.signature_check && !event.pasted_by %>
       The signature matched (<%= Source::Kind.find(event.signature_check).check %>)<%= ", made with a secret that was replaced" if event.old_secret_id %>.
     <% end %>
     <% if event.old_url_id %>

@@ -71,13 +71,31 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "the waiting wire says when no service can reach postie" do
     {
       "localhost" => true, "nas" => true, "postie.local" => true, "postie.internal" => true, "postie.home.arpa" => true, "postie.example.com" => false, "local.example.com" => false,
-      "127.0.0.1" => true, "192.168.0.7" => true, "100.101.102.103" => true, "169.254.1.2" => true, "100.1.2.3" => false, "93.184.216.34" => false,
+      "postie.lan" => true, "postie.home" => true, "postie.corp" => true, "postie.test" => true, "localhost." => true, "postie.lan." => true, "postie.example.com." => false,
+      "lan.example.com" => false, "0.0.0.0" => true, "[::]" => true, "127.0.0.1" => true, "192.168.0.7" => true, "100.101.102.103" => true, "169.254.1.2" => true, "100.1.2.3" => false, "93.184.216.34" => false,
       "[::1]" => true, "[fe80::1]" => true, "[fd00::1]" => true, "[2001:4860:4860::8888]" => false
     }.each do |host, shown|
       get root_path, env: { "HTTP_HOST" => host }
 
-      assert_select ".beacon .alert", count: shown ? 1 : 0, text: /Only this network knows #{Regexp.escape host}\./
+      assert_select ".beacon .alert", count: shown ? 1 : 0, text: /Only this network knows #{Regexp.escape host.delete_suffix(".")}\./
     end
+  end
+
+  test "the waiting wire offers only the ways in that the signature check lets through" do
+    @github.update!(signature_check: "github")
+    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
+
+    assert_select ".beacon .alert", /A sample or a paste works from here, because postie signs them with the secret of the check\./
+    assert_select ".beacon", { text: /terminal/, count: 0 }
+    assert_select ".beacon form[action=?]", source_samples_path(@github)
+
+    @github.update!(signature_check: "shopify")
+    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
+
+    assert_select ".beacon .alert", /postie refuses every webhook until the signature check has a secret, also a sample and a paste\./
+    assert_select ".beacon", { text: /terminal/, count: 0 }
+    assert_select ".beacon form[action=?]", source_samples_path(@github), count: 0
+    assert_select ".beacon form[action=?]", source_pastes_path(@github), count: 0
   end
 
   test "the first event asks where it goes, and each place leads on with it" do
@@ -188,6 +206,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { connection => :failed })
     get root_path
     assert_select ".guide", /This event was a sample/
+    assert_select ".guide a[href=?]", source_path(@github), "See the URL"
+
+    event.update!(headers: {}, pasted_by: users(:one))
+    get root_path
+    assert_select ".guide", /This event was pasted\. For real ones, the sender needs the URL of github\./
     assert_select ".guide a[href=?]", source_path(@github), "See the URL"
 
     travel 61.minutes
@@ -435,7 +458,8 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     {
       "451 4.7.1 Come back later" => "451 4.7.1 Come back later", "451-4.7.1 Come back later" => "451 4.7.1 Come back later", "404 page not found\n" => "404 page not found",
       "400: bad thing" => "400 bad thing", "400, bad thing" => "400 bad thing", "400 - bad thing" => "400 bad thing", "410" => "410", "410:" => "410", "4100 is no channel" => "410 4100 is no channel",
-      "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found"
+      "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found",
+      "400:bad" => "400 bad", "404-not-found" => "404 not-found", "400,missing channel" => "400 missing channel"
     }.each do |response_body, answer|
       delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code: response_body.first(3), response_body:)
 

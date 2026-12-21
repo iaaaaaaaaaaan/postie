@@ -2,6 +2,6 @@
 <%# What a new postie needs next, above the events. %>
 <section class="guide" aria-labelledby="guide-title">
   <%= render "wire/first_steps", done: %>
-  <h2 class="guide-title" id="guide-title"><%= title %></h2>
+  <h2 class="guide-title" id="guide-title" tabindex="-1" data-live-target="landing"><%= title %></h2>
   <%= yield %>
 </section>

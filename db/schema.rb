@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_043233) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_052145) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -127,9 +127,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_043233) do
     t.datetime "sent_anyway_at"
     t.bigint "old_url_id"
     t.bigint "old_secret_id"
+    t.bigint "pasted_by_id"
     t.index ["created_at"], name: "index_events_on_created_at"
     t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "(old_secret_id IS NOT NULL)"
     t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "(old_url_id IS NOT NULL)"
+    t.index ["pasted_by_id"], name: "index_events_on_pasted_by_id", where: "(pasted_by_id IS NOT NULL)"
     t.index ["source_id", "id"], name: "index_events_on_source_id_and_id"
     t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "(sender_id IS NOT NULL)"
   end
@@ -295,6 +297,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_043233) do
   add_foreign_key "deliveries", "connections", on_delete: :cascade
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
+  add_foreign_key "events", "users", column: "pasted_by_id", on_delete: :nullify
   add_foreign_key "handles", "users", on_delete: :cascade
   add_foreign_key "lost_fields", "connection_versions", column: "version_id", on_delete: :nullify
   add_foreign_key "lost_fields", "connections", on_delete: :cascade

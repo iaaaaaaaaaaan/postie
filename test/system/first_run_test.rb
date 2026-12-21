@@ -148,6 +148,97 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".beacon .alert", text: "Dropbox checked this URL", wait: 10
   end
 
+  test "a person whose sender cannot reach postie pastes its command anywhere on the page, and has a first event" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+    command = find(".code-block", text: "Or try it from a terminal").find("code").text
+
+    paste "Deploy is done"
+    assert_selector "#paste_text_error", text: "That is neither JSON nor a curl command."
+    read_again
+    assert_selector "#paste_text_error", text: "That is neither JSON nor a curl command."
+    assert_field "Or paste a JSON body or a curl command", with: "Deploy is done", focused: true
+    assert_empty Event.all
+
+    paste command
+    assert_selector ".guide-title", text: "Where should it go?"
+    assert_no_selector "#paste"
+    assert_equal({ "hello" => "postie" }, Event.sole.payload)
+
+    page.refresh
+    assert_selector ".guide-title", text: "Where should it go?"
+  end
+
+  test "a paste of nothing but spaces says what postie reads" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+
+    paste " \n "
+
+    assert_selector "#paste_text_error", text: "Paste a JSON body or a curl command first."
+  end
+
+  test "a second paste while the first is on its way makes no second event" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+
+    2.times { paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid") }
+
+    assert_selector ".guide-title", text: "Where should it go?"
+    assert_equal 1, Event.count
+  end
+
+  test "a paste goes to the source that the waiting wire shows, also after another one comes" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+    paste "Deploy is done"
+    assert_selector "#paste_text_error"
+
+    newest = Source.create!(name: "Shop orders")
+    read_again
+    assert_selector ".code-block", text: hook_url(newest.token, host: page.server.host, port: page.server.port)
+    assert_no_selector "#paste_text_error"
+
+    find("h1", text: "Send a webhook here").click
+    paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
+    assert_selector ".guide-title", text: "Where should it go?"
+    assert_equal newest, Event.sole.source
+  end
+
+  test "a person on a touchscreen pastes a body into the field" do
+    Source.create!(name: "Shop orders", kind: "stripe")
+    emulate(scheme: "light", width: 390, touch: true)
+    sign_in_as users(:one)
+
+    fill_in "Or paste a JSON body or a curl command", with: JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
+    click_on "Make it an event"
+
+    assert_selector ".guide", text: "An event is here: invoice.paid from Shop orders."
+  end
+
+  test "the menu of samples stays open, with the keyboard in it, while the wire reads itself again" do
+    Source.create!(name: Source::FIRST_NAME)
+    sign_in_as users(:one)
+    find("summary", text: "Send a sample").click
+    page.execute_script "document.querySelector('.menu-item').focus()"
+
+    2.times { read_again }
+
+    assert_selector "details.menu[open]"
+    assert_equal "A GitHub push", page.evaluate_script("document.activeElement.textContent").squish
+  end
+
+  test "the keyboard goes on to the next step when the wire moves on by itself" do
+    source = Source.create!(name: "Shop orders", kind: "stripe")
+    sign_in_as users(:one)
+    find(".code-block button", match: :first).click
+
+    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+
+    assert_selector ".guide-title", text: "Where should it go?", wait: 10
+    assert_equal "Where should it go?", page.evaluate_script("document.activeElement.textContent").squish
+  end
+
   %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
     label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
     long = "Payments of all business customers #{"billing" * 10}"
@@ -163,7 +254,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       source.check_url
       visit root_path
       assert_selector ".beacon .alert", text: "Meta checked this URL"
-      assert_design "first run #{label}, first event", lacking: [ "controls", "scroll regions" ]
+      assert_design "first run #{label}, first event", lacking: [ "scroll regions" ]
 
       event = receive_event(source, name: long)
       destination = Destination::Slack.create!(name: long, webhook_url: "http://127.0.0.1:9/a")
@@ -192,4 +283,26 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_design "first run #{label}, done", lacking: [ "scroll regions" ]
     end
   end
+
+  private
+    # As a person pastes with the keyboard or a menu, where the keyboard is.
+    def paste(text)
+      page.execute_script <<~JS, text
+        const data = new DataTransfer()
+        data.setData("text/plain", arguments[0])
+        document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+    end
+
+    # Waits until the wire has read itself again, as it does a second after it loads and then each minute.
+    def read_again
+      page.execute_script <<~JS
+        window.read = false
+        addEventListener("turbo:load", () => { window.read = true }, { once: true })
+        document.dispatchEvent(new Event("visibilitychange"))
+      JS
+      deadline = 10.seconds.from_now
+      sleep 0.1 until page.evaluate_script("window.read") || Time.current > deadline
+      assert page.evaluate_script("window.read"), "The wire did not read itself again."
+    end
 end
