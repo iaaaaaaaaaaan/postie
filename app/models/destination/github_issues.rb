@@ -1,9 +1,7 @@
 # Issues of one repository on GitHub. https://docs.github.com/en/rest/issues/issues
 #
 # postie ends what it writes with two marks, of the issue and of the delivery that wrote it. They are on a line of their
-# own, in an HTML comment that GitHub does not show, and a person can write more text under it. GitHub takes about 80
-# issues and comments a minute, and says in its headers how long to wait.
-# https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+# own, in an HTML comment that GitHub does not show, and a person can write more text under it.
 class Destination::GithubIssues < Destination
   include IssueTracker
 
@@ -22,6 +20,12 @@ class Destination::GithubIssues < Destination
 
   def self.title = "GitHub Issues"
   def self.who = "GitHub"
+
+  # "Wait at least one second between each request" that writes, and send them one after the other:
+  # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
+  # Over its limit of 500 issues and comments an hour, GitHub says in its headers how long to wait.
+  # https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+  def rate = 1
 
   # After a lost answer, the next try looks as far back as this one, whichever event it is of.
   def deliver(message)

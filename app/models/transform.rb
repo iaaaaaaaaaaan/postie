@@ -9,9 +9,10 @@ module Transform
   extend self
 
   # `shown` is the text of the message in pieces and `missing` says why a mention stays plain text, both for the editor.
-  # `thread` is the value that a conversation is about.
-  Sent = Data.define(:payload, :logs, :thread, :shown, :missing) do
-    def initialize(payload:, logs: [], thread: nil, shown: nil, missing: []) = super
+  # `thread` is the value that a conversation is about. `line` is the message as one line of a bundle, for a run that
+  # asks for it.
+  Sent = Data.define(:payload, :logs, :thread, :shown, :missing, :line) do
+    def initialize(payload:, logs: [], thread: nil, shown: nil, missing: [], line: nil) = super
   end
   Skipped = Data.define(:logs) { def initialize(logs: []) = super }
   Failed = Data.define(:message, :logs) { def initialize(message:, logs: []) = super }
@@ -19,14 +20,17 @@ module Transform
   TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the transform
   MEMORY_LIMIT = 32.megabytes
   MAX_SIZE = 64.kilobytes
+  LISTED = 10 # lines of a bundle, at most, as in edges.js
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
 
   SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
-    function postieRun(kind, transform, input, nonce, people) {
-      const { status, payload, message, logs, thread, shown, missing } = PostieEdges.deliver(kind, JSON.parse(transform), JSON.parse(input), nonce, { people: JSON.parse(people) })
-      return JSON.stringify({ status, payload, message, logs, thread, shown, missing })
+    function postieRun(kind, transform, input, nonce, people, lined) {
+      const result = PostieEdges.deliver(kind, JSON.parse(transform), JSON.parse(input), nonce, { people: JSON.parse(people) })
+      const { status, payload, message, logs, thread, shown, missing } = result
+      const line = lined && status === "send" ? PostieEdges.line(kind, result) : undefined
+      return JSON.stringify({ status, payload, message, logs, thread, shown, missing, line })
     }
     function postieValidate(kind, transform) {
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
@@ -34,6 +38,12 @@ module Transform
     }
     function postieStarter(kind) {
       return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources.generic))
+    }
+    function postieBundles(kind) {
+      return JSON.stringify(!PostieEdges.destinations[kind].bundle.cannot)
+    }
+    function postieBundle(kind, lines, about) {
+      return JSON.stringify(PostieEdges.bundle(kind, JSON.parse(lines), JSON.parse(about)).payload)
     }
   JS
   CODE = script("code")
@@ -62,15 +72,15 @@ module Transform
     transform
   end
 
-  def run(transform, envelope, kind)
-    run_all(transform, [ envelope ], kind).sole
+  def run(transform, envelope, kind, **)
+    run_all(transform, [ envelope ], kind, **).sole
   end
 
   # The outcome of a transform for each envelope.
-  def run_all(transform, envelopes, kind)
+  def run_all(transform, envelopes, kind, line: false)
     json = json_of(transform)
     people = people_for(json)
-    calls = envelopes.map { [ "postieRun", kind, json, it.to_json, SecureRandom.hex(8), people ] }
+    calls = envelopes.map { [ "postieRun", kind, json, it.to_json, SecureRandom.hex(8), people, line ] }
 
     evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
   rescue Fault => fault
@@ -111,6 +121,19 @@ module Transform
     read evaluate([ [ "postieMove", json_of(transform), moves.to_json ] ], also: READS).sole
   rescue Fault
     transform
+  end
+
+  # Whether this kind of destination takes a burst of events as one message.
+  def bundles?(kind)
+    (@bundles ||= {}).fetch(kind) { @bundles[kind] = read(evaluate([ [ "postieBundles", kind ] ]).sole) }
+  end
+
+  # The payload of one message for events whose messages have these lines. Past the first ones it only counts them, and
+  # mentions their people, so a burst of any size stays within the limits of one event.
+  def bundle(lines, kind, source:, seconds:)
+    lines = lines.each_with_index.map { |line, index| index < LISTED ? line : line.select { it["t"] == "mention" } }
+
+    read evaluate([ [ "postieBundle", kind, lines.to_json, { source:, seconds: }.to_json ] ]).sole
   end
 
   private
@@ -158,7 +181,7 @@ module Transform
       logs = Array(result["logs"]).map(&:to_s)
 
       case result["status"]
-      when "send" then Sent.new(payload: result["payload"], logs:, thread: result["thread"].to_s.presence, shown: result["shown"], missing: Array(result["missing"]).map(&:to_s))
+      when "send" then Sent.new(payload: result["payload"], logs:, thread: result["thread"].to_s.presence, shown: result["shown"], missing: Array(result["missing"]).map(&:to_s), line: result["line"])
       when "skip" then Skipped.new(logs:)
       else Failed.new(message: result["message"].to_s.truncate(500), logs:)
       end

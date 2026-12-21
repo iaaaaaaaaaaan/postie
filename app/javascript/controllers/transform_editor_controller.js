@@ -30,7 +30,7 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix", "refusal" ]
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
   static values = { starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
@@ -495,6 +495,16 @@ export default class extends Controller {
     event.target.querySelector("#connection_transform_error")?.remove()
     this.refused = this.refusalTarget.content.firstElementChild.cloneNode(true)
     event.target.append(this.refused)
+  }
+
+  changeBundle() {
+    for (const size of this.bundleSizeTargets) size.disabled = !this.bundleTarget.checked
+    this.outputPane.bursts()
+  }
+
+  // One message for these results, oldest first, as the server makes it of a burst that went on for so many seconds.
+  bundle(results, seconds) {
+    return Edges.bundle(this.kind, results.map((result) => Edges.line(this.kind, result)), { source: this.state.sourceName, seconds })
   }
 
   // Enter in a field of the editor does not submit the form.

@@ -5,7 +5,8 @@
 // are (`people`), where they are always of one kind.
 // A destination names the Send fields, adds formats (link, local time, mention) and tokens (@here), turns
 // an output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
-// shows it (`frame`). Its name here is the kind of its Ruby class, which sends the payload.
+// shows it (`frame`). Its `bundle` makes one message of a burst of events, or says why it cannot. Its name here
+// is the kind of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
@@ -189,6 +190,16 @@
   const slackMark = (nonce, markup) => "\u0001" + nonce + ":" + markup + "\u0002"
   const slackEscape = (value) => clean(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 
+  // The markup of the pieces that `read` gives.
+  const SLACK = {
+    text: (piece) => slackEscape(piece.text),
+    link: ({ href, text: label }) => `<${slackEscape(href).replace(/\|/g, "%7C")}${label === href ? "" : `|${slackEscape(label)}`}>`,
+    date: ({ at, text: fallback }) => `<!date^${at}^{date_short_pretty} at {time}|${slackEscape(fallback)}>`,
+    mention: ({ id }) => `<${/^[UW][A-Z0-9]+$/.test(id) ? "@" : "!"}${slackEscape(id)}>`,
+    code: (string) => `\`${slackEscape(string)}\``,
+    bold: [ "*" ], italic: [ "_" ], strike: [ "~" ]
+  }
+
   function slackHelpers(nonce, find) {
     return {
       text: clean, // what the other kinds need around a value, so that code moved from them still runs
@@ -228,6 +239,15 @@
     },
     helpers: slackHelpers,
 
+    // Slack takes 40,000 characters, and splits a message after about 4,000.
+    bundle: {
+      most: 4000,
+      message(pieces) {
+        const string = RichText.write(pieces, SLACK)
+        return { payload: { text: string }, size: string.length }
+      }
+    },
+
     finalize(output, nonce) {
       const pattern = new RegExp("\u0001" + nonce + ":([^\u0001\u0002]*)\u0002|[&<>\u0001\u0002]", "g")
       const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
@@ -263,9 +283,9 @@
           const id = decode(body.slice(1).split("|")[0])
           return pieces.push({ t: "mention", id, text: `@${id}` })
         }
-        const [ url, label ] = body.split("|")
+        const [ url, ...label ] = body.split("|")
         const href = decode(url)
-        if (web(href)) return pieces.push({ t: "link", href, text: decode(label === undefined ? url : label) })
+        if (web(href)) return pieces.push({ t: "link", href, text: decode(label.length ? label.join("|") : url) })
         styled(decode(body))
       }
       markup.split(/<([^<>]*)>/).forEach((part, k) => (k % 2 ? token(part) : styled(decode(part))))
@@ -282,6 +302,7 @@
   // other fields are one line each: `extra` over the text, where typed styles say nothing, and `after` under it.
   function messenger({ title, helper, body, most, unit = "characters", localTime = false, mentions, extra = [], main = TEXT, after = [], ...kind }) {
     const fields = [ ...extra, main, ...after ]
+    const message = (pieces, heads, lines = []) => ({ shown: heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, ...heads, ...lines) })
     return {
       title, helper, fields, mentions, words: wordsOf(title), frame: "chat", tokens: {},
       calls: [ "text(value)", "link(url, label)", ...(mentions ? [ "person(login)" ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
@@ -296,11 +317,12 @@
         if (pieces && RichText.visible(pieces).trim() === "") return { error: `${title} needs ${main.name === "text" ? "text" : `a ${main.name}`}, and the ${main.name} is empty.` }
         const heads = extra.map((field) => RichText.parse(output[field.name], nonce, MOST)).map((head) => (head ? RichText.visible(head).replace(/\s+/g, " ").trim() : ""))
         const lines = after.map(({ name, list }) => (list ? listOf : RichText.line)(output[name], nonce))
-        const { size, error, payload, thread, shown } = pieces ? body(pieces, ...heads, ...lines) : { size: Infinity }
+        const { size, error, payload, thread, shown } = pieces ? message(pieces, heads, lines) : { size: Infinity }
         if (size > most) return { error: `The message is too long. ${title} takes at most ${grouped(most)} ${unit}, and First characters shortens a long value.` }
         if (error) return { error }
-        return { payload, thread, shown: shown || (heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces) }
+        return { payload, thread, shown }
       },
+      bundle: { most, message },
       ...kind
     }
   }
@@ -377,19 +399,13 @@
     threads: { cannot: "Teams takes a message without saying where it went, so a follow-up has nothing to reply to." },
     extra: [ { name: "title", label: "Title", heading: true, hint: "A title over the text, when it needs one." } ],
     body(pieces, title) {
-      const run = (piece, string) => ({
-        type: "TextRun", text: string,
+      const run = (piece) => ({
+        type: "TextRun", text: piece.text,
         ...(piece.bold && { weight: "Bolder" }), ...(piece.italic && { italic: true }), ...(piece.strike && { strikethrough: true }), ...(piece.code && { fontType: "Monospace" }),
         ...(piece.t === "link" && { selectAction: { type: "Action.OpenUrl", url: piece.href } })
       })
       // Each line is a block of its own, and an empty line is the space above the next one.
-      const lines = [ [] ]
-      for (const piece of pieces) {
-        piece.text.split("\n").forEach((string, k) => {
-          if (k) lines.push([])
-          if (string) lines[lines.length - 1].push(run(piece, string))
-        })
-      }
+      const lines = RichText.lines(pieces).map((line) => line.map(run))
       const blocks = lines.map((inlines, k) => ({ type: "RichTextBlock", spacing: k && lines[k - 1].length ? "None" : "Medium", inlines })).filter(({ inlines }) => inlines.length)
       if (title) blocks.unshift({ type: "RichTextBlock", inlines: [ { type: "TextRun", text: title, weight: "Bolder", size: "Medium" } ] })
       const content = { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4", msteams: { width: "Full" }, body: blocks }
@@ -505,6 +521,7 @@
     }
     return messenger({
       title, words, frame: "record", most: MOST, main: { name: "body", label: "Body", required: true },
+      bundle: { cannot: "No bundles here: each event opens an issue or comments on one. Events with the same value in “Same issue for” share one." },
       threads: { cannot: "An issue has no thread. Instead, events with the same value in “Same issue for”, or in key of the JavaScript, comment on one issue." },
       extra: [ { name: "title", label: "Title", heading: true, hint: "Without a title, the first line of the body is the title." } ],
       after: [
@@ -593,6 +610,7 @@
     title: "SQS queue",
     words: { gets: "the message the queue would get", becomes: "This event becomes the queue message below.", send: "Put a message in the queue, which ends the run.", part: "body", preview: "Queue message" },
     threads: { cannot: "A queue has no threads. Messages of one group reach the consumer of a FIFO queue in order." },
+    bundle: { cannot: "No bundles here: your consumer reads one event from each message." },
     beside: { name: "group", label: "Group", hint: "A value such as a customer ID. A FIFO queue keeps the order within one group." },
     check: (group) => !/^[!-~]{1,128}$/.test(group) && "A group is at most 128 letters, digits and marks, without spaces."
   })
@@ -601,6 +619,7 @@
     title: "S3 bucket",
     words: { gets: "the object the bucket would get", becomes: "This event becomes the object below.", send: "Store an object, which ends the run.", part: "body", preview: "Object" },
     threads: { cannot: "A bucket has no threads. Each event is an object of its own, under its own key." },
+    bundle: { cannot: "No bundles here: each event is an object of its own." },
     beside: { name: "key", label: "Key", hint: "Without a key, postie makes one of the source, the day and the event." },
     check: (key) => (key.endsWith("/") ? "The key ends with /, so the name of the object is missing." : key.split("/").some((part) => part === "." || part === "..") && "A key has no . or .. between its slashes, and no control characters.")
   })
@@ -622,6 +641,7 @@
     tokens: {},
     helpers: () => ({}),
     starter: { format: "{body}", values: { body: pill("body") } },
+    bundle: { cannot: "No bundles here: the endpoint reads one event from each request. “Most requests a second” in the destination slows a burst down." },
 
     finalize(output) {
       const more = Object.keys(output).filter((name) => !http.fields.some((f) => f.name === name))
@@ -667,6 +687,51 @@
       else if (piece) parts.push({ t: "text", text: piece })
     }
     return { mode: "visual", steps: [ { id: "s1", type: "send", fields: { [destinations[destination].main]: parts } } ] }
+  }
+
+  // ---------- bursts ----------
+
+  // A burst of events as one message: a title, and a line for each of the first events, as many as fit. In the `bundle`
+  // of a kind, `message` makes the payload of its pieces, with the size that counts against `most`.
+  //
+  // It mentions everyone whom its events mention, also where a line has no room for that, since nothing else would
+  // tell them. Those of the events that are not listed stand at the end, up to a number that fits every kind.
+  const LISTED = 10, LINE = 300, NAMED = 20
+  const say = (string) => ({ t: "text", text: string })
+
+  function mentioned(pieces, already = []) {
+    const known = new Set(already.filter((piece) => piece.t === "mention").map((piece) => piece.id))
+    return pieces.filter((piece) => piece.t === "mention" && !known.has(piece.id) && known.add(piece.id)).flatMap((piece) => [ say(" "), piece ])
+  }
+
+  // What `deliver` sends, as one line of a bundle: its first line that says something, and whom the rest mentions.
+  function line(name, { payload, shown }) {
+    const pieces = shown || destinations[name].read(payload.text)
+    const first = RichText.lines(pieces).find((one) => RichText.visible(one).trim() !== "") || []
+    const short = RichText.shorten(RichText.trim(first), LINE)
+    return [ ...short, ...mentioned(pieces, short) ]
+  }
+
+  function took(seconds) {
+    const minutes = Math.max(1, Math.round(seconds / 60))
+    if (minutes < 120) return `${minutes} min`
+    return minutes < 48 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} d`
+  }
+
+  // The one message for these lines, oldest first: its payload, and its pieces for the preview.
+  function bundle(name, all, { source, seconds }) {
+    const { heading, bundle: { most, message } } = destinations[name]
+    const title = `${all.length} events from ${RichText.cut(clean(source).replace(/\s+/g, " "), 100)} in ${took(seconds)}`
+    for (let count = Math.min(all.length, LISTED); ; count--) {
+      const listed = all.slice(0, count), rest = all.slice(count)
+      const rows = [
+        ...(heading ? [] : [ [ say(`${title}:`) ] ]),
+        ...listed.map((one) => [ say("• "), ...one ]),
+        ...(rest.length ? [ [ say(`…and ${rest.length} more`), ...mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
+      ]
+      const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading ? [ title ] : [])
+      if (size <= most || count === 0) return { payload, shown }
+    }
   }
 
   // ---------- running ----------
@@ -732,5 +797,5 @@
     return Object.assign({}, result, { payload: done.payload, shown: done.shown, missing: [ ...e.missing ].slice(0, 5), thread })
   }
 
-  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, shortPath }
+  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, line, bundle, shortPath }
 })(globalThis)

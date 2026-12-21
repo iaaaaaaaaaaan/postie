@@ -74,6 +74,11 @@ class Destination::Mail < Destination
       exchange(mail, response_code: error.message[/\A\d{3}/]&.to_i || 500, response_body: clean(error.message))
     end
 
+    # An SMTP server says in its own words what its code means.
+    def status_line(exchange)
+      exchange.response_body.squish.truncate(200)
+    end
+
     def unsent(mail, error)
       exchange(mail, error: clean("The connection to the mail server failed. #{error.message}").squish.truncate(300))
     end

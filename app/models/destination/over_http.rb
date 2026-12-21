@@ -2,7 +2,7 @@ require "net/http"
 
 # Sends a message as one HTTP request. A kind says what the request is (request_for), which of its values
 # postie must not keep (secrets), and, when the status does not tell, which answers count as delivered (accepts?)
-# and which ones ask postie to come again later (busy? and down?).
+# and which ones ask postie to come again later (busy? and failed?).
 module Destination::OverHttp
   extend ActiveSupport::Concern
 
@@ -56,7 +56,7 @@ module Destination::OverHttp
         response, body = Deadline.enforce { send_out(request) }
         exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
 
-        if down?(response) then Destination::Retry.new(exchange, nil)
+        if failed?(response) then Destination::Retry.new(exchange, nil)
         elsif busy?(response, body) then Destination::Retry.new(exchange, wait_for(response, body))
         elsif accepts.call(response, body) then Destination::Delivered.new(exchange, root_in(body))
         else Destination::Rejected.new(exchange)
@@ -83,6 +83,11 @@ module Destination::OverHttp
       when 500..599 then "It failed on its side."
       else "It refused the message."
       end
+    end
+
+    # An answer in short, for a destination that is down.
+    def status_line(exchange)
+      [ exchange.response_code, Rack::Utils::HTTP_STATUS_CODES[exchange.response_code] ].compact.join(" ")
     end
 
     # What a follow-up needs to join the thread of the message that was just taken.
@@ -135,7 +140,7 @@ module Destination::OverHttp
       response.is_a?(Net::HTTPTooManyRequests)
     end
 
-    def down?(response)
+    def failed?(response)
       response.is_a?(Net::HTTPServerError)
     end
 
@@ -166,8 +171,9 @@ module Destination::OverHttp
     # How long the other side asks to wait, or nil when it does not say.
     def wait_for(response, body) = seconds(response["retry-after"])
 
+    # A wait that is longer than postie keeps a delivery is as good as none.
     def seconds(text)
-      [ text.to_i, 1 ].max.seconds if text&.match?(/\A\d+\z/)
+      [ text.to_i, 1 ].max.seconds if text&.match?(/\A\d+\z/) && text.to_i <= Delivery::GIVE_UP_AFTER
     end
 
     # PostgreSQL stores only UTF-8 without null characters. A text that takes too long to search is not kept at all,

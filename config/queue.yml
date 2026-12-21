@@ -1,6 +1,8 @@
 default: &default
+  # Ten times a second, where the generator says once, so that a job for a later time starts on time. A line of a
+  # destination sets the time of its next turn, and many chats take one message a second. See Destination::Line.
   dispatchers:
-    - polling_interval: 1
+    - polling_interval: 0.1
       batch_size: 500
   workers:
     - queues: "*"

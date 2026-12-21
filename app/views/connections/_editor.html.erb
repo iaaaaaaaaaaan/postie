@@ -2,7 +2,7 @@
 <% starter = Transform.starter((connection.destination || destinations.first).kind) %>
 <% lost = connection.lost_fields.select { it.closed_at.nil? } %>
 <%= tag.div class: "editor", data: {
-      controller: "transform-editor", pane: "flow", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit",
+      controller: "transform-editor", pane: "flow", live_target: "own", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit",
       transform_editor_starter_value: connection.new_record? && connection.transform == starter, transform_editor_people_value: Handle.directory, transform_editor_refused_value: connection.errors.any?,
       transform_editor_lost_value: lost.reject(&:settled?).map(&:last_event_id).max, transform_editor_moved_value: LostField.innermost(lost).filter_map { [ it.path, it.moved_to ] if it.moved_to }.to_h
     } do %>
@@ -24,6 +24,7 @@
       <%= render("connections/delete_dialog", connection:) if connection.persisted? %>
     </div>
   </header>
+  <%= render("connections/state", connection: connection.changed? ? Connection.find(connection.id) : connection) if connection.persisted? %>
 
   <%= form_with model: connection, id: "connection-form", class: "editor-form", data: { action: "transform-editor#keepLarge" } do |form| %>
     <%= form.hidden_field :transform, value: JSON.generate(connection.transform.is_a?(Hash) ? connection.transform : starter), data: { transform_editor_target: "field" } %>
@@ -46,7 +47,9 @@
   </div>
   <div class="editor-panes">
     <% %i[ input flow output ].each do |pane| %>
-      <%= tag.section id: "editor-#{pane}", class: [ "editor-pane", "editor-#{pane}" ], role: "tabpanel", aria: { labelledby: "editor-tab-#{pane}" }, data: { transform_editor_target: pane } %>
+      <%= tag.section id: "editor-#{pane}", class: [ "editor-pane", "editor-#{pane}" ], role: "tabpanel", aria: { labelledby: "editor-tab-#{pane}" }, data: { transform_editor_target: pane } do %>
+        <%= render("connections/bursts", connection:) if pane == :output %>
+      <% end %>
     <% end %>
   </div>
 

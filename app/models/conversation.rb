@@ -13,7 +13,7 @@ class Conversation < ApplicationRecord
 
     identity = identity_of(connection, value)
     started = where.not(root: nil).find_by(identity) unless connection.destination.class.tracker?
-    conversation = started || create_or_find_by!(identity)
+    conversation = started || claim(identity)
 
     yield(conversation).tap { |outcome| conversation.start(outcome.root) if outcome.is_a?(Destination::Delivered) }
   end
@@ -22,6 +22,16 @@ class Conversation < ApplicationRecord
   def self.peek(connection, value)
     find_or_initialize_by(identity_of(connection, value)) if value.present? && connection.destination.class.threads?
   end
+
+  # Needs the row of its connection or destination too. Someone who is deleting that has it, and waits for this delivery.
+  # So this one does not wait for them.
+  def self.claim(identity)
+    owner = identity.values_at(:connection, :destination).compact.sole
+    raise Destination::Unsendable, "Someone is deleting #{owner.name}." unless owner.class.lock("FOR KEY SHARE SKIP LOCKED").exists?(owner.id)
+
+    create_or_find_by!(identity)
+  end
+  private_class_method :claim
 
   def self.identity_of(connection, value)
     destination = connection.destination

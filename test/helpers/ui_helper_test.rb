@@ -34,7 +34,7 @@ class UiHelperTest < ActionView::TestCase
     assert_select fragment(view.ui_icon(:search, label: "Search")), "svg[role=img][aria-label=Search]"
   end
 
-  { queued: "Queued", retrying: "Retrying", delivered: "Delivered", skipped: "Skipped", failed: "Failed" }.each do |status, label|
+  { queued: "Queued", paused: "Paused", retrying: "Retrying", delivered: "Delivered", skipped: "Skipped", failed: "Failed" }.each do |status, label|
     test "a #{status} delivery shows an icon and a label" do
       badge = fragment(view.ui_status(status.to_s))
 

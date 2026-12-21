@@ -1,6 +1,12 @@
 require "test_helper"
+require "test_helpers/endpoint_test_helper"
+require "test_helpers/queue_test_helper"
 
 class ConnectionTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include EndpointTestHelper
+  include QueueTestHelper
+
   test "two connections can join the same source and destination" do
     2.times { create_connection }
 
@@ -39,7 +45,102 @@ class ConnectionTest < ActiveSupport::TestCase
     end
   end
 
+  test "the deliveries of a paused connection wait, for as long as it takes, and go oldest first once it goes on" do
+    freeze_time
+    connection = connect_to(endpoint = start_endpoint)
+    receive 1
+    run_due_jobs
+    connection.pause
+    receive 2..4
+    run_due_jobs
+
+    travel 10.days
+    Delivery.recover
+    run_due_jobs
+    assert_equal 1, endpoint.requests.size
+    assert_equal [ :paused ] * 3, Delivery.pending.map(&:hold)
+
+    connection.resume
+    run_jobs_for 1.second
+
+    assert_equal [ 1, 2, 3, 4 ], numbers_at(endpoint)
+    assert_equal 4, connection.deliveries.delivered.count
+  end
+
+  test "what waited for a paused connection has 3 days from when it goes on" do
+    freeze_time
+    connection = connect_to(start_endpoint { [ 503, {}, [] ] })
+    connection.pause
+    receive 1..3
+    travel 10.days
+    give_up_at = 3.days.from_now
+    connection.resume
+    run_due_jobs
+
+    assert_equal [ give_up_at ] * 3, Delivery.waiting.map(&:give_up_at)
+    assert connection.destination.reload.down?
+    assert_equal [ :down ] * 3, Delivery.pending.map(&:hold)
+
+    travel 3.days + 1.second
+    run_due_jobs
+    assert_equal 3, Delivery.failed.count
+  end
+
+  test "a paused connection holds up no other connection to its destination" do
+    paused = connect_to(endpoint = start_endpoint)
+    Connection.create!(source: sources(:shop), destination: paused.destination, transform: paused.transform)
+    paused.pause
+    receive 1
+    receive 2, from: :shop
+    run_due_jobs
+
+    assert_equal [ 2 ], numbers_at(endpoint)
+  end
+
+  test "a connection whose flow postie now refuses can be paused" do
+    connection = create_connection.tap { it.update_columns(transform: {}) }
+
+    connection.pause
+    assert connection.reload.paused?
+    connection.resume
+    assert_not connection.reload.paused?
+  end
+
+  test "what waits goes to the new destination of its connection" do
+    freeze_time
+    connection = connect_to(start_endpoint { [ 503, {}, [] ] })
+    receive 1..3
+    run_due_jobs
+    assert connection.destination.reload.down?
+
+    endpoint = start_endpoint
+    connection.update!(destination: forward(url: endpoint.url))
+    run_jobs_for 1.second
+
+    assert_equal [ 1, 2, 3 ], numbers_at(endpoint)
+  end
+
+  test "a burst is one of the sizes and times that the editor offers" do
+    connection = create_connection
+    assert connection.update(bundle_over: "", bundle_within: 900)
+    assert connection.update(bundle_over: "5")
+    assert_not connection.update(bundle_over: 0)
+    assert_not connection.update(bundle_over: 5, bundle_within: 1)
+  end
+
   private
+    def connect_to(endpoint)
+      Connection.create!(source: sources(:github), destination: forward(url: endpoint.url), transform: Transform.starter("http"))
+    end
+
+    def receive(numbers, from: :github)
+      Array(numbers).each { sources(from).events.create!(headers: {}, body: it.to_json) }
+    end
+
+    def numbers_at(endpoint)
+      Array.new(endpoint.requests.size) { JSON.parse(endpoint.requests.pop.body) }
+    end
+
     def create_connection(source: sources(:github), destination: destinations(:deploys))
       Connection.create!(source:, destination:, transform: sending("Hello"))
     end

@@ -14,6 +14,42 @@ class TransformTest < ActiveSupport::TestCase
   end
   include Build
 
+  test "a bundle lists the first line of 10 messages, and counts the rest" do
+    messages = (1..12).map { "\n  Push *#{it}* to ${slack.link('https://example.com/#{it}', 'the long\\nway')}  \nby octocat" }
+
+    assert_equal <<~TEXT.chomp, bundle_of(*messages, seconds: 65)
+      12 events from git&lt;!here&gt;hub in 1 min:
+      #{(1..10).map { "• Push *#{it}* to <https://example.com/#{it}|the long way>" }.join("\n")}
+      …and 2 more
+    TEXT
+  end
+
+  test "a bundle for Slack stays one message, with no line or link cut in half" do
+    links = [ "${slack.link('https://example.com/#{"a" * 280}', 'View & merge')} now" ] * 2
+    emoji = "🎉" * 5_000
+    long = "*Build* ${slack.link('https://example.com/1', 'of #{"a < b " * 60}')}"
+
+    text = bundle_of(*links, emoji, long, *[ "<" * 1_000 ] * 8)
+
+    assert_operator text.size, :<=, 4_000
+    lines = text.lines(chomp: true)
+    assert_equal [ "• View &amp; merge now" ] * 2, lines[1..2]
+    assert_equal "• #{"🎉" * 149}…", lines[3]
+    assert_match(/\A• \*Build\* of (a &lt; b )+.*…\z/, lines[4])
+    assert_match(/\A…and [4-8] more\z/, lines.last)
+    assert_empty text.scan(/<[^<>]*$/)
+  end
+
+  { 10 => "1 min", 840 => "14 min", 10_800 => "3 h", 260_000 => "3 d" }.each do |seconds, words|
+    test "a bundle of #{seconds} seconds says #{words}" do
+      assert_match(/\A2 events from git&lt;!here&gt;hub in #{words}:$/, bundle_of("a", "b", seconds:))
+    end
+  end
+
+  test "every chat and mail take a burst as one message. An issue, a queue, a bucket and an endpoint get each event by itself" do
+    assert_equal Destination.kinds.map(&:kind) - %w[ github_issues linear sqs s3 http ], Destination.kinds.map(&:kind).select { Transform.bundles?(it) }
+  end
+
   test "the starter tells where an event came from and links to it" do
     assert_equal sent("New event from *GitHub*: <https://postie.example.com/events/1801|View>"), run_flow(Transform.starter("slack"), EVENTS.first)
   end
@@ -216,6 +252,13 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   private
+    # Each message is the inside of a JavaScript template.
+    def bundle_of(*messages, seconds: 60)
+      lines = messages.map { Transform.run({ "mode" => "javascript", "code" => "return { text: `#{it}` }" }, envelope, "slack", line: true).line }
+
+      Transform.bundle(lines, "slack", source: "git<!here>hub", seconds:)["text"]
+    end
+
     def run_flow(flow, envelope, kind = "slack") = Transform.run(flow, envelope, kind)
     def validate_flow(flow, kind = "slack") = Transform.validate(flow, kind)
     def sent(text) = Transform::Sent.new({ "text" => text })

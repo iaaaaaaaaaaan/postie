@@ -73,6 +73,8 @@ module ShellHelper
         { live: "#{troubles.size} of #{total} retrying", tone: :warning }
       elsif lost_by_connection.any?
         { live: "#{lost_by_connection.size} of #{total} missing a field", tone: :warning }
+      elsif (paused = Connection.paused.count).positive?
+        { live: "#{paused} of #{total} paused" }
       else
         { live: total.positive? ? "#{pluralize(total, "connection")}, no trouble" : "No connection yet" }
       end

@@ -18,6 +18,8 @@ class Destination::S3 < Destination
   validates :bucket_url, format: { without: %r{\Ahttps?://s3(?:[.-][^/]+)?\.amazonaws\.com(?:\.cn)?/*\z}i, message: "must have the name of the bucket in it" }
   validates :region, format: { with: /\A[a-z0-9-]{1,64}\z/i, message: "must be a name such as eu-central-1" }, allow_blank: true
 
+  # No pace: Amazon S3 takes 3,500 objects a second.
+  # https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html
   def self.title = "S3 bucket"
   def self.who = "the bucket"
   def self.taken = "stored"
@@ -94,7 +96,7 @@ class Destination::S3 < Destination
     end
 
     # A store answers 501 to what it can never do.
-    def down?(response)
+    def failed?(response)
       super && !response.is_a?(Net::HTTPNotImplemented)
     end
 

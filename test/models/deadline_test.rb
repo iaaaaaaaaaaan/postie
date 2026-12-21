@@ -59,6 +59,20 @@ class DeadlineTest < ActiveJob::TestCase
     assert_tried_again delivery, "The mail server did not answer in time."
   end
 
+  test "a burst to a chat whose answer never ends is over in time, and each of its events goes out again later" do
+    @server = RawServer.new { |client| client.readpartial(10_000) && client.write(OK) && RawServer.drip(client, "x-a: 1\r\n") }
+    destination = Destination::Mattermost.create!(name: "ops", webhook_url: "#{@server.url}/hooks/a")
+    first = delivery_of(destination, { "mode" => "javascript", "code" => "return { text: body.text }" }, text: "one")
+    second = sources(:github).events.create!(headers: {}, body: { text: "two" }.to_json).deliveries.find_by!(connection: first.connection)
+    first.connection.update!(bundle_over: 3)
+    Delivery.where(id: [ first, second ]).update_all(bundle_at: 1.second.ago, next_attempt_at: 1.second.ago)
+
+    in_time { first.reload.deliver }
+
+    [ first, second ].each { assert_tried_again it, "Mattermost did not answer in time." }
+    assert_match "2 events from github", second.attempts.sole.request_body
+  end
+
   test "a password mail to a server that stops answering ends at the read timeout, and goes out again later" do
     use_mail_server PasswordsMailer, { greeting: "" }, read_timeout: 1
     PasswordsMailer.reset(users(:one)).deliver_later
