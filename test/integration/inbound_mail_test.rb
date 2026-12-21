@@ -94,6 +94,29 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a mail waits for its turn without being read, and gets 503 when the wait ends, so that its sender sends it again" do
+    turn = MailIngress::TURN.pop
+    MailIngress.longest_wait, before = 0.1, MailIngress.longest_wait
+    stranger = form(timestamp: Time.current.to_i, token: "a-token", signature: "a guess", "body-mime": @mail)
+
+    mail = "X-Original-To: #{@source.mail_address}\r\n#{@mail}"
+    input = Pieces.new(mail)
+    post rails_relay_inbound_emails_path, headers: { "Content-Type" => "message/rfc822", **BASIC }, env: { "rack.input" => input, "CONTENT_LENGTH" => mail.bytesize.to_s }
+    assert_response :service_unavailable
+    assert_equal [ "60", 0 ], [ response.headers["retry-after"], input.pos ]
+
+    ActionMailbox.ingress = :mailgun
+    post rails_mailgun_inbound_emails_path, params: stranger, headers: { "Content-Type" => "application/x-www-form-urlencoded" }
+    assert_response :unauthorized # at once, since a stranger waits for nothing
+    assert_empty @source.events
+
+    MailIngress::TURN << turn
+    via(:relay) { relay mail }
+  ensure
+    MailIngress::TURN << turn if MailIngress::TURN.empty?
+    MailIngress.longest_wait = before
+  end
+
   test "postie keeps no mail of a form that the key of the service did not sign, and reads a piece of it at a time" do
     fields = { timestamp: Time.current.to_i, token: "a-token", signature: "a guess", "body-mime": mail_to(@source, "x" * 300.kilobytes) }
     parts = fields.map { |name, value| "--b\r\nContent-Disposition: form-data; name=\"#{name}\"\r\n\r\n#{value}\r\n" }.join + "--b--\r\n"

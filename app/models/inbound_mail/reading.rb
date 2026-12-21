@@ -19,7 +19,10 @@ class InboundMail::Reading < Data.define(:headers, :content, :fault)
 
   # Raises when the server has no time or no memory for the process. The mail server sends the mail again then.
   def self.of(head, body)
-    output, ending = SeparateProcess.run(COMMAND, "#{head.to_s.bytesize}\n".b << head.to_s << body, deadline: TIME_LIMIT, max_output: MAX_OUTPUT, cpu: CPU_LIMIT)
+    lines = head.to_s
+    input = String.new("#{lines.bytesize}\n", capacity: 32 + lines.bytesize + body.bytesize, encoding: Encoding::BINARY) << lines << body
+    output, ending = SeparateProcess.run(COMMAND, input, deadline: TIME_LIMIT, max_output: MAX_OUTPUT, cpu: CPU_LIMIT)
+    input.clear # a copy of the mail, which Ruby would keep until it collects old garbage
     started, read = output.lines.select { it.end_with?("\n") }
 
     if read

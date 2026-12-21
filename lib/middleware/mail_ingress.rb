@@ -20,6 +20,11 @@ class MailIngress
 
   Unreadable = Class.new(StandardError)
 
+  # One mail at a time, since each takes several times its size for a moment, and a few at once fill the memory of a small
+  # server. Another one waits before postie reads it, and gets 503 when the wait ends, so that its sender sends it again.
+  TURN = Thread::Queue.new([ :turn ])
+  cattr_accessor :longest_wait, default: 10.seconds
+
   def initialize(app)
     @app = app
   end
@@ -34,8 +39,7 @@ class MailIngress
     # Rails fails on a form of Mandrill without a signature.
     return [ 401, {}, [] ] if ingress == "mandrill" && request.post? && allowed?(request, ingress) && !request.has_header?("HTTP_X_MANDRILL_SIGNATURE")
 
-    read request, ingress
-    status, headers, body = @app.call(env)
+    status, headers, body = read(request, ingress) { @app.call(env) }
 
     # Mailgun and Postmark send a mail again after any other answer than 200, and Rails answers 204.
     [ status == 204 ? 200 : status, headers, body ]
@@ -46,25 +50,46 @@ class MailIngress
 
   private
     # What is behind this finds no body, or the one that it read here, and no mail of a form that the key of the service did not
-    # sign. So a controller refuses a stranger as it always does, and nothing else has to know how long a mail can be.
-    def read(request, ingress)
+    # sign. So a controller refuses a stranger as it always does, and nothing else has to know how long a mail can be. Of a
+    # form, it reads only where the mail is, before the mail waits for its turn.
+    def read(request, ingress, &)
       input = request.body if allowed?(request, ingress)
 
       if request.media_type == "message/rfc822" && !KEYS.key?(ingress)
-        body = input&.read(LONGEST[ingress])
+        in_turn(input) { hand_on request, body: input&.read(LONGEST[ingress]), & }
       elsif ingress == "postmark"
-        fields = fields_of_json(input&.read(LONGEST[ingress]).to_s)
+        in_turn(input) { hand_on request, fields: fields_of_json(input&.read(LONGEST[ingress]).to_s), & }
       else
         form = Form.new(LONGEST[ingress], (request.media_type_params["boundary"].to_s if request.media_type == "multipart/form-data"))
         form.read input
-        fields = form.pairs(mail: !KEYS.key?(ingress) || input && signed?(request, ingress, form))
+        mail = input && (!KEYS.key?(ingress) || signed?(request, ingress, form))
+        in_turn(mail) { hand_on request, fields: form.pairs(mail:), & }
+      end
+    ensure
+      form&.close
+    end
+
+    # A request without a mail, as from a stranger, waits for nothing.
+    def in_turn(mail, &)
+      return yield unless mail
+
+      unless (turn = TURN.pop(timeout: longest_wait))
+        Rails.logger.warn "postie answered 503 to a mail, because it read others for #{longest_wait.inspect}"
+        return [ 503, { "content-type" => "text/plain", "retry-after" => "60" }, [ "postie is reading other mails. Send this one again later.\n" ] ]
       end
 
+      begin
+        yield
+      ensure
+        TURN << turn
+      end
+    end
+
+    def hand_on(request, body: nil, fields: nil)
       request.set_header Rack::RACK_INPUT, StringIO.new(body.to_s)
       request.delete_header "CONTENT_LENGTH"
       request.set_header Rack::RACK_REQUEST_FORM_PAIRS, fields.to_a.select { |name, value| needed?(name, value) }
-    ensure
-      form&.close
+      yield
     end
 
     def allowed?(request, ingress)
