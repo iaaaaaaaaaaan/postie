@@ -15,6 +15,7 @@ class OutboundHttp < Net::HTTP
   # Alibaba Cloud https://www.alibabacloud.com/help/en/ecs/user-guide/view-instance-metadata
   # Akamai https://techdocs.akamai.com/cloud-computing/docs/metadata-service-api
   # Oracle Cloud https://github.com/canonical/cloud-init/blob/main/cloudinit/sources/DataSourceOracle.py
+  # Tencent Cloud https://cloud.tencent.com/developer/article/2205750
   METADATA = %w[
     169.254.169.254
     fd00:ec2::254 169.254.170.2 169.254.170.23 fd00:ec2::23
@@ -23,6 +24,7 @@ class OutboundHttp < Net::HTTP
     100.100.100.200
     fd00:a9fe:a9fe::1
     fd00:c1::a9fe:a9fe
+    169.254.0.23
   ].map { IPAddr.new(it) }
 
   # The addresses of a host, in the order to try them. A URL can write an address in many ways, such as 2852039166 or

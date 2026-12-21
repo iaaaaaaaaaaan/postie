@@ -18,7 +18,7 @@ class OutboundHttpTest < ActiveSupport::TestCase
   %w[
     169.254.169.254 2852039166 0251.0376.0251.0376 0xa9fea9fe 0xa9.0xfe.0xa9.0xfe 169.254.43518 ::ffff:169.254.169.254 ::ffff:a9fe:a9fe
     fd00:ec2::254 fd00:ec2:0:0:0:0:0:254 169.254.170.2 169.254.170.23 fd00:ec2::23 fd20:ce::254 168.63.129.16 100.100.100.200
-    fd00:a9fe:a9fe::1 fd00:c1::a9fe:a9fe
+    fd00:a9fe:a9fe::1 fd00:c1::a9fe:a9fe 169.254.0.23
   ].each do |address|
     test "postie does not connect to #{address}" do
       assert_raises(OutboundHttp::Refused) { OutboundHttp.addresses_of(address) }
