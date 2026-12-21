@@ -71,12 +71,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "the waiting wire says when no service can reach postie" do
     {
       "localhost" => true, "nas" => true, "postie.local" => true, "postie.internal" => true, "postie.home.arpa" => true, "postie.example.com" => false, "local.example.com" => false,
-      "127.0.0.1" => true, "192.168.0.7" => true, "100.101.102.103" => true, "169.254.1.2" => true, "100.1.2.3" => false, "93.184.216.34" => false,
+      "postie.lan" => true, "postie.home" => true, "postie.corp" => true, "postie.test" => true, "localhost." => true, "postie.lan." => true, "postie.example.com." => false,
+      "lan.example.com" => false, "0.0.0.0" => true, "[::]" => true, "127.0.0.1" => true, "192.168.0.7" => true, "100.101.102.103" => true, "169.254.1.2" => true, "100.1.2.3" => false, "93.184.216.34" => false,
       "[::1]" => true, "[fe80::1]" => true, "[fd00::1]" => true, "[2001:4860:4860::8888]" => false
     }.each do |host, shown|
       get root_path, env: { "HTTP_HOST" => host }
 
-      assert_select ".beacon .alert", count: shown ? 1 : 0, text: /Only this network knows #{Regexp.escape host}\./
+      assert_select ".beacon .alert", count: shown ? 1 : 0, text: /Only this network knows #{Regexp.escape host.delete_suffix(".")}\./
     end
   end
 

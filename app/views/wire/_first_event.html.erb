@@ -16,7 +16,7 @@
       <%= render "ui/alert", title: "#{url_check.sender.title} checked this URL #{ago url_check.created_at}.", body: url_check.note, tone: url_check.passed? ? :success : :warning %>
     <% end %>
     <% if out_of_reach?(request.host) %>
-      <%= render "ui/alert", title: "Only this network knows #{request.host}.", body: "A service on the internet cannot send to it. A sample works from here, and so does a terminal." %>
+      <%= render "ui/alert", title: "Only this network knows #{request.host.delete_suffix(".")}.", body: "A service on the internet cannot send to it. A sample works from here, and so does a terminal." %>
     <% end %>
   </div>
   <p>The webhook shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>

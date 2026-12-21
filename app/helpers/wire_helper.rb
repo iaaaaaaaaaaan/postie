@@ -35,13 +35,20 @@ module WireHelper
     @first_run ||= FirstRun.new
   end
 
-  # A name that only one machine or one network knows, and the addresses that a private network shares with others.
-  LOCAL_NAME = /\A[^.:]+\z|\.(localhost|local|internal|home\.arpa)\z/
+  # A name that only one machine or one network knows: one without a dot, one under a name that no registry gives out,
+  # and one under a name that private networks use, as RFC 6762 lists them. Also the addresses that a private network
+  # shares with others, and the ones that name no machine.
+  LOCAL_NAME = /\A[^.:]+\z|\.(localhost|local|internal|home\.arpa|test|example|invalid|lan|home|corp|intranet|private)\z/
   SHARED_ADDRESSES = IPAddr.new("100.64.0.0/10")
+  NO_ADDRESS = [ IPAddr.new("0.0.0.0/8"), IPAddr.new("::/128") ]
 
-  # Whether no service on the internet can send to a host.
+  # Whether no service on the internet can send to a host. A name can end with the dot of the root.
   def out_of_reach?(host)
-    host.match?(LOCAL_NAME) || IPAddr.new(host).then { it.loopback? || it.private? || it.link_local? || SHARED_ADDRESSES.include?(it) }
+    host = host.delete_suffix(".")
+
+    host.match?(LOCAL_NAME) || IPAddr.new(host).then do |address|
+      address.loopback? || address.private? || address.link_local? || SHARED_ADDRESSES.include?(address) || NO_ADDRESS.any? { it.include?(address) }
+    end
   rescue IPAddr::InvalidAddressError
     false
   end
