@@ -698,9 +698,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Send test"
     assert_selector "[data-test=error]", text: "The transform is larger than 64 KB."
     click_on "Create connection"
-    assert_selector ".editor-notice", text: "The transform is larger than 64 KB."
+    assert_selector "#connection_transform_error[role=alert]", text: /postie cannot save this flow.*The transform is larger than 64 KB\./m
     assert_equal code, find_field("JavaScript").value
     assert_empty Connection.all
+
+    execute_script "arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", find_field("JavaScript"), "return null"
+    assert_no_selector "#connection_transform_error"
   end
 
   test "the editor loads the events of a source after another failed to load" do
