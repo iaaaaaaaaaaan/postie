@@ -95,8 +95,10 @@ class ChangesTest < ApplicationSystemTestCase
     perform_enqueued_jobs only: DeletionJob
     windows.each do |path, window|
       within_window window do
-        assert_no_text COUNTDOWN, wait: 10
-        assert_text path == connections_path ? "No connections yet" : "No undo: Its events and connections went with it."
+        across_a_swap do
+          assert_no_text COUNTDOWN, wait: 10
+          assert_text path == connections_path ? "No connections yet" : "No undo: Its events and connections went with it."
+        end
       end
     end
   end
@@ -136,4 +138,15 @@ class ChangesTest < ApplicationSystemTestCase
       assert_selector "h1", text: "Sources"
     end
   end
+
+  private
+    # Chromedriver loses the page when Turbo swaps it between two of its calls, and Capybara tries again only for a stale
+    # element.
+    def across_a_swap(tries: 3)
+      yield
+    rescue Selenium::WebDriver::Error::UnknownError => error
+      raise unless error.message.include?("does not belong to the document") && (tries -= 1).positive?
+
+      retry
+    end
 end
