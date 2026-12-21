@@ -23,4 +23,16 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
     assert_match source_pastes_path(source), log
     assert_no_match(/a-private|private note|#{source.token}/, log)
   end
+
+  test "a paste leaves no more than its event: nothing in a job, the change log or the refused requests" do
+    source = sources(:github).tap { it.update_columns(kind: nil) }
+    Connection.create!(source:, destination: destinations(:deploys), transform: sending("Hello"))
+    sign_in_as users(:one)
+
+    post source_pastes_path(source), params: { paste: { text: %(curl '#{hook_url(source.token)}' -u ada:a-private-password -H 'X-GitHub-Event: push' --json '{"note": "a private note"}') } }
+    post source_pastes_path(source), params: { paste: { text: "curl -X PUT '#{hook_url(source.token)}' -d 'note=a private note'" } }
+
+    assert_equal [ "github", 1 ], [ source.reload.kind, enqueued_jobs.size ]
+    assert_no_match(/a-private|private note|#{source.token}/, [ enqueued_jobs, Change.all.map(&:aspects), RefusedRequest.all.to_a ].inspect)
+  end
 end
