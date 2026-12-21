@@ -1,4 +1,5 @@
 <%# locals: (deliveries:) -%>
+<%# Each one, also those that went out again, so the page says how often the event is there. -%>
 <% footer = "Times are UTC. postie keeps the last #{Attempt::KEPT} tries of each delivery." if deliveries.any? { |delivery| delivery.attempts.any? } %>
 <%= render "ui/panel", title: "Deliveries", footer: do %>
   <% if deliveries.any? %>
@@ -13,8 +14,12 @@
             <% if (words = delivery_in_words(delivery)) %>
               <p><%= words %></p>
             <% end %>
+            <% if (words = decision_in_words(delivery)) %>
+              <p><%= words %></p>
+            <% end %>
           </div>
           <span><%= ui_status delivery.state %></span>
+          <%= render "events/decision", delivery: delivery if delivery.in?(delivery.event.current_deliveries) %>
           <% if delivery.attempts.any? %>
             <div class="list-details">
               <% delivery.attempts.chunk(&:answer).each do |_, (*earlier, last)| %>

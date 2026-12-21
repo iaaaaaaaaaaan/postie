@@ -33,8 +33,13 @@ module Event::Wired
     body_size <= SHOWN
   end
 
+  # One for each connection: of those that went out again, the last.
+  def current_deliveries
+    deliveries.sort_by(&:id).reject { |delivery| deliveries.any? { it.resend_of_id == delivery.id } }
+  end
+
   # The worst thing that happened to it, or nil when no connection took it.
   def state
-    Delivery::STATES.find { |state| deliveries.any? { it.state == state } }
+    Delivery::STATES.find { |state| current_deliveries.any? { it.state == state } }
   end
 end

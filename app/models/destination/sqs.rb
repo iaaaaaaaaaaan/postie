@@ -85,4 +85,8 @@ class Destination::Sqs < Destination
       else code.in?(200..299) ? "Your consumer reads it from there." : super
       end
     end
+
+    def fault(code, body)
+      error_in(body).in?(%w[ QueueDoesNotExist AWS.SimpleQueueService.NonExistentQueue ]) ? :setup : super
+    end
 end

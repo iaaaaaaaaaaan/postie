@@ -17,7 +17,7 @@ class Destination::Mail < Destination
   def self.obstacle = (OFF unless ActionMailer::Base.perform_deliveries)
 
   def deliver(message)
-    raise Destination::Unsendable, OFF if self.class.obstacle
+    raise Destination::Unready, OFF if self.class.obstacle
     mail = mail_for(message)
 
     begin
@@ -72,6 +72,14 @@ class Destination::Mail < Destination
 
     def refused(mail, error)
       exchange(mail, response_code: error.message[/\A\d{3}/]&.to_i || 500, response_body: clean(error.message))
+    end
+
+    def fault(code, _)
+      case code
+      when 530, 534, 535, 538 then :credential
+      when 552 then :message # it is too large
+      else :setup
+      end
     end
 
     # An SMTP server says in its own words what its code means.

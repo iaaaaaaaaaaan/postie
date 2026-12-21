@@ -3,7 +3,7 @@ module Delivery::Wired
   extend ActiveSupport::Concern
 
   # The loudest first.
-  STATES = %i[ failed retrying paused queued delivered skipped ]
+  STATES = %i[ failed retrying paused queued delivered dismissed skipped ]
 
   included do
     has_one :last_attempt, -> {
@@ -11,7 +11,7 @@ module Delivery::Wired
         .order(:delivery_id, id: :desc)
     }, class_name: "Attempt"
 
-    scope :retrying, -> { waiting.where(Attempt.where("attempts.delivery_id = deliveries.id").arel.exists) }
+    scope :retrying, -> { waiting.where(Attempt.where("attempts.delivery_id = deliveries.id AND (deliveries.resent_at IS NULL OR attempts.sent_at >= deliveries.resent_at)").arel.exists) }
     scope :in_trouble, -> { failed.or(retrying) }
 
     # Only the ID of the event says which page this is. A burst has many events, and each can be large.
@@ -24,7 +24,12 @@ module Delivery::Wired
     elsif connection.paused?
       :paused
     else
-      last_attempt ? :retrying : :queued
+      tried? ? :retrying : :queued
     end
+  end
+
+  # Since it waits. The tries before a person sent it again are over.
+  def tried?
+    last_attempt.present? && (resent_at.nil? || last_attempt.sent_at >= resent_at)
   end
 end

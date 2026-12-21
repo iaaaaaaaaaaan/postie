@@ -46,6 +46,21 @@
     <%= render "ui/alert", title: long_text, body: long_url, tone: :warning, actions: safe_join([ ui_button("Use the new field instead", size: :sm), ui_button("Got it", variant: :ghost, size: :sm) ]) %>
   <% end %>
 
+  <%= render "components/section", title: "Cards" do %>
+    <%= render "ui/card", id: "card-failing", title: "#deploys does not take what postie sends", tone: :danger,
+          actions: safe_join([ ui_button("Send all 12 again", variant: :primary, icon: :refresh), ui_button("Edit #deploys"), ui_button("No longer needed", variant: :ghost) ]) do %>
+      <p><strong>12 deliveries failed</strong> since 09:12 UTC, the newest 4 min ago.</p>
+      <p class="card-muted">Repair it there or in postie.</p>
+      <p class="card-verdict">One goes first. Once it arrived, the other 11 follow.</p>
+    <% end %>
+    <%= render "ui/card", id: "card-down", title: long_text, tone: :warning, icon: :refresh, actions: ui_button("Try it now", variant: :primary, icon: :refresh) do %>
+      <p><%= long_url %></p>
+    <% end %>
+    <%= render "ui/card", id: "card-recovered", title: "#deploys delivers again", tone: :success do %>
+      <p>12 deliveries that had failed arrived.</p>
+    <% end %>
+  <% end %>
+
   <%= render "components/section", title: "Form controls" do %>
     <div class="gallery-columns">
       <% { source: @source, invalid_source: @invalid_source }.each do |scope, source| %>

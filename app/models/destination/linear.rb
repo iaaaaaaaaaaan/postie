@@ -161,6 +161,13 @@ class Destination::Linear < Destination
       end
     end
 
+    def fault(code, body)
+      if forbidden?(body) then :credential
+      elsif code == 200 && value_in(body, "errors") then :message
+      else super
+      end
+    end
+
     def done(body)
       { "issueCreate" => [ "opened", "issue" ], "commentCreate" => [ "commented on", "comment", "issue" ], "issueUpdate" => [ "closed", "issue" ] }.each do |mutation, (verb, *path)|
         issue = value_in(body, "data", mutation, *path, "identifier")

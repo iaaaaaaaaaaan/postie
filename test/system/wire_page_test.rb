@@ -329,25 +329,28 @@ class WirePageTest < ApplicationSystemTestCase
   end
 
   test "a line stays under the mouse of a person at the top when what is above it grows and shrinks" do
-    delivery = receive_event(@github, { connect(@github, "eng") => :queued }).deliveries.sole
+    eng = connect(@github, "eng")
+    receive_event(@github, { eng => :delivered }, at: 1.day.ago) # past the first message, whose guide would speak for the card
+    delivery = receive_event(@github, { eng => :queued }).deliveries.sole
+    cause = Cause.behind(:setup, delivery.destination)
     sign_in_as users(:one)
     point_at line = line_at(250)
 
     assert_stays line do
       delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 404, response_body: "no_service")
-      delivery.update!(status: :failed, last_error: LONG_NAME)
-      assert_selector ".strip-answer", wait: CATCH_UP
+      delivery.update!(status: :failed, cause:, last_error: LONG_NAME)
+      assert_selector ".card.tone-danger", wait: CATCH_UP
       delivery.update!(status: :delivered, last_error: nil)
-      assert_no_selector ".strip-answer", wait: CATCH_UP
+      assert_no_selector ".card.tone-danger", wait: CATCH_UP
     end
-    delivery.update!(status: :failed, last_error: LONG_NAME)
-    assert_selector ".strip-answer", wait: CATCH_UP
+    delivery.update!(status: :failed, cause: Cause.behind(:setup, delivery.destination), last_error: LONG_NAME)
+    assert_selector ".card.tone-danger", wait: CATCH_UP
     page.execute_script "scrollTo(0, 0)"
     point_at line = line_at(250)
 
     assert_stays line do
       delivery.update!(status: :delivered, last_error: nil)
-      assert_no_selector ".strip-answer", wait: CATCH_UP
+      assert_no_selector ".card.tone-danger", wait: CATCH_UP
     end
   end
 

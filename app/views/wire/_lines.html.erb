@@ -1,4 +1,4 @@
-<%# locals: (lines:) -%>
+<%# locals: (lines:, chosen: nil) -%>
 <ol class="lines" aria-label="Events, newest first">
   <% lines.chunk_while { |newer, older| newer.created_at.to_date == older.created_at.to_date }.each do |day| %>
     <% date = day.first.created_at.to_date %>
@@ -6,7 +6,7 @@
       <li class="lines-day"><%= time_tag date, date.strftime("%b %-d") %></li>
     <% end %>
     <% day.each do |line| %>
-      <%= wire_line line %>
+      <%= wire_line line, chosen %>
     <% end %>
   <% end %>
 </ol>

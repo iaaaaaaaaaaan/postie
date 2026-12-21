@@ -1,0 +1,73 @@
+# Whether a cause is repaired: one of its messages goes out again, before the others, for a person who asked. Until it
+# arrives, nothing else about its delivery changes. Then the others follow.
+class Cause::Check < ApplicationRecord
+  FAULTS = 20 # in a row, of a transform that still makes no message, and the others will have the same
+
+  belongs_to :cause
+  belongs_to :user
+  belongs_to :delivery, optional: true
+
+  scope :running, -> { where(ended_at: nil) }
+
+  after_commit -> { OpenPages.refresh(:wire) }
+
+  class << self
+    # Nil when one runs already, whoever asked for it.
+    def start(cause:, user:)
+      check = transaction(requires_new: true) { create!(cause:, user:) }
+      CauseCheckJob.set(wait_until: cause.target.make_room).perform_later(check.id)
+      check
+    rescue ActiveRecord::RecordNotUnique
+      nil
+    end
+
+    # A check is never repeated without a person, since its message can be there although its answer got lost.
+    def recover
+      running.where(created_at: ...Delivery::LOST_AFTER.ago).find_each do |check|
+        check.stop(check.delivery_id? ? "postie stopped before it had an answer, so the message may have arrived." : "postie did not get to it, so nothing went out.")
+      end
+    end
+  end
+
+  def running? = ended_at.nil?
+  def arrived? = !running? && error.nil?
+
+  def run
+    return unless running? && delivery_id.nil?
+
+    faults = []
+    cause.candidates.in_batches(of: 1, load: true).each do |(candidate)|
+      update_columns(delivery_id: candidate.id)
+      result, sent_at = candidate.check(by: user) { |*answer| end_with(*answer) }
+
+      case result
+      in nil | Transform::Skipped then next
+      in Transform::Failed(message:) then (faults << [ candidate, message ]).size < FAULTS ? next : break
+      in outcome then return cause.target.hear(candidate, outcome, sent_at)
+      end
+    end
+    stop_without_message(*faults.first)
+  rescue
+    stop "postie failed at it. The log of postie says why." if running?
+    raise
+  end
+
+  def stop(error)
+    update!(error:, ended_at: Time.current)
+  end
+
+  private
+    # In the transaction that keeps the answer, so either all of it is kept, or nothing.
+    def end_with(outcome, sent_at)
+      cause.target.keep_distance(sent_at)
+      return stop(cause.target.complaint(outcome.exchange)) unless outcome.is_a?(Destination::Delivered)
+
+      update!(ended_at: Time.current)
+      cause.send_rest(user)
+    end
+
+    def stop_without_message(delivery = nil, message = "None of its events makes a message now, so nothing went out.")
+      update!(delivery:)
+      stop message
+    end
+end

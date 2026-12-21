@@ -1,0 +1,14 @@
+<%# locals: (delivery:) -%>
+<% name = delivery.connection.destination.name %>
+<% unless delivery.pending? %>
+  <div class="list-actions">
+    <% if delivery.delivered? %>
+      <%= ui_button "Send again…", href: new_resend_path(event_id: delivery.event_id), size: :sm, aria: { label: "Send again to #{name}…" } %>
+    <% else %>
+      <%= ui_button "Send again", href: resends_path, method: :post, params: { again: [ delivery.id ], event_id: delivery.event_id }, icon: :refresh, size: :sm, aria: { label: "Send again to #{name}" }, data: { turbo_submits_with: "Sending…" } %>
+    <% end %>
+    <% if delivery.failed? %>
+      <%= ui_button "No longer needed", href: delivery_dismissal_path(delivery), method: :post, variant: :ghost, size: :sm, aria: { label: "No longer needed at #{name}" } %>
+    <% end %>
+  </div>
+<% end %>

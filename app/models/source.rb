@@ -31,6 +31,7 @@ class Source < ApplicationRecord
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
   before_save :replace_signing_secret, if: -> { signature_check_changed? && !signing_secret_changed? }
+  after_destroy_commit -> { Cause.settle } # its deliveries are gone
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
   def recent_events

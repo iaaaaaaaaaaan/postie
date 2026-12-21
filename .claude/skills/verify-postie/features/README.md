@@ -51,6 +51,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Destinations](./destinations.md) covers `/destinations`, where signed-in users manage the channels, mail addresses and HTTP endpoints that receive messages.
 - [HTTP endpoints](./endpoints.md) covers what an HTTP endpoint gets: its signed request, **Send test**, and a transform in JavaScript.
 - [Events](./events.md) covers `/hooks/<token>`, where other services send webhooks, and the page of an event.
+- [Failures](./failures.md) covers the cards on `/` for what did not get through, the check with one message before the rest goes, letting go, and choosing events to send again.
 - [Health check](./health-check.md) covers `/up`, the liveness endpoint that load balancers and Kamal poll.
 - [Issues, queues and buckets](./records.md) covers GitHub Issues, Linear, Amazon SQS and S3: the issue that events with one value share, the message and the object, and **Send test** for each.
 - [Message history and changed shapes](./message-history.md) covers **History** in the editor of a connection, and the alarm when a source stops sending a field that a message reads.

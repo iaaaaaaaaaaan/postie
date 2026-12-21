@@ -6,7 +6,7 @@ class Wire
   COUNTED = 1_000
   RANGES = { "hour" => 1.hour, "6_hours" => 6.hours, "day" => 1.day, "week" => 7.days }
 
-  attr_reader :source, :find, :range, :limit, :before
+  attr_reader :source, :find, :range, :cause, :limit, :before
 
   def self.sources
     counted = Event.where("events.source_id = sources.id").limit(COUNTED + 1).select("1")
@@ -15,18 +15,30 @@ class Wire
       "EXISTS (SELECT 1 FROM connections WHERE connections.source_id = sources.id) AS connected")
   end
 
-  def initialize(source: nil, find: nil, range: nil, attention: nil, before: nil, limit: nil, newest: nil)
+  def initialize(source: nil, cause: nil, find: nil, range: nil, attention: nil, choose: nil, before: nil, limit: nil, newest: nil)
     @source = source
+    @cause = cause
     @find = find.to_s.squish.presence
     @range = range if RANGES.key?(range)
     @attention = attention.present?
+    @choosing = choose.present?
     @before = before.to_i if before.to_i.positive?
     @limit = limit.to_i.clamp(PAGE, LONGEST)
-    @newest = newest
+    @newest = newest.to_i if newest.to_i.positive?
   end
 
   def attention?
     @attention
+  end
+
+  # Whether a person picks events to send again.
+  def choosing?
+    @choosing
+  end
+
+  # All that the filters leave, and not only what one page shows.
+  def events
+    find ? search : matching
   end
 
   # Each line draws itself with the partial wire/lines/_<model>.
@@ -47,13 +59,13 @@ class Wire
   # up to LONGEST, and then leaves out the newest. What arrives after the count is for the next time, because it would
   # push out the last one.
   def down_to(last)
-    ids = (find ? search : matching).where(id: last..).order(:id).limit(LONGEST + 1).ids
+    ids = events.where(id: last..).order(:id).limit(LONGEST + 1).ids
 
-    Wire.new(source:, find:, range:, attention: attention?, before: ids[LONGEST] || before, limit: [ ids.size, limit ].max, newest: ids.last)
+    Wire.new(source:, cause:, find:, range:, attention: attention?, before: ids[LONGEST] || before, limit: [ ids.size, limit ].max, newest: ids.last)
   end
 
   def with(**changes)
-    { source_id: source&.id, find:, range:, attention: (1 if attention?), before:, limit: (limit if limit > PAGE), **changes }.compact
+    { source_id: source&.id, cause_id: cause&.id, find:, range:, attention: (1 if attention?), choose: (1 if choosing?), before:, limit: (limit if limit > PAGE), **changes }.compact
   end
 
   # The oldest event that a search looks at, when there are older ones.
@@ -65,8 +77,8 @@ class Wire
 
   private
     def found
-      @found ||= (find ? search : matching).described.newest_first.limit(limit + 1)
-        .includes(source: :connections, deliveries: [ :last_attempt, connection: :destination ]).to_a
+      @found ||= events.described.newest_first.limit(limit + 1)
+        .includes(source: :connections, deliveries: [ :last_attempt, :resent_by, connection: :destination ]).to_a
     end
 
     def matching
@@ -74,6 +86,7 @@ class Wire
       events = events.where(created_at: RANGES.fetch(range).ago..) if range
       events = events.where(id: ...before) if before
       events = events.where(id: ..@newest) if @newest
+      events = events.where(id: cause.deliveries.select(:event_id)) if cause
       events = events.where(Delivery.in_trouble.where("deliveries.event_id = events.id").arel.exists) if attention?
       events
     end

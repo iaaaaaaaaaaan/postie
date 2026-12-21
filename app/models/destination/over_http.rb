@@ -43,7 +43,7 @@ module Destination::OverHttp
       raise URI::Error unless uri.is_a?(URI::HTTP) && uri.hostname.present? && uri.userinfo.nil?
       uri
     rescue URI::Error
-      raise Destination::Unsendable, "postie cannot read the URL of #{name}. Edit this destination and paste the URL again.", cause: nil
+      raise Destination::Unready, "postie cannot read the URL of #{name}. Edit this destination and paste the URL again.", cause: nil
     end
 
     # Sends a request once. A block decides instead of accepts? whether its answer counts as delivered.
@@ -82,6 +82,15 @@ module Destination::OverHttp
       when 429 then "It asked postie to slow down."
       when 500..599 then "It failed on its side."
       else "It refused the message."
+      end
+    end
+
+    # A kind says so too when one of its answers is about something else than its status says.
+    def fault(code, body)
+      case code
+      when 401, 403, 407 then :credential
+      when 400, 409, 411..415, 422, 431 then :message
+      else :setup
       end
     end
 

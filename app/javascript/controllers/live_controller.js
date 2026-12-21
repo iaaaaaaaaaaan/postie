@@ -55,7 +55,7 @@ export default class extends Controller {
   refresh() {
     this.timer = null
     if (document.hidden) return
-    if (this.leaving || this.started) return this.ask()
+    if (this.leaving || this.started || this.element.querySelector("dialog[open]")) return this.ask()
 
     // As with a refresh of Turbo's own, the page as it was is no snapshot to keep: what is open on it stays open. Only this
     // visit morphs the page. Any other answer, such as one to a form that failed, replaces it, so it shows all.

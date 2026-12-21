@@ -48,4 +48,4 @@ Preconditions:
 - The first run is read from what postie has. It is over once a destination took a message, so its steps need a run without one.
 - The wire counts up to 1,000 events of a source, and then says `1,000+`.
 - Find reads the newest 5,000 events that the other filters leave, and payloads up to 64 KB. When older events are left, **Show older events** goes on from there.
-- A failed delivery counts as trouble for 7 days. Nothing settles it sooner.
+- A failed delivery counts as trouble until it arrived or somebody let go of it. [Failures](./failures.md) covers both.

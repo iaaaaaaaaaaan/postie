@@ -1,0 +1,38 @@
+module ResendsHelper
+  def part_title(part)
+    count = number_with_delimiter(part.ids.size)
+    what = { lost: "did not arrive", skipped: part.ids.one? ? "was skipped" : "were skipped", arrived: "arrived already" }.fetch(part.kind)
+
+    safe_join [ "#{count} #{what}: ", part.connection.source.name, " to ", part.connection.destination.name ]
+  end
+
+  def part_in_words(part)
+    one, name = part.ids.one?, part.connection.destination.name
+
+    case part.kind
+    when :lost then "#{one ? "It goes" : "They go"} with the same ID as before."
+    when :skipped then "The connection looks at #{one ? "it" : "them"} again, and can skip #{one ? "it" : "them"} again."
+    when :arrived then "#{one ? "It goes" : "They go"} a second time with a new ID, so #{name} gets #{one ? "it" : "each of them"} twice."
+    end
+  end
+
+  # What a person would want to know before, as these can fail or wait again.
+  def part_warnings(part)
+    connection, destination = part.connection, part.connection.destination
+    problem = problems.find { it.state == :failing && (it.cause.destination == destination || it.cause.connection == connection) }
+
+    [
+      ("#{connection.name} is paused, so #{part.ids.one? ? "it waits" : "they wait"} until someone resumes it." if connection.paused?),
+      (safe_join([ destination.name, " has been down since ", clock(destination.failing_since), ", so #{part.ids.one? ? "it waits" : "they wait"} until it answers." ]) if destination.down?),
+      (safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), ". The check there sends one first." ]) if problem)
+    ].compact
+  end
+
+  def left_out_in_words(choice)
+    [
+      ("#{pluralize number_with_delimiter(choice.waiting), "delivery"} #{choice.waiting == 1 ? "is" : "are"} on the way already." if choice.waiting.positive?),
+      ("#{pluralize number_with_delimiter(choice.copies), "delivery"} did not arrive, but the sender sent the event again, and that copy did or is on its way." if choice.copies.positive?),
+      ("#{pluralize number_with_delimiter(choice.nowhere), "event"} went to no connection: #{choice.nowhere == 1 ? "it is a repeat" : "they are repeats"}, or came before one was there." if choice.nowhere.positive?)
+    ].compact
+  end
+end

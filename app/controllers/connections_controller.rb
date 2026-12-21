@@ -31,7 +31,7 @@ class ConnectionsController < ApplicationController
 
   def update
     if @connection.update(connection_params)
-      redirect_to (FirstRun.new.stuck? ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}."
+      redirect_to (FirstRun.new.stuck? || repairing?(@connection) ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}."
     else
       render :edit, status: :unprocessable_content
     end

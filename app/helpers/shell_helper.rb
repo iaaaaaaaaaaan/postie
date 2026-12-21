@@ -3,7 +3,7 @@ module ShellHelper
   # most 8 letters, so that all of them fit side by side on a phone.
   def places
     [
-      { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events ]), live: wire_now },
+      { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events resends ]), live: wire_now },
       { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), **connections_now },
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: how_many(Destination) },
       { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), **sources_now },
@@ -14,6 +14,10 @@ module ShellHelper
 
   def troubles
     @troubles ||= Wire::Trouble.all
+  end
+
+  def problems
+    @problems ||= Wire::Problem.all
   end
 
   # The watches whose URL postie cannot read.
@@ -38,18 +42,18 @@ module ShellHelper
     end
   end
 
-  # The connections in trouble, the URLs that postie cannot read, and then the connections whose messages read fields that
-  # are gone, as the navigation lists them.
+  # What a person can repair, as the navigation lists it: the card on the wire that says how, the URLs that postie cannot read,
+  # and then the connections whose messages read fields that are gone.
   def needs
-    connections = troubles.first(3).map do |trouble|
-      { label: trouble.connection.name, href: event_path(trouble.event_id), count: trouble_count(trouble), **WireHelper::HEALTHS.fetch(trouble.health).slice(:tone, :icon) }
+    causes = problems.reject { it.state == :going }.first(3).map do |problem|
+      { label: problem_place(problem), href: root_path(anchor: dom_id(problem.cause)), count: problem_count(problem), **CausesHelper::LOOKS.fetch(problem.state) }
     end
     watches = failing_watches.first(3).map { |watch| { label: watch.name, href: source_path(watch.source), count: "unreadable", tone: :danger, icon: :x_circle } }
     missing = lost_by_connection.except(*troubles.map(&:connection)).first(3).map do |connection, lost|
       { label: connection.name, href: edit_connection_path(connection), count: "#{pluralize lost.size, "field"} gone", tone: :warning, icon: :alert }
     end
 
-    [ *connections, *watches, *missing ].first(3)
+    [ *causes, *watches, *missing ].first(3)
   end
 
   private

@@ -17,8 +17,10 @@ class Destination < ApplicationRecord
   Rejected = Data.define(:exchange)
   Retry = Data.define(:exchange, :wait)
 
-  # A payload that makes no request, with the reason in words.
+  # A payload that makes no request, with the reason in words. Unready is when no payload would make one, because the setup of
+  # the destination lacks something.
   class Unsendable < StandardError; end
+  class Unready < Unsendable; end
 
   serialize :config, coder: JSON, type: Hash
   encrypts :config
@@ -48,7 +50,19 @@ class Destination < ApplicationRecord
   # Why no destination of this kind can send now, in words, or nil.
   def self.obstacle = nil
 
+  has_many :causes
+
   delegate :kind, :title, :who, to: :class
+
+  # What a person has to repair after a refusal, as the reason of a Cause.
+  def fault_in(answer)
+    fault(answer.response_code, answer.response_body)
+  end
+
+  # What came back when a message did not arrive.
+  def complaint(answer)
+    answer.error || explain(answer.response_code, answer.response_body)
+  end
 
   # Whether the other side refused a message only because it has that event already.
   def has_event?(message, exchange) = false

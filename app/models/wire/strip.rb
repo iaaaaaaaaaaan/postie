@@ -22,7 +22,7 @@ class Wire::Strip
       bars = BARS.times.map do |index|
         of = ->(status) { counts.fetch([ connection.id, index, status ], 0) }
         tried = retrying.fetch([ connection.id, index ], 0)
-        Bar.new(delivered: of["delivered"], troubled: of["failed"] + tried, unsent: of["skipped"] + of["pending"] - tried)
+        Bar.new(delivered: of["delivered"], troubled: of["failed"] + tried, unsent: of["skipped"] + of["dismissed"] + of["pending"] - tried)
       end
       new(connection, bars, troubles[connection.id], backlogs[connection.id])
     end

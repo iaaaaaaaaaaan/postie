@@ -1,0 +1,184 @@
+require "test_helper"
+require "test_helpers/delivery_test_helper"
+
+class ResendsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+  include DeliveryTestHelper
+
+  setup do
+    sign_in_as users(:one)
+    Event.delete_all
+    @github = sources(:github)
+    @deploys, @eng = connect(@github, "#deploys"), connect(@github, "#eng")
+  end
+
+  test "a person ticks events on a wire that holds still" do
+    events = 2.times.map { receive_event(@github, { @deploys => :failed }) }
+    get root_path
+    assert_select "a[href=?]", root_path(choose: 1), "Send events again…"
+    assert_select "input[name='event_ids[]']", false
+
+    get root_path(choose: 1, source_id: @github.id)
+    assert_select "[data-controller~=live], turbo-cable-stream-source", false
+    assert_equal events.reverse.map { it.id.to_s }, css_select("form[action='#{new_resend_path}'] input[name='event_ids[]']").map { it["value"] }
+    assert_select ".choice-bar a[href=?]", new_resend_path(source_id: @github.id, all: 1, newest: events.last.id), "Take all 2"
+    assert_select ".card, .strip", false
+  end
+
+  test "older lines come in with what was ticked before" do
+    events = 51.times.map { receive_event(@github) }
+
+    get root_path(choose: 1)
+    assert_select "button[formaction='#{root_path}'][name=limit][value='100']", "Show older events"
+
+    get root_path(choose: 1, limit: 100, event_ids: [ events.last.id ])
+    assert_equal [ events.last.id.to_s ], css_select("input[name='event_ids[]'][checked]").map { it["value"] }
+
+    get root_path(choose: 1, before: events[10].id, event_ids: [ events.last.id ])
+    assert_select "input[type=hidden][name='event_ids[]'][value='#{events.last.id}']"
+  end
+
+  test "the next page says for each connection what did not arrive, what was skipped, what is there already, and what stays" do
+    events = [
+      receive_event(@github, { @deploys => :failed, @eng => :delivered }), receive_event(@github, { @deploys => :skipped, @eng => :delivered }),
+      receive_event(@github, { @deploys => :queued, @eng => :queued }), receive_event(@github)
+    ]
+    get new_resend_path(event_ids: events)
+
+    assert_equal [
+      [ "again[]", true, "1 did not arrive: github to #deploys", "It goes with the same ID as before." ],
+      [ "again[]", false, "1 was skipped: github to #deploys", "The connection looks at it again, and can skip it again." ],
+      [ "second[]", false, "2 arrived already: github to #eng", "They go a second time with a new ID, so #eng gets each of them twice." ]
+    ], parts
+    assert_select "li", "2 deliveries are on the way already."
+    assert_select "li", "1 event went to no connection: it is a repeat, or came before one was there."
+    assert_select ".resend-warning", /#deploys does not take what postie sends\. The check there sends one first\./
+  end
+
+  test "what arrived at a single connection is ticked, since that is all there is to send" do
+    get new_resend_path(event_id: receive_event(@github, { @eng => :delivered }))
+
+    assert_equal [ [ "second[]", true ] ], parts.map { it.first(2) }
+  end
+
+  test "exactly the ticked ones go, and the line of each destination starts" do
+    failed, other = 2.times.map { receive_event(@github, { @deploys => :failed, @eng => :delivered }) }
+    get new_resend_path(event_ids: [ failed.id ])
+    fields = css_select("input[type=checkbox]").group_by { it["name"] }.transform_values { |boxes| boxes.map { it["value"] } }
+
+    assert_enqueued_jobs 2, only: LineJob do
+      post resends_path, params: fields
+    end
+    assert_redirected_to root_path
+    assert_equal "Sending 2 deliveries again, oldest first.", flash[:notice]
+    assert_equal({ "pending" => 1, "delivered" => 1 }, failed.deliveries.where(connection: [ @deploys, @eng ], resend_of_id: nil).group(:status).count)
+    assert_equal [ @eng, users(:one) ], failed.deliveries.where.not(resend_of_id: nil).sole.then { [ it.connection, it.resent_by ] }
+    assert_equal %w[ delivered failed ], other.deliveries.pluck(:status).sort
+  end
+
+  test "an event that arrived while a person chose does not go again, and the notice says so" do
+    events = 2.times.map { receive_event(@github, { @deploys => :failed }) }
+    get new_resend_path(event_ids: events)
+    fields = css_select("input[type=checkbox]").map { it["value"] }
+    events.first.deliveries.sole.update!(status: :delivered)
+
+    post resends_path, params: { again: fields }
+    assert_equal "Sending 1 delivery again. 1 is not as you saw it any more, so postie left it alone.", flash[:notice]
+    assert_equal 0, Delivery.where.not(resend_of_id: nil).count
+
+    post resends_path, params: { again: fields }
+    assert_match(/\ANothing went out\./, flash[:alert])
+  end
+
+  test "two people who send the same event a second time send it once" do
+    delivery = receive_event(@github, { @eng => :delivered }).deliveries.sole
+
+    2.times { post resends_path, params: { second: [ delivery.id ] } }
+    assert_equal 1, delivery.event.deliveries.where.not(resend_of_id: nil).count
+    assert_match(/\ANothing went out\./, flash[:alert])
+  end
+
+  test "an event that went out twice is there once to choose, as the one that went last" do
+    delivery = receive_event(@github, { @eng => :delivered }).deliveries.sole
+    post resends_path, params: { second: [ delivery.id ] }
+    second = delivery.reload.resend
+    second.update!(status: :delivered)
+
+    get new_resend_path(event_ids: [ delivery.event_id ])
+    assert_equal second.id.to_s, css_select("input[type=checkbox]").sole["value"]
+  end
+
+  test "all that the filters leave goes to the next page, without what came since" do
+    mine = receive_event(@github, { @deploys => :failed }, body: { customer: "cus_1" }.to_json)
+    receive_event(@github, { @deploys => :failed }, body: { customer: "cus_2" }.to_json)
+    newest = Event.maximum(:id)
+    receive_event(@github, { @deploys => :failed }, body: { customer: "cus_1" }.to_json)
+
+    get new_resend_path(all: 1, find: "cus_1", newest:)
+    assert_equal mine.deliveries.ids.join(" "), css_select("input[type=checkbox]").sole["value"]
+  end
+
+  test "nothing to choose, nothing chosen and nothing to send say so" do
+    get new_resend_path
+    assert_redirected_to root_path(choose: 1)
+    assert_equal "Choose at least one event.", flash[:alert]
+
+    post resends_path
+    assert_equal "Choose what to send again.", flash[:alert]
+
+    get new_resend_path(event_ids: [ receive_event(@github, { @eng => :queued }).id ])
+    assert_select ".empty-state", /Nothing of this can go again now/
+    assert_select "li", "1 delivery is on the way already."
+  end
+
+  test "a copy that its sender sent later counts instead of the original" do
+    original = receive_event(@github, { @deploys => :failed }, sender_id: "evt_1")
+    receive_event(@github, { @deploys => :delivered }, sender_id: "evt_1")
+    get new_resend_path(event_id: original.id)
+
+    assert_select "input[type=checkbox]", false
+    assert_select "li", /1 delivery did not arrive, but the sender sent the event again/
+  end
+
+  test "the page of an event sends one delivery, says who asked, and that it went out twice" do
+    event = receive_event(@github, { @deploys => :failed, @eng => :delivered })
+    failed, delivered = event.deliveries.order(:id).to_a
+    travel_to Time.utc(2026, 12, 19, 14, 3)
+
+    post resends_path, params: { again: [ failed.id ], event_id: event.id }
+    assert_redirected_to event_path(event)
+    post resends_path, params: { second: [ delivered.id ], event_id: event.id }
+    follow_redirect!
+
+    assert_select ".list-item", /#deploys.*one@example\.com sent it again at 14:03 UTC\./m
+    assert_equal 3, css_select(".list-item").size
+    assert_select ".list-item", /one@example\.com sent the event a second time at 14:03 UTC, after it had arrived\./
+
+    get root_path
+    assert_equal [ "#deploys", "#eng" ], css_select(".line-end strong").map(&:text), "a line has each destination once"
+    assert_select ".line-note", "Sent again by one@example.com, now"
+  end
+
+  test "a person lets go of one delivery, and can change their mind" do
+    event = receive_event(@github, { @deploys => :failed })
+    delivery = event.deliveries.sole
+
+    post delivery_dismissal_path(delivery)
+    assert_redirected_to event_path(event)
+    follow_redirect!
+    assert_select ".list-item", /one@example\.com said at .* that nobody needs it\./
+    assert_select ".list-item form button", { text: "No longer needed", count: 0 }
+    assert_select ".shell-alarm", false
+
+    post delivery_dismissal_path(delivery)
+    assert_match(/no longer counts as failed/, flash[:alert])
+
+    post resends_path, params: { again: [ delivery.id ] }
+    assert delivery.reload.pending?
+  end
+
+  private
+    def parts
+      css_select(".resend").map { |part| [ part.at_css("input")["name"], part.at_css("input")["checked"].present?, *part.css("label, p:not(.resend-warning)").map { it.text.squish } ] }
+    end
+end
