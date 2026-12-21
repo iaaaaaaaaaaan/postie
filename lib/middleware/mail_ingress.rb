@@ -1,11 +1,11 @@
-require "cgi/escape"
+require_relative "mail_ingress/form"
 
 # Reads the request of a mail service, or of a mail server, for the controllers of Action Mailbox. Rack and Rails would read all of
 # it before a controller asks who sent it, and take seconds for some. This reads nothing of a request without the right password.
-# Mailgun and Mandrill have no password but sign the form, so of theirs it reads only what it can read at once.
+# Mailgun and Mandrill have no password but sign the form, so of theirs it keeps the mail in a file until the signature is right.
 class MailIngress
   PATH = %r{\A/+rails/+action_mailbox/+(\w+)/}
-  SIGNED = %w[ mailgun mandrill ]
+  KEYS = { "mailgun" => [ :mailgun_signing_key, "MAILGUN_INGRESS_SIGNING_KEY" ], "mandrill" => [ :mandrill_api_key, "MANDRILL_INGRESS_API_KEY" ] }
 
   # Bytes of a request. A mail that needs more is over the limit of one, also when only the first part of it is here. A service
   # takes mails of 25 to 35 MB, and Postmark sends the files of a mail twice.
@@ -29,7 +29,12 @@ class MailIngress
 
     # The error for a request that Rails cannot read quotes it, with the address of a source.
     env["action_dispatch.log_rescued_responses"] = false
-    read Rack::Request.new(env), ingress
+    request = Rack::Request.new(env)
+
+    # Rails fails on a form of Mandrill without a signature.
+    return [ 401, {}, [] ] if ingress == "mandrill" && request.post? && allowed?(request, ingress) && !request.has_header?("HTTP_X_MANDRILL_SIGNATURE")
+
+    read request, ingress
     status, headers, body = @app.call(env)
 
     # Mailgun and Postmark send a mail again after any other answer than 200, and Rails answers 204.
@@ -40,20 +45,50 @@ class MailIngress
   end
 
   private
-    # What is behind this finds no body, or the one that it read here. So a controller refuses a stranger as it always does, and
-    # nothing else has to know how long a mail can be.
+    # What is behind this finds no body, or the one that it read here, and no mail of a form that the key of the service did not
+    # sign. So a controller refuses a stranger as it always does, and nothing else has to know how long a mail can be.
     def read(request, ingress)
-      body = allowed?(request, ingress) ? request.body&.read(LONGEST[ingress]).to_s : ""
-      raw = request.media_type == "message/rfc822"
-      fields = ingress == "postmark" ? fields_of_json(body) : fields_of_form(body, request) unless raw
+      input = request.body if allowed?(request, ingress)
 
-      request.set_header Rack::RACK_INPUT, StringIO.new(raw ? body : "")
+      if request.media_type == "message/rfc822" && !KEYS.key?(ingress)
+        body = input&.read(LONGEST[ingress])
+      elsif ingress == "postmark"
+        fields = fields_of_json(input&.read(LONGEST[ingress]).to_s)
+      else
+        form = Form.new(LONGEST[ingress], (request.media_type_params["boundary"].to_s if request.media_type == "multipart/form-data"))
+        form.read input
+        fields = form.pairs(mail: !KEYS.key?(ingress) || input && signed?(request, ingress, form))
+      end
+
+      request.set_header Rack::RACK_INPUT, StringIO.new(body.to_s)
       request.delete_header "CONTENT_LENGTH"
       request.set_header Rack::RACK_REQUEST_FORM_PAIRS, fields.to_a.select { |name, value| needed?(name, value) }
+    ensure
+      form&.close
     end
 
     def allowed?(request, ingress)
-      ActionMailbox.ingress.to_s == ingress && (SIGNED.include?(ingress) || password?(request))
+      ActionMailbox.ingress.to_s == ingress && (KEYS.key?(ingress) ? key(ingress).present? : password?(request))
+    end
+
+    def key(ingress)
+      name, variable = KEYS.fetch(ingress)
+      Rails.application.credentials.dig(:action_mailbox, name) || ENV[variable]
+    end
+
+    # As the controller checks it again, with the mail.
+    def signed?(request, ingress, form)
+      if ingress == "mailgun"
+        timestamp, token, signature = form.fields.values_at("timestamp", "token", "signature")
+        timestamp && token && signature &&
+          ActionMailbox::Ingresses::Mailgun::InboundEmailsController::Authenticator.new(key: key(ingress), timestamp:, token:, signature:).authenticated?
+      else
+        mac = OpenSSL::HMAC.new(key(ingress), "SHA1") << ActionDispatch::Request.new(request.env).url
+        form.each_piece_by_name { mac << it }
+        ActiveSupport::SecurityUtils.secure_compare(request.get_header("HTTP_X_MANDRILL_SIGNATURE").to_s, Base64.strict_encode64(mac.digest))
+      end
+    rescue ArgumentError # A timestamp that is no number, which the controller answers.
+      false
     end
 
     # As Action Mailbox checks it, which does so again.
@@ -67,22 +102,6 @@ class MailIngress
 
     def needed?(name, value)
       MAILS.include?(name) || FIELDS.include?(name) && value.bytesize <= LONGEST_FIELD
-    end
-
-    # Rack reads at most 4 MiB of a form and 16 MiB of the fields of one with parts, for the whole app, and its error for a broken one
-    # quotes it.
-    def fields_of_form(form, request)
-      if request.media_type == "multipart/form-data"
-        "\r\n#{form}".split("\r\n--#{request.media_type_params["boundary"]}", MOST_FIELDS).filter_map do |part|
-          head, value = part.split("\r\n\r\n", 2)
-          [ head[/\bname="?([\w-]+)/n, 1], value.force_encoding(Encoding::UTF_8) ] if value
-        end
-      else
-        form.split("&", MOST_FIELDS).filter_map do |field|
-          name, value = field.split("=", 2)
-          [ name, CGI.unescape(value) ] if value
-        end
-      end
     end
 
     # Never of a stranger, because JSON.parse can take any time. Its error quotes the mail.

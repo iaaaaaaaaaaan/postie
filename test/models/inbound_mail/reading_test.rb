@@ -35,7 +35,7 @@ class InboundMail::ReadingTest < ActiveSupport::TestCase
   test "the process says that postie cannot read a mail when the gem fails, and gives only the class of the error" do
     InboundMail::Content.define_singleton_method(:new) { |*| raise NoMethodError, "a private note" }
     output = StringIO.new
-    InboundMail::Content.serve(StringIO.new("25\nSubject: a private note\r\nx"), output)
+    InboundMail::Content.serve(StringIO.new(+"25\nSubject: a private note\r\nx"), output)
 
     assert_equal [ "started", { headers: { subject: "a private note" }, content: nil, fault: "postie cannot read this mail.", error: "NoMethodError" } ],
       [ output.string.lines.first.chomp, JSON.parse(output.string.lines.last, symbolize_names: true) ]

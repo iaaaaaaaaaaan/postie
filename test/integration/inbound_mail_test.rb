@@ -77,6 +77,32 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "postie keeps no mail of a form that the key of the service did not sign, and reads a piece of it at a time" do
+    fields = { timestamp: Time.current.to_i, token: "a-token", signature: "a guess", "body-mime": mail_to(@source, "x" * 300.kilobytes) }
+    parts = fields.map { |name, value| "--b\r\nContent-Disposition: form-data; name=\"#{name}\"\r\n\r\n#{value}\r\n" }.join + "--b--\r\n"
+
+    [ [ :mailgun, form(fields), nil ], [ :mailgun, parts, "multipart/form-data; boundary=b" ], [ :mandrill, form(mandrill_events: fields[:"body-mime"]), nil ] ].each do |ingress, body, type|
+      ActionMailbox.ingress = ingress
+      input = Pieces.new(body)
+      post "/rails/action_mailbox/#{ingress}/inbound_emails#{"/mime" if ingress == :mailgun}", headers: { "Content-Type" => type || "application/x-www-form-urlencoded", "X-Mandrill-Signature" => "a guess" },
+        env: { "rack.input" => input, "CONTENT_LENGTH" => body.bytesize.to_s }
+
+      assert_response :unauthorized
+      assert_equal [ body.bytesize, MailIngress::Form::PIECE ], [ input.pos, input.longest ], ingress
+      assert_empty request.POST.keys & MailIngress::MAILS, ingress
+    end
+    assert_empty @source.events
+  end
+
+  test "postie refuses a form of Mandrill without a signature, and answers its check of the URL" do
+    ActionMailbox.ingress = :mandrill
+
+    post rails_mandrill_inbound_emails_path, params: form(mandrill_events: "[]")
+    assert_response :unauthorized
+    head rails_mandrill_inbound_health_check_path
+    assert_response :ok
+  end
+
   test "a long number does not keep postie busy before it knows who sent it" do
     ActionMailbox.ingress = :mailgun
 
@@ -172,6 +198,16 @@ class InboundMailIntegrationTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # An input that knows the most that postie read of it at once.
+    class Pieces < StringIO
+      attr_reader :longest
+
+      def read(length = nil, *)
+        @longest = [ @longest.to_i, length || size - pos ].max
+        super
+      end
+    end
+
     def relay(raw, headers: BASIC)
       post rails_relay_inbound_emails_path, params: raw, headers: { "Content-Type" => "message/rfc822", **headers }
     end
