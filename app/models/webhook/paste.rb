@@ -166,8 +166,15 @@ class Webhook::Paste
       [ name.presence, ERB::Util.url_encode(content) ].compact.join("=")
     end
 
+    # A word ends at <, so a file that the shell makes, as in @<(command), has no name here.
     def file_words(file)
-      "This command sends #{file == "-" ? "what it reads from the terminal" : "the file #{file}"}, which postie does not read. Paste what is in it instead."
+      what = case file
+      when "-" then "what it reads from the terminal"
+      when "" then "a file"
+      else "the file #{file}"
+      end
+
+      "This command sends #{what}, which postie does not read. Paste what is in it instead."
     end
 
     # The words of a command as a shell splits them, up to the end of the first command, or nil when a quote has no end.

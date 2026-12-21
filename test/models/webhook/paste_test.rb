@@ -62,6 +62,7 @@ class Webhook::PasteTest < ActiveSupport::TestCase
       %(curl #{URL} -H @headers.txt -d '{}') => "This command sends the file headers.txt, which postie does not read. Paste what is in it instead.",
       %(curl #{URL} -T event.json) => "This command sends the file event.json, which postie does not read. Paste what is in it instead.",
       %(curl #{URL} --data-urlencode 'ada@example.com') => "This command sends the file example.com, which postie does not read. Paste what is in it instead.",
+      %(curl #{URL} -d @<(jq -c . event.json)) => "This command sends a file, which postie does not read. Paste what is in it instead.",
       %(curl #{URL} -d "$BODY") => "This command takes $BODY from the shell, which postie does not run. Write the value in its place.",
       %(curl #{URL} -H "X-Event: $(date)" -d '{}') => "This command takes $( from the shell, which postie does not run. Write the value in its place.",
       %(curl #{URL} -F 'file=@event.json') => "This command sends a form with files in it, which postie does not read. Paste the JSON that the sender sends.",
