@@ -72,6 +72,19 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_empty @source.url_checks
   end
 
+  test "create takes the paste as one text in the body, and answers 400 to any other shape" do
+    [ { paste: "{}" }, { paste: "" }, { paste: [ "{}" ] }, { paste: { text: [ "{}" ] } }, { paste: { other: "{}" } } ].each do |params|
+      post source_pastes_path(@source), params:, headers: TURBO
+      assert_response :bad_request, params.inspect
+    end
+
+    [ source_pastes_path(@source, paste: { text: "{}" }), "#{source_pastes_path(@source)}?%70aste%5Btext%5D=%7B%7D" ].each do |url|
+      post url, params: { paste: { text: "{}" } }, headers: TURBO
+      assert_response :bad_request, url
+    end
+    assert_empty Event.all
+  end
+
   test "create makes no event for a source that gets mail, as a webhook to it makes none" do
     source = Source.create!(name: "Device alerts", kind: "mail")
 
