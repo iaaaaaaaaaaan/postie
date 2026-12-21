@@ -134,7 +134,7 @@ A line such as `SMTP_ADDRESS=` in an env file, and a Kamal secret that reads a s
 | `RAILS_MASTER_KEY`, `POSTIE_DATABASE_PASSWORD`, `http_proxy`, `no_proxy` | Counts as not set. |
 | `PORT` | Changes nothing, because Thruster sets the port of the web server. |
 | `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL`, `RAILS_LOG_LEVEL`, `RAILS_MAX_THREADS`, `PIDFILE` | postie does not start. |
-| `JOB_CONCURRENCY` | The jobs do not start. The web server still answers, but postie delivers no event and sends no mail. |
+| `JOB_CONCURRENCY` | The jobs do not start. With `SOLID_QUEUE_IN_PUMA`, the web server then stops too, a few seconds after it starts. |
 | `SOLID_QUEUE_IN_PUMA` | Runs the jobs in the web server, as any value does. |
 | `SECRET_KEY_BASE_DUMMY` | Makes Rails sign cookies with the key in the image's `tmp/local_secret.txt` instead of `secret_key_base` in the credentials. Anyone who has the image has that key. Set this variable only to build the image. |
 
