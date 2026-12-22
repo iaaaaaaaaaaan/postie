@@ -132,13 +132,15 @@ Register postie at your identity provider as an OpenID Connect web app, with the
 - The redirect URI, for every identity provider: `<BASE_URL>/auth/oidc/callback`.
 - The address of postie's tile on the identity provider's dashboard: `<BASE_URL>/auth/oidc/initiate`. A click on the tile signs the person in to postie, with no sign-in page. Without JavaScript in the browser, they click **Sign in with SSO** once.
 
+A person's first sign-in with SSO finds their user by email address, and only when the identity provider sends `email_verified: true` for that address, in the ID token or from its userinfo endpoint. Without it, nobody but the owner can sign in. The identity providers in the table send it for an address that they count as verified. Two of them need a setting first:
+
+- authentik sends `false` from version 2025.10 on. Replace the provider's `email` scope mapping with your own, as authentik's guide **Verify email addresses** shows.
+- OneLogin leaves the claim out. Add a custom user attribute `email_verified`, set it to `true` for each person, and add a parameter `email_verified` to the app, mapped to that attribute.
+
 | Identity provider | Where the tile address goes |
 | --- | --- |
 | Okta | **Initiate login URI**, with **Login initiated by** set to **Either Okta or App**. Choose the redirect flow, not **Okta Simplified**. |
-| Microsoft Entra ID | **Home page URL**. |
 | authentik | **Launch URL**. When it is empty, authentik guesses one. |
-| Keycloak | **Home URL**. Turn **Front channel logout** off, because its URL defaults to the Home URL. |
-| JumpCloud | **Login URL**, with **Show in User Portal** on. |
 | OneLogin | **Login Url**. |
 | Google Workspace | None. It shows no tile for a custom OpenID Connect app, so people bookmark `<BASE_URL>`. |
 
