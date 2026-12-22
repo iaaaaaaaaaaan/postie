@@ -4,7 +4,7 @@ When messages did not get through, the wire has one card for each cause: a desti
 
 ## Sub-features
 
-- `failures-card` has one card for each cause on the wire, whatever the number of events, and up to three cards before a list.
+- `failures-card` has one card for each cause on the wire, whatever the number of events, and up to three cards before a list. The card of a transform that the server stopped when it ran out of memory asks for more memory.
 - `failures-check` sends one message first. When it arrives, the others follow, oldest first. When it fails, nothing else goes out, and the card says why.
 - `failures-repair` leads from the card to the destination or connection, and after a save back to the wire.
 - `failures-dismiss` lets go of failed deliveries, all of a cause or one of an event, which ends the trouble.
