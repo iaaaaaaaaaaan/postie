@@ -96,6 +96,15 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line", text: "missed"
   end
 
+  test "a page still says that its stream is connected after it reads itself again" do
+    sign_in_as users(:one)
+    assert_selector "turbo-cable-stream-source[connected]", visible: :all
+
+    read_again
+
+    assert_selector "turbo-cable-stream-source[connected]", visible: :all
+  end
+
   test "a page whose element moved still follows the wire" do
     sign_in_as users(:one)
     visit root_path
