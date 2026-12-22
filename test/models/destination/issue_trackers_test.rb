@@ -247,6 +247,8 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
       delivery = stub_const(Deadline, :LIMIT, 1) { receive(id: "dp_1") }
       assert_equal [ "pending", "#{delivery.connection.destination.who} did not answer in time." ], [ delivery.status, delivery.attempts.sole.error ]
 
+      # The tracker opens the issue after postie stopped waiting for its answer, and the next try finds it.
+      Timeout.timeout(5) { sleep 0.01 until issues(tracker).any? }
       @refuse = nil
       assert_equal [ "delivered", 1 ], [ try_again(delivery).status, issues(tracker).size ]
     end
