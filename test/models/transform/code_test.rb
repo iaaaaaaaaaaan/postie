@@ -116,6 +116,21 @@ class Transform::CodeTest < ActiveSupport::TestCase
       run_code("return { body: 'x'.repeat(80_000_000).length }", large: true).message
   end
 
+  test "code on a large event reads only what it reads, and a body of it that code did not change goes out as it is" do
+    event = envelope_of({ "id" => "evt_1", "items" => Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0 } } })
+    sent = { "body" => { "id" => "evt_1", "count" => 20_000, "items" => event[:body]["items"].map { it.merge("price" => 1) } } }
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_equal "SKU-7 of 20000", run_code("return { text: `${body.items[7].sku} of ${body.items.length}` }", event, "slack", large: true).payload["text"]
+      assert_equal sent, run_code("return { body: { id: body.id, count: body.items.length, items: body.items } }", event, large: true).payload
+      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/,
+        run_code("return { body: JSON.stringify(body).length }", event, large: true).message)
+    end
+    stub_const(Transform, :CODE_READS_WHOLE, 0) do
+      assert_equal "SKU-0!", run_code("body.items[0].sku += '!'; return { body }", event, large: true).payload.dig("body", "items", 0, "sku")
+    end
+  end
+
   test "a transform that the server stopped when it ran out of memory says so" do
     stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
       assert_equal Transform::Failed.new("The transform stopped because the server ran out of memory."), run_code("return { body }")

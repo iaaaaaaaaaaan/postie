@@ -59,15 +59,24 @@ class Event < ApplicationRecord
 
   # What a transform reads. The editor gets the same JSON as the server.
   def envelope
-    {
-      body: payload,
-      headers: headers.transform_keys(&:downcase),
-      event: { id:, url:, received_at: (refused_at || created_at).utc.iso8601(3) },
-      source: { name: source.name }
-    }
+    { body: payload, **envelope_around_body }
+  end
+
+  # The envelope as JSON, with the body as postie keeps it, which is JSON already. A large body is never a tree of Ruby
+  # objects in postie, see Transform::Lazy.
+  def envelope_json
+    %({"body":#{body},#{envelope_around_body.to_json.delete_prefix("{")})
   end
 
   private
+    def envelope_around_body
+      {
+        headers: headers.transform_keys(&:downcase),
+        event: { id:, url:, received_at: (refused_at || created_at).utc.iso8601(3) },
+        source: { name: source.name }
+      }
+    end
+
     def read?
       !@read_body.nil? && body == @read_body
     end

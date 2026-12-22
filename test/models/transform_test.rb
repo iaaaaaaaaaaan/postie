@@ -184,13 +184,25 @@ class TransformTest < ActiveSupport::TestCase
     end
   end
 
-  test "a large event has more memory, and one that needs more than that is too large to transform" do
-    flow, event = Transform.starter("slack"), envelope(text: "x" * 8.megabytes)
-    assert_instance_of Transform::Sent, run_flow(flow, event, large: true)
+  test "a large event takes the memory of what the flow reads of it, and one that it reads more of than that is too large to transform" do
+    event = envelope(title: "Nightly", note: "x" * 8.megabytes)
 
     stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
-      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/, run_flow(flow, event, large: true).message)
+      assert_equal sent("Nightly: xxx"), run_flow(send_flow(value("body.title"), text(": "), value("body.note", { fn: "first", n: 3 })), event, large: true)
+      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/,
+        run_flow(send_flow(value("body.note")), event, large: true).message)
     end
+  end
+
+  test "a flow that writes a large value out whole, to a kind that sends it uncut, sends what it would send with the whole event" do
+    items = Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0, "note" => "“#{it}”" } }
+    flow = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { body: [ text("{\"order\":"), value("body.order"), text(",\"items\":"), value("body.items"), text("}") ] } } ] }
+    event = envelope(order: 42, items:)
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_equal run_flow(flow, event, "http"), run_flow(flow, event, "http", large: true)
+    end
+    assert_equal({ "order" => 42, "items" => items.map { it.merge("price" => 1) } }, JSON.parse(run_flow(flow, event, "http").payload["body"]))
   end
 
   test "an envelope can come as its JSON" do

@@ -495,6 +495,21 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ "40000000" ], texts_sent_to(slack)
   end
 
+  test "an event of more than 8 MB goes out, to an endpoint as it came and to Slack with what the flow reads of it" do
+    site, slack = start_endpoint, start_slack
+    Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
+    connect sources(:github), "#{slack.url}/services/deploys", transform: sending("Order ", { path: "body.order" }, ": ", { path: "body.items.length" }, " items")
+    body = %({ "order": 42, "total": 1.0, "items": [#{Array.new(90_000) { %({"sku":"SKU-#{it}","note":"#{"x" * 80}"}) }.join(",")}] })
+    assert_operator body.bytesize, :>, 8.megabytes
+
+    event = sources(:github).events.create!(headers: {}, body:)
+    run_due_jobs
+
+    assert_equal %w[ delivered delivered ], event.deliveries.order(:id).map(&:status)
+    assert_equal body, site.requests.pop(true).body
+    assert_equal [ "Order 42: 90000 items" ], texts_sent_to(slack)
+  end
+
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"

@@ -15,7 +15,7 @@ class TestDelivery
   end
 
   def deliver
-    case Transform.run(@transform, @event.envelope, @destination.kind, large: Transform.large?(@event.body.bytesize))
+    case Transform.run_events(@transform, [ @event ], @destination.kind).sole
     in Transform::Sent(payload:, thread:) then Deadline.within(TIME_LIMIT) { post(payload, thread) }
     in Transform::Skipped then Result.new(status: "skip", title: "Nothing sent", text: "The transform skipped this event, so nothing went to #{@destination.name}.")
     in Transform::Failed(message:) then Result.new(status: "error", title: "The test failed", text: message)

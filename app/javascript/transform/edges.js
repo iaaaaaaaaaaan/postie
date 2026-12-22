@@ -789,7 +789,7 @@
   // a preview, `missing` is why a mention stays plain text, and `thread` is the value that keeps one thread.
   function deliver(name, transform, input, nonce, { people, ...options } = {}) {
     const e = edge(name, nonce, people, input)
-    const result = isCode(transform) ? root.PostieCode.run(transform, input, e) : run(transform, input, e, options)
+    const result = isCode(transform) ? root.PostieCode.run(transform, input, e, options) : run(transform, input, e, options)
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)
     if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
