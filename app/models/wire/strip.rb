@@ -42,14 +42,12 @@ class Wire::Strip
 
   # Why all that it holds waits, or nil when each delivery goes as it comes, or only waits for a try of its own.
   def hold
-    connection.hold || (:in_line if connection.in_line?(backlog))
+    connection.wait(backlog)
   end
 
   def health
-    if trouble && (trouble.failed.positive? || hold.nil? || hold == :in_line)
-      trouble.health
-    else
-      hold || (total.positive? ? :healthy : :quiet)
-    end
+    return :failing if trouble&.failed.to_i.positive?
+
+    connection.wait(backlog, retrying: trouble&.retrying.to_i) || (total.positive? ? :healthy : :quiet)
   end
 end

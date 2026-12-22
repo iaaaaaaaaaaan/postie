@@ -8,11 +8,9 @@ module ConnectionsHelper
     in_line: { label: "Waiting", tone: :info, icon: :clock }
   }.freeze
 
-  # Why the deliveries of a connection wait, with how many wait, or nil when they go out as they come. The wire has the
-  # same word for it, see Wire::Strip#health.
+  # Why the deliveries of a connection wait, with how many wait, or nil when they go out as they come.
   def connection_status(connection, backlog)
-    hold = connection.hold || (:retrying if retries(connection).positive?) || (:in_line if connection.in_line?(backlog))
-    return unless hold
+    hold = connection.wait(backlog, retrying: retries(connection)) or return
 
     HOLDS.fetch(hold) => { label:, tone:, icon: }
     { label: [ label, held_count(backlog) ].compact.join(" · "), tone:, icon:, words: hold_in_words(hold, connection, backlog) }

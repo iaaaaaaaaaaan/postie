@@ -67,6 +67,12 @@ class Connection < ApplicationRecord
     Backlog.all(deliveries)[id]
   end
 
+  # Why its backlog waits, the first that holds: all of it (see #hold), then deliveries that wait for a try of their own
+  # (:retrying), then the rest of a burst or a turn (:in_line). Or nil when its deliveries go out as they come.
+  def wait(backlog, retrying: 0)
+    hold || (:retrying if retrying.positive?) || (:in_line if in_line?(backlog))
+  end
+
   # Whether its backlog waits for the rest of a burst, or for its turn. One alone in a line is on its way.
   def in_line?(backlog)
     backlog.burst_at.present? || (backlog.count > 1 && destination.next_turn_at?)

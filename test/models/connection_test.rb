@@ -86,6 +86,19 @@ class ConnectionTest < ActiveSupport::TestCase
     assert_equal 3, Delivery.failed.count
   end
 
+  test "its backlog waits first for what holds all of it, then for tries of its own, then for its burst or its turn" do
+    connection = create_connection
+    burst = Connection::Backlog.new(count: 2, burst_at: 1.minute.from_now)
+
+    assert_nil connection.wait(Connection::Backlog::NONE)
+    assert_equal :in_line, connection.wait(burst)
+    assert_equal :retrying, connection.wait(burst, retrying: 1)
+    connection.destination.update_columns(health: "down")
+    assert_equal :down, connection.wait(burst, retrying: 1)
+    connection.pause
+    assert_equal :paused, connection.wait(burst, retrying: 1)
+  end
+
   test "a paused connection holds up no other connection to its destination" do
     paused = connect_to(endpoint = start_endpoint)
     Connection.create!(source: sources(:shop), destination: paused.destination, transform: paused.transform)
