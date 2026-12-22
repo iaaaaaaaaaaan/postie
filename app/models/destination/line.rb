@@ -87,9 +87,14 @@ module Destination::Line
   end
 
   # A check that a person started takes the next turn of the line, before what waits, so nothing goes out beside it. A
-  # destination that is down has a turn only every 5 minutes, so there, as without a line, the check goes now.
+  # destination that is down has a turn only every 5 minutes, so the check brings it to now. A turn within TURN can be one on
+  # its way, so it stays, and the check goes a gap after its answer, also when the destination is still down. Without a
+  # line, the check goes now.
   def take_check(check)
-    line? && !down? ? line_up : CauseCheckJob.perform_later(check.id)
+    if down? then change_line { next_turn Time.current if next_turn_at.nil? || next_turn_at > TURN.from_now }
+    elsif line? then line_up
+    else CauseCheckJob.perform_later(check.id)
+    end
   end
 
   # What the answer to a delivery outside of the line says about the destination.
@@ -110,7 +115,7 @@ module Destination::Line
 
       locked do
         learn(delivery, outcome, sent_at) if outcome
-        next_turn time_after(sent_at) unless outcome && (throttled? || down?)
+        next_turn time_after(sent_at) unless outcome && (throttled? || (down? && Cause::Check.waiting_for(self).none?))
       end
       true
     end

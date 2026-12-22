@@ -116,6 +116,38 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
     assert_equal 1, @most_at_once
   end
 
+  test "a check where the destination is down goes now in a turn of its line, and the line keeps its pace after the answer" do
+    go_down
+    answer_in(0.5.seconds)
+
+    Cause.outage.sole.check(by: users(:one))
+    run_jobs_for 10.seconds
+    assert_equal [ [ 4, 0 ], [ 5, 1 ], [ 6, 2 ] ], @sent
+    assert_equal 1, @most_at_once
+  end
+
+  test "a check pressed while the try after a save is on its way goes after its answer, at the pace of the destination" do
+    go_down
+    answer_in(0.5.seconds) { Cause.outage.sole.check(by: users(:one)) if @sent.one? }
+
+    @connection.destination.update!(url: "#{@endpoint.url}/repaired")
+    run_jobs_for 10.seconds
+    assert_equal [ [ 4, 0 ], [ 5, 1 ], [ 6, 2 ] ], @sent
+    assert_equal 1, @most_at_once
+  end
+
+  test "a check pressed during a try that fails again goes a turn after it, and not 5 minutes later" do
+    go_down
+    @answer = 503
+    answer_in(0.5.seconds) { Cause.outage.sole.check(by: users(:one)) if @sent.one? }
+
+    @connection.destination.update!(url: "#{@endpoint.url}/still-down")
+    run_jobs_for 10.seconds
+    assert_equal [ 4, 1.5 ], @sent.last, "a second after the last request of the try, which sends the oldest and one more"
+    assert_equal 1, @most_at_once
+    assert_equal "The endpoint answered 503 Service Unavailable. It failed on its side.", Cause::Check.sole.error
+  end
+
   test "two deliveries that fail at the same moment share a cause" do
     Cause.delete_all
 
@@ -146,6 +178,17 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
   end
 
   private
+    # Three events that the endpoint of one a second answers with "try again", and it is down. Then it answers.
+    def go_down
+      freeze_time
+      @connection.destination.update!(most_per_second: "1")
+      @answer = 503
+      3.times { sources(:github).events.create!(body: { n: it + 4 }.to_json, headers: {}) }
+      run_jobs_for 10.seconds
+      assert @connection.destination.reload.down?
+      @answer = 200
+    end
+
     # An endpoint that answers after so long. Meanwhile the other threads of a worker run what is due, and each request
     # that one of them sends counts as at the same time as this one.
     def answer_in(duration, &pressed)
@@ -153,7 +196,7 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
       @heard = ->(request) do
         @sent << [ JSON.parse(request.body)["n"] || "failed", (Time.current - start).round(1) ]
         @most_at_once = [ @most_at_once, at_once += 1 ].max
-        pressed.call
+        pressed&.call
         travel duration, with_usec: true
         run_due_jobs
         at_once -= 1
