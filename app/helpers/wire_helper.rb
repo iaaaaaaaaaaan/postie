@@ -198,16 +198,12 @@ module WireHelper
   def wait_reason(delivery)
     destination = delivery.destination
 
-    if destination.down?
-      safe_join [ "down since ", clock(destination.failing_since) ]
-    elsif destination.throttled?
-      safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
-    elsif destination.next_turn_at && !delivery.next_attempt_at.future?
-      "waits its turn, #{pace(destination)}"
-    elsif delivery.bundle_at&.future?
-      safe_join [ "goes out at ", clock(delivery.next_attempt_at), (" with its burst" if delivery.connection.bundles?) ]
-    elsif delivery.last_attempt
-      next_try(delivery)
+    case delivery.wait
+    when :down then safe_join [ "down since ", clock(destination.failing_since) ]
+    when :throttled then safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
+    when :turn then "waits its turn, #{pace(destination)}"
+    when :burst then safe_join [ "goes out at ", clock(delivery.next_attempt_at), (" with its burst" if delivery.connection.bundles?) ]
+    else next_try(delivery) if delivery.last_attempt
     end
   end
 

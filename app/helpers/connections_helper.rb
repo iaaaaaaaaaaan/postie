@@ -8,11 +8,9 @@ module ConnectionsHelper
     in_line: { label: "Waiting", tone: :info, icon: :clock }
   }.freeze
 
-  # Why the deliveries of a connection wait, with how many wait, or nil when they go out as they come. The wire has the
-  # same word for it, see Wire::Strip#health.
+  # Why the deliveries of a connection wait, with how many wait, or nil when they go out as they come.
   def connection_status(connection, backlog)
-    hold = connection.hold || (:retrying if retries(connection).positive?) || (:in_line if connection.in_line?(backlog))
-    return unless hold
+    hold = connection.wait(backlog, retrying: retries(connection)) or return
 
     HOLDS.fetch(hold) => { label:, tone:, icon: }
     { label: [ label, held_count(backlog) ].compact.join(" · "), tone:, icon:, words: hold_in_words(hold, connection, backlog) }
@@ -56,11 +54,11 @@ module ConnectionsHelper
     def wait_in_words(delivery)
       destination = delivery.destination
 
-      case delivery.hold
+      case wait = delivery.wait
       when :paused then "Its connection is paused, so it waits until someone resumes it."
       when :throttled then safe_join [ destination.name, " asked postie to wait until ", clock(destination.next_turn_at), "." ]
       when :down then safe_join [ destination.name, " has been down since ", clock(destination.failing_since), ". postie tries the oldest delivery every #{Destination::TRY_EVERY.inspect}, and sends the others once one gets through." ]
-      else safe_join [ ("#{destination.name} answers again. " if destination.catching_up?), delivery.next_attempt_at.future? ? next_try_in_words(delivery) : turn_in_words(delivery) ]
+      else safe_join [ ("#{destination.name} answers again. " if destination.catching_up?), wait.in?(%i[ burst retry ]) ? next_try_in_words(delivery, wait) : turn_in_words(delivery) ]
       end
     end
 
@@ -72,8 +70,8 @@ module ConnectionsHelper
       ahead.zero? ? "It goes out next." : "#{pluralize(number_with_delimiter(ahead), "older delivery")} #{ahead == 1 ? "goes" : "go"} out before this one, #{pace(delivery.destination)}."
     end
 
-    def next_try_in_words(delivery)
-      time = delivery.bundle_at&.future? ? [ "It goes out at ", clock(delivery.next_attempt_at) ] : [ "Next try: ", next_try(delivery) ]
+    def next_try_in_words(delivery, wait)
+      time = wait == :burst ? [ "It goes out at ", clock(delivery.next_attempt_at) ] : [ "Next try: ", next_try(delivery) ]
 
       safe_join [ *time, (", in one message with the rest of its burst" if delivery.bundle_at && delivery.connection.bundles?), "." ]
     end

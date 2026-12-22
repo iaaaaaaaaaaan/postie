@@ -43,9 +43,15 @@ class Delivery < ApplicationRecord
     @event_bytes ||= Event.where(id: event_id).pick(Arel.sql("octet_length(body)"))
   end
 
-  # Why it waits, when that is not for its own next_attempt_at. See Connection#hold.
-  def hold
-    connection.hold if pending?
+  # Why it waits while it is pending: its connection is :paused, its destination is :throttled or :down, or it waits for
+  # the rest of its :burst, for its next :retry, or for its :turn in the line of its destination. Nil when it is on its way.
+  def wait
+    return unless pending?
+
+    if (hold = connection.hold).in?(%i[ paused throttled down ]) then hold
+    elsif next_attempt_at.future? then bundle_at&.future? ? :burst : :retry
+    elsif destination.next_turn_at? then :turn
+    end
   end
 
   # How many due deliveries the destination gets before this one, in its line.
