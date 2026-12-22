@@ -158,6 +158,20 @@ class Transform::CodeTest < ActiveSupport::TestCase
     end
   end
 
+  test "code on a large event that cuts a list by its length finds nothing past the cut, as on the event whole" do
+    log = "step passed\n" * 6_000
+    event = envelope_of({ "logs" => [ "short", log, log ], "steps" => Array.new(1_100) { it == 1_024 ? log : "step #{it}" } })
+    codes = [ "body.logs.length = 1; return { body: { past: String(body.logs[2]) } }",
+      "body.steps.length = 1; return { body: { past: String(body.steps[1024]) } }",
+      "Object.defineProperty(body.logs, 'length', { value: 1 }); return { body: { past: String(body.logs[1]) } }",
+      "body.logs.length = 1; return { body: { past: String(Object.getOwnPropertyDescriptor(body.logs, 2)) } }",
+      "body.logs.length = 1; body.logs.length = 3; return { body: JSON.stringify(body.logs) }" ]
+
+    stub_const(Transform, :CODE_READS_WHOLE, 0) do
+      codes.each { assert run_code(it, event, large: true) == run_code(it, event), it }
+    end
+  end
+
   test "code that returns a large event with a list under events, which the detection of a source reads into, sends it as it is" do
     event = envelope_of({ "events" => Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0 } } })
     sent = { "body" => { "events" => event[:body]["events"].map { it.merge("price" => 1) } } }

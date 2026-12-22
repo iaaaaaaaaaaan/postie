@@ -57,10 +57,12 @@
         if (stub && stub[1] === "s") pending.set(String(key), stub[0])
         own(target, key, value(v, stub, meta))
       }
+      // A text whose place code cut off with the length of a list never comes, as that passes no trap.
       const fill = (key) => {
         const id = pending.get(key)
         if (id === undefined) return
         pending.delete(key)
+        if (!Object.hasOwn(target, key)) return
         const text = longText(id)
         texts.push([ id, text ])
         own(target, key, text)
