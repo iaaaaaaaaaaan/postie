@@ -11,7 +11,7 @@ A destination with a rate, such as Slack, Google Chat and GitHub Issues with one
 - `deliveries-give-up` fails a delivery with `postie gave up after 3 days.` when the next try would come more than 3 days after the webhook, or after a pause ended.
 - `deliveries-hold` holds every delivery for a destination that is down, and sends them oldest first when it answers again. An answer that a retry cannot change, such as `404`, never starts this.
 - `deliveries-rate-limit` sends each of many webhooks that arrive at once to a channel that takes one message a second, once each and oldest first.
-- `deliveries-large` delivers a webhook of up to 25 MiB, also a text that postie keeps as longer JSON, one large event at a time, also in a line. Its transform gets only what it reads of the event, and a flow that sends the event as it is to an HTTP endpoint or S3 sends the body as it came.
+- `deliveries-large` delivers a webhook of up to 25 MiB, also a text that postie keeps as longer JSON, one large event at a time, also in a line. Its transform gets only what it reads of the event, but for the body of a text webhook, which code always gets. A flow that sends the event as it is to an HTTP endpoint or S3 sends the body as it came.
 - `deliveries-recover` sends a message whose job died with the server, and those that stood behind it, within 10 minutes. Slack can get the first of them twice, because the server can die after Slack took it.
 
 ## How to get to it (user POV)
