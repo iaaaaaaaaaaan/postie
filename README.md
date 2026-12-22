@@ -134,7 +134,7 @@ postie signs people in through one identity provider that follows OpenID Connect
 
 Then set `OIDC_ISSUER` to the identity provider's issuer, exactly as the `issuer` field of its `.well-known/openid-configuration` document gives it. Set `OIDC_CLIENT_ID` to the client ID, and `oidc.client_secret` in the credentials to the client secret.
 
-A person's first sign-in finds their user by the email address that the identity provider sends, unless the identity provider sends `email_verified: false` for that address. Each sign-in also takes the `name` that the identity provider sends, and postie calls the person by it, with the email address under it in **Users**. A sign-in without a `name` keeps the last one.
+A person's first sign-in finds their user by the email address that the identity provider sends, unless the identity provider sends `email_verified: false` for that address. Each sign-in also takes the `name` that the identity provider sends, and postie calls the person by it, with the email address under it in **Users** and after it in the change log. A sign-in without a `name` keeps the last one.
 
 In authentik, for example, the values go in these places:
 

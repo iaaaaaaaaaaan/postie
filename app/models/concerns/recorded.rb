@@ -48,6 +48,9 @@ module Recorded
 
   def change_place = "#{self.class.change_type}:#{id}"
 
+  # What the log calls it, in its lines and its filters.
+  def name_in_log = name
+
   # Where the log lists a change of it: here, and at whatever else it touches.
   def change_places = [ change_place ]
 

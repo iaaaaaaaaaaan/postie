@@ -100,9 +100,27 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
     get changes_path
 
-    assert_equal [ "no-password@example.com", "Grace Hopper", "two@example.com" ], css_select(".change strong").map(&:text)
-    assert_equal [ "Anyone", "Ada Lovelace, earlier no-password@example.com", "Grace Hopper" ], css_select("#by option").map(&:text)
-    assert_equal [ "Ada Lovelace", "Grace Hopper", "deactivated@example.com", "one@example.com" ], css_select("#at optgroup[label=Users] option").map(&:text)
+    assert_equal [ "no-password@example.com", "Grace Hopper (two@example.com)", "two@example.com" ], css_select(".change strong").map(&:text)
+    assert_equal [ "Anyone", "Ada Lovelace (no-password@example.com), earlier no-password@example.com", "Grace Hopper (two@example.com)" ], css_select("#by option").map(&:text)
+    assert_equal [ "Ada Lovelace (no-password@example.com)", "Grace Hopper (two@example.com)", "deactivated@example.com", "one@example.com" ],
+      css_select("#at optgroup[label=Users] option").map(&:text)
+  end
+
+  test "two people of one name, and a person named like the owner's address, are told apart by their own addresses" do
+    users(:two).update!(name: "Alex Kim")
+    users(:no_password).update!(name: "Alex Kim")
+    users(:deactivated).update!(name: "one@example.com")
+    Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
+    Current.set(actor: users(:no_password)) { @source.update!(name: "GitHub main") }
+    Current.set(actor: users(:one)) { users(:deactivated).reactivate }
+
+    get changes_path
+
+    assert_equal [ "one@example.com reactivated one@example.com (deactivated@example.com) now", "Alex Kim (no-password@example.com) renamed GitHub main now",
+      "Alex Kim (two@example.com) renamed releases now" ], css_select(".change-words > p:first-child").map { it.text.squish }
+    assert_equal [ "Anyone", "Alex Kim (no-password@example.com)", "Alex Kim (two@example.com)", "one@example.com" ], css_select("#by option").map(&:text)
+    assert_equal [ "Alex Kim (no-password@example.com)", "Alex Kim (two@example.com)", "one@example.com (deactivated@example.com)", "one@example.com" ],
+      css_select("#at optgroup[label=Users] option").map(&:text)
   end
 
   test "a thing that is gone keeps its line and its filter" do

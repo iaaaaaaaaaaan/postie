@@ -50,12 +50,12 @@ class Change < ApplicationRecord
       things.index_with { |thing| going.find { it.takes?(thing) } || last[thing.change_place] }
     end
 
-    # Everyone who made one of them, as [ name, value for `by` ]. An address can be somebody else's by now, so a person who
-    # got another one has both here.
+    # Everyone who made one of them, as [ name, value for `by` ]. An address can be somebody else's by now, and a name can
+    # change, so a person who got another one has both here.
     def authors
       last = select("DISTINCT ON (actor_id, CASE WHEN actor_id IS NULL THEN actor_name END) actor_id, actor_name")
         .order(Arel.sql("actor_id, CASE WHEN actor_id IS NULL THEN actor_name END, id DESC"))
-      now = User.where(id: last.map(&:actor_id)).to_h { [ it.id, it.name ] }
+      now = User.where(id: last.map(&:actor_id)).to_h { [ it.id, it.name_in_log ] }
 
       last.map { [ [ now[it.actor_id], it.actor_name ].compact.uniq.join(", earlier "), (it.actor_id || it.actor_name).to_s ] }.sort
     end
@@ -88,7 +88,7 @@ class Change < ApplicationRecord
 
       def signature
         case Current.actor
-        in User => person then { actor_id: person.id, actor_name: person.name }
+        in User => person then { actor_id: person.id, actor_name: person.name_in_log }
         in String => program then { actor_name: program }
         end
       end
@@ -103,7 +103,7 @@ class Change < ApplicationRecord
       self.aspects = in_order((aspects + saved).group_by(&:name).values.map { it.first.with(is: it.last.is) })
     end
 
-    self.subject_name = subject.name.truncate(LONGEST_NAME)
+    self.subject_name = subject.name_in_log.truncate(LONGEST_NAME)
     # An undo reaches every page that the change reached, so that none of them says the change last.
     self.places |= [ subject, *along ].flat_map(&:change_places) | Array(undoes&.places)
     save!

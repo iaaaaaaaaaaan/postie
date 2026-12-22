@@ -86,6 +86,9 @@ class User < ApplicationRecord
   # What postie calls the user: the name from the identity provider, or the email address until it gives one.
   def name = super || email_address
 
+  # Two people can have one name, and a person can pick their own, so the log gives the address after it.
+  def name_in_log = name == email_address ? name : "#{name} (#{email_address})"
+
   # The log knows that a person has no access, and since when from its own line.
   def setup_values
     { **super, "deactivated_at" => deactivated_at? || nil, **handles.reject(&:new_record?).to_h { [ "handle.#{it.kind}", it.name ] } }
