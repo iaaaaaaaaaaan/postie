@@ -74,6 +74,18 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Another try gets the same result, so postie makes none.", flash[:alert]
   end
 
+  test "a transform that the server stopped when it ran out of memory has a card that asks for memory, and another try" do
+    @deploys.update!(transform: { "mode" => "javascript", "code" => "return { text: 'Deployed' }" })
+    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
+      perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
+    end
+    get root_path
+
+    assert_equal [ "1 delivery failed now.", "The transform stopped because the server ran out of memory.",
+      "Give postie's server more memory, then send it again. postie makes no other try by itself." ], cards.sole.css(".card-words p").first(3).map { it.text.squish }
+    assert_select cards.sole, "form button", "Send it again"
+  end
+
   test "a mail server that refuses postie's sign-in leads to where the sign-in is, and not to the destination" do
     mail = Connection.create!(source: @github, destination: Destination::Mail.create!(name: "Ops mail", address: "ops@example.com"), transform: Transform.starter("mail"))
     [ 530, 534, 535, 538 ].each do |code|
