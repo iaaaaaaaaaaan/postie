@@ -50,7 +50,7 @@ module EventsHelper
 
   # What a person decided about a delivery, or nil.
   def decision_in_words(delivery)
-    by = ->(user) { user&.email_address || "Someone who is not here any more" }
+    by = ->(user) { user&.name || "Someone who is not here any more" }
 
     if delivery.dismissed?
       return "Its sender sent the event again, and that copy counts instead." unless delivery.dismissed_by

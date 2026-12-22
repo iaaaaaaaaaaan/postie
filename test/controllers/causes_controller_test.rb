@@ -282,6 +282,16 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 1 ], [ outage, setup ].map { it.scan("may have arrived").size }
   end
 
+  test "a card names who started a check after which others failed again" do
+    users(:one).update!(full_name: "Avery Stone")
+    2.times { receive_event(@github, { @deploys => :failed }) }
+    cause.checks.create!(user: users(:one), ended_at: Time.current)
+    Delivery.failed.update_all(resent_at: Time.current)
+    get root_path
+
+    assert_select ".card-verdict", /\AOne message arrived in the check that Avery Stone \(one@example\.com\) started at \d\d:\d\d UTC, but 2 of the others failed again\.\z/
+  end
+
   test "nothing to press for what is paused or asked to wait" do
     receive_event(@github, { @deploys => :failed })
     @deploys.pause

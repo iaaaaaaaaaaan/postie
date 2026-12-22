@@ -171,6 +171,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the page of an event sends one delivery, says who asked, and that it went out twice" do
+    users(:one).update!(full_name: "Avery Stone")
     event = receive_event(@github, { @deploys => :failed, @eng => :delivered })
     failed, delivered = event.deliveries.order(:id).to_a
     travel_to Time.utc(2026, 12, 19, 14, 3)
@@ -180,13 +181,13 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     post resends_path, params: { second: [ delivered.id ], event_id: event.id }
     follow_redirect!
 
-    assert_select ".list-item", /#deploys.*one@example\.com sent it again at 14:03 UTC\./m
+    assert_select ".list-item", /#deploys.*Avery Stone \(one@example\.com\) sent it again at 14:03 UTC\./m
     assert_equal 3, css_select(".list-item").size
-    assert_select ".list-item", /one@example\.com sent the event a second time at 14:03 UTC, after it had arrived\./
+    assert_select ".list-item", /Avery Stone \(one@example\.com\) sent the event a second time at 14:03 UTC, after it had arrived\./
 
     get root_path
     assert_equal [ "#deploys", "#eng" ], css_select(".line-end strong").map(&:text), "a line has each destination once"
-    assert_select ".line-note", "Sent again by one@example.com, now"
+    assert_select ".line-note", "Sent again by Avery Stone (one@example.com), now"
   end
 
   test "the page of an event sends again from a delivery with that one ticked, and nothing else" do

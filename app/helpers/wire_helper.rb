@@ -136,7 +136,7 @@ module WireHelper
   def resent_note(event)
     last = event.deliveries.select(&:resent_at).max_by(&:resent_at) or return
 
-    "Sent again#{" by #{last.resent_by.email_address}" if last.resent_by}, #{ago last.resent_at}"
+    "Sent again#{" by #{last.resent_by.name}" if last.resent_by}, #{ago last.resent_at}"
   end
 
   # A filter with its field, and not a link, which would carry the other filters as they were when the page was made.

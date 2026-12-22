@@ -116,7 +116,7 @@ module CausesHelper
 
   def check_in_words(problem)
     check = problem.check or return
-    by = "the check that #{check.user.email_address} started at "
+    by = "the check that #{check.user.name} started at "
 
     if check.running?
       "postie is sending one message to #{problem.target.name}. The others follow once it arrived."
