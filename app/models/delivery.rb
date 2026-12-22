@@ -106,6 +106,7 @@ class Delivery < ApplicationRecord
       case result
       in Transform::Sent then result
       in Transform::Skipped then end_as :skipped
+      in Transform::TooLarge(message:) then fail_for :large, message
       in Transform::Failed(message:) then fail_for :message, message
       end
     end
@@ -150,7 +151,7 @@ class Delivery < ApplicationRecord
 
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.
     def fail_for(reason, error = nil)
-      self.cause = Cause.behind(reason, reason == :message ? connection : destination)
+      self.cause = Cause.behind(reason, reason.in?(%i[ message large ]) ? connection : destination)
       end_as :failed, error
     end
 

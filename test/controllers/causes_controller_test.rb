@@ -56,6 +56,24 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ edit_connection_path(@deploys), event_path(broken.event) ], cards.last.css(".card-actions > a").map { it["href"] }
   end
 
+  test "an event too large to transform has a card of its own, which offers only what can help" do
+    receive_event(@github, { @deploys => :queued }).deliveries.sole.update!(status: :failed, last_error: "The transform stopped: no text.")
+    find_cause(Delivery.failed.sole)
+    large = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) { perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * (2.kilobytes - 11)}"})) } }
+    get root_path
+
+    assert_equal [ "github to #deploys cannot send some events", "github to #deploys cannot send events this large" ], cards.map { it.at_css("h2").text }
+    assert_equal [ "1 delivery failed now.", "The event is too large to transform. It has 2 KB, and a transform takes up to 1 KB.",
+      "The page of the event downloads all of it.", "Another try gets the same result, so postie makes none." ], cards.last.css(".card-words p").map { it.text.squish }
+    assert_equal [ event_path(large) ], cards.last.css(".card-actions > a").map { it["href"] }
+    assert_match(/No longer needed/, cards.last.at_css(".card-actions").text)
+    assert_no_match(/Send|Edit/, cards.last.at_css(".card-actions").text)
+    assert_select cards.first, ".card-actions a[href=?]", edit_connection_path(@deploys)
+
+    post cause_check_path(Cause.large.sole)
+    assert_equal "Another try gets the same result, so postie makes none.", flash[:alert]
+  end
+
   test "a mail server that refuses postie's sign-in leads to where the sign-in is, and not to the destination" do
     mail = Connection.create!(source: @github, destination: Destination::Mail.create!(name: "Ops mail", address: "ops@example.com"), transform: Transform.starter("mail"))
     [ 530, 534, 535, 538 ].each do |code|

@@ -55,6 +55,16 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".resend-warning", "#deploys does not take what postie sends. Send again here sends it without a check. The card there sends one first, and the others only once it arrived."
   end
 
+  test "an event too large to transform goes again only with a word that another try gets the same result" do
+    event = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) do
+      perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * 2.kilobytes}"})) }
+    end
+    get new_resend_path(event_ids: [ event ])
+
+    assert_equal [ "github to #deploys cannot send events this large. Another try gets the same result.",
+      "github to #eng cannot send events this large. Another try gets the same result." ], css_select(".resend-warning").map { it.text.squish }
+  end
+
   test "what arrived at a single connection is ticked, since that is all there is to send" do
     get new_resend_path(event_id: receive_event(@github, { @eng => :delivered }))
 

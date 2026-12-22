@@ -21,6 +21,7 @@ module CausesHelper
     when "setup" then "#{name} does not take what postie sends"
     when "outage" then problem.target.down? ? "#{name} is down" : "#{name} was down too long"
     when "message" then "#{cause.connection.name} cannot send some events"
+    when "large" then "#{cause.connection.name} cannot send events this large"
     when "moved" then "#{cause.connection.name} has not sent what failed before it came here"
     end
   end
@@ -67,6 +68,7 @@ module CausesHelper
     when "credential" then "#{problem.target.class.sign_in || "Give #{problem.target.name} one that works."} Another try with this one gets the same answer, so postie makes none."
     when "setup" then "Repair it there or in postie. Another try gets the same answer, so postie makes none."
     when "message" then "Change the connection so that it makes a message of them. Another try gets the same result, so postie makes none."
+    when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."
     when "moved" then "It goes to #{problem.target.name} now. What failed at the old destination can go there too."
     when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : lost_answer(problem)
     end
@@ -126,6 +128,7 @@ module CausesHelper
 
   def obstacle_in_words(cause, obstacle)
     case obstacle
+    when :large then "Another try gets the same result, so postie makes none."
     when :over then "Nothing of it is left to send."
     when :checking then "A check runs already."
     when :paused then "#{cause.failing_connections.one? ? "#{cause.failing_connections.sole.name} is" : "Every connection of these is"} paused, and nothing goes out until someone resumes it."

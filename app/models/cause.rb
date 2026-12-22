@@ -5,6 +5,7 @@
 #   setup       the destination does not take what postie sends, such as a URL where nothing is any more
 #   outage      the destination is down, or was it so long that postie gave up. It keeps when the destination answered again.
 #   message     the transform of the connection makes no message, or one that the destination cannot take
+#   large       the event is too large for any transform of the connection
 #   moved       the connection failed at another destination before it got the one that it has
 class Cause < ApplicationRecord
   belongs_to :destination, optional: true
@@ -12,7 +13,7 @@ class Cause < ApplicationRecord
   has_many :deliveries
   has_many :checks, -> { order(:id) }, inverse_of: :cause
 
-  enum :reason, %w[ credential setup outage message moved ].index_by(&:itself)
+  enum :reason, %w[ credential setup outage message large moved ].index_by(&:itself)
 
   scope :unsettled, -> { where(settled_at: nil) }
   scope :settled, -> { where.not(settled_at: nil) }
@@ -79,9 +80,12 @@ class Cause < ApplicationRecord
     Connection.where(id: deliveries.failed.select(:connection_id)).includes(:source, :destination).order(:id)
   end
 
-  # Why no check can go out now, or nil: nothing needs one any more (:over), all of it is :paused, or :throttled.
+  # Why no check can go out now, or nil: no try can send it (:large), nothing needs one any more (:over), all of it is
+  # :paused, or :throttled.
   def obstacle
-    if candidates.none?
+    if large?
+      :large
+    elsif candidates.none?
       deliveries.failed.any? ? :paused : :over
     elsif target.throttled?
       :throttled
