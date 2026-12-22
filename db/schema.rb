@@ -46,6 +46,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_023852) do
     t.bigint "connection_id"
     t.string "reason", null: false
     t.datetime "since", null: false
+    t.datetime "answered_at"
     t.datetime "settled_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false

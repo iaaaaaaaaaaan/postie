@@ -3,7 +3,7 @@
 #
 #   credential  the destination refuses the credential of postie
 #   setup       the destination does not take what postie sends, such as a URL where nothing is any more
-#   outage      the destination is down, or was it so long that postie gave up
+#   outage      the destination is down, or was it so long that postie gave up. It keeps when the destination answered again.
 #   message     the transform of the connection makes no message, or one that the destination cannot take
 #   moved       the connection failed at another destination before it got the one that it has
 class Cause < ApplicationRecord

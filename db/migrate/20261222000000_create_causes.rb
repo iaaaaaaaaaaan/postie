@@ -5,6 +5,7 @@ class CreateCauses < ActiveRecord::Migration[8.1]
       t.references :connection, foreign_key: { on_delete: :cascade }, index: false
       t.string :reason, null: false
       t.datetime :since, null: false
+      t.datetime :answered_at
       t.datetime :settled_at
 
       t.timestamps

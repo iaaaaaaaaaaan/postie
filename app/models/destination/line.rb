@@ -161,7 +161,10 @@ module Destination::Line
       in Destination::Rejected(exchange:) if down? then miss(delivery, exchange, sent_at)
       in Destination::Delivered | Destination::Rejected then get_up
       end
-      causes.settle if was_down && !down?
+      return unless was_down && !down?
+
+      causes.outage.unsettled.update_all(answered_at: Time.current)
+      causes.settle
     end
 
     # One that comes during a wait is to a request from before it.

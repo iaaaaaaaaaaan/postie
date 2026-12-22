@@ -248,8 +248,9 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "an outage is news when its destination answered again, and says how long it was down only when that was its end" do
     destination = @deploys.destination
+    destination.update_columns(health: "down", failing_since: 23.minutes.ago)
     outage = Cause.behind(:outage, destination, since: 23.minutes.ago)
-    Cause.settle
+    destination.hear(Delivery.last, Destination::Delivered.new(exchange: nil), Time.current)
     get root_path
     assert_equal [ "#deploys delivers again" ], cards.map { it.at_css("h2").text }
     assert_equal "It was down for 23 min. Settled now.", cards.sole.at_css("p").text.squish
@@ -270,6 +271,16 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
     get root_path
     assert_empty cards, "nothing arrived, and a person let it go"
+  end
+
+  test "an outage that its connection left is no news, since its destination never answered" do
+    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { find_cause(it) }
+    travel 3.hours
+    @deploys.update!(destination: Destination::Slack.create!(name: "#eng", webhook_url: "http://127.0.0.1:9/b"))
+    get root_path
+
+    assert_equal [ "github to #eng has not sent what failed before it came here" ], cards.map { it.at_css("h2").text }
+    assert_select ".card", { text: /#deploys delivers again/, count: 0 }
   end
 
   test "a repair leads back to the wire, and any other change to its list" do

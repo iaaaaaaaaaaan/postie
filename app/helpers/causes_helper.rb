@@ -137,7 +137,7 @@ module CausesHelper
     cause = recovery.cause
     arrived = "#{count_of(recovery.arrived, "delivery")} that had failed arrived." if recovery.arrived.positive?
 
-    safe_join [ ("It was down for #{span cause.settled_at - cause.since}. " if recovery.back), arrived, " ", tag.span("Settled #{ago cause.settled_at}.") ]
+    safe_join [ ("It was down for #{span cause.answered_at - cause.since}. " if recovery.back), arrived, " ", tag.span("Settled #{ago cause.settled_at}.") ]
   end
 
   # Of a person's click on Send again.
