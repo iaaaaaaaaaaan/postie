@@ -126,8 +126,10 @@ class Transform::CodeTest < ActiveSupport::TestCase
       assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/,
         run_code("return { body: JSON.stringify(body).length }", event, large: true).message)
     end
+    # Few items, since code that changes a list reads all of it, in parts.
     stub_const(Transform, :CODE_READS_WHOLE, 0) do
-      assert_equal "SKU-0!", run_code("body.items[0].sku += '!'; return { body }", event, large: true).payload.dig("body", "items", 0, "sku")
+      changed = run_code("body.items[0].sku += '!'; return { body }", envelope_of({ "items" => event[:body]["items"].first(2_000) }), large: true)
+      assert_equal [ "SKU-0!", "SKU-1999" ], changed.payload["body"]["items"].values_at(0, -1).pluck("sku")
     end
   end
 
