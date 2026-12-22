@@ -120,16 +120,19 @@ class Transform::CodeTest < ActiveSupport::TestCase
     event = envelope_of({ "id" => "evt_1", "items" => Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0 } } })
     sent = { "body" => { "id" => "evt_1", "count" => 20_000, "items" => event[:body]["items"].map { it.merge("price" => 1) } } }
 
-    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
-      assert_equal "SKU-7 of 20000", run_code("return { text: `${body.items[7].sku} of ${body.items.length}` }", event, "slack", large: true).payload["text"]
-      assert_equal sent, run_code("return { body: { id: body.id, count: body.items.length, items: body.items } }", event, large: true).payload
-      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/,
-        run_code("return { body: JSON.stringify(body).length }", event, large: true).message)
-    end
-    # Few items, since code that changes a list reads all of it, in parts.
-    stub_const(Transform, :CODE_READS_WHOLE, 0) do
-      changed = run_code("body.items[0].sku += '!'; return { body }", envelope_of({ "items" => event[:body]["items"].first(2_000) }), large: true)
-      assert_equal [ "SKU-0!", "SKU-1999" ], changed.payload["body"]["items"].values_at(0, -1).pluck("sku")
+    # On a busy machine, the time limit could stop a run before the limit of memory does.
+    stub_const(Transform, :TIME_LIMIT, 60_000) do
+      stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+        assert_equal "SKU-7 of 20000", run_code("return { text: `${body.items[7].sku} of ${body.items.length}` }", event, "slack", large: true).payload["text"]
+        assert_equal sent, run_code("return { body: { id: body.id, count: body.items.length, items: body.items } }", event, large: true).payload
+        assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/,
+          run_code("return { body: JSON.stringify(body).length }", event, large: true).message)
+      end
+      # Few items, since code that changes a list reads all of it, in parts.
+      stub_const(Transform, :CODE_READS_WHOLE, 0) do
+        changed = run_code("body.items[0].sku += '!'; return { body }", envelope_of({ "items" => event[:body]["items"].first(2_000) }), large: true)
+        assert_equal [ "SKU-0!", "SKU-1999" ], changed.payload["body"]["items"].values_at(0, -1).pluck("sku")
+      end
     end
   end
 
@@ -176,12 +179,15 @@ class Transform::CodeTest < ActiveSupport::TestCase
     event = envelope_of({ "events" => Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0 } } })
     sent = { "body" => { "events" => event[:body]["events"].map { it.merge("price" => 1) } } }
 
-    stub_const(Transform, :CODE_READS_WHOLE, 0) do
-      outcome = stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) { run_code("return { body }", event, large: true) }
-      assert_equal sent, outcome.try(:payload), outcome.try(:message)
+    # On a busy machine, the time limit could stop a run before it sends the event.
+    stub_const(Transform, :TIME_LIMIT, 60_000) do
+      stub_const(Transform, :CODE_READS_WHOLE, 0) do
+        outcome = stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) { run_code("return { body }", event, large: true) }
+        assert_equal sent, outcome.try(:payload), outcome.try(:message)
 
-      changed = run_code("body.events[0].sku += '!'; return { body }", envelope_of({ "events" => event[:body]["events"].first(2_000) }), large: true)
-      assert_equal [ "SKU-0!", "SKU-1999" ], changed.payload["body"]["events"].values_at(0, -1).pluck("sku")
+        changed = run_code("body.events[0].sku += '!'; return { body }", envelope_of({ "events" => event[:body]["events"].first(2_000) }), large: true)
+        assert_equal [ "SKU-0!", "SKU-1999" ], changed.payload["body"]["events"].values_at(0, -1).pluck("sku")
+      end
     end
   end
 

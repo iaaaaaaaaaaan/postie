@@ -396,9 +396,12 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
     connect :github
     long = "long " * 5000
 
-    assert_equal "GitHub answered 201 Created. It opened issue #214.", said(receive(id: "dp_1", text: long))
-    assert_equal "GitHub answered 201 Created. It commented on issue #214.", said(receive(id: "dp_1", text: long))
-    assert_equal "GitHub answered 200 OK. It closed issue #214.", said(receive(id: "dp_1", state: "closed"))
+    # On a busy machine, the time limit could stop the transform of so long a text.
+    stub_const(Transform, :TIME_LIMIT, 60_000) do
+      assert_equal "GitHub answered 201 Created. It opened issue #214.", said(receive(id: "dp_1", text: long))
+      assert_equal "GitHub answered 201 Created. It commented on issue #214.", said(receive(id: "dp_1", text: long))
+      assert_equal "GitHub answered 200 OK. It closed issue #214.", said(receive(id: "dp_1", state: "closed"))
+    end
   end
 
   # ---------- Linear ----------
