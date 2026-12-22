@@ -115,15 +115,16 @@ class FailuresTest < ApplicationSystemTestCase
     cdp "Network.emulateNetworkConditions", offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1
 
     receive_event(@github, body: '{"note":"meanwhile"}')
-    assert_selector "html[data-asking]", visible: :all, wait: 5
+    assert_selector "html[data-asking]", visible: :all, wait: 30 # the page waits 5 times as long as it took last, up to 30 s
     click_on "No longer needed"
     assert_selector "dialog[open]"
-    assert_no_selector "html[data-asking]", visible: :all, wait: 10
+    assert_no_selector "html[data-asking]", visible: :all, wait: 30
     assert_selector "dialog[open]", text: "Nobody needs this one?", wait: 0
     assert_no_selector ".line", text: "meanwhile"
 
+    cdp "Network.disable"
     within("dialog[open]") { click_on "Cancel" }
-    assert_selector ".line", text: "meanwhile", wait: 10
+    assert_selector ".line", text: "meanwhile", wait: 30
   ensure
     cdp "Network.disable"
   end
