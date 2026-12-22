@@ -184,6 +184,16 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon h1", "Send a webhook here"
   end
 
+  test "the wire asks where the event goes that it found, also when its source begins to go while the page is made" do
+    Destination.delete_all
+    receive_event(@github, name: "push")
+
+    as_partial_starts("wire/_first_place", -> { @github.delete_later }) { get root_path }
+
+    assert_response :success
+    assert_select ".guide", /Where should it go\?.*An event is here: push from github\./m
+  end
+
   test "the wire says that the first message arrived, for an hour" do
     connection = connect(@github)
     event = receive_event(@github, { connection => :delivered })
@@ -733,5 +743,16 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     def lines
       css_select(".line").map { |line| [ line.at_css("a")["href"], line.at_css("time").text, line.at_css(".line-words").text.squish, line.css(".line-end").map { it.text.squish } ] }
+    end
+
+    # The page has chosen what it shows by then.
+    def as_partial_starts(partial, action)
+      listener = Object.new
+      listener.define_singleton_method(:start) { |_name, _id, payload| action.call if payload[:identifier].include?(partial) }
+      listener.define_singleton_method(:finish) { |*| }
+      subscriber = ActiveSupport::Notifications.subscribe("render_partial.action_view", listener)
+      yield
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
     end
 end
