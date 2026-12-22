@@ -510,6 +510,26 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ "Order 42: 90000 items" ], texts_sent_to(slack)
   end
 
+  test "a large event in the line of a destination waits while another large event is on its way" do
+    slack = start_slack
+    connect sources(:github), "#{slack.url}/services/deploys"
+    other = ActiveRecord::Base.connection_db_config.then { it.adapter_class.new(it.configuration_hash) }
+
+    stub_const(Transform, :LARGE_EVENT, 1.kilobyte) do
+      sources(:github).events.create!(headers: {}, body: %({"note":"#{"x" * 1.kilobyte}"}))
+      other.execute("SELECT pg_advisory_lock(#{Delivery::LARGE_TURN})")
+      jobs = Thread.new { run_due_jobs }
+
+      assert_nil jobs.join(1)
+      assert_empty slack.messages
+      other.execute("SELECT pg_advisory_unlock(#{Delivery::LARGE_TURN})")
+      assert jobs.join(10)
+    end
+    assert_equal [ "Hello" ], texts_sent_to(slack)
+  ensure
+    other&.disconnect!
+  end
+
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"
