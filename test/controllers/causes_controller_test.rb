@@ -172,6 +172,16 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".empty-state", /No event failed at Warehouse\./
   end
 
+  test "the words of a card over one failure speak of one" do
+    receive_event(@github, { @deploys => :failed })
+    get root_path
+    assert_select "dialog p", "It counts as failed no longer, and #deploys never gets it. postie keeps the event, and you can still send it again from its page."
+
+    post cause_check_path(cause)
+    follow_redirect!
+    assert_select ".card-verdict", "postie is sending one message to #deploys."
+  end
+
   test "a press sends one message first, and a second press says that it runs already" do
     2.times { receive_event(@github, { @deploys => :failed }) }
 
