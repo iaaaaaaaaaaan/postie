@@ -133,6 +133,28 @@ class Transform::CodeTest < ActiveSupport::TestCase
     end
   end
 
+  test "code on a large event gets a long text only when it reads it" do
+    # QuickJS keeps a text with a character outside Latin-1 in two bytes for each character.
+    event = envelope_of({ "status" => "passed", "log" => "#{"step passed\n" * 250_000}✓" })
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_equal Transform::Sent.new({ "text" => "passed" }), run_code("return { text: body.status }", event, "slack", large: true)
+      assert_equal Transform::Sent.new({ "body" => { "status" => "passed" } }), run_code("delete body.log; return { body }", event, large: true)
+      assert_equal Transform::Sent.new({ "body" => { "status" => "passed", "log" => "cut" } }), run_code("body.log = 'cut'; return { body }", event, large: true)
+    end
+  end
+
+  test "code on a large event sends a long text that it returns unchanged as it is" do
+    log = "step passed\n" * 125_000
+    event = envelope_of({ "status" => "passed", "log" => log })
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      [ run_code("return { body: body.log }", event, large: true), run_code("return { body }", envelope_of(log), large: true) ].each do |outcome|
+        assert outcome == Transform::Sent.new({ "body" => log }), outcome.try(:message) || "The body is not the log."
+      end
+    end
+  end
+
   test "code that returns a large event with a list under events, which the detection of a source reads into, sends it as it is" do
     event = envelope_of({ "events" => Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0 } } })
     sent = { "body" => { "events" => event[:body]["events"].map { it.merge("price" => 1) } } }

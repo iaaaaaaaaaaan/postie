@@ -6,16 +6,16 @@
 # item by item. It gets an event with only those. A large value that it only writes out as text, to a kind that sends the
 # text uncut, is a mark in QuickJS, and this writes the text in its place after the run.
 #
-# Code reads the event through the objects of lazy.js, which ask this for one level of an object, or one page of a list,
-# when code first reads it. A part of the event that code sends as the body of such a kind, unchanged, comes back as a
-# reference, and this writes it out.
+# Code reads the event through the objects of lazy.js, which ask this for one level of an object, one page of a list, or one
+# long text, when code first reads it. A part of the event that code sends as the body of such a kind, unchanged, comes back
+# as a reference, and this writes it out.
 #
 # It uses nothing of Rails, since it runs in a process without it, as Transform::Engine does.
 module Transform
   class Lazy
     # A number that can be past the largest double, which Ruby reads as Infinity and the envelope has as null.
     NOT_FINITE = /[eE]\+?\d{3}|\d{309}/
-    LONG = 64 * 1024 # bytes of a text, from which it can be a mark
+    LONG = 64 * 1024 # bytes of a text, from which it can be a mark, and code gets it by itself
     SMALL = 64 # values, at most, in a part of the event that code gets whole, with no text of more than SHORT bytes
     SHORT = 1024
     INDEX = /\A(?:0|[1-9]\d*)\z/ # a key that JavaScript lists first, in the order of numbers, up to LAST_INDEX
@@ -44,7 +44,7 @@ module Transform
       flow = JSON.parse(transform)
 
       if flow.is_a?(Hash) && flow["mode"] == "javascript"
-        functions = { "postieLevel" => method(:level), "postiePage" => method(:page) }
+        functions = { "postieLevel" => method(:level), "postiePage" => method(:page), "postieText" => method(:long_text) }
         engine.call("postieRunLazy", kind, transform, nonce, people, line, (@mark if uncut), functions:).tap { it[:json] &&= referred(it[:json]) }
       else
         input, moved = projected(flow.is_a?(Hash) ? flow : {}, uncut)
@@ -142,19 +142,32 @@ module Transform
 
       def page(id, from, count) = entries(Array(@nodes.fetch(Integer(id))[Integer(from), Integer(count)])) { [ it, it ] }
 
-      # { values:, stubs: { index => [ id, "a" or "o", length ] } }, with nil in values where a stub is.
+      # A long text by itself, which QuickJS holds once, where JSON would make it hold the text twice while it parses it.
+      def long_text(id) = @nodes.fetch(Integer(id))
+
+      # { values:, stubs: { index => [ id, "a", "o" or "s", length ] } }, with nil in values where a stub is.
       def entries(list)
         values, stubs = [], {}
         list.each_with_index do |item, i|
           shown, value = yield(item)
-          if (value.is_a?(Hash) || value.is_a?(Array)) && !small?(value)
+          if (kind = apart(value))
             @nodes << value
-            stubs[i] = [ @nodes.size - 1, value.is_a?(Array) ? "a" : "o", value.is_a?(Array) ? value.size : 0 ]
+            stubs[i] = [ @nodes.size - 1, kind, value.is_a?(Array) ? value.size : 0 ]
             shown = shown.equal?(value) ? nil : [ shown[0], nil ]
           end
           values << shown
         end
         JSON.generate({ values:, stubs: })
+      end
+
+      # Whether lazy.js asks for a value by itself, when code reads it: a large list as "a", a large object as "o", and a
+      # long text as "s".
+      def apart(value)
+        case value
+        when Array then "a" unless small?(value)
+        when Hash then "o" unless small?(value)
+        when String then "s" if value.bytesize >= LONG
+        end
       end
 
       def small?(value)
