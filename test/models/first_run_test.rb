@@ -109,6 +109,19 @@ class FirstRunTest < ActiveSupport::TestCase
     assert_equal event, FirstRun.new.event
   end
 
+  test "a connection that goes while a page reads the first run stays what the page is about" do
+    github, stripe = Source.create!(name: "GitHub"), Source.create!(name: "Stripe")
+    event = receive_event(github)
+    receive_event(stripe)
+    connection = connect(github)
+
+    first_run = FirstRun.new
+    assert_equal :message, first_run.step
+    connection.destination.delete_later
+
+    assert_equal [ connection, event ], [ first_run.connection, first_run.event ]
+  end
+
   private
     def step
       FirstRun.new.step
