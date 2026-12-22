@@ -530,8 +530,6 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     def queries
       yield
       get root_path
-      count = 0
-      ActiveSupport::Notifications.subscribed(->(*) { count += 1 }, "sql.active_record") { get root_path }
-      count
+      queries_of { get root_path }
     end
 end

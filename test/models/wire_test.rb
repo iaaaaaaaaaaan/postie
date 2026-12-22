@@ -128,11 +128,7 @@ class WireTest < ActiveSupport::TestCase
   test "lines ask the database as often for many events as for one" do
     connections = [ connect(@github, "eng"), connect(@github, "deploys") ]
     count = lambda do
-      queries = 0
-      ActiveSupport::Notifications.subscribed(->(*) { queries += 1 }, "sql.active_record") do
-        Wire.new.lines.each { |line| [ line.state, line.source.connections.to_a, line.deliveries.map { [ it.last_attempt, it.connection.destination ] } ] }
-      end
-      queries
+      queries_of { Wire.new.lines.each { |line| [ line.state, line.source.connections.to_a, line.deliveries.map { [ it.last_attempt, it.connection.destination ] } ] } }
     end
     receive_event(@github, connections.index_with(:failed))
     one = count.call
