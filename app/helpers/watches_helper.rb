@@ -3,7 +3,7 @@ module WatchesHelper
     options = { spellcheck: "false", data: { action: "preview#clear" } }
 
     if field.in?(Watch::SignIn::SECRETS.values.flatten)
-      form.password_field field, **options, **secret_options(form.object, field, hint: (SecretsHelper::HIDDEN_USER if field == "user")), autocomplete: "new-password"
+      form.password_field field, **options, **secret_options(form.object, field, hint: (SavedSecrets::HIDDEN_USER if field == "user")), autocomplete: "new-password"
     else
       form.text_field field, **options, required: true, autocomplete: "off"
     end

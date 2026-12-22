@@ -1,6 +1,5 @@
 module SecretsHelper
   SAVED = "Saved. Paste to replace it."
-  HIDDEN_USER = "Hidden like a password, because some services take a key here."
 
   # What the field of a secret needs. The secret is never in the page, only whether it is saved.
   def secret_options(record, secret, hint: nil, placeholder: nil, required: true)
