@@ -18,15 +18,17 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
   test "index shows a person by name, with the email address under it, and by the address alone without a name, names first" do
     users(:two).update!(full_name: "Grace Hopper")
+    users(:no_password).update!(full_name: "no-password@example.com")
 
     get users_path
 
     assert_equal [
       [ "Grace Hopper", "two@example.com" ],
-      [ "deactivated@example.com", nil ],
       [ "no-password@example.com", nil ],
+      [ "deactivated@example.com", nil ],
       [ "one@example.com", nil ]
     ], css_select(".list-item").map { [ it.at_css(".list-title").text, it.at_css(".list-subtitle")&.text ] }
+    assert_select "[aria-label='Deactivate no-password@example.com']"
   end
 
   test "each button and each line of the last change names its person apart, also two people of one name and one named like the owner's address" do

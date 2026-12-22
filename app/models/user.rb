@@ -83,10 +83,10 @@ class User < ApplicationRecord
     update!(deactivated_at: nil)
   end
 
-  # What postie calls the user: the full name with the email address after it, or the address alone. Two people can have
-  # one name, and a person can pick their own, so only the address tells them apart. A page that shows the address beside
-  # the full name anyway, or that names the user to themselves, shows the full name alone.
-  def name = full_name ? "#{full_name} (#{email_address})" : email_address
+  # What postie calls the user: the full name with the email address after it, or the address alone when there is no
+  # other name. Two people can have one name, and a person can pick their own, so only the address tells them apart. A
+  # page that shows the address beside the full name anyway, or that names the user to themselves, shows the full name.
+  def name = full_name.in?([ nil, email_address ]) ? email_address : "#{full_name} (#{email_address})"
 
   # The log knows that a person has no access, and since when from its own line.
   def setup_values
