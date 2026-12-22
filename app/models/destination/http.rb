@@ -65,7 +65,7 @@ class Destination::Http < Destination
 
       timestamp = Time.current.to_i
       headers = {
-        "content-type" => type_of(body),
+        "content-type" => type_of(body, message.event),
         "user-agent" => "postie/1.0",
         "x-postie-event" => message.event.id.to_s,
         "x-postie-source" => message.event.source.name.squish,

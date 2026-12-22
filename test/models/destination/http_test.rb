@@ -99,6 +99,19 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_no_match(/a-secret-token|whsec_|#{Regexp.escape(destination.signing_secret.delete_prefix("whsec_").first(8))}/, stored)
   end
 
+  test "a body that goes as the event came is JSON, which postie does not read again for its type" do
+    endpoint = start_endpoint
+    body = JSON.generate({ "items" => Array.new(50_000) { { "n" => it } } })
+    event = sources(:github).events.create!(headers: {}, body:)
+    sent = Transform.run_events(Transform.starter("http"), [ event ], "http").sole
+
+    allocated = GC.stat(:total_allocated_objects)
+    forward(url: endpoint.url).deliver(Destination::Message.new(id: "postie-7", payload: sent.payload, event:))
+
+    assert_operator GC.stat(:total_allocated_objects) - allocated, :<, 50_000
+    assert_equal [ body, "application/json" ], endpoint.requests.pop(true).then { [ it.body, it.headers["content-type"] ] }
+  end
+
   test "a request has the body, where it came from, and a signature that the endpoint can check" do
     endpoint = start_endpoint
     destination = forward(url: "#{endpoint.url}/hooks?team=a")

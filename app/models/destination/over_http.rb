@@ -118,7 +118,10 @@ module Destination::OverHttp
       body.is_a?(String) ? body : JSON.generate(body)
     end
 
-    def type_of(text)
+    # The body of the event is JSON, as postie keeps it, and a parse of a large one takes several times its size.
+    def type_of(text, event)
+      return "application/json" if text == event.body
+
       JSON.parse(text, allow_duplicate_key: true)
       "application/json"
     rescue JSON::ParserError

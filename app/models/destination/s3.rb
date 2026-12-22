@@ -52,7 +52,7 @@ class Destination::S3 < Destination
     def request_for(message)
       body = body_in(message.payload)
       headers = {
-        "content-type" => type_of(body), "content-md5" => Digest::MD5.base64digest(body), "if-none-match" => "*",
+        "content-type" => type_of(body, message.event), "content-md5" => Digest::MD5.base64digest(body), "if-none-match" => "*",
         "x-amz-meta-postie-event" => message.event.id.to_s, "x-amz-meta-postie-delivery" => message.id
       }
 
