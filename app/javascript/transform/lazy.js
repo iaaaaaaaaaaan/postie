@@ -1,7 +1,7 @@
 // Code on a large event, which only the process of a transform runs, see Transform::Lazy. The event is objects that ask
 // postie for one level of an object, or one page of a list, when code first reads it, so what code never reads never
-// takes memory here. The body that code sends to a kind that takes it uncut keeps each part that code did not change,
-// and did not hold as a plain object, as a reference that postie writes out.
+// takes memory here. The body that code sends to a kind that takes it uncut keeps each part that code did not change as a
+// reference that postie writes out.
 (function (root) {
   "use strict"
 
@@ -14,16 +14,23 @@
     delete root.postiePage
     const metas = new WeakMap()
 
-    // A part that code could change unseen.
+    // A part that code changed.
     const touch = (meta) => {
       for (let m = meta; m && !m.touched; m = m.parent) m.touched = true
     }
 
-    const value = (v, stub, parent) => {
-      if (stub) return node(stub[0], stub[1], stub[2], parent)
-      if (v !== null && typeof v === "object") touch(parent)
-      return v
+    const value = (v, stub, parent) => (stub ? node(stub[0], stub[1], stub[2], parent) : v)
+
+    // Whether code left a part as it came, the parts in it too. A small object in it is a plain one, which code can change
+    // unseen, so it has to write the JSON that postie gives for it again. Asked only once code is done.
+    const unchanged = (meta) => {
+      if (meta.same === undefined) meta.same = !meta.touched && meta.kids.every(unchanged) && meta.loaded.every(same)
+      return meta.same
     }
+    const same = ([ ask, now ]) => JSON.parse(ask()).values.every((v, i) => {
+      const [ was, is ] = now(v, i)
+      return was === null || typeof was !== "object" || JSON.stringify(is) === JSON.stringify(was)
+    })
 
     // { values, stubs: { index: [ id, "a" or "o", length ] } } from postie.
     const entries = (json) => {
@@ -35,7 +42,8 @@
     const own = (target, key, v) => (key === "__proto__" ? Reflect.defineProperty(target, key, { value: v, writable: true, enumerable: true, configurable: true }) : (target[key] = v))
 
     function node(id, kind, length, parent) {
-      const meta = { id, parent, touched: false }
+      const meta = { id, parent, touched: false, kids: [], loaded: [] }
+      if (parent) parent.kids.push(meta)
       const list = kind === "a"
       const target = list ? [] : {}
       if (list) target.length = length
@@ -46,12 +54,16 @@
         if (pages.has(p)) return
         pages.add(p)
         whole = pages.size * PAGE >= length
+        meta.loaded.push([ () => page(id, p * PAGE, PAGE), (v, i) => [ v, target[p * PAGE + i] ] ])
         entries(page(id, p * PAGE, PAGE)).forEach(([ v, stub ], i) => { target[p * PAGE + i] = value(v, stub, meta) })
       }
       const all = () => {
         if (whole) return
         if (list) for (let p = 0; p * PAGE < length; p++) load(p)
-        else for (const [ [ key, v ], stub ] of entries(level(id))) own(target, key, value(v, stub, meta))
+        else {
+          meta.loaded.push([ () => level(id), ([ key, v ]) => [ v, target[key] ] ])
+          for (const [ [ key, v ], stub ] of entries(level(id))) own(target, key, value(v, stub, meta))
+        }
         whole = true
       }
       // Each read of code comes here, so it stays short. A key that is no index, such as 1.0, loads a page for nothing.
@@ -86,7 +98,7 @@
         if (output === undefined) return (output = v)
         if (!(this === output && key === "body") && !held.has(this)) return v
         const meta = v !== null && typeof v === "object" ? metas.get(v) : undefined
-        if (meta && !meta.touched) return { [mark]: meta.id }
+        if (meta && unchanged(meta)) return { [mark]: meta.id }
         if (v !== null && typeof v === "object") held.add(v)
         return v
       }
