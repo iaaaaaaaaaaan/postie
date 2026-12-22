@@ -510,6 +510,20 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ "Order 42: 90000 items" ], texts_sent_to(slack)
   end
 
+  test "a text webhook as large as postie takes goes out, though postie keeps it as longer JSON" do
+    site = start_endpoint
+    Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
+    row = %(1001,"Blue cotton shirt, ""slim fit""",19.99\n)
+    csv = (row * (Webhook::MAX_BODY_SIZE / row.bytesize + 1)).byteslice(0, Webhook::MAX_BODY_SIZE)
+
+    event = sources(:github).receive(Webhook.new(headers: { "content-type" => "text/plain" }, body: csv))
+    assert_operator event.body.bytesize, :>, Webhook::MAX_BODY_SIZE
+    run_due_jobs
+
+    assert_equal "delivered", event.deliveries.sole.status, event.deliveries.sole.last_error
+    assert_equal csv, site.requests.pop(true).body
+  end
+
   test "a flow that sends the event as it is to a queue sends the JSON that it writes, which fits where the body as it came would not" do
     endpoint = start_endpoint
     queue = Destination::Sqs.create!(name: "orders", queue_url: "#{endpoint.url}/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")

@@ -27,8 +27,9 @@ module Transform
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
   # A larger event gets a process of its own with more memory, one at a time, see LargeDeliveryJob.
   LARGE_EVENT_MEMORY_LIMIT = 64.megabytes
-  # Of the body as postie keeps it, which can be longer than the webhook: a text or a form becomes JSON.
-  LARGEST_EVENT = Webhook::MAX_BODY_SIZE
+  # Of the body as postie keeps it, which can be longer than the webhook: a text or a form becomes JSON, where a quote, a
+  # newline or a %22 takes up to twice its bytes. Only a text of other control characters takes more.
+  LARGEST_EVENT = 2 * Webhook::MAX_BODY_SIZE + 1.kilobyte
   # Code that reads all of an event reads it faster whole, in QuickJS, than in parts. So it gets an event of up to this size
   # whole, and in parts when that needs more than LARGE_EVENT_MEMORY_LIMIT, as a larger event does.
   CODE_READS_WHOLE = 8.megabytes
