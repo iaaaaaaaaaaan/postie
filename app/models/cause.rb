@@ -109,6 +109,13 @@ class Cause < ApplicationRecord
     candidates.order(:id)
   end
 
+  # What goes out once a message of a check arrived: what the cause failed, and while its destination is down, what waits for
+  # it, which the answer lets go. What waits for a paused connection stays.
+  def followers
+    failed = deliveries.failed.where.not(connection: Connection.paused)
+    target.down? ? failed.or(Delivery.waiting.where(connection: target.connections)) : failed
+  end
+
   # A message that arrived lets the others follow, as what waits for a paused connection does when someone resumes it.
   def send_rest(user)
     deliveries.failed.send_again(by: user)

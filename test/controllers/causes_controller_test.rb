@@ -143,6 +143,17 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".card-verdict", "postie is sending one message to #deploys. The others follow once it arrived."
   end
 
+  test "a check of a refusal at a destination that is down says that what waits follows it" do
+    refused = receive_event(@github, { @deploys => :failed }).deliveries.sole
+    cause = put_under(refused, 404).cause
+    2.times { receive_event(@github, { @deploys => :retrying }) }
+    @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
+
+    post cause_check_path(cause)
+    follow_redirect!
+    assert_select ".card-verdict", "postie is sending one message to #deploys. The others follow once it arrived."
+  end
+
   test "a check at a destination that is down, with one message waiting, says of no others" do
     receive_event(@github, { @deploys => :retrying })
     @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
