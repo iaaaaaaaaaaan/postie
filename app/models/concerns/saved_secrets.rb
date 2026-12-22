@@ -7,6 +7,8 @@
 module SavedSecrets
   extend ActiveSupport::Concern
 
+  HIDDEN_USER = "Hidden like a password, because some services take a key here."
+
   included do
     validate :secrets_stay_in_their_place, on: :update
     after_save { pasted.clear }

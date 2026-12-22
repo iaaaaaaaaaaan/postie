@@ -52,7 +52,7 @@ module Recorded
   def change_places = [ change_place ]
 
   # The connections that go when it goes, and what it goes with.
-  def goes_along = Connection.none
+  def goes_along = []
   def goes_with = [ self ]
 
   # All that the log knows of it as it is now, by name.

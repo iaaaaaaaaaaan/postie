@@ -184,6 +184,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     get edit_destination_path(destination)
     assert_select "#destination_user[type=password]:not([value]):not([required])[placeholder=?]", "Saved. Paste to replace it."
+    assert_select "#destination_user_hint", "Hidden like a password, because some services take a key here."
     assert_no_match "a-secret-key", response.body
 
     patch destination_path(destination), params: { destination: { name: "invoices", sign_in: "basic", user: "", password: "" } }
