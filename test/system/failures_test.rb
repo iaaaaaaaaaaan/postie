@@ -102,6 +102,32 @@ class FailuresTest < ApplicationSystemTestCase
     assert_no_selector ".card"
   end
 
+  test "a question opened while the wire reads itself again stays open" do
+    sign_in_as users(:one)
+    first_message_sent deploys = connect(@github, "#deploys")
+    receive_event(@github, { deploys => :failed })
+    assert_selector ".card", text: "#deploys"
+    page.execute_script <<~JS
+      addEventListener("turbo:before-fetch-request", () => document.documentElement.dataset.asking = "")
+      addEventListener("turbo:render", () => delete document.documentElement.dataset.asking)
+    JS
+    cdp "Network.enable"
+    cdp "Network.emulateNetworkConditions", offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1
+
+    receive_event(@github, body: '{"note":"meanwhile"}')
+    assert_selector "html[data-asking]", visible: :all, wait: 5
+    click_on "No longer needed"
+    assert_selector "dialog[open]"
+    assert_no_selector "html[data-asking]", visible: :all, wait: 10
+    assert_selector "dialog[open]", text: "Nobody needs this one?", wait: 0
+    assert_no_selector ".line", text: "meanwhile"
+
+    within("dialog[open]") { click_on "Cancel" }
+    assert_selector ".line", text: "meanwhile", wait: 10
+  ensure
+    cdp "Network.disable"
+  end
+
   test "a person ticks events, finds older ones with them still ticked, and sends exactly those" do
     deploys = connect(@github, "#deploys")
     events = 52.times.map { receive_event(@github, { deploys => :failed }, at: 1.hour.ago) }

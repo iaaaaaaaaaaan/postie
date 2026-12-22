@@ -128,6 +128,9 @@ export default class extends Controller {
     const { render } = detail
 
     detail.render = (page, newPage) => {
+      // A question that a person opened while this page was on its way stays as they saw it, and the page asks again.
+      if (this.started && this.element.querySelector("dialog[open]")) return this.ask()
+
       const { atTop } = this
       const line = this.line = this.heldLine(newPage)
       const before = line?.getBoundingClientRect().top
