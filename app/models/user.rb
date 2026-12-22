@@ -22,6 +22,9 @@ class User < ApplicationRecord
   scope :active, -> { where(deactivated_at: nil) }
   scope :with_password, -> { where.not(password_digest: nil) }
 
+  # Everyone but the owner, which is outside SSO and SCIM, so the identity provider neither sees it nor changes it.
+  scope :people, -> { where(owner: false) }
+
   # The owner is an account, not a person, that a group mailbox can hold. It comes when none exists, also after SCIM made
   # users. The address of a user is taken, so a person never becomes the owner.
   def self.create_owner(email_address:, password:)
@@ -32,8 +35,6 @@ class User < ApplicationRecord
   # every password link out there with it. The full name comes from the identity provider at each sign-in, and stays when
   # it sends none.
   def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:, full_name: nil)
-    people = where(owner: false)
-
     transaction do
       user = if linked = people.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
         linked unless linked.deactivated_at?
@@ -81,6 +82,14 @@ class User < ApplicationRecord
 
   def reactivate
     update!(deactivated_at: nil)
+  end
+
+  # As the identity provider asks through SCIM: this address, and whether the person may sign in. A new user is saved.
+  def provision(email_address: self.email_address, active: deactivated_at.nil?)
+    transaction do
+      update!(email_address:)
+      active ? reactivate : deactivate
+    end
   end
 
   # What postie calls the user: the full name with the email address after it, or the address alone when there is no

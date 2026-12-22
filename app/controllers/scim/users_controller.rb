@@ -16,19 +16,19 @@ class Scim::UsersController < Scim::BaseController
   end
 
   def index
-    users = people.where(filter).order(:id)
+    users = User.people.where(filter).order(:id)
     page = users.offset(start_index - 1).limit(count).to_a
 
     render_scim({ schemas: [ LIST_SCHEMA ], totalResults: users.count, startIndex: start_index, itemsPerPage: page.size, Resources: page.map { resource(it) } })
   end
 
   def show
-    render_scim resource(people.find(request.path_parameters[:id]))
+    render_scim resource(User.people.find(request.path_parameters[:id]))
   end
 
   def create
     user = User.new
-    bring_to_requested_state user, **user_attributes
+    user.provision(**user_attributes)
     render_scim resource(user), status: :created, location: scim_user_url(user)
   end
 
@@ -36,14 +36,14 @@ class Scim::UsersController < Scim::BaseController
     attributes = request.put? ? user_attributes : patched_attributes
 
     User.transaction do
-      user = people.lock.find(request.path_parameters[:id])
-      bring_to_requested_state user, **attributes
+      user = User.people.lock.find(request.path_parameters[:id])
+      user.provision(**attributes)
       render_scim resource(user)
     end
   end
 
   def destroy
-    User.transaction { people.lock.find(request.path_parameters[:id]).deactivate }
+    User.transaction { User.people.lock.find(request.path_parameters[:id]).deactivate }
     head :no_content
   end
 
@@ -53,18 +53,6 @@ class Scim::UsersController < Scim::BaseController
   end
 
   private
-    # The owner is outside SSO, so the identity provider neither sees it nor changes it.
-    def people
-      User.where(owner: false)
-    end
-
-    def bring_to_requested_state(user, email_address: user.email_address, active: user.deactivated_at.nil?)
-      User.transaction do
-        user.update!(email_address:)
-        active ? user.reactivate : user.deactivate
-      end
-    end
-
     def filter
       filter = request.query_parameters["filter"] or return {}
       email_address = filter.to_s[/\AuserName eq "([^"\0]*)"\z/i, 1] or raise Error.new(:bad_request, %(The only filter is userName eq "<email address>".), "invalidFilter")
