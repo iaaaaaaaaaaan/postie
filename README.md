@@ -127,22 +127,24 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 
 ### Set up SSO
 
-Register postie at your identity provider as an OpenID Connect web app, with the authorization code flow and a client secret. Then set `OIDC_ISSUER` and `OIDC_CLIENT_ID`, and `oidc.client_secret` in the credentials. Give the identity provider two addresses:
+postie signs people in through one identity provider that follows OpenID Connect, such as Okta, Microsoft Entra ID, or authentik. Register postie there as a web app with the authorization code flow, a client secret, and the scopes `openid` and `email`. Give the identity provider two addresses:
 
-- The redirect URI, for every identity provider: `<BASE_URL>/auth/oidc/callback`.
+- The redirect URI: `<BASE_URL>/auth/oidc/callback`.
 - The address of postie's tile on the identity provider's dashboard: `<BASE_URL>/auth/oidc/initiate`. A click on the tile signs the person in to postie, with no sign-in page. Without JavaScript in the browser, they click **Sign in with SSO** once.
 
-A person's first sign-in with SSO finds their user by email address, and only when the identity provider sends `email_verified: true` for that address, in the ID token or from its userinfo endpoint. Without it, nobody but the owner can sign in. The identity providers in the table send it for an address that they count as verified. Two of them need a setting first:
+Then set `OIDC_ISSUER` to the identity provider's issuer, exactly as the `issuer` field of its `.well-known/openid-configuration` document gives it. Set `OIDC_CLIENT_ID` to the client ID, and `oidc.client_secret` in the credentials to the client secret.
 
-- authentik sends `false` from version 2025.10 on. Replace the provider's `email` scope mapping with your own, as authentik's guide **Verify email addresses** shows.
-- OneLogin leaves the claim out. Add a custom user attribute `email_verified`, set it to `true` for each person, and add a parameter `email_verified` to the app, mapped to that attribute.
+A person's first sign-in finds their user by the email address that the identity provider sends, unless the identity provider sends `email_verified: false` for that address.
 
-| Identity provider | Where the tile address goes |
-| --- | --- |
-| Okta | **Initiate login URI**, with **Login initiated by** set to **Either Okta or App**. Choose the redirect flow, not **Okta Simplified**. |
-| authentik | **Launch URL**. When it is empty, authentik guesses one. |
-| OneLogin | **Login Url**. |
-| Google Workspace | None. It shows no tile for a custom OpenID Connect app, so people bookmark `<BASE_URL>`. |
+In authentik, for example, the values go in these places:
+
+1. In the admin interface, go to **Applications** > **Applications**, click **New Application**, and choose the provider type **OAuth2/OpenID Connect**.
+2. In the application, set **Launch URL** to the address of the tile.
+3. In the provider, add the redirect URI as a **Strict** redirect URI.
+4. In the provider, under **Advanced protocol settings**, replace the default `email` scope mapping with your own, as authentik's guide **Verify email addresses** shows. From version 2025.10 on, the default mapping sends `email_verified: false`. Without your own mapping, postie refuses every first sign-in.
+5. Set `OIDC_ISSUER` to `https://<authentik host>/application/o/<application slug>/`, with the slash at the end. Set `OIDC_CLIENT_ID` to the provider's **Client ID**, and `oidc.client_secret` to its **Client Secret**.
+
+Other identity providers have the same settings under their own names.
 
 A link to the tile address that names another identity provider in its `iss` gets the sign-in page. A person who is signed in already goes to the wire.
 
