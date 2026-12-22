@@ -4,33 +4,7 @@ class Destinations::PreviewsController < ApplicationController
   def create
     destination = Destination.find(params[:destination_id])
     events = Event.where(id: params.expect(event_ids: []).first(Source::RECENT_EVENTS)).includes(:source).fitting(Source::RECENT_BYTES)
-    outcomes = Transform.run_events(Transform.parse(params[:transform]), events, destination.kind)
 
-    render json: { results: events.zip(outcomes).map { |event, outcome| result_of(destination, event, outcome) } }
+    render json: { results: destination.preview_events(events, params[:transform], open: params[:event_id].to_i) }
   end
-
-  private
-    def result_of(destination, event, outcome)
-      result = { id: event.id, logs: outcome.logs }
-
-      case outcome
-      in Transform::Sent(payload:, shown:, missing:, thread:)
-        request = destination.preview(message_of(destination, event, payload, thread)) if event.id == params[:event_id].to_i
-        result.merge(status: "send", payload:, shown:, missing:, thread:, request:)
-      in Transform::Skipped
-        result.merge(status: "skip")
-      in Transform::Failed(message:)
-        result.merge(status: "error", message:)
-      end
-    rescue Destination::Unsendable => error
-      result.merge(status: "error", message: error.message)
-    end
-
-    # As a delivery would send it, with the issue that a tracker has for it.
-    def message_of(destination, event, payload, value)
-      connection = Connection.new(source: event.source, destination:, transform: Transform.parse(params[:transform]))
-      conversation = Conversation.peek(connection, value) if destination.class.tracker?
-
-      Destination::Message.new(id: "postie-…", payload:, event:, conversation:)
-    end
 end

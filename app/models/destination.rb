@@ -77,6 +77,28 @@ class Destination < ApplicationRecord
   # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
   def signed? = false
 
+  # What a transform, saved or not, makes of each event, and for the open one the request that postie would send, as the
+  # editor of a connection shows them.
+  def preview_events(events, transform, open:)
+    transform = Transform.parse(transform)
+
+    events.zip(Transform.run_events(transform, events, kind)).map do |event, outcome|
+      result = { id: event.id, logs: outcome.logs }
+
+      case outcome
+      in Transform::Sent(payload:, shown:, missing:, thread:)
+        request = preview(preview_message(event, payload, thread, transform)) if event.id == open
+        result.merge(status: "send", payload:, shown:, missing:, thread:, request:)
+      in Transform::Skipped
+        result.merge(status: "skip")
+      in Transform::Failed(message:)
+        result.merge(status: "error", message:)
+      end
+    rescue Unsendable => error
+      result.merge(status: "error", message: error.message)
+    end
+  end
+
   def goes_along
     Connection.where(destination: self).includes(:source, :destination)
   end
@@ -100,6 +122,13 @@ class Destination < ApplicationRecord
   end
 
   private
+    # As a delivery would send it, with the issue that a tracker has for it, under an ID that stands for the one to come.
+    def preview_message(event, payload, thread, transform)
+      conversation = Conversation.peek(Connection.new(source: event.source, destination: self, transform:), thread) if self.class.tracker?
+
+      Message.new(id: "postie-…", payload:, event:, conversation:)
+    end
+
     def words_for(name, value)
       name == "type" ? title : super
     end
