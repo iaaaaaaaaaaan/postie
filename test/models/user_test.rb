@@ -120,6 +120,17 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ false, false ], without_sso { [ users(:one), users(:two) ].map(&:under_sso?) }
   end
 
+  test "with SSO on, everyone but the owner signs in with SSO, unless another issuer linked them, with it off, by a password or a link that sets one, and a deactivated user in no way" do
+    users(:no_password).update!(oidc_issuer: "https://old-idp.example.com", oidc_subject: "alan")
+    users(:two).update!(oidc_issuer: Rails.configuration.x.oidc.issuer, oidc_subject: "grace")
+    people = users(:one, :two, :no_password, :deactivated)
+
+    assert_equal [ :password, :sso, nil, nil ], people.map(&:sign_in_way)
+    users(:two).update_columns(oidc_issuer: "https://old-idp.example.com")
+    assert_nil users(:two).sign_in_way, "a password does not help under SSO"
+    assert_equal [ :password, :password, :password_link, nil ], without_sso { people.map(&:sign_in_way) }
+  end
+
   test "deactivating again keeps the time of the first deactivation" do
     user = users(:deactivated)
 

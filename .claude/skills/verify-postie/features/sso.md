@@ -12,7 +12,7 @@ When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `oidc.client_secret`
 - `sso-refusal` refuses a first sign-in with an email address that is unknown, that the provider marks with `email_verified` `false` or `"false"`, that belongs to the owner, or that belongs to a user linked to another subject, and any sign-in of a deactivated user, all with one message.
 - `sso-initiate` signs in from the tile of the provider's dashboard: `GET /auth/oidc/initiate` shows **Sign in with SSO**, which submits itself, so the person lands in postie signed in. A link whose `iss` has another origin than `OIDC_ISSUER` gets the sign-in page with an alert, and a signed-in user goes to the wire.
 - `sso-failure` leads back to the sign-in page with another message when the provider or the network fails.
-- `sso-active` shows a user with no password as **Active** in the list of users while SSO is on, and as **No password** when they are linked to another issuer or SSO is off.
+- `sso-active` shows a user with no password as **Active** in the list of users while SSO is on, and as **No password** when SSO is off. While SSO is on, a user that another issuer linked shows as **Cannot sign in**, with a password or without, and their account page says that they cannot sign in again.
 
 ## How to get to it (user POV)
 
@@ -52,4 +52,4 @@ Preconditions:
 - Only development and test discover an `http://` issuer. Production discovers over https only.
 - Some providers send `email_verified: false` for everyone. authentik 2025.10 and later does so by default, through its managed email scope mapping. postie then refuses every first sign-in, until the authentik admin adds a custom email scope mapping that returns `email_verified: true`.
 - The mock keeps running after `verify stop`. If you started it, remove only it with `docker compose --file compose.dev.yaml rm --stop --force oidc`. Never run `docker compose down`, which stops the PostgreSQL that every run shares.
-- This recipe proves the flow against the mock, not against Okta. `bin/rails test` covers the refusals of a deactivated user, the production redirect URI from `BASE_URL`, the boot without a client, **No password** for a user linked to another issuer, and the code exchange against a fake provider in `test/integration/oidc_code_flow_test.rb`.
+- This recipe proves the flow against the mock, not against Okta. `bin/rails test` covers the refusals of a deactivated user, the production redirect URI from `BASE_URL`, the boot without a client, **Cannot sign in** for a user linked to another issuer, and the code exchange against a fake provider in `test/integration/oidc_code_flow_test.rb`.

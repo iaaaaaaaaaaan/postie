@@ -54,6 +54,18 @@ class User < ApplicationRecord
     !owner? && Rails.configuration.x.oidc.issuer.present?
   end
 
+  # How the user signs in: with :sso, with their :password, by a :password_link that sets one, or nil when no way is open.
+  # Under SSO, postie refuses a password and sends no link, and SSO does not find a user that another issuer linked.
+  def sign_in_way
+    return if deactivated_at?
+
+    if under_sso?
+      :sso if oidc_issuer.in?([ nil, Rails.configuration.x.oidc.issuer ])
+    else
+      password_digest? ? :password : :password_link
+    end
+  end
+
   # A handle for every kind, as a form needs them, with those that the user does not have yet.
   def handle_of_each_kind
     Handle.kinds.keys.map { handle_of(it) }

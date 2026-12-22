@@ -13,7 +13,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   {
     "SSO on" => [ true, {}, "You sign in with SSO." ],
     "SSO off and a password" => [ false, {}, "You sign in with your password." ],
-    "SSO off and no password" => [ false, { password_digest: nil }, "You have no password. To sign in again, ask for a link with “Forgot password?”." ]
+    "SSO off and no password" => [ false, { password_digest: nil }, "You have no password. To sign in again, ask for a link with “Forgot password?”." ],
+    "SSO on and a link by another issuer" => [ true, { oidc_issuer: "https://old-idp.example.com", oidc_subject: "grace" }, "The SSO issuer that linked you is not the one postie uses now, so you cannot sign in again." ]
   }.each do |ways, (sso, attributes, words)|
     test "the account of a person with #{ways}" do
       sign_in_as users(:two)
