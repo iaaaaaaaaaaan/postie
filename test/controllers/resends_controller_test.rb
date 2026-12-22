@@ -85,6 +85,19 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       css_select(".resend-warning").map { it.text.squish }
   end
 
+  test "events of one connection that failed for two causes get a word for each" do
+    large = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) do
+      perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * 2.kilobytes}"})) }
+    end
+    get new_resend_path(event_ids: [ large, receive_event(@github, { @deploys => :failed }) ])
+
+    assert_equal [
+      [ "github to #deploys cannot send events this large. Another try gets the same result.",
+        "#deploys does not take what postie sends. Send again here sends them without a check. The card there sends one first, and the others only once it arrived." ],
+      [ "github to #eng cannot send events this large. Another try gets the same result." ]
+    ], css_select(".resend").map { |part| part.css(".resend-warning").map { it.text.squish } }
+  end
+
   test "what arrived at a single connection is ticked, since that is all there is to send" do
     get new_resend_path(event_id: receive_event(@github, { @eng => :delivered }))
 

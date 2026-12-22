@@ -21,13 +21,15 @@ module ResendsHelper
   def part_warnings(part)
     connection, destination, one = part.connection, part.connection.destination, part.ids.one?
     causes = Delivery.where(id: part.ids).distinct.pluck(:cause_id)
-    problem = problems.find { it.state == :failing && (it.cause.destination == destination || (it.cause.connection && causes.include?(it.cause.id))) }
+    failing = problems.select { it.state == :failing && (it.cause.destination == destination || (it.cause.connection && causes.include?(it.cause.id))) }
 
     [
       ("#{connection.name} is paused, so #{one ? "it waits" : "they wait"} until someone resumes it." if connection.paused?),
       (safe_join([ destination.name, " has been down since ", clock(destination.failing_since), ", so #{one ? "it waits" : "they wait"} until it answers." ]) if destination.down?),
-      (safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), problem.cause.large? ? ". Another try gets the same result." :
-        ". Send again here sends #{one ? "it" : "them"} without a check. The card there sends one first, and the others only once it arrived." ]) if problem)
+      *failing.map { |problem|
+        safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), problem.cause.large? ? ". Another try gets the same result." :
+          ". Send again here sends #{one ? "it" : "them"} without a check. The card there sends one first, and the others only once it arrived." ])
+      }
     ].compact
   end
 
