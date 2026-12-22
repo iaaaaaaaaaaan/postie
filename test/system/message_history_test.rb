@@ -238,6 +238,20 @@ class MessageHistoryTest < ApplicationSystemTestCase
     end
   end
 
+  test "the page of a connection goes on following what others do after Got it" do
+    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+    lose_sender
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    read_again
+
+    click_on "Got it"
+    assert_no_text "A field is missing"
+    connection.pause
+
+    assert_selector ".editor-state", text: /Paused.*Resume/m, wait: CATCH_UP
+  end
+
   test "a field that moved is one press away in the draft, and a save settles it" do
     connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
     ids = lose_sender

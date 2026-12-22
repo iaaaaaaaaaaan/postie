@@ -78,13 +78,13 @@ export default class extends Controller {
     }
   }
 
-  // A form is on its way before Turbo says so with a visit. When it does not arrive, or its answer is for a frame alone,
-  // the person is still here. So are they when it is refused, but Turbo shows a page that refuses it only once all of it
-  // is here, and as a morph that keeps the refusal out of the editor if this page asked for itself meanwhile. That page
-  // connects this again. A stream that refuses it is read at once.
-  stay({ target, detail: { success, fetchResponse } }) {
+  // A form is on its way before Turbo says so with a visit. Only an answer that is a page leads on: to a visit, or to a
+  // refusal that Turbo shows once all of it is here, and as a morph that keeps the refusal out of the editor if this page
+  // asked for itself meanwhile. That page connects this again. After a stream, which is read at once, no answer, or one
+  // for a frame alone, the person is still here.
+  stay({ target, detail: { fetchResponse } }) {
     const page = fetchResponse?.isHTML && !fetchResponse.contentType.startsWith("text/vnd.turbo-stream.html")
-    if (!(success || page) || target.closest("turbo-frame:not([target=_top])")) this.leaving = false
+    if (!page || target.closest("turbo-frame:not([target=_top])")) this.leaving = false
   }
 
   // Turbo forgets the place of a page with each visit, also with one of this page, and saves it only when the page
