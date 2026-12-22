@@ -23,7 +23,9 @@ export class InputPane {
     element.addEventListener("pointerleave", () => editor.unlink())
   }
 
+  // A render makes the buttons anew, so the one that had the keyboard goes by its text.
   render() {
+    const pressed = this.element.querySelector(".editor-segmented")?.contains(document.activeElement) && document.activeElement.textContent
     const { state } = this.editor
     const count = state.events.length
     this.element.replaceChildren(
@@ -42,6 +44,7 @@ export class InputPane {
             [ [ "tree", "Tree" ], [ "json", "JSON" ] ].map(([ view, label ]) => button(label, { "aria-pressed": String(this.view === view), onclick: () => { this.view = view; this.render() } })))),
         this.envelopeBox)
       this.paintEnvelope()
+      if (pressed) [ ...this.element.querySelectorAll(".editor-segmented button") ].find((button) => button.textContent === pressed)?.focus({ preventScroll: true })
     }
   }
 
@@ -100,8 +103,10 @@ export class InputPane {
     return hookUrl ? `Send a ${smaller ? "smaller " : ""}webhook to the URL of ${sourceName}.` : `postie watches a URL for ${sourceName}. Send the newest item from the page of the source, or wait for a new one.`
   }
 
+  // A toggle that had the keyboard goes by the field it opens.
   paintEnvelope() {
     if (!this.envelopeBox) return
+    const toggled = this.envelopeBox.contains(document.activeElement) && document.activeElement.closest(".tree-row")?.dataset.path
     const input = this.editor.selectedEvent()
     if (this.view === "json") {
       this.envelopeBox.replaceChildren(h("pre", { class: "editor-json", text: JSON.stringify(input, null, 2) }))
@@ -126,6 +131,7 @@ export class InputPane {
       return item
     }
     this.envelopeBox.replaceChildren(h("ul", { class: "tree" }, ROOTS.map((key) => row(key, input[key], key))))
+    if (toggled) this.envelopeBox.querySelector(`.tree-row[data-path="${CSS.escape(toggled)}"] .tree-toggle`)?.focus({ preventScroll: true })
   }
 
   // Opens the rows above a field and marks it, for a pill the pointer rests on.

@@ -863,6 +863,25 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal "A flow cannot read a key that has a dot or no name, or the fields under it", tag[:title]
   end
 
+  test "the buttons that show the selected event another way keep the keyboard" do
+    Event.delete_all
+    sources(:github).events.create!(headers: {}, body: { "repository" => { "name" => "web" } }.to_json)
+    connection = connect_github(sending("Pushed"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+
+    find_button("JSON").send_keys :enter
+    assert_selector ".editor-json", text: '"name": "web"'
+    assert_equal "JSON", page.active_element.text
+    find_button("Tree").send_keys :enter
+    assert_selector ".tree-key", exact_text: "repository"
+    assert_equal "Tree", page.active_element.text
+
+    find("button[aria-label='Expand body.repository']").send_keys :enter
+    assert_selector ".tree-key", exact_text: "name"
+    assert_equal "Collapse body.repository", page.active_element["aria-label"]
+  end
+
   test "a menu that stays open after a choice stays at what opened it" do
     record_events
     connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
