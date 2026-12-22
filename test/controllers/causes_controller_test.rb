@@ -244,6 +244,44 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, card.scan("may have arrived").size, card
   end
 
+  test "a lone failure whose answer got lost may have arrived also after a check that got an answer" do
+    delivery = receive_event(@github, { @deploys => :retrying }).deliveries.sole
+    delivery.attempts.sole.update!(response_code: nil, error: "Slack did not answer in time.")
+    delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
+    find_cause(delivery)
+    check = cause.checks.create!(user: users(:one), delivery:)
+    delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 500, response_body: "")
+    check.stop("Slack answered 500 Internal Server Error.")
+
+    get root_path
+    card = cards.sole.text.squish
+    assert_match(/The check failed at \d\d:\d\d UTC\. Slack answered 500 Internal Server Error\./, card)
+    assert_equal 1, card.scan("may have arrived").size, card
+
+    get event_path(delivery.event)
+    assert_select "#delivery_#{delivery.id} p", /may have arrived all the same, and then Slack shows it twice/
+  end
+
+  test "a check that may have sent its message says so also when a pause or a wait takes the place of its verdict" do
+    endpoint = connect_endpoint("Billing API")
+    deliveries = [ @deploys, endpoint ].map do |connection|
+      receive_event(@github, { connection => :retrying }).deliveries.sole.tap do |delivery|
+        delivery.attempts.sole.update!(response_code: 404) unless connection == @deploys
+        delivery.update!(status: :failed, last_error: (Delivery::GAVE_UP if connection == @deploys))
+        find_cause(delivery)
+      end
+    end
+    deliveries.each { |delivery| delivery.cause.checks.create!(user: users(:one), delivery:).stop(Cause::Check::STOPPED) }
+    @deploys.pause
+    endpoint.destination.update_columns(health: "throttled", next_turn_at: 1.minute.from_now)
+    get root_path
+
+    outage, setup = cards.map { it.text.squish }
+    assert_match(/#deploys was down too long.*may have arrived.*github to #deploys is paused/, outage)
+    assert_match(/Billing API does not take what postie sends.*may have arrived.*Billing API asked postie to wait/, setup)
+    assert_equal [ 1, 1 ], [ outage, setup ].map { it.scan("may have arrived").size }
+  end
+
   test "nothing to press for what is paused or asked to wait" do
     receive_event(@github, { @deploys => :failed })
     @deploys.pause

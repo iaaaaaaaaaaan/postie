@@ -100,10 +100,11 @@ module CausesHelper
     end
   end
 
-  # The end of a card: what a check finds or found, why none can go out now, or what one would do.
+  # The end of a card: what a check finds or found, why none can go out now, or what one would do. Why none can go out does
+  # not take the place of a check whose message may have arrived.
   def problem_verdict(problem)
     return check_in_words(problem) if problem.checking?
-    return obstacle_in_words(problem.cause, problem.obstacle) if problem.obstacle
+    return safe_join([ (check_in_words(problem) if said_by_check?(problem)), obstacle_in_words(problem.cause, problem.obstacle) ].compact, " ") if problem.obstacle
 
     check_in_words(problem) || check_in_advance(problem)
   end
@@ -193,10 +194,10 @@ module CausesHelper
       "Its last answer was #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
     end
 
-    # Of the newest failure, or of the message of a check. A card says it once: after a check failed, for its message, if
-    # that may have arrived, and else for the newest failure.
+    # Of any try of the newest failure, or of the message of a check. A card says it once: after a check failed, for its
+    # message, if that may have arrived, and else for the newest failure.
     def lost_answer(problem, check: nil)
-      attempt = check ? check.delivery&.attempts&.last&.then { it if it.sent_at >= check.created_at } : problem.newest_attempt
+      attempt = check ? check.delivery&.attempts&.last&.then { it if it.sent_at >= check.created_at } : problem.newest&.attempts&.find(&:answer_lost?)
 
       "#{lost_answer_in_words(problem.target)} " if attempt&.answer_lost?
     end
