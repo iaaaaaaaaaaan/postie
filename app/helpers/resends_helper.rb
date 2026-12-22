@@ -16,10 +16,12 @@ module ResendsHelper
     end
   end
 
-  # What a person would want to know before, as these can fail or wait again.
+  # What a person would want to know before, as these can fail or wait again. What fails at a destination fails for every event
+  # that goes there, and what fails at a connection only for the events that failed for it.
   def part_warnings(part)
     connection, destination, one = part.connection, part.connection.destination, part.ids.one?
-    problem = problems.find { it.state == :failing && (it.cause.destination == destination || it.cause.connection == connection) }
+    causes = Delivery.where(id: part.ids).distinct.pluck(:cause_id)
+    problem = problems.find { it.state == :failing && (it.cause.destination == destination || (it.cause.connection && causes.include?(it.cause.id))) }
 
     [
       ("#{connection.name} is paused, so #{one ? "it waits" : "they wait"} until someone resumes it." if connection.paused?),
