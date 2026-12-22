@@ -168,7 +168,7 @@ module CausesHelper
     def message_advice(problem)
       stopped = problem.cause.deliveries.failed.where(last_error: Transform::OUT_OF_MEMORY).count
 
-      if stopped.zero? then "Change the connection so that it makes a message of them. Another try gets the same result, so postie makes none."
+      if stopped.zero? then "Change the connection so that it makes a message of #{problem.failed == 1 ? "it" : "them"}. Another try gets the same result, so postie makes none."
       elsif stopped == problem.failed then "Give postie's server more memory, then send #{stopped == 1 ? "it" : "them"} again. postie makes no other try by itself."
       else
         others = problem.failed - stopped
