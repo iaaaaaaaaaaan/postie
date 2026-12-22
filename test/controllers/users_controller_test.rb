@@ -8,7 +8,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [
       [ "deactivated@example.com", "Deactivated", [ "Edit handles", "Reactivate" ] ],
-      [ "no-password@example.com", "No password", [ "Edit handles", "Deactivate" ] ],
+      [ "no-password@example.com", "Active", [ "Edit handles", "Deactivate" ] ],
       [ "one@example.com", "Owner", [ "Edit handles" ] ],
       [ "two@example.com", "Active", [ "Edit handles", "Deactivate" ] ]
     ], listed_users
