@@ -12,7 +12,7 @@ class FirstRun
       elsif message then :done
       elsif sources.none? then :source
       elsif events.none? then :event
-      elsif connections.none? then :place
+      elsif connection.nil? then :place
       else :message
       end
   end
@@ -41,7 +41,9 @@ class FirstRun
   end
 
   def connection
-    (message || delivery)&.connection || connections.order(:id).last
+    return @connection if defined?(@connection)
+
+    @connection = (message || delivery)&.connection || connections.order(:id).last
   end
 
   # What the next step is about: the event of the delivery, or else the newest one that can go out.
