@@ -30,6 +30,14 @@ module ActiveSupport
       ActionMailer::Base.perform_deliveries = true
     end
 
+    # In the block, SSO is off, as when OIDC_ISSUER is not set.
+    def without_sso
+      issuer, Rails.configuration.x.oidc.issuer = Rails.configuration.x.oidc.issuer, nil
+      yield
+    ensure
+      Rails.configuration.x.oidc.issuer = issuer
+    end
+
     # In the block, Rails checks the token and the Origin of a form, as in production.
     def with_forgery_protection
       ActionController::Base.allow_forgery_protection = true

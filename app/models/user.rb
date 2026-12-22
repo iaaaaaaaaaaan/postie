@@ -7,7 +7,7 @@ class User < ApplicationRecord
 
   before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
 
-  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer ]
+  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner ]
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 
@@ -17,24 +17,39 @@ class User < ApplicationRecord
   validates :password, presence: true, on: :set_password
   validates :password, length: { minimum: 12 }, confirmation: true, allow_nil: true
   validate { errors.add(:password, :password_too_long) if password && password.bytesize > MAX_PASSWORD_LENGTH_ALLOWED }
+  validates :deactivated_at, absence: true, if: :owner?
 
   scope :active, -> { where(deactivated_at: nil) }
   scope :with_password, -> { where.not(password_digest: nil) }
 
-  def self.create_first(email_address:, password:)
-    new(email_address:, password:).save!(context: :set_password) unless exists?
+  # The owner is an account, not a person, that a group mailbox can hold. It comes when none exists, also after SCIM made
+  # users. The address of a user is taken, so a person never becomes the owner.
+  def self.create_owner(email_address:, password:)
+    new(email_address:, password:, owner: true).save!(context: :set_password) unless exists?(owner: true)
   end
 
+  # SSO never finds the owner. A user that it finds has SSO in place of a password from then on, so the password goes, and
+  # every password link out there with it.
   def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:)
+    people = where(owner: false)
+
     transaction do
-      if user = lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
-        user unless user.deactivated_at?
-      elsif email_verified == true
-        # A first sign-in of the same subject can link the user while this lookup waits for the lock.
-        active.lock.find_by(email_address:, oidc_subject: nil)&.tap { |user| Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject) } } ||
-          active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
+      user = if linked = people.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
+        linked unless linked.deactivated_at?
+      elsif email_verified.to_s != "false"
+        # postie takes the address from its one issuer, unless the issuer says that it has not verified it. Some identity
+        # providers send no email_verified, and some send it as a string. A first sign-in of the same subject can link the
+        # user while this lookup waits for the lock.
+        people.active.lock.find_by(email_address:, oidc_subject: nil) || people.active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
       end
+
+      user&.tap { Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil) } }
     end
+  end
+
+  # With SSO on, everyone but the owner signs in with SSO alone, and only the owner adds, deactivates or reactivates users.
+  def under_sso?
+    !owner? && Rails.configuration.x.oidc.issuer.present?
   end
 
   # A handle for every kind, as a form needs them, with those that the user does not have yet.
@@ -91,7 +106,12 @@ class User < ApplicationRecord
   end
 
   def refusal_for(person, values)
-    "You cannot deactivate yourself." if person == self && values["deactivated_at"]
+    return unless values.key?("deactivated_at")
+
+    if person.under_sso? then "Only the owner deactivates or reactivates users while SSO is on."
+    elsif values["deactivated_at"] && owner? then "The owner cannot be deactivated."
+    elsif values["deactivated_at"] && person == self then "You cannot deactivate yourself."
+    end
   end
 
   private

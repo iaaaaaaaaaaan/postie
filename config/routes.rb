@@ -3,6 +3,7 @@ Rails.application.routes.draw do
 
   if Rails.configuration.x.oidc.issuer
     get "auth/oidc/callback", to: "sessions/oidc#create"
+    get "auth/oidc/initiate", to: "sessions/oidc#initiate"
     get "auth/failure", to: "sessions/oidc#failure"
   end
 

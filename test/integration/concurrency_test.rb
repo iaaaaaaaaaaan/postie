@@ -6,16 +6,19 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
 
   self.use_transactional_tests = false
 
-  setup { @user = users(:one) }
+  # Without SSO, a password signs this user in.
+  setup { @user = users(:two) }
   teardown { Session.destroy_all }
 
   test "a link works once, even for two requests at the same moment" do
     token = @user.password_reset_token
     passwords = [ "first password", "second password" ]
 
-    locations = while_user_is_locked do
-      passwords.map do |password|
-        start_request :put, password_path(token), user: { password:, password_confirmation: password }
+    locations = without_sso do
+      while_user_is_locked do
+        passwords.map do |password|
+          start_request :put, password_path(token), user: { password:, password_confirmation: password }
+        end
       end
     end
 
@@ -28,7 +31,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     "the user is deactivated" => -> { @user.deactivate }
   }.each do |event, change|
     test "sign-in fails when #{event} before it ends" do
-      locations = while_user_is_locked(change) { [ start_sign_in ] }
+      locations = without_sso { while_user_is_locked(change) { [ start_sign_in ] } }
 
       assert_equal [ new_session_path ], locations
       assert_empty @user.sessions
@@ -46,7 +49,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
   end
 
   test "sign-in waits for an unrelated change" do
-    locations = while_user_is_locked(-> { @user.touch }) { [ start_sign_in ] }
+    locations = without_sso { while_user_is_locked(-> { @user.touch }) { [ start_sign_in ] } }
 
     assert_equal [ root_path ], locations
     assert_equal 1, @user.sessions.count

@@ -4,9 +4,9 @@
 
 ## Sub-features
 
-- `users-list` shows each user with a status: **Active**, **No password**, or **Deactivated**.
+- `users-list` shows each user with a status: **Owner**, **Active**, **No password**, or **Deactivated**.
 - `users-add` adds a user by email address and mails a password link to that address.
-- `users-deactivate` turns off the access of a user at once. You cannot deactivate yourself.
+- `users-deactivate` turns off the access of a user at once. You cannot deactivate yourself, and nobody deactivates the owner. With SSO on, only the owner adds, deactivates or reactivates users. [SSO](./sso.md) covers that.
 - `users-reactivate` turns the access back on.
 - `users-handles` keeps the names that a user has in other tools, such as a GitHub login. [Chats and mail](./chats.md) covers what they are for.
 - `users-phone` shows the list without horizontal scrolling, with the navigation at the bottom.

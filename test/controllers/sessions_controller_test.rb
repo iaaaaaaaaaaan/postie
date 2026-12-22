@@ -19,6 +19,45 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to root_path
     assert cookies[:session_id]
+    assert_equal [ "password" ], @user.sessions.pluck(:signed_in_with)
+  end
+
+  test "each sign-in of the owner mails the address of the owner" do
+    mail = capture_emails do
+      post session_path, params: { email_address: @user.email_address, password: "password" }, headers: { "User-Agent" => "Firefox/150.0", "REMOTE_ADDR" => "203.0.113.7" }
+    end.sole
+
+    assert_equal [ "one@example.com" ], mail.to
+    assert_equal "Someone signed in to Postie as the owner", mail.subject
+    [ mail.text_part, mail.html_part ].each do |part|
+      assert_match(/from 203\.0\.113\.7, with Firefox\/150\.0\./, part.decoded)
+      assert_includes part.decoded, "http://example.com/passwords/new"
+    end
+  end
+
+  test "a sign-in of anyone else mails nobody" do
+    without_sso do
+      assert_no_emails { post session_path, params: { email_address: users(:two).email_address, password: "password" } }
+    end
+    assert_redirected_to root_path
+  end
+
+  test "with SSO on, create refuses the right password of anyone but the owner, as it refuses a wrong one or an unknown address" do
+    answers = { "two@example.com" => "password", "one@example.com" => "wrong", "missing@example.com" => "password" }.map do |email_address, password|
+      post session_path, params: { email_address:, password: }
+      [ response.location, flash[:alert] ]
+    end
+
+    assert_equal [ [ new_session_url, "Try another email address or password." ] ] * 3, answers
+    assert_nil cookies[:session_id]
+    assert_empty users(:two).sessions
+  end
+
+  test "with SSO off, create signs in anyone with the right password" do
+    without_sso { post session_path, params: { email_address: users(:two).email_address, password: "password" } }
+
+    assert_redirected_to root_path
+    assert_equal [ "password" ], users(:two).sessions.pluck(:signed_in_with)
   end
 
   test "create sets a cookie that lasts as long as the session" do

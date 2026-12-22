@@ -24,6 +24,22 @@ class OidcCodeFlowTest < ActionDispatch::IntegrationTest
     assert_equal 1, users(:no_password).sessions.count
   end
 
+  test "an identity provider that sends no email_verified links the user" do
+    post "/auth/oidc"
+    get URI(@provider.sign_in(response.location, sub: "jun", email: "no-password@example.com")).request_uri
+
+    assert_redirected_to root_path
+    assert_equal "jun", users(:no_password).reload.oidc_subject
+  end
+
+  test "an identity provider that sends email_verified as the string false links no user" do
+    post "/auth/oidc"
+    get URI(@provider.sign_in(response.location, sub: "jun", email: "no-password@example.com", email_verified: "false")).request_uri
+
+    assert_redirected_to new_session_path
+    assert_nil users(:no_password).reload.oidc_subject
+  end
+
   test "an identity provider that never answers holds a sign-in for 5 seconds" do
     silent = RawServer.new { |client| client.readpartial(10_000) && sleep }
     post "/auth/oidc"

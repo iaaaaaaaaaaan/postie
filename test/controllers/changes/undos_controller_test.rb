@@ -148,14 +148,29 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a person cannot undo what they could not do on the page" do
-    Current.set(actor: users(:two)) { users(:one).tap(&:deactivate).reactivate }
-    sign_in_as users(:one)
-    get changes_path
+    Current.set(actor: users(:one)) { users(:two).tap(&:deactivate).reactivate }
+    sign_in_as users(:two)
+    without_sso { get changes_path }
     assert_select ".change-note", /No undo: You cannot deactivate yourself\./
 
-    post change_undo_path(Change.last)
+    without_sso { post change_undo_path(Change.last) }
     assert_equal "You cannot deactivate yourself.", flash[:alert]
-    assert_not users(:one).reload.deactivated_at?
+    assert_not users(:two).reload.deactivated_at?
+  end
+
+  test "with SSO on, only the owner takes back a deactivation or a reactivation" do
+    Current.set(actor: users(:one)) { users(:no_password).deactivate }
+    sign_in_as users(:two)
+    get changes_path
+    assert_select ".change-note", /No undo: Only the owner deactivates or reactivates users while SSO is on\./
+
+    post change_undo_path(Change.last)
+    assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]
+    assert users(:no_password).reload.deactivated_at?
+
+    sign_in_as users(:one)
+    post change_undo_path(Change.last)
+    assert_not users(:no_password).reload.deactivated_at?
   end
 
   test "a change that the log no longer has" do

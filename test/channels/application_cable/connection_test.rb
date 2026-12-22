@@ -15,6 +15,15 @@ class ApplicationCable::ConnectionTest < ActionCable::Connection::TestCase
     assert_reject_connection { connect }
   end
 
+  test "with SSO on, rejects a password session of anyone but the owner" do
+    cookies.signed[:session_id] = users(:two).sessions.create!(signed_in_with: :password).id
+    assert_reject_connection { connect }
+
+    cookies.signed[:session_id] = users(:two).sessions.create!(signed_in_with: :sso).id
+    connect
+    assert_equal users(:two), connection.current_user
+  end
+
   test "rejects a visitor" do
     assert_reject_connection { connect }
   end

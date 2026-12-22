@@ -202,18 +202,20 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
   test "Okta, another program that speaks SCIM, a password link and a first sign-in with SSO name who made the change" do
     Rails.configuration.x.scim.token = "scim-token"
-    body = { Operations: [ { op: "replace", path: "active", value: false } ] }.to_json
-    { "Okta SCIM Client 1.0.0" => users(:one), "provisioner/2" => users(:two) }.each do |agent, user|
+    { "Okta SCIM Client 1.0.0" => [ users(:two), false ], "provisioner/2" => [ users(:deactivated), true ] }.each do |agent, (user, active)|
+      body = { Operations: [ { op: "replace", path: "active", value: active } ] }.to_json
       patch scim_user_path(user), params: body, headers: { "Authorization" => "Bearer scim-token", "Content-Type" => "application/scim+json", "User-Agent" => agent }
       assert_response :ok
     end
-    patch password_path(users(:no_password).password_reset_token), params: { user: { password: "a long password", password_confirmation: "a long password" } }
+    without_sso { patch password_path(users(:no_password).password_reset_token), params: { user: { password: "a long password", password_confirmation: "a long password" } } }
+    User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
     User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
 
     assert_equal [
-      [ "Okta", "deactivated", "one@example.com" ], [ "SCIM", "deactivated", "two@example.com" ],
+      [ "Okta", "deactivated", "two@example.com" ], [ "SCIM", "reactivated", "deactivated@example.com" ],
       [ "no-password@example.com", "set the password of", "no-password@example.com" ], [ "no-password@example.com", "linked SSO to", "no-password@example.com" ]
     ], Change.order(:id).map { [ it.actor_name, it.did, it.subject_name ] }
+    assert_equal [ "Password", "SSO" ], Change.last.aspects.map(&:label)
   ensure
     Rails.configuration.x.scim.token = nil
   end

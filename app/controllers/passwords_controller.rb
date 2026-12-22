@@ -37,9 +37,14 @@ class PasswordsController < ApplicationController
   end
 
   private
+    # A link that went out before SSO came on works no more.
     def set_user_by_token
       @user = User.active.lock.find_by_password_reset_token(params[:token])
 
-      redirect_to new_password_path, alert: "Password link is invalid or has expired. Ask for a new one." unless @user
+      if @user.nil?
+        redirect_to new_password_path, alert: "Password link is invalid or has expired. Ask for a new one."
+      elsif @user.under_sso?
+        redirect_to new_session_path, alert: "You sign in with SSO now, so this password link works no more."
+      end
     end
 end

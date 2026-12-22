@@ -1,7 +1,13 @@
 require "test_helper"
 
+# Without SSO, where everyone has a password. test/integration/sso_only_sign_in_test.rb has the links with SSO on.
 class PasswordsControllerTest < ActionDispatch::IntegrationTest
-  setup { @user = users(:no_password) }
+  setup do
+    @user = users(:no_password)
+    @issuer, Rails.configuration.x.oidc.issuer = Rails.configuration.x.oidc.issuer, nil
+  end
+
+  teardown { Rails.configuration.x.oidc.issuer = @issuer }
 
   test "new" do
     get new_password_path

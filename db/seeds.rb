@@ -8,19 +8,19 @@
 #     MovieGenre.find_or_create_by!(name: genre_name)
 #   end
 
-unless User.exists?
-  email_address, password = ENV.values_at("POSTIE_ADMIN_EMAIL", "POSTIE_ADMIN_PASSWORD").map(&:presence)
+unless User.exists?(owner: true)
+  email_address, password = ENV.values_at("POSTIE_OWNER_EMAIL", "POSTIE_OWNER_PASSWORD").map(&:presence)
 
   if email_address && password
     begin
-      User.create_first(email_address:, password:)
+      User.create_owner(email_address:, password:)
     rescue ActiveRecord::RecordInvalid => error
-      abort "Cannot create the first user. #{error.record.errors.full_messages.to_sentence}."
+      abort "Cannot create the owner. #{error.record.errors.full_messages.to_sentence}."
     end
-    puts "Created the first user, #{email_address}."
+    puts "Created the owner, #{email_address}."
   elsif email_address || password
-    abort "Cannot create the first user. Set both POSTIE_ADMIN_EMAIL and POSTIE_ADMIN_PASSWORD."
+    abort "Cannot create the owner. Set both POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD."
   else
-    puts "No user exists. Set POSTIE_ADMIN_EMAIL and POSTIE_ADMIN_PASSWORD, and run bin/rails db:seed to create the first user."
+    puts "No owner exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the owner."
   end
 end

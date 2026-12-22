@@ -3,7 +3,7 @@ require "test_helper"
 class PasswordsMailerTest < ActionMailer::TestCase
   test "reset mails a link that sets the password of the user" do
     user = users(:no_password)
-    mail = PasswordsMailer.reset(user)
+    mail = without_sso { PasswordsMailer.reset(user).message }
 
     assert_equal "Set your Postie password", mail.subject
     assert_equal [ "no-password@example.com" ], mail.to
@@ -18,5 +18,10 @@ class PasswordsMailerTest < ActionMailer::TestCase
 
   test "reset without a user mails nothing" do
     assert_no_emails { PasswordsMailer.reset(nil).deliver_now }
+  end
+
+  test "with SSO on, reset mails the owner alone" do
+    assert_no_emails { PasswordsMailer.reset(users(:two)).deliver_now }
+    assert_emails(1) { PasswordsMailer.reset(users(:one)).deliver_now }
   end
 end

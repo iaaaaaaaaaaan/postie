@@ -1,0 +1,3 @@
+<% content_for :title, "Sign in" %>
+<%# Turbo cannot follow the redirect to the identity provider. Without JavaScript, the button waits for a click. %>
+<%= ui_button "Sign in with SSO", href: "/auth/oidc", method: :post, variant: :primary, data: { turbo: false, controller: "submit-on-connect" } %>

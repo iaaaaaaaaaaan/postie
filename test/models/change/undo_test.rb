@@ -238,7 +238,7 @@ class Change::UndoTest < ActiveSupport::TestCase
     mina.deactivate
     mina.reactivate
 
-    assert_equal "You cannot deactivate yourself.", Change::Undo.new(Change.last, by: mina).run
+    assert_equal "You cannot deactivate yourself.", without_sso { Change::Undo.new(Change.last, by: mina).run }
     assert_not mina.reload.deactivated_at?
   end
 

@@ -225,7 +225,7 @@ class ChangesTest < ApplicationSystemTestCase
       assert_text "deploys is deleted in"
 
       Session.delete_all
-      assert_field "Email address", wait: 10
+      assert_button "Sign in with SSO", wait: 10
     end
   end
 

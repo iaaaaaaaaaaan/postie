@@ -17,10 +17,10 @@
   <p>This page stands in for the sign-in page of Okta or another OpenID Connect provider. Only the <code>oidc</code> service of <code>compose.dev.yaml</code> serves it. In production, <b>Sign in with SSO</b> leads to the sign-in page of your provider.</p>
   <form method="post">
     <label for="username">Subject</label>
-    <input id="username" name="username" value="admin" required autofocus>
+    <input id="username" name="username" value="ada" required autofocus>
     <label for="claims">Claims</label>
-    <textarea id="claims" name="claims" rows="3">{"email": "admin@example.com", "email_verified": true}</textarea>
-    <p>The first sign-in links the Postie user with this verified email address to the subject. Later sign-ins find that user by the subject, so keep the same subject for the same user.</p>
+    <textarea id="claims" name="claims" rows="3">{"email": "ada@example.com", "email_verified": true}</textarea>
+    <p>The first sign-in links the Postie user with this verified email address to the subject. Later sign-ins find that user by the subject, so keep the same subject for the same user. The owner never signs in here, so add this user in Postie first, as the owner.</p>
     <button>Sign-in</button>
   </form>
 </body>

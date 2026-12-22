@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_142427) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_150758) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -214,6 +214,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_142427) do
     t.string "user_agent"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "signed_in_with", default: "password", null: false
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
@@ -260,8 +261,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_142427) do
     t.datetime "updated_at", null: false
     t.string "oidc_issuer"
     t.string "oidc_subject"
+    t.boolean "owner", default: false, null: false
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
     t.index ["oidc_issuer", "oidc_subject"], name: "index_users_on_oidc_issuer_and_oidc_subject", unique: true
+    t.index ["owner"], name: "index_users_on_owner", unique: true, where: "owner"
   end
 
   create_table "watch_looks", force: :cascade do |t|

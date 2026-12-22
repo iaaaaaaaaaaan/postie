@@ -45,13 +45,13 @@ env:
     - CACHE_DATABASE_URL
     - QUEUE_DATABASE_URL
     - CABLE_DATABASE_URL
-    # The first user, with POSTIE_ADMIN_EMAIL below. postie creates it when it initializes its databases.
+    # The owner, with POSTIE_OWNER_EMAIL below. postie creates it when it initializes its databases.
     # To create it later, deploy with both and run: bin/kamal app exec --primary --reuse "bin/rails db:seed"
-    # - POSTIE_ADMIN_PASSWORD
+    # - POSTIE_OWNER_PASSWORD
   clear:
     BASE_URL: https://app.example.com
 
-    # POSTIE_ADMIN_EMAIL: admin@example.com
+    # POSTIE_OWNER_EMAIL: postie-owner@example.com
     # SMTP_ADDRESS: smtp.example.com
     # MAILER_FROM_ADDRESS: postie@example.com
     # OIDC_ISSUER: https://sso.example.com

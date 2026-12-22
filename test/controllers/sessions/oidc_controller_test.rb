@@ -1,16 +1,18 @@
 require "test_helper"
 
 class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
-  REFUSAL = "Your SSO account has no access to Postie. Ask a Postie user to add you."
+  REFUSAL = "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
 
   teardown { OmniAuth.config.mock_auth[:oidc] = nil }
 
-  test "the first sign-in links the user with the verified email address" do
-    sign_in_with_sso subject: "jun", email: "No-Password@Example.com"
+  { "email_verified true" => true, "email_verified as the string true" => "true", "no email_verified" => nil }.each do |claim, email_verified|
+    test "the first sign-in links the user by email address with #{claim}" do
+      sign_in_with_sso(subject: "jun", email: "No-Password@Example.com", email_verified:)
 
-    assert_redirected_to root_path
-    assert_signed_in_as "no-password@example.com"
-    assert_equal [ "https://idp.example.com", "jun" ], users(:no_password).reload.values_at(:oidc_issuer, :oidc_subject)
+      assert_redirected_to root_path
+      assert_signed_in_as "no-password@example.com"
+      assert_equal [ "https://idp.example.com", "jun" ], users(:no_password).reload.values_at(:oidc_issuer, :oidc_subject)
+    end
   end
 
   test "a later sign-in finds the user by the subject, even after the email address changes in postie" do
@@ -26,7 +28,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
 
   test "the sign-in leads back to the screen that the visitor asked for" do
     get users_path
-    sign_in_with_sso subject: "one", email: "one@example.com"
+    sign_in_with_sso subject: "two", email: "two@example.com"
 
     assert_redirected_to users_url
   end
@@ -34,7 +36,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   {
     "an unknown email address" => [ "missing@example.com", true ],
     "an email address that is not verified" => [ "no-password@example.com", false ],
-    "an email address with no verification" => [ "no-password@example.com", nil ],
+    "an email address that is not verified, as a string" => [ "no-password@example.com", "false" ],
     "a deactivated user" => [ "deactivated@example.com", true ]
   }.each do |claims, (email, email_verified)|
     test "sign-in refuses #{claims}" do
@@ -96,8 +98,63 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_select "[autofocus]", count: 0
   end
 
+  test "the owner is outside SSO: no sign-in finds it by its address, or by a subject that it had" do
+    sign_in_with_sso subject: "kim", email: "one@example.com"
+    assert_refused
+    assert_nil users(:one).reload.oidc_subject
+
+    users(:one).update!(oidc_issuer: "https://idp.example.com", oidc_subject: "kim")
+    sign_in_with_sso subject: "kim", email: "one@example.com"
+    assert_refused
+  end
+
+  test "a sign-in with SSO takes the password away, and every password link with it" do
+    token = users(:two).password_reset_token
+
+    sign_in_with_sso subject: "two", email: "two@example.com"
+
+    assert_redirected_to root_path
+    assert_nil users(:two).reload.password_digest
+    assert_nil User.find_by_password_reset_token(token)
+    assert_equal "two@example.com", Change.where(subject: users(:two)).last.actor_name
+  end
+
+  test "a sign-in with SSO makes a session that says so" do
+    sign_in_with_sso subject: "two", email: "two@example.com"
+
+    assert_equal [ "sso" ], users(:two).sessions.pluck(:signed_in_with)
+  end
+
+  test "the address for the dashboard of the identity provider shows the button for SSO, with its token" do
+    with_forgery_protection { get "/auth/oidc/initiate", params: { iss: "https://idp.example.com/oauth2/default" } }
+
+    assert_response :success
+    assert_select "form[action='/auth/oidc'][method=post]" do
+      assert_select "input[name=authenticity_token]"
+      assert_select "button", "Sign in with SSO"
+    end
+  end
+
+  test "the address for the dashboard sends a link from another identity provider to the sign-in page" do
+    [ "https://other.example.com", "https://idp.example.com.other.example.com", "not a URL" ].each do |iss|
+      get "/auth/oidc/initiate", params: { iss: }
+
+      assert_redirected_to new_session_path
+      assert_equal "That link is from an identity provider that Postie does not use.", flash[:alert]
+    end
+  end
+
+  test "the address for the dashboard keeps the session of a signed-in user" do
+    sign_in_as users(:two)
+
+    assert_no_difference -> { Session.count } do
+      get "/auth/oidc/initiate", params: { iss: "https://idp.example.com" }
+    end
+    assert_redirected_to root_path
+  end
+
   test "the log has no authorization code" do
-    OmniAuth.config.mock_auth[:oidc] = auth_hash(subject: "one", email: "one@example.com")
+    OmniAuth.config.mock_auth[:oidc] = auth_hash(subject: "two", email: "two@example.com")
 
     log = capture_log { get "/auth/oidc/callback?code=a-secret-code&state=a-state" }
 
@@ -115,7 +172,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     end
 
     def auth_hash(subject:, email:, email_verified: true)
-      OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { email:, email_verified: })
+      OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { email:, email_verified: }.compact)
     end
 
     def assert_signed_in_as(email_address)

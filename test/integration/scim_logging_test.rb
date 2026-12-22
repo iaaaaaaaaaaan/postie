@@ -8,7 +8,7 @@ class ScimLoggingTest < ActionDispatch::IntegrationTest
 
   # Each email address has "hidden" in its local part, because the path of a request holds it percent-encoded.
   test "the log has no email address and no token from SCIM" do
-    user = users(:one)
+    user = users(:two)
 
     log = capture_log do
       get scim_users_path(filter: 'userName eq "Hidden.Filter@example.com"', startIndex: 1, count: 100), headers: okta_headers
