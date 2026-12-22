@@ -70,7 +70,7 @@ module CausesHelper
     when "message" then message_advice(problem)
     when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."
     when "moved" then "It goes to #{problem.target.name} now. What failed at the old destination can go there too."
-    when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless said_by_check?(problem))
+    when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless problem.check&.may_have_arrived?)
     end
   end
 
@@ -104,7 +104,7 @@ module CausesHelper
   # not take the place of a check whose message may have arrived.
   def problem_verdict(problem)
     return check_in_words(problem) if problem.checking?
-    return safe_join([ (check_in_words(problem) if said_by_check?(problem)), obstacle_in_words(problem.cause, problem.obstacle) ].compact, " ") if problem.obstacle
+    return safe_join([ (check_in_words(problem) if problem.check&.may_have_arrived?), obstacle_in_words(problem.cause, problem.obstacle) ].compact, " ") if problem.obstacle
 
     check_in_words(problem) || check_in_advance(problem)
   end
@@ -164,9 +164,8 @@ module CausesHelper
   end
 
   private
-    # More memory helps a transform that the server stopped, and nothing else that failed for the connection.
     def message_advice(problem)
-      stopped = problem.cause.deliveries.failed.where(last_error: Transform::OUT_OF_MEMORY).count
+      stopped = problem.out_of_memory
 
       if stopped.zero? then "Change the connection so that it makes a message of #{problem.failed == 1 ? "it" : "them"}. Another try gets the same result, so postie makes none."
       elsif stopped == problem.failed then "Give postie's server more memory, then send #{stopped == 1 ? "it" : "them"} again. postie makes no other try by itself."
@@ -210,15 +209,6 @@ module CausesHelper
     # Of any try of the newest failure, or of the message of a check. A card says it once: after a check failed, for its
     # message, if that may have arrived, and else for the newest failure.
     def lost_answer(problem, check: nil)
-      attempt = check ? check.delivery&.attempts&.last&.then { it if it.sent_at >= check.created_at } : problem.newest&.attempts&.find(&:answer_lost?)
-
-      "#{lost_answer_in_words(problem.target)} " if attempt&.answer_lost?
-    end
-
-    # Whether the verdict of a check that failed says that its message may have arrived: its answer got lost, or postie stopped
-    # before the answer, and then kept no try.
-    def said_by_check?(problem)
-      check = problem.check
-      check&.error.present? && (check.error == Cause::Check::STOPPED || lost_answer(problem, check:).present?)
+      "#{lost_answer_in_words(problem.target)} " if check ? check.answer_lost? : problem.newest&.answer_lost?
     end
 end

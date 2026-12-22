@@ -95,6 +95,11 @@ module Delivery::Again
       end
   end
 
+  # A try went out and no answer came, so its message can be there all the same. It goes again under its own ID for that.
+  def answer_lost?
+    attempts.any?(&:answer_lost?)
+  end
+
   # Sends one that failed or waits, for a check of its cause. Gives the outcome with the time, or the result of the transform when
   # there is no message, or nil when another job has it. Only a message that arrived changes it. The block gets the first two
   # in the same transaction.
