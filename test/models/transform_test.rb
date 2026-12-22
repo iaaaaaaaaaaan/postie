@@ -194,6 +194,15 @@ class TransformTest < ActiveSupport::TestCase
     end
   end
 
+  test "a flow that reads keys of a large text gets no text" do
+    flow, event = send_flow(text("Lines: "), each("body", text("["), value("id"), text("]")), value("body.id")), envelope("#{"step passed\n" * 250_000}✓")
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_equal run_flow(flow, event), run_flow(flow, event, large: true)
+    end
+    assert_equal sent("Lines: []"), run_flow(flow, event)
+  end
+
   test "a flow that writes a large value out whole, to a kind that sends it uncut, sends what it would send with the whole event" do
     items = Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0, "note" => "“#{it}”" } }
     flow = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { body: [ text("{\"order\":"), value("body.order"), text(",\"items\":"), value("body.items"), text("}") ] } } ] }

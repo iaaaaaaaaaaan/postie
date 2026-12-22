@@ -322,6 +322,9 @@ module Transform
         when Hash
           own = reads.kids.each_with_object({}) { |(key, kid), out| out[key] = project(value[key], kid, uncut) if value.key?(key) }
           reads.items ? merge(own, project(value, reads.items, uncut)) : own
+        # A flow finds no key in a text, so any text can stand for one that it reads only by keys. For each takes a text as
+        # its one item.
+        when String then reads.items ? project(value, reads.items, uncut) : ""
         else value
         end
       end
