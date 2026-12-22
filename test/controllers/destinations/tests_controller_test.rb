@@ -50,6 +50,16 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a test of a flow that sends the event as it is sends its body as it came" do
+    endpoint = start_endpoint
+    events(:push).update!(body: %({ "ref": "refs/heads/main", "size": 1.0, "id": 12345678901234567890 }))
+
+    send_test forward(url: endpoint.url), Transform.starter("http")
+
+    assert_equal "send", response.parsed_body["status"]
+    assert_equal events(:push).body, endpoint.requests.pop(true).body
+  end
+
   test "Slack says what it does not like" do
     endpoint = start_endpoint { [ 403, {}, [ "invalid_token" ] ] }
     destination = Destination::Slack.create!(name: "alerts", webhook_url: "#{endpoint.url}/services/T000/B000/secret")

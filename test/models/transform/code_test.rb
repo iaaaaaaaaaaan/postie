@@ -116,6 +116,82 @@ class Transform::CodeTest < ActiveSupport::TestCase
       run_code("return { body: 'x'.repeat(80_000_000).length }", large: true).message
   end
 
+  test "code on a large event reads only what it reads, and a body of it that code did not change goes out as it is" do
+    event = envelope_of({ "id" => "evt_1", "items" => Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0 } } })
+    sent = { "body" => { "id" => "evt_1", "count" => 20_000, "items" => event[:body]["items"].map { it.merge("price" => 1) } } }
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_equal "SKU-7 of 20000", run_code("return { text: `${body.items[7].sku} of ${body.items.length}` }", event, "slack", large: true).payload["text"]
+      assert_equal sent, run_code("return { body: { id: body.id, count: body.items.length, items: body.items } }", event, large: true).payload
+      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/,
+        run_code("return { body: JSON.stringify(body).length }", event, large: true).message)
+    end
+    # Few items, since code that changes a list reads all of it, in parts.
+    stub_const(Transform, :CODE_READS_WHOLE, 0) do
+      changed = run_code("body.items[0].sku += '!'; return { body }", envelope_of({ "items" => event[:body]["items"].first(2_000) }), large: true)
+      assert_equal [ "SKU-0!", "SKU-1999" ], changed.payload["body"]["items"].values_at(0, -1).pluck("sku")
+    end
+  end
+
+  test "code on a large event gets a long text only when it reads it" do
+    # QuickJS keeps a text with a character outside Latin-1 in two bytes for each character.
+    event = envelope_of({ "status" => "passed", "log" => "#{"step passed\n" * 250_000}✓" })
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      assert_equal Transform::Sent.new({ "text" => "passed" }), run_code("return { text: body.status }", event, "slack", large: true)
+      assert_equal Transform::Sent.new({ "body" => { "status" => "passed" } }), run_code("delete body.log; return { body }", event, large: true)
+      assert_equal Transform::Sent.new({ "body" => { "status" => "passed", "log" => "cut" } }), run_code("body.log = 'cut'; return { body }", event, large: true)
+      # The detection of a source reads into the body, which goes out as a reference.
+      outcome = run_code("return { body }", event, large: true)
+      assert outcome == Transform::Sent.new({ "body" => event[:body] }), outcome.try(:message) || "The body is not the event."
+    end
+  end
+
+  test "code on a large event sends a long text that it returns unchanged as it is" do
+    log = "step passed\n" * 125_000
+    event = envelope_of({ "status" => "passed", "log" => log, "parts" => [ "short", log ] })
+
+    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
+      outcomes = [ run_code("return { body: body.log }", event, large: true), run_code("return { body: body.parts[1] }", event, large: true),
+        run_code("return { body }", envelope_of(log), large: true) ]
+      outcomes.each { |outcome| assert outcome == Transform::Sent.new({ "body" => log }), outcome.try(:message) || "The body is not the log." }
+    end
+  end
+
+  test "code on a large event that cuts a list by its length finds nothing past the cut, as on the event whole" do
+    log = "step passed\n" * 6_000
+    event = envelope_of({ "logs" => [ "short", log, log ], "steps" => Array.new(1_100) { it == 1_024 ? log : "step #{it}" } })
+    codes = [ "body.logs.length = 1; return { body: { past: String(body.logs[2]) } }",
+      "body.steps.length = 1; return { body: { past: String(body.steps[1024]) } }",
+      "Object.defineProperty(body.logs, 'length', { value: 1 }); return { body: { past: String(body.logs[1]) } }",
+      "body.logs.length = 1; return { body: { past: String(Object.getOwnPropertyDescriptor(body.logs, 2)) } }",
+      "body.logs.length = 1; body.logs.length = 3; return { body: JSON.stringify(body.logs) }" ]
+
+    stub_const(Transform, :CODE_READS_WHOLE, 0) do
+      codes.each { assert run_code(it, event, large: true) == run_code(it, event), it }
+    end
+  end
+
+  test "code that returns a large event with a list under events, which the detection of a source reads into, sends it as it is" do
+    event = envelope_of({ "events" => Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0 } } })
+    sent = { "body" => { "events" => event[:body]["events"].map { it.merge("price" => 1) } } }
+
+    stub_const(Transform, :CODE_READS_WHOLE, 0) do
+      outcome = stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) { run_code("return { body }", event, large: true) }
+      assert_equal sent, outcome.try(:payload), outcome.try(:message)
+
+      changed = run_code("body.events[0].sku += '!'; return { body }", envelope_of({ "events" => event[:body]["events"].first(2_000) }), large: true)
+      assert_equal [ "SKU-0!", "SKU-1999" ], changed.payload["body"]["events"].values_at(0, -1).pluck("sku")
+    end
+  end
+
+  test "a transform that the server stopped when it ran out of memory says so" do
+    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
+      assert_equal Transform::Failed.new("The transform stopped because the server ran out of memory."), run_code("return { body }")
+      assert_equal Transform::Failed.new("The transform stopped because the server ran out of memory."), Transform.run(Transform.starter("http"), envelope_of({}), "http", large: true)
+    end
+  end
+
   test "results that are too much together stop, so postie does not hold them all" do
     stub_const(Transform::Sandbox, :MAX_OUTPUT, 1.megabyte) do
       outcomes = Transform.run_all(code("return { body: 'x'.repeat(400_000) }"), Array.new(5) { envelope_of({}) }, "http")

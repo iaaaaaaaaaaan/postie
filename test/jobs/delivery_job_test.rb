@@ -495,6 +495,73 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ "40000000" ], texts_sent_to(slack)
   end
 
+  test "an event of more than 8 MB goes out, to an endpoint as it came and to Slack with what the flow reads of it" do
+    site, slack = start_endpoint, start_slack
+    Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
+    connect sources(:github), "#{slack.url}/services/deploys", transform: sending("Order ", { path: "body.order" }, ": ", { path: "body.items.length" }, " items")
+    body = %({ "order": 42, "total": 1.0, "items": [#{Array.new(90_000) { %({"sku":"SKU-#{it}","note":"#{"x" * 80}"}) }.join(",")}] })
+    assert_operator body.bytesize, :>, 8.megabytes
+
+    event = sources(:github).events.create!(headers: {}, body:)
+    run_due_jobs
+
+    assert_equal %w[ delivered delivered ], event.deliveries.order(:id).map(&:status)
+    assert_equal body, site.requests.pop(true).body
+    assert_equal [ "Order 42: 90000 items" ], texts_sent_to(slack)
+  end
+
+  test "a text webhook as large as postie takes goes out, though postie keeps it as longer JSON" do
+    site = start_endpoint
+    Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
+    row = %(1001,"Blue cotton shirt, ""slim fit""",19.99\n)
+    csv = (row * (Webhook::MAX_BODY_SIZE / row.bytesize + 1)).byteslice(0, Webhook::MAX_BODY_SIZE)
+
+    event = sources(:github).receive(Webhook.new(headers: { "content-type" => "text/plain" }, body: csv))
+    assert_operator event.body.bytesize, :>, Webhook::MAX_BODY_SIZE
+    run_due_jobs
+
+    assert_equal "delivered", event.deliveries.sole.status, event.deliveries.sole.last_error
+    assert_equal csv, site.requests.pop(true).body
+  end
+
+  test "a flow that sends the event as it is to a queue sends the JSON that it writes, which fits where the body as it came would not" do
+    endpoint = start_endpoint
+    queue = Destination::Sqs.create!(name: "orders", queue_url: "#{endpoint.url}/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")
+    Connection.create!(source: sources(:github), destination: queue, transform: Transform.starter("sqs"))
+    order = { "id" => "ord_1", "items" => Array.new(24_000) { { "sku" => "SKU-#{it}", "name" => "Café crème" } } }
+
+    [ JSON.pretty_generate(order), JSON.generate(order, ascii_only: true) ].each do |body|
+      assert_operator body.bytesize, :>, Destination::Sqs::SIZE
+      assert_operator JSON.generate(order).bytesize, :<, Destination::Sqs::SIZE - 1.kilobyte
+
+      event = sources(:github).events.create!(headers: {}, body:)
+      run_due_jobs
+
+      assert_equal "delivered", event.deliveries.sole.status, event.deliveries.sole.last_error
+      assert_equal JSON.generate(order), JSON.parse(endpoint.requests.pop(true).body)["MessageBody"]
+    end
+  end
+
+  test "a large event in the line of a destination waits while another large event is on its way" do
+    slack = start_slack
+    connect sources(:github), "#{slack.url}/services/deploys"
+    other = ActiveRecord::Base.connection_db_config.then { it.adapter_class.new(it.configuration_hash) }
+
+    stub_const(Transform, :LARGE_EVENT, 1.kilobyte) do
+      sources(:github).events.create!(headers: {}, body: %({"note":"#{"x" * 1.kilobyte}"}))
+      other.execute("SELECT pg_advisory_lock(#{Delivery::LARGE_TURN})")
+      jobs = Thread.new { run_due_jobs }
+
+      assert_nil jobs.join(1)
+      assert_empty slack.messages
+      other.execute("SELECT pg_advisory_unlock(#{Delivery::LARGE_TURN})")
+      assert jobs.join(10)
+    end
+    assert_equal [ "Hello" ], texts_sent_to(slack)
+  ensure
+    other&.disconnect!
+  end
+
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"

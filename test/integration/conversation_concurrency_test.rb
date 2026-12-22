@@ -188,11 +188,11 @@ class ConversationConcurrencyTest < ActiveSupport::TestCase
 
     # Yields a queue that says when the transform of a delivery has started. It ends with the next token of @gate.
     def with_gated_transform
-      run, gate, started = Transform.method(:run), @gate, Queue.new
-      Transform.define_singleton_method(:run) { |*args, **options| started << true and gate.pop and run.call(*args, **options) }
+      run, gate, started = Transform.method(:run_events), @gate, Queue.new
+      Transform.define_singleton_method(:run_events) { |*args, **options| started << true and gate.pop and run.call(*args, **options) }
       yield started
     ensure
-      Transform.define_singleton_method(:run, run)
+      Transform.define_singleton_method(:run_events, run)
     end
 
     def assert_second_waits_and_joins

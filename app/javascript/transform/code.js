@@ -31,7 +31,8 @@
     try { return value == null ? String(value) : text(value) } catch { return "[no text]" }
   }
 
-  function run(transform, input, edge) {
+  // `replacer` goes to the JSON.stringify that copies the output, see lazy.js.
+  function run(transform, input, edge, { replacer } = {}) {
     const bad = fault(transform, edge)
     if (bad) return { status: "error", message: bad.message }
 
@@ -43,7 +44,7 @@
     try {
       const output = compile(transform.code, edge)(input, input.body, input.headers, input.event, input.source, console, edge.helpers)
       if (output == null) return { status: "skip", logs }
-      if (typeof output === "object" && !Array.isArray(output)) return { status: "send", output: JSON.parse(JSON.stringify(output)), logs }
+      if (typeof output === "object" && !Array.isArray(output)) return { status: "send", output: JSON.parse(JSON.stringify(output, replacer)), logs }
       return { status: "error", message: `Return an object such as ${edge.returns}, or null to skip. The code returned ${Array.isArray(output) ? "a list" : `a ${typeof output}`}.`, logs }
     } catch (e) {
       return { status: "error", message: said(e, transform.code), logs }

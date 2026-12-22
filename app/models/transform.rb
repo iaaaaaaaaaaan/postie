@@ -5,7 +5,8 @@
 #
 # A transform is a flow of steps, or the body of a JavaScript function. Only the server runs the second, with
 # code.js, and in a process of its own (Transform::Sandbox). A flow goes there only with a large event, or with an envelope
-# that makes long code.
+# that makes long code. A large event goes there as it is, and QuickJS gets only what the transform reads of it
+# (Transform::Lazy).
 module Transform
   extend self
 
@@ -26,8 +27,21 @@ module Transform
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
   # A larger event gets a process of its own with more memory, one at a time, see LargeDeliveryJob.
   LARGE_EVENT_MEMORY_LIMIT = 64.megabytes
-  LARGEST_EVENT = 8.megabytes # of the body, since postie holds several copies of it while it transforms one
+  # Of the body as postie keeps it, which can be longer than the webhook: a text or a form becomes JSON, where a quote, a
+  # newline or a %22 takes up to twice its bytes. Only a text of other control characters takes more.
+  LARGEST_EVENT = 2 * Webhook::MAX_BODY_SIZE + 1.kilobyte
+  # Code that reads all of an event reads it faster whole, in QuickJS, than in parts. So it gets an event of up to this size
+  # whole, and in parts when that needs more than LARGE_EVENT_MEMORY_LIMIT, as a larger event does.
+  CODE_READS_WHOLE = 8.megabytes
   TOO_LARGE = "The event is too large to transform."
+  OUT_OF_MEMORY = "The transform stopped because the server ran out of memory."
+
+  # The kinds of destination that send the body as the transform writes it, uncut and without markup, as edges.js has them.
+  UNCUT = %w[ http s3 sqs ]
+  # Of those, the kinds to which a flow that sends the body of the event as it is sends it as it came. A queue takes 1 MiB of
+  # the JSON that the flow writes, without spaces, so it gets that JSON.
+  AS_IT_CAME_TO = %w[ http s3 ]
+  AS_IT_CAME = { "body" => [ { "t" => "value", "value" => { "path" => "body", "fns" => [] } } ] }
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
 
@@ -53,6 +67,7 @@ module Transform
     }
   JS
   CODE = script("code")
+  LAZY = [ CODE, script("lazy") ].join(";\n")
   READS = [ CODE, script("reads"), <<~JS ].join(";\n")
     function postieMissed(kind, transform, input, lost, moves, nonce, people) {
       return JSON.stringify(PostieReads.missed(kind, JSON.parse(transform), JSON.parse(input), JSON.parse(lost), JSON.parse(moves), nonce, JSON.parse(people)))
@@ -81,18 +96,30 @@ module Transform
   # Whether an event whose body has so many bytes is large. The job that delivers it and its transform both ask.
   def large?(bytes) = bytes > LARGE_EVENT
 
-  def run(transform, envelope, kind, **)
-    run_all(transform, [ envelope ], kind, **).sole
+  # The outcome for each event. A flow that sends the body as it is to a kind AS_IT_CAME_TO sends the body as it came,
+  # without a run. A large? event runs by itself, with more memory, and with only what the transform reads of it in QuickJS.
+  def run_events(transform, events, kind, line: false)
+    outcomes = events.map { too_large(it.body.bytesize) || (Sent.new(payload: { "body" => it.body }) if as_it_came?(transform, kind, it.body)) }
+    large, small = events.each_index.select { outcomes[it].nil? }.partition { large?(events[it].body.bytesize) }
+
+    large.each { outcomes[it] = run(transform, events[it].envelope_json, kind, line:, large: true) }
+    small.zip(run_all(transform, small.map { events[it].envelope }, kind, line:)) { |i, outcome| outcomes[i] = outcome } if small.any?
+    outcomes
   end
 
-  # The outcome of a transform for each envelope, with more memory when an event is large?. An envelope can come as its
-  # JSON, so that a large one is no tree of Ruby objects while the transform runs.
-  def run_all(transform, envelopes, kind, line: false, large: false)
+  # The outcome for an envelope, which can come as its JSON. A large one comes as JSON, so that it is no tree of Ruby objects
+  # while it waits for its transform.
+  def run(transform, envelope, kind, line: false, large: false)
+    large ? run_large(transform, envelope.is_a?(String) ? envelope : envelope.to_json, kind, line:) : run_all(transform, [ envelope ], kind, line:).sole
+  end
+
+  # The outcome of a transform for each envelope.
+  def run_all(transform, envelopes, kind, line: false)
     json = json_of(transform)
     people = people_for(json)
     calls = envelopes.map { [ "postieRun", kind, json, it.is_a?(String) ? it : it.to_json, SecureRandom.hex(8), people, line ] }
 
-    evaluate(calls, code: code?(transform), large:).map { |result| outcome_of(result) }
+    evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
   rescue Fault => fault
     envelopes.map { Failed.new(fault.message) }
   end
@@ -158,6 +185,32 @@ module Transform
       transform.is_a?(Hash) && transform["mode"] == "javascript"
     end
 
+    # A valid flow of one Send whose body is the body of the event, with no format, no other field and no thread, and a body
+    # that is an object or a list. The flow would write the same JSON, but in its own way: without spaces, with 1.0 as 1,
+    # with one of two keys of the same name, and with a large integer rounded.
+    def as_it_came?(transform, kind, body)
+      steps = transform["steps"] if transform.is_a?(Hash) && transform["mode"] == "visual" && !transform.key?("thread")
+      fields = steps.sole["fields"] if steps.is_a?(Array) && steps.one? && steps.sole.is_a?(Hash) && steps.sole["type"] == "send"
+
+      kind.in?(AS_IT_CAME_TO) && fields.is_a?(Hash) && fields.reject { |_, parts| parts == [] } == AS_IT_CAME && body.match?(/\A\s*[\[{]/) &&
+        validate(transform, kind).nil?
+    end
+
+    def run_large(transform, envelope, kind, line:)
+      json = json_of(transform)
+      run = { kind:, transform: json, nonce: SecureRandom.hex(8), people: people_for(json), line:, uncut: kind.in?(UNCUT) }
+
+      if code?(transform) && envelope.bytesize <= CODE_READS_WHOLE
+        whole = evaluate([ [ "postieRun", *run.values_at(:kind, :transform), envelope, *run.values_at(:nonce, :people, :line) ] ], code: true, memory_limit: LARGE_EVENT_MEMORY_LIMIT).sole
+        return outcome_of(whole) unless whole[:memory_limit]
+      end
+
+      evaluated = Sandbox.new(source: "#{SOURCE};\n#{LAZY}", time_limit: TIME_LIMIT, memory_limit: LARGE_EVENT_MEMORY_LIMIT).run_large(envelope, **run)
+      outcome_of(evaluated.merge(memory_limit: LARGE_EVENT_MEMORY_LIMIT, max_output: Sandbox::LARGE_MAX_OUTPUT))
+    rescue Fault => fault
+      Failed.new(fault.message)
+    end
+
     # As the editor writes and measures it. to_json would count a < as the 6 bytes of \u003c.
     def json_of(transform)
       JSON.generate(transform.as_json).tap do |json|
@@ -181,11 +234,11 @@ module Transform
 
     # Every argument goes into the code as a JSON string, which is also a JavaScript string. Long code goes to a process of
     # its own too, whatever memory it has. A fault of memory says how much there was.
-    def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT, shared: false, large: false)
+    def evaluate(calls, code: false, also: (CODE if code), time_limit: TIME_LIMIT, shared: false, memory_limit: MEMORY_LIMIT)
       codes = calls.map { |function, *arguments| "#{function}(#{arguments.map(&:to_json).join(", ")})" }
-      limits = { time_limit:, memory_limit: large ? LARGE_EVENT_MEMORY_LIMIT : MEMORY_LIMIT, shared: }
+      limits = { time_limit:, memory_limit:, shared: }
 
-      if code || large || codes.any? { it.bytesize > LARGE_EVENT }
+      if code || codes.any? { it.bytesize > LARGE_EVENT }
         Sandbox.new(source: "#{SOURCE};\n#{also}", **limits).evaluate_all(codes)
       else
         Engine.new(source: "#{SOURCE};\n#{also}", **limits).then { |engine| codes.map { engine.evaluate(it) } }
@@ -213,7 +266,8 @@ module Transform
       in { fault: "time" } then raise Fault, "The transform took longer than #{TIME_LIMIT} ms."
       in { fault: "memory", memory_limit: } then raise Fault, needed_more(memory_limit)
       in { fault: "crash", memory_limit: } then raise Fault, "#{too_large_for(memory_limit)}The transform ended without a result. It may need more than #{size_of memory_limit}."
-      in { fault: "size" } then raise Fault, "The results of the transform are larger than #{Sandbox::MAX_OUTPUT / 1.megabyte} MB."
+      in { fault: "killed" } then raise Fault, OUT_OF_MEMORY
+      in { fault: "size" } then raise Fault, "The results of the transform are larger than #{(evaluated[:max_output] || Sandbox::MAX_OUTPUT) / 1.megabyte} MB."
       in { fault: "unreached" } then raise Fault, "The transform stopped on another event, so postie did not run this one."
       in { fault: } then raise Fault, "The transform failed inside postie (#{fault})."
       end

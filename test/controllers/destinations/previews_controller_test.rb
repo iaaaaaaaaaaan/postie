@@ -21,6 +21,14 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "a-secret", response.body
   end
 
+  test "the request of a flow that sends the event as it is has its body as it came" do
+    @event.update!(body: %({ "ref": "refs/heads/main", "size": 1.0, "id": 12345678901234567890 }))
+
+    preview Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks"), Transform.starter("http")
+
+    assert_equal @event.body, response.parsed_body["results"].find { it["id"] == @event.id }.dig("request", "request_body")
+  end
+
   test "a request that postie does not send is an error" do
     destination = Destination::Http.create!(name: "billing", url: "https://api.example.com/")
 

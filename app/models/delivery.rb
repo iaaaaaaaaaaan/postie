@@ -3,6 +3,7 @@ class Delivery < ApplicationRecord
   LOST_AFTER = 5.minutes
   GAVE_UP = "postie gave up after #{GIVE_UP_AFTER.inspect}."
   BUNDLED = 200 # deliveries in one message, at most. Each can need a process for its transform, all within one turn.
+  LARGE_TURN = 0x706f7374 # the lock that a large event holds while it is delivered, see LargeDeliveryJob
 
   belongs_to :event
   belongs_to :connection
@@ -97,8 +98,10 @@ class Delivery < ApplicationRecord
     end
 
     def transformed(**)
-      Transform.too_large(event_bytes) ||
-        Transform.run(connection.transform, event.envelope.to_json, destination.kind, large: Transform.large?(event_bytes), **)
+      Transform.too_large(event_bytes) || begin
+        take_large_turn if Transform.large?(event_bytes)
+        Transform.run_events(connection.transform, [ event ], destination.kind, **).sole
+      end
     end
 
     # What there is to send. Any other result of the transform ends the delivery.
@@ -171,6 +174,12 @@ class Delivery < ApplicationRecord
     end
 
   private
+    # A large event waits until no other is delivered, also in the line of another destination, whose job cannot know
+    # before its turn whether its event is large. The lock ends with the transaction of the delivery, whatever happens.
+    def take_large_turn
+      self.class.lease_connection.execute("SELECT pg_advisory_xact_lock(#{LARGE_TURN})")
+    end
+
     # The other side can take an ID that it knows for a repeat, also after a try that postie got no answer to. So other
     # deliveries in a message mean another ID.
     def message_id(deliveries)
