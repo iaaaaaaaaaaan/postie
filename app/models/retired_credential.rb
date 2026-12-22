@@ -3,6 +3,8 @@
 class RetiredCredential < ApplicationRecord
   include Recorded
 
+  USED_WITHIN = 1.hour # an event that came by it this recently shows that a sender still uses it
+
   belongs_to :source
 
   encrypts :token, deterministic: true
@@ -24,6 +26,15 @@ class RetiredCredential < ApplicationRecord
   # The events that came by it.
   def events
     source.events.where(token ? { old_url_id: id } : { old_secret_id: id })
+  end
+
+  # How many events came by it, and when the last one came, in one query.
+  def uses
+    @uses ||= events.pick(Arel.star.count, Event.arel_table[:created_at].maximum)
+  end
+
+  def still_used?
+    uses.last&.after?(USED_WITHIN.ago) || false
   end
 
   def thing

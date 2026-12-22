@@ -20,6 +20,22 @@ class RetiredCredentialTest < ActiveSupport::TestCase
     travel(61.minutes) { assert_equal [ nil, nil ], Source.at(old_token) }
   end
 
+  test "an old URL is still used for an hour after the last event that came by it" do
+    freeze_time
+    @source.replace_token(keep: 7.days)
+    old_url = @source.retired_credentials.sole
+    assert_equal [ [ 0, nil ], false ], [ old_url.uses, old_url.still_used? ]
+
+    2.times { @source.receive(Webhook.new(body: "{}", old_url_id: old_url.id)) }
+    @source.receive(Webhook.new(body: "{}"))
+    came = Time.current
+    travel 1.hour - 1.second
+    assert_equal [ [ 2, came ], true ], RetiredCredential.find(old_url.id).then { [ it.uses, it.still_used? ] }
+
+    travel 1.second
+    assert_not RetiredCredential.find(old_url.id).still_used?
+  end
+
   test "an old URL stops at once when nobody keeps it" do
     old_token = @source.token
 
