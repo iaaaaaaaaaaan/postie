@@ -58,7 +58,7 @@ class ConnectionTest < ActiveSupport::TestCase
     Delivery.recover
     run_due_jobs
     assert_equal 1, endpoint.requests.size
-    assert_equal [ :paused ] * 3, Delivery.pending.map(&:hold)
+    assert_equal [ :paused ] * 3, Delivery.pending.map(&:wait)
 
     connection.resume
     run_jobs_for 1.second
@@ -79,7 +79,7 @@ class ConnectionTest < ActiveSupport::TestCase
 
     assert_equal [ give_up_at ] * 3, Delivery.waiting.map(&:give_up_at)
     assert connection.destination.reload.down?
-    assert_equal [ :down ] * 3, Delivery.pending.map(&:hold)
+    assert_equal [ :down ] * 3, Delivery.pending.map(&:wait)
 
     travel 3.days + 1.second
     run_due_jobs
