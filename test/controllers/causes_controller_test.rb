@@ -132,6 +132,38 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".shell-need", /\A\s*#deploys\s+1 held\s*\z/, "the same word as its connection"
   end
 
+  test "a check says that others follow only when the check would send them, failed or waiting" do
+    deliveries = 3.times.map { receive_event(@github, { @deploys => :retrying }).deliveries.sole }
+    @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
+    outage = Cause.behind(:outage, @deploys.destination)
+    deliveries.first.update_columns(status: "failed", cause_id: outage.id, last_error: "404 Not Found")
+
+    post cause_check_path(outage)
+    follow_redirect!
+    assert_select ".card-verdict", "postie is sending one message to #deploys. The others follow once it arrived."
+  end
+
+  test "a check of a refusal at a destination that is down says that what waits follows it" do
+    refused = receive_event(@github, { @deploys => :failed }).deliveries.sole
+    cause = put_under(refused, 404).cause
+    2.times { receive_event(@github, { @deploys => :retrying }) }
+    @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
+
+    post cause_check_path(cause)
+    follow_redirect!
+    assert_select ".card-verdict", "postie is sending one message to #deploys. The others follow once it arrived."
+  end
+
+  test "a check at a destination that is down, with one message waiting, says of no others" do
+    receive_event(@github, { @deploys => :retrying })
+    @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
+    outage = Cause.behind(:outage, @deploys.destination)
+
+    post cause_check_path(outage)
+    follow_redirect!
+    assert_select ".card-verdict", "postie is sending one message to #deploys."
+  end
+
   test "a destination that is down has no card once nothing waits for it" do
     receive_event(@github, { @deploys => :retrying })
     @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
@@ -170,6 +202,16 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes cards.map { it.at_css("h2").text }, "Warehouse is down"
     assert_select ".empty-state", /No event failed at Warehouse\./
+  end
+
+  test "the words of a card over one failure speak of one" do
+    receive_event(@github, { @deploys => :failed })
+    get root_path
+    assert_select "dialog p", "It counts as failed no longer, and #deploys never gets it. postie keeps the event, and you can still send it again from its page."
+
+    post cause_check_path(cause)
+    follow_redirect!
+    assert_select ".card-verdict", "postie is sending one message to #deploys."
   end
 
   test "a press sends one message first, and a second press says that it runs already" do

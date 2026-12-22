@@ -119,7 +119,7 @@ module CausesHelper
     by = "the check that #{check.user.name} started at "
 
     if check.running?
-      "postie is sending one message to #{problem.target.name}. The others follow once it arrived."
+      "postie is sending one message to #{problem.target.name}.#{" The others follow once it arrived." if problem.cause.followers.many?}"
     elsif check.error
       safe_join [ tag.strong("The check failed"), " at ", clock(check.ended_at), ". ", sentence(check.error), " ", lost_answer(problem, check:), ("Nothing else went out." if problem.failed > 1) ]
     elsif (failed = problem.failed_since_check).positive?
