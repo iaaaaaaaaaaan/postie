@@ -98,6 +98,20 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ causes.last.deliveries.sole.event_id ], css_select(".line-link").map { it["href"][/\d+/].to_i }
   end
 
+  test "an outage in the list leads to its card, though no event failed for it" do
+    3.times { |number| receive_event(@github, { connect(@github, "#team#{number}") => :failed }) }
+    warehouse = connect(@github, "Warehouse").destination
+    warehouse.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
+    outage = Cause.behind(:outage, warehouse)
+    get root_path
+    assert_select ".cards-more a[href=?]", root_path(cause_id: outage), "Warehouse is down"
+
+    get root_path(cause_id: outage)
+    assert_response :success
+    assert_includes cards.map { it.at_css("h2").text }, "Warehouse is down"
+    assert_select ".empty-state", /No event failed at Warehouse\./
+  end
+
   test "a press sends one message first, and a second press says that it runs already" do
     2.times { receive_event(@github, { @deploys => :failed }) }
 

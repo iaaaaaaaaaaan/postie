@@ -246,6 +246,8 @@ module WireHelper
         action: ui_button("Show every event", href: root_path(wire.with(attention: nil)), data: { turbo_action: "replace" }) }
     elsif wire.before
       { title: "There is no older event." }
+    elsif wire.cause # such as an outage, whose deliveries wait and do not fail
+      { title: "No event failed at #{wire.cause.target.name}.", action: ui_button("Show every event", href: root_path(wire.with(cause_id: nil)), data: { turbo_action: "replace" }) }
     else
       { title: "No event from this source yet.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
     end
