@@ -95,6 +95,26 @@ class SourceTest < ActiveSupport::TestCase
     assert_operator large.body.bytesize, :>, Source::RECENT_BYTES
   end
 
+  test "the recent kind is that of the newest event that the editor gets, also when the source has another" do
+    source = sources(:github)
+    assert_nil sources(:shop).recent_kind
+    assert_equal "github", source.recent_kind
+
+    source.receive(Webhook.new(body: { object: "event", type: "invoice.paid" }.to_json))
+    assert_equal "stripe", source.recent_kind
+    source.events.create!(headers: {}, body: { monitor: "api", status: "down", pad: "x" * Source::RECENT_BYTES }.to_json)
+    assert_equal "stripe", source.recent_kind
+    source.receive(Webhook.new(body: { hello: "postie" }.to_json))
+    assert_equal "generic", source.recent_kind
+  end
+
+  test "the recent kind of an event that takes more memory than a transform has is unknown" do
+    event = sources(:github).events.create!(headers: {}, body: { object: "event", items: [ {} ] * 600_000 }.to_json)
+
+    assert_equal [ event ], sources(:github).recent_events.first(1)
+    assert_nil sources(:github).recent_kind
+  end
+
   test "the budget of recent events counts < > & as the six bytes each that the editor gets" do
     source = sources(:github)
     events = Array.new(3) { source.events.create!(headers: {}, body: JSON.generate(text: "<&>" * 100)) }

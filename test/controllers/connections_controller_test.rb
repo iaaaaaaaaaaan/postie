@@ -110,7 +110,25 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [ [ "github", @source.id.to_s ], [ "shop", sources(:shop).id.to_s ] ], options_of("#connection_source_id")
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
-    assert_equal Transform.starter("slack"), transform_in_form
+    assert_nil Transform.validate(transform_in_form, "slack")
+  end
+
+  test "new has the first message for what sent the newest event of the source that it shows" do
+    shop = sources(:shop)
+    get new_connection_path(source_id: shop)
+    assert_equal Transform.starter("slack"), transform_in_form, "shop has no event, so its message is for any"
+
+    { { object: "event", type: "invoice.paid", id: "evt_1" } => "Stripe invoice.paid · evt_1", { monitor: "api", status: "down" } => "api is down" }.each do |payload, text|
+      event = shop.receive(Webhook.new(body: payload.to_json))
+      get new_connection_path(source_id: shop)
+      assert_equal text, first_message(event)
+    end
+
+    # The form shows the first source in place of one that is about to go.
+    event = Source.create!(name: "a first one").receive(Webhook.new(body: { object: "event", type: "refund.created", id: "evt_2" }.to_json))
+    shop.delete_later
+    get new_connection_path(source_id: shop)
+    assert_equal "Stripe refund.created · evt_2", first_message(event)
   end
 
   test "new offers nothing that is about to be deleted, because a connection to it would be refused" do
@@ -294,6 +312,10 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   private
     def transform_in_form
       JSON.parse(css_select("#connection_transform").sole["value"])
+    end
+
+    def first_message(event)
+      Transform.run(transform_in_form, event.envelope, "slack").payload["text"]
     end
 
     def options_of(select)

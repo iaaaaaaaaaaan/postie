@@ -17,9 +17,10 @@ class Event < ApplicationRecord
 
   # Of these events, newest first, the ones whose envelopes fit in so many bytes together, as the JSON that
   # the editor gets, where < > & take six bytes each. One that does not fit is skipped, and so is one from
-  # before JSON had its limits. A body that is too large on its own is not even loaded.
+  # before JSON had its limits. A body that is too large on its own is not even loaded. The
+  # list is lazy, so whoever takes only the first event reads no others.
   def self.fitting(bytes)
-    where("octet_length(body) <= ?", bytes).find_each(order: :desc, batch_size: 10).select do |event|
+    where("octet_length(body) <= ?", bytes).find_each(order: :desc, batch_size: 10).lazy.select do |event|
       next unless event.json?
 
       size = event.envelope.to_json.bytesize

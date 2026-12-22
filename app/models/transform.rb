@@ -56,8 +56,12 @@ module Transform
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
       return JSON.stringify(fault && fault.message)
     }
-    function postieStarter(kind) {
-      return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources.generic))
+    function postieSourceKind(input) {
+      const source = PostieEdges.sourceOf(JSON.parse(input))
+      return JSON.stringify(Object.keys(PostieEdges.sources).find((key) => PostieEdges.sources[key] === source))
+    }
+    function postieStarter(kind, sourceKind) {
+      return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources[sourceKind]))
     }
     function postieBundles(kind) {
       return JSON.stringify(!PostieEdges.destinations[kind].bundle.cannot)
@@ -138,9 +142,18 @@ module Transform
     fault.message
   end
 
-  # The first flow of a new connection to a destination of this kind.
-  def starter(kind)
-    ((@starters ||= {})[kind] ||= read(evaluate([ [ "postieStarter", kind ] ]).sole)).deep_dup
+  # The first flow of a new connection to a destination of this kind: for events that look like source_kind, or for any.
+  def starter(kind, source_kind = nil)
+    key = [ kind, source_kind || "generic" ]
+    ((@starters ||= {})[key] ||= read(evaluate([ [ "postieStarter", *key ] ]).sole)).deep_dup
+  end
+
+  # The key of the Source::Kind that the editor sees in an event, from its envelope as JSON. Or nil, when a large one takes
+  # too much memory.
+  def source_kind(envelope_json)
+    read evaluate([ [ "postieSourceKind", envelope_json ] ]).sole
+  rescue Fault
+    nil
   end
 
   # Which fields the message misses in each case, { path: how }, as reads.js has it, or nil when nobody can tell, because

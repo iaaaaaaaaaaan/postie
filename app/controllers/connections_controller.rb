@@ -12,7 +12,6 @@ class ConnectionsController < ApplicationController
 
   def new
     @connection = Connection.new(source_id: params[:source_id] || Event.newest_first.pick(:source_id), destination: @destinations.find { it.id.to_s == params[:destination_id] } || @destinations.first)
-    @connection.transform = @connection.starter if @connection.destination
     flash.now[:alert] = going_words if going_words
   end
 
