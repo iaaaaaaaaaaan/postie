@@ -52,7 +52,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_equal [ "Billing API refuses postie's credential", "github to #deploys cannot send some events" ], cards.map { it.at_css("h2").text }
-    assert_includes cards.last.text.squish, "1 delivery failed now. The transform stopped: no text. Change the connection so that it makes a message of them."
+    assert_includes cards.last.text.squish, "1 delivery failed now. The transform stopped: no text. Change the connection so that it makes a message of it."
     assert_equal [ edit_connection_path(@deploys), event_path(broken.event) ], cards.last.css(".card-actions > a").map { it["href"] }
   end
 
