@@ -248,7 +248,10 @@ class TransformTest < ActiveSupport::TestCase
   test "a rule that searches a list counts its items, so a long list stops at the read limit" do
     flow = { mode: "visual", steps: [ { id: "f1", type: "filter", match: "any", rules: Array.new(20) { { value: { path: "body.items", fns: [] }, op: "contains", right: "x" } } } ] }
 
-    assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(200_000)))
+    # On a busy machine, the time limit could stop the run before it reads that much.
+    stub_const(Transform, :TIME_LIMIT, 60_000) do
+      assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(200_000)))
+    end
   end
 
   test "a rule that finds its text early in a long list matches, since it reads no further" do

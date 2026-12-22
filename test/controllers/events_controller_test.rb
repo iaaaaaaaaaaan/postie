@@ -221,9 +221,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       count.times { create_delivery event, :failed, [ { response_code: 503, response_body: "busy" } ] * 4 }
       get event_path(event)
 
-      queries = 0
-      ActiveSupport::Notifications.subscribed(->(*) { queries += 1 }, "sql.active_record") { get event_path(event) }
-      queries
+      queries_of { get event_path(event) }
     end
 
     assert_operator one, :>, 0

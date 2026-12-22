@@ -34,7 +34,7 @@ module SetupWatch
       # or logs a query of the schema.
       def rows
         Rails.application.eager_load!
-        ApplicationRecord.connection.select_rows((models.map { rows_of(it) } << log).join(" UNION ALL "), "SCHEMA")
+        ApplicationRecord.with_connection { it.select_rows((models.map { rows_of(it) } << log).join(" UNION ALL "), "SCHEMA") }
       end
 
       def rows_of(model)

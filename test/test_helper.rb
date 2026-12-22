@@ -77,5 +77,13 @@ module ActiveSupport
     ensure
       ::JSON.define_singleton_method(:parse, parse)
     end
+
+    # How many queries the block sends, but for those of the schema, which Rails' own query assertions leave out too. The
+    # reaper of the pool sends those when it connects, from a thread of its own and at any moment.
+    def queries_of(&)
+      queries = 0
+      ActiveSupport::Notifications.subscribed(->(*, payload) { queries += 1 unless payload[:name] == "SCHEMA" }, "sql.active_record", &)
+      queries
+    end
   end
 end

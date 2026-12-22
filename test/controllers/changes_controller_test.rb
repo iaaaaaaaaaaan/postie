@@ -227,7 +227,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       end
 
       sent = 0
-      ActiveSupport::Notifications.subscribed(->(*, payload) { sent += 1 unless payload[:cached] }, "sql.active_record") { get changes_path }
+      ActiveSupport::Notifications.subscribed(->(*, payload) { sent += 1 unless payload[:cached] || payload[:name] == "SCHEMA" }, "sql.active_record") { get changes_path }
       assert_select ".change button", text: "Undo", minimum: count
       sent
     end

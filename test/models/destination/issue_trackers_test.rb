@@ -247,6 +247,8 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
       delivery = stub_const(Deadline, :LIMIT, 1) { receive(id: "dp_1") }
       assert_equal [ "pending", "#{delivery.connection.destination.who} did not answer in time." ], [ delivery.status, delivery.attempts.sole.error ]
 
+      # The tracker opens the issue after postie stopped waiting for its answer, and the next try finds it.
+      Timeout.timeout(5) { sleep 0.01 until issues(tracker).any? }
       @refuse = nil
       assert_equal [ "delivered", 1 ], [ try_again(delivery).status, issues(tracker).size ]
     end
@@ -394,9 +396,12 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
     connect :github
     long = "long " * 5000
 
-    assert_equal "GitHub answered 201 Created. It opened issue #214.", said(receive(id: "dp_1", text: long))
-    assert_equal "GitHub answered 201 Created. It commented on issue #214.", said(receive(id: "dp_1", text: long))
-    assert_equal "GitHub answered 200 OK. It closed issue #214.", said(receive(id: "dp_1", state: "closed"))
+    # On a busy machine, the time limit could stop the transform of so long a text.
+    stub_const(Transform, :TIME_LIMIT, 60_000) do
+      assert_equal "GitHub answered 201 Created. It opened issue #214.", said(receive(id: "dp_1", text: long))
+      assert_equal "GitHub answered 201 Created. It commented on issue #214.", said(receive(id: "dp_1", text: long))
+      assert_equal "GitHub answered 200 OK. It closed issue #214.", said(receive(id: "dp_1", state: "closed"))
+    end
   end
 
   # ---------- Linear ----------

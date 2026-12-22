@@ -445,9 +445,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       end
       get root_path
 
-      queries = 0
-      ActiveSupport::Notifications.subscribed(->(*) { queries += 1 }, "sql.active_record") { get root_path }
-      queries
+      queries_of { get root_path }
     end
 
     assert_select ".strip-answer", text: /1 waiting, to go as one message/, count: 5
@@ -594,9 +592,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       assert_equal [ "The message to team-0 reads sender.login, so 1 message went out with a blank and 1 event went nowhere. 1 message with a blank did not arrive. " \
         "Choose another field, or a text to use when it is empty." ] * count, css_select(".wire-readers li p").map { it.text.squish }.map { it.sub(/team-\d/, "team-0") }
 
-      queries = 0
-      ActiveSupport::Notifications.subscribed(->(*) { queries += 1 }, "sql.active_record") { get root_path }
-      queries
+      queries_of { get root_path }
     end
 
     assert_equal two, five
