@@ -88,14 +88,19 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "a card asks for memory only for the deliveries whose transform the server stopped" do
     @deploys.update!(transform: { "mode" => "javascript", "code" => "throw new Error('No deploy here.')" })
-    perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
-    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
+    fail_both = -> do
       perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
+      stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
+        perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
+      end
+      get root_path
+      cards.sole.css(".card-words p")[2].text.squish
     end
-    get root_path
 
-    assert_equal "Give postie's server more memory for the 1 delivery that it stopped, and change the connection so that it makes a message of the others. " \
-      "postie makes no other try by itself.", cards.sole.css(".card-words p")[2].text.squish
+    assert_equal "Give postie's server more memory for the delivery that it stopped, and change the connection so that it makes a message of the other one. " \
+      "postie makes no other try by itself.", fail_both.call
+    assert_equal "Give postie's server more memory for the 2 deliveries that it stopped, and change the connection so that it makes a message of the other 2. " \
+      "postie makes no other try by itself.", fail_both.call
   end
 
   test "a mail server that refuses postie's sign-in leads to where the sign-in is, and not to the destination" do
