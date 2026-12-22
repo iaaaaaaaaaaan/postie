@@ -15,6 +15,7 @@ class Destination::Telegram < Destination
 
   def self.title = "Telegram"
   def self.who = "Telegram"
+  def self.ids? = false
   def self.threads? = true
   def self.handle = Handle::Kind.new("Telegram user ID", "531027746", /\A\d{5,15}\z/, "is digits")
 
@@ -57,6 +58,15 @@ class Destination::Telegram < Destination
         end
       when 401, 404 then "It does not know this bot token. Paste the token that BotFather gives."
       when 403 then "The bot cannot post in this chat. Add it to the chat again, and let it send messages."
+      else super
+      end
+    end
+
+    def fault(code, body)
+      case code
+      when 400 then value_in(body, "parameters", "migrate_to_chat_id") || value_in(body, "description").to_s.include?("chat not found") ? :setup : :message
+      when 403 then :setup
+      when 404 then :credential
       else super
       end
     end

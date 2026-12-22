@@ -1,6 +1,11 @@
-<%# locals: (event:) -%>
+<%# locals: (event:, chosen: nil) -%>
 <% status = line_status(event) %>
-<li class="line" id="<%= dom_id event, :line %>" data-live-target="line">
+<li class="<%= token_list "line", "line-choice": chosen %>" id="<%= dom_id event, :line %>" data-live-target="line">
+  <% if chosen %>
+    <label class="line-pick">
+      <%= check_box_tag "event_ids[]", event.id, chosen.include?(event.id), id: nil, class: "checkbox", aria: { label: "#{event.source.name} #{event.summary.title}, #{event.created_at.strftime("%T")}" }, data: { choice_target: "box", action: "choice#count" } %>
+    </label>
+  <% end %>
   <%= link_to event_path(event), class: "line-link" do %>
     <%= time_tag event.created_at, event.created_at.strftime("%T"), class: "line-time" %>
     <span class="<%= token_list "line-bead", UiHelper::TONES.fetch(status[:tone])[:class] %>"><%= ui_icon status[:icon], label: status[:label] %></span>
@@ -17,7 +22,7 @@
   <% end %>
 
   <ul class="line-ends">
-    <%= render partial: "wire/delivery", collection: event.deliveries.sort_by(&:id) %>
+    <%= render partial: "wire/delivery", collection: event.current_deliveries %>
     <% if event.deliveries.empty? %>
       <li class="line-end line-end-none">
         <% if event.held_back? %>

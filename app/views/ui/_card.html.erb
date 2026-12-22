@@ -1,0 +1,11 @@
+<%# locals: (id:, title:, tone:, icon: UiHelper::TONES.fetch(tone)[:icon], actions: nil) -%>
+<section id="<%= id %>" class="<%= token_list "card", UiHelper::TONES.fetch(tone)[:class] %>" aria-labelledby="<%= id %>-title">
+  <%= ui_icon icon %>
+  <div class="card-words">
+    <h2 id="<%= id %>-title" class="card-title"><%= title %></h2>
+    <%= yield %>
+  </div>
+  <% if actions %>
+    <div class="card-actions"><%= actions %></div>
+  <% end %>
+</section>

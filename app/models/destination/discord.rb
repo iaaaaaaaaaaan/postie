@@ -26,4 +26,8 @@ class Destination::Discord < Destination
       else super
       end
     end
+
+    def fault(code, body)
+      value_in(body, "code") == 220001 ? :setup : super
+    end
 end

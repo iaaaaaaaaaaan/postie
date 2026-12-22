@@ -119,4 +119,8 @@ class Destination::S3 < Destination
         end
       end
     end
+
+    def fault(code, body)
+      error_in(body) == "AuthorizationHeaderMalformed" ? :setup : super
+    end
 end

@@ -17,6 +17,7 @@ module Transform
   end
   Skipped = Data.define(:logs) { def initialize(logs: []) = super }
   Failed = Data.define(:message, :logs) { def initialize(message:, logs: []) = super }
+  TooLarge = Class.new(Failed) # whatever the transform is
 
   TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the transform
   MEMORY_LIMIT = 32.megabytes
@@ -99,7 +100,7 @@ module Transform
   # The outcome for an event whose body has so many bytes, when it is too large to transform, or nil.
   def too_large(bytes)
     if bytes > LARGEST_EVENT
-      Failed.new("#{TOO_LARGE} It has #{size_of bytes}, and a transform takes up to #{size_of LARGEST_EVENT}.")
+      TooLarge.new("#{TOO_LARGE} It has #{size_of bytes}, and a transform takes up to #{size_of LARGEST_EVENT}.")
     end
   end
 

@@ -14,7 +14,19 @@ module DeliveryTestHelper
 
         answer = { delivered: [ 200, "ok" ], failed: [ 404, "no_service" ], retrying: [ 503, "busy" ] }.fetch(outcome)
         delivery.attempts.create!(sent_at: at, duration: 81, request_body: "{}", response_code: answer.first, response_body: answer.last)
+        find_cause(delivery) if delivery.failed?
       end
     end
+  end
+
+  # The cause of a delivery that a test failed, as postie would have found it.
+  def find_cause(delivery)
+    reason =
+      if delivery.last_error == Delivery::GAVE_UP then :outage
+      elsif delivery.last_error || delivery.attempts.none? then :message
+      else delivery.destination.fault_in(delivery.attempts.last)
+      end
+
+    delivery.tap { it.update_columns(cause_id: Cause.behind(reason, reason == :message ? it.connection : it.destination, since: it.updated_at).id) }
   end
 end

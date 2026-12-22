@@ -181,6 +181,10 @@ class Destination::GithubIssues < Destination
       end
     end
 
+    def fault(code, body)
+      code == 403 && value_in(body, "message").to_s.match?(/archived/i) ? :setup : super
+    end
+
     def refusal(message)
       case message
       when /archived/i then "The repository is archived, so nobody can write in it."

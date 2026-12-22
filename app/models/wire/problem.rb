@@ -1,0 +1,71 @@
+# An unsettled cause on the wire, with how many deliveries failed for it and how many of them are on their way again. What
+# waits for a paused connection is not on its way, and its strip says so.
+class Wire::Problem
+  attr_reader :cause, :failed, :going
+  delegate :target, to: :cause
+
+  # How many connections a card names.
+  NAMED = 3
+
+  # Oldest first, which no new failure changes: a card that moves takes its button from under the pointer.
+  def self.all
+    causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).to_a
+    counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status).count
+
+    causes.map { new(cause: it, failed: counts.fetch([ it.id, "failed" ], 0), going: counts.fetch([ it.id, "pending" ], 0)) }
+      .select(&:state).sort_by { it.cause.id }
+  end
+
+  def initialize(cause:, failed:, going:)
+    @cause, @failed, @going = cause, failed, going
+  end
+
+  # Nil when it is over, and the next look for such causes will settle it, or when the rest waits for a paused connection.
+  def state
+    if failed.positive? then :failing
+    elsif cause.outage? && target.down? && waiting.positive? then :down
+    elsif going.positive? then :going
+    end
+  end
+
+  def check
+    return @check if defined? @check
+
+    @check = cause.checks.includes(:user, :delivery).last
+  end
+
+  def checking? = check&.running?
+
+  def obstacle
+    return @obstacle if defined? @obstacle
+
+    @obstacle = cause.obstacle
+  end
+
+  # What failed again after a message of a check got through.
+  def failed_since_check
+    check&.arrived? ? cause.deliveries.failed.where(resent_at: check.created_at..).count : 0
+  end
+
+  # The newest failure says best what is wrong now.
+  def newest
+    return @newest if defined? @newest
+
+    @newest = cause.deliveries.failed.order(id: :desc).first
+  end
+
+  def newest_attempt
+    return @newest_attempt if defined? @newest_attempt
+
+    @newest_attempt = newest&.attempts&.last
+  end
+
+  # What waits for a destination that is down, which no delivery of the cause is.
+  def waiting
+    @waiting ||= Delivery.waiting.where(connection: target.connections).count
+  end
+
+  def connections
+    @connections ||= cause.failing_connections.to_a
+  end
+end

@@ -466,7 +466,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
   test "a strip of a transform that stopped says so" do
     connection = connect(@github)
-    receive_event(@github, { connection => :queued }).deliveries.sole.update!(status: :failed, last_error: "The transform stopped: no text.")
+    receive_event(@github, { connection => :queued }).deliveries.sole.tap { it.update!(status: :failed, last_error: "The transform stopped: no text.") }.then { find_cause(it) }
 
     get root_path
 
@@ -688,13 +688,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { failing => :failed })
     get users_path
     assert_select ".shell-alarm", /1\s+failed/
-    assert_equal [ "github to eng 1 failed", "github to deploys 2 fields gone" ], css_select(".shell-need").map { it.text.squish }
+    assert_equal [ "eng 1 failed", "github to deploys 2 fields gone" ], css_select(".shell-need").map { it.text.squish }
     assert_select ".shell-place", /1 of 3 failing/
   end
 
   test "the navigation says what is happening in each place" do
     connection = connect(@github)
-    event = receive_event(@github, { connection => :failed })
+    receive_event(@github, { connection => :failed })
 
     get users_path
 
@@ -704,7 +704,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     ], css_select(".shell-place").map { [ it["href"], it.text.squish ] }
     assert_select ".shell-place[aria-current=page]", count: 1, text: /Users/
     assert_equal [ [ root_path(attention: 1), "1 failed Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
-    assert_select ".shell-need[href='#{event_path(event)}']", /github to deploys\s+1 failed/
+    assert_select ".shell-need[href='#{root_path(anchor: "cause_#{Cause.sole.id}")}']", /deploys\s+1 failed/
   end
 
   test "the navigation has no alarm while nothing needs a person" do

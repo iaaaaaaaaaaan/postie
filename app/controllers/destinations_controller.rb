@@ -27,7 +27,7 @@ class DestinationsController < ApplicationController
 
   def update
     if @destination.update(destination_params(@destination.class))
-      redirect_to (FirstRun.new.stuck? ? root_path : destinations_path), status: :see_other, notice: "Updated #{@destination.name}."
+      redirect_to (FirstRun.new.stuck? || repairing?(@destination) ? root_path : destinations_path), status: :see_other, notice: "Updated #{@destination.name}."
     else
       render :edit, status: :unprocessable_content
     end

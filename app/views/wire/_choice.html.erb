@@ -1,0 +1,35 @@
+<%# locals: (wire:, chosen:) -%>
+<% all, older = wire.events.limit(Event::Choice::LIMIT + 1).count, wire.older %>
+<% further = { limit: older[:limit], before: older[:before] }.compact.except(*(:before if older[:limit])) if older %>
+<% elsewhere = chosen - wire.lines.map(&:id) %>
+<%= form_with url: new_resend_path, method: :get, class: "choice", data: { controller: "choice", choice_most_value: Event::Choice::TICKED } do %>
+  <% (older || wire.with(limit: nil)).except(*further&.keys).each do |name, value| %>
+    <%= hidden_field_tag name, value, id: nil %>
+  <% end %>
+  <% elsewhere.each do |id| %>
+    <%= hidden_field_tag "event_ids[]", id, id: nil, data: { choice_target: "elsewhere" } %>
+  <% end %>
+
+  <div class="choice-bar">
+    <label class="choice-all" data-choice-target="all">
+      <%= check_box_tag :page, 1, false, id: nil, name: nil, class: "checkbox", data: { action: "choice#toggle" } %>
+      All on this page
+    </label>
+    <p role="status" data-choice-target="words">Tick the events to send again. The next page says what goes where.</p>
+    <div class="choice-actions">
+      <%= ui_button "Go on", type: "submit", variant: :primary, data: { choice_target: "next" } %>
+      <% if all > Event::Choice::LIMIT %>
+        <p class="choice-limit">More than <%= number_with_delimiter Event::Choice::LIMIT %> match. Narrow them down to take all.</p>
+      <% elsif all > 1 %>
+        <%= ui_button "Take all #{number_with_delimiter all}", href: new_resend_path(wire.with(choose: nil, limit: nil, all: 1, newest: wire.lines.first.id)) %>
+      <% end %>
+      <%= ui_button "Cancel", href: root_path(wire.with(choose: nil)), variant: :ghost %>
+    </div>
+  </div>
+
+  <%= render "wire/lines", lines: wire.lines, chosen: %>
+
+  <% if further %>
+    <div><%= ui_button "Show older events", type: "submit", formaction: root_path, name: further.keys.first, value: further.values.first, data: { turbo_action: "replace", choice_target: "next" } %></div>
+  <% end %>
+<% end %>

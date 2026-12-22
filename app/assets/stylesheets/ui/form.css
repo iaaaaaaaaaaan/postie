@@ -176,6 +176,14 @@
       clip-path: polygon(18% 50%, 29% 39%, 44% 54%, 71% 26%, 82% 37%, 44% 76%);
     }
 
+    /* Some of those that it stands for. */
+    &:indeterminate::after {
+      justify-self: start;
+      inline-size: var(--space-8);
+      margin-inline-start: var(--space-4);
+      border-block-start: 2px solid var(--color-text);
+    }
+
     &:checked:disabled::after {
       background: var(--color-text-muted);
     }

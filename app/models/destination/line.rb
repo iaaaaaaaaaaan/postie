@@ -7,8 +7,9 @@
 #   down        answers "try again", so postie holds its deliveries and tries it every 5 minutes, until one gets through
 #   catching_up takes deliveries again, and gets those that waited
 #
-# The line moves while next_turn_at is set. A turn sends one delivery and sets the time of the next one, and a LineJob
-# comes for that. A job too many finds that its turn was taken. For a job that was lost, Delivery.recover makes another.
+# The line moves while next_turn_at is set. A turn sends one delivery, or the message of a check, and sets the time of the
+# next one, and a LineJob comes for that. A job too many finds that its turn was taken. For a job that was lost,
+# Delivery.recover makes another.
 module Destination::Line
   extend ActiveSupport::Concern
 
@@ -85,6 +86,17 @@ module Destination::Line
     raise @fault if @fault
   end
 
+  # A check that a person started takes the next turn of the line, before what waits, so nothing goes out beside it. A
+  # destination that is down has a turn only every 5 minutes, so the check brings it to now. A turn within TURN can be one on
+  # its way, so it stays, and the check goes a gap after its answer, also when the destination is still down. Without a
+  # line, the check goes now.
+  def take_check(check)
+    if down? then change_line { next_turn Time.current if next_turn_at.nil? || next_turn_at > TURN.from_now }
+    elsif line? then line_up
+    else CauseCheckJob.perform_later(check.id)
+    end
+  end
+
   # What the answer to a delivery outside of the line says about the destination.
   def hear(delivery, outcome, sent_at)
     change_line { learn(delivery, outcome, sent_at) }
@@ -96,26 +108,33 @@ module Destination::Line
       Delivery.waiting.where(connection: connections)
     end
 
-    # Sends one delivery. Returns nil when there was no turn to take, or the line ended.
+    # Sends one delivery, or the message of a check. Returns nil when there was no turn to take, or the line ended.
     def take_turn
-      delivery = locked { start_turn } or return
-      outcome, sent_at = down? ? try_out(delivery) : try_one(delivery)
+      turn = locked { start_turn } or return
+      delivery, outcome, sent_at = turn.is_a?(Cause::Check) ? try_check(turn) : [ turn, *(down? ? try_out(turn) : try_one(turn)) ]
 
       locked do
         learn(delivery, outcome, sent_at) if outcome
-        next_turn time_after(sent_at) unless outcome && (throttled? || down?)
+        next_turn time_after(sent_at) unless outcome && (throttled? || (down? && Cause::Check.waiting_for(self).none?))
       end
       true
     end
 
-    # The delivery whose turn it is. Without one, the line ends.
+    # The check or the delivery whose turn it is. Without one, the line ends.
     def start_turn
       return if next_turn_at.nil? || next_turn_at > EARLY.from_now
 
-      delivery = (down? ? waiting : waiting.due).order(:id).lock("FOR UPDATE SKIP LOCKED").first
-      steady = throttled? || (catching_up? && delivery.nil?)
-      update_columns(next_turn_at: (TURN.from_now if delivery), health: steady ? "up" : health)
-      delivery
+      turn = Cause::Check.waiting_for(self).first || (down? ? waiting : waiting.due).order(:id).lock("FOR UPDATE SKIP LOCKED").first
+      steady = throttled? || (catching_up? && turn.nil?)
+      update_columns(next_turn_at: (TURN.from_now if turn), health: steady ? "up" : health)
+      turn
+    end
+
+    # A fault of postie ends the check, and the line goes on.
+    def try_check(check)
+      check.send_one
+    rescue => @fault
+      nil
     end
 
     # A message that the destination stumbles over says nothing about the others. So when the oldest does not get
@@ -139,12 +158,18 @@ module Destination::Line
     # A refusal shows that the destination works, but not while it is down. What answers then can be a proxy with
     # a 404, or the destination without its old token, and everything that waits would fail too.
     def learn(delivery, outcome, sent_at)
+      was_down = down?
+
       case outcome
       in Destination::Retry(wait: nil, exchange:) then miss(delivery, exchange, sent_at)
       in Destination::Retry(wait:) then throttle(wait)
       in Destination::Rejected(exchange:) if down? then miss(delivery, exchange, sent_at)
       in Destination::Delivered | Destination::Rejected then get_up
       end
+      return unless was_down && !down?
+
+      causes.outage.unsettled.update_all(answered_at: Time.current)
+      causes.settle
     end
 
     # One that comes during a wait is to a request from before it.
@@ -154,6 +179,7 @@ module Destination::Line
       update_columns(failures: failures + 1, failing_since: failing_since || sent_at, last_answer: exchange.error || status_line(exchange))
       if down? || (failures >= STREAK && others_failed?(delivery))
         update_columns(health: "down")
+        Cause.behind(:outage, self, since: failing_since)
         next_turn TRY_EVERY.from_now
       end
     end

@@ -7,4 +7,10 @@ class ApplicationController < ActionController::Base
   stale_when_importmap_changes
 
   default_form_builder UiFormBuilder
+
+  private
+    # A change of a destination or connection that has something to repair leads to the wire, where its card shows whether it worked.
+    def repairing?(place)
+      place.causes.unsettled.any?
+    end
 end

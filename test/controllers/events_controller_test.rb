@@ -107,7 +107,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    assert_equal [ "deploys Delivered", "alerts Slack answered 404 no_service Failed", "new It goes out next. See github to new. Queued" ], css_select(".list-item").map { |item| item.text.squish }
+    assert_equal [ "deploys Delivered Send again…", "alerts Slack answered 404 no_service Failed Send again No longer needed", "new It goes out next. See github to new. Queued" ], css_select(".list-item").map { |item| item.text.squish }
     assert_select ".panel", text: /No connection sent this event/, count: 0
     assert_select ".panel-footer", false
   end

@@ -7,6 +7,8 @@ module Destination::IncomingWebhook
   STAND_IN = Rails.configuration.x.destinations.stand_in
 
   class_methods do
+    def ids? = false
+
     def takes_webhook_url(format, hint:, message:, placeholder: nil)
       setup(:webhook_url, as: :url, label: "Webhook URL", secret: true, placeholder:, hint: "#{hint} Anyone who has the URL can post to it.")
       validates :webhook_url, format: { with: /\A(?:#{Regexp.union([ format, STAND_IN ].compact)})\z/, message: }

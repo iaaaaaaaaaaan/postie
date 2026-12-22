@@ -29,6 +29,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_023852) do
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
   end
 
+  create_table "cause_checks", force: :cascade do |t|
+    t.bigint "cause_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "delivery_id"
+    t.text "error"
+    t.datetime "ended_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["cause_id"], name: "index_cause_checks_on_cause_id"
+    t.index ["cause_id"], name: "index_cause_checks_running", unique: true, where: "(ended_at IS NULL)"
+  end
+
+  create_table "causes", force: :cascade do |t|
+    t.bigint "destination_id"
+    t.bigint "connection_id"
+    t.string "reason", null: false
+    t.datetime "since", null: false
+    t.datetime "answered_at"
+    t.datetime "settled_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["connection_id", "reason"], name: "index_causes_unsettled_of_connection", unique: true, where: "(settled_at IS NULL)"
+    t.index ["destination_id", "reason"], name: "index_causes_unsettled_of_destination", unique: true, where: "(settled_at IS NULL)"
+    t.index ["settled_at"], name: "index_causes_on_settled_at"
+    t.check_constraint "num_nonnulls(destination_id, connection_id) = 1", name: "causes_have_one_place"
+  end
+
   create_table "changes", force: :cascade do |t|
     t.string "subject_type", null: false
     t.bigint "subject_id", null: false
@@ -96,13 +123,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_023852) do
     t.datetime "next_attempt_at", null: false
     t.datetime "give_up_at", default: -> { "(now() + 'P3D'::interval)" }, null: false
     t.datetime "bundle_at"
+    t.bigint "cause_id"
+    t.bigint "resend_of_id"
+    t.datetime "resent_at"
+    t.bigint "resent_by_id"
+    t.datetime "dismissed_at"
+    t.bigint "dismissed_by_id"
+    t.index ["cause_id", "status", "id"], name: "index_deliveries_on_cause_id_and_status_and_id", where: "(cause_id IS NOT NULL)"
     t.index ["connection_id", "delivered_at"], name: "index_deliveries_on_connection_id_and_delivered_at"
     t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "((status)::text = 'pending'::text)"
     t.index ["connection_id", "status", "created_at"], name: "index_deliveries_on_connection_id_and_status_and_created_at", include: ["event_id"]
     t.index ["created_at"], name: "index_deliveries_on_created_at"
-    t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true
+    t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true, where: "(resend_of_id IS NULL)"
+    t.index ["event_id", "id"], name: "index_deliveries_on_event_id_and_id"
     t.index ["event_id"], name: "index_deliveries_on_event_id_unless_settled", where: "(((status)::text = 'pending'::text) OR ((status)::text = 'failed'::text))"
     t.index ["next_attempt_at"], name: "index_deliveries_on_next_attempt_at", where: "((status)::text = 'pending'::text)"
+    t.index ["resend_of_id"], name: "index_deliveries_on_resend_of_id", unique: true, where: "(resend_of_id IS NOT NULL)"
   end
 
   create_table "destinations", force: :cascade do |t|
@@ -304,14 +340,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_023852) do
   end
 
   add_foreign_key "attempts", "deliveries", on_delete: :cascade
+  add_foreign_key "cause_checks", "causes", on_delete: :cascade
+  add_foreign_key "cause_checks", "deliveries", on_delete: :nullify
+  add_foreign_key "cause_checks", "users", on_delete: :cascade
+  add_foreign_key "causes", "connections", on_delete: :cascade
+  add_foreign_key "causes", "destinations", on_delete: :cascade
   add_foreign_key "connection_versions", "connections", on_delete: :cascade
   add_foreign_key "connection_versions", "users", on_delete: :nullify
   add_foreign_key "connections", "destinations", on_delete: :cascade
   add_foreign_key "connections", "sources", on_delete: :cascade
   add_foreign_key "conversations", "connections", on_delete: :cascade
   add_foreign_key "conversations", "destinations", on_delete: :cascade
+  add_foreign_key "deliveries", "causes", on_delete: :nullify
   add_foreign_key "deliveries", "connections", on_delete: :cascade
+  add_foreign_key "deliveries", "deliveries", column: "resend_of_id", on_delete: :cascade
   add_foreign_key "deliveries", "events", on_delete: :cascade
+  add_foreign_key "deliveries", "users", column: "dismissed_by_id", on_delete: :nullify
+  add_foreign_key "deliveries", "users", column: "resent_by_id", on_delete: :nullify
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "events", "users", column: "pasted_by_id", on_delete: :nullify
   add_foreign_key "handles", "users", on_delete: :cascade

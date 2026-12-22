@@ -6,6 +6,6 @@ class EventsController < ApplicationController
 
   def show
     @event = Event.shown.find(params[:id])
-    @deliveries = @event.deliveries.includes(:attempts, :last_attempt, connection: %i[ source destination ]).order(:id)
+    @deliveries = @event.deliveries.includes(:attempts, :last_attempt, :resent_by, :dismissed_by, connection: %i[ source destination ]).order(:id)
   end
 end

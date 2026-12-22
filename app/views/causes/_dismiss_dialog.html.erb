@@ -1,0 +1,12 @@
+<%# locals: (problem:) -%>
+<% id = dom_id(problem.cause, :dismiss) %>
+<%= render "ui/dialog",
+      id:,
+      title: problem.failed == 1 ? "Nobody needs this one?" : "Nobody needs these #{number_with_delimiter problem.failed}?",
+      trigger: ui_button("No longer needed", variant: :ghost, data: { action: "dialog#open" }),
+      footer: safe_join([
+        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("No longer needed", href: cause_dismissal_path(problem.cause), method: :post, params: { failed_until: Time.current.iso8601(6) })
+      ]) do %>
+  <p><%= problem.failed == 1 ? "It counts" : "They count" %> as failed no longer, and <%= problem.target.name %> never gets <%= problem.failed == 1 ? "it" : "them" %>. postie keeps the events, and you can still send each one again from its page.</p>
+<% end %>

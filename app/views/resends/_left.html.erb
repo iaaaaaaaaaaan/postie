@@ -1,0 +1,11 @@
+<%# locals: (choice:) -%>
+<% words = left_out_in_words(choice) %>
+<% if words.any? %>
+  <%= render "ui/panel", title: "What stays as it is" do %>
+    <ul class="stack">
+      <% words.each do |line| %>
+        <li><%= line %></li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>
