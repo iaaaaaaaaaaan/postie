@@ -146,6 +146,19 @@ class EventsTest < ApplicationSystemTestCase
     assert_no_text "Next try"
   end
 
+  test "the page of an event shows a failure that someone else said nobody needs" do
+    create_delivery(@event, [ BUSY ], status: :failed)
+    sign_in_as users(:one)
+    visit event_path(@event)
+    assert_button "No longer needed"
+    read_again
+
+    Delivery.failed.dismiss(by: users(:two))
+
+    assert_text "#{users(:two).name} said at", wait: CATCH_UP
+    assert_no_button "No longer needed"
+  end
+
   private
     def create_delivery(event, attempts, **)
       destination = Destination::Slack.create!(name: LONG_NAME, webhook_url: "http://127.0.0.1:9/a")
