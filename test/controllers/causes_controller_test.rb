@@ -132,6 +132,16 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".shell-need", /\A\s*#deploys\s+1 held\s*\z/, "the same word as its connection"
   end
 
+  test "a check at a destination that is down says that what waits follows it" do
+    2.times { receive_event(@github, { @deploys => :retrying }) }
+    @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
+    Cause.behind(:outage, @deploys.destination)
+
+    post cause_check_path(cause)
+    follow_redirect!
+    assert_select ".card-verdict", "postie is sending one message to #deploys. The others follow once it arrived."
+  end
+
   test "a destination that is down has no card once nothing waits for it" do
     receive_event(@github, { @deploys => :retrying })
     @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
