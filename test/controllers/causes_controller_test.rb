@@ -103,6 +103,18 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".shell-need", /\A\s*#deploys\s+1 held\s*\z/, "the same word as its connection"
   end
 
+  test "a destination that is down has no card once nothing waits for it" do
+    receive_event(@github, { @deploys => :retrying })
+    @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
+    Cause.behind(:outage, @deploys.destination)
+    @deploys.pause
+    get root_path
+
+    assert_empty cards
+    assert_select ".shell-need", false
+    assert_select ".strip-health", /Paused\s+1 held/
+  end
+
   test "more than three causes are a list, and their events and card are a click away" do
     causes = 5.times.map { |number| receive_event(@github, { connect(@github, "#team#{number}") => :failed }).deliveries.sole.reload.cause }
     get root_path
@@ -118,9 +130,10 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "an outage in the list leads to its card, though no event failed for it" do
     3.times { |number| receive_event(@github, { connect(@github, "#team#{number}") => :failed }) }
-    warehouse = connect(@github, "Warehouse").destination
-    warehouse.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
-    outage = Cause.behind(:outage, warehouse)
+    warehouse = connect(@github, "Warehouse")
+    receive_event(@github, { warehouse => :retrying })
+    warehouse.destination.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
+    outage = Cause.behind(:outage, warehouse.destination)
     get root_path
     assert_select ".cards-more a[href=?]", root_path(cause_id: outage), "Warehouse is down"
 

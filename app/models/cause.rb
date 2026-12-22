@@ -3,7 +3,8 @@
 #
 #   credential  the destination refuses the credential of postie
 #   setup       the destination does not take what postie sends, such as a URL where nothing is any more
-#   outage      the destination is down, or was it so long that postie gave up. It keeps when the destination answered again.
+#   outage      the destination is down, or was it so long that postie gave up. While it is down, the outage lasts as long as
+#               something waits for it. It keeps when the destination answered again.
 #   message     the transform of the connection makes no message, or one that the destination cannot take
 #   large       the event is too large for any transform of the connection
 #   moved       the connection failed at another destination before it got the one that it has
@@ -19,7 +20,7 @@ class Cause < ApplicationRecord
   scope :settled, -> { where.not(settled_at: nil) }
   scope :over, -> {
     where.not(Delivery.unsettled.where("deliveries.cause_id = causes.id").arel.exists)
-      .where.not(id: outage.joins(:destination).merge(Destination.down).select(:id))
+      .where.not(id: outage.joins(:destination).merge(Destination.down).where(Delivery.waiting.joins(:connection).where("connections.destination_id = causes.destination_id").arel.exists).select(:id))
   }
 
   class << self

@@ -23,7 +23,7 @@ class Wire::Problem
   # Nil when it is over, and the next look for such causes will settle it, or when the rest waits for a paused connection.
   def state
     if failed.positive? then :failing
-    elsif cause.outage? && target.down? then :down
+    elsif cause.outage? && target.down? && waiting.positive? then :down
     elsif going.positive? then :going
     end
   end

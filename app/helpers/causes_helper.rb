@@ -42,7 +42,7 @@ module CausesHelper
   # What happened, since when, and to how many.
   def problem_facts(problem)
     if problem.state == :down
-      safe_join [ "Down since ", clock(problem.target.failing_since), ". ", problem.waiting.positive? ? "#{count_of(problem.waiting, "delivery")} #{problem.waiting == 1 ? "waits" : "wait"} for it. " : "Nothing waits for it yet. ",
+      safe_join [ "Down since ", clock(problem.target.failing_since), ". #{count_of(problem.waiting, "delivery")} #{problem.waiting == 1 ? "waits" : "wait"} for it. ",
         "postie tries the oldest every #{Destination::TRY_EVERY.inspect}, and gives up on one #{Delivery::GIVE_UP_AFTER.inspect} after it came." ]
     else
       newest = problem.newest.updated_at

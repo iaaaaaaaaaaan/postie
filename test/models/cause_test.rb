@@ -54,6 +54,22 @@ class CauseTest < ActiveSupport::TestCase
     assert Cause.sole.settled_at?
   end
 
+  test "an outage ends once nothing waits for its destination, which is still down" do
+    @answer = 503
+    receive 1..4
+    @connection.update!(destination: forward(url: @endpoint.url))
+
+    assert @destination.reload.down?
+    assert @destination.causes.sole.settled_at?
+
+    @connection.update!(destination: @destination)
+    run_jobs_for 10.minutes
+    assert_equal [ "outage", nil ], @destination.causes.order(:id).last.values_at(:reason, :settled_at), "another one, when what goes there finds it down"
+
+    @connection.destroy
+    assert_empty Cause.unsettled
+  end
+
   test "what failed because postie gave up stays until a person decides, also when the destination answers again" do
     @answer = 503
     receive 1..4
