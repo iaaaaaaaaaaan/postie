@@ -1,14 +1,14 @@
 # Sign-in with SSO
 
-When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `oidc.client_secret` in the Rails credentials, the sign-in page starts with a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user whose email address the provider has verified, and later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails. The owner stays outside SSO: it alone signs in with the password form under the button.
+When the operator sets `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `oidc.client_secret` in the Rails credentials, the sign-in page starts with a **Sign in with SSO** button that leads to one OpenID Connect provider, such as Okta. The first sign-in links the user with the email address that the provider sends, unless the provider sends `email_verified` as `false` or `"false"`. Later sign-ins find that user by the provider's subject. postie refuses everyone else with one message, and shows another message when the provider fails. The owner stays outside SSO: it alone signs in with the password form under the button.
 
 ## Sub-features
 
 - `sso-button` shows **Sign in with SSO** as the primary button at the top of the sign-in page when `OIDC_ISSUER` is set, then **or**, then the password form with a secondary **Sign in**. When `OIDC_ISSUER` is empty or unset, the page has only the password form, whose **Sign in** is primary.
 - `sso-owner` keeps the owner outside SSO: no sign-in with SSO finds it, and SCIM neither lists nor changes it. Each sign-in of the owner mails its address. With SSO on, everyone else gets no password link and no password sign-in, their password sessions end, and a sign-in with SSO removes their password. Only the owner adds, deactivates or reactivates users.
-- `sso-link` signs in the active user with the verified email address and no subject yet, and stores the issuer and the subject.
+- `sso-link` signs in the active user with the email address and no subject yet, when `email_verified` is `true`, `"true"`, or absent, and stores the issuer and the subject.
 - `sso-subject` signs in a linked user by the subject, whatever email address the provider sends.
-- `sso-refusal` refuses a first sign-in with an email address that is unknown, not verified, that of the owner, or that of a user linked to another subject, and any sign-in of a deactivated user, all with one message.
+- `sso-refusal` refuses a first sign-in with an email address that is unknown, that the provider marks with `email_verified` `false` or `"false"`, that belongs to the owner, or that belongs to a user linked to another subject, and any sign-in of a deactivated user, all with one message.
 - `sso-initiate` signs in from the tile of the provider's dashboard: `GET /auth/oidc/initiate` shows **Sign in with SSO**, which submits itself, so the person lands in postie signed in. A link whose `iss` has another origin than `OIDC_ISSUER` gets the sign-in page with an alert, and a signed-in user goes to the wire.
 - `sso-failure` leads back to the sign-in page with another message when the provider or the network fails.
 - `sso-active` shows a user with no password as **Active** in the list of users while SSO is on, and as **No password** when they are linked to another issuer or SSO is off.

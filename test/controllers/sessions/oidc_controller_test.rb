@@ -5,12 +5,14 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
 
   teardown { OmniAuth.config.mock_auth[:oidc] = nil }
 
-  test "the first sign-in links the user with the verified email address" do
-    sign_in_with_sso subject: "jun", email: "No-Password@Example.com"
+  { "email_verified true" => true, "email_verified as the string true" => "true", "no email_verified" => nil }.each do |claim, email_verified|
+    test "the first sign-in links the user by email address with #{claim}" do
+      sign_in_with_sso(subject: "jun", email: "No-Password@Example.com", email_verified:)
 
-    assert_redirected_to root_path
-    assert_signed_in_as "no-password@example.com"
-    assert_equal [ "https://idp.example.com", "jun" ], users(:no_password).reload.values_at(:oidc_issuer, :oidc_subject)
+      assert_redirected_to root_path
+      assert_signed_in_as "no-password@example.com"
+      assert_equal [ "https://idp.example.com", "jun" ], users(:no_password).reload.values_at(:oidc_issuer, :oidc_subject)
+    end
   end
 
   test "a later sign-in finds the user by the subject, even after the email address changes in postie" do
@@ -34,7 +36,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   {
     "an unknown email address" => [ "missing@example.com", true ],
     "an email address that is not verified" => [ "no-password@example.com", false ],
-    "an email address with no verification" => [ "no-password@example.com", nil ],
+    "an email address that is not verified, as a string" => [ "no-password@example.com", "false" ],
     "a deactivated user" => [ "deactivated@example.com", true ]
   }.each do |claims, (email, email_verified)|
     test "sign-in refuses #{claims}" do
@@ -170,7 +172,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     end
 
     def auth_hash(subject:, email:, email_verified: true)
-      OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { email:, email_verified: })
+      OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { email:, email_verified: }.compact)
     end
 
     def assert_signed_in_as(email_address)
