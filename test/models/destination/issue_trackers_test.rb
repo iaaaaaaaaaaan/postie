@@ -278,6 +278,17 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
       assert_equal [ false, "closes #{name_of(tracker, 0)}." ], [ closing[:opens], closing[:about]["This event"] ]
       assert_empty @tracker.requests
     end
+
+    test "#{tracker}: the preview of events in the editor says which issue the open one joins" do
+      destination = connect(tracker).destination
+      receive(id: "dp_1")
+      event = sources(:github).events.create!(headers: {}, body: { id: "dp_1" }.to_json)
+      requests_to_tracker
+
+      result = destination.preview_events([ event ], @connection.transform.to_json, open: event.id).sole
+      assert_equal [ "send", "comments on #{name_of(tracker, 0)}." ], [ result[:status], result.dig(:request, :about, "This event") ]
+      assert_empty @tracker.requests
+    end
   end
 
   # ---------- GitHub ----------
