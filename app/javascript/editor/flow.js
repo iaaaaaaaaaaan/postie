@@ -63,7 +63,7 @@ export class FlowPane {
     this.paint()
     this.editor.popover.follow(this.element)
     if (keep) this.focusGap(keep.row, keep.i, keep.offset)
-    else if (pressed) [ ...this.element.querySelectorAll(".editor-pane-header button") ].find((button) => button.textContent === pressed)?.focus()
+    else if (pressed) [ ...this.element.querySelectorAll(".editor-pane-header button") ].find((button) => button.textContent === pressed)?.focus({ preventScroll: true })
   }
 
   // The nodes of one list of steps, joined by flow lines with a + to insert a step.
