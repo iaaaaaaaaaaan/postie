@@ -55,7 +55,7 @@ class Change < ApplicationRecord
     def authors
       last = select("DISTINCT ON (actor_id, CASE WHEN actor_id IS NULL THEN actor_name END) actor_id, actor_name")
         .order(Arel.sql("actor_id, CASE WHEN actor_id IS NULL THEN actor_name END, id DESC"))
-      now = User.where(id: last.map(&:actor_id)).pluck(:id, :email_address).to_h
+      now = User.where(id: last.map(&:actor_id)).to_h { [ it.id, it.name ] }
 
       last.map { [ [ now[it.actor_id], it.actor_name ].compact.uniq.join(", earlier "), (it.actor_id || it.actor_name).to_s ] }.sort
     end

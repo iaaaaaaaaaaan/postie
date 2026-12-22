@@ -6,7 +6,7 @@ class Users::DeactivationsController < ApplicationController
       redirect_to users_path, alert: refusal
     else
       @user.deactivate
-      redirect_to users_path, notice: "Deactivated #{@user.email_address}."
+      redirect_to users_path, notice: "Deactivated #{@user.name}."
     end
   end
 
@@ -15,7 +15,7 @@ class Users::DeactivationsController < ApplicationController
       redirect_to users_path, status: :see_other, alert: refusal
     else
       @user.reactivate
-      redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.email_address}."
+      redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.name}."
     end
   end
 

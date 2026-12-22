@@ -7,7 +7,7 @@ class User < ApplicationRecord
 
   before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
 
-  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner ]
+  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner name ]
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 
@@ -29,8 +29,9 @@ class User < ApplicationRecord
   end
 
   # SSO never finds the owner. A user that it finds has SSO in place of a password from then on, so the password goes, and
-  # every password link out there with it.
-  def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:)
+  # every password link out there with it. The name comes from the identity provider at each sign-in, and stays when it
+  # sends none.
+  def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:, name: nil)
     people = where(owner: false)
 
     transaction do
@@ -43,7 +44,7 @@ class User < ApplicationRecord
         people.active.lock.find_by(email_address:, oidc_subject: nil) || people.active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
       end
 
-      user&.tap { Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil) } }
+      user&.tap { Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil, **{ name: }.compact_blank) } }
     end
   end
 
@@ -82,7 +83,8 @@ class User < ApplicationRecord
     update!(deactivated_at: nil)
   end
 
-  def name = email_address
+  # What postie calls the user: the name from the identity provider, or the email address until it gives one.
+  def name = super || email_address
 
   # The log knows that a person has no access, and since when from its own line.
   def setup_values

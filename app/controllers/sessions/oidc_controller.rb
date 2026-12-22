@@ -42,7 +42,8 @@ class Sessions::OidcController < ApplicationController
       request.env["omniauth.auth"]
     end
 
+    # The name claim itself: info.name makes up a name from other claims, down to the email address, when there is none.
     def claims
-      { issuer: Rails.configuration.x.oidc.issuer, subject: auth.uid, email_address: auth.info.email, email_verified: auth.info.email_verified }
+      { issuer: Rails.configuration.x.oidc.issuer, subject: auth.uid, email_address: auth.info.email, email_verified: auth.info.email_verified, name: auth.info[:name] }
     end
 end

@@ -41,6 +41,16 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".history-version [data-made-for]", 3
   end
 
+  test "the editor names a person with a name by it" do
+    users(:two).update!(name: "Grace Hopper")
+    sign_in_as users(:two)
+    patch connection_path(@connection), params: { connection: { transform: { mode: "javascript", code: "return null" }.to_json } }
+
+    get edit_connection_path(@connection)
+
+    assert_equal [ "Grace Hopper", "Someone", "Someone" ], css_select(".history-who").map(&:text)
+  end
+
   test "a connection with one version, or with none from before postie kept them, has no history to show" do
     sign_in_as users(:one)
 

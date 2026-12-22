@@ -5,15 +5,15 @@
   <ul class="list">
     <% @users.each do |user| %>
       <li class="list-item">
-        <span class="list-title"><%= user.email_address %></span>
+        <%= render "users/name", user: %>
         <span><%= user_status user %></span>
         <div class="list-actions">
-          <%= ui_button "Edit handles", href: edit_user_handles_path(user), size: :sm, aria: { label: "Edit handles of #{user.email_address}" } %>
+          <%= ui_button "Edit handles", href: edit_user_handles_path(user), size: :sm, aria: { label: "Edit handles of #{user.name}" } %>
           <% unless user == Current.user || user.owner? || Current.user.under_sso? %>
             <% if user.deactivated_at? %>
-              <%= ui_button "Reactivate", href: user_deactivation_path(user), method: :delete, size: :sm, aria: { label: "Reactivate #{user.email_address}" } %>
+              <%= ui_button "Reactivate", href: user_deactivation_path(user), method: :delete, size: :sm, aria: { label: "Reactivate #{user.name}" } %>
             <% else %>
-              <%= ui_button "Deactivate", href: user_deactivation_path(user), method: :post, size: :sm, aria: { label: "Deactivate #{user.email_address}" } %>
+              <%= ui_button "Deactivate", href: user_deactivation_path(user), method: :post, size: :sm, aria: { label: "Deactivate #{user.name}" } %>
             <% end %>
           <% end %>
         </div>

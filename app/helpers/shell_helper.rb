@@ -8,7 +8,7 @@ module ShellHelper
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: how_many(Destination) },
       { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), **sources_now },
       { label: "Users", href: users_path, icon: :users, current: at?(users_path), live: pluralize(User.active.count, "person", plural: "people") },
-      { label: "Your account", short: "Account", href: account_path, icon: :person, current: at?(account_path), live: Current.user.email_address, foot: true }
+      { label: "Your account", short: "Account", href: account_path, icon: :person, current: at?(account_path), live: Current.user.name, foot: true }
     ]
   end
 

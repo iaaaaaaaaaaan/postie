@@ -13,6 +13,16 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "jun", *[ nil ] * 6 ], css_select("input[type=text]").map { it["value"] }
   end
 
+  test "the form and its notice name the person by name" do
+    users(:two).update!(name: "Grace Hopper")
+
+    get edit_user_handles_path(users(:two))
+    assert_select ".panel-title", "Grace Hopper"
+
+    patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { kind: "github", name: "grace" } } } }
+    assert_equal "Saved the handles of Grace Hopper.", flash[:notice]
+  end
+
   test "a person gets handles, and an empty field takes one away" do
     users(:two).handles.create!(kind: "github", name: "jun")
 

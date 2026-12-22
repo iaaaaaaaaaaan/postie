@@ -10,6 +10,16 @@ class Users::DeactivationsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes User.active, users(:two)
   end
 
+  test "the notices name the person by name" do
+    users(:two).update!(name: "Grace Hopper")
+
+    post user_deactivation_path(users(:two))
+    assert_equal "Deactivated Grace Hopper.", flash[:notice]
+
+    delete user_deactivation_path(users(:two))
+    assert_equal "Reactivated Grace Hopper.", flash[:notice]
+  end
+
   test "create refuses to deactivate the owner, also with SSO off and for another user" do
     post user_deactivation_path(users(:one))
     assert_equal "The owner cannot be deactivated.", flash[:alert]

@@ -91,6 +91,20 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Anyone", "one@example.com", "postie", "two@example.com" ], css_select("#by option").map(&:text)
   end
 
+  test "the log names a person by the name they had then, and its filters by the name they have now" do
+    Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
+    users(:two).update!(name: "Grace Hopper")
+    Current.set(actor: users(:two)) { @source.update!(name: "GitHub main") }
+    Current.set(actor: users(:no_password)) { @source.update!(name: "GitHub releases") }
+    users(:no_password).update!(name: "Ada Lovelace")
+
+    get changes_path
+
+    assert_equal [ "no-password@example.com", "Grace Hopper", "two@example.com" ], css_select(".change strong").map(&:text)
+    assert_equal [ "Anyone", "Ada Lovelace, earlier no-password@example.com", "Grace Hopper" ], css_select("#by option").map(&:text)
+    assert_equal [ "Ada Lovelace", "Grace Hopper", "deactivated@example.com", "one@example.com" ], css_select("#at optgroup[label=Users] option").map(&:text)
+  end
+
   test "a thing that is gone keeps its line and its filter" do
     @source.update!(name: "GitHub main")
     place = @source.change_place

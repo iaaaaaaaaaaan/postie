@@ -21,7 +21,7 @@ module ChangesHelper
 
   # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.
   def place_options(chosen)
-    things = { "Sources" => Source.order(:name), "Destinations" => Destination.order(:name), "Connections" => Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id), "Users" => User.order(:email_address) }
+    things = { "Sources" => Source.order(:name), "Destinations" => Destination.order(:name), "Connections" => Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id), "Users" => User.order(:name, :email_address) }
     groups = { "Everything of a kind" => PLACES.map { |kind, name| [ "All #{name.downcase}", kind ] }, **things.transform_values { |of_kind| of_kind.map { [ it.name, it.change_place ] } } }
 
     if chosen&.include?(":") && groups.values.flatten(1).none? { |_, place| place == chosen }

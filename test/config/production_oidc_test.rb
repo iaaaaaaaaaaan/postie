@@ -48,7 +48,7 @@ class ProductionOidcTest < ActiveSupport::TestCase
     assert button
     assert_equal 302, status
     assert_equal "https://idp.example.com/authorize", location.split("?").first
-    assert_equal [ "postie", "https://postie.example.com/auth/oidc/callback", "code", "openid email", "S256" ],
+    assert_equal [ "postie", "https://postie.example.com/auth/oidc/callback", "code", "openid email profile", "S256" ],
       Rack::Utils.parse_query(URI(location).query).values_at("client_id", "redirect_uri", "response_type", "scope", "code_challenge_method")
   end
 

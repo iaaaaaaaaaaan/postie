@@ -6,7 +6,7 @@ class Users::HandlesController < ApplicationController
 
   def update
     if @user.update_handles(params.expect(user: { handles_attributes: [ %i[ kind name ] ] })[:handles_attributes])
-      redirect_to users_path, status: :see_other, notice: "Saved the handles of #{@user.email_address}."
+      redirect_to users_path, status: :see_other, notice: "Saved the handles of #{@user.name}."
     else
       render :edit, status: :unprocessable_content
     end

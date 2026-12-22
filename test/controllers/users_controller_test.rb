@@ -16,6 +16,22 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", "Add user"
   end
 
+  test "index shows a person by name, with the email address under it, and by the address alone without a name, names first" do
+    users(:two).update!(name: "Grace Hopper")
+    users(:no_password).update!(name: "no-password@example.com")
+
+    get users_path
+
+    assert_equal [
+      [ "Grace Hopper", "two@example.com" ],
+      [ "no-password@example.com", nil ],
+      [ "deactivated@example.com", nil ],
+      [ "one@example.com", nil ]
+    ], css_select(".list-item").map { [ it.at_css(".list-title").text, it.at_css(".list-subtitle")&.text ] }
+    assert_select "[aria-label='Edit handles of Grace Hopper']"
+    assert_select "[aria-label='Deactivate Grace Hopper']"
+  end
+
   test "with SSO on, a user other than the owner adds and deactivates nobody, and sees no button for it" do
     sign_in_as users(:two)
 
