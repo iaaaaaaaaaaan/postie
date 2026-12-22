@@ -571,6 +571,46 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".editor-flow .editor-pane-note", exact_text: size
   end
 
+  test "a button above the flow keeps the keyboard when the events arrive, and when it shows the flow anew" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+
+    with_events_held do
+      visit edit_connection_path(connection)
+      assert_text "Loading the recent events…"
+      find_button("Visual").send_keys :enter
+      execute_script "window.release()"
+      assert_selector ".editor-event", count: EVENTS.size
+    end
+    assert_equal "Visual", page.active_element.text
+
+    find_button("Fields").send_keys :enter
+    assert_selector "button[aria-pressed=true]", text: "Fields"
+    assert_equal "Fields", page.active_element.text
+  end
+
+  test "the page stays where the user scrolled when the events arrive after a button above the flow" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    cdp "Emulation.setDeviceMetricsOverride", width: 844, height: 390, deviceScaleFactor: 1, mobile: false
+
+    with_events_held do
+      visit edit_connection_path(connection)
+      assert_text :all, "Loading the recent events…"
+      find_button("Fields").send_keys :enter
+      execute_script "scrollTo(0, document.documentElement.scrollHeight)"
+      scrolled = evaluate_script("scrollY")
+      assert_operator scrolled, :>, 0
+
+      execute_script "window.release()"
+      assert_selector ".editor-event", count: EVENTS.size, visible: :all
+      assert_equal "Fields", page.active_element.text
+      assert_equal scrolled, evaluate_script("scrollY")
+    end
+  end
+
   test "Tab indents code, and Escape then Tab leaves it" do
     connection = connect_github({ mode: "javascript", code: "return null" })
     sign_in_as users(:one)
