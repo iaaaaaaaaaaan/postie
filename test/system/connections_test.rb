@@ -378,6 +378,24 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "postie cannot save this flow"
   end
 
+  test "a user sees why postie refuses their flow, also when the page reads itself again while the answer is on its way" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    read_again
+    page.execute_script "document.querySelector('#connection_transform').value = '{}'"
+    cdp "Network.enable"
+    cdp "Network.emulateNetworkConditions", offline: false, latency: 0, downloadThroughput: 8.kilobytes, uploadThroughput: -1
+
+    click_on "Save"
+    Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: sending("Meanwhile"))
+
+    assert_text "postie cannot save this flow", wait: 30 # the answer takes several seconds to arrive
+  ensure
+    cdp "Network.disable"
+  end
+
   test "a notice stays when its page reads itself again" do
     connection = connect_github(sending("Hello"))
     sign_in_as users(:one)
