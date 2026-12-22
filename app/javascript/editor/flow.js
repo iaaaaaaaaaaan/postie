@@ -41,6 +41,7 @@ export class FlowPane {
 
   render() {
     const keep = this.caretNow()
+    const pressed = this.buttonNow()
     const { state } = this
     this.reg = { pills: [], rules: [], steps: {}, branches: [], links: [], counts: [], eachCounts: [], samples: [] }
     this.body = h("div", { class: "editor-scroll flow", tabindex: "0", role: "region", "aria-label": "Flow" },
@@ -62,6 +63,7 @@ export class FlowPane {
     this.paint()
     this.editor.popover.follow(this.element)
     if (keep) this.focusGap(keep.row, keep.i, keep.offset)
+    else if (pressed) [ ...this.element.querySelectorAll(".editor-pane-header button") ].find((button) => button.textContent === pressed)?.focus()
   }
 
   // The nodes of one list of steps, joined by flow lines with a + to insert a step.
@@ -382,6 +384,12 @@ export class FlowPane {
   }
 
   // ---------- the caret ----------
+
+  // A render makes the buttons above the flow anew, so the one that had the keyboard goes by its text.
+  buttonNow() {
+    const button = document.activeElement
+    return button?.matches(".editor-pane-header button") && this.element.contains(button) ? button.textContent : null
+  }
 
   caretNow() {
     const gap = document.activeElement
