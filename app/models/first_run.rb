@@ -11,8 +11,8 @@ class FirstRun
       if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) then :over
       elsif message then :done
       elsif sources.none? then :source
+      elsif connection.nil? then newest_id ? :place : :event
       elsif events.none? then :event
-      elsif connection.nil? then :place
       else :message
       end
   end
@@ -54,7 +54,7 @@ class FirstRun
       elsif connection
         events.described.newest_first.find_by(source_id: connection.source_id)
       else
-        events.described.newest_first.first
+        Event.described.find_by(id: newest_id)
       end
   end
 
@@ -70,5 +70,12 @@ class FirstRun
 
     def events
       Event.where(source: sources)
+    end
+
+    # Read once, so that the step and its page speak of one event.
+    def newest_id
+      return @newest_id if defined?(@newest_id)
+
+      @newest_id = events.newest_first.pick(:id)
     end
 end
