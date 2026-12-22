@@ -225,6 +225,25 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, cards.last.text.scan("may have arrived").size, "a check that postie stopped says it itself"
   end
 
+  test "a check that the destination answered leaves the card to say that the newest failure may have arrived" do
+    endpoint = connect_endpoint("Billing API")
+    deliveries = 2.times.map do
+      receive_event(@github, { endpoint => :retrying }).deliveries.sole.tap do |delivery|
+        delivery.attempts.sole.update!(response_code: nil, error: "The endpoint did not answer in time.")
+        delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
+        find_cause(delivery)
+      end
+    end
+    check = cause.checks.create!(user: users(:one), delivery: deliveries.first)
+    deliveries.first.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 500, response_body: "")
+    check.stop("The endpoint answered 500 Internal Server Error.")
+    get root_path
+
+    card = cards.sole.text.squish
+    assert_match(/The check failed at \d\d:\d\d UTC\. The endpoint answered 500 Internal Server Error\. Nothing else went out\./, card)
+    assert_equal 1, card.scan("may have arrived").size, card
+  end
+
   test "nothing to press for what is paused or asked to wait" do
     receive_event(@github, { @deploys => :failed })
     @deploys.pause

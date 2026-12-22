@@ -2,6 +2,7 @@
 # arrives, nothing else about its delivery changes. Then the others follow.
 class Cause::Check < ApplicationRecord
   FAULTS = 20 # in a row, of a transform that still makes no message, and the others will have the same
+  STOPPED = "postie stopped before it had an answer, so the message may have arrived."
 
   belongs_to :cause
   belongs_to :user
@@ -29,7 +30,7 @@ class Cause::Check < ApplicationRecord
     # A check is never repeated without a person, since its message can be there although its answer got lost.
     def recover
       running.where(created_at: ...Delivery::LOST_AFTER.ago).find_each do |check|
-        check.stop(check.delivery_id? ? "postie stopped before it had an answer, so the message may have arrived." : "postie did not get to it, so nothing went out.")
+        check.stop(check.delivery_id? ? STOPPED : "postie did not get to it, so nothing went out.")
       end
     end
   end

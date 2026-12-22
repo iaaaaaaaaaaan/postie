@@ -70,7 +70,7 @@ module CausesHelper
     when "message" then "Change the connection so that it makes a message of them. Another try gets the same result, so postie makes none."
     when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."
     when "moved" then "It goes to #{problem.target.name} now. What failed at the old destination can go there too."
-    when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless problem.check&.error)
+    when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless said_by_check?(problem))
     end
   end
 
@@ -193,11 +193,18 @@ module CausesHelper
       "Its last answer was #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
     end
 
-    # Of the newest failure, or of the message of a check. A card says it once: after a check failed, for its message only, of
-    # which postie keeps no try when it stopped before the answer.
+    # Of the newest failure, or of the message of a check. A card says it once: after a check failed, for its message, if
+    # that may have arrived, and else for the newest failure.
     def lost_answer(problem, check: nil)
       attempt = check ? check.delivery&.attempts&.last&.then { it if it.sent_at >= check.created_at } : problem.newest_attempt
 
       "#{lost_answer_in_words(problem.target)} " if attempt&.answer_lost?
+    end
+
+    # Whether the verdict of a check that failed says that its message may have arrived: its answer got lost, or postie stopped
+    # before the answer, and then kept no try.
+    def said_by_check?(problem)
+      check = problem.check
+      check&.error.present? && (check.error == Cause::Check::STOPPED || lost_answer(problem, check:).present?)
     end
 end
