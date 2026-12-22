@@ -60,7 +60,7 @@ module EventsHelper
       safe_join [ by[delivery.resent_by], " sent the event a second time at ", clock(delivery.resent_at), ", after it had arrived." ]
     elsif delivery.resent_at
       safe_join [ by[delivery.resent_by], " sent it again at ", clock(delivery.resent_at), "." ]
-    elsif delivery.failed? && delivery.attempts.any?(&:answer_lost?)
+    elsif delivery.failed? && delivery.answer_lost?
       lost_answer_in_words(delivery.destination)
     end
   end

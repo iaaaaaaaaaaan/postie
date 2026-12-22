@@ -38,6 +38,17 @@ class Cause::Check < ApplicationRecord
   def running? = ended_at.nil?
   def arrived? = !running? && error.nil?
 
+  # The try of its message, the last one of its delivery since it began, went out and no answer came.
+  def answer_lost?
+    attempt = delivery&.attempts&.last
+    attempt.present? && attempt.sent_at >= created_at && attempt.answer_lost?
+  end
+
+  # It failed, and its message can be there all the same: no answer came, or postie stopped before one.
+  def may_have_arrived?
+    error.present? && (error == STOPPED || answer_lost?)
+  end
+
   # Outside of a line. Its answer says how the destination is, as the answer to a turn does.
   def run
     delivery, outcome, sent_at = send_one
