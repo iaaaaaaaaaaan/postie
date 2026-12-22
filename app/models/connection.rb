@@ -78,7 +78,8 @@ class Connection < ApplicationRecord
     update_attribute(:paused_at, Time.current) unless paused?
   end
 
-  # What waited goes out, oldest first, and has its 3 days from now.
+  # What waited goes out, oldest first, and has its 3 days from now. While the destination is down, it waits for that again,
+  # and so does the outage, which ended when nothing waited.
   def resume
     return unless paused?
 
@@ -86,6 +87,7 @@ class Connection < ApplicationRecord
       update_attribute(:paused_at, nil)
       Delivery.make_due(deliveries, give_up_at: Delivery::GIVE_UP_AFTER.from_now)
     end
+    Cause.behind(:outage, destination, since: destination.failing_since) if destination.down?
     destination.line_up
   end
 
@@ -136,9 +138,11 @@ class Connection < ApplicationRecord
       end
     end
 
+    # What waits now for a destination that is down has its outage, which ended when nothing waited there.
     def change_lines
       Cause.follow_connections(deliveries)
       Cause.settle
+      Cause.behind(:outage, destination, since: destination.failing_since) if destination.down?
       destination.line_up if Delivery.make_due(deliveries).positive?
     end
 

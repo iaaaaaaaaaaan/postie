@@ -70,6 +70,25 @@ class CauseTest < ActiveSupport::TestCase
     assert_empty Cause.unsettled
   end
 
+  test "an outage opens again at once when what waits comes back to its destination, which is still down" do
+    @answer = 503
+    receive 1..4
+    down_since = @destination.reload.failing_since
+    @connection.pause
+    Cause.settle
+    assert @destination.causes.sole.settled_at?
+
+    @connection.resume
+    assert @destination.reload.next_turn_at.future?
+    assert_equal [ "outage", down_since ], @destination.causes.unsettled.sole.values_at(:reason, :since), "a resume"
+
+    @connection.update!(destination: forward(url: @endpoint.url))
+    assert_empty @destination.causes.unsettled
+    @connection.update!(destination: @destination)
+    assert_equal [ "outage", down_since ], @destination.causes.unsettled.sole.values_at(:reason, :since), "a move back"
+    assert_equal 4, Wire::Problem.all.sole.waiting
+  end
+
   test "what failed because postie gave up stays until a person decides, also when the destination answers again" do
     @answer = 503
     receive 1..4
