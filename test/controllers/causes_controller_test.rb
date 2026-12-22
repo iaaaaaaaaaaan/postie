@@ -86,6 +86,18 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select cards.sole, "form button", "Send it again"
   end
 
+  test "a card asks for memory only for the deliveries whose transform the server stopped" do
+    @deploys.update!(transform: { "mode" => "javascript", "code" => "throw new Error('No deploy here.')" })
+    perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
+    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
+      perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
+    end
+    get root_path
+
+    assert_equal "Give postie's server more memory for the 1 delivery that it stopped, and change the connection so that it makes a message of the others. " \
+      "postie makes no other try by itself.", cards.sole.css(".card-words p")[2].text.squish
+  end
+
   test "a mail server that refuses postie's sign-in leads to where the sign-in is, and not to the destination" do
     mail = Connection.create!(source: @github, destination: Destination::Mail.create!(name: "Ops mail", address: "ops@example.com"), transform: Transform.starter("mail"))
     [ 530, 534, 535, 538 ].each do |code|

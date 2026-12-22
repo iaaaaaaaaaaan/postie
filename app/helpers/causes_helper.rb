@@ -67,7 +67,7 @@ module CausesHelper
     case problem.cause.reason
     when "credential" then "#{problem.target.class.sign_in || "Give #{problem.target.name} one that works."} Another try with this one gets the same answer, so postie makes none."
     when "setup" then "Repair it there or in postie. Another try gets the same answer, so postie makes none."
-    when "message" then problem.newest.last_error == Transform::OUT_OF_MEMORY ? "Give postie's server more memory, then send #{problem.failed == 1 ? "it" : "them"} again. postie makes no other try by itself." : "Change the connection so that it makes a message of them. Another try gets the same result, so postie makes none."
+    when "message" then message_advice(problem)
     when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."
     when "moved" then "It goes to #{problem.target.name} now. What failed at the old destination can go there too."
     when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless said_by_check?(problem))
@@ -164,6 +164,16 @@ module CausesHelper
   end
 
   private
+    # More memory helps a transform that the server stopped, and nothing else that failed for the connection.
+    def message_advice(problem)
+      stopped = problem.cause.deliveries.failed.where(last_error: Transform::OUT_OF_MEMORY).count
+
+      if stopped.zero? then "Change the connection so that it makes a message of them. Another try gets the same result, so postie makes none."
+      elsif stopped == problem.failed then "Give postie's server more memory, then send #{stopped == 1 ? "it" : "them"} again. postie makes no other try by itself."
+      else "Give postie's server more memory for the #{count_of(stopped, "delivery")} that it stopped, and change the connection so that it makes a message of the others. postie makes no other try by itself."
+      end
+    end
+
     def check_in_advance(problem)
       "One goes first. Once it arrived, #{problem.failed == 2 ? "the other follows" : "the other #{number_with_delimiter problem.failed - 1} follow, oldest first, #{pace problem.target}"}." if problem.failed > 1
     end
