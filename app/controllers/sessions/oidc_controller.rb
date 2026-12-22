@@ -44,6 +44,6 @@ class Sessions::OidcController < ApplicationController
 
     # The name claim itself: info.name makes up a name from other claims, down to the email address, when there is none.
     def claims
-      { issuer: Rails.configuration.x.oidc.issuer, subject: auth.uid, email_address: auth.info.email, email_verified: auth.info.email_verified, name: auth.info[:name] }
+      { issuer: Rails.configuration.x.oidc.issuer, subject: auth.uid, email_address: auth.info.email, email_verified: auth.info.email_verified, full_name: auth.info[:name] }
     end
 end

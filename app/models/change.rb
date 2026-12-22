@@ -50,14 +50,16 @@ class Change < ApplicationRecord
       things.index_with { |thing| going.find { it.takes?(thing) } || last[thing.change_place] }
     end
 
-    # Everyone who made one of them, as [ name, value for `by` ]. An address can be somebody else's by now, and a name can
-    # change, so a person who got another one has both here.
+    # Everyone who made one of them, as [ name, value for `by` ]. A person is called by what they are now, then by every
+    # other name that the log has of them, newest first: an address can be somebody else's by now, and a name can change.
     def authors
-      last = select("DISTINCT ON (actor_id, CASE WHEN actor_id IS NULL THEN actor_name END) actor_id, actor_name")
-        .order(Arel.sql("actor_id, CASE WHEN actor_id IS NULL THEN actor_name END, id DESC"))
-      now = User.where(id: last.map(&:actor_id)).to_h { [ it.id, it.name_in_log ] }
+      names = group(:actor_id, :actor_name).maximum(:id).sort_by { -it.last }.map(&:first)
+      now = User.where(id: names.map(&:first)).to_h { [ it.id, it.name ] }
 
-      last.map { [ [ now[it.actor_id], it.actor_name ].compact.uniq.join(", earlier "), (it.actor_id || it.actor_name).to_s ] }.sort
+      names.group_by { |id, name| id || name }.map do |by, of_them|
+        latest, *earlier = [ now[by], *of_them.map(&:last) ].compact.uniq
+        [ [ latest, ("earlier #{earlier.to_sentence}" if earlier.any?) ].compact.join(", "), by.to_s ]
+      end.sort
     end
 
     # Queues the deletions that are due again, for the job of one can be lost.
@@ -88,7 +90,7 @@ class Change < ApplicationRecord
 
       def signature
         case Current.actor
-        in User => person then { actor_id: person.id, actor_name: person.name_in_log }
+        in User => person then { actor_id: person.id, actor_name: person.name }
         in String => program then { actor_name: program }
         end
       end
@@ -103,7 +105,7 @@ class Change < ApplicationRecord
       self.aspects = in_order((aspects + saved).group_by(&:name).values.map { it.first.with(is: it.last.is) })
     end
 
-    self.subject_name = subject.name_in_log.truncate(LONGEST_NAME)
+    self.subject_name = subject.name.truncate(LONGEST_NAME)
     # An undo reaches every page that the change reached, so that none of them says the change last.
     self.places |= [ subject, *along ].flat_map(&:change_places) | Array(undoes&.places)
     save!

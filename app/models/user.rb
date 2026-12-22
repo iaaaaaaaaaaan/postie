@@ -7,7 +7,7 @@ class User < ApplicationRecord
 
   before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
 
-  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner name ]
+  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner full_name ]
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 
@@ -29,9 +29,9 @@ class User < ApplicationRecord
   end
 
   # SSO never finds the owner. A user that it finds has SSO in place of a password from then on, so the password goes, and
-  # every password link out there with it. The name comes from the identity provider at each sign-in, and stays when it
-  # sends none.
-  def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:, name: nil)
+  # every password link out there with it. The full name comes from the identity provider at each sign-in, and stays when
+  # it sends none.
+  def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:, full_name: nil)
     people = where(owner: false)
 
     transaction do
@@ -44,7 +44,7 @@ class User < ApplicationRecord
         people.active.lock.find_by(email_address:, oidc_subject: nil) || people.active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
       end
 
-      user&.tap { Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil, **{ name: }.compact_blank) } }
+      user&.tap { Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil, **{ full_name: }.compact_blank) } }
     end
   end
 
@@ -83,11 +83,10 @@ class User < ApplicationRecord
     update!(deactivated_at: nil)
   end
 
-  # What postie calls the user: the name from the identity provider, or the email address until it gives one.
-  def name = super || email_address
-
-  # Two people can have one name, and a person can pick their own, so the log gives the address after it.
-  def name_in_log = name == email_address ? name : "#{name} (#{email_address})"
+  # What postie calls the user: the full name with the email address after it, or the address alone. Two people can have
+  # one name, and a person can pick their own, so only the address tells them apart. A page that shows the address beside
+  # the full name anyway, or that names the user to themselves, shows the full name alone.
+  def name = full_name ? "#{full_name} (#{email_address})" : email_address
 
   # The log knows that a person has no access, and since when from its own line.
   def setup_values

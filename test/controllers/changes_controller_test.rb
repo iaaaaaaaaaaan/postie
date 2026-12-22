@@ -93,23 +93,37 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
   test "the log names a person by the name they had then, and its filters by the name they have now" do
     Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
-    users(:two).update!(name: "Grace Hopper")
+    users(:two).update!(full_name: "Grace Hopper")
     Current.set(actor: users(:two)) { @source.update!(name: "GitHub main") }
     Current.set(actor: users(:no_password)) { @source.update!(name: "GitHub releases") }
-    users(:no_password).update!(name: "Ada Lovelace")
+    users(:no_password).update!(full_name: "Ada Lovelace")
 
     get changes_path
 
     assert_equal [ "no-password@example.com", "Grace Hopper (two@example.com)", "two@example.com" ], css_select(".change strong").map(&:text)
-    assert_equal [ "Anyone", "Ada Lovelace (no-password@example.com), earlier no-password@example.com", "Grace Hopper (two@example.com)" ], css_select("#by option").map(&:text)
+    assert_equal [ "Anyone", "Ada Lovelace (no-password@example.com), earlier no-password@example.com", "Grace Hopper (two@example.com), earlier two@example.com" ],
+      css_select("#by option").map(&:text)
     assert_equal [ "Ada Lovelace (no-password@example.com)", "Grace Hopper (two@example.com)", "deactivated@example.com", "one@example.com" ],
       css_select("#at optgroup[label=Users] option").map(&:text)
   end
 
+  test "the Who filter gives a person by the name they have now, then by every other name of theirs in the log, newest first" do
+    users(:two).update!(full_name: "Grace Brewster")
+    Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
+    users(:two).update!(full_name: "Grace Murray")
+    Current.set(actor: users(:two)) { @source.update!(name: "GitHub main") }
+    users(:two).update!(full_name: "Grace Hopper")
+
+    get changes_path
+
+    assert_equal [ "Anyone", "Grace Hopper (two@example.com), earlier Grace Murray (two@example.com) and Grace Brewster (two@example.com)" ],
+      css_select("#by option").map(&:text)
+  end
+
   test "two people of one name, and a person named like the owner's address, are told apart by their own addresses" do
-    users(:two).update!(name: "Alex Kim")
-    users(:no_password).update!(name: "Alex Kim")
-    users(:deactivated).update!(name: "one@example.com")
+    users(:two).update!(full_name: "Alex Kim")
+    users(:no_password).update!(full_name: "Alex Kim")
+    users(:deactivated).update!(full_name: "one@example.com")
     Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
     Current.set(actor: users(:no_password)) { @source.update!(name: "GitHub main") }
     Current.set(actor: users(:one)) { users(:deactivated).reactivate }

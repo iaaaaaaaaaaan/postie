@@ -27,7 +27,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
   test "the account of a person with a name shows it above the email address, here and in the navigation" do
     sign_in_as users(:two)
-    users(:two).update!(name: "Grace Hopper")
+    users(:two).update!(full_name: "Grace Hopper")
 
     get account_path
 

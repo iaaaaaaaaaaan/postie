@@ -2,7 +2,7 @@ class UsersController < ApplicationController
   before_action -> { redirect_to users_path, alert: "Only the owner adds users while SSO is on." if Current.user.under_sso? }, only: %i[ new create ]
 
   def index
-    @users = User.includes(:handles).order(:name, :email_address)
+    @users = User.includes(:handles).order(:full_name, :email_address)
     @changes = Change.newest_of(@users)
   end
 

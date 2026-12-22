@@ -13,8 +13,9 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "jun", *[ nil ] * 6 ], css_select("input[type=text]").map { it["value"] }
   end
 
-  test "the form names the person by name with the email address under it, and its notice by name" do
-    users(:two).update!(name: "Grace Hopper")
+  test "the form names the person by name with the email address under it, and its notice apart from others" do
+    users(:two).update!(full_name: "Grace Hopper")
+    users(:deactivated).update!(full_name: "one@example.com")
 
     get edit_user_handles_path(users(:two))
     assert_select "main", /Grace Hopper\s+two@example\.com\s+A message mentions this person/
@@ -23,7 +24,10 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
     assert_select "main", /Edit handles\s+no-password@example\.com\s+A message mentions this person/
 
     patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { kind: "github", name: "grace" } } } }
-    assert_equal "Saved the handles of Grace Hopper.", flash[:notice]
+    assert_equal "Saved the handles of Grace Hopper (two@example.com).", flash[:notice]
+
+    patch user_handles_path(users(:deactivated)), params: { user: { handles_attributes: { "0" => { kind: "github", name: "kate" } } } }
+    assert_equal "Saved the handles of one@example.com (deactivated@example.com).", flash[:notice]
   end
 
   test "a person gets handles, and an empty field takes one away" do

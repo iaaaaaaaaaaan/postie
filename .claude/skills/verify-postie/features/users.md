@@ -32,6 +32,6 @@ Preconditions:
 
 ## Gotchas
 
-- Each button names its user for screen readers, by name or else by email address, so write the whole name, such as `click:Deactivate one@example.com`. `click:Deactivate` alone matches several buttons.
+- Each button names its user for screen readers, by the email address or by the name with the address after it, so write it whole, such as `click:Deactivate one@example.com` or `click:Deactivate Ada Lovelace (ada@example.com)`. `click:Deactivate` alone matches several buttons.
 - postie refuses more than 10 sign-ins in 3 minutes with **Try again later.** Each `browse` call signs in once.
 - [Sign-in](./sign-in.md) covers what the link in the mail does.
