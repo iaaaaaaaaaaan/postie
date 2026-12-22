@@ -115,7 +115,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "a press sends one message first, and a second press says that it runs already" do
     2.times { receive_event(@github, { @deploys => :failed }) }
 
-    assert_enqueued_with(job: CauseCheckJob) { post cause_check_path(cause) }
+    assert_enqueued_with(job: LineJob) { post cause_check_path(cause) } # the next turn of the line of #deploys sends it
     assert_redirected_to root_path
     assert_nil flash[:alert]
     follow_redirect!

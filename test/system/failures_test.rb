@@ -73,7 +73,7 @@ class FailuresTest < ApplicationSystemTestCase
     assert_selector ".card", text: "postie is sending one message to #deploys."
     assert_button "Sending one…", disabled: true
 
-    perform_enqueued_jobs only: CauseCheckJob
+    perform_enqueued_jobs only: LineJob # the next turn of the line of #deploys sends the check
     assert_selector ".card", text: "Sending 2 to #deploys again"
     assert_equal 1, slack.messages.size
 

@@ -94,6 +94,28 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
     assert_equal [ [ 4, 0 ], [ "failed", 1 ], [ "failed", 2 ], [ "failed", 3 ], [ 5, 4 ], [ 6, 5 ] ], sent, "the check, then the older ones that failed"
   end
 
+  test "a check pressed during a turn to a slow endpoint goes after its answer, and the line after the answer to the check" do
+    freeze_time
+    @connection.destination.update!(most_per_second: "1")
+    answer_in(3.seconds) { Cause.sole.check(by: users(:one)) if @sent.one? }
+
+    3.times { sources(:github).events.create!(body: { n: it + 4 }.to_json, headers: {}) }
+    run_jobs_for 30.seconds
+    assert_equal [ [ 4, 0 ], [ "failed", 3 ], [ "failed", 6 ], [ "failed", 9 ], [ 5, 12 ], [ 6, 15 ] ], @sent
+    assert_equal 1, @most_at_once
+  end
+
+  test "what comes while a check waits for a slow endpoint goes after its answer" do
+    freeze_time
+    @connection.destination.update!(most_per_second: "1")
+    answer_in(3.seconds) { sources(:github).events.create!(body: { n: 4 }.to_json, headers: {}) if @sent.one? }
+
+    Cause.sole.check(by: users(:one))
+    run_jobs_for 30.seconds
+    assert_equal [ [ "failed", 0 ], [ "failed", 3 ], [ "failed", 6 ], [ 4, 9 ] ], @sent
+    assert_equal 1, @most_at_once
+  end
+
   test "two deliveries that fail at the same moment share a cause" do
     Cause.delete_all
 
@@ -122,4 +144,19 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
   ensure
     done.close
   end
+
+  private
+    # An endpoint that answers after so long. Meanwhile the other threads of a worker run what is due, and each request
+    # that one of them sends counts as at the same time as this one.
+    def answer_in(duration, &pressed)
+      start, at_once, @sent, @most_at_once = Time.current, 0, [], 0
+      @heard = ->(request) do
+        @sent << [ JSON.parse(request.body)["n"] || "failed", (Time.current - start).round(1) ]
+        @most_at_once = [ @most_at_once, at_once += 1 ].max
+        pressed.call
+        travel duration, with_usec: true
+        run_due_jobs
+        at_once -= 1
+      end
+    end
 end

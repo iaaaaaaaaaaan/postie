@@ -20,7 +20,7 @@ class Cause::Check < ApplicationRecord
     # Nil when one runs already, whoever asked for it.
     def start(cause:, user:)
       check = transaction(requires_new: true) { create!(cause:, user:) }
-      CauseCheckJob.set(wait_until: cause.target.make_room).perform_later(check.id)
+      cause.target.take_check(check)
       check
     rescue ActiveRecord::RecordNotUnique
       nil
@@ -37,21 +37,29 @@ class Cause::Check < ApplicationRecord
   def running? = ended_at.nil?
   def arrived? = !running? && error.nil?
 
+  # Outside of a line. Its answer says how the destination is, as the answer to a turn does.
   def run
+    delivery, outcome, sent_at = send_one
+    cause.target.hear(delivery, outcome, sent_at) if outcome
+  end
+
+  # Gives the delivery whose message went out, with the outcome and when it went, or nil when none did.
+  def send_one
     return unless claim
 
     faults = []
     cause.candidates.in_batches(of: 1, load: true).each do |(candidate)|
       update_columns(delivery_id: candidate.id)
-      result, sent_at = candidate.check(by: user) { |*answer| end_with(*answer) }
+      result, sent_at = candidate.check(by: user) { |outcome| end_with(outcome) }
 
       case result
       in nil | Transform::Skipped then next
       in Transform::Failed(message:) then (faults << [ candidate, message ]).size < FAULTS ? next : break
-      in outcome then return cause.target.hear(candidate, outcome, sent_at)
+      in outcome then return [ candidate, outcome, sent_at ]
       end
     end
     stop_without_message(*faults.first)
+    nil
   rescue
     stop "postie failed at it. The log of postie says why." if running?
     raise
@@ -74,8 +82,7 @@ class Cause::Check < ApplicationRecord
     end
 
     # In the transaction that keeps the answer, so either all of it is kept, or nothing.
-    def end_with(outcome, sent_at)
-      cause.target.keep_distance(sent_at)
+    def end_with(outcome)
       return stop(cause.target.complaint(outcome.exchange)) unless outcome.is_a?(Destination::Delivered)
 
       update!(ended_at: Time.current)

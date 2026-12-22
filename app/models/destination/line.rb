@@ -7,8 +7,9 @@
 #   down        answers "try again", so postie holds its deliveries and tries it every 5 minutes, until one gets through
 #   catching_up takes deliveries again, and gets those that waited
 #
-# The line moves while next_turn_at is set. A turn sends one delivery and sets the time of the next one, and a LineJob
-# comes for that. A job too many finds that its turn was taken. For a job that was lost, Delivery.recover makes another.
+# The line moves while next_turn_at is set. A turn sends one delivery, or the message of a check, and sets the time of the
+# next one, and a LineJob comes for that. A job too many finds that its turn was taken. For a job that was lost,
+# Delivery.recover makes another.
 module Destination::Line
   extend ActiveSupport::Concern
 
@@ -85,23 +86,10 @@ module Destination::Line
     raise @fault if @fault
   end
 
-  # When a message may go that does not stand in the line, for a person who waits for its answer. The line goes on a turn
-  # later, so its pace holds. See keep_distance. While a turn is on its way, its answer sets the time of the next one, so
-  # that turn makes way for the message once it is over, see take_turn.
-  def make_room
-    time = Time.current
-    change_line do
-      next if down? || !line?
-
-      time = [ next_turn_at, time ].compact.max
-      next_turn time + gap
-    end
-    time
-  end
-
-  # That message went out, which can be later than its time.
-  def keep_distance(sent_at)
-    change_line { next_turn [ next_turn_at, sent_at + gap ].compact.max if line? && !down? }
+  # A check that a person started takes the next turn of the line, before what waits, so nothing goes out beside it. A
+  # destination that is down has a turn only every 5 minutes, so there, as without a line, the check goes now.
+  def take_check(check)
+    line? && !down? ? line_up : CauseCheckJob.perform_later(check.id)
   end
 
   # What the answer to a delivery outside of the line says about the destination.
@@ -115,42 +103,33 @@ module Destination::Line
       Delivery.waiting.where(connection: connections)
     end
 
-    # Sends one delivery. Returns nil when there was no turn to take, or the line ended.
+    # Sends one delivery, or the message of a check. Returns nil when there was no turn to take, or the line ended.
     def take_turn
-      delivery = locked { start_turn } or return
-      turn = next_turn_at
-      outcome, sent_at = down? ? try_out(delivery) : try_one(delivery)
+      turn = locked { start_turn } or return
+      delivery, outcome, sent_at = turn.is_a?(Cause::Check) ? try_check(turn) : [ turn, *(down? ? try_out(turn) : try_one(turn)) ]
 
       locked do
-        made_room = next_turn_at.present? && next_turn_at > turn.floor(6)
         learn(delivery, outcome, sent_at) if outcome
-        next if outcome && (throttled? || down?)
-
-        time = time_after(sent_at)
-        next_turn made_room ? make_way(time) : time
+        next_turn time_after(sent_at) unless outcome && (throttled? || down?)
       end
       true
     end
 
-    # A check that a person started during the turn takes the next one, and the line goes on after it. The job that the
-    # check got at the start comes when the turn would be over at the latest, and finds that the check went. Gives the
-    # time of the next turn.
-    def make_way(time)
-      Cause::Check.waiting_for(self).each do |check|
-        CauseCheckJob.set(wait_until: time).perform_later(check.id)
-        time += gap
-      end
-      time
-    end
-
-    # The delivery whose turn it is. Without one, the line ends.
+    # The check or the delivery whose turn it is. Without one, the line ends.
     def start_turn
       return if next_turn_at.nil? || next_turn_at > EARLY.from_now
 
-      delivery = (down? ? waiting : waiting.due).order(:id).lock("FOR UPDATE SKIP LOCKED").first
-      steady = throttled? || (catching_up? && delivery.nil?)
-      update_columns(next_turn_at: (TURN.from_now if delivery), health: steady ? "up" : health)
-      delivery
+      turn = Cause::Check.waiting_for(self).first || (down? ? waiting : waiting.due).order(:id).lock("FOR UPDATE SKIP LOCKED").first
+      steady = throttled? || (catching_up? && turn.nil?)
+      update_columns(next_turn_at: (TURN.from_now if turn), health: steady ? "up" : health)
+      turn
+    end
+
+    # A fault of postie ends the check, and the line goes on.
+    def try_check(check)
+      check.send_one
+    rescue => @fault
+      nil
     end
 
     # A message that the destination stumbles over says nothing about the others. So when the oldest does not get
