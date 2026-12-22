@@ -10,9 +10,9 @@ module ResendsHelper
     one, name = part.ids.one?, part.connection.destination.name
 
     case part.kind
-    when :lost then "#{one ? "It goes" : "They go"} with the same ID as before."
+    when :lost then part.connection.destination.class.ids? ? "#{one ? "It goes" : "They go"} with the same ID as before." : "#{one ? "It goes" : "They go"} as #{one ? "a new message" : "new messages"}."
     when :skipped then "The connection looks at #{one ? "it" : "them"} again, and can skip #{one ? "it" : "them"} again."
-    when :arrived then "#{one ? "It goes" : "They go"} a second time with a new ID, so #{name} gets #{one ? "it" : "each of them"} twice."
+    when :arrived then "#{one ? "It goes" : "They go"} a second time#{" with a new ID" if part.connection.destination.class.ids?}, so #{name} gets #{one ? "it" : "each of them"} twice."
     end
   end
 

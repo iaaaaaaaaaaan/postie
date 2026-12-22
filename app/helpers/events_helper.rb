@@ -61,7 +61,7 @@ module EventsHelper
     elsif delivery.resent_at
       safe_join [ by[delivery.resent_by], " sent it again at ", clock(delivery.resent_at), "." ]
     elsif delivery.failed? && delivery.attempts.last&.answer_lost?
-      "It may have arrived all the same. It goes again with the same ID, so an endpoint can tell."
+      lost_answer_in_words(delivery.destination)
     end
   end
 

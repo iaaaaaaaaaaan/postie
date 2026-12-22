@@ -15,6 +15,7 @@ class Destination::Telegram < Destination
 
   def self.title = "Telegram"
   def self.who = "Telegram"
+  def self.ids? = false
   def self.threads? = true
   def self.handle = Handle::Kind.new("Telegram user ID", "531027746", /\A\d{5,15}\z/, "is digits")
 

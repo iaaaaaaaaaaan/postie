@@ -70,7 +70,7 @@ module CausesHelper
     when "message" then "Change the connection so that it makes a message of them. Another try gets the same result, so postie makes none."
     when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."
     when "moved" then "It goes to #{problem.target.name} now. What failed at the old destination can go there too."
-    when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : lost_answer(problem)
+    when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless problem.check&.error)
     end
   end
 
@@ -136,6 +136,15 @@ module CausesHelper
     end
   end
 
+  # After an answer that never came, whether the message is there is open.
+  def lost_answer_in_words(destination)
+    if destination.class.ids?
+      "It may have arrived all the same. It goes again with the same ID, which marks it as a repeat."
+    else
+      "It may have arrived all the same, and then #{destination.who} shows it twice once it goes again."
+    end
+  end
+
   def recovery_in_words(recovery)
     cause = recovery.cause
     arrived = "#{count_of(recovery.arrived, "delivery")} that had failed arrived." if recovery.arrived.positive?
@@ -184,10 +193,11 @@ module CausesHelper
       "Its last answer was #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
     end
 
-    # An answer that never came leaves open whether the message is there.
+    # Of the newest failure, or of the message of a check. A card says it once: after a check failed, for its message only, of
+    # which postie keeps no try when it stopped before the answer.
     def lost_answer(problem, check: nil)
-      attempt = check ? check.delivery&.attempts&.last : problem.newest_attempt
+      attempt = check ? check.delivery&.attempts&.last&.then { it if it.sent_at >= check.created_at } : problem.newest_attempt
 
-      "It may have arrived all the same. It goes again with the same ID, so an endpoint can tell. " if attempt&.answer_lost?
+      "#{lost_answer_in_words(problem.target)} " if attempt&.answer_lost?
     end
 end

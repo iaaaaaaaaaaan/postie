@@ -53,6 +53,10 @@ class Destination < ApplicationRecord
   # How a person repairs a credential that the other side refuses, in words, when that is not in the destination.
   def self.sign_in = nil
 
+  # Whether a message carries the ID of its delivery, the same on every try, so that a repeat can be told. A chat message
+  # carries none.
+  def self.ids? = true
+
   has_many :causes
 
   delegate :kind, :title, :who, to: :class

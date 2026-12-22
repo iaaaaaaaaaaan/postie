@@ -181,13 +181,35 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#strip_connection_#{@deploys.id} .strip-health", /Paused\s+2 held/
   end
 
-  test "a check whose answer got lost says that the message may be there" do
-    delivery = receive_event(@github, { @deploys => :failed }).deliveries.sole
-    delivery.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", error: "Slack did not answer in time.")
-    cause.checks.create!(user: users(:one), delivery:, error: "Slack did not answer in time.", ended_at: Time.current)
+  test "a check whose answer got lost says once that the message may be there, and what a repeat does at its kind" do
+    endpoint = connect_endpoint("Billing API")
+    [ [ @deploys, "Slack" ], [ endpoint, "The endpoint" ] ].each do |connection, who|
+      2.times do
+        receive_event(@github, { connection => :retrying }).deliveries.sole.tap do |delivery|
+          delivery.attempts.sole.update!(response_code: nil, error: "#{who} did not answer in time.")
+          delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
+          find_cause(delivery)
+        end
+      end
+      delivery = Delivery.failed.where(connection:).first
+      check = cause.checks.create!(user: users(:one), delivery:)
+      delivery.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", error: "#{who} did not answer in time.")
+      check.stop("#{who} did not answer in time.")
+    end
     get root_path
 
-    assert_select ".card-verdict", /Slack did not answer in time\. It may have arrived all the same\. It goes again with the same ID/
+    slack, http = cards.map { it.text.squish }
+    assert_equal 1, slack.scan("may have arrived").size, slack
+    assert_match(/The check failed at \d\d:\d\d UTC\. Slack did not answer in time\. It may have arrived all the same, and then Slack shows it twice once it goes again\. Nothing else/, slack)
+    assert_equal 1, http.scan("may have arrived").size, http
+    assert_includes http, "The endpoint did not answer in time. It may have arrived all the same. It goes again with the same ID, which marks it as a repeat."
+
+    travel 1.second
+    cause.checks.create!(user: users(:one), delivery: Delivery.failed.where(connection: endpoint).first)
+    travel Delivery::LOST_AFTER + 1.second
+    Cause::Check.recover
+    get root_path
+    assert_equal 1, cards.last.text.scan("may have arrived").size, "a check that postie stopped says it itself"
   end
 
   test "nothing to press for what is paused or asked to wait" do
