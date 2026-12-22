@@ -1,14 +1,17 @@
 <% content_for :title, "Edit handles" %>
 <%= render "ui/page_header", title: "Edit handles" %>
 
-<%= render "ui/panel", title: @user.name do %>
-  <%= form_with model: @user, url: user_handles_path(@user), class: "form-narrow" do |form| %>
-    <p>A message mentions this person when a value of the event is one of these, or their email address. In an event from GitHub, only the GitHub login and the address count. When a value could be two people, neither is mentioned. Leave out what they do not have.</p>
-    <%= form.fields_for :handles, @user.handle_of_each_kind, include_id: false do |handle_form| %>
-      <% definition = handle_form.object.definition %>
-      <%= handle_form.hidden_field :kind %>
-      <%= handle_form.text_field :name, label: definition.label, hint: "Like #{definition.example}", autocomplete: "off", autocapitalize: "off", spellcheck: "false" %>
+<%= render "ui/panel" do %>
+  <div class="stack">
+    <%= render "users/name", user: @user %>
+    <%= form_with model: @user, url: user_handles_path(@user), class: "form-narrow" do |form| %>
+      <p>A message mentions this person when a value of the event is one of these, or their email address. In an event from GitHub, only the GitHub login and the address count. When a value could be two people, neither is mentioned. Leave out what they do not have.</p>
+      <%= form.fields_for :handles, @user.handle_of_each_kind, include_id: false do |handle_form| %>
+        <% definition = handle_form.object.definition %>
+        <%= handle_form.hidden_field :kind %>
+        <%= handle_form.text_field :name, label: definition.label, hint: "Like #{definition.example}", autocomplete: "off", autocapitalize: "off", spellcheck: "false" %>
+      <% end %>
+      <%= form.submit "Save handles" %>
     <% end %>
-    <%= form.submit "Save handles" %>
-  <% end %>
+  </div>
 <% end %>
