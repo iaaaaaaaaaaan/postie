@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `users-list` shows each user with a status: **Owner**, **Active**, **No password**, or **Deactivated**.
+- `users-list` shows each user with a status: **Owner**, **Active**, **No password**, or **Deactivated**. A user with a name from the identity provider shows it with the email address under it, and comes first. [SSO](./sso.md) covers the name.
 - `users-add` adds a user by email address and mails a password link to that address.
 - `users-deactivate` turns off the access of a user at once. You cannot deactivate yourself, and nobody deactivates the owner. With SSO on, only the owner adds, deactivates or reactivates users. [SSO](./sso.md) covers that.
 - `users-reactivate` turns the access back on.
@@ -32,6 +32,6 @@ Preconditions:
 
 ## Gotchas
 
-- Each button names its user for screen readers, so write the whole name, such as `click:Deactivate one@example.com`. `click:Deactivate` alone matches several buttons.
+- Each button names its user for screen readers, by the email address or by the name with the address after it, so write it whole, such as `click:Deactivate one@example.com` or `click:Deactivate Ada Lovelace (ada@example.com)`. `click:Deactivate` alone matches several buttons.
 - postie refuses more than 10 sign-ins in 3 minutes with **Try again later.** Each `browse` call signs in once.
 - [Sign-in](./sign-in.md) covers what the link in the mail does.

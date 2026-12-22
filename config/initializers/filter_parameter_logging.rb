@@ -16,5 +16,5 @@ Rails.application.config.filter_parameters += [ /\Apaste\b/ ]
 # The lines of the queries have the columns alone. These two are typed and are not encrypted.
 Rails.application.config.filter_parameters += [ /\A(?:items|id)_path\z/ ]
 
-# A person is in the change log by their email address.
+# A person is in the change log by their email address, after their name when they have one.
 Rails.application.config.filter_parameters += [ /\A(actor|subject)_name\z/ ]

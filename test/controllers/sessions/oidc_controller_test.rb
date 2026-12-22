@@ -119,6 +119,22 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_equal "two@example.com", Change.where(subject: users(:two)).last.actor_name
   end
 
+  test "each sign-in takes the name that the identity provider sends, and a sign-in without one keeps it" do
+    sign_in_with_sso subject: "two", email: "two@example.com", name: "Grace Hopper"
+    assert_signed_in_as "Grace Hopper"
+    assert_select ".list-item", text: /\A\s*Grace Hopper\s+two@example\.com\s.*by Grace Hopper/m
+
+    [ nil, " " ].each do |name|
+      delete session_path
+      sign_in_with_sso(subject: "two", email: "two@example.com", name:)
+      assert_signed_in_as "Grace Hopper"
+    end
+
+    delete session_path
+    sign_in_with_sso subject: "two", email: "two@example.com", name: "Grace Brewster Hopper"
+    assert_signed_in_as "Grace Brewster Hopper"
+  end
+
   test "a sign-in with SSO makes a session that says so" do
     sign_in_with_sso subject: "two", email: "two@example.com"
 
@@ -163,16 +179,16 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def sign_in_with_sso(subject:, email:, email_verified: true)
-      OmniAuth.config.mock_auth[:oidc] = auth_hash(subject:, email:, email_verified:)
+    def sign_in_with_sso(subject:, email:, email_verified: true, name: nil)
+      OmniAuth.config.mock_auth[:oidc] = auth_hash(subject:, email:, email_verified:, name:)
 
       post "/auth/oidc"
       assert_redirected_to "http://www.example.com/auth/oidc/callback"
       follow_redirect!
     end
 
-    def auth_hash(subject:, email:, email_verified: true)
-      OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { email:, email_verified: }.compact)
+    def auth_hash(subject:, email:, email_verified: true, name: nil)
+      OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { email:, email_verified:, name: }.compact)
     end
 
     def assert_signed_in_as(email_address)

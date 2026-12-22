@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_150758) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_023852) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -262,6 +262,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_150758) do
     t.string "oidc_issuer"
     t.string "oidc_subject"
     t.boolean "owner", default: false, null: false
+    t.string "full_name"
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
     t.index ["oidc_issuer", "oidc_subject"], name: "index_users_on_oidc_issuer_and_oidc_subject", unique: true
     t.index ["owner"], name: "index_users_on_owner", unique: true, where: "owner"

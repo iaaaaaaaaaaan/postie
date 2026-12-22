@@ -16,6 +16,38 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", "Add user"
   end
 
+  test "index shows a person by name, with the email address under it, and by the address alone without a name, names first" do
+    users(:two).update!(full_name: "Grace Hopper")
+    users(:no_password).update!(full_name: "no-password@example.com")
+
+    get users_path
+
+    assert_equal [
+      [ "Grace Hopper", "two@example.com" ],
+      [ "no-password@example.com", nil ],
+      [ "deactivated@example.com", nil ],
+      [ "one@example.com", nil ]
+    ], css_select(".list-item").map { [ it.at_css(".list-title").text, it.at_css(".list-subtitle")&.text ] }
+    assert_select "[aria-label='Deactivate no-password@example.com']"
+  end
+
+  test "each button and each line of the last change names its person apart, also two people of one name and one named like the owner's address" do
+    users(:two).update!(full_name: "Alex Kim")
+    users(:no_password).update!(full_name: "Alex Kim")
+    users(:deactivated).update!(full_name: "one@example.com")
+    Current.set(actor: users(:no_password)) { users(:two).update_handles([ { kind: "github", name: "alex" } ]) }
+
+    get users_path
+
+    assert_equal [
+      "Edit handles of Alex Kim (no-password@example.com)", "Deactivate Alex Kim (no-password@example.com)",
+      "Edit handles of Alex Kim (two@example.com)", "Deactivate Alex Kim (two@example.com)",
+      "Edit handles of one@example.com (deactivated@example.com)", "Reactivate one@example.com (deactivated@example.com)",
+      "Edit handles of one@example.com"
+    ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
+    assert_select ".list-item", text: /Alex Kim\s+two@example\.com.*by Alex Kim \(no-password@example\.com\) now/m
+  end
+
   test "with SSO on, a user other than the owner adds and deactivates nobody, and sees no button for it" do
     sign_in_as users(:two)
 

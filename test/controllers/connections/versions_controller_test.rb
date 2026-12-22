@@ -41,6 +41,21 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".history-version [data-made-for]", 3
   end
 
+  test "the history names each person apart, also two people of one name and one named like the owner's address" do
+    users(:two).update!(full_name: "Alex Kim")
+    users(:no_password).update!(full_name: "Alex Kim")
+    users(:deactivated).update!(full_name: "one@example.com", deactivated_at: nil)
+    [ :one, :two, :no_password, :deactivated ].each_with_index do |person, n|
+      sign_in_as users(person)
+      patch connection_path(@connection), params: { connection: { transform: { mode: "javascript", code: "return #{n}" }.to_json } }
+    end
+
+    get edit_connection_path(@connection)
+
+    assert_equal [ "one@example.com (deactivated@example.com)", "Alex Kim (no-password@example.com)", "Alex Kim (two@example.com)", "one@example.com", "Someone", "Someone" ],
+      css_select(".history-who").map(&:text)
+  end
+
   test "a connection with one version, or with none from before postie kept them, has no history to show" do
     sign_in_as users(:one)
 

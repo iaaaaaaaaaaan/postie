@@ -44,7 +44,7 @@ authentik provisions through a SCIM provider:
 3. Add the provider to the postie application as a backchannel provider.
 4. Add users to the group. authentik adds them to postie at its next full sync. When you deactivate or delete a user in authentik, authentik deactivates the user in postie at once. When you remove a user from the group, authentik deactivates the user in postie only at its next full sync. authentik runs a full sync when you save the provider, every 4 hours by default, and when you run the schedule of the provider by hand.
 
-A user that the identity provider adds has no password, and postie mails the user nothing. The user can set a password with **Forgot password?** on the sign-in page.
+A user that the identity provider adds has no password, and postie mails the user nothing. With SSO on, the user signs in with SSO, as [SSO](./sso.md) shows. With SSO off, the user can set a password with **Forgot password?** on the sign-in page.
 
 ## Driving it with verify
 

@@ -30,6 +30,16 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", /POST, no query\. Pasted by one@example\.com, and stored at/
   end
 
+  test "an event that a person pasted names them apart from the owner, also with a name like the owner's address" do
+    users(:two).update!(full_name: "one@example.com")
+    sign_in_as users(:two)
+
+    post source_pastes_path(@source), params: { paste: { text: %({"zen": "Keep it simple."}) } }
+
+    get event_path(Event.sole)
+    assert_select "p", /Pasted by one@example\.com \(two@example\.com\), and stored at/
+  end
+
   test "create signs a paste for a source that checks signatures, unless it brings a signature of its own" do
     @source.update!(signature_check: "github")
 

@@ -11,7 +11,7 @@
         <% versions.each_cons(2).to_a.push([ versions.last, nil ]).each_with_index do |(version, older), n| %>
           <%= tag.li class: "history-version", data: { version: connection_version_path(connection, version), kind: version.kind, title: title_of(version) } do %>
             <div>
-              <p><b class="history-who"><%= version.user&.email_address || "Someone" %></b> <%= what_changed(version, older) %>, <%= time_tag version.created_at, "#{time_ago_in_words version.created_at} ago", title: version.created_at.utc.to_fs(:db) + " UTC" %></p>
+              <p><b class="history-who"><%= version.user&.name || "Someone" %></b> <%= what_changed(version, older) %>, <%= time_tag version.created_at, "#{time_ago_in_words version.created_at} ago", title: version.created_at.utc.to_fs(:db) + " UTC" %></p>
               <% if fields = fields_changed(version, older) %>
                 <p class="editor-muted"><%= fields %></p>
               <% end %>

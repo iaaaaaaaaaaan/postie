@@ -24,4 +24,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_select "main", /two@example\.com\s+#{Regexp.escape(words)}/
     end
   end
+
+  test "the account of a person with a name shows it above the email address, here and in the navigation" do
+    sign_in_as users(:two)
+    users(:two).update!(full_name: "Grace Hopper")
+
+    get account_path
+
+    assert_select "main", /Grace Hopper\s+two@example\.com\s+You sign in with SSO\./
+    assert_select ".shell-foot .shell-place-live", "Grace Hopper"
+  end
 end

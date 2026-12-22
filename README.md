@@ -127,14 +127,14 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 
 ### Set up SSO
 
-postie signs people in through one identity provider that follows OpenID Connect, such as Okta, Microsoft Entra ID, or authentik. Register postie there as a web app with the authorization code flow, a client secret, and the scopes `openid` and `email`. Give the identity provider two addresses:
+postie signs people in through one identity provider that follows OpenID Connect, such as Okta, Microsoft Entra ID, or authentik. Register postie there as a web app with the authorization code flow, a client secret, and the scopes `openid`, `email` and `profile`. Give the identity provider two addresses:
 
 - The redirect URI: `<BASE_URL>/auth/oidc/callback`.
 - The address of postie's tile on the identity provider's dashboard: `<BASE_URL>/auth/oidc/initiate`. A click on the tile signs the person in to postie, with no sign-in page. Without JavaScript in the browser, they click **Sign in with SSO** once.
 
 Then set `OIDC_ISSUER` to the identity provider's issuer, exactly as the `issuer` field of its `.well-known/openid-configuration` document gives it. Set `OIDC_CLIENT_ID` to the client ID, and `oidc.client_secret` in the credentials to the client secret.
 
-A person's first sign-in finds their user by the email address that the identity provider sends, unless the identity provider sends `email_verified: false` for that address.
+A person's first sign-in finds their user by the email address that the identity provider sends, unless the identity provider sends `email_verified: false` for that address. Each sign-in also takes the `name` that the identity provider sends, and postie calls the person by it with their email address, since two people can have one name: under it in **Users**, on the account page and in **Edit handles**, and after it everywhere else. The navigation shows a person their own name alone. A sign-in without a `name` keeps the last one.
 
 In authentik, for example, the values go in these places:
 
