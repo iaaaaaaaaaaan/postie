@@ -15,8 +15,8 @@ module SeparateProcess
     ]
   end
 
-  # What the command writes for this input, and why no more came of it: "time", "size" or "crash", which is also how a command
-  # ends that is done.
+  # What the command writes for this input, and why no more came of it: "time", "size", "killed" when something else ended it
+  # with SIGKILL, as Linux does when memory runs out, or "crash", which is also how a command ends that is done.
   #
   # The command gets no environment, so nothing of postie's, and no stderr, since an error of Ruby can quote what the process
   # works on, and stderr is in postie's log.
@@ -49,6 +49,8 @@ module SeparateProcess
       Process.kill(:KILL, process.pid)
     end
 
+    # A process that closed its output has ended, so this kill came after its own end.
+    fault = "killed" if fault == "crash" && $?.termsig == Signal.list.fetch("KILL")
     [ output.force_encoding(Encoding::UTF_8), fault ]
   end
 

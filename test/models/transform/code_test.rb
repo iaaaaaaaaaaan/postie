@@ -116,6 +116,13 @@ class Transform::CodeTest < ActiveSupport::TestCase
       run_code("return { body: 'x'.repeat(80_000_000).length }", large: true).message
   end
 
+  test "a transform that the server stopped when it ran out of memory says so" do
+    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
+      assert_equal Transform::Failed.new("The transform stopped because the server ran out of memory."), run_code("return { body }")
+      assert_equal Transform::Failed.new("The transform stopped because the server ran out of memory."), Transform.run(Transform.starter("http"), envelope_of({}), "http", large: true)
+    end
+  end
+
   test "results that are too much together stop, so postie does not hold them all" do
     stub_const(Transform::Sandbox, :MAX_OUTPUT, 1.megabyte) do
       outcomes = Transform.run_all(code("return { body: 'x'.repeat(400_000) }"), Array.new(5) { envelope_of({}) }, "http")

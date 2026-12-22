@@ -20,6 +20,7 @@ class Transform::Sandbox
 
   # What Transform::Engine#evaluate gives for each piece of code. Code that outlives the deadline has the fault
   # "time", code that ends the process "crash", code with too large a result "size", and the code after it "unreached".
+  # A process that something else ended, as Linux does when memory runs out, has "killed".
   def evaluate_all(codes)
     results, fault = run({ engine: @engine, codes: }.to_json)
     missing = codes.size - results.size

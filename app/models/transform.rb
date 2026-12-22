@@ -28,6 +28,7 @@ module Transform
   LARGE_EVENT_MEMORY_LIMIT = 64.megabytes
   LARGEST_EVENT = 8.megabytes # of the body, since postie holds several copies of it while it transforms one
   TOO_LARGE = "The event is too large to transform."
+  OUT_OF_MEMORY = "The transform stopped because the server ran out of memory."
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
 
@@ -213,6 +214,7 @@ module Transform
       in { fault: "time" } then raise Fault, "The transform took longer than #{TIME_LIMIT} ms."
       in { fault: "memory", memory_limit: } then raise Fault, needed_more(memory_limit)
       in { fault: "crash", memory_limit: } then raise Fault, "#{too_large_for(memory_limit)}The transform ended without a result. It may need more than #{size_of memory_limit}."
+      in { fault: "killed" } then raise Fault, OUT_OF_MEMORY
       in { fault: "size" } then raise Fault, "The results of the transform are larger than #{Sandbox::MAX_OUTPUT / 1.megabyte} MB."
       in { fault: "unreached" } then raise Fault, "The transform stopped on another event, so postie did not run this one."
       in { fault: } then raise Fault, "The transform failed inside postie (#{fault})."
