@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ruby --disable-gems \"$CLAUDE_PROJECT_DIR/.claude/hooks/ask-before-journey-changes.rb\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
