@@ -141,17 +141,20 @@ class Transform::CodeTest < ActiveSupport::TestCase
       assert_equal Transform::Sent.new({ "text" => "passed" }), run_code("return { text: body.status }", event, "slack", large: true)
       assert_equal Transform::Sent.new({ "body" => { "status" => "passed" } }), run_code("delete body.log; return { body }", event, large: true)
       assert_equal Transform::Sent.new({ "body" => { "status" => "passed", "log" => "cut" } }), run_code("body.log = 'cut'; return { body }", event, large: true)
+      # The detection of a source reads into the body, which goes out as a reference.
+      outcome = run_code("return { body }", event, large: true)
+      assert outcome == Transform::Sent.new({ "body" => event[:body] }), outcome.try(:message) || "The body is not the event."
     end
   end
 
   test "code on a large event sends a long text that it returns unchanged as it is" do
     log = "step passed\n" * 125_000
-    event = envelope_of({ "status" => "passed", "log" => log })
+    event = envelope_of({ "status" => "passed", "log" => log, "parts" => [ "short", log ] })
 
     stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
-      [ run_code("return { body: body.log }", event, large: true), run_code("return { body }", envelope_of(log), large: true) ].each do |outcome|
-        assert outcome == Transform::Sent.new({ "body" => log }), outcome.try(:message) || "The body is not the log."
-      end
+      outcomes = [ run_code("return { body: body.log }", event, large: true), run_code("return { body: body.parts[1] }", event, large: true),
+        run_code("return { body }", envelope_of(log), large: true) ]
+      outcomes.each { |outcome| assert outcome == Transform::Sent.new({ "body" => log }), outcome.try(:message) || "The body is not the log." }
     end
   end
 
