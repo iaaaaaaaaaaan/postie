@@ -214,9 +214,12 @@ export default class extends Controller {
     if (own || focused || (this.started && (typed || held))) event.preventDefault()
   }
 
+  // The stream says itself whether it is connected. The page that comes never says so.
   spareAttribute(event) {
-    const opened = event.detail.attributeName === "open" && this.touched.has(event.target)
-    if (opened || this.ownTargets.includes(event.target)) event.preventDefault()
+    const { target, detail: { attributeName } } = event
+    const opened = attributeName === "open" && this.touched.has(target)
+    const connected = attributeName === "connected" && target === this.streamTarget
+    if (opened || connected || this.ownTargets.includes(target)) event.preventDefault()
   }
 
   touch(event) {
