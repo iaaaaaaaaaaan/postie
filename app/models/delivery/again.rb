@@ -88,10 +88,16 @@ module Delivery::Again
         { status: :dismissed, dismissed_at: Time.current, dismissed_by_id: user&.id }
       end
 
+      # The page of each event hears of it too, as of a change to one delivery.
       def change(deliveries, **changes)
-        ids = deliveries.lock("FOR UPDATE SKIP LOCKED").select(:id)
+        transaction do
+          changing = deliveries.lock("FOR UPDATE SKIP LOCKED").pluck(:id, :event_id).to_h
 
-        unscoped { where(id: ids).update_all(updated_at: Time.current, **changes) }.tap { OpenPages.refresh(:wire) if it.positive? }
+          unscoped { where(id: changing.keys).update_all(updated_at: Time.current, **changes) }.tap do |count|
+            events = changing.values.uniq.map { Event.new(id: it) }
+            ActiveRecord.after_all_transactions_commit { OpenPages.refresh(:wire, *events) } if count.positive?
+          end
+        end
       end
   end
 
