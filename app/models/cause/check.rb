@@ -38,7 +38,7 @@ class Cause::Check < ApplicationRecord
   def arrived? = !running? && error.nil?
 
   def run
-    return unless running? && delivery_id.nil?
+    return unless claim
 
     faults = []
     cause.candidates.in_batches(of: 1, load: true).each do |(candidate)|
@@ -62,6 +62,17 @@ class Cause::Check < ApplicationRecord
   end
 
   private
+    # Of two jobs that find it at the same moment, the first takes it with its oldest message, and the other one leaves it.
+    def claim
+      with_lock do
+        next false unless running? && delivery_id.nil?
+
+        first = cause.candidates.first
+        first ? update!(delivery: first) : stop_without_message
+        first.present?
+      end
+    end
+
     # In the transaction that keeps the answer, so either all of it is kept, or nothing.
     def end_with(outcome, sent_at)
       cause.target.keep_distance(sent_at)

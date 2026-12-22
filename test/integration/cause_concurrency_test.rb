@@ -49,6 +49,20 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
     assert_empty @endpoint.requests
   end
 
+  test "of two jobs that find a check at the same moment, one sends its message, and the other nothing" do
+    Cause.sole.check(by: users(:one))
+    first, second = 2.times.map { Cause::Check.sole }
+    @held = true
+    sending = Thread.new { first.run }
+    @endpoint.requests.pop(timeout: 5)
+
+    assert Thread.new { second.run }.join(5), "the second job waits for no answer"
+    assert_empty @endpoint.requests
+    @gate << "ok"
+    assert sending.join(5)
+    assert first.reload.arrived?
+  end
+
   test "postie that stops in the middle of a check sends nothing more by itself" do
     Cause.sole.check(by: users(:one))
     @held = true
