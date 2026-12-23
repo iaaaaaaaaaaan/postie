@@ -6,6 +6,7 @@
 
 - `connections-needs` leads to a new source or a new destination when there is none.
 - `connections-create` creates a connection. Its flow starts as one Send, with a message for the newest event of the source, such as `Stripe invoice.paid · evt_1`. Without an event, that message works for any webhook.
+- `connections-once` makes a connection once, however often **Create connection** is pressed: after Back, after a reload that came before the answer, or twice at the same moment. The second press leads on as the first one did. **New connection** says when the source and the destination that it shows are connected already, and another connection of the two needs another message or another **Bundle a burst**. An edit or an undo can still make two the same.
 - `connections-preview` shows, for each recent event of the source, whether the flow sends it, skips it, or fails, and the message that Slack would get.
 - `connections-deliver` sends a message to Slack for each webhook.
 - `connections-fail` shows on the event why Slack did not accept the message.

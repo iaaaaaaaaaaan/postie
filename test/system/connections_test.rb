@@ -346,6 +346,21 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Saved not ever yet"
   end
 
+  test "a new connection keeps what a user typed, and its ends, when someone deletes one of them" do
+    record_events
+    sign_in_as users(:one)
+    visit new_connection_path(source_id: sources(:github), destination_id: destinations(:deploys))
+    box = find(".editor-flow [contenteditable]", match: :first)
+    box.click
+    box.send_keys " NOW"
+
+    destinations(:deploys).delete_later
+    sleep CATCH_UP
+
+    assert_selector ".editor-flow [contenteditable]", text: "NOW", match: :first
+    assert_select "Destination", selected: "deploys"
+  end
+
   test "a user keeps what they typed when someone else deletes the connection" do
     record_events
     connection = connect_github(sending("Saved"))

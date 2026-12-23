@@ -57,6 +57,48 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".guide", text: "billing has your first message"
   end
 
+  test "a person who goes Back and sends each form again has one of each, and Slack gets each message once" do
+    source = source_with_an_event
+    sign_in_as users(:one)
+    click_on "Slack"
+
+    2.times do |time|
+      create_destination
+      assert_text "Created billing."
+      assert_equal [ "billing" ], find_field("Destination").all("option").map(&:text)
+      time.zero? ? page.go_back : click_on("Create connection")
+    end
+
+    assert_selector ".guide", text: "Stripe is connected to billing"
+    page.go_back
+    assert_selector ".alert", text: "Stripe is already connected to billing."
+    click_on "Create connection"
+    assert_selector ".guide", text: "Stripe is connected to billing"
+
+    source.receive(Webhook.new(body: { id: "evt_2", object: "event", type: "invoice.payment_failed" }.to_json))
+    deliver
+    assert_equal [ "Stripe invoice.payment_failed · evt_2" ], messages
+  end
+
+  test "a person who reloads before the answer to each form, and sends it again, has one of each, and Slack gets each message once" do
+    source = source_with_an_event
+    sign_in_as users(:one)
+    click_on "Slack"
+    fill_in_destination
+    reload_before_the_answer_to("Create destination") { Destination.count }
+    create_destination
+    assert_text "Created billing."
+    assert_equal [ "billing" ], find_field("Destination").all("option").map(&:text)
+
+    reload_before_the_answer_to("Create connection") { Connection.count }
+    click_on "Create connection"
+    assert_selector ".guide", text: "Stripe is connected to billing"
+
+    source.receive(Webhook.new(body: { id: "evt_2", object: "event", type: "invoice.payment_failed" }.to_json))
+    deliver
+    assert_equal [ "Stripe invoice.payment_failed · evt_2" ], messages
+  end
+
   test "the wire says by itself that a connection is about to go, that it stays, and that it went" do
     source = Source.create!(name: "Shop orders")
     receive_event(source)
@@ -358,6 +400,10 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_design "first run #{label}, its message", lacking: [ "scroll regions" ]
 
       connection = Connection.create!(source:, destination:, transform: sending("Hello"))
+      visit new_connection_path(source_id: source.id, destination_id: destination.id)
+      assert_selector ".alert", text: "is already connected to"
+      assert_design "first run #{label}, its message again", lacking: [ "scroll regions" ]
+
       visit root_path
       assert_button "Send it now"
       assert_design "first run #{label}, connected", lacking: [ "scroll regions" ]
@@ -376,6 +422,32 @@ class FirstRunSystemTest < ApplicationSystemTestCase
   end
 
   private
+    def source_with_an_event
+      Source.create!(name: "Stripe", kind: "stripe").tap { it.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json)) }
+    end
+
+    def fill_in_destination
+      fill_in "Name", with: "billing"
+      fill_in "Webhook URL", with: "#{@slack.url}/services/billing"
+    end
+
+    def create_destination
+      fill_in_destination
+      click_on "Create destination"
+    end
+
+    # The page has the form again, though postie made what the first press asked for.
+    def reload_before_the_answer_to(button)
+      made = yield
+      page.execute_script "arguments[0].click(); setTimeout(() => location.reload(), 5)", find_button(button)
+      Timeout.timeout(10) { sleep 0.05 until yield > made }
+      assert_button button
+    end
+
+    def messages
+      Array.new(@slack.messages.size) { @slack.messages.pop(true).fetch("text") }
+    end
+
     # As a person pastes with the keyboard or a menu, where the keyboard is.
     def paste(text)
       page.execute_script <<~JS, text

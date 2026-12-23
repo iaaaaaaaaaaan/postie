@@ -149,6 +149,56 @@ class SignInTest < ApplicationSystemTestCase
     OmniAuth.config.mock_auth[:oidc] = nil
   end
 
+  test "Back and a reload after a sign-in with a password keep a person on the first screen" do
+    [ Event, Source ].each(&:delete_all)
+    sign_in_as users(:one)
+    click_on "Stripe"
+    assert_selector "h1", text: "Send a webhook here"
+
+    page.go_back
+    assert_signed_in_on_the_wire
+    page.refresh
+    assert_signed_in_on_the_wire
+  end
+
+  test "without JavaScript, Back after a sign-in with a password leads to the wire" do
+    emulate(scheme: "light", width: 1440, touch: false, javascript: false)
+    sign_in_as users(:one)
+
+    page.go_back
+
+    assert_signed_in_on_the_wire
+  end
+
+  test "Back after a sign-in with SSO leads to the wire, also where the person signed out before" do
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(provider: "oidc", uid: "two", info: { email: "two@example.com", email_verified: true })
+
+    visit new_session_path
+    2.times do
+      click_on "Sign in with SSO"
+      assert_signed_in_on_the_wire
+      page.go_back
+      assert_signed_in_on_the_wire
+      click_on "Sign out"
+      assert_button "Sign in with SSO"
+    end
+  ensure
+    OmniAuth.config.mock_auth[:oidc] = nil
+  end
+
+  test "Back after Sign out shows no page of the person who signed out" do
+    sign_in_as users(:one)
+    [ users_path, sources_path, account_path ].each { visit it }
+    within("main") { click_on "Sign out" }
+    assert_button "Sign in with SSO"
+
+    3.times do
+      page.go_back
+      assert_button "Sign in with SSO"
+      assert_no_selector ".shell"
+    end
+  end
+
   test "a phone signs out from the page of the account" do
     emulate(scheme: "light", width: 320, touch: true)
     sign_in_as users(:one)
@@ -160,4 +210,11 @@ class SignInTest < ApplicationSystemTestCase
 
     assert_button "Sign in"
   end
+
+  private
+    def assert_signed_in_on_the_wire
+      assert_selector ".shell-place[aria-current=page]", text: /wire/i
+      assert_no_button "Sign in"
+      assert_current_path root_path
+    end
 end

@@ -8,6 +8,26 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "new leads a signed-in user to the wire, with what the page before said" do
+    sign_in_as @user
+    get edit_password_path(users(:two).password_reset_token)
+    assert_redirected_to new_session_path
+
+    follow_redirect!
+    assert_redirected_to root_path
+    follow_redirect!
+    assert_select "[role=status]", /You sign in with SSO now, so this password link works no more\./
+  end
+
+  test "new shows the form to a user whose session ended" do
+    sign_in_as @user
+    travel Session::LIFETIME + 1.minute
+
+    get new_session_path
+
+    assert_select "form[action=?]", session_path
+  end
+
   test "new in a Turbo Frame reloads the whole page" do
     get new_session_path, headers: { "Turbo-Frame" => "event_1" }
 

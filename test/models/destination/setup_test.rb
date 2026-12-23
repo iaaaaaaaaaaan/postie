@@ -36,6 +36,22 @@ class Destination::SetupTest < ActiveSupport::TestCase
     end
   end
 
+  {
+    Destination::Slack => [ { webhook_url: "http://127.0.0.1:9/a" }, { webhook_url: "http://127.0.0.1:9/b" } ],
+    Destination::Telegram => [ { bot_token: "1:#{"a" * 35}", chat_id: "-1" }, { bot_token: "1:#{"b" * 35}", chat_id: "-1" }, { bot_token: "1:#{"a" * 35}", chat_id: "-2" } ],
+    Destination::Http => [ { url: "https://api.example.com/v1", most_per_second: "" }, { url: "https://api.example.com/v1", most_per_second: "5" }, { url: "https://api.example.com/v1", sign_in: "bearer", token: "a-secret" } ]
+  }.each do |kind, setups|
+    test "a destination of #{kind.title} is made once, and one with another name or another field is another one" do
+      ways = [ *setups.map { { name: "billing", **it } }, { name: "team", **setups.first } ]
+      made = ways.map { kind.new(it).save_once }
+
+      assert_equal ways.size, made.uniq.size
+      assert_equal made, ways.map { kind.new(it).save_once }
+      made.first.delete_later
+      assert_not_equal made.first, kind.new(ways.first).save_once
+    end
+  end
+
   # AWS shows the secret of a key once, so a person could only make a new key.
   test "the secret of an access key stays for every bucket and queue of Amazon, and for no other host" do
     key = { access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "a-secret" }

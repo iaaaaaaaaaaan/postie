@@ -46,6 +46,19 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal URL, destination.webhook_url
   end
 
+  test "a second press leads on as the first one did, and makes and logs nothing" do
+    { { destination: { name: "alerts", webhook_url: URL } } => ->(alerts) { new_connection_path(destination_id: alerts) },
+      { kind: "http", destination: { name: "billing", url: "https://api.example.com/hooks", sign_in: "bearer", token: "a-secret" } } => ->(billing) { edit_destination_path(billing) } }.each do |params, next_page|
+      post(destinations_path, params:)
+
+      assert_no_difference [ -> { Destination.count }, -> { Change.count } ] do
+        post(destinations_path, params:)
+      end
+      assert_redirected_to next_page.(Destination.last)
+      assert_equal "Created #{Destination.last.name}.", flash[:notice]
+    end
+  end
+
   test "create leads to the wire without an event, and to the other destinations once there is a connection" do
     create = -> { post destinations_path, params: { destination: { name: "alerts", webhook_url: URL } } }
 
