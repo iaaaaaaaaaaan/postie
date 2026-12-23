@@ -81,6 +81,7 @@ Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED
 | `path:/expected` | assert the current path |
 | `size:390x844` | set the viewport, which can be narrower than a Chrome window |
 | `scheme:dark` | set the preferred color scheme, `light` or `dark` |
+| `zone:Asia/Seoul` | set the time zone that the browser says, as after a trip. Without it, that is the zone of this computer |
 | `shot:name` | save `name.png` + `name.html` to the evidence dir |
 | `run:command` | run a shell command from the repo root, such as a `verify http` request, and fail if it fails |
 

@@ -5,7 +5,7 @@
   <%= render "ui/alert", title: "A repeat, not sent again.",
         body: "#{event.source.name} got the same id, #{event.sender_id}, within 7 days. This repeats #{original}." %>
 <% else %>
-  <p>This repeats <%= original %>. A person sent it anyway at <%= clock_time event.sent_anyway_at %>.</p>
+  <p>This repeats <%= original %>. A person sent it anyway at <%= shown_time event.sent_anyway_at, :millisecond %>.</p>
 <% end %>
 <% if event.held_back? || original_exists %>
   <div class="panel-actions">

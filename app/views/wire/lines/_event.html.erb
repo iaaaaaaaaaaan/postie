@@ -3,11 +3,11 @@
 <li class="<%= token_list "line", "line-choice": chosen %>" id="<%= dom_id event, :line %>" data-live-target="line">
   <% if chosen %>
     <label class="line-pick">
-      <%= check_box_tag "event_ids[]", event.id, chosen.include?(event.id), id: nil, class: "checkbox", aria: { label: "#{event.source.name} #{event.summary.title}, #{event.created_at.strftime("%T")}" }, data: { choice_target: "box", action: "choice#count" } %>
+      <%= check_box_tag "event_ids[]", event.id, chosen.include?(event.id), id: nil, class: "checkbox", aria: { label: "#{event.source.name} #{event.summary.title}, #{words_of_time event.created_at, :second}" }, data: { choice_target: "box", action: "choice#count" } %>
     </label>
   <% end %>
   <%= link_to event_path(event), class: "line-link" do %>
-    <%= time_tag event.created_at, event.created_at.strftime("%T"), class: "line-time" %>
+    <%= shown_time event.created_at, :second, class: "line-time" %>
     <span class="<%= token_list "line-bead", UiHelper::TONES.fetch(status[:tone])[:class] %>"><%= ui_icon status[:icon], label: status[:label] %></span>
     <span class="line-words">
       <strong><%= event.source.name %></strong>

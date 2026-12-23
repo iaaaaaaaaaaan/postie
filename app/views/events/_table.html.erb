@@ -1,5 +1,5 @@
 <%# locals: (events:) -%>
-<%= render "ui/log_table", title: "Events", columns: [ { label: "Received (UTC)" }, { label: "Source" }, { label: "Payload" } ] do %>
+<%= render "ui/log_table", title: "Events", columns: [ { label: time_label("Received") }, { label: "Source" }, { label: "Payload" } ] do %>
   <% events.each do |event| %>
     <%= render "ui/log_row",
           id: dom_id(event, :row),

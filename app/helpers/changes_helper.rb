@@ -45,10 +45,10 @@ module ChangesHelper
 
   # What was, and what is since. Where the log has only a word, that can be the same for both.
   def aspect_words(change, aspect)
-    if change.created? then aspect.is.text
-    elsif change.deleted? then aspect.was.text
+    if change.created? then side_words(aspect.is)
+    elsif change.deleted? then side_words(aspect.was)
     elsif aspect.was.text == aspect.is.text then aspect.is.text == Change::Side::TYPED.text ? "changed" : "changed, #{aspect.is.text}"
-    else safe_join([ tag.del(aspect.was.text), ui_icon(:arrow_right, label: "to"), tag.ins(aspect.is.text) ], " ")
+    else safe_join([ tag.del(side_words(aspect.was)), ui_icon(:arrow_right, label: "to"), tag.ins(side_words(aspect.is)) ], " ")
     end
   end
 
@@ -67,6 +67,10 @@ module ChangesHelper
   end
 
   private
+    def side_words(side)
+      side.until? ? safe_join([ "works until ", until_time(Time.iso8601(side.text)) ]) : side.text
+    end
+
     def going_along(thing)
       counts =
         case thing

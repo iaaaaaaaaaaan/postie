@@ -15,7 +15,7 @@
 
   <%= turbo_frame_tag @event, target: "_top", class: "stack" do %>
     <%= render "ui/attributes", items: {
-          "Received (UTC)" => received_at(@event),
+          time_label("Received") => received_at(@event),
           "Source" => link_to(@event.source.name, source_path(@event.source)),
           "Size" => number_to_human_size(@event.size)
         } %>

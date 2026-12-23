@@ -1,9 +1,8 @@
 <%# locals: (lines:, chosen: nil) -%>
 <ol class="lines" aria-label="Events, newest first">
-  <% lines.chunk_while { |newer, older| newer.created_at.to_date == older.created_at.to_date }.each do |day| %>
-    <% date = day.first.created_at.to_date %>
-    <% unless date.today? %>
-      <li class="lines-day"><%= time_tag date, date.strftime("%b %-d") %></li>
+  <% lines.chunk_while { |newer, older| same_day? newer.created_at, older.created_at }.each do |day| %>
+    <% unless today? day.first.created_at %>
+      <li class="lines-day"><%= shown_day day.first.created_at %></li>
     <% end %>
     <% day.each do |line| %>
       <%= wire_line line, chosen %>

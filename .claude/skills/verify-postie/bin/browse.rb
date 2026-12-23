@@ -18,6 +18,7 @@
 #   wait:Text                like see:, but waits up to 15s
 #   size:390x844             set the viewport, which can be narrower than a Chrome window
 #   scheme:dark              set the preferred color scheme, light or dark
+#   zone:Asia/Seoul          set the time zone that the browser says, as after a trip
 #   run:command              run a shell command from the repo root, and fail if it fails
 require "capybara"
 require "selenium-webdriver"
@@ -86,6 +87,8 @@ begin
       page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width:, height:, deviceScaleFactor: 1, mobile: false)
     when "scheme"
       page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [ { name: "prefers-color-scheme", value: arg } ])
+    when "zone"
+      page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: arg)
     else raise ArgumentError, "unknown step kind '#{kind}'"
     end
   end

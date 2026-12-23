@@ -3,7 +3,7 @@
 
 <%= turbo_frame_tag @refused_request, target: "_top", class: "stack" do %>
   <%= render "ui/attributes", items: {
-        "Received (UTC)" => received_at(@refused_request),
+        time_label("Received") => received_at(@refused_request),
         "Source" => link_to(@source.name, source_path(@source)),
         "Request" => request_line(@refused_request),
         "Size" => number_to_human_size(@refused_request.size),
