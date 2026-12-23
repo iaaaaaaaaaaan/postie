@@ -522,6 +522,48 @@
     }
   }
 
+  /* What postie waits for. All of the line opens its menu. */
+  .beacon-waits {
+    position: relative;
+
+    p {
+      display: inline;
+    }
+
+    .menu {
+      position: static;
+    }
+
+    summary::after {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: 0 calc(var(--space-16) * -1);
+      content: "";
+    }
+
+    /* All of the line is the button, with the chevron after it, so the ring goes round both. */
+    summary:focus-visible {
+      outline: none;
+
+      &::after {
+        outline: 2px solid var(--color-focus);
+        outline-offset: 2px;
+        border-radius: var(--radius-sm);
+      }
+    }
+
+    &:hover strong {
+      text-decoration: underline;
+    }
+
+    .menu-panel {
+      inset-inline: 0;
+      inline-size: max-content;
+      min-inline-size: var(--space-160);
+      margin-inline: auto;
+    }
+  }
+
   .beacon-choices {
     justify-content: center;
   }

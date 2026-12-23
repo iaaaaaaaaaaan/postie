@@ -33,7 +33,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_nil Source.sole.kind
     assert_select "[role=status]", "Listening for the first webhook"
     assert_select ".beacon", /In the settings of the service, look for webhooks, and paste this URL there\./
-    assert_select ".menu-item", Source::Kind::ALL.size
+    assert_select "form[action^=?] .menu-item", source_samples_path(Source.sole), Source::Kind::ALL.size
   end
 
   test "without an event, the wire has the URL of a source, where it goes, and two ways to try it" do
@@ -45,6 +45,17 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", /open Webhooks and click Add webhook\. Paste this URL as the Payload URL/
     assert_match "curl -X POST '#{hook_url(@github.token)}'", css_select(".code-block code").last.text
     assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
+  end
+
+  test "without an event, the wire offers every other service for the source that waits" do
+    offered = -> { get(root_path(source_id: @github.id)) && [ css_select("summary").first.text.squish, css_select("form[action^='#{source_kind_path(@github)}'] .menu-item").map { it.text.squish } ] }
+    services = Source::Kind::ALL.map(&:title) - [ "Generic webhook" ]
+
+    assert_equal [ "Not GitHub? Pick another service", services - [ "GitHub" ] + [ "Something else" ] ], offered.call
+    [ nil, "generic" ].each do |kind|
+      @github.update!(kind:)
+      assert_equal [ "Pick the service", services ], offered.call
+    end
   end
 
   test "without an event, the wire shows the source that a person made last" do

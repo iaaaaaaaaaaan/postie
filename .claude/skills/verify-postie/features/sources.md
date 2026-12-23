@@ -7,7 +7,7 @@
 - `sources-list` links to each source, or says what a source is for when there are none.
 - `sources-create` creates a source and leads to it, so that the user can copy its URL. Until the first event, [the wire](./wire.md) shows that URL instead.
 - `sources-kind` says what sends to a source: GitHub, Stripe, Shopify, Trello, Dropbox, Meta, Asana, Amazon SNS, Twilio, an uptime check, or any other service. The first source can leave that to its first webhook.
-- `sources-edit` changes the name and the kind of a source.
+- `sources-edit` changes the name and the kind of a source. Before its first event, [the wire](./wire.md) changes the kind too.
 - `sources-replace-url` gives a source a new URL after a confirmation. The old URL works for an hour, a day, or a week more, or stops now.
 - `sources-sample` sends a webhook as the kind of the source sends it, through the same intake.
 - `sources-signature` checks the signature of every webhook, with a secret that postie makes or that the user pastes.

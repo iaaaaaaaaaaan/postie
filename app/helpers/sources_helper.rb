@@ -25,6 +25,16 @@ module SourcesHelper
     ].compact, " ").presence
   end
 
+  # The question of the first step again, for a person who picked the wrong service.
+  def sender_control(source)
+    sender = source.sender unless source.sender == Source::Kind::GENERIC
+    others = Source::Kind::ALL.excluding(Source::Kind::GENERIC, sender).map { [ it.title, it.key ] }
+    others << [ "Something else", "" ] if sender
+
+    render "ui/menu", inline: true, title: sender ? "Not #{sender.title}? Pick another service" : "Pick the service",
+      items: others.map { |label, kind| { label:, href: source_kind_path(source, source: { kind: }), method: :patch } }
+  end
+
   def sample_control(source)
     if source.sender
       ui_button "Send a sample", href: source_samples_path(source), method: :post
