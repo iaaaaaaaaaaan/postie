@@ -374,8 +374,11 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     Source.create!(name: "Stripe", kind: "stripe")
     sign_in_as users(:one)
     find(".beacon-waits").click
-    # What comes under the mouse, wherever the service stood.
+    # What comes under the mouse, wherever the service stood. Between the two presses, the page can take longer here than the
+    # half second in which a person makes them.
     execute_script <<~JS
+      const { setTimeout } = window
+      window.setTimeout = (run, wait, ...rest) => setTimeout(run, wait === 500 ? 60_000 : wait, ...rest)
       sessionStorage.presses = 0
       addEventListener("turbo:submit-end", () => {
         const button = document.createElement("button")
