@@ -106,7 +106,7 @@ builder:
 #   db:
 #     image: postgres:16
 #     host: 192.168.0.1
-#     # Change to 5432 to expose port to the world instead of just local network.
+#     # Change to "0.0.0.0:5432:5432" to expose port to the world instead of just local network.
 #     port: "127.0.0.1:5432:5432"
 #     env:
 #       clear:
@@ -118,6 +118,6 @@ builder:
 #   redis:
 #     image: valkey/valkey:8
 #     host: 192.168.0.2
-#     port: 6379
+#     port: "127.0.0.1:6379:6379"
 #     directories:
 #       - data:/data
