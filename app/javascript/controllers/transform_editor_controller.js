@@ -258,13 +258,15 @@ export default class extends Controller {
 
   // Code says nothing about the events, so its box stays when they arrive, with the focus of whoever types in it.
   render({ loaded = false } = {}) {
-    this.run()
-    this.inputPane.render()
-    if (loaded && this.isCode) this.pane.paint()
-    else this.pane.render()
-    this.thread.render()
-    this.renderDraft()
-    this.outputPane.render()
+    this.hold(() => {
+      this.run()
+      this.inputPane.render()
+      if (loaded && this.isCode) this.pane.paint()
+      else this.pane.render()
+      this.thread.render()
+      this.renderDraft()
+      this.outputPane.render()
+    })
   }
 
   // What the page says about the draft: which version it is, and whether it still reads a field that is gone.
@@ -274,22 +276,34 @@ export default class extends Controller {
   }
 
   paint() {
-    this.inputPane.paintResults()
-    this.pane.paint()
-    this.thread.render()
-    this.outputPane.render()
+    this.hold(() => {
+      this.inputPane.paintResults()
+      this.pane.paint()
+      this.thread.render()
+      this.outputPane.render()
+    })
   }
 
   // After every change of the flow: save it in the field, run it on every event, paint the results.
   changed({ rerender = false } = {}) {
-    this.save()
-    this.run()
-    if (rerender) this.pane.render()
-    else this.pane.paint()
-    this.thread.render()
-    this.renderDraft()
-    this.inputPane.paintResults()
-    this.outputPane.render()
+    this.hold(() => {
+      this.save()
+      this.run()
+      if (rerender) this.pane.render()
+      else this.pane.paint()
+      this.thread.render()
+      this.renderDraft()
+      this.inputPane.paintResults()
+      this.outputPane.render()
+    })
+  }
+
+  // The flow stays as far down as the person was. A new drawing starts at its top, and WebKit scrolls it up when it lays
+  // out a change of several panes while a part of the flow is missing.
+  hold(change) {
+    const { flowPane } = this, scrolled = flowPane.body?.scrollTop ?? 0
+    change()
+    if (!this.isCode) flowPane.body.scrollTop = scrolled
   }
 
   run() {

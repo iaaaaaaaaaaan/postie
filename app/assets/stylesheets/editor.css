@@ -559,8 +559,10 @@
     line-height: var(--line-sm);
   }
 
+  /* WebKit ignores the least height of a native select. */
   .flow-select {
     field-sizing: content;
+    block-size: var(--target-min);
   }
 
   .flow-right,
@@ -575,14 +577,20 @@
     inline-size: 100%;
   }
 
-  @media (width <= 640px) {
+  /* iOS zooms in on a focused text smaller than 16px. */
+  @media (width <= 640px), (pointer: coarse) {
     .flow-select,
     .flow-right,
     .flow-arg,
     .flow-search,
-    .flow-case-name {
+    .flow-case-name,
+    .flow-text {
       font-size: var(--text-lg);
       line-height: var(--line-lg);
+    }
+
+    .flow-rule-check > .flow-right {
+      flex-shrink: 1;
     }
   }
 
@@ -1187,7 +1195,7 @@
   }
 
   /* iOS zooms in on a focused control whose text is smaller than 16px. */
-  @media (width <= 640px) {
+  @media (width <= 640px), (pointer: coarse) {
     .code-input {
       font-size: var(--text-lg);
       line-height: var(--line-lg);

@@ -28,7 +28,7 @@
 
   const controls = visible(CONTROLS)
   if (matchMedia("(width <= 640px)").matches) {
-    for (const element of controls) {
+    for (const element of [ ...controls, ...visible("[contenteditable]") ]) {
       const size = parseFloat(style(element).fontSize)
       if (size < 16) fail(element, `has ${size}px text in a control on a narrow screen`)
     }
