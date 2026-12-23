@@ -902,6 +902,14 @@
       outline-offset: 2px;
     }
 
+    &[data-all] {
+      background: var(--color-selected);
+    }
+
+    & > [hidden] {
+      display: none;
+    }
+
     /* The width leaves room for the empty gaps around it, which do not wrap. The margin keeps two rows of pills apart. */
     & > .flow-pill {
       max-inline-size: calc(100% - var(--space-48));
@@ -914,13 +922,18 @@
     padding-block: calc((var(--target-min) + var(--gap-item) - var(--space-16)) / 2);
     outline: 0;
 
-    &:empty {
+    &[data-blank] {
       padding-inline: var(--space-12);
+
+      /* A click in Safari would miss the empty text beside it. */
+      & > img {
+        display: none;
+      }
     }
   }
 
   /* The empty text after a For each is a slim strip until it has the caret. */
-  .flow-each + .flow-gap:empty:not(:focus) {
+  .flow-each:not([hidden]) + .flow-gap[data-blank]:not(:focus) {
     display: block;
     block-size: var(--space-8);
     padding: 0;
