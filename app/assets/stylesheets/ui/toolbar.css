@@ -26,12 +26,16 @@
     flex: 1 1 var(--space-320);
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4) var(--space-8);
+    gap: var(--gap-item);
     min-block-size: var(--control-md);
     padding: var(--space-4) var(--space-12);
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-md);
     background: var(--color-raised);
+
+    &:has(.filter-token) {
+      padding-block: var(--space-8);
+    }
 
     &:has(.toolbar-input:focus-visible) {
       outline: 2px solid var(--color-focus);

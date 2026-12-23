@@ -63,6 +63,11 @@ class ConnectionsTest < ApplicationSystemTestCase
       send_keys :escape
       click_on "Fields"
       assert_design "new connection #{label}, pills show fields", lacking: [ "scroll regions" ]
+      click_on "Add a field to the message", match: :first
+      fill_in "Search fields", with: "nothing"
+      assert_text "No field matches."
+      assert_design "new connection #{label}, no field matches", within: ".editor-popover", lacking: [ "scroll regions" ]
+      send_keys :escape
 
       select LONG_NAME, from: "Source"
       show_pane "Input", width
@@ -148,6 +153,52 @@ class ConnectionsTest < ApplicationSystemTestCase
       fill_in "JavaScript", with: "return body.missing.value"
       assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined"
       assert_design "code #{label}, with an error", lacking: [ "scroll regions" ]
+    end
+  end
+
+  test "the design criteria find two lines that come near each other, and not two pills with a space between them" do
+    record_events
+    connection = connect_github(sending(*[ { path: "body.sender.login" }, " " ] * 12))
+    sign_in_as users(:one)
+    emulate(scheme: "light", width: 1280, touch: false)
+    visit edit_connection_path(connection)
+    assert_selector ".flow-text > .flow-pill", count: 12
+    assert_empty lines_too_near
+
+    {
+      ".flow-text > .flow-pill { margin-block: 0 }" => /flow-pill.* 0(\.\d)?px from one of .*flow-pill/,
+      ".flow-line { padding-block: 0 }" => /flow-node.* 0px from one of .*flow-add/,
+      ".page-header-actions { gap: 4px }" => /button.* 4px from one of .*button/,
+      ".editor-pane-header { min-block-size: 0; padding-block: 4px }" => /editor-pane-header.* 5px from one of .*button/
+    }.each do |defect, words|
+      assert_not_empty lines_too_near(defect).grep(words), defect
+    end
+  end
+
+  { 1280 => false, 390 => true }.each do |width, touch|
+    test "a press just below a row of pills puts the caret in a text there, not at the end of the message, at #{width}px" do
+      record_events
+      connection = connect_github(sending(*[ { path: "body.sender.login" }, " and " ] * 12))
+      sign_in_as users(:one)
+      emulate(scheme: "light", width:, touch:)
+      visit edit_connection_path(connection)
+      assert_selector ".flow-text > .flow-pill", exact_text: "mina", count: 12
+
+      x, y, *texts = evaluate_script(<<~JS)
+        (() => {
+          const row = document.querySelector(".flow-text"), gaps = [ ...row.querySelectorAll(".flow-gap") ]
+          row.scrollIntoView({ block: "center" })
+          const words = document.createRange()
+          words.selectNodeContents(gaps[1])
+          const { left, width } = words.getClientRects()[0]
+          const x = Math.round(left + width / 2), y = Math.round(row.querySelector(".flow-pill").getBoundingClientRect().bottom + 2)
+          const here = gaps.filter(gap => [ ...gap.getClientRects() ].some(({ left, right, top, bottom }) => left <= x && x < right && top <= y && y < bottom))
+          return [ x, y, ...here.map(gap => gap.dataset.i) ]
+        })()
+      JS
+      page.driver.browser.action.move_to_location(x, y).click.perform
+
+      assert_includes texts, page.active_element["data-i"]
     end
   end
 
@@ -1020,7 +1071,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :escape
     assert_equal "Message text", page.active_element["aria-label"]
 
-    keep_scrolled do
+    keep_scrolled 100 do
       all("select[aria-label=Check]").last.select "is false"
       assert_equal "is false", all("select[aria-label=Check]").last.value
     end
@@ -1512,6 +1563,11 @@ class ConnectionsTest < ApplicationSystemTestCase
       EVENTS.each do |event|
         sources(:github).events.create!(headers: event["headers"], body: event["body"].to_json, created_at: event["event"]["received_at"])
       end
+    end
+
+    def lines_too_near(css = "")
+      execute_script "const sheet = new CSSStyleSheet(); sheet.replaceSync(arguments[0]); document.adoptedStyleSheets = [ sheet ]", css
+      evaluate_script(RENDERED_AUDIT)["failures"].grep(/nearer than/)
     end
 
     def receive_payment

@@ -5,6 +5,7 @@
   const TOUCH_TARGETS = `button, summary, .button, nav a[href], ${CONTROLS}`
   const READING = `td, dt, dd, pre, label, a, button, summary, .field-hint, .field-error, .filter-token, ${CONTROLS}`
   const READING_MINIMUM = 13
+  const LINES_APART = 8
   const TOLERANCE = 0.01
 
   const failures = []
@@ -42,6 +43,36 @@
     if (coarse && element.matches(TOUCH_TARGETS) && height < 44 - TOLERANCE) fail(element, `is ${height}px high for touch`)
   }
 
+  // Two borders that run beside each other are never near. This leaves out what floats or scrolls over the page, the rows of a
+  // table or of facts, which are dense, and the sides of a pill in a message, where a space is part of the message.
+  const nearest = (element, test) => element && !test(element) ? nearest(element.parentElement, test) : element
+  const floats = element => [ "absolute", "fixed", "sticky" ].includes(style(element).position)
+  const scrolls = element => element.scrollHeight > element.clientHeight && [ "auto", "scroll" ].includes(style(element).overflowY)
+  const inText = element => style(element).display.startsWith("inline") && style(element.parentElement).whiteSpace === "pre-wrap"
+
+  const lines = visible("*").flatMap(element => {
+    const css = style(element)
+    const sides = [ "Top", "Bottom", ...(inText(element) ? [] : [ "Left", "Right" ]) ]
+    const drawn = sides.filter(side => parseFloat(css[`border${side}Width`]) && css[`border${side}Color`] !== "rgba(0, 0, 0, 0)")
+    if (!drawn.length) return []
+
+    const box = element.getBoundingClientRect()
+    const layer = nearest(element, floats)
+    const region = nearest(element.parentElement, parent => parent.matches("td, th, dd") || scrolls(parent))
+    return drawn.map(side => {
+      const level = [ "Top", "Bottom" ].includes(side)
+      return { element, layer, region, level, at: box[side.toLowerCase()], from: level ? box.left : box.top, to: level ? box.right : box.bottom }
+    })
+  })
+
+  const near = lines.flatMap((a, i) => lines.slice(i + 1).flatMap(b => {
+    const apart = Math.round(Math.abs(a.at - b.at) * 10) / 10
+    const beside = a.level === b.level && Math.min(a.to, b.to) - Math.max(a.from, b.from) > TOLERANCE
+    if (apart >= LINES_APART || !beside || a.element === b.element || a.layer !== b.layer || a.region !== b.region) return []
+    return `${describe(a.element)} has a line ${apart}px from one of ${describe(b.element)}, nearer than the ${LINES_APART}px of --gap-item`
+  }))
+  failures.push(...new Set(near))
+
   const root = document.documentElement
   if (root.scrollWidth > root.clientWidth) {
     failures.push(`page scrolls horizontally, ${root.scrollWidth}px in ${root.clientWidth}px`)
@@ -62,6 +93,7 @@
       texts: texts.length,
       controls: controls.length,
       targets: targets.length,
+      lines: lines.length,
       ...(matchMedia("(width: 320px)").matches && { "scroll regions": scrollable.length })
     }
   }

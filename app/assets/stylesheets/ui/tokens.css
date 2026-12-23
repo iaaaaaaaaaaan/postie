@@ -87,6 +87,12 @@
     --space-480: 480px;
     --space-768: 768px;
 
+    /* A gap has the name of what it stands between. Two borders are never nearer than 8px. */
+    --gap-part: var(--space-4); /* The parts of one thing: an icon and its word, a field and the label above it. */
+    --gap-item: var(--space-8); /* Two things that a person reads or presses apart, down as well as across. */
+    --gap-group: var(--space-16); /* Two groups: the fields of a form, cards, panels. */
+    --gap-section: var(--space-24); /* Two sections of a page. */
+
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-lg: 12px;
