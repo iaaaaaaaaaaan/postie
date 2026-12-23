@@ -39,7 +39,7 @@ export class History {
       row.querySelector("[data-made-for]").hidden = row.dataset.kind === this.editor.kind
     }
     this.back.hidden = !this.kept.length
-    this.back.querySelector("p").textContent = this.kept.length > 1 ? `${this.kept.length} earlier drafts are not saved, and still here.` : "What you had before is not saved, and still here."
+    this.back.querySelector("p").textContent = this.kept.length > 1 ? `${this.kept.length} earlier drafts are still here.` : "What you had before is still here."
   }
 
   async use(row) {
@@ -74,6 +74,12 @@ export class History {
 
   keep(work = this.editor.work()) {
     this.kept.push(work)
+    return work
+  }
+
+  // For work that an undo brought back.
+  drop(work) {
+    this.kept = this.kept.filter((one) => one !== work)
   }
 
   // The drafts take turns, so that none of them is lost.

@@ -319,33 +319,126 @@ export class FlowPane {
     showHint()
     row.addEventListener("input", showHint)
     row.addEventListener("pointerdown", (e) => {
+      row.removeAttribute("data-all")
       if (e.target !== row) return
       e.preventDefault()
-      const gaps = row.querySelectorAll(":scope > .flow-gap")
+      const gaps = row.querySelectorAll(":scope > .flow-gap:not([hidden])")
       const last = gaps[gaps.length - 1]
       if (last) placeCaret(last, last.textContent.length)
     })
     return row
   }
 
+  // A text and an <img> without width, which holds an empty last line. Without it, a browser puts a second line break into
+  // the text for that, or a <br>, and can lose the caret there.
   gap(parts, i, ctx) {
-    const element = h("span", { class: "flow-gap", contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-multiline": "true", "aria-label": ctx.item ? "Text of each line" : ctx.label && ctx.label !== "Text" ? ctx.label : "Message text" })
-    element.textContent = parts[i].text
-    element.addEventListener("input", () => {
-      parts[i].text = element.textContent
+    const part = parts[i]
+    const element = h("span", { class: "flow-gap", contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-multiline": "true", "aria-label": ctx.item ? "Text of each line" : ctx.label && ctx.label !== "Text" ? ctx.label : "Message text" },
+      part.text || null)
+    const end = h("img", { alt: "" })
+    const hold = () => {
+      element.querySelectorAll("br").forEach((br) => br.remove()) // WebKit leaves one when a menu cuts all, the <img> too
+      if (element.lastChild !== end) element.append(end)
+      element.toggleAttribute("data-blank", part.text === "")
+    }
+    hold()
+    this.selectAll(element, parts, part)
+    const drawCaret = () => { if (!part.text) getSelection().collapse(element, 0) } // WebKit draws none where the <img> just went
+    element.addEventListener("input", (e) => {
+      part.text = element.textContent
+      hold()
+      if (e.inputType !== "deleteCompositionText") drawCaret() // Its letter comes next, and WebKit undoes both in one step
       this.editor.changed()
+    })
+    element.addEventListener("compositionend", drawCaret)
+    element.addEventListener("beforeinput", (e) => {
+      if (e.inputType.startsWith("insert")) element.removeAttribute("data-blank")
+      if (e.inputType.endsWith("Forward") && getSelection().type === "Caret" && caretOffset(element) === part.text.length) e.preventDefault()
     })
     element.addEventListener("keydown", (e) => {
       if (this.editor.popover.isOpen && ![ "Shift", "Meta", "Control", "Alt", "Escape", "Tab" ].includes(e.key)) this.editor.popover.close()
+      if (e.keyCode === INPUT_METHOD) return
       if (e.key === "Enter") {
         e.preventDefault()
+        element.removeAttribute("data-blank")
         document.execCommand("insertText", false, "\n")
-      } else if (e.key === "Backspace" && i > 0 && caretOffset(element) === 0 && getSelection().isCollapsed) {
+      } else if (e.key === "Backspace" && parts.indexOf(part) > 0 && caretOffset(element) === 0 && getSelection().type === "Caret") {
         e.preventDefault()
-        this.removePart(parts, i - 1, ctx.key)
+        this.removePart(parts, parts.indexOf(part) - 1, ctx.key)
       }
     })
     return element
+  }
+
+  // Select All in a text takes the whole message, with its fields. A browser selects only the text with the caret, so what
+  // the person does to that text goes for all around it. The rest is only hidden, so the browser keeps its undo and redo for
+  // all of it, and the text tells which message they have reached, the old one or the new one.
+  selectAll(element, parts, part) {
+    const oldTexts = new Set([ part.text ])
+    const newTexts = new Set()
+    let old = null
+    const row = () => element.parentElement
+    const isAll = () => row().hasAttribute("data-all")
+    const mark = (all) => row().toggleAttribute("data-all", all)
+    // What draws the flow again, such as a new field, ends the undo. Then "Back to your draft" still has the old message.
+    const show = (isOld) => {
+      if (isOld) this.editor.history.drop(old.work)
+      else old.work = this.editor.history.keep()
+      for (const other of row().children) other.hidden = !isOld && other !== element
+      parts.splice(0, parts.length, ...(isOld ? old.parts : [ part ]))
+      element.dataset.i = parts.indexOf(part)
+    }
+    const leadsToOld = (inputType, isOld) => {
+      const text = element.textContent
+      if (oldTexts.has(text) !== newTexts.has(text)) return oldTexts.has(text)
+      if (inputType === "historyRedo") return isOld && part.text !== old.text
+      return isOld || (text === old.text && (!text || getSelection().type === "Range")) // the browser selects again what was selected
+    }
+    const input = (inputType) => element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType }))
+    const clear = () => part.text ? document.execCommand("delete") : input("deleteContentBackward")
+
+    element.addEventListener("keydown", (e) => {
+      if (e.keyCode === INPUT_METHOD) return
+      if (isCommand(e, "a")) {
+        mark(parts.length > 1)
+        if (!part.text) e.preventDefault()
+      } else if (isAll() && [ "Backspace", "Delete" ].includes(e.key)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        clear()
+      } else if (isCommand(e, "z") && parts.length === 1 && old?.text === "" && !part.text && newTexts.size === 1) { // the browser has nothing to undo
+        e.preventDefault()
+        input("historyUndo")
+      } else if (/^(Arrow|Home|End|Page|Escape|Tab)/.test(e.key) || (isMac && e.ctrlKey && e.key.length === 1)) mark(false)
+    })
+    element.addEventListener("input", ({ inputType }) => {
+      const text = element.textContent
+      const wasAll = isAll()
+      mark(false)
+      if (inputType.startsWith("history")) {
+        const wasOld = parts.length > 1
+        if (!old || leadsToOld(inputType, wasOld) === wasOld) return
+        show(!wasOld)
+        if (wasOld || text !== old.text) return
+        mark(true)
+        getSelection().selectAllChildren(element) // Chrome selects a part of it after a composed syllable
+      } else if (wasAll) {
+        old = { parts: [ ...parts ], text: part.text }
+        newTexts.clear()
+        newTexts.add(text)
+        show(false)
+      } else if (parts.length > 1) {
+        oldTexts.add(text)
+        newTexts.clear()
+      } else newTexts.add(text)
+    })
+    for (const type of [ "copy", "cut" ]) element.addEventListener(type, (e) => {
+      if (!isAll()) return
+      e.preventDefault()
+      e.clipboardData.setData("text/plain", [ ...row().children ].map((child) => (child.querySelector(".flow-pill-text") ?? child).textContent).join(""))
+      if (type === "cut") clear()
+    })
+    element.addEventListener("blur", () => { if (element.isConnected) mark(false) })
   }
 
   token(parts, i, ctx) {
@@ -855,6 +948,10 @@ export class FlowPane {
       this.dropField(found, this.editor.fieldOf(e), e.clientX, e.clientY)
     })
 
+    // Not on each change of the selection, which would end one that a person makes with the mouse. An input method in Safari
+    // writes before its keydown.
+    for (const type of [ "keydown", "keyup", "pointerup" ]) this.element.addEventListener(type, stayInText, { capture: true })
+
     // A pill and its field in Input light up together. Only a pointer that rests on a pill moves the
     // tree, so one passing over pills on its way to Input does not scroll the field it is heading for.
     let hovered = null
@@ -917,25 +1014,53 @@ const menuKeys = new WeakMap()
 let lastKey = 0
 const menuKey = (part) => menuKeys.get(part) || menuKeys.set(part, `menu-${++lastKey}`).get(part)
 
+// The key code of a key that an input method took. What it does comes as input, and in Chrome the key itself comes again.
+const INPUT_METHOD = 229
+
+const isMac = /Mac|iP/.test(navigator.platform)
+
+// With another script than Latin, the key goes by its place.
+const isCommand = (e, letter) => (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === letter || (e.key.charCodeAt(0) > 127 && e.code === `Key${letter.toUpperCase()}`))
+
 function caretOffset(element) {
   const selection = getSelection()
   if (!selection.rangeCount || !element.contains(selection.getRangeAt(0).endContainer)) return -1
-  const range = selection.getRangeAt(0).cloneRange()
+  return textBefore(element, selection.getRangeAt(0).endContainer, selection.getRangeAt(0).endOffset)
+}
+
+function textBefore(element, node, offset) {
+  const range = document.createRange()
   range.selectNodeContents(element)
-  range.setEnd(selection.getRangeAt(0).endContainer, selection.getRangeAt(0).endOffset)
+  range.setEnd(node, offset)
   return range.toString().length
 }
 
+// After an Enter, a text can be in several nodes.
 function placeCaret(element, offset, options) {
   element.focus(options)
+  let node = element.firstChild
+  let at = Math.max(offset, 0)
+  for (; at > node.length; node = node.nextSibling) at -= node.length
+  getSelection().collapse(...(node.nodeType === Node.TEXT_NODE ? [ node, at ] : endOf(element)))
+}
+
+// The last place in a text, in front of its <img>.
+function endOf(element) {
+  const text = element.lastChild.previousSibling
+  return text ? [ text, text.length ] : [ element, 0 ]
+}
+
+// The caret and a selection can go past the <img> at the end of a text, where the next input would act on it, and in WebKit
+// also past the end of a text that an undo made shorter. WebKit loses a caret on undo that setBaseAndExtent has set.
+function stayInText() {
   const selection = getSelection()
-  const range = document.createRange()
-  const text = element.firstChild
-  if (text && text.nodeType === Node.TEXT_NODE) range.setStart(text, Math.min(Math.max(offset, 0), text.length))
-  else range.setStart(element, 0)
-  range.collapse(true)
-  selection.removeAllRanges()
-  selection.addRange(range)
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+  const inText = (node, offset) => node instanceof Element && node.matches(".flow-gap") && offset >= node.childNodes.length - 1 ? endOf(node) : [ node, Math.min(offset, node?.length ?? offset) ]
+  const [ start, from ] = inText(anchorNode, anchorOffset)
+  const [ end, to ] = inText(focusNode, focusOffset)
+  if (start === anchorNode && from === anchorOffset && end === focusNode && to === focusOffset) return
+  if (start === end && from === to) selection.collapse(end, to)
+  else selection.setBaseAndExtent(start, from, end, to)
 }
 
 // The gap and the offset under the pointer in a text.
@@ -946,7 +1071,7 @@ function gapAt(row, x, y) {
   const offset = position ? position.offset : range && range.startOffset
   const host = node && (node.nodeType === Node.TEXT_NODE ? node.parentElement : node)
   const gap = host && host.closest && host.closest(".flow-gap")
-  if (gap && gap.parentElement === row) return { i: Number(gap.dataset.i), offset: node.nodeType === Node.TEXT_NODE ? offset : 0 }
+  if (gap && gap.parentElement === row) return { i: Number(gap.dataset.i), offset: textBefore(gap, node, offset) }
   const pill = host && host.closest && host.closest(".flow-pill, .flow-each")
   if (pill && pill.parentElement === row) {
     const next = [ ...row.children ].slice([ ...row.children ].indexOf(pill) + 1).find((element) => element.classList.contains("flow-gap"))

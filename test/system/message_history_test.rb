@@ -94,12 +94,12 @@ class MessageHistoryTest < ApplicationSystemTestCase
     find(".flow-gap", text: "Second").send_keys " draft"
     use_version 3
     assert_preview "First"
-    assert_text "2 earlier drafts are not saved, and still here."
+    assert_text "2 earlier drafts are still here."
 
     [ "Second draft", "Third draft", "Second draft" ].each do |draft|
       click_on "Back to your draft"
       assert_preview draft
-      assert_text "What you had before is not saved, and still here."
+      assert_text "What you had before is still here."
     end
   end
 

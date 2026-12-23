@@ -901,6 +901,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: /\S\s*Pushed with postie\z/
     parts = JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 1, "fields", "text")
     assert_equal [ "each", { "t" => "text", "text" => "Pushed with postie" } ], [ parts[-2]["t"], parts[-1] ]
+
+    # The For each goes with Select All, and the text has its full height also without the caret.
+    height = -> { evaluate_script("document.activeElement.closest('.flow-text').clientHeight") }
+    send_keys [ command_key, "a" ], :backspace
+    before = height.call
+    find("h2", text: "Output").click
+    assert_no_selector ".flow-each"
+    assert_equal before, evaluate_script("document.querySelector('[data-empty]').clientHeight")
   end
 
   test "the format menu offers to cut the start that most recent values share" do
@@ -948,6 +956,317 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal "none", hint.call
     send_keys :backspace
     assert_equal '"Write the message, or drag a field here."', hint.call
+  end
+
+  test "one Enter in a message is one line break, in the editor and in Slack" do
+    record_events
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    lines = -> { (evaluate_script("document.querySelector('.flow-send .flow-text').clientHeight") / 24.0).floor }
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Push by").click
+    send_keys :end, :enter
+    assert_equal [ 2, [ "Push by \n" ] ], [ lines.call, message_texts ]
+    send_keys "Hi "
+    all(".flow-gap").last.click
+    send_keys "!", :enter
+    assert_equal [ 3, [ "Push by \nHi ", "!\n" ] ], [ lines.call, message_texts ]
+    send_keys "Bye"
+    assert_equal [ 3, [ "Push by \nHi ", "!\nBye" ] ], [ lines.call, message_texts ]
+
+    # A click beside the texts puts the caret at the end.
+    find(".flow-gap", text: "Hi").click
+    row = find(".flow-send .flow-text")
+    row.click(x: row.evaluate_script("this.clientWidth") / 2 - 8, y: row.evaluate_script("this.clientHeight") / 2 - 8)
+    send_keys "."
+    click_on "Send test"
+    assert_selector "[data-test=send]", text: "Test delivered"
+    assert_equal [ "Push by \nHi mina!\nBye." ], texts_sent_to(slack)
+  end
+
+  test "a new last line of a message goes where the one before it was" do
+    record_events
+    connection = connect_github(sending("Title\nword", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Title").click
+    send_keys :down, :end, *[ :backspace ] * 4, "new"
+    assert_equal [ "Title\nnew" ], message_texts
+  end
+
+  test "the caret stays in the text at its end, and an emptied text takes the next word" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    # An input method in Safari writes over a selection before the page hears of the key.
+    in_text = -> { evaluate_script("!getSelection().containsNode(document.activeElement.lastChild, true)") }
+    text = find(".flow-gap", text: "Push by")
+    page.driver.browser.action.move_to(text.native).click_and_hold.move_by(60, 0).release.perform
+    assert in_text.call, "the selection goes past the text after the mouse"
+
+    text.click
+    send_keys :end, :right, :backspace, :enter, :delete, "of"
+    assert_equal [ "Push by\nof" ], message_texts
+    # The second key can go down before the first one is up again.
+    page.driver.browser.action.key_down(:arrow_right).key_down(:backspace).key_up(:arrow_right).key_up(:backspace).perform
+    assert_equal [ "Push by\no" ], message_texts
+    send_keys [ :shift, :right ]
+    assert in_text.call, "the selection goes past the text after a key"
+    send_keys [ command_key, "a" ], :backspace
+    assert_equal [], message_texts
+    send_keys :enter, "From "
+    assert_equal [ "\nFrom " ], message_texts
+  end
+
+  test "a text that the user cuts holds no line break that the message does not have" do
+    record_events
+    connection = connect_github(sending("Pushed by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Pushed by").click
+    # WebKit does so when the user picks Cut in a menu.
+    execute_script <<~JS
+      const text = document.activeElement
+      text.replaceChildren(document.createElement("br"))
+      text.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteByCut" }))
+    JS
+    assert_no_selector ".flow-gap br", visible: :all
+    send_keys "By ", :enter
+    assert_equal [ "By \n" ], message_texts
+    # Or when the user pastes over all.
+    execute_script <<~JS
+      const text = document.activeElement
+      text.replaceChildren("To ")
+      text.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
+    JS
+    send_keys :end, :enter
+    assert_equal [ "To \n" ], message_texts
+  end
+
+  test "Select All takes the whole message with its fields, and an undo brings it back" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }, " to ", { path: "body.repository.name" }))
+    message = [ "Push by ", " to " ]
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Push by").click
+    plain = background_of(".flow-send .flow-text")
+    send_keys [ command_key, "a" ]
+    assert_not_equal plain, background_of(".flow-send .flow-text")
+    send_keys "N"
+    assert_equal [ [ "N" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal plain, background_of(".flow-send .flow-text")
+    row = find(".flow-send .flow-text")
+    row.click(x: row.evaluate_script("this.clientWidth") / 2 - 8, y: row.evaluate_script("this.clientHeight") / 2 - 8)
+    send_keys "o"
+    assert_equal [ "No" ], message_texts
+    send_keys [ command_key, "z" ], [ command_key, "z" ]
+    assert_selector ".flow-send .flow-pill", count: 2
+    assert_no_button "Back to your draft"
+    assert_equal message, message_texts
+    send_keys [ command_key, :shift, "z" ]
+    assert_no_selector ".flow-send .flow-pill"
+    assert_equal [ "N" ], message_texts
+    # All is selected again after an undo, as in any text.
+    send_keys [ command_key, "z" ], "M"
+    assert_equal [ [ "M" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    send_keys [ command_key, "z" ]
+    assert_selector ".flow-send .flow-pill", count: 2
+
+    # From the empty text at the end, where a browser has nothing to select or to undo.
+    all(".flow-gap").last.click
+    send_keys [ command_key, "a" ], :backspace
+    assert_no_selector ".flow-send .flow-pill"
+    assert_selector ".flow-text[data-empty]"
+    send_keys [ command_key, "z" ]
+    assert_selector ".flow-send .flow-pill", count: 2
+    assert_equal message, message_texts
+
+    send_keys [ command_key, "a" ], [ command_key, "x" ]
+    assert_no_selector ".flow-send .flow-pill"
+    send_keys [ command_key, "v" ]
+    assert_equal [ "Push by mina to rd-site" ], message_texts
+  end
+
+  test "a new message after Select All is a text like any other, and the old one comes back" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    all(".flow-gap").last.click
+    send_keys [ command_key, "a" ], "No", :backspace, :home, :backspace, "A "
+    assert_equal [ "A N" ], message_texts
+    click_on "Add a field to the message"
+    find(".editor-popover .editor-menu-row", match: :first).click
+    assert_equal [ "A ", "N" ], message_texts
+    # The new field ended the undo.
+    click_on "Back to your draft"
+    assert_equal [ [ "Push by " ], 1 ], [ message_texts, all(".flow-send .flow-pill").size ]
+
+    all(".flow-gap").last.click
+    send_keys [ command_key, "a" ], :enter, "New"
+    # It is the only text now.
+    send_keys [ command_key, "a" ]
+    assert_no_selector ".flow-text[data-all]"
+    send_keys :backspace
+    assert_equal [], message_texts
+    send_keys [ command_key, "z" ]
+    assert_equal [ [ "\nNew" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    send_keys [ command_key, :shift, "z" ]
+    assert_equal [ [], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+  end
+
+  test "an undo tells the old message from the new one when the user typed the same in both" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    message = -> { [ message_texts, all(".flow-send .flow-pill").size ] }
+    back, again = [ command_key, "z" ], [ command_key, :shift, "z" ]
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Push by").click
+    send_keys :end, "to "
+    all(".flow-gap").last.click
+    send_keys "ab", [ command_key, "a" ], "abc", back
+    assert_equal [ [ "ab" ], 0 ], message.call
+    send_keys back, back
+    assert_equal [ [ "Push by to ", "ab" ], 1 ], message.call
+    send_keys back
+    assert_equal [ [ "Push by to ", "a" ], 1 ], message.call
+    send_keys again
+    assert_equal [ [ "Push by to ", "ab" ], 1 ], message.call
+    send_keys again
+    assert_equal [ [ "a" ], 0 ], message.call
+
+    send_keys back, :right, "c"
+    assert_equal [ [ "Push by to ", "abc" ], 1 ], message.call
+    send_keys back, again
+    assert_equal [ [ "Push by to ", "abc" ], 1 ], message.call
+    send_keys *[ back ] * 6
+    assert_equal [ [ "Push by " ], 1 ], message.call
+
+    # Chrome selects the line break that comes back, but says that the selection is collapsed.
+    all(".flow-gap").last.click
+    send_keys :enter, [ command_key, "a" ], :backspace, :enter, back, back
+    assert_equal [ [ "Push by ", "\n" ], 1 ], message.call
+  end
+
+  test "typing goes on in the text after a click or a key that moves the caret, also after Select All" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Push by").click
+    send_keys [ command_key, "a" ], :right, "a "
+    assert_equal [ "Push by a " ], message_texts
+    send_keys [ command_key, "a" ]
+    find(".flow-gap", text: "Push by").click
+    assert_no_selector ".flow-text[data-all]"
+    send_keys :end, "b "
+    assert_equal [ "Push by a b " ], message_texts
+    send_keys [ command_key, "a" ]
+    assert_selector ".flow-text[data-all]"
+    find("h2", text: "Output").click
+    assert_no_selector ".flow-text[data-all]"
+    assert_selector ".flow-send .flow-pill", count: 1
+
+    # In an empty text, a Backspace takes away the field before it.
+    all(".flow-gap").last.click
+    send_keys [ command_key, "a" ], :escape, :backspace
+    assert_no_selector ".flow-send .flow-pill"
+    assert_equal [ "Push by a b " ], message_texts
+  end
+
+  test "a Mac moves the caret with Control, and Select All goes by the place of the key on another layout" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+    cdp "Emulation.setUserAgentOverride", userAgent: evaluate_script("navigator.userAgent"), platform: "MacIntel"
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Push by").click
+    press "ф", "KeyA", modifiers: 4
+    assert_selector ".flow-text[data-all]"
+    send_keys [ :control, "e" ]
+    assert_no_selector ".flow-text[data-all]"
+    send_keys "x"
+    assert_selector ".flow-send .flow-pill", count: 1
+  ensure
+    cdp "Emulation.setUserAgentOverride", userAgent: ""
+  end
+
+  test "a key that comes while a letter of an input method is open does its work once" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Push by").click
+    send_keys :end
+    leave_open "é"
+    press_over "é", "Enter", :enter
+    assert_equal [ "Push by é\n" ], message_texts
+    leave_open "é"
+    press_over "é", "a", [ command_key, "a" ], code: "KeyA", modifiers: command_key == :command ? 4 : 2
+    assert_selector ".flow-text[data-all]"
+    assert_selector ".flow-send .flow-pill", count: 1
+    assert_equal [ "Push by é\né" ], message_texts
+    # The method keeps the Backspace that takes away its own letter.
+    leave_open "é"
+    assert_equal [ "é" ], message_texts
+    send_keys [ command_key, "z" ]
+    all(".flow-gap").last.click
+    press "Backspace", keyCode: 229
+    assert_selector ".flow-send .flow-pill", count: 1
+  end
+
+  test "a field goes to the place in the text where the user drops it" do
+    record_events
+    connection = connect_github(sending("Title", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Title").click
+    send_keys :end, :enter, "aaaaaaaaaaaaaaaa", :enter, "end"
+    find(".tree-key", exact_text: "action").drag_to find(".flow-gap", text: "Title")
+    assert_selector ".flow-send .flow-pill", count: 2
+    before, after = message_texts
+    assert_match(/\ATitle\na{5,11}\z/, before)
+    assert_match(/\Aa{5,11}\nend\z/, after)
+  end
+
+  test "a new word goes on the line of the one that the user took away" do
+    record_events
+    connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-gap", text: "Push by").click
+    send_keys :home, *[ :right ] * 5, :enter, *[ :right ] * 3, *[ :backspace ] * 3, "from "
+    assert_selector ".output-message-body", text: "from mina"
+    assert_equal [ "Push \nfrom " ], message_texts
   end
 
   test "the editor offers no field under a key with a dot, which a flow cannot read" do
@@ -1673,6 +1992,36 @@ class ConnectionsTest < ApplicationSystemTestCase
     # Below 900px the panes are tabs.
     def show_pane(name, width)
       click_on name if width < 900
+    end
+
+    def command_key
+      evaluate_script("navigator.platform").start_with?("Mac") ? :command : :control
+    end
+
+    def press(key, code = key, keyCode: 0, **)
+      %w[ rawKeyDown keyUp ].each { cdp("Input.dispatchKeyEvent", type: it, key:, code:, windowsVirtualKeyCode: keyCode, **) }
+    end
+
+    # Types a letter that the input method can still change.
+    def leave_open(letter)
+      cdp "Input.imeSetComposition", text: letter, selectionStart: letter.size, selectionEnd: letter.size
+    end
+
+    # Chrome on a Mac sends a key twice then: for the input method, which writes its letter, and for the page.
+    def press_over(letter, key, keys, code: key, **)
+      cdp("Input.dispatchKeyEvent", type: "rawKeyDown", key:, code:, windowsVirtualKeyCode: 229, **)
+      cdp "Input.insertText", text: letter
+      cdp("Input.dispatchKeyEvent", type: "keyUp", key:, code:, **)
+      send_keys keys
+    end
+
+    def background_of(selector)
+      evaluate_script("getComputedStyle(document.querySelector(arguments[0])).backgroundColor", selector)
+    end
+
+    # The texts of the message, without its fields, as Save sends them.
+    def message_texts
+      JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 0, "fields", "text").filter_map { it["text"] }
     end
 
     def scroll_flow(to)
