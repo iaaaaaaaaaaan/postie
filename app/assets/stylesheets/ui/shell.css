@@ -177,9 +177,14 @@
     gap: var(--space-16);
     padding: var(--space-24) var(--space-24) var(--space-48);
 
-    &:focus-visible {
+    &:has(> .shell-start:focus-visible) {
+      outline: 2px solid var(--color-focus);
       outline-offset: -2px;
     }
+  }
+
+  .shell-start {
+    scroll-margin-block-start: var(--space-24);
   }
 
   @media (width >= 1280px) {
@@ -423,6 +428,10 @@
 
     .shell-main {
       padding: var(--space-16) var(--space-16) var(--space-32);
+    }
+
+    .shell-start {
+      scroll-margin-block-start: var(--space-16);
     }
   }
 }

@@ -40,7 +40,9 @@
     </nav>
   </header>
 
-  <main id="main" class="shell-main" tabindex="-1">
+  <main class="shell-main">
+    <%# The skip link leads here and not to main, because an element that can take the focus takes it at each click on its text. %>
+    <span id="main" class="shell-start visually-hidden" tabindex="-1"></span>
     <%= yield %>
   </main>
 </div>

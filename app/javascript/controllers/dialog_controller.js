@@ -3,8 +3,16 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = [ "dialog" ]
 
-  open() {
+  // Safari draws a ring around what a dialog focuses, also for a person who opened it with a mouse or a finger.
+  open({ currentTarget }) {
+    const shown = currentTarget.matches(":focus-visible")
     this.dialogTarget.showModal()
+
+    const focused = this.dialogTarget.querySelector(":focus-visible")
+    if (focused && !shown) {
+      focused.blur()
+      focused.focus({ focusVisible: false })
+    }
   }
 
   close() {

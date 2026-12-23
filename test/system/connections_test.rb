@@ -252,6 +252,46 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal [ "Hello", "Hello" ], texts_sent_to(slack)
   end
 
+  test "Resume takes the focus of Pause, and shows it to a person with a keyboard only" do
+    connect_github(sending("Hello"))
+    sign_in_as users(:one)
+    visit connections_path
+    # Safari does this itself.
+    execute_script <<~JS
+      new MutationObserver(() => document.querySelector("[autofocus]")?.focus({ focusVisible: true })).observe(document.body, { childList: true, subtree: true })
+    JS
+
+    click_on "Pause"
+    assert_selector "button[aria-label='Resume, github to deploys']:focus"
+    assert_no_selector "button:focus-visible"
+
+    find_button("Resume").send_keys :enter
+    assert_selector "button[aria-label='Pause github to deploys']:focus-visible"
+  end
+
+  test "the preview of a list that a person left right after Pause takes no focus, so it opens at its top" do
+    connect_github(sending("Hello"))
+    sign_in_as users(:one)
+    visit connections_path
+    click_on "Pause"
+    assert_button "Resume"
+    click_on "Sources"
+    assert_selector "h1", text: "Sources"
+    execute_script <<~JS
+      window.previews = 0
+      window.focused = []
+      const preview = () => document.documentElement.hasAttribute("data-turbo-preview")
+      addEventListener("turbo:render", () => { if (preview()) window.previews++ })
+      addEventListener("focusin", ({ target }) => { if (preview()) window.focused.push(target.textContent.trim()) })
+    JS
+
+    click_on "Connections"
+    assert_selector "h1", text: "Connections"
+    assert_no_selector "html[data-turbo-preview]"
+
+    assert_equal [ 1, [] ], evaluate_script("[ window.previews, window.focused ]")
+  end
+
   { 1440 => false, 320 => true }.each do |width, touch|
     test "a second click at the same place never changes another connection, #{width} px wide" do
       connect_github(sending("Hello"))
