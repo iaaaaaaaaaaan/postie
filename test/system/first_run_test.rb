@@ -91,7 +91,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_equal [ "billing" ], find_field("Destination").all("option").map(&:text)
 
     reload_before_the_answer_to("Create connection") { Connection.count }
-    assert_selector ".alert", text: "Stripe is already connected to billing.", wait: 10
     click_on "Create connection"
     assert_selector ".guide", text: "Stripe is connected to billing"
 

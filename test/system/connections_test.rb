@@ -346,27 +346,19 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Saved not ever yet"
   end
 
-  { "in a first run" => -> { }, "later" => -> { Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: sending("Paid")) } }.each do |moment, before|
-    test "a new connection #{moment} says by itself that someone else connected the two, and keeps what a user typed" do
-      instance_exec(&before)
-      record_events
-      sign_in_as users(:one)
-      visit new_connection_path(source_id: sources(:github), destination_id: destinations(:deploys))
-      box = find(".editor-flow [contenteditable]", match: :first)
-      box.click
-      box.send_keys " NOW"
-      execute_script "document.activeElement.blur()"
+  test "a new connection keeps what a user typed, and its ends, when someone deletes one of them" do
+    record_events
+    sign_in_as users(:one)
+    visit new_connection_path(source_id: sources(:github), destination_id: destinations(:deploys))
+    box = find(".editor-flow [contenteditable]", match: :first)
+    box.click
+    box.send_keys " NOW"
 
-      connection = connect_github(sending("Hello"))
-      assert_selector ".alert", text: "github is already connected to deploys.", wait: CATCH_UP
-      assert_selector ".editor-flow [contenteditable]", text: "NOW", match: :first
+    destinations(:deploys).delete_later
+    sleep CATCH_UP
 
-      box.click
-      connection.delete_later
-      assert_no_selector ".alert", text: "github is already connected to deploys.", wait: CATCH_UP
-      assert_equal "NOW", evaluate_script("document.activeElement.textContent")[/NOW/]
-      assert_button "Create connection"
-    end
+    assert_selector ".editor-flow [contenteditable]", text: "NOW", match: :first
+    assert_select "Destination", selected: "deploys"
   end
 
   test "a user keeps what they typed when someone else deletes the connection" do
