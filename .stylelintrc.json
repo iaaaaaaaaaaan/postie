@@ -3,15 +3,19 @@
   "rules": {
     "declaration-property-unit-disallowed-list": {
       "/^(margin|padding|inset|gap|row-gap|column-gap|top|right|bottom|left|width|height|min-|max-|inline-size|block-size|flex|grid|line-height)/": ["px", "rem", "em", "pt", "ch", "ex", "lh", "rlh"],
-      "/^--(?!space-|line-|text-|radius-|shadow-)/": ["px", "rem", "em", "pt", "ch", "ex", "lh", "rlh"]
+      "/^--(?!space-|inset-|line-|text-|radius-|shadow-)/": ["px", "rem", "em", "pt", "ch", "ex", "lh", "rlh"]
     },
     "declaration-property-value-allowed-list": {
       "/^--(space|line)-/": ["/^([048]|[0-9]*([02468][048]|[13579][26]))px$/"],
+      "/^--inset-/": ["1px", "3px", "7px", "11px", "15px"],
       "/^--text-/": ["12px", "13px", "14px", "16px", "20px", "24px"],
       "font": ["inherit"],
       "font-size": ["/^var\\(--text-/"],
       "line-height": ["/^var\\(--line-/"],
       "/^(row-|column-)?gap$/": ["/^(0|var\\(--gap-(part|item|group|section)\\))( (0|var\\(--gap-(part|item|group|section)\\)))?$/"]
+    },
+    "declaration-property-value-disallowed-list": {
+      "/./": ["/--inset-(?!(2|4|8|12|16)\\))/"]
     },
     "color-named": "never",
     "color-no-hex": true,

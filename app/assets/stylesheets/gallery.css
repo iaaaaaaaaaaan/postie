@@ -3,7 +3,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-group);
-    padding-block: var(--space-16);
+    padding-block: var(--inset-16) var(--space-16);
     border-block-start: 1px solid var(--color-border);
   }
 

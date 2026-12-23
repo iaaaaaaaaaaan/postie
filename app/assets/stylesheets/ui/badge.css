@@ -3,8 +3,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--gap-part);
-    min-block-size: var(--space-20);
-    padding-inline: var(--space-8);
+    padding: var(--inset-2) var(--inset-8);
     border: 1px solid var(--tone-border);
     border-radius: var(--radius-sm);
     background: var(--tone-bg);
@@ -13,6 +12,6 @@
     font-size: var(--text-xs);
     font-weight: 500;
     line-height: var(--line-xs);
-    vertical-align: middle;
+    vertical-align: top;
   }
 }

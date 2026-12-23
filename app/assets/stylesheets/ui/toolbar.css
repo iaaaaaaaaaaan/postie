@@ -28,13 +28,13 @@
     align-items: center;
     gap: var(--gap-item);
     min-block-size: var(--control-md);
-    padding: var(--space-4) var(--space-12);
+    padding: var(--inset-4) var(--inset-12);
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-md);
     background: var(--color-raised);
 
     &:has(.filter-token) {
-      padding-block: var(--space-8);
+      padding-block: var(--inset-8);
     }
 
     &:has(.toolbar-input:focus-visible) {
@@ -78,7 +78,7 @@
     .toolbar-filters .menu > summary {
       display: flex;
       block-size: 100%;
-      padding-inline: var(--space-8);
+      padding-inline: var(--inset-8);
       justify-content: space-between;
       gap: var(--gap-part);
     }

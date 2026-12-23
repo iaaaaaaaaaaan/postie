@@ -2,7 +2,7 @@
   .alert {
     display: flex;
     gap: var(--gap-item);
-    padding: var(--space-12) var(--space-16);
+    padding: var(--inset-12) var(--inset-16);
     border: 1px solid var(--tone-border);
     border-radius: var(--radius-md);
     background: var(--tone-bg);

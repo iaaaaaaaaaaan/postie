@@ -9,15 +9,16 @@
     table {
       inline-size: 100%;
       min-inline-size: var(--space-768);
-      border-collapse: collapse;
+      border-collapse: separate;
+      border-spacing: 0;
       font-family: var(--font-mono);
       font-size: var(--text-sm);
       line-height: var(--line-sm);
     }
 
     th {
-      block-size: var(--space-36);
-      padding: 0 var(--space-8);
+      block-size: calc(var(--line-sm) + 2 * var(--inset-8));
+      padding: var(--inset-2) var(--space-8) 0;
       border-block-end: 1px solid var(--color-border);
       background: var(--color-sunken);
       color: var(--color-text-muted);
@@ -119,7 +120,11 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-group);
     inline-size: 100cqi;
-    padding: var(--space-12);
+    padding: var(--inset-12) var(--space-12);
+
+    .log-details:last-child & {
+      padding-block-end: var(--space-12);
+    }
   }
 
   @media (scripting: enabled) {
