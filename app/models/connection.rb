@@ -1,5 +1,5 @@
 class Connection < ApplicationRecord
-  include Deletable, History, ReadsFields, Recorded
+  include Deletable, History, MadeOnce, ReadsFields, Recorded
 
   # "More than 5 within a minute" goes as one message.
   BUNDLE_OVER = [ 3, 5, 10, 20 ]
@@ -31,6 +31,17 @@ class Connection < ApplicationRecord
 
   def transform=(transform)
     super(Transform.parse(transform))
+  end
+
+  # The others that join the same two.
+  def beside
+    self.class.staying.where(source:, destination:).where.not(id:)
+  end
+
+  # One that sends the same message, also when it is paused. One that is about to be deleted does not count, so a person
+  # who deletes a connection can make it again at once.
+  def twin
+    beside.where(bundle_over:, bundle_within:).find { it.transform == transform }
   end
 
   def goes_with = [ self, source, destination ]

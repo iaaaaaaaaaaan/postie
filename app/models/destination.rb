@@ -2,7 +2,7 @@
 # setup, its request and the reading of its answers, and an entry in app/javascript/transform/edges.js,
 # with what the editor of a connection needs. The screens draw both as they are.
 class Destination < ApplicationRecord
-  include Deletable, Line, Nameable, Recorded, Setup
+  include Deletable, Line, MadeOnce, Nameable, Recorded, Setup
 
   KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail GithubIssues Linear Sqs S3 Http ]
 
@@ -97,6 +97,11 @@ class Destination < ApplicationRecord
     rescue Unsendable => error
       result.merge(status: "error", message: error.message)
     end
+  end
+
+  # One of the same kind and name, with the same in each field of the form. The database cannot compare what is encrypted.
+  def twin
+    self.class.staying.where(name:).where.not(id:).find { |other| fields.all? { other.public_send(it.name).presence == public_send(it.name).presence } }
   end
 
   def goes_along

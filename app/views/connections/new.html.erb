@@ -1,6 +1,9 @@
 <% content_for :title, "New connection" %>
 <% if @sources.any? && @destinations.any? %>
-  <% if first_run.step == :place %>
+  <% if (beside = @connection.beside.to_a).any? %>
+    <%= render "ui/alert", title: "#{@connection.source.name} is already connected to #{@connection.destination.name}.", body: "A connection with another message sends one more for each event.",
+          actions: beside.one? ? ui_button("Open that connection", href: edit_connection_path(beside.sole), size: :sm) : ui_button("See the connections", href: connections_path, size: :sm) %>
+  <% elsif first_run.step == :place %>
     <p class="editor-lead">This is the message that the event becomes. Change what you like, click <strong>Send test</strong> to see it arrive, and then <strong>Create connection</strong>.</p>
   <% end %>
   <%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, title: "New connection", submit: "Create connection" %>

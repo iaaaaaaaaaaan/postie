@@ -177,6 +177,17 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ @destination, sending("Paid") ], [ connection.destination, connection.transform ]
   end
 
+  test "a second press leads on as the first one did, and makes and logs nothing" do
+    create = -> { post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } } }
+    create.call
+
+    assert_no_difference [ -> { Connection.count }, -> { Change.count } ] do
+      create.call
+    end
+    assert_redirected_to root_path
+    assert_equal "Created shop to deploys.", flash[:notice]
+  end
+
   test "create leads back to the wire that waits for a first event" do
     Event.delete_all
 
@@ -208,7 +219,23 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "shop", "deploys" ], css_select("option[selected]").map(&:text).first(2)
 
     get new_connection_path(source_id: "gone", destination_id: "gone")
-    assert_equal [ "alerts" ], css_select("option[selected]").map(&:text).first(1)
+    assert_equal [ "github", "alerts" ], css_select("option[selected]").map(&:text).first(2)
+  end
+
+  test "new says that the two are connected already, and leads to the connections that join them" do
+    said = ->(source) do
+      get new_connection_path(source_id: source, destination_id: @destination)
+      css_select("main .alert").filter_map { |alert| [ alert.at_css(".alert-title").text, alert.at_css("a")["href"] ] if alert.at_css("a") }
+    end
+
+    assert_empty said.(sources(:shop))
+    assert_equal [ [ "github is already connected to deploys.", edit_connection_path(@connection) ] ], said.(@source)
+
+    other = Connection.create!(source: @source, destination: @destination, transform: sending("Paid"))
+    assert_equal [ [ "github is already connected to deploys.", connections_path ] ], said.(@source)
+
+    [ @connection, other ].each(&:delete_later)
+    assert_empty said.(@source)
   end
 
   test "new starts with the source that sent last" do
