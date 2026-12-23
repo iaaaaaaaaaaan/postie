@@ -12,6 +12,10 @@
     block-size: calc(100dvh - var(--space-32));
   }
 
+  .editor-top > * {
+    margin-block-end: var(--space-16);
+  }
+
   .editor-header .page-header-title {
     margin-inline-end: auto;
   }

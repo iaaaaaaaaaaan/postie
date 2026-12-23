@@ -13,6 +13,24 @@ class ConnectionTest < ActiveSupport::TestCase
     assert_equal 2, sources(:github).connections.count
   end
 
+  test "a connection is made once, and one that sends another message, or bundles another way, is another one" do
+    first = made(transform: sending("Hello").to_json)
+
+    assert_equal first, made(transform: sending("Hello").to_json)
+    first.pause
+    assert_equal first, made(transform: sending("Hello"))
+    [ { transform: sending("Paid") }, { source: sources(:shop) }, { bundle_over: 5 } ].each { |other| assert_not_equal first, made(**other) }
+    assert_equal 4, Connection.count
+  end
+
+  test "a connection that is about to be deleted can be made again" do
+    first = made
+    first.delete_later
+
+    assert_not_equal first, second = made
+    assert_equal second, made
+  end
+
   test "the flow comes as JSON from the editor" do
     connection = Connection.new(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello").to_json)
 
@@ -152,6 +170,10 @@ class ConnectionTest < ActiveSupport::TestCase
 
     def numbers_at(endpoint)
       Array.new(endpoint.requests.size) { JSON.parse(endpoint.requests.pop.body) }
+    end
+
+    def made(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello"), **)
+      Connection.new(source:, destination:, transform:, **).save_once
     end
 
     def create_connection(source: sources(:github), destination: destinations(:deploys))

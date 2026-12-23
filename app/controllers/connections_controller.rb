@@ -11,15 +11,16 @@ class ConnectionsController < ApplicationController
   end
 
   def new
-    @connection = Connection.new(source_id: params[:source_id] || Event.newest_first.pick(:source_id), destination: @destinations.find { it.id.to_s == params[:destination_id] } || @destinations.first)
+    source_id = params[:source_id] || Event.newest_first.pick(:source_id)
+    @connection = Connection.new(source: @sources.find { it.id.to_s == source_id.to_s } || @sources.first, destination: @destinations.find { it.id.to_s == params[:destination_id] } || @destinations.first)
     flash.now[:alert] = going_words if going_words
   end
 
   def create
     @connection = Connection.new(connection_params)
 
-    if @connection.save
-      redirect_to (FirstRun.new.step.in?(%i[ event message ]) ? root_path : connections_path), notice: "Created #{@connection.name}."
+    if made = @connection.save_once
+      redirect_to (FirstRun.new.step.in?(%i[ event message ]) ? root_path : connections_path), notice: "Created #{made.name}."
     else
       render :new, status: :unprocessable_content
     end

@@ -6,6 +6,7 @@
 
 - `destinations-list` links to each destination, or says what a destination is when there are none.
 - `destinations-create` creates a destination. In a first run it leads on to what is still missing, as [the wire](./wire.md) does.
+- `destinations-once` makes a destination once, however often **Create destination** is pressed. The second press leads on as the first one did. One with another kind, another name or another value in any field is another destination.
 - `destinations-refuse` refuses, for a Slack channel, a URL that does not belong to Slack.
 - `destinations-edit` shows the name of a destination, and changes its name or its URL. The URL of a Slack webhook is a secret, so the field only says that one is saved.
 - `destinations-delete` deletes a destination and its connections after a confirmation.
