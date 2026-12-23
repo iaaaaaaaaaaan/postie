@@ -2,7 +2,7 @@
 // the selected event. On webhook, then Filter ("Only continue if"), Route with its cases and
 // "Everything else", and Send.
 import "transform/core"
-import { h, icon, button, iconButton } from "editor/dom"
+import { h, icon, button, iconButton, keepFocus } from "editor/dom"
 import { normText, shownFields, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
 import { menuHead, menuGroup, menuRow } from "editor/menus"
 
@@ -40,8 +40,12 @@ export class FlowPane {
   // ---------- the whole pane ----------
 
   render() {
-    const keep = this.caretNow()
-    const pressed = this.buttonNow()
+    const caret = this.caretNow()
+    keepFocus(() => this.element.querySelectorAll("button, select"), () => this.draw(), { preventScroll: true })
+    if (caret) this.focusGap(caret.row, caret.i, caret.offset, { preventScroll: true })
+  }
+
+  draw() {
     const { state } = this
     this.reg = { pills: [], rules: [], steps: {}, branches: [], links: [], counts: [], eachCounts: [], samples: [] }
     this.body = h("div", { class: "editor-scroll flow", tabindex: "0", role: "region", "aria-label": "Flow" },
@@ -58,12 +62,15 @@ export class FlowPane {
       this.editor.transformHeader(
         h("span", { class: "editor-pane-note", id: "pills-show", text: "Pills show" }),
         h("div", { class: "editor-segmented", role: "group", "aria-labelledby": "pills-show" },
-          [ [ "values", "Values" ], [ "paths", "Fields" ] ].map(([ mode, label ]) => button(label, { "aria-pressed": String(state.pills === mode), onclick: () => { state.pills = mode; this.render() } })))),
+          [ [ "values", "Values" ], [ "paths", "Fields" ] ].map(([ mode, label ]) => button(label, { "aria-pressed": String(state.pills === mode), onclick: () => { state.pills = mode; this.editor.hold(() => this.render()) } })))),
       this.body)
     this.paint()
     this.editor.popover.follow(this.element)
-    if (keep) this.focusGap(keep.row, keep.i, keep.offset)
-    else if (pressed) [ ...this.element.querySelectorAll(".editor-pane-header button") ].find((button) => button.textContent === pressed)?.focus({ preventScroll: true })
+  }
+
+  // What a person adds can end up below the edge of the pane. An open menu stays at its opener instead.
+  reveal(element) {
+    if (!this.editor.popover.isOpen) element.scrollIntoView({ block: "nearest" })
   }
 
   // The nodes of one list of steps, joined by flow lines with a + to insert a step.
@@ -194,7 +201,7 @@ export class FlowPane {
     const mark = h("span", { class: "flow-mark" })
     const left = h("span", { class: "flow-left" })
     const leftLabel = h("span", { class: "flow-left-label", text: "this event:" })
-    const element = h("li", { class: "flow-rule", "data-path": norm(rule.value.path) },
+    const element = h("li", { class: "flow-rule", "data-rule": menuKey(rule), "data-path": norm(rule.value.path) },
       mark,
       h("span", { class: "flow-rule-check" },
         this.pill(rule.value, { where: "rule", scope: (e) => e, path: norm(rule.value.path) }),
@@ -243,6 +250,7 @@ export class FlowPane {
   addRule(owner, path) {
     owner.rules.push(this.ruleFor(path))
     this.editor.changed({ rerender: true })
+    this.reveal(this.reg.steps[owner.id].querySelector(".flow-rule:last-child"))
   }
 
   // ---------- values ----------
@@ -385,12 +393,6 @@ export class FlowPane {
 
   // ---------- the caret ----------
 
-  // A render makes the buttons above the flow anew, so the one that had the keyboard goes by its text.
-  buttonNow() {
-    const button = document.activeElement
-    return button?.matches(".editor-pane-header button") && this.element.contains(button) ? button.textContent : null
-  }
-
   caretNow() {
     const gap = document.activeElement
     if (!gap || !gap.classList || !gap.classList.contains("flow-gap") || !this.element.contains(gap)) return null
@@ -401,10 +403,10 @@ export class FlowPane {
     return this.lastCaret && this.lastCaret.row === row ? this.lastCaret : null
   }
 
-  focusGap(row, i, offset = 0) {
+  focusGap(row, i, offset = 0, options) {
     const element = this.element.querySelector(`.flow-text[data-row="${CSS.escape(row)}"]`)
     const gap = element && element.querySelector(`:scope > .flow-gap[data-i="${i}"]`)
-    if (gap) placeCaret(gap, offset)
+    if (gap) placeCaret(gap, offset, options)
   }
 
   removePart(parts, i, row) {
@@ -439,11 +441,14 @@ export class FlowPane {
     return { id, type, cases: [], otherwise: rest }
   }
 
-  addStep(type, list, index) {
+  // The + that the person pressed stays above the new step, and keeps the focus.
+  addStep(type, list, index, line) {
     const step = this.make(type, [])
+    line.dataset.next = step.id
     if (type === "route") step.otherwise = list.splice(index, list.length - index)
     list.splice(index, 0, step)
     this.editor.changed({ rerender: true })
+    this.reveal(this.reg.steps[step.id])
   }
 
   // Deleting a Route gives the steps of "Everything else" back to the flow, the reverse of adding it.
@@ -455,8 +460,11 @@ export class FlowPane {
   }
 
   addCase(route, rules, label) {
-    route.cases.push({ id: nextId(this.flow, "c"), label, match: "all", rules, steps: [ this.make("send") ] })
+    const id = nextId(this.flow, "c")
+    route.cases.push({ id, label, match: "all", rules, steps: [ this.make("send") ] })
     this.editor.changed({ rerender: true })
+    this.reveal(this.reg.steps[id])
+    return this.reg.steps[id]
   }
 
   caseName(id) {
@@ -594,7 +602,7 @@ export class FlowPane {
     if (!endsAfter) options.push([ "send", `Send to ${this.destination.title}`, this.destination.words.send ])
     this.editor.popover.open(anchor, "Add a step", () => [
       menuHead("Add a step"),
-      ...options.map(([ type, title, hint ]) => menuRow({ class: "editor-menu-row-two", "data-add": type, onclick: () => { this.editor.popover.close(); this.addStep(type, list, index) } },
+      ...options.map(([ type, title, hint ]) => menuRow({ class: "editor-menu-row-two", "data-add": type, onclick: () => { this.editor.popover.close(); this.addStep(type, list, index, anchor.parentElement) } },
         h("strong", { text: title }), h("span", { class: "editor-muted", text: hint })))
     ], { focus: anchor.matches(":focus-visible") })
   }
@@ -651,7 +659,7 @@ export class FlowPane {
         h("label", { class: "editor-menu-field" }, "Values of ", select),
         h("div", { class: "editor-menu-list" }, rows),
         h("hr", { class: "editor-menu-sep" }),
-        menuRow({ onclick: () => { this.editor.popover.close(); this.addCase(route, [], "") } }, "Empty case: write its rules")
+        menuRow({ onclick: () => { this.editor.popover.close(); this.addCase(route, [], "").querySelector("button").focus() } }, "Empty case: write its rules")
       ]
     }, { focus: anchor.matches(":focus-visible") })
   }
@@ -918,8 +926,8 @@ function caretOffset(element) {
   return range.toString().length
 }
 
-function placeCaret(element, offset) {
-  element.focus()
+function placeCaret(element, offset, options) {
+  element.focus(options)
   const selection = getSelection()
   const range = document.createRange()
   const text = element.firstChild

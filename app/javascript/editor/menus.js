@@ -1,12 +1,17 @@
 // One small menu at a time, next to what opened it. The page's popover element shows it in the top
 // layer, closes it on Escape or a click elsewhere, and CSS anchors it to its opener.
-import { h } from "editor/dom"
+import { h, keepFocus } from "editor/dom"
 
 export class Popover {
   constructor(element) {
     this.element = element
     // Its buttons do not take focus, so the caret stays in a text and typing goes on after a choice.
     element.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault() })
+    // The browser gives the focus back to what had it before the menu, unless a drawing of the page put a new opener there.
+    element.addEventListener("beforetoggle", (e) => {
+      if (e.newState === "open") this.before = document.activeElement
+      else if (!this.before.isConnected && element.contains(document.activeElement)) this.anchor.focus()
+    })
     element.addEventListener("toggle", (e) => {
       if (e.newState === "closed") this.closed()
     })
@@ -27,18 +32,13 @@ export class Popover {
     if (focus) this.element.querySelector("input, select, button")?.focus()
   }
 
-  // The control that had the focus keeps it, or the next one that is still there takes it.
   refresh() {
     if (!this.isOpen) return
-    const scroll = this.element.scrollTop
-    const before = this.controls()
-    const at = before.indexOf(document.activeElement)
-    this.element.replaceChildren(...this.build())
-    this.element.scrollTop = scroll
-    if (at < 0) return
-    const after = this.controls()
-    const same = (control) => after.find((other) => nameOf(other) === nameOf(control))
-    ;(before.slice(at).map(same).find(Boolean) || after.at(-1))?.focus()
+    keepFocus(() => this.element.querySelectorAll("input, select, button:not(:disabled)"), () => {
+      const scroll = this.element.scrollTop
+      this.element.replaceChildren(...this.build())
+      this.element.scrollTop = scroll
+    })
   }
 
   // A drawing of the page puts a new opener in place of the old one: the menu moves to it, or closes.
@@ -49,10 +49,6 @@ export class Popover {
     if (!again) return this.close()
     again.toggleAttribute("data-anchor", true)
     this.anchor = again
-  }
-
-  controls() {
-    return [ ...this.element.querySelectorAll("input, select, button:not(:disabled)") ]
   }
 
   close() {
@@ -69,9 +65,6 @@ export class Popover {
     return this.element.matches(":popover-open")
   }
 }
-
-// A control of a menu, told from the others by its label and its data.
-const nameOf = (control) => control.tagName + [ ...control.attributes ].filter(({ name }) => name === "aria-label" || name.startsWith("data-")).map(({ name, value }) => ` ${name}=${value}`).join("")
 
 export const menuHead = (title, note) => h("div", { class: "editor-menu-head" }, h("strong", { text: title }), note ? h("span", { class: "editor-muted", text: note }) : null)
 

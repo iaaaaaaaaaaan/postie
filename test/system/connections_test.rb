@@ -666,6 +666,26 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
   end
 
+  test "the page stays where the user scrolled when a choice leaves the caret in a message further down" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+    cdp "Emulation.setDeviceMetricsOverride", width: 844, height: 390, deviceScaleFactor: 1, mobile: false
+
+    visit edit_connection_path(connection)
+    assert_selector ".flow-send .flow-pill", text: "mina", visible: :all
+    all(".flow-gap").last.click
+    scroll_flow 0
+    execute_script "scrollTo(0, 100)"
+    find(".flow-rule .flow-pill", match: :first).click
+    scrolled = evaluate_script("scrollY")
+    assert_operator scrolled, :<, evaluate_script("document.documentElement.scrollHeight - innerHeight")
+    find(".editor-popover .editor-menu-row", text: "UPPER CASE").click
+    assert_selector ".editor-menu-applied"
+    assert_equal scrolled, evaluate_script("scrollY")
+    assert_equal all(".flow-gap").last, page.active_element
+  end
+
   test "Tab indents code, and Escape then Tab leaves it" do
     connection = connect_github({ mode: "javascript", code: "return null" })
     sign_in_as users(:one)
@@ -981,6 +1001,161 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_match(/\Alower case/, page.active_element.text)
   end
 
+  test "the flow stays where the user scrolled after each choice, and shows what the user adds" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+    cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 800, deviceScaleFactor: 1, mobile: false
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    find(".flow-case-name[placeholder='Case 1']").ancestor(".flow-branch").find(".flow-gap", match: :first).click
+    keep_scrolled do
+      all(".flow-pill").last.click
+      find(".editor-popover .editor-menu-row", text: "First 7 characters").click
+      assert_selector ".editor-menu-applied"
+      assert_in_view all(".flow-pill").last
+      assert_menu_at all(".flow-pill").last
+    end
+    send_keys :escape
+    assert_equal "Message text", page.active_element["aria-label"]
+
+    keep_scrolled do
+      all("select[aria-label=Check]").last.select "is false"
+      assert_equal "is false", all("select[aria-label=Check]").last.value
+    end
+    keep_scrolled 100 do
+      count = all(".flow-rule").size
+      all("button[aria-label='Delete this rule']").last.click
+      assert_selector ".flow-rule", count: count - 1
+    end
+
+    add = find("[data-step=c3] + .flow-branch-steps button[aria-label='Add a step here']")
+    execute_script "arguments[0].scrollIntoView({ block: 'end' })", add
+    add.click
+    click_on "Only continue if"
+    assert_in_view find("[data-step=c3] + .flow-branch-steps .flow-filter")
+
+    scroll_flow 0
+    find(".tree-key", exact_text: "action").drag_to find(".flow-route")
+    assert_in_view find(".flow-case-name[placeholder='Case 4']").ancestor(".flow-case")
+    scroll_flow 0
+    click_on "+ Case"
+    find(".editor-popover [data-value]:not(:disabled)", match: :first).click
+    assert_selector ".flow-case-name", count: 5
+    assert_menu_at find_button("+ Case")
+    assert_in_view find_button("+ Case")
+    click_on "Empty case: write its rules"
+    assert_in_view find("[placeholder='Case 6']").ancestor(".flow-case")
+    8.times do |added|
+      within(find("[placeholder='Case 6']").ancestor(".flow-case")) { click_on "+ Rule" }
+      find(".editor-popover .editor-menu-row", match: :first).click
+      assert_selector ".flow-branch:nth-of-type(6) .flow-rule", count: added + 1
+    end
+    assert_in_view all(".flow-branch:nth-of-type(6) .flow-rule").last
+  end
+
+  test "the flow stays where the user scrolled when the events arrive, and when the pills show their fields" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+    cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 600, deviceScaleFactor: 1, mobile: false
+
+    with_events_held do
+      visit edit_connection_path(connection)
+      assert_text "Loading the recent events…"
+      keep_scrolled 100 do
+        execute_script "window.release()"
+        assert_selector ".editor-event", count: EVENTS.size
+      end
+    end
+    keep_scrolled 100 do
+      click_on "Fields"
+      assert_selector ".flow-send .flow-pill-name"
+    end
+  end
+
+  test "the flow stays where the user scrolled when the browser scrolls it up in the middle of a change" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+    cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 800, deviceScaleFactor: 1, mobile: false
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    # WebKit does so when it lays the flow out while a part of it is missing.
+    execute_script <<~JS
+      const { thread } = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("[data-controller~=transform-editor]"), "transform-editor")
+      const render = thread.render
+      thread.render = () => {
+        document.querySelector(".flow").scrollTop -= 40
+        render.call(thread)
+      }
+    JS
+    keep_scrolled do
+      all(".flow-gap").last.send_keys "Hi"
+      assert_selector ".flow-gap", text: "Hi"
+    end
+    keep_scrolled do
+      all(".editor-event")[1].click
+      assert_selector ".editor-event[aria-current=true]", text: "##{sources(:github).events.newest_first.second.id} "
+    end
+    keep_scrolled do
+      all(".flow-pill").last.click
+      find(".editor-popover .editor-menu-row", text: "First 7 characters").click
+      assert_selector ".editor-menu-applied"
+    end
+  end
+
+  test "the keyboard keeps its place in the flow after each choice" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".editor-event", count: EVENTS.size
+    all(".flow-pill").last.send_keys :enter
+    find(".editor-popover .editor-menu-row", text: "First 7 characters").send_keys :enter
+    assert_selector ".editor-menu-applied"
+    send_keys :escape
+    assert_no_selector ".editor-popover"
+    assert_equal all(".flow-pill").last, page.active_element
+
+    find("button[aria-label='Add a step here']", match: :first).send_keys :enter
+    find(".editor-menu-row", text: "Only continue if").send_keys :enter
+    assert_selector ".flow-filter"
+    assert_equal find("button[aria-label='Add a step here']", match: :first), page.active_element
+    send_keys :tab
+    assert_equal find(".flow-filter button", text: "+ Rule"), page.active_element
+
+    2.times do |added|
+      send_keys :enter
+      fill_in "Search fields", with: "x-github-event"
+      find(".editor-menu-row", text: "x-github-event").send_keys :enter
+      assert_selector ".flow-filter .flow-rule", count: added + 1
+      assert_equal find(".flow-filter button", text: "+ Rule"), page.active_element
+    end
+    find(".flow-filter .flow-rule:last-child select").select "is empty"
+    assert_no_selector ".flow-filter .flow-rule:last-child [aria-label=Value]"
+    assert_equal find(".flow-filter .flow-rule:last-child select"), page.active_element
+    find(".flow-filter .flow-rule:first-child button[aria-label='Delete this rule']").send_keys :enter
+    assert_selector ".flow-filter .flow-rule", count: 1
+    assert_equal find(".flow-filter .flow-rule .flow-pill"), page.active_element
+    find(".flow-filter button[aria-label='Delete this step']").send_keys :enter
+    assert_no_selector ".flow-filter"
+    assert_equal find("button[aria-label='Add a step here']", match: :first), page.active_element
+
+    find_button("+ Case").send_keys :enter
+    find(".editor-popover [data-value]:not(:disabled)", match: :first).send_keys :enter
+    assert_selector ".flow-case-name", count: 4
+    send_keys :escape
+    assert_no_selector ".editor-popover"
+    assert_equal find_button("+ Case"), page.active_element
+    send_keys :enter
+    find(".editor-menu-row", text: "Empty case: write its rules").send_keys :enter
+    assert_equal find("[placeholder='Case 5']").ancestor(".flow-case").find("button", text: "+ Rule"), page.active_element
+  end
+
   test "the rules of a flow fit the Transform pane at every width" do
     record_events
     connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
@@ -1239,6 +1414,48 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert evaluate_script("(box => box.top >= 0 && box.bottom <= innerHeight)(arguments[0].getBoundingClientRect())", result), "the result is out of view"
   end
 
+  test "a phone on its side does not zoom in on a text of the editor" do
+    record_events
+    connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+    emulate(scheme: "light", width: 844, touch: true)
+    cdp "Emulation.setDeviceMetricsOverride", width: 844, height: 390, deviceScaleFactor: 1, mobile: true
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    within(".flow-case", match: :first) { click_on "+ Rule" }
+    assert_field "Search fields"
+    texts = ".flow :is(input, select, [contenteditable]), .editor-popover input"
+    assert_equal [ "16px" ], evaluate_script("[ ...new Set([ ...document.querySelectorAll(arguments[0]) ].map((text) => getComputedStyle(text).fontSize)) ]", texts)
+    send_keys :escape
+    click_on "JavaScript"
+    assert_equal "16px", find_field("JavaScript").style("font-size")["font-size"]
+
+    click_on "Visual"
+    find(".flow-rule [aria-label=Value]", match: :first).set("refs/heads/a-branch-with-a-name-that-is-longer-than-the-line")
+    overlaps = "((value, event) => value.getBoundingClientRect().right > event.getBoundingClientRect().left)(...document.querySelectorAll('.flow-rule:first-child :is(.flow-right, .flow-left-box)'))"
+    assert_not evaluate_script(overlaps), "the value covers what the event has"
+  end
+
+  [ [ 24, false ], [ 44, true ] ].each do |height, touch|
+    test "the selects of a flow are #{height}px high #{touch ? "on a touchscreen" : "for a mouse"}, also where they have no least height" do
+      record_events
+      connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
+      emulate(scheme: "light", width: 1280, touch:)
+      sign_in_as users(:one)
+
+      visit edit_connection_path(connection)
+      assert_selector ".flow-select"
+      # WebKit takes the least height from a native select.
+      heights = evaluate_script(<<~JS)
+        [ ...document.querySelectorAll(".flow-select") ].filter((select) => select.checkVisibility()).map((select) => {
+          select.style.minBlockSize = "0"
+          return select.offsetHeight
+        })
+      JS
+      assert_equal [ height ], heights.uniq
+    end
+  end
+
   test "the keyboard moves between the panes of a narrow screen as tabs" do
     record_events
     emulate(scheme: "light", width: 800, touch: false)
@@ -1336,6 +1553,26 @@ class ConnectionsTest < ApplicationSystemTestCase
     # Below 900px the panes are tabs.
     def show_pane(name, width)
       click_on name if width < 900
+    end
+
+    def scroll_flow(to)
+      execute_script "document.querySelector('.flow').scrollTop = arguments[0]", to
+      evaluate_script("document.querySelector('.flow').scrollTop")
+    end
+
+    # At the end of the flow, or a little above it for a change that makes the flow shorter.
+    def keep_scrolled(above = 0)
+      scrolled = scroll_flow(scroll_flow(9999) - above)
+      assert_operator scrolled, :>, 100
+
+      yield
+      assert_in_delta scrolled, evaluate_script("document.querySelector('.flow').scrollTop"), 1
+    end
+
+    def assert_in_view(element)
+      assert evaluate_script(<<~JS, element), "the flow does not show it"
+        ((box, flow) => box.top >= flow.top - 1 && box.bottom <= flow.bottom + 1)(arguments[0].getBoundingClientRect(), document.querySelector(".flow").getBoundingClientRect())
+      JS
     end
 
     # The open menu sits right below or right above what opened it, and beside it.
