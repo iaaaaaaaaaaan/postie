@@ -59,6 +59,22 @@ class FirstRunTest < ActiveSupport::TestCase
     assert_not_predicate FirstRun.new, :stuck?
   end
 
+  test "a postie with a source that is older than any event is past the first run, whatever is left of its messages" do
+    source = Source.create!(name: "GitHub")
+    travel 90.days - 1.minute
+    assert_equal :event, step
+    travel 2.minutes
+    assert_equal :over, step
+
+    receive_event(source)
+    assert_equal :over, step, "an event that goes nowhere"
+    receive_event(source, { connect(source) => :failed })
+    assert_equal :over, step, "a message that was not taken"
+
+    source.delete_later
+    assert_equal :source, step
+  end
+
   test "a delivered message without a time is no news" do
     source = Source.create!(name: "GitHub")
     receive_event(source, { connect(source) => :delivered })

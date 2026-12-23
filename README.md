@@ -107,6 +107,16 @@ Each proxy in front of postie has to let a body of 25 MiB through:
 - kamal-proxy, as `config/deploy.yml` runs it, keeps a request body of up to 1 GB before it passes the request on, and waits 30 seconds for the answer.
 - A proxy of your own has to take a body of 25 MiB, and give a sender the time it needs to send one.
 
+### What postie keeps
+
+| What | How long |
+| --- | --- |
+| Events, each with its deliveries and their tries | 90 days |
+| Requests that postie refused | 7 days, and up to the last 200 of each source |
+| Changes of the setup | A year, and up to the last 50,000 |
+
+Every hour, postie deletes what is older. An event goes after 90 days also when it never went out, such as one that waits behind a paused connection. The link to it in an old message then leads to a page that says so. The setup stays, and so does what postie knows of a thread or an issue that later events join.
+
 ### Create the owner
 
 postie creates the owner from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create it. When only one variable is set, a value is invalid, or the address is a user's, the first start stops with a message.

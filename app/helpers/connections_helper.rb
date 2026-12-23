@@ -29,7 +29,7 @@ module ConnectionsHelper
 
   # What a person wants to know before they press Pause.
   def pause_hint
-    tag.span "Pause holds new events here until you resume. None is lost.", id: "pause-hint"
+    tag.span "Pause holds new events here until you resume, each for up to #{Event::KEPT_FOR.inspect}. None is lost before that.", id: "pause-hint"
   end
 
   def resume_label(connection, backlog)
@@ -55,7 +55,7 @@ module ConnectionsHelper
       destination = delivery.destination
 
       case wait = delivery.wait
-      when :paused then "Its connection is paused, so it waits until someone resumes it."
+      when :paused then "Its connection is paused, so it waits until someone resumes it, or until the event is #{Event::KEPT_FOR.inspect} old."
       when :throttled then safe_join [ destination.name, " asked postie to wait until ", clock(destination.next_turn_at), "." ]
       when :down then safe_join [ destination.name, " has been down since ", clock(destination.failing_since), ". postie tries the oldest delivery every #{Destination::TRY_EVERY.inspect}, and sends the others once one gets through." ]
       else safe_join [ ("#{destination.name} answers again. " if destination.catching_up?), wait.in?(%i[ burst retry ]) ? next_try_in_words(delivery, wait) : turn_in_words(delivery) ]
@@ -82,11 +82,14 @@ module ConnectionsHelper
 
       case hold
       when :paused
-        case backlog.count
-        when 0 then "New events wait here until you resume."
-        when 1 then "1 delivery waits here, and new events join it."
-        else "#{count} deliveries wait here, and new events join them."
-        end
+        waiting =
+          case backlog.count
+          when 0 then "New events wait here until you resume"
+          when 1 then "1 delivery waits here, and new events join it"
+          else "#{count} deliveries wait here, and new events join them"
+          end
+
+        "#{waiting}, each for up to #{Event::KEPT_FOR.inspect}."
       when :throttled
         "#{destination.name} asked postie to wait. #{count} waiting, sending again in #{distance_of_time_in_words Time.current, destination.next_turn_at, include_seconds: true}."
       when :down

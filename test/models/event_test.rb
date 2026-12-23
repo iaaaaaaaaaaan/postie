@@ -38,6 +38,25 @@ class EventTest < ActiveSupport::TestCase
     end
   end
 
+  test "postie keeps an event for 90 days, sent or not, and all of its deliveries go with it" do
+    Event.delete_all
+    connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello"))
+    old, recent = [ 90.days + 1.minute, 90.days - 1.minute ].map do |age|
+      travel_to(age.ago) do
+        Array.new(3) { sources(:github).receive(Webhook.new(body: "{}")) }.each { it.deliveries.sole.attempts.create!(sent_at: Time.current, duration: 1, request_body: "{}") }
+      end
+    end
+    connection.deliveries.where(event: [ old.second, recent.second ]).update_all(status: "delivered")
+    connection.deliveries.where(event: [ old.second, recent.second ]).send_second_time(by: users(:one))
+    connection.pause
+
+    Event.expire
+
+    assert_equal recent, Event.order(:id)
+    assert_equal recent.map(&:id).values_at(0, 1, 2, 1), Delivery.order(:id).pluck(:event_id)
+    assert_equal recent.map(&:id), Attempt.order(:id).map { it.delivery.event_id }
+  end
+
   test "the envelope holds the body, the headers in lower case, the event and the source" do
     event = sources(:github).events.create!(headers: { "Content-Type" => "application/json", "X-GitHub-Event" => "push" }, body: '{"ref":"refs/heads/main","n":1e400}', created_at: "2026-12-11 09:37:00.123456 UTC")
 

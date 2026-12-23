@@ -2,6 +2,8 @@
 class Event < ApplicationRecord
   include JsonBody, Repeat
 
+  KEPT_FOR = 90.days
+
   belongs_to :source
   belongs_to :pasted_by, class_name: "User", optional: true # The person who pasted it, see Source::Intake#paste.
   has_many :deliveries
@@ -26,6 +28,14 @@ class Event < ApplicationRecord
       size = event.envelope.to_json.bytesize
       bytes -= size if size <= bytes
     end
+  end
+
+  # Also one that never went out. Its deliveries go with it, and one that is on its way holds up its batch until the answer
+  # is there. The batches are small because a body can have 25 MiB. What a message misses goes with the last event that had
+  # it, since only that one shows what it was.
+  def self.expire
+    where(created_at: ...KEPT_FOR.ago).in_batches(of: 100).delete_all
+    LostField.where.missing(:last_had).delete_all
   end
 
   # The body as a Webhook::Reading read it. The reading checked it already, and a second parse of a large body takes as

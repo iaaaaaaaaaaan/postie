@@ -6,7 +6,7 @@
   <% staying = Source.staying.ids.then { |ids| @sources.select { it.id.in?(ids) } } %>
   <% if staying.empty? && @sources.sum(&:events_count).zero? %>
     <%= render "wire/first_source" %>
-  <% elsif @sources.sum(&:events_count).zero? %>
+  <% elsif @sources.sum(&:events_count).zero? && !first_run.over? %>
     <% source = staying.find { it == @wire.source } || staying.max_by(&:id) %>
     <%= render source.watch ? "wire/first_item" : "wire/first_event", source: %>
     <%= render "wire/failing_watches", watches: failing_watches %>

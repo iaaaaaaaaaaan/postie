@@ -65,6 +65,17 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     ], parts
   end
 
+  test "what a paused connection gets waits there, and the page says until when" do
+    @deploys.pause
+    events = 2.times.map { receive_event(@github, { @deploys => :skipped }) }
+
+    { events.first(1) => "it waits until someone resumes it, or until the event is 90 days old.",
+      events => "they wait until someone resumes it, or until the events are 90 days old." }.each do |chosen, words|
+      get new_resend_path(event_ids: chosen)
+      assert_select ".resend-warning", "github to #deploys is paused, so #{words}"
+    end
+  end
+
   test "an event too large to transform goes again only with a word that another try gets the same result" do
     event = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) do
       perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * 2.kilobytes}"})) }

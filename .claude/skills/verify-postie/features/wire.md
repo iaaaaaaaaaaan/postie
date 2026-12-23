@@ -50,7 +50,7 @@ Preconditions:
 
 - A mouse that moved over the lines in the last 30 s holds its line, so the page scrolls by itself when events arrive. Move it away for an image of the top of the page.
 - `wire-first-event.html` in the evidence has the secret URL. It stops working when the run stops.
-- The first run is read from what postie has. It is over once a destination took a message, so its steps need a run without one.
+- The first run is read from what postie has. It is over once a destination took a message, so its steps need a run without one. It is over too with a source that is older than 90 days, for postie deletes an event after that, and what became of it. A wire without any event then says **No event in the last 90 days.**
 - The wire counts up to 1,000 events of a source, and then says `1,000+`.
 - Find reads the newest 5,000 events that the other filters leave, and payloads up to 64 KB. When older events are left, **Show older events** goes on from there.
 - A failed delivery counts as trouble until it arrived or somebody let go of it. [Failures](./failures.md) covers both.

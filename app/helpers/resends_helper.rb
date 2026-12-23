@@ -24,7 +24,7 @@ module ResendsHelper
     failing = problems.select { it.state == :failing && (it.cause.destination == destination || (it.cause.connection && causes.include?(it.cause.id))) }
 
     [
-      ("#{connection.name} is paused, so #{one ? "it waits" : "they wait"} until someone resumes it." if connection.paused?),
+      ("#{connection.name} is paused, so #{one ? "it waits" : "they wait"} until someone resumes it, or until the #{one ? "event is" : "events are"} #{Event::KEPT_FOR.inspect} old." if connection.paused?),
       (safe_join([ destination.name, " has been down since ", clock(destination.failing_since), ", so #{one ? "it waits" : "they wait"} until it answers." ]) if destination.down?),
       *failing.map { |problem|
         safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), problem.cause.large? ? ". Another try gets the same result." :
