@@ -339,7 +339,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     connection = travel_to(1.week.ago) { connect_as users(:one), "Hello" }
     travel_to(6.days.ago) { connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.sender.login}` }" }) }
     sign_in_as users(:one)
-    assert_selector "h1", text: "The wire"
+    assert_selector "h2", text: "The wire"
     newest = Event.find(lose_sender.last)
 
     assert_text "The message to deploys reads sender.login, and has not missed it yet.", wait: CATCH_UP

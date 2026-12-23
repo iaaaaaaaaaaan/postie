@@ -4,7 +4,7 @@ class Events::ReleasesController < ApplicationController
     sent = event.repeat? ? event.send_anyway : event.send_late
 
     if sent.positive?
-      redirect_back_or_to event, status: :see_other, notice: "Sent event #{event.id} to #{helpers.pluralize sent, "connection"}."
+      redirect_back_or_to event, status: :see_other, notice: "Sent event #{event.id} to #{helpers.pluralize sent, "connection"}.", about: (helpers.dom_id(event) if sent == 1)
     elsif event.held_back? || event.source.connections.none?
       redirect_back_or_to event, status: :see_other, alert: "#{event.source.name} has no connection that can send it."
     else

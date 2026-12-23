@@ -7,7 +7,7 @@ class Sources::PastesController < ApplicationController
 
     case @source.paste(@text, by: Current.user)
     in Event => event
-      redirect_back_or_to @source, status: :see_other, notice: "postie made event #{event.id} of what you pasted."
+      redirect_back_or_to @source, status: :see_other, notice: "postie made event #{event.id} of what you pasted.", about: helpers.dom_id(event)
     in Source::Intake::Refusal(reason:)
       @reason = reason
       respond_to do |format|

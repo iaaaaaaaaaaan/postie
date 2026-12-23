@@ -187,7 +187,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_text "That was for an earlier version"
 
     click_on "Create connection"
-    assert_text "Created github to billing."
+    assert_text "github is connected to billing"
     perform_enqueued_jobs { post_hook push }
     assert_equal [ "/hooks/github", JSON.parse(shown) ], endpoint.requests.pop(true).then { [ it.path, JSON.parse(it.body) ] }
 
@@ -712,7 +712,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-summary .badge", text: "15 skip"
 
     click_on "Create connection"
-    assert_text "Created github to deploys."
+    assert_text "github is connected to deploys"
 
     perform_enqueued_jobs do
       post_hook pushes.last
@@ -1106,7 +1106,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       click_on "Create connection"
     end
     click_on "Send it now"
-    assert_selector ".guide", text: "The first message is on its way"
+    assert_selector "h1", text: "The first message is on its way"
     2.times { perform_enqueued_jobs }
 
     assert_equal [ "Stripe invoice.paid · evt_1" ], texts_sent_to(slack)
@@ -1124,7 +1124,7 @@ class ConnectionsTest < ApplicationSystemTestCase
         assert_text "Loading the recent events…"
         picks.each { |field, name| select name, from: field }
         click_on "Create connection"
-        assert_text "Created "
+        assert_text "is connected to"
       end
 
       connection = Connection.last

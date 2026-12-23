@@ -1,0 +1,11 @@
+<%# locals: (here:, there: nil) -%>
+<%# What the words say, drawn: the event here, and its destination there once the two are connected. An end is :waiting,
+    :taken or :open, or has the state of a delivery that did not arrive. From the second step on, the mark is one element,
+    so the page morphs each step into the next. By its id, so is the line under it, and a screen reader hears it change. %>
+<span class="<%= token_list("beacon-mark", "is-joined": there) %>" aria-hidden="true">
+  <span class="beacon-line"></span>
+  <% { there: there || :open, here: }.each do |place, state| %>
+    <% stuck = UiHelper::STATUSES[state] %>
+    <%= tag.span ui_icon(stuck ? stuck[:icon] : :check), class: [ "beacon-end", "beacon-#{place}", *(stuck ? [ "is-stuck", UiHelper::TONES.dig(stuck[:tone], :class) ] : "is-#{state}") ] %>
+  <% end %>
+</span>

@@ -1,27 +1,36 @@
 <% connection, delivery, event = first_run.connection, first_run.delivery, first_run.event %>
 <% source, destination = connection.source, connection.destination %>
-<%= render layout: "wire/guide", locals: { title: first_message_title(source, destination, delivery), done: 3 } do %>
-  <% if first_run.stuck? %>
+<% if first_run.stuck? %>
+  <% answer, reason = delivery.last_attempt ? answer_in_parts(delivery) : [ safe_join([ tag.strong(event.summary.title), " did not go out" ]), answer_in_full(delivery) ] %>
+  <%= render layout: "wire/guide", locals: { title: stuck_title(destination, delivery), news: answer, says: event, source:, done: 3, there: delivery.state } do %>
     <p role="status">
-      <%= delivery.state == :skipped ? "The flow of the connection left this event out." : answer_in_full(delivery) %>
+      <%= delivery.state == :skipped ? "The flow of the connection left this event out." : reason %>
       <%= "postie tries again by itself." if delivery.state == :retrying %>
       Change what is wrong, and then send one more.
     </p>
-    <div class="guide-actions">
+    <div class="beacon-choices">
       <%= ui_button "Edit #{destination.name}", href: edit_destination_path(destination), variant: delivery.last_attempt ? :primary : :secondary unless delivery.state == :skipped %>
       <%= ui_button "Edit the connection", href: edit_connection_path(connection), variant: delivery.last_attempt ? :secondary : :primary %>
       <%= another_event_control source %>
     </div>
-  <% elsif delivery %>
-    <p role="status">postie sends <strong><%= event.summary.title %></strong> to <strong><%= destination.name %></strong>. This page says when it is there.</p>
-  <% elsif event %>
-    <p>Each new event goes there by itself from now on. The one that is here, <strong><%= event.summary.title %></strong>, came before. Send it too, and watch it arrive.</p>
-    <div class="guide-actions"><%= ui_button "Send it now", href: event_release_path(event), method: :post, icon: :destinations, variant: :primary %></div>
-  <% else %>
-    <p>The next event from <strong><%= source.name %></strong> goes there by itself.</p>
-    <div class="guide-actions">
-      <%= another_event_control source %>
-      <%= ui_button source.watch ? "See its checks" : "See its URL", href: source_path(source) %>
-    </div>
+  <% end %>
+<% elsif delivery %>
+  <% news = safe_join([ "postie sends ", tag.strong(event.summary.title), " to ", tag.strong(destination.name) ]) %>
+  <%= render layout: "wire/guide", locals: { title: "The first message is on its way", news:, says: event, source:, done: 3, there: :waiting } do %>
+    <p>This page says when it is there.</p>
+  <% end %>
+<% else %>
+  <% news = safe_join([ tag.strong(source.name), " is connected to ", tag.strong(destination.name) ]) %>
+  <%= render layout: "wire/guide", locals: { title: "Send the first message", news:, says: connection, source:, done: 3, here: event ? :taken : :waiting, there: :open } do %>
+    <% if event %>
+      <p><strong><%= event.summary.title %></strong> came before the connection. Send it too, and watch it arrive. Each new event goes there by itself.</p>
+      <div class="beacon-choices"><%= ui_button "Send it now", href: event_release_path(event), method: :post, icon: :destinations, variant: :primary %></div>
+    <% else %>
+      <p>The next event from <strong><%= source.name %></strong> goes there by itself.</p>
+      <div class="beacon-choices">
+        <%= another_event_control source %>
+        <%= ui_button source.watch ? "See its checks" : "See its URL", href: source_path(source) %>
+      </div>
+    <% end %>
   <% end %>
 <% end %>

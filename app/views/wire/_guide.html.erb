@@ -1,7 +1,13 @@
-<%# locals: (title:, done:) -%>
-<%# What a new postie needs next, above the events. %>
-<section class="guide" aria-labelledby="guide-title">
+<%# locals: (title:, news:, says:, source:, done:, here: :taken, there: nil) -%>
+<%# What a new postie needs next, in the scene of its first event and above the wire. %>
+<% content_for :says, dom_id(says) %>
+<section class="beacon beacon-guide">
   <%= render "wire/first_steps", done: %>
-  <h2 class="guide-title" id="guide-title" tabindex="-1" data-live-target="landing"><%= title %></h2>
+  <%= render "wire/first_mark", here:, there: %>
+  <div class="beacon-news">
+    <%= tag.p news, role: "status", id: "first-news", class: ("is-short" if strip_tags(news).size <= 50) %>
+    <p aria-hidden="true"><%= first_wait source %></p>
+  </div>
+  <h1 class="page-header-title" tabindex="-1" data-live-target="landing"><%= title %></h1>
   <%= yield %>
 </section>

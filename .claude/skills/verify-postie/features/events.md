@@ -28,7 +28,7 @@ Preconditions:
 - `verify launch` printed `EMAIL=admin@example.com` and `PASSWORD=postie-development`.
 - The run never had a source, a connection, or an event.
 
-- **Source.** Sign in, and create a source. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/" "click:GitHub" "see:Created GitHub." "see:Listening for the first webhook" "shot:event-source"`. Output ends `OK title="The wire · Postie"`.
+- **Source.** Sign in, and create a source. Run `.claude/skills/verify-postie/bin/verify browse <RUN_ID> "visit:/" "fill:Email address=admin@example.com" "fill:Password=postie-development" "click:Sign in" "path:/" "click:GitHub" "see:Listening for the first webhook" "shot:event-source"`. Output ends `OK title="The wire · Postie"`.
 - **URL.** Save the path of the source's URL for the next commands. Run `grep -o '/hooks/[[:alnum:]]*' tmp/verify-evidence/<RUN_ID>/event-source.html | head -1 > tmp/verify/<RUN_ID>/hook`. The file has one line.
 - **Receive.** Send JSON. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-accepted --header 'X-GitHub-Event: push' --json '{"note":"a private note"}'`. Stdout is `202`.
 - **Receive a form.** Send JSON with the content type of a form, which is the default of curl. Run `.claude/skills/verify-postie/bin/verify http <RUN_ID> "$(cat tmp/verify/<RUN_ID>/hook)" event-form --data '{"note":"a private form"}'`. Stdout is `202`.

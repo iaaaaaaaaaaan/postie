@@ -621,7 +621,7 @@ class WirePageTest < ApplicationSystemTestCase
 
     { "Connect" => "Connections", "Targets" => "Destinations", "Sources" => "Sources", "Users" => "Users", "Account" => "Your account", "Wire" => "The wire" }.each do |place, title|
       within(".shell-nav") { click_on place }
-      assert_selector "h1", text: title
+      assert_selector "h1, h2", text: title
     end
   end
 

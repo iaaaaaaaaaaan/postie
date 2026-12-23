@@ -8,6 +8,9 @@ class ApplicationController < ActionController::Base
 
   default_form_builder UiFormBuilder
 
+  # The dom_id of what a notice is about, for a page that says that itself, as each scene of a first run does.
+  add_flash_types :about
+
   private
     # A change of a destination or connection that has something to repair leads to the wire, where its card shows whether it worked.
     def repairing?(place)

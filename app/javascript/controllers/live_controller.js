@@ -152,6 +152,28 @@ export default class extends Controller {
     }
   }
 
+  // The next step of a first run shows from its top, also to a person who was further down in the step before. One who reads
+  // the wire below, or types there, stays. The title is no sign of a step: it changes with each webhook in the last one.
+  follow({ detail }) {
+    if (!this.hasLandingTarget) return
+
+    const { render } = detail
+    const { step } = this
+    const inView = this.landingTarget.parentElement.getBoundingClientRect().bottom > 0
+
+    detail.render = (page, newPage) => {
+      render(page, newPage)
+
+      const moved = this.hasLandingTarget && this.step !== step
+      const busy = this.started && (this.line || document.activeElement.matches("input, select"))
+      if (moved && inView && !busy) scrollTo(0, 0)
+    }
+  }
+
+  get step() {
+    return this.element.querySelector("[aria-current=step]")?.textContent
+  }
+
   // The keyboard goes on with the page when what it was on is gone, to the step that the page is at now.
   land() {
     if (this.hasLandingTarget) this.landingTarget.focus({ preventScroll: true })

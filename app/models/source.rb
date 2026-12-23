@@ -90,6 +90,11 @@ class Source < ApplicationRecord
     Kind.find(kind)
   end
 
+  # The name, unless postie gave it: that of a first source, or that of its sender.
+  def given_name
+    name unless name.in?([ FIRST_NAME, sender&.title ])
+  end
+
   # Another sender, or nil for whatever the first webhook says, because a person picked the wrong one. That is only for a
   # source without an event, and the lock makes a first webhook wait. The URL stays, and so does a name that the person
   # gave. The check of another sender goes, because it would refuse every webhook of this one.
@@ -97,8 +102,7 @@ class Source < ApplicationRecord
     with_lock do
       next false if events.exists?
 
-      given = name unless name.in?([ FIRST_NAME, sender&.title ])
-      update!(kind:, name: given || Kind.find(kind)&.title || FIRST_NAME, signature_check: (signature_check if signature_check == kind))
+      update!(kind:, name: given_name || Kind.find(kind)&.title || FIRST_NAME, signature_check: (signature_check if signature_check == kind))
     end
   end
 

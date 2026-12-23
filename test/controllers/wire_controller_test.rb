@@ -116,18 +116,19 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_select "[aria-current=step]", /Where it goes/
-    assert_select ".guide", /Where should it go\?.*An event is here: push from github\./m
-    assert_equal Destination.kinds.map { new_destination_path(kind: it.kind) }, css_select(".guide a").pluck("href")
+    assert_equal [ "Where should it go?", "The wire" ], css_select("h1, h2").map(&:text)
+    assert_select ".beacon", /push from github is here.*Where should it go\?/m
+    assert_equal Destination.kinds.map { new_destination_path(kind: it.kind) }, css_select(".beacon a").pluck("href")
     assert_select ".wire-note", { text: /go nowhere yet/, count: 0 }, "the guide says it"
 
     destination = Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a")
     without_mail { get root_path }
-    assert_select ".guide a.button-primary[href=?]", new_connection_path(source_id: event.source_id, destination_id: destination), "deploys"
-    assert_select ".guide a", text: "Mail", count: 0
+    assert_select ".beacon a.button-primary[href=?]", new_connection_path(source_id: event.source_id, destination_id: destination), "deploys"
+    assert_select ".beacon a", text: "Mail", count: 0
 
     destination.delete_later
     without_mail { get root_path }
-    assert_select ".guide a", text: "deploys", count: 0
+    assert_select ".beacon a", text: "deploys", count: 0
   end
 
   test "a first connection offers the event that came before it, and the wire says what becomes of it" do
@@ -136,37 +137,37 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
     assert_select "[aria-current=step]", /First message/
-    assert_select ".guide", /github is connected to deploys.*The one that is here, push, came before/m
-    assert_select ".guide form[action=?]", event_release_path(event), "Send it now"
+    assert_select ".beacon", /github is connected to deploys.*Send the first message.*push came before the connection/m
+    assert_select ".beacon form[action=?]", event_release_path(event), "Send it now"
 
     delivery = event.deliveries.create!(connection:)
     get root_path
-    assert_select ".guide", /The first message is on its way.*postie sends push to deploys\./m
-    assert_select ".guide .guide-actions", 0
+    assert_select ".beacon", /postie sends push to deploys.*The first message is on its way/m
+    assert_select ".beacon-choices", 0
 
     delivery.update!(status: :skipped)
     get root_path
-    assert_select ".guide a[href=?]", edit_destination_path(connection.destination), count: 0
-    assert_select ".guide", /Nothing went to deploys.*left this event out\. Change what is wrong, and then send one more\./m
-    assert_select ".guide a[href=?]", edit_connection_path(connection)
+    assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), count: 0
+    assert_select ".beacon", /Nothing went to deploys.*left this event out\. Change what is wrong, and then send one more\./m
+    assert_select ".beacon a[href=?]", edit_connection_path(connection)
 
     delivery.update!(status: :failed, last_error: "The transform stopped: no text.")
     get root_path
-    assert_select ".guide", /postie could not send the message.*The transform stopped: no text\./m
-    assert_select ".guide a[href=?]", edit_connection_path(connection)
-    assert_select ".guide a[href=?]", edit_destination_path(connection.destination)
+    assert_select ".beacon", /postie could not send the message.*The transform stopped: no text\./m
+    assert_select ".beacon a[href=?]", edit_connection_path(connection)
+    assert_select ".beacon a[href=?]", edit_destination_path(connection.destination)
   end
 
   test "a first message that was not taken says why, and leads to the destination and to another try" do
     connection = connect(@github)
 
-    { retrying: "Slack answered 503 Service Unavailable.*postie tries again by itself", failed: "Slack answered 404 Not Found" }.each do |outcome, reason|
+    { retrying: "Slack answered 503 Service Unavailable.*deploys did not take the message.*It failed on its side\\. postie tries again by itself", failed: "Slack answered 404 Not Found.*deploys did not take the message.*Nothing is at this URL" }.each do |outcome, reason|
       receive_event(@github, { connection => outcome })
       get root_path
 
-      assert_select ".guide", /deploys did not take the message.*#{reason}/m
-      assert_select ".guide a[href=?]", edit_destination_path(connection.destination), "Edit deploys"
-      assert_select ".guide form[action=?]", source_samples_path(@github), "Send a sample"
+      assert_select ".beacon", /#{reason}/m
+      assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), "Edit deploys"
+      assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
     end
   end
 
@@ -176,8 +177,69 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select ".guide", /The next event from github goes there by itself/
-    assert_select ".guide a[href=?]", source_path(@github), "See its URL"
+    assert_select ".beacon", /The next event from github goes there by itself/
+    assert_select ".beacon a[href=?]", source_path(@github), "See its URL"
+  end
+
+  test "the wire of a first run shows what a person made or sent, so it has no notice of that" do
+    [ Connection, Destination, Source ].each(&:delete_all)
+    back = { "Referer" => "http://#{host}/" }
+
+    post sources_path(source: { name: "Stripe", kind: "stripe" })
+    assert_no_notice "Listening for the first webhook from Stripe"
+    post source_samples_path(Source.sole), headers: back
+    assert_no_notice "Where should it go?"
+
+    post destinations_path(kind: "slack", destination: { name: "billing", webhook_url: "http://127.0.0.1:9/a" })
+    follow_redirect!
+    assert_select "#flash-notice", "Created billing."
+    post connections_path(connection: { source_id: Source.sole.id, destination_id: Destination.sole.id, transform: sending("Paid").to_json })
+    assert_no_notice "Stripe is connected to billing"
+    post event_release_path(Event.sole), headers: back
+    assert_no_notice "The first message is on its way"
+
+    post event_release_path(Event.sole), headers: back
+    follow_redirect!
+    assert_select "#flash-alert", "postie sent this event already."
+    post source_samples_path(Source.sole)
+    follow_redirect!
+    assert_select "#flash-notice", /Sent a sample\./, "the page of the source is no wire"
+  end
+
+  test "a notice stays on the wire of a first run when its scene is about something else" do
+    receive_event(@github, { connect(@github) => :failed })
+    ops = Destination::Slack.create!(name: "ops", webhook_url: "http://127.0.0.1:9/a")
+    post connections_path(connection: { source_id: @github.id, destination_id: ops.id, transform: sending("Paid").to_json })
+    follow_redirect!
+    assert_select "h1", "deploys did not take the message"
+    assert_select "#flash-notice", "Created github to ops."
+  end
+
+  test "a notice stays on the wire of a first run when the event went to more than the one connection of the scene" do
+    event = receive_event(@github)
+    connect(@github)
+    connect(@github, "ops")
+    post event_release_path(event), headers: { "Referer" => "http://#{host}/" }
+    follow_redirect!
+    assert_select "h1", "The first message is on its way"
+    assert_select "#flash-notice", "Sent event #{event.id} to 2 connections."
+  end
+
+  test "a notice stays on the wire when it has no scene, because the first source is about to go" do
+    receive_event(@github)
+    Source.staying.each(&:delete_later)
+    post sources_path(source: { name: "Stripe", kind: "stripe" })
+    follow_redirect!
+    assert_select ".beacon", 0
+    assert_select "#flash-notice", "Created Stripe."
+  end
+
+  test "a connection made before the first event has a notice, because the waiting wire does not show it" do
+    post connections_path(connection: { source_id: @github.id, destination_id: destinations(:deploys).id, transform: sending("Paid").to_json })
+    follow_redirect!
+
+    assert_select "h1", "Send a webhook here"
+    assert_select "#flash-notice", "Created github to deploys."
   end
 
   test "a source about to go with every event leaves the first run without a step on the wire, until it is gone" do
@@ -187,7 +249,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_response :success
     assert_select ".line", /github/
-    assert_select ".guide, .beacon", 0
+    assert_select ".beacon", 0
 
     Change.last.update_columns(deletes_at: 1.second.ago)
     Change.last.finish_deletion
@@ -202,7 +264,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     as_partial_starts("wire/_first_place", -> { @github.delete_later }) { get root_path }
 
     assert_response :success
-    assert_select ".guide", /Where should it go\?.*An event is here: push from github\./m
+    assert_select ".beacon", /push from github is here.*Where should it go\?/m
   end
 
   test "the wire says that the first message arrived, for an hour" do
@@ -212,30 +274,31 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
     assert_select ".progress-step.is-done", 4
-    assert_select ".guide", /deploys has your first message.*Slack answered 200 OK\. Each new event from github goes there by itself/m
-    assert_select ".guide a[href=?]", event_path(event), "See what was sent"
-    assert_select ".guide a", text: "See the URL", count: 0
+    assert_select ".beacon", /Slack answered 200 OK.*deploys has your first message.*Each new event from github goes there by itself/m
+    assert_select ".beacon a[href=?]", event_path(event), "See what was sent"
+    assert_select ".beacon a", text: "See the URL", count: 0
 
     @github.delete_later
     get root_path
-    assert_select ".guide", /deploys has your first message/
-    assert_select ".guide", { text: /goes there/, count: 0 }, "github is about to be deleted"
+    assert_select ".beacon", /deploys has your first message/
+    assert_select ".beacon", { text: /goes there/, count: 0 }, "github is about to be deleted"
     Change::Undo.new(Change.last, by: users(:one)).run
 
     event.update!(headers: { "user-agent" => "postie" })
     receive_event(@github, { connection => :failed })
     get root_path
-    assert_select ".guide", /This event was a sample/
-    assert_select ".guide a[href=?]", source_path(@github), "See the URL"
+    assert_select ".beacon", /This event was a sample/
+    assert_select ".beacon a[href=?]", source_path(@github), "See the URL"
 
     event.update!(headers: {}, pasted_by: users(:one))
     get root_path
-    assert_select ".guide", /This event was pasted\. For real ones, the sender needs the URL of github\./
-    assert_select ".guide a[href=?]", source_path(@github), "See the URL"
+    assert_select ".beacon", /This event was pasted\. For real ones, the sender needs the URL of github\./
+    assert_select ".beacon a[href=?]", source_path(@github), "See the URL"
 
     travel 61.minutes
     get root_path
-    assert_select ".guide", 0
+    assert_select ".beacon", 0
+    assert_select "h1", "The wire"
   end
 
   test "without an event, the wire says when a watched URL brings one, and sends the newest item" do
@@ -258,14 +321,14 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     connection = connect(watch.source)
 
     get root_path
-    assert_select ".guide", /The next event from A feed goes there by itself/
-    assert_select ".guide form[action=?]", watch_newest_item_path(watch), "Send the newest item"
-    assert_select ".guide a[href=?]", source_path(watch.source), "See its checks"
+    assert_select ".beacon", /The next event from A feed goes there by itself/
+    assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
+    assert_select ".beacon a[href=?]", source_path(watch.source), "See its checks"
 
     receive_event(watch.source, { connection => :failed })
     get root_path
-    assert_select ".guide", /deploys did not take the message/
-    assert_select ".guide form[action=?]", watch_newest_item_path(watch), "Send the newest item"
+    assert_select ".beacon", /deploys did not take the message/
+    assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
   end
 
   test "a line of an item says what it is called and what it says" do
@@ -740,6 +803,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def assert_no_notice(words)
+      follow_redirect!
+      assert_select ".beacon", /#{Regexp.escape words}/
+      assert_select "[id^=flash-]", 0
+    end
+
     def watching(name, **attributes)
       Watch.for_new_source(name:, url: "https://example.com/feed.xml", **attributes).tap(&:save!)
     end
