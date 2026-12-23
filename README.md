@@ -209,4 +209,5 @@ bin/kamal app exec --primary --reuse "bin/rails db:seed"
 ```sh
 bin/setup   # starts PostgreSQL in Docker, prepares the databases, creates a user, and runs postie at http://localhost:3000
 bin/ci      # runs the style, security, and test checks
+bin/e2e     # runs the user journeys in e2e/, each in a browser against a postie of its own
 ```

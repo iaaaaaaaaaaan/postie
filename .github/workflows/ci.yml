@@ -165,6 +165,12 @@ jobs:
           # REDIS_URL: redis://localhost:6379/0
         run: bin/rails db:test:prepare test:system
 
+      - name: Run user journeys
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432
+        run: bin/e2e
+
       - name: Keep screenshots from failed system tests
         uses: actions/upload-artifact@v7
         if: failure()
