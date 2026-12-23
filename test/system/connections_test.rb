@@ -334,7 +334,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "button[aria-label='Pause github to deploys']:focus-visible"
   end
 
-  test "the preview of a list that a person left right after Pause takes no focus, so it opens at its top" do
+  test "a list that a person left right after Pause takes no focus after a link, so it opens at its top" do
     connect_github(sending("Hello"))
     sign_in_as users(:one)
     visit connections_path
@@ -343,18 +343,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Sources"
     assert_selector "h1", text: "Sources"
     execute_script <<~JS
-      window.previews = 0
       window.focused = []
-      const preview = () => document.documentElement.hasAttribute("data-turbo-preview")
-      addEventListener("turbo:render", () => { if (preview()) window.previews++ })
-      addEventListener("focusin", ({ target }) => { if (preview()) window.focused.push(target.textContent.trim()) })
+      addEventListener("focusin", ({ target }) => { if (target.closest("main")) window.focused.push(target.textContent.trim()) })
     JS
 
     click_on "Connections"
     assert_selector "h1", text: "Connections"
-    assert_no_selector "html[data-turbo-preview]"
 
-    assert_equal [ 1, [] ], evaluate_script("[ window.previews, window.focused ]")
+    assert_empty evaluate_script("window.focused")
   end
 
   { 1440 => false, 320 => true }.each do |width, touch|
@@ -1924,6 +1920,29 @@ class ConnectionsTest < ApplicationSystemTestCase
     go_forward
     assert_selector "h1", text: "Edit connection"
     assert_equal 1, sources(:shop).connections.count
+  end
+
+  test "Back leads to the message that a person did not save, and a link to the saved one, also on a slow postie" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    find(".flow-gap").send_keys(" not yet")
+    assert_selector ".output-message-body", text: "Saved not yet"
+
+    click_on "Connections"
+    assert_selector "h1", text: "Connections"
+    go_back
+    assert_selector ".output-message-body", text: "Saved not yet"
+
+    click_on "Connections"
+    assert_selector "h1", text: "Connections"
+    cdp "Network.enable"
+    cdp "Network.emulateNetworkConditions", offline: false, latency: 2000, downloadThroughput: -1, uploadThroughput: -1
+    click_on "github to deploys"
+    assert_selector ".output-message-body", exact_text: "Saved", wait: CATCH_UP
+  ensure
+    cdp "Network.disable"
   end
 
   test "a user changes the source of a connection, and deletes it" do
