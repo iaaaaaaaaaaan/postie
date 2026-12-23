@@ -4,9 +4,8 @@ class SessionsController < ApplicationController
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: "Try again later." }
   around_action ->(_, action) { User.transaction(&action) }, only: :create
 
-  # Back leads here too, and a copy of the browser would be from before the sign-in.
+  # Back leads here too.
   def new
-    no_store
     return unless authenticated?
 
     flash.keep
