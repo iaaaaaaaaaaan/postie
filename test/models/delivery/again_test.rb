@@ -61,6 +61,16 @@ class Delivery::AgainTest < ActiveSupport::TestCase
     assert_equal [ "delivered", nil, nil ], delivery.reload.values_at(:status, :dismissed_at, :dismissed_by_id)
   end
 
+  test "one that was skipped goes again without the reason of then" do
+    @connection.update!(transform: { mode: "javascript", code: "return null" })
+    delivery = receive
+    assert_equal [ "skipped", "The code returned nothing, so postie sent nothing." ], delivery.values_at(:status, :skip_reason)
+
+    @connection.update!(transform: Transform.starter("http"))
+    send_again(delivery, by: users(:one))
+    assert_equal [ "delivered", nil ], delivery.reload.values_at(:status, :skip_reason)
+  end
+
   test "an event whose copy arrived does not go again, and nobody has to decide about it" do
     @answer = 404
     delivery = receive

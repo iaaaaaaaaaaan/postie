@@ -135,6 +135,7 @@
     const result = deliver(kind, JSON.parse(transform), node(0, "o", 0, null), nonce, { people: JSON.parse(people), replacer: mark ? references() : undefined })
     const { status, payload, message, logs, thread, shown, missing } = result
     const line = lined && status === "send" ? root.PostieEdges.line(kind, result) : undefined
-    return JSON.stringify({ status, payload, message, logs, thread, shown, missing, line })
+    const reason = status === "skip" ? root.PostieCore.whyNothing(null, result, true) : undefined
+    return JSON.stringify({ status, payload, message, logs, thread, shown, missing, line, reason })
   }
 })(globalThis)

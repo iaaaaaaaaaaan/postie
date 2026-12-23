@@ -36,10 +36,12 @@ module ConnectionsHelper
     backlog.any? && !connection.destination.down? && !connection.destination.throttled? ? "Resume and send #{number_with_delimiter backlog.count}" : "Resume"
   end
 
-  # Why a delivery waits, or that its message had more events than this one, or nil.
+  # Why a delivery waits or was skipped, or that its message had more events than this one, or nil.
   def delivery_in_words(delivery)
     if delivery.pending?
-      safe_join [ wait_in_words(delivery), " See ", link_to(delivery.connection.name, edit_connection_path(delivery.connection)), "." ]
+      with_connection delivery, wait_in_words(delivery)
+    elsif delivery.skip_reason
+      with_connection delivery, delivery.skip_reason
     elsif (others = delivery.others_in_message).positive?
       "It went out in one message with #{pluralize(others, "other event")}."
     end
@@ -49,6 +51,11 @@ module ConnectionsHelper
     # How many of its deliveries wait for another try.
     def retries(connection)
       troubles.find { it.connection == connection }&.retrying.to_i
+    end
+
+    # Words about a delivery, and the way to the flow behind it.
+    def with_connection(delivery, words)
+      safe_join [ words, " See ", link_to(delivery.connection.name, edit_connection_path(delivery.connection)), "." ]
     end
 
     def wait_in_words(delivery)

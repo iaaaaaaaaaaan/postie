@@ -218,7 +218,7 @@ class CauseTest < ActiveSupport::TestCase
     check
 
     assert_equal [ 3 ], @got
-    assert_equal({ "skipped" => 2, "delivered" => 1 }, Delivery.group(:status).count)
+    assert_equal({ [ "skipped", "The code returned nothing, so postie sent nothing." ] => 2, [ "delivered", nil ] => 1 }, Delivery.group(:status, :skip_reason).count)
     assert Cause.sole.settled_at?
   end
 

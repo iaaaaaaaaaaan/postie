@@ -11,6 +11,13 @@ class TransformTest < ActiveSupport::TestCase
     def each(path, *parts) = { t: "each", list: { path:, fns: [] }, sep: "\n", parts: }
     def send_flow(*parts) = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: parts } } ] }
     def filter_flow(op:, right: "a") = { mode: "visual", steps: [ { id: "s1", type: "filter", match: "all", rules: [ { value: { path: "body.text", fns: [] }, op:, right: } ] } ] }
+
+    # A case takes every event with a text other than "a", unless its op says otherwise.
+    def route_flow(*cases)
+      cases = cases.each_with_index.map { |one, k| { id: "c#{k}", steps: [], **filter_flow(op: "is not", **one.slice(:op))[:steps].sole.slice(:match, :rules), **one.except(:op) } }
+
+      { mode: "visual", steps: [ { id: "r1", type: "route", cases:, otherwise: [] } ] }
+    end
   end
   include Build
 
@@ -81,7 +88,7 @@ class TransformTest < ActiveSupport::TestCase
       assert_equal [ sends, EVENTS.size - sends ], [ results.count { it.is_a?(Transform::Sent) }, results.count { it.is_a?(Transform::Skipped) } ]
       EVENTS.zip(results).each do |event, result|
         expected = instance_exec(event, &text)
-        assert_equal (expected ? sent(expected) : Transform::Skipped.new), result, "event #{event["event"]["id"]}"
+        expected ? assert_equal(sent(expected), result, "event #{event["event"]["id"]}") : assert_instance_of(Transform::Skipped, result, "event #{event["event"]["id"]}")
       end
     end
   end
@@ -140,8 +147,26 @@ class TransformTest < ActiveSupport::TestCase
     assert_equal Transform::Failed.new("Slack needs text, and the text is empty."), run_flow(send_flow, envelope)
   end
 
-  test "a flow that sends nothing skips" do
-    assert_equal Transform::Skipped.new, run_flow({ mode: "visual", steps: [] }, envelope)
+  {
+    "a filter whose rules do not match" => [ Build.filter_flow(op: "is"), "Skipped at Only continue if: the event did not match its rules, so postie sent nothing." ],
+    "a filter in a case" => [ Build.route_flow({ steps: Build.filter_flow(op: "is")[:steps] }), "Skipped at Only continue if: the event did not match its rules, so postie sent nothing." ],
+    "a case without a Send" => [ Build.route_flow({ label: "Closed" }), "The Closed case took this event and had no Send, so postie sent nothing." ],
+    "a case without a Send and without a name" => [ Build.route_flow({ op: "is" }, {}), "The Case 2 case took this event and had no Send, so postie sent nothing." ],
+    "a route whose cases do not match" => [ Build.route_flow({ op: "is" }), "No case matched, and Everything else had no Send, so postie sent nothing." ],
+    "a filter that lets the event through to no Send" => [ Build.filter_flow(op: "is not"), "The steps ended without a Send, so postie sent nothing." ],
+    "no step at all" => [ { mode: "visual", steps: [] }, "The steps ended without a Send, so postie sent nothing." ]
+  }.each do |stop, (flow, reason)|
+    test "a flow that comes to #{stop} skips the event, and says so, also of a large one" do
+      [ false, true ].each { |large| assert_equal Transform::Skipped.new(reason:), run_flow(flow, envelope(text: "b"), large:) }
+    end
+
+    test "the editor says of #{stop} the same as the page of an event, for the flow as it is" do
+      editor = "#{Transform::SOURCE};\nfunction postieRun(kind, transform, input, nonce) { const flow = JSON.parse(transform), result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce, { preview: true }); return JSON.stringify({ status: result.status, reason: PostieCore.whyNothing(flow, result) }) }"
+
+      stub_const(Transform, :SOURCE, editor) do
+        assert_equal reason.sub("did not", "does not").sub("had no", "has no").sub("sent nothing", "sends nothing"), run_flow(flow, envelope(text: "b")).reason
+      end
+    end
   end
 
   test "a valid flow has no error" do
@@ -271,7 +296,7 @@ class TransformTest < ActiveSupport::TestCase
     ] }
 
     stub_const(Transform, :SOURCE, editor) do
-      assert_equal Transform::Skipped.new, run_flow(flow, envelope(kind: "small", items: Array.new(200_000)))
+      assert_instance_of Transform::Skipped, run_flow(flow, envelope(kind: "small", items: Array.new(200_000)))
     end
   end
 

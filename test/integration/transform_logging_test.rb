@@ -26,4 +26,18 @@ class TransformLoggingTest < ActionDispatch::IntegrationTest
     assert_match "INSERT INTO \"lost_fields\"", log
     assert_no_match "a-secret", log
   end
+
+  test "the name of a case, which a person types, is in no log when postie keeps why it sent nothing" do
+    rules = [ { value: { path: "body", fns: [] }, op: "is empty" } ]
+    flow = { mode: "visual", steps: [ { id: "r1", type: "route", otherwise: [], cases: [ { id: "c1", label: "a-secret", match: "all", rules:, steps: [] } ] } ] }
+
+    log = capture_log do
+      Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: flow)
+      perform_enqueued_jobs { sources(:github).events.create!(headers: {}, body: "{}") }
+    end
+
+    assert_match "The a-secret case took this event", Delivery.sole.skip_reason
+    assert_match "\"skip_reason\"", log
+    assert_no_match "a-secret", log
+  end
 end

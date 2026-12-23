@@ -153,6 +153,21 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show says why a delivery was skipped, as postie decided it then, and leads to its connection" do
+    connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: skipping("<b>Closed</b>"))
+    event = perform_enqueued_jobs { create_event }
+
+    [ connection.transform, skipping("Merged"), sending("Hello") ].each do |transform|
+      connection.update!(transform:)
+
+      get event_path(event)
+
+      assert_select ".list-item .badge", "Skipped"
+      assert_select ".list-item p:not(.list-title)", "The <b>Closed</b> case took this event and had no Send, so postie sent nothing. See github to deploys."
+      assert_select ".list-item a[href=?]", edit_connection_path(connection), "github to deploys"
+    end
+  end
+
   test "show says that a message had more events than this one" do
     event = create_event
     create_delivery event, :delivered, bundle_at: Time.utc(2026, 12, 19, 14), delivered_at: Time.utc(2026, 12, 19, 14, 0, 1)
@@ -327,6 +342,13 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   private
     def create_event(body = "{}", source: @source, headers: {}, **)
       source.events.create!(body:, headers:, **)
+    end
+
+    # A flow with a case of this name that takes every event and sends none.
+    def skipping(label)
+      { mode: "visual", steps: [ { id: "r1", type: "route", otherwise: [], cases: [
+        { id: "c1", label:, match: "all", rules: [ { value: { path: "body.a", fns: [] }, op: "is empty" } ], steps: [] }
+      ] } ] }
     end
 
     def create_delivery(event, status, attempts = [], name: "deploys", **)

@@ -8,8 +8,14 @@ class Transform::CodeTest < ActiveSupport::TestCase
       run_code("return { body: { title: body.title, ids: body.items.map((item) => item.id), kind: headers['x-kind'], from: source.name, event: event.id, same: input.body === body } }", envelope)
   end
 
-  test "code that returns null or nothing skips" do
-    assert_equal [ Transform::Skipped.new ] * 2, [ "return null", "" ].map { run_code(it) }
+  [ "return null", "body.id" ].each do |code|
+    test "#{code.inspect} skips the event, and says so, also of a large one" do
+      skipped = Transform::Skipped.new(reason: "The code returned nothing, so postie sent nothing.")
+
+      assert_equal skipped, run_code(code)
+      assert_equal skipped, run_code(code, large: true)
+      stub_const(Transform, :CODE_READS_WHOLE, 0) { assert_equal skipped, run_code(code, large: true) }
+    end
   end
 
   test "code for Slack gets its helpers, and the text of a webhook stays text" do
