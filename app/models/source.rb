@@ -90,6 +90,18 @@ class Source < ApplicationRecord
     Kind.find(kind)
   end
 
+  # Another sender, or nil for whatever the first webhook says, because a person picked the wrong one. That is only for a
+  # source without an event, and the lock makes a first webhook wait. The URL stays, and so does a name that the person
+  # gave. The check of another sender goes, because it would refuse every webhook of this one.
+  def change_sender(kind)
+    with_lock do
+      next false if events.exists?
+
+      given = name unless name.in?([ FIRST_NAME, sender&.title ])
+      update!(kind:, name: given || Kind.find(kind)&.title || FIRST_NAME, signature_check: (signature_check if signature_check == kind))
+    end
+  end
+
   # The kind whose signature the source checks, or nil.
   def checker
     Kind.find(signature_check)

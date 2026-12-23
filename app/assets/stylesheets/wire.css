@@ -522,6 +522,32 @@
     }
   }
 
+  /* What postie waits for. All of the line opens its menu. */
+  .beacon-waits {
+    position: relative;
+
+    p {
+      display: inline;
+    }
+
+    .menu {
+      position: static;
+    }
+
+    summary::after {
+      position: absolute;
+      inset: 0;
+      content: "";
+    }
+
+    .menu-panel {
+      inset-inline: 0;
+      inline-size: max-content;
+      min-inline-size: var(--space-160);
+      margin-inline: auto;
+    }
+  }
+
   .beacon-choices {
     justify-content: center;
   }

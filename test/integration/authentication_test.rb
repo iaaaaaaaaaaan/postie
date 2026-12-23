@@ -19,6 +19,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     "/sources/new" => %i[ get ],
     "/sources/1" => %i[ get patch put delete ],
     "/sources/1/edit" => %i[ get ],
+    "/sources/1/kind" => %i[ patch put ],
     "/sources/1/token" => %i[ patch put ],
     "/users" => %i[ get post ],
     "/users/new" => %i[ get ],

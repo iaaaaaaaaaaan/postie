@@ -55,7 +55,7 @@ Rails.application.routes.draw do
   end
   resources :sources do
     scope module: :sources do
-      resource :token, only: :update
+      resource :kind, :token, only: :update
       resource :signature_check, only: :update
       resource :signing_secret, only: %i[ create update ]
       resources :retired_credentials, only: :destroy

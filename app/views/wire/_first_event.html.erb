@@ -1,10 +1,10 @@
 <%# locals: (source:) -%>
 <% kind, url = source.sender, hook_url(source.token) %>
-<% url_check = source.url_checks.newest_first.first %>
+<% url_check = source.url_checks.where({ kind: source.kind }.compact).newest_first.first %>
 <section class="beacon" id="first-event">
   <%= render "wire/first_steps", done: 1 %>
   <span class="beacon-pulse"></span>
-  <p role="status">Listening for the first webhook<% if kind %> from <strong><%= source.name %></strong><% end %></p>
+  <div class="beacon-waits"><p role="status">Listening for the first webhook<% if kind %> from <strong><%= source.name %></strong><% end %></p><%= sender_control source %></div>
   <h1 class="page-header-title" tabindex="-1" data-live-target="landing">Send a webhook here</h1>
   <div class="beacon-ways">
     <%= render "ui/code_block", title: "URL", code: url %>

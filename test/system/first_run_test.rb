@@ -148,6 +148,69 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".beacon .alert", text: "Dropbox checked this URL", wait: 10
   end
 
+  test "a person who picked the wrong service picks another at the same URL, which Back and a reload keep" do
+    sign_in_as users(:one)
+    click_on "Stripe"
+    assert_selector "h1", text: "Send a webhook here"
+    url = find(".code-block", text: "/hooks/", match: :first).find("code").text
+
+    find(".beacon-waits").click
+    click_on "GitHub"
+    assert_text "postie waits for GitHub now."
+    assert_text "Listening for the first webhook from GitHub"
+    assert_text "In the settings of a repository on GitHub, open Webhooks"
+
+    page.refresh
+    assert_text "Listening for the first webhook from GitHub"
+    click_on "Name, signature check and more"
+    assert_selector "h1", text: "GitHub"
+    page.go_back
+    assert_text "Listening for the first webhook from GitHub"
+
+    choose_again "Not GitHub?", "Something else"
+    assert_selector "[role=status]", exact_text: "Listening for the first webhook"
+    choose_again "Pick the service", "Meta"
+    assert_selector ".code-block", text: "Verify token"
+    assert_equal url, find(".code-block", text: "/hooks/", match: :first).find("code").text
+    assert_equal "Meta", Source.sole.name
+  end
+
+  test "a person picks another service with the keyboard, and goes on from there" do
+    Source.create!(name: "Stripe", kind: "stripe")
+    sign_in_as users(:one)
+    summary = find("summary", text: "Not Stripe?")
+
+    summary.send_keys :enter
+    summary.send_keys :tab
+    page.driver.browser.switch_to.active_element.send_keys :enter
+
+    assert_text "postie waits for GitHub now."
+    assert_no_selector ".menu-item"
+    assert_equal "Not GitHub? Pick another service", page.evaluate_script("document.activeElement.textContent").squish
+  end
+
+  test "without JavaScript, a person picks another service too" do
+    Source.create!(name: "Stripe", kind: "stripe")
+    emulate(scheme: "light", width: 320, touch: true, javascript: false)
+    sign_in_as users(:one)
+
+    choose_again "Not Stripe?", "GitHub"
+
+    assert_text "Listening for the first webhook from GitHub"
+  end
+
+  test "a person whose service was checked under another name sees only the checks of the service that they picked" do
+    source = Source.create!(name: "Dropbox", kind: "dropbox")
+    source.check_url
+    sign_in_as users(:one)
+    assert_selector ".beacon .alert", text: "Dropbox checked this URL"
+
+    choose_again "Not Dropbox?", "GitHub"
+
+    assert_text "Listening for the first webhook from GitHub"
+    assert_no_text "Dropbox checked this URL"
+  end
+
   test "a person whose sender cannot reach postie pastes its command anywhere on the page, and has a first event" do
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
@@ -220,7 +283,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
     find("summary", text: "Send a sample").click
-    page.execute_script "document.querySelector('.menu-item').focus()"
+    page.execute_script "document.querySelector('details[open] .menu-item').focus()"
 
     2.times { read_again }
 
@@ -255,6 +318,8 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       visit root_path
       assert_selector ".beacon .alert", text: "Meta checked this URL"
       assert_design "first run #{label}, first event", lacking: [ "scroll regions" ]
+      find("summary", text: "Not Meta?").click
+      assert_design "first run #{label}, another service", within: "details[open]", lacking: [ "scroll regions" ]
 
       event = receive_event(source, name: long)
       destination = Destination::Slack.create!(name: long, webhook_url: "http://127.0.0.1:9/a")
@@ -292,6 +357,11 @@ class FirstRunSystemTest < ApplicationSystemTestCase
         data.setData("text/plain", arguments[0])
         document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
       JS
+    end
+
+    def choose_again(question, service)
+      find("summary", text: question).click
+      click_on service
     end
 
     # Waits until the wire has read itself again, as it does a second after it loads and then each minute.

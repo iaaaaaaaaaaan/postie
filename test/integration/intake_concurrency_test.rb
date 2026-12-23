@@ -45,6 +45,20 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     assert @source.refused_requests.sole.passes
   end
 
+  test "a person who picks another service while the first webhook comes in changes nothing" do
+    waiting = Source.create!(name: "Stripe", kind: "stripe")
+    change = nil
+
+    Source.transaction do
+      waiting.receive(waiting.sample(waiting.sender))
+      change = Thread.new { Source.find(waiting.id).change_sender("github") }
+      wait_until_blocked 1
+    end
+
+    assert_not change.value
+    assert_equal "stripe", waiting.reload.kind
+  end
+
   test "a webhook does not wait for a request that postie refuses at the same moment" do
     refusal = nil
 
