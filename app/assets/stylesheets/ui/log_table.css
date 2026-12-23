@@ -108,6 +108,10 @@
     background: var(--color-sunken);
   }
 
+  .log-details:last-child > td {
+    border-block-end: 0;
+  }
+
   .log-details-body {
     position: sticky;
     inset-inline-start: 0;
