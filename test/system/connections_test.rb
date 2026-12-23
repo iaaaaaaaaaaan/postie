@@ -156,22 +156,24 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "the design criteria find two lines that come near each other, and not two pills with a space between them" do
+  test "the design criteria find lines that come near each other and boxes off the grid, and not two pills with a space between them" do
     record_events
     connection = connect_github(sending(*[ { path: "body.sender.login" }, " " ] * 12))
     sign_in_as users(:one)
     emulate(scheme: "light", width: 1280, touch: false)
     visit edit_connection_path(connection)
     assert_selector ".flow-text > .flow-pill", count: 12
-    assert_empty lines_too_near
+    assert_empty design_failures
 
     {
       ".flow-text > .flow-pill { margin-block: 0 }" => /flow-pill.* 0(\.\d)?px from one of .*flow-pill/,
       ".flow-line { padding-block: 0 }" => /flow-node.* 0px from one of .*flow-add/,
       ".page-header-actions { gap: 4px }" => /button.* 4px from one of .*button/,
-      ".editor-pane-header { min-block-size: 0; padding-block: 4px }" => /editor-pane-header.* 5px from one of .*button/
+      ".editor-pane-header { min-block-size: 0; padding-block: 4px }" => /editor-pane-header.* 5px from one of .*button/,
+      ".flow-node { padding-inline: 8px }" => /flow-node.* has a padding of 8px beside its border at the right and left, use --inset-8/,
+      ".flow-text { min-block-size: 130px }" => /flow-text.* is 130px high, not a multiple of 4px/
     }.each do |defect, words|
-      assert_not_empty lines_too_near(defect).grep(words), defect
+      assert_not_empty design_failures(defect).grep(words), defect
     end
   end
 
@@ -1627,9 +1629,9 @@ class ConnectionsTest < ApplicationSystemTestCase
       end
     end
 
-    def lines_too_near(css = "")
+    def design_failures(css = "")
       execute_script "const sheet = new CSSStyleSheet(); sheet.replaceSync(arguments[0]); document.adoptedStyleSheets = [ sheet ]", css
-      evaluate_script(RENDERED_AUDIT)["failures"].grep(/nearer than/)
+      evaluate_script(RENDERED_AUDIT)["failures"]
     end
 
     def receive_payment

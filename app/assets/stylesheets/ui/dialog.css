@@ -24,7 +24,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--gap-group);
-    padding: var(--space-12) var(--space-16);
+    padding: var(--inset-12) var(--inset-16);
     border-block-end: 1px solid var(--color-border);
   }
 
@@ -36,7 +36,7 @@
   .dialog-body {
     display: grid;
     gap: var(--gap-group);
-    padding: var(--space-16);
+    padding: var(--space-16) var(--inset-16);
   }
 
   .dialog-footer {
@@ -44,7 +44,7 @@
     flex-wrap: wrap;
     justify-content: end;
     gap: var(--gap-item);
-    padding: var(--space-12) var(--space-16);
+    padding: var(--inset-12) var(--inset-16);
     border-block-start: 1px solid var(--color-border);
   }
 

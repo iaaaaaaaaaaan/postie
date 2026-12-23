@@ -52,7 +52,7 @@
   .input {
     inline-size: 100%;
     min-block-size: var(--control-md);
-    padding: var(--space-4) var(--space-12);
+    padding: var(--inset-4) var(--inset-12);
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-md);
     background: var(--color-raised);
@@ -86,7 +86,7 @@
     position: relative;
 
     .input {
-      padding-inline-end: var(--space-36);
+      padding-inline-end: calc(var(--inset-12) + var(--space-16) + var(--gap-item));
       appearance: none;
     }
 

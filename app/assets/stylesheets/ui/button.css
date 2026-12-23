@@ -27,12 +27,12 @@
 
   .button-md {
     min-block-size: var(--control-md);
-    padding: var(--space-4) var(--space-12);
+    padding: var(--inset-4) var(--inset-12);
   }
 
   .button-sm {
     min-block-size: var(--control-sm);
-    padding: 0 var(--space-8);
+    padding: var(--inset-2) var(--inset-8);
     font-size: var(--text-sm);
     line-height: var(--line-sm);
   }

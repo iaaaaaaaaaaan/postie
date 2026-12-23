@@ -96,7 +96,12 @@ class SourcesTest < ApplicationSystemTestCase
       source.update!(signature_check: nil)
       visit source_path(source)
       assert_text "5 of 6 can come in now."
-      assert_design "source #{label}, with requests that can come in"
+      within(".panel", text: "Refused requests") do
+        all(".log-toggle").last.click
+        scroll_to all(".log-toggle").last, align: :top
+        assert_selector ".attributes"
+      end
+      assert_design "source #{label}, with requests that can come in, the last one open"
 
       click_on "All refused requests"
       assert_selector "h1", text: "Refused requests of github"

@@ -6,6 +6,8 @@
   const READING = `td, dt, dd, pre, label, a, button, summary, .field-hint, .field-error, .filter-token, ${CONTROLS}`
   const READING_MINIMUM = 13
   const LINES_APART = 8
+  const GRID = 4
+  const INSETS = [ 2, 4, 8, 12, 16 ]
   const TOLERANCE = 0.01
 
   const failures = []
@@ -50,16 +52,16 @@
   const scrolls = element => element.scrollHeight > element.clientHeight && [ "auto", "scroll" ].includes(style(element).overflowY)
   const inText = element => style(element).display.startsWith("inline") && style(element.parentElement).whiteSpace === "pre-wrap"
 
-  const lines = visible("*").flatMap(element => {
+  const bordered = visible("*").map(element => {
     const css = style(element)
-    const sides = [ "Top", "Bottom", ...(inText(element) ? [] : [ "Left", "Right" ]) ]
-    const drawn = sides.filter(side => parseFloat(css[`border${side}Width`]) && css[`border${side}Color`] !== "rgba(0, 0, 0, 0)")
-    if (!drawn.length) return []
+    const sides = [ "Top", "Right", "Bottom", "Left" ].filter(side => parseFloat(css[`border${side}Width`]) && css[`border${side}Color`] !== "rgba(0, 0, 0, 0)")
+    return { element, css, sides, box: element.getBoundingClientRect() }
+  }).filter(({ sides }) => sides.length)
 
-    const box = element.getBoundingClientRect()
+  const lines = bordered.flatMap(({ element, sides, box }) => {
     const layer = nearest(element, floats)
     const region = nearest(element.parentElement, parent => parent.matches("td, th, dd") || scrolls(parent))
-    return drawn.map(side => {
+    return sides.filter(side => !inText(element) || [ "Top", "Bottom" ].includes(side)).map(side => {
       const level = [ "Top", "Bottom" ].includes(side)
       return { element, layer, region, level, at: box[side.toLowerCase()], from: level ? box.left : box.top, to: level ? box.right : box.bottom }
     })
@@ -72,6 +74,19 @@
     return `${describe(a.element)} has a line ${apart}px from one of ${describe(b.element)}, nearer than the ${LINES_APART}px of --gap-item`
   }))
   failures.push(...new Set(near))
+
+  // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.
+  const offGrid = length => Math.abs(length - GRID * Math.round(length / GRID)) > 0.1
+  for (const { element, css, sides, box } of bordered) {
+    for (const [ padding, beside ] of Map.groupBy(sides.filter(side => css[`border${side}Width`] === "1px"), side => parseFloat(css[`padding${side}`]))) {
+      if (!padding || padding % 2) continue
+      const inset = INSETS.findLast(size => size <= padding && (padding - size) % GRID === 0)
+      const rest = padding === inset ? "" : ` and ${padding - inset}px more`
+      fail(element, `has a padding of ${padding}px beside its border at the ${beside.join(" and ").toLowerCase()}, use --inset-${inset}${rest}`)
+    }
+    const closed = sides.includes("Top") && sides.includes("Bottom") && sides.length > 2
+    if (closed && css.overflowY === "visible" && offGrid(box.height)) fail(element, `is ${box.height}px high, not a multiple of ${GRID}px`)
+  }
 
   const root = document.documentElement
   if (root.scrollWidth > root.clientWidth) {

@@ -93,6 +93,13 @@
     --gap-group: var(--space-16); /* Two groups: fields of a form, cards, panels, facts in one line. */
     --gap-section: var(--space-24); /* Two sections of a page, two columns. */
 
+    /* The padding beside a border. Its name counts the border of 1px in, so the box stays on the grid. */
+    --inset-2: 1px;
+    --inset-4: 3px;
+    --inset-8: 7px;
+    --inset-12: 11px;
+    --inset-16: 15px;
+
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-lg: 12px;

@@ -21,6 +21,7 @@
     }
 
     &:not(:last-child) {
+      padding-block-end: var(--inset-12);
       border-block-end: 1px solid var(--color-border);
     }
   }
