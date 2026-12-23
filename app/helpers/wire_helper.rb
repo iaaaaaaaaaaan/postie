@@ -23,6 +23,7 @@ module WireHelper
       turbo:before-fetch-response@document->live#receive
       turbo:fetch-request-error@document->live#miss
       turbo:before-render@document->live#hold
+      turbo:before-render@document->live#follow
       turbo:before-morph-element@document->live#keepNotice
       turbo:before-morph-element->live#spareElement
       turbo:before-morph-attribute->live#spareAttribute
@@ -64,12 +65,25 @@ module WireHelper
     [ "A service on the internet cannot send to it.", ways ].compact.join(" ")
   end
 
-  def first_message_title(source, destination, delivery)
-    case delivery&.state
-    when nil then "#{source.name} is connected to #{destination.name}"
-    when :skipped then "Nothing went to #{destination.name}"
-    when :failed, :retrying then delivery.last_attempt ? "#{destination.name} did not take the message" : "postie could not send the message"
-    else "The first message is on its way"
+  # What postie waits for in the second step of a first run. Its room is kept in each step after it, so that a name that
+  # breaks this line moves no title. A name that came with the first event was not in it.
+  def first_wait(source)
+    return safe_join([ "Watching for the first new item of ", tag.strong(source.name) ]) if source.watch
+
+    named = source.given_name || (source.sender && !named_by_first_event?(source))
+    safe_join([ "Listening for the first webhook", *([ " from ", tag.strong(source.name) ] if named) ])
+  end
+
+  # The log has that change just before the event, by postie for a webhook, and by the person for what one pasted.
+  def named_by_first_event?(source)
+    first = source.events.order(:id).pick(:created_at)
+    first.present? && Change.updated.at(source.change_place).exists?(created_at: 1.second.before(first)..first)
+  end
+
+  def stuck_title(destination, delivery)
+    if delivery.state == :skipped then "Nothing went to #{destination.name}"
+    elsif delivery.last_attempt then "#{destination.name} did not take the message"
+    else "postie could not send the message"
     end
   end
 
@@ -82,6 +96,13 @@ module WireHelper
       attempt&.error,
       (delivery.connection.destination.explain(attempt.response_code, attempt.response_body) if attempt&.response_code && attempt.error.nil?)
     ].compact_blank.join(" ")
+  end
+
+  # Its first sentence, which says what came back, and what that means.
+  def answer_in_parts(delivery)
+    answer, _, meaning = answer_in_full(delivery).partition(/\.(?:\s|\z)/)
+
+    [ answer, meaning ]
   end
 
   # The guide of a first run speaks for its message. A card for the same failure would say it again, but one for more of

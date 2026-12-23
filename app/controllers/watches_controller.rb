@@ -12,7 +12,7 @@ class WatchesController < ApplicationController
 
     if @watch.save
       Watch.look_at(@watch.id)
-      redirect_to (FirstRun.new.step == :event ? root_path : @watch.source), notice: "Created #{@watch.name}."
+      redirect_to (FirstRun.new.step == :event ? root_path : @watch.source), notice: "Created #{@watch.name}.", about: helpers.dom_id(@watch.source)
     else
       render :new, status: :unprocessable_content
     end

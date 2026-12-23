@@ -20,7 +20,7 @@ class ConnectionsController < ApplicationController
     @connection = Connection.new(connection_params)
 
     if made = @connection.save_once
-      redirect_to (FirstRun.new.step.in?(%i[ event message ]) ? root_path : connections_path), notice: "Created #{made.name}."
+      redirect_to (FirstRun.new.step.in?(%i[ event message ]) ? root_path : connections_path), notice: "Created #{made.name}.", about: helpers.dom_id(made)
     else
       render :new, status: :unprocessable_content
     end

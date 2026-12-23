@@ -105,7 +105,7 @@ class ChatsTest < ApplicationSystemTestCase
       assert_selector ".output-message-body", text: /\A• push by.*\n• pull_request by jun.*\n• pull_request by mina.*\z/
     end
     click_on "Create connection"
-    assert_text "Created github to team."
+    assert_text "github is connected to team"
     assert_equal 5, Connection.last.bundle_over
   end
 
@@ -130,7 +130,7 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".output-reply .output-mention", exact_text: "@mina"
     assert_selector ".output-payload", text: 'by <chat-user data-user=\"users/107394625510\">'
     click_on "Create connection"
-    assert_text "Created github to eng."
+    assert_text "github is connected to eng"
 
     visit connections_path
     click_on "github to eng"

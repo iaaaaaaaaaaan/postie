@@ -86,7 +86,7 @@ class RecordsTest < ApplicationSystemTestCase
     assert_text "This event comments on #214."
     assert_no_selector ".output-tags"
     click_on "Create connection"
-    assert_text "Created github to disputes."
+    assert_text "github is connected to disputes"
 
     visit connections_path
     click_on "github to disputes"

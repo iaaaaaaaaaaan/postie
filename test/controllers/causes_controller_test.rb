@@ -18,12 +18,12 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { @deploys => :failed })
     get root_path
 
-    assert_select ".guide h2", "#deploys did not take the message"
+    assert_select ".beacon h1", "#deploys did not take the message"
     assert_equal [ "#eng does not take what postie sends" ], cards.map { it.at_css("h2").text }
 
     receive_event(@github, { @deploys => :failed })
     get root_path
-    assert_select ".guide h2", "#deploys did not take the message"
+    assert_select ".beacon h1", "#deploys did not take the message"
     assert_equal [ "#eng does not take what postie sends", "#deploys does not take what postie sends" ], cards.map { it.at_css("h2").text }
     assert_select ".card form button", "Send all 2 again"
   end

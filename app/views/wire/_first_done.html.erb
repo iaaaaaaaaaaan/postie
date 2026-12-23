@@ -1,14 +1,14 @@
 <% connection, event = first_run.connection, first_run.event %>
 <% source, destination = connection.source, connection.destination %>
-<%= render layout: "wire/guide", locals: { title: "#{destination.name} has your first message", done: 4 } do %>
-  <p role="status">
-    <%= answer_in_full first_run.message %>
-    <% if first_run.goes_on? %>Each new event from <strong><%= source.name %></strong> goes there by itself from now on.<% end %>
-  </p>
+<% answer, meaning = answer_in_parts(first_run.message) %>
+<%= render layout: "wire/guide", locals: { title: "#{destination.name} has your first message", news: answer, says: event, source:, done: 4, there: :taken } do %>
+  <% if meaning.present? || first_run.goes_on? %>
+    <p><%= meaning %> <% if first_run.goes_on? %>Each new event from <strong><%= source.name %></strong> goes there by itself from now on.<% end %></p>
+  <% end %>
   <% if (made = ("a sample" if event.sample?) || ("pasted" if event.pasted_by_id)) %>
     <p>This event was <%= made %>. For real ones, the sender needs the URL of <strong><%= source.name %></strong>.</p>
   <% end %>
-  <div class="guide-actions">
+  <div class="beacon-choices">
     <%= ui_button "See the URL", href: source_path(source), variant: :primary if made %>
     <%= ui_button "See what was sent", href: event_path(event) %>
     <%= ui_button "Change the message", href: edit_connection_path(connection) %>

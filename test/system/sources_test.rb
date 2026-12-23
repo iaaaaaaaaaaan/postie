@@ -32,7 +32,7 @@ class SourcesTest < ApplicationSystemTestCase
 
       fill_in "Name", with: LONG_NAME
       click_on "Create source"
-      assert_text "Created #{LONG_NAME}."
+      assert_selector "h1", text: "Send a webhook here"
       click_on "Name, signature check and more"
       assert_selector "h1", text: LONG_NAME
       assert_design "source #{label}, with a long name", lacking: [ "scroll regions" ]
