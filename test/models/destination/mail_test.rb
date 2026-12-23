@@ -74,8 +74,7 @@ class Destination::MailTest < ActiveSupport::TestCase
   end
 
   test "a mail server that is not there is tried again" do
-    start_smtp
-    @smtp.stop
+    lose_smtp
     outcome = deliver({ "text" => "a", "subject" => "b" })
 
     assert_instance_of Destination::Retry, outcome
@@ -85,8 +84,7 @@ class Destination::MailTest < ActiveSupport::TestCase
   test "mails wait while the mail server is down, and go oldest first, each in its thread, when it is back" do
     freeze_time
     connection = connect_team(sending("Build ", path: "body.n").merge("thread" => "body.pr"))
-    start_smtp
-    @smtp.stop
+    lose_smtp
     [ 45, 46, 45, 45 ].each.with_index(1) { |pr, n| sources(:github).events.create!(headers: {}, body: { pr:, n: }.to_json) }
     run_jobs_for 8.hours
 
@@ -175,7 +173,14 @@ class Destination::MailTest < ActiveSupport::TestCase
     def start_smtp(answers = {})
       @smtp&.stop
       @smtp = FakeSmtp.new(answers)
+      send_mail_to @smtp.port
+    end
+
+    # Nobody answers at port 9. The port of a server that stopped can go to the server of a test in another process.
+    def lose_smtp = send_mail_to(9)
+
+    def send_mail_to(port)
       DestinationMailer.delivery_method = :smtp
-      DestinationMailer.smtp_settings = { address: "127.0.0.1", port: @smtp.port, user_name: "postie", password: "secret", authentication: "plain" }
+      DestinationMailer.smtp_settings = { address: "127.0.0.1", port:, user_name: "postie", password: "secret", authentication: "plain" }
     end
 end
