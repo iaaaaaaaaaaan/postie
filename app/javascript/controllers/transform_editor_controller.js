@@ -31,7 +31,7 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
   static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
-  static values = { starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
+  static values = { new: Boolean, starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
     useIcons(this.iconsTarget)
@@ -73,8 +73,19 @@ export default class extends Controller {
     this.awayValue = this.belongings()
   }
 
+  // The address of a new connection says what it joins from now on, so that Back and a reload lead to the one that was made.
   submit() {
     submitted = this.belongings()
+    if (!this.newValue) return
+
+    this.address = location.href
+    history.replaceState(history.state, "", `?${new URLSearchParams({ source_id: this.sourceTarget.value, destination_id: this.destinationTarget.value })}`)
+  }
+
+  // A refused connection gives the page its address back, so that Back finds what the person wrote. When a person leaves before
+  // the answer, success is undefined, and the address is that of another page.
+  submitEnd({ detail: { success } }) {
+    if (this.newValue && success === false) history.replaceState(history.state, "", this.address)
   }
 
   belongings() {

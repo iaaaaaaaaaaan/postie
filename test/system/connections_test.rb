@@ -1532,6 +1532,67 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_not_equal "tab", page.active_element[:role]
   end
 
+  test "Back after Create connection leads to the connection that a person made, whichever ends they picked" do
+    connect_github sending("Paid")
+    sources(:github).events.create!(body: "{}", headers: {}).deliveries.sole.update!(status: :delivered, delivered_at: Time.current)
+    Destination::Slack.create!(name: "billing", webhook_url: "http://127.0.0.1:9/a")
+    receive_payment
+    sign_in_as users(:one)
+
+    { connections_path => "New connection", root_path => "Send it somewhere" }.each do |page, button|
+      visit page
+      click_on button
+      select "shop", from: "Source"
+      select "deploys", from: "Destination"
+      find("[aria-label='Message text']", match: :first).send_keys "Mine"
+      click_on "Create connection"
+      assert_text "Created shop to deploys."
+
+      go_back
+      assert_selector "h1", text: "Edit connection"
+      assert_selector "[aria-label='Message text']", text: "Mine"
+      sources(:shop).connections.sole.destroy!
+    end
+  end
+
+  test "Back to a new connection that postie refused shows what the person wrote, also when an older one joins the same two" do
+    connect_github sending("Paid")
+    sign_in_as users(:one)
+    visit new_connection_path
+    select "github", from: "Source"
+    click_on "JavaScript"
+    fill_in "JavaScript", with: "return {"
+    click_on "Create connection"
+    assert_selector "[role=alert]", text: "postie cannot save this flow"
+
+    click_on "Destinations"
+    assert_selector "h1", text: "Destinations"
+    go_back
+    assert_selector "h1", text: "New connection"
+    assert_field "JavaScript", with: "return {"
+  end
+
+  test "a person who goes Back before the answer to Create connection finds the list, and Forward leads to the connection that was made" do
+    connect_github sending("Paid")
+    sign_in_as users(:one)
+    visit connections_path
+    click_on "New connection"
+    select "shop", from: "Source"
+    cdp "Network.enable"
+    cdp "Network.emulateNetworkConditions", offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1
+    click_on "Create connection"
+    go_back
+    assert_selector "h1", text: "Connections"
+    cdp "Network.disable"
+    assert_selector ".list-title", text: "shop to deploys", wait: CATCH_UP
+
+    page.refresh
+    assert_selector "h1", text: "Connections"
+    go_forward
+    assert_selector "h1", text: "Edit connection"
+    assert_equal 1, sources(:shop).connections.count
+  end
+
   test "a user changes the source of a connection, and deletes it" do
     connect_github sending("Paid")
     sign_in_as users(:one)
@@ -1543,6 +1604,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "Updated shop to deploys."
     assert_equal sending("Paid"), Connection.sole.transform
 
+    click_on "Connections"
     click_on "shop to deploys"
     click_on "Delete"
     click_on "Cancel"

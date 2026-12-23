@@ -13,14 +13,17 @@ class ConnectionsController < ApplicationController
   def new
     source_id = params[:source_id] || Event.newest_first.pick(:source_id)
     @connection = Connection.new(source: @sources.find { it.id.to_s == source_id.to_s } || @sources.first, destination: @destinations.find { it.id.to_s == params[:destination_id] } || @destinations.first)
+
     flash.now[:alert] = going_words if going_words
+
+    redirect_to edit_connection_path(made_here) if made_here
   end
 
   def create
     @connection = Connection.new(connection_params)
 
     if made = @connection.save_once
-      redirect_to (FirstRun.new.step.in?(%i[ event message ]) ? root_path : connections_path), notice: "Created #{made.name}.", about: helpers.dom_id(made)
+      redirect_to (first_run? ? root_path : connections_path), notice: "Created #{made.name}.", about: helpers.dom_id(made)
     else
       render :new, status: :unprocessable_content
     end
@@ -31,7 +34,7 @@ class ConnectionsController < ApplicationController
 
   def update
     if @connection.update(connection_params)
-      redirect_to (FirstRun.new.stuck? || repairing?(@connection) ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}.", about: helpers.dom_id(@connection, :change)
+      redirect_to (first_run? || repairing?(@connection) ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}.", about: helpers.dom_id(@connection, :change)
     else
       render :edit, status: :unprocessable_content
     end
@@ -53,6 +56,17 @@ class ConnectionsController < ApplicationController
       @sources = Source.staying.or(Source.where(id: @connection&.source_id)).order(:name)
       @destinations = Destination.staying.or(Destination.where(id: @connection&.destination_id)).order(:name)
     end
+
+    # The connection that was made on the page of this address, as the editor gives it both ends when a person creates one. After
+    # Back or a reload, the form would show the first message again and make a second connection of it.
+    def made_here
+      return unless params[:source_id] && params[:destination_id]
+
+      @made_here ||= Connection.staying.where(source_id: params[:source_id], destination_id: params[:destination_id]).order(:id).last
+    end
+
+    # The wire goes on with a first run once there is a connection.
+    def first_run? = FirstRun.new.step.in?(%i[ event message ])
 
     # An old link can name an end that is about to go, and the form has the others only.
     def going_words
