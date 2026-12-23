@@ -4,7 +4,7 @@
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       align-content: center;
-      column-gap: var(--space-8);
+      column-gap: var(--gap-item);
       min-block-size: var(--control-sm);
       padding-block: var(--space-4);
       border-radius: var(--radius-sm);

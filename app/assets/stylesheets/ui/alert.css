@@ -1,7 +1,7 @@
 @layer components {
   .alert {
     display: flex;
-    gap: var(--space-12);
+    gap: var(--gap-item);
     padding: var(--space-12) var(--space-16);
     border: 1px solid var(--tone-border);
     border-radius: var(--radius-md);
@@ -30,7 +30,7 @@
   .alert-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     margin-block-start: var(--space-8);
   }
 }

@@ -3,7 +3,7 @@
   .card {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: var(--space-12) var(--space-16);
+    gap: var(--gap-group);
     padding: var(--space-16);
     border: 1px solid var(--tone-border);
     border-inline-start-width: var(--space-4);
@@ -21,7 +21,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    gap: var(--space-4);
+    gap: var(--gap-part);
     max-inline-size: var(--space-768);
     overflow-wrap: anywhere;
   }
@@ -46,7 +46,7 @@
   .card-actions {
     display: grid;
     align-content: start;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     max-inline-size: var(--space-240);
 
     & > .button,

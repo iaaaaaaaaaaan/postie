@@ -10,7 +10,8 @@
       "/^--text-/": ["12px", "13px", "14px", "16px", "20px", "24px"],
       "font": ["inherit"],
       "font-size": ["/^var\\(--text-/"],
-      "line-height": ["/^var\\(--line-/"]
+      "line-height": ["/^var\\(--line-/"],
+      "/^(row-|column-)?gap$/": ["/^(0|var\\(--gap-(part|item|group|section)\\))( (0|var\\(--gap-(part|item|group|section)\\)))?$/"]
     },
     "color-named": "never",
     "color-no-hex": true,

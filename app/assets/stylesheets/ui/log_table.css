@@ -33,7 +33,7 @@
   .log-sort {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-4);
+    gap: var(--gap-part);
     min-block-size: var(--target-min);
     color: var(--color-text);
     text-decoration: none;
@@ -117,7 +117,7 @@
     inset-inline-start: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
+    gap: var(--gap-group);
     inline-size: 100cqi;
     padding: var(--space-12);
   }

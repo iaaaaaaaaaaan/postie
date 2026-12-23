@@ -9,7 +9,7 @@
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
     align-items: center;
-    gap: var(--space-8) var(--space-24);
+    gap: var(--gap-item) var(--gap-section);
     padding-block: var(--space-12);
 
     &:first-child {
@@ -55,7 +55,7 @@
   .list-facts {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-4) var(--space-16);
+    gap: var(--gap-part) var(--gap-group);
     color: var(--color-text-muted);
     font-size: var(--text-sm);
     line-height: var(--line-sm);
@@ -76,7 +76,7 @@
   .list-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-8);
+    gap: var(--gap-item);
   }
 
   /* On a phone the button of an item stands above the status that it changes, so it stays under the finger. What
@@ -95,7 +95,7 @@
   @media (width >= 768px) {
     .list {
       grid-template-columns: minmax(0, 1fr) auto auto;
-      column-gap: var(--space-24);
+      column-gap: var(--gap-section);
     }
 
     .list-actions {

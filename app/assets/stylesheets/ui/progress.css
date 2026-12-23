@@ -18,7 +18,7 @@
     display: grid;
     justify-items: center;
     align-content: start;
-    gap: var(--space-4);
+    gap: var(--gap-part);
 
     /* The wire from the step before. */
     &:not(:first-child)::before {

@@ -1,7 +1,7 @@
 @layer components {
   .change-filters {
     display: grid;
-    gap: var(--space-12) var(--space-24);
+    gap: var(--gap-group) var(--gap-section);
 
     .field {
       min-inline-size: 0;
@@ -27,7 +27,7 @@
     flex-wrap: wrap;
     align-items: start;
     justify-content: space-between;
-    gap: var(--space-8) var(--space-24);
+    gap: var(--gap-item) var(--gap-section);
     padding-block: var(--space-12);
     border-block-start: 1px solid var(--color-border);
 
@@ -39,7 +39,7 @@
   .change-words {
     display: grid;
     flex: 1 1 var(--space-224);
-    gap: var(--space-4);
+    gap: var(--gap-part);
     min-inline-size: 0;
     overflow-wrap: anywhere;
 
@@ -71,7 +71,7 @@
   .change-aspects {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-4) var(--space-16);
+    gap: var(--gap-part) var(--gap-group);
     margin: 0;
 
     dt,
@@ -107,7 +107,7 @@
   .last-change {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     min-block-size: var(--target-min);
     color: var(--color-text-muted);
     font-size: var(--text-sm);

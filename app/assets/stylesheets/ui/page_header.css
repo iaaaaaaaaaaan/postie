@@ -4,7 +4,12 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-8) var(--space-16);
+    gap: var(--gap-item) var(--gap-group);
+
+    /* The line under a title belongs to the title. */
+    &:has(+ .newest-change > .last-change, + .line-words) {
+      margin-block-end: calc(var(--gap-item) - var(--gap-group));
+    }
   }
 
   .page-header-title {
@@ -15,6 +20,6 @@
   .page-header-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-8);
+    gap: var(--gap-item);
   }
 }

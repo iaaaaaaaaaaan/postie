@@ -2,7 +2,7 @@
   .brand {
     display: flex;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     font-size: var(--text-lg);
     font-weight: 600;
     line-height: var(--line-lg);

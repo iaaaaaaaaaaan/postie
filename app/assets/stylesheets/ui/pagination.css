@@ -4,7 +4,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: end;
-    gap: var(--space-8);
+    gap: var(--gap-item);
 
     & > .button:last-child {
       flex-direction: row-reverse;

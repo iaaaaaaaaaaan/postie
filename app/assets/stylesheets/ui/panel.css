@@ -10,7 +10,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     padding: var(--space-12) var(--space-16) 0;
   }
 
@@ -23,7 +23,7 @@
   .panel-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-8);
+    gap: var(--gap-item);
   }
 
   .panel-body {
