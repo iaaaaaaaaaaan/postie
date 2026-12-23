@@ -5,7 +5,7 @@ class Changes::UndosController < ApplicationController
     if refusal = Change::Undo.new(change, by: Current.user).run
       redirect_back_or_to changes_path, status: :see_other, alert: refusal
     else
-      redirect_back_or_to changes_path, status: :see_other, notice: undone(change)
+      redirect_back_or_to changes_path, status: :see_other, notice: undone(change), about: helpers.dom_id(change)
     end
   end
 

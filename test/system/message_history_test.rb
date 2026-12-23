@@ -31,15 +31,19 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
     find(".flow-gap", text: "Someone pushed").send_keys " a commit"
     assert_preview "Someone pushed a commit"
+    top = -> { evaluate_script("document.querySelector('.editor-panes').getBoundingClientRect().top + scrollY") }
+    without_notice = top.call
     within(".history-version:last-child") { click_on "Use this version" }
     assert_preview "Pushed by octocat"
     assert_text "The connection changes when you save."
+    assert_operator top.call, :>, without_notice
     assert_equal sending("Someone pushed"), connection.reload.transform
 
     click_on "Back to your draft"
     assert_preview "Someone pushed a commit"
     assert_no_button "Back to your draft"
-    assert_no_text "This version is now the draft."
+    assert_selector ".editor-notice[role=status]", text: "Your draft is back.", visible: :all
+    assert_equal without_notice, top.call, "only a screen reader needs to be told"
 
     within(".history-version:last-child") { click_on "Use this version" }
     assert_preview "Pushed by octocat"

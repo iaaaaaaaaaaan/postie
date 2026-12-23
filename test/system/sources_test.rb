@@ -72,13 +72,13 @@ class SourcesTest < ApplicationSystemTestCase
       visit source_path(source)
       select "GitHub", from: "Check each webhook"
       within(".panel", text: "Signature check") { click_on "Save" }
-      assert_text "postie checks signatures now."
+      assert_text "Signature checks turned on by one@example.com"
       find("summary", text: "The sender has a secret already").click
       assert_field "Secret of the sender"
       find("summary", text: "Replace the secret").click
       select "Works for 7 days more", from: "made_keep"
       click_on "Make a new secret"
-      assert_text "Made a new secret. The old one works for 7 days more."
+      assert_text "Signing secret replaced by one@example.com"
       source.replace_token(keep: 7.days)
       visit source_path(source)
       find("summary", text: "Replace the secret").click
@@ -125,7 +125,7 @@ class SourcesTest < ApplicationSystemTestCase
 
     fill_in "The endpoint's signing secret", with: "whsec_wrong"
     click_on "Save secret"
-    assert_text "Saved the secret."
+    assert_text "Signing secret saved by one@example.com"
     assert_no_text "postie has no secret yet."
     send_signed_webhook source, "whsec_right", type: "invoice.paid"
     page.refresh
@@ -187,27 +187,27 @@ class SourcesTest < ApplicationSystemTestCase
     fill_in "Name", with: "gitlab"
     select "Generic webhook", from: "What sends to it?"
     click_on "Create source"
-    assert_text "Created gitlab."
+    assert_text "Added by one@example.com"
     assert_selector "h1", text: "gitlab"
 
     old_url = find("code", text: "/hooks/").text
     click_on "Replace URL"
     assert_select "The old URL", selected: "Works for 1 day more"
     within("dialog[open]") { click_on "Replace" }
-    assert_text "Replaced the URL of gitlab. The old one works for 1 day more."
+    assert_text "URL replaced by one@example.com"
     assert_selector "code", text: "/hooks/"
     assert_no_text old_url
     assert_text(/The old URL works until \d\d:\d\d on \w+ \d+\.\s+Nothing came by it yet\./)
 
     click_on "Stop it now"
     click_on "Stop it"
-    assert_text "The old URL stopped working."
+    assert_text "Old URL stopped by one@example.com"
     assert_no_text "The old URL works until"
 
     click_on "Edit"
     fill_in "Name", with: "gitlab.com"
     click_on "Save"
-    assert_text "Saved gitlab.com."
+    assert_text "Renamed by one@example.com"
     assert_selector "h1", text: "gitlab.com"
 
     click_on "Delete"

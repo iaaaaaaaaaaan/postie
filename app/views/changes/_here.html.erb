@@ -6,6 +6,7 @@
   <% if going %>
     <%= render "changes/going", change: %>
   <% elsif !only_going %>
+    <%= shows dom_id(thing, :change) if change %>
     <%= render "changes/newest", thing:, change: %>
   <% end %>
 <% end %>

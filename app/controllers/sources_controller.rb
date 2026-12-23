@@ -36,7 +36,7 @@ class SourcesController < ApplicationController
 
   def update
     if @source.update(source_params)
-      redirect_to @source, status: :see_other, notice: "Saved #{@source.name}."
+      redirect_to @source, status: :see_other, notice: "Saved #{@source.name}.", about: helpers.dom_id(@source, :change)
     else
       render :edit, status: :unprocessable_content
     end
@@ -44,7 +44,7 @@ class SourcesController < ApplicationController
 
   def destroy
     @source.delete_later
-    redirect_to sources_path, status: :see_other, notice: "Deleting #{@source.name}. Undo takes that back."
+    redirect_to sources_path, status: :see_other, notice: "Deleting #{@source.name}. Undo takes that back.", about: nil
   end
 
   private

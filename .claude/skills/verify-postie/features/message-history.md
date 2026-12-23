@@ -5,7 +5,7 @@ The editor of a [connection](./connections.md) keeps the last 20 messages that s
 ## Sub-features
 
 - `history-list` shows who saved each version, what changed, and when.
-- `history-use` makes a version the draft, and **Back to your draft** brings back what was there, also after the browser's Back button.
+- `history-use` makes a version the draft, and **Back to your draft** brings back what was there, also after the browser's Back button. The code or the steps above show what came back, so nothing else says it.
 - `history-kind` says when a version was made for another kind of destination.
 - `shape-lost` says which field is gone, and what became of the messages.
 - `shape-half` stays open after a save with which the message still misses something, sends nothing, or has a new blank.

@@ -11,7 +11,7 @@ class Sources::SamplesController < ApplicationController
       event.answered
       redirect_back_or_to source, status: :see_other, notice: "Sent a sample. It is event #{event.id}.", about: helpers.dom_id(event)
     in Source::Intake::Refusal(status:, reason:) if forged
-      redirect_back_or_to source, status: :see_other, notice: "Sent one with a wrong signature. postie answered #{status} and kept no event."
+      redirect_back_or_to source, status: :see_other, notice: "Sent one with a wrong signature. postie answered #{status} and kept no event.", about: nil
     in Source::Intake::Refusal(status:, reason:)
       redirect_back_or_to source, status: :see_other, alert: "postie answered #{status} to the sample. #{reason}"
     end

@@ -5,6 +5,6 @@ class Destinations::SigningSecretsController < ApplicationController
 
     destination.replace_signing_secret
 
-    redirect_to edit_destination_path(destination), status: :see_other, notice: "Replaced the signing secret of #{destination.name}."
+    redirect_to edit_destination_path(destination), status: :see_other, notice: "Replaced the signing secret of #{destination.name}.", about: helpers.dom_id(destination, :change)
   end
 end

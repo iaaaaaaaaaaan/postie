@@ -80,7 +80,7 @@ class WatchesTest < ApplicationSystemTestCase
     assert_no_button "Watch it"
     click_on "Look again"
     click_on "Watch it"
-    assert_text "Created Deploys."
+    assert_text "Added by one@example.com"
 
     refresh
     buttons = -> { [ "Check now", "Edit", "Delete" ].map { find(:link_or_button, it).native.location.y } }
@@ -112,7 +112,7 @@ class WatchesTest < ApplicationSystemTestCase
     assert_text "When you save, postie only notes what is there at that moment."
     click_on "Save"
 
-    assert_text "Saved Deploys."
+    assert_text "Watched URL changed by one@example.com"
     assert_text "every 60 minutes"
     assert_equal [ "Bearer t0ken" ], Array.new(@site.requests.size) { @site.requests.pop.headers["authorization"] }.uniq
     assert_empty watch.source.events

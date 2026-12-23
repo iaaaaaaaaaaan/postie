@@ -98,7 +98,7 @@ class FailuresTest < ApplicationSystemTestCase
 
     click_on "No longer needed"
     within("dialog[open]") { click_on "No longer needed" }
-    assert_selector ".alert", text: "1 delivery of #deploys no longer counts as failed."
+    assert_selector ".line", text: "Not needed"
     assert_no_selector ".card"
   end
 
@@ -187,7 +187,7 @@ class FailuresTest < ApplicationSystemTestCase
     assert_current_path new_resend_path, ignore_query: true
     click_on "Send again"
     assert_current_path root_path
-    assert_text "Sending 1 delivery again."
+    assert_text "Sent again by one@example.com, now"
     assert Delivery.sole.pending?
   ensure
     cdp "Emulation.setScriptExecutionDisabled", value: false
