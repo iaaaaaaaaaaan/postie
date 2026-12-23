@@ -536,8 +536,24 @@
 
     summary::after {
       position: absolute;
-      inset: 0;
+      inset-block: 0;
+      inset-inline: 0 calc(var(--space-16) * -1);
       content: "";
+    }
+
+    /* All of the line is the button, with the chevron after it, so the ring goes round both. */
+    summary:focus-visible {
+      outline: none;
+
+      &::after {
+        outline: 2px solid var(--color-focus);
+        outline-offset: 2px;
+        border-radius: var(--radius-sm);
+      }
+    }
+
+    &:hover strong {
+      text-decoration: underline;
     }
 
     .menu-panel {

@@ -156,8 +156,8 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
     find(".beacon-waits").click
     click_on "GitHub"
-    assert_text "postie waits for GitHub now."
     assert_text "Listening for the first webhook from GitHub"
+    assert_no_selector "#flash-notice"
     assert_text "In the settings of a repository on GitHub, open Webhooks"
 
     page.refresh
@@ -184,9 +184,26 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     summary.send_keys :tab
     page.driver.browser.switch_to.active_element.send_keys :enter
 
-    assert_text "postie waits for GitHub now."
+    assert_text "Listening for the first webhook from GitHub"
     assert_no_selector ".menu-item"
     assert_equal "Not GitHub? Pick another service", page.evaluate_script("document.activeElement.textContent").squish
+  end
+
+  test "a double click on another service falls on the list, and not on what is under it" do
+    Source.create!(name: "Stripe", kind: "stripe")
+    sign_in_as users(:one)
+    find(".beacon-waits").click
+    execute_script <<~JS
+      addEventListener("turbo:submit-start", ({ detail }) => {
+        const { x, y, width, height } = detail.formSubmission.submitter.getBoundingClientRect()
+        setTimeout(() => sessionStorage.under = Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest(".menu-panel")))
+      }, { once: true })
+    JS
+
+    click_on "Uptime check"
+
+    assert_text "Listening for the first webhook from Uptime check"
+    assert_equal "true", evaluate_script("sessionStorage.under")
   end
 
   test "without JavaScript, a person picks another service too" do

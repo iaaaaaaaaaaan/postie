@@ -10,7 +10,7 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
   test "update changes the service of the source that waits, and its name with it, and keeps the URL and the verify token" do
     before = @source.slice(:id, :token, :verify_token)
 
-    { "meta" => [ "Meta", "meta", "postie waits for Meta now." ], "" => [ "Webhooks", nil, "postie waits for any service now." ], "github" => [ "GitHub", "github", "postie waits for GitHub now." ] }.each do |kind, expected|
+    { "meta" => [ "Meta", "meta", nil ], "" => [ "Webhooks", nil, nil ], "github" => [ "GitHub", "github", nil ] }.each do |kind, expected|
       change_to kind
 
       assert_redirected_to root_path
@@ -44,7 +44,7 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
     change_to "github"
 
     assert_equal [ nil, nil ], source.values_at(:signature_check, :signing_secret)
-    assert_equal "postie waits for GitHub now. It checks no signatures, because that check was for another service.", flash[:notice]
+    assert_equal "postie checks no signatures now, because that check was for another service.", flash[:notice]
     assert_instance_of Event, source.receive(source.sample(source.sender))
   end
 
@@ -55,7 +55,7 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
     change_to "stripe"
 
     assert_equal [ "stripe", "whsec_right" ], source.values_at(:signature_check, :signing_secret)
-    assert_equal "postie waits for Stripe now.", flash[:notice]
+    assert_nil flash[:notice]
   end
 
   test "update leaves a source with an event as it is" do
