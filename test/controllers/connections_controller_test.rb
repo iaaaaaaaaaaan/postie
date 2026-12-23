@@ -204,12 +204,13 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to connections_path
   end
 
-  test "update leads to the wire while it waits for a first message that did not arrive" do
-    receive_event(@source, { @connection => :failed })
+  test "update leads to the wire while it waits for a first event or a first message, also for one that did not arrive" do
+    [ -> { Event.destroy_all }, -> { receive_event(@source) }, -> { receive_event(@source, { @connection => :failed }) } ].each do |wait|
+      wait.call
+      patch connection_path(@connection), params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Paid").to_json } }
 
-    patch connection_path(@connection), params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Paid").to_json } }
-
-    assert_redirected_to root_path
+      assert_redirected_to root_path
+    end
   end
 
   test "new starts with the ends that a link names" do
@@ -223,19 +224,37 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "new says that the two are connected already, and leads to the connections that join them" do
-    said = ->(source) do
-      get new_connection_path(source_id: source, destination_id: @destination)
+    said = -> do
+      get new_connection_path
       css_select("main .alert").filter_map { |alert| [ alert.at_css(".alert-title").text, alert.at_css("a")["href"] ] if alert.at_css("a") }
     end
 
-    assert_empty said.(sources(:shop))
-    assert_equal [ [ "github is already connected to deploys.", edit_connection_path(@connection) ] ], said.(@source)
+    assert_equal [ [ "github is already connected to deploys.", edit_connection_path(@connection) ] ], said.call
 
     other = Connection.create!(source: @source, destination: @destination, transform: sending("Paid"))
-    assert_equal [ [ "github is already connected to deploys.", connections_path ] ], said.(@source)
+    assert_equal [ [ "github is already connected to deploys.", connections_path ] ], said.call
 
     [ @connection, other ].each(&:delete_later)
-    assert_empty said.(@source)
+    assert_empty said.call
+  end
+
+  test "new leads to the connection made last when its address names both of its ends, as after Back" do
+    named = { source_id: @source, destination_id: @destination }
+    get new_connection_path(named)
+    assert_redirected_to edit_connection_path(@connection)
+
+    other = Connection.create!(source: @source, destination: @destination, transform: sending("Paid"))
+    get new_connection_path(named)
+    assert_redirected_to edit_connection_path(other)
+
+    [ named.slice(:destination_id), named.slice(:source_id), { **named, destination_id: 0 } ].each do |address|
+      get new_connection_path(address)
+      assert_response :success
+    end
+
+    [ @connection, other ].each(&:delete_later)
+    get new_connection_path(named)
+    assert_response :success
   end
 
   test "new starts with the source that sent last" do
@@ -261,7 +280,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       [ @source, @destination ].each { it.update!(name: character * Nameable::LONGEST_NAME) }
       patch connection_path(@connection), params: { connection: { transform: sending("Hello").to_json } }
 
-      assert_redirected_to connections_path
+      assert_redirected_to root_path
       follow_redirect!
       assert_select "[role=status]", /Updated #{character}{150} to #{character}{150}\./
     end
@@ -288,6 +307,8 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update changes a connection" do
+    receive_event(@source, { @connection => :delivered })
+
     get edit_connection_path(@connection)
     assert_equal sending("Hello"), transform_in_form
 

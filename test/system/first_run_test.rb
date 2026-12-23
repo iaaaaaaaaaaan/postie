@@ -196,7 +196,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     end
   end
 
-  test "a person who goes Back and sends each form again has one of each, and Slack gets each message once" do
+  test "a person who goes Back to each form has one of each, with their own message, and Slack gets each message once" do
     source = source_with_an_event
     sign_in_as users(:one)
     click_on "Slack"
@@ -205,18 +205,22 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       create_destination
       assert_text "Created billing."
       assert_equal [ "billing" ], find_field("Destination").all("option").map(&:text)
-      time.zero? ? page.go_back : click_on("Create connection")
+      page.go_back if time.zero?
     end
+    find("[aria-label='Message text']", match: :first).send_keys :end, "says "
+    assert_selector ".output-message-body", text: "Stripe says invoice.paid"
+    click_on "Create connection"
 
     assert_selector ".beacon", text: "Stripe is connected to billing"
     page.go_back
-    assert_selector ".alert", text: "Stripe is already connected to billing."
-    click_on "Create connection"
+    assert_selector "h1", text: "Edit connection"
+    assert_selector ".output-message-body", text: "Stripe says invoice.paid"
+    click_on "Save"
     assert_selector ".beacon", text: "Stripe is connected to billing"
 
     source.receive(Webhook.new(body: { id: "evt_2", object: "event", type: "invoice.payment_failed" }.to_json))
     deliver
-    assert_equal [ "Stripe invoice.payment_failed · evt_2" ], messages
+    assert_equal [ "Stripe says invoice.payment_failed · evt_2" ], messages
   end
 
   test "a person who reloads before the answer to each form, and sends it again, has one of each, and Slack gets each message once" do
@@ -230,7 +234,8 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_equal [ "billing" ], find_field("Destination").all("option").map(&:text)
 
     reload_before_the_answer_to("Create connection") { Connection.count }
-    click_on "Create connection"
+    page.refresh # The page before can be from before there was a connection.
+    click_on "Save"
     assert_selector ".beacon", text: "Stripe is connected to billing"
 
     source.receive(Webhook.new(body: { id: "evt_2", object: "event", type: "invoice.payment_failed" }.to_json))
@@ -543,7 +548,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_design "first run #{label}, its message", lacking: [ "scroll regions" ]
 
       connection = Connection.create!(source:, destination:, transform: sending("Hello"))
-      visit new_connection_path(source_id: source.id, destination_id: destination.id)
+      visit new_connection_path
       assert_selector ".alert", text: "is already connected to"
       assert_design "first run #{label}, its message again", lacking: [ "scroll regions" ]
 
@@ -579,12 +584,12 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       click_on "Create destination"
     end
 
-    # The page has the form again, though postie made what the first press asked for.
+    # The page can have the form again, though postie made what the first press asked for.
     def reload_before_the_answer_to(button)
       made = yield
       page.execute_script "arguments[0].click(); setTimeout(() => location.reload(), 5)", find_button(button)
       Timeout.timeout(10) { sleep 0.05 until yield > made }
-      assert_button button
+      assert_selector "h1", text: /connection|destination/
     end
 
     def messages
