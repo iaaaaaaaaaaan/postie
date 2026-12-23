@@ -15,6 +15,11 @@ export default class extends Controller {
     setTimeout(() => this.clear(), 2000)
   }
 
+  // "Copied" stays when the page reads itself again.
+  keep(event) {
+    event.preventDefault()
+  }
+
   clear() {
     this.statusTarget.textContent = ""
   }

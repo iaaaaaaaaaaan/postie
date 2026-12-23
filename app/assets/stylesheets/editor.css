@@ -50,7 +50,8 @@
     }
   }
 
-  .editor-form {
+  .editor-form,
+  .editor-alarm {
     display: contents;
   }
 
@@ -802,6 +803,7 @@
   }
 
   .editor-history {
+    display: block;
     margin-block-start: var(--space-16);
 
     [hidden] {

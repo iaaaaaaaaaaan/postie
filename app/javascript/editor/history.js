@@ -5,14 +5,18 @@ export class History {
   constructor(editor, element, { kept = [], known = [] } = {}) {
     this.editor = editor
     this.element = element
-    this.rows = [ ...element.querySelectorAll("[data-version]") ]
     this.back = element.querySelector("[data-back]")
     this.kept = kept // what the editor held, the last one at the end
     this.known = known // the draft that each version made here, the last one first
-    // The pane scrolls by itself, so the versions would open below its edge.
-    element.querySelector("details")?.addEventListener("toggle", ({ target }) => target.open && target.scrollIntoView({ block: "nearest" }))
+    // The pane scrolls by itself, so the versions would open below its edge. The first of them can come later.
+    element.addEventListener("toggle", ({ target }) => target.open && target.scrollIntoView({ block: "nearest" }), { capture: true })
     const { saved } = element.dataset
-    if (saved && !known.length) this.remember(this.rows[0], editor.draftOf(JSON.parse(saved)))
+    if (saved && !known.length) this.remember(element, editor.draftOf(JSON.parse(saved)))
+  }
+
+  // The page brings the versions that others save meanwhile.
+  get rows() {
+    return [ ...this.element.querySelectorAll("[data-version]") ]
   }
 
   // The version that the draft still is.

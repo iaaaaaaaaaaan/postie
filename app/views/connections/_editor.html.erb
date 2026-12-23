@@ -6,7 +6,7 @@
 <% transform = connection.transform.is_a?(Hash) ? connection.transform : starter %>
 <% lost = connection.lost_fields.select { it.closed_at.nil? } %>
 <%= tag.div class: "editor", data: {
-      controller: "transform-editor", pane: "flow", live_target: "own", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit",
+      controller: "transform-editor", pane: "flow", live_target: "own", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit turbo:morph@document->transform-editor#renderDraft",
       transform_editor_starter_value: connection.new_record? && transform == starter, transform_editor_people_value: Handle.directory, transform_editor_refused_value: connection.errors.any?,
       transform_editor_lost_value: lost.reject(&:settled?).map(&:last_event_id).max, transform_editor_moved_value: LostField.innermost(lost).filter_map { [ it.path, it.moved_to ] if it.moved_to }.to_h
     } do %>
@@ -40,7 +40,8 @@
   <template data-transform-editor-target="refusal">
     <div id="connection_transform_error" role="alert"><%= render "ui/alert", title: "postie cannot save this flow", body: "The transform is larger than #{Transform::MAX_SIZE / 1.kilobyte} KB.", tone: :danger %></div>
   </template>
-  <%= render("connections/lost_fields", connection:) if connection.persisted? %>
+  <%# A frame, so a field that goes missing meanwhile shows up here too. %>
+  <%= turbo_frame_tag(connection, :lost_fields, class: "editor-alarm", target: "_top") { render("connections/lost_fields", connection:) } if connection.persisted? %>
   <p class="editor-notice" role="status" data-transform-editor-target="notice"></p>
 
   <div class="editor-tabs" role="tablist" aria-label="Panes" data-action="keydown->transform-editor#moveTab">

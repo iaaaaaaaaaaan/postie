@@ -159,6 +159,18 @@ class EventsTest < ApplicationSystemTestCase
     assert_no_button "No longer needed"
   end
 
+  test "Copied stays when the page reads itself again" do
+    sign_in_as users(:one)
+    visit event_path(@event)
+    # Here the word stays for a minute, so it is not gone by itself before the page has read itself again.
+    page.execute_script "const { setTimeout } = window; window.setTimeout = (run, time) => setTimeout(run, time === 2000 ? 60_000 : time)"
+
+    click_on "Copy", match: :first
+    assert_text "Copied"
+    read_again
+    assert_text "Copied"
+  end
+
   private
     def create_delivery(event, attempts, **)
       destination = Destination::Slack.create!(name: LONG_NAME, webhook_url: "http://127.0.0.1:9/a")

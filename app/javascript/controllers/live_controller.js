@@ -208,21 +208,30 @@ export default class extends Controller {
 
   // What a person types, opens or points at is theirs, and so is all that they work on, but for the frames in it.
   spareElement(event) {
-    const element = event.target
-    const own = !element.closest("turbo-frame") && this.ownTargets.some((target) => target !== element && target.contains(element))
+    const { target: element, detail: { newElement } } = event
+    const own = this.ownTargets.includes(element)
     const focused = element === document.activeElement && element.matches("input, select")
     const typed = element.matches("input") && element.value !== element.defaultValue
-    const held = element === this.line && !event.detail.newElement
+    const held = element === this.line && !newElement
 
     if (own || focused || (this.started && (typed || held))) event.preventDefault()
+    if (own && newElement) this.refreshFrames(element, newElement)
+  }
+
+  // By their ids, since a script can have moved them to another place than the one that they have in the page that comes.
+  refreshFrames(element, newElement) {
+    for (const newFrame of newElement.querySelectorAll("turbo-frame")) {
+      const frame = element.querySelector(`#${newFrame.id}`)
+      if (frame) Turbo.morphElements(frame, newFrame)
+    }
   }
 
   // The stream says itself whether it is connected. The page that comes never says so.
   spareAttribute(event) {
     const { target, detail: { attributeName } } = event
-    const opened = attributeName === "open" && this.touched.has(target)
+    const opened = attributeName === "open" && (this.touched.has(target) || this.ownTargets.some((own) => own.contains(target)))
     const connected = attributeName === "connected" && target === this.streamTarget
-    if (opened || connected || this.ownTargets.includes(target)) event.preventDefault()
+    if (opened || connected) event.preventDefault()
   }
 
   touch(event) {
