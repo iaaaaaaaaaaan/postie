@@ -3,7 +3,7 @@
   <figcaption class="code-block-header">
     <%= title %>
     <span class="code-block-copy">
-      <span role="status" data-clipboard-target="status"></span>
+      <span role="status" data-clipboard-target="status" data-action="turbo:before-morph-element->clipboard#keep"></span>
       <%= ui_button "Copy", size: :sm, icon: :copy, data: { action: "clipboard#copy" } %>
     </span>
   </figcaption>

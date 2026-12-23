@@ -99,6 +99,41 @@ class MessageHistoryTest < ApplicationSystemTestCase
     end
   end
 
+  test "a version that someone else saves shows up in the history that a person has open, and their draft stays" do
+    connection = connect_as users(:one), "First"
+    save_as users(:one), connection, "Second"
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("summary", text: "History 1 earlier version").click
+    save_as users(:two), connection, "Third"
+    assert_selector "summary", text: "History 2 earlier versions", wait: CATCH_UP
+    assert_equal [ "Saved, Use this version", "In the draft", "Use this version" ], versions_shown.map(&:last)
+
+    find(".flow-gap", text: "Second").send_keys " draft", :left
+    save_as users(:two), connection, "Fourth"
+    assert_selector "summary", text: "History 3 earlier versions", wait: CATCH_UP
+    assert_equal [ "two@example.com changed the message", "Saved, Use this version" ], versions_shown.first
+    send_keys "ef"
+    assert_preview "Second drafeft"
+    use_version 1
+    assert_preview "Fourth"
+    click_on "Back to your draft"
+    assert_preview "Second drafeft"
+  end
+
+  test "a person sees one history, also when the page has a comment around each view, as in development" do
+    connection = connect_as users(:one), "First"
+    save_as users(:one), connection, "Second"
+    sign_in_as users(:one)
+
+    with_annotated_views do
+      visit edit_connection_path(connection)
+      read_again
+      assert_selector "summary", text: "History 1 earlier version", count: 1
+    end
+  end
+
   test "code that a person wrote stays behind the steps, and comes back" do
     connection = connect_as users(:one), "First"
     save_as users(:one), connection, "Second"
@@ -250,6 +285,23 @@ class MessageHistoryTest < ApplicationSystemTestCase
     connection.pause
 
     assert_selector ".editor-state", text: /Paused.*Resume/m, wait: CATCH_UP
+  end
+
+  test "a field that goes missing while the editor is open shows up above the message, until someone knows of it" do
+    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+    read_again
+    lose_sender
+
+    assert_text "A field is missing from the events of github", wait: CATCH_UP
+    assert_selector ".flow-gap", text: "By"
+    click_on "Use actor.login instead"
+    read_again
+    assert_button "Use actor.login instead", disabled: true
+    connection.lost_fields.each(&:close)
+    assert_no_text "A field is missing", wait: CATCH_UP
+    assert_equal "body.actor.login", draft["steps"][0]["fields"]["text"].find { it["t"] == "value" }.dig("value", "path")
   end
 
   test "a field that moved is one press away in the draft, and a save settles it" do
@@ -404,6 +456,15 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
     def save_as(user, connection, *parts)
       Current.set(session: user.sessions.create!) { connection.update!(transform: sending(*parts)) }
+    end
+
+    def with_annotated_views
+      ActionView::Base.annotate_rendered_view_with_filenames = true
+      ActionView::LookupContext::DetailsKey.clear
+      yield
+    ensure
+      ActionView::Base.annotate_rendered_view_with_filenames = false
+      ActionView::LookupContext::DetailsKey.clear
     end
 
     def use_version(nth)
