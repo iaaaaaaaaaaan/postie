@@ -31,6 +31,13 @@ class RecurringTest < ActiveSupport::TestCase
       assert_equal "47 * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
     end
 
+    test "the queue deletes old events every hour in #{environment}" do
+      task = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).dig(environment, "expire_events")
+
+      assert_equal "Event.expire", task["command"]
+      assert_equal "57 * * * *", Fugit.parse(task["schedule"], multi: :fail).to_cron_s
+    end
+
     test "the queue judges the shapes of new events every minute in #{environment}" do
       task = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).dig(environment, "judge_shapes")
 

@@ -121,7 +121,9 @@ module WireHelper
   def wire_rate
     minute = Event.where(created_at: 1.minute.ago..).count
 
-    minute.positive? ? "#{pluralize(number_with_delimiter(minute), "event")} in the last minute" : "Last event #{ago(Event.maximum(:created_at))}"
+    if minute.positive? then "#{pluralize(number_with_delimiter(minute), "event")} in the last minute"
+    elsif last = Event.maximum(:created_at) then "Last event #{ago(last)}"
+    end
   end
 
   # Each kind of line draws itself with its own partial.
@@ -262,11 +264,13 @@ module WireHelper
       { title: "Nothing needs you.", body: "Every delivery here was delivered or skipped.", icon: :check_circle,
         action: ui_button("Show every event", href: root_path(wire.with(attention: nil)), data: { turbo_action: "replace" }) }
     elsif wire.before
-      { title: "There is no older event." }
+      { title: "There is no older event.", body: "postie keeps an event for #{Event::KEPT_FOR.inspect}." }
     elsif wire.cause # such as an outage, whose deliveries wait and do not fail
       { title: "No event failed at #{wire.cause.target.name}.", action: ui_button("Show every event", href: root_path(wire.with(cause_id: nil)), data: { turbo_action: "replace" }) }
+    elsif wire.source
+      { title: "No event from this source #{so_far wire.source}.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
     else
-      { title: "No event from this source yet.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
+      { title: "No event in the last #{Event::KEPT_FOR.inspect}.", body: "postie keeps none for longer. The next one shows up here by itself.", action: ui_button("See the sources", href: sources_path) }
     end
   end
 end

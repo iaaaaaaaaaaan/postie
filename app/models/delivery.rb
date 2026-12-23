@@ -38,9 +38,9 @@ class Delivery < ApplicationRecord
     end
   end
 
-  # The bytes of the body of the event, told without loading it.
+  # The bytes of the body of the event, told without loading it. None are left when the event expired a moment ago.
   def event_bytes
-    @event_bytes ||= Event.where(id: event_id).pick(Arel.sql("octet_length(body)"))
+    @event_bytes ||= Event.where(id: event_id).pick(Arel.sql("octet_length(body)")).to_i
   end
 
   # Why it waits while it is pending: its connection is :paused, its destination is :throttled or :down, or it waits for

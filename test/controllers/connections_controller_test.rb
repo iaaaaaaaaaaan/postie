@@ -24,8 +24,8 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "paused" => [ -> { pause }, 0, "Paused", "New events wait here until you resume.", "Resume" ],
-    "paused with deliveries" => [ -> { pause }, 3, "Paused · 3 held", "3 deliveries wait here, and new events join them.", "Resume and send 3" ],
+    "paused" => [ -> { pause }, 0, "Paused", "New events wait here until you resume, each for up to 90 days.", "Resume" ],
+    "paused with deliveries" => [ -> { pause }, 3, "Paused · 3 held", "3 deliveries wait here, and new events join them, each for up to 90 days.", "Resume and send 3" ],
     "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") }, 36, "Retrying · 36 held",
       "deploys down since 09:00 UTC. Holding 36. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", "Pause" ],
     "down since the day before" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 18, 21), last_answer: "Slack did not answer in time.") }, 0, "Retrying",
@@ -77,7 +77,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   test "the list and the page of a connection say what Pause does before a person presses it" do
     [ connections_path, edit_connection_path(@connection) ].each do |path|
       get path
-      assert_select "#pause-hint", "Pause holds new events here until you resume. None is lost."
+      assert_select "#pause-hint", "Pause holds new events here until you resume, each for up to 90 days. None is lost before that."
       assert_select "button[aria-describedby=pause-hint]", "Pause"
     end
 

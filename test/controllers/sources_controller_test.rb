@@ -116,6 +116,10 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".empty-state", /No events yet.*Send a webhook/m
     assert_select "a", text: "All events", count: 0
+
+    @source.update_columns(created_at: 91.days.ago)
+    get source_path(@source)
+    assert_select ".empty-state-title", "No events in the last 90 days"
   end
 
   test "show says how to set up the sender, and offers the sample of its kind" do

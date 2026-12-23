@@ -3,6 +3,6 @@
   <% if events.any? %>
     <%= render "events/table", events: events %>
   <% else %>
-    <%= render "ui/empty_state", icon: :events, title: "No events yet", body: hint %>
+    <%= render "ui/empty_state", icon: :events, title: "No events #{so_far source}", body: hint %>
   <% end %>
 <% end %>

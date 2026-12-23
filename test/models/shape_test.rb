@@ -676,6 +676,25 @@ class ShapeTest < ActiveSupport::TestCase
     assert_equal "Restart 58", Event.find(lost.last_had_id).payload["repair"]
   end
 
+  test "a lost field goes with the last event that had it, and new events without it do not bring it back" do
+    connection, other = connect("sender.login"), connect("sender.login")
+    stream_to(@source, :github, 100, random: Random.new(1), only: %w[ push ]) { |payload, n| n < 95 ? payload : RENAMED.call(payload, n) }
+    judge
+    connection.lost_fields.sole.close
+    last_had = Event.find(other.lost_fields.sole.last_had_id)
+
+    travel_to last_had.created_at + 90.days
+    Event.expire
+    assert_equal 2, LostField.count
+
+    travel 1.second
+    Event.expire
+    assert_empty LostField.all
+    send_next(5, %w[ push ], &RENAMED)
+    judge
+    assert_empty LostField.all
+  end
+
   test "a connection that moves to another source forgets what the first one lost" do
     connection = connect("sender.login")
     stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : RENAMED.call(payload, n) }

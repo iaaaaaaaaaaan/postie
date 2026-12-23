@@ -207,7 +207,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "the words of a card over one failure speak of one" do
     receive_event(@github, { @deploys => :failed })
     get root_path
-    assert_select "dialog p", "It counts as failed no longer, and #deploys never gets it. postie keeps the event, and you can still send it again from its page."
+    assert_select "dialog p", "It counts as failed no longer, and #deploys never gets it. postie keeps the event until it is 90 days old, and you can still send it again from its page."
 
     post cause_check_path(cause)
     follow_redirect!
@@ -422,7 +422,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "what arrived after a check stays on the wire for ten minutes, and what nobody needs does not" do
     receive_event(@github, { @deploys => :failed })
     arrived = cause
-    Delivery.update_all(status: "delivered")
+    Delivery.update_all(status: "delivered", delivered_at: Time.current)
     Cause.settle
     receive_event(@github, { connect(@github, "#eng") => :failed })
     cause.dismiss(by: users(:one), failed_until: Time.current)
@@ -451,7 +451,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     gave_up.each { find_cause(it) }
     assert_not_equal outage, cause
     travel 1.hour
-    gave_up.first.update!(status: :delivered)
+    gave_up.first.update!(status: :delivered, delivered_at: Time.current)
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
     get root_path
     assert_equal "1 delivery that had failed arrived. Settled now.", cards.sole.at_css("p").text.squish
@@ -472,6 +472,45 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [ "github to #eng has not sent what failed before it came here" ], cards.map { it.at_css("h2").text }
     assert_select ".card", { text: /#deploys delivers again/, count: 0 }
+  end
+
+  test "a failure that nobody repaired goes with its event, and that is no news" do
+    destination = @deploys.destination
+    destination.update_columns(health: "down", failing_since: 3.hours.ago)
+    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { find_cause(it) }
+    destination.hear(Delivery.last, Destination::Delivered.new(exchange: nil), Time.current)
+    get root_path
+    assert_equal [ "#deploys was down too long" ], cards.map { it.at_css("h2").text }
+
+    travel 91.days
+    sign_in_as users(:one)
+    Event.expire
+    receive_event(@github, { @deploys => :delivered })
+    2.times do
+      get root_path
+      assert_select "h1", "The wire"
+      assert_empty cards
+      Delivery.recover
+    end
+    assert_empty Cause.unsettled
+  end
+
+  test "a failure that expires is no news, though another of its cause arrived weeks ago" do
+    first, second = 2.times.map { receive_event(@github, { @deploys => :failed }).deliveries.sole }
+    travel 60.days
+    second.update!(status: :delivered, delivered_at: Time.current)
+
+    travel 30.days + 1.minute
+    second.event.update_columns(created_at: 1.day.ago)
+    sign_in_as users(:one)
+    Event.expire
+    Delivery.recover
+    get root_path
+
+    assert_equal [ second ], first.cause.deliveries
+    assert_select "h1", "The wire"
+    assert_empty cards
+    assert_empty Cause.unsettled
   end
 
   test "a repair leads back to the wire, and any other change to its list" do

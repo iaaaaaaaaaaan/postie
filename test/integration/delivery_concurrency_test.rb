@@ -1,11 +1,13 @@
 require "test_helper"
 require "test_helpers/slack_test_helper"
 require "test_helpers/endpoint_test_helper"
+require "test_helpers/lock_test_helper"
 
 class DeliveryConcurrencyTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
   include SlackTestHelper
   include EndpointTestHelper
+  include LockTestHelper
 
   self.use_transactional_tests = false
 
@@ -131,6 +133,29 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     assert_empty @slack.messages
   ensure
     Delivery.define_singleton_method(:waiting, waiting)
+  end
+
+  test "an event that expires while its message is on its way goes once the answer is there, and no webhook waits for that" do
+    old = @delivery.event
+    old.update_columns(created_at: 91.days.ago)
+    destination.line_up
+    job = Thread.new { LineJob.perform_now(destination.id) }
+    assert @slack.messages.pop(timeout: 5), "the job sends no message"
+
+    expiry = Thread.new { Event.expire }
+    wait_until_blocked(1)
+    receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
+    assert receipt.join(5), "the webhook waits for the expiry"
+    assert_equal [ @delivery.connection ], receipt.value.deliveries.map(&:connection)
+    assert Delivery.exists?(@delivery.id)
+
+    @gate.close
+    assert_nothing_raised { [ job, expiry ].each(&:value) }
+    assert_not Event.exists?(old.id)
+    assert_empty Attempt.where(delivery_id: @delivery.id)
+    assert_empty @slack.messages
+  ensure
+    receipt&.value&.destroy!
   end
 
   private

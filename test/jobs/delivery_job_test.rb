@@ -433,6 +433,18 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal [ [ lost.id ] ], enqueued_jobs.map { it[:args] }
   end
 
+  test "recovery goes on with the other deliveries when the event of one expires meanwhile" do
+    connect sources(:github), "http://127.0.0.1:1/services/deploys"
+    first, expiring, last = [ 1.minute.ago, 91.days.ago, 1.minute.ago ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it).deliveries.sole }
+    clear_enqueued_jobs
+
+    travel 5.minutes + 1.second
+    ActiveSupport::Notifications.subscribed(->(*) { Event.expire }, "enqueue.active_job") { Delivery.recover }
+
+    assert_not Delivery.exists?(expiring.id)
+    assert_equal [ first.id, last.id ], enqueued_jobs.flat_map { it[:args] } - [ expiring.id ]
+  end
+
   test "an event too large to transform fails in words, and postie neither loads it nor sends it" do
     slack = start_slack
     connect sources(:github), "#{slack.url}/services/deploys"

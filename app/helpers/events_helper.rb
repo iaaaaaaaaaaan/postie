@@ -4,6 +4,11 @@ module EventsHelper
     shown_time (record.refused_at if record.has_attribute?(:refused_at)) || record.created_at, :date_and_second
   end
 
+  # The end of a sentence about a source without an event. An older one can have had some.
+  def so_far(source)
+    source.created_at.before?(Event::KEPT_FOR.ago) ? "in the last #{Event::KEPT_FOR.inspect}" : "yet"
+  end
+
   # JSON::Fragment keeps a number as it was sent, such as 10.00.
   def pretty_payload(event)
     return pretty_start(event.shown_start) unless event.shown_whole?

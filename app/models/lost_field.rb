@@ -12,6 +12,7 @@ class LostField < ApplicationRecord
 
   belongs_to :connection
   belongs_to :version, class_name: "Connection::Version", optional: true
+  belongs_to :last_had, class_name: "Event", optional: true
 
   enum :standing, %w[ missed silent failing blank unknown settled ].index_by(&:itself), default: :missed
 

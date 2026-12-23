@@ -1,5 +1,6 @@
 # How far a new postie is on its way to a first message. It is read from what postie has and kept nowhere, so a postie
-# that has sent a message is past it, and one without a source starts again.
+# that has sent a message is past it, and one without a source starts again. A message goes with its event, so a source
+# that is older than any event can have sent one, and then the first run is over too.
 class FirstRun
   # How long the first message is news.
   NEWS = 1.hour
@@ -8,7 +9,7 @@ class FirstRun
   # is :done for a while, and then the first run is :over.
   def step
     @step ||=
-      if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) then :over
+      if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) || sources.exists?(created_at: ...Event::KEPT_FOR.ago) then :over
       elsif message then :done
       elsif sources.none? then :source
       elsif connection.nil? then newest_id ? :place : :event

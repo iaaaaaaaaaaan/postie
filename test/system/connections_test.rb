@@ -289,7 +289,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit connections_path
     click_on "Pause"
-    assert_text "New events wait here until you resume."
+    assert_text "New events wait here until you resume, each for up to 90 days."
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
     2.times { sources(:github).events.create!(headers: {}, body: "{}") }
     perform_enqueued_jobs
@@ -378,7 +378,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Saved not yet"
     click_on "Pause"
     assert_button "Resume"
-    assert_text "New events wait here until you resume."
+    assert_text "New events wait here until you resume, each for up to 90 days."
     assert connection.reload.paused?
     assert_selector ".output-message-body", text: "Saved not yet"
     assert_selector "button[aria-label='Resume, github to deploys']:focus"

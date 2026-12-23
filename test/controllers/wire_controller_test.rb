@@ -472,8 +472,8 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") } =>
         [ "Retrying 2 held", "eng down since 09:00 UTC. Holding 2. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable." ],
       -> { destination.update_columns(health: "catching_up") } => [ "Catching up 2 held", "eng answers again. Sending the 2 held, oldest first, up to 1 a second." ],
-      -> { eng.pause } => [ "Paused 2 held", "2 deliveries wait here, and new events join them." ],
-      -> { Delivery.where(connection: eng).delete_all } => [ "Paused", "New events wait here until you resume." ]
+      -> { eng.pause } => [ "Paused 2 held", "2 deliveries wait here, and new events join them, each for up to 90 days." ],
+      -> { Delivery.where(connection: eng).delete_all } => [ "Paused", "New events wait here until you resume, each for up to 90 days." ]
     }.each do |change, (health, words)|
       change.call
       get root_path
@@ -492,7 +492,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_select ".strip-link[href='#{event_path(event)}']", /Failing\s+1 failed/
-    assert_equal [ "Last answer 404 no_service in 81 ms, 2 h ago", "Paused: 1 delivery waits here, and new events join it." ], css_select(".strip-answer").map { it.text.squish }
+    assert_equal [ "Last answer 404 no_service in 81 ms, 2 h ago", "Paused: 1 delivery waits here, and new events join it, each for up to 90 days." ], css_select(".strip-answer").map { it.text.squish }
   end
 
   test "a line says why its event waits, and that it went out with others" do
@@ -649,12 +649,36 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an empty wire of one source leads to its URL" do
+  test "an empty wire of one source leads to its URL, and says how far back postie can tell" do
     receive_event(@github)
 
-    get root_path(source_id: @shop.id)
+    { 1.day.ago => "No event from this source yet.", 91.days.ago => "No event from this source in the last 90 days." }.each do |created_at, title|
+      @shop.update_columns(created_at:)
+      get root_path(source_id: @shop.id)
 
-    assert_select ".empty-state a[href='#{source_path(@shop)}']", "See its URL"
+      assert_select ".empty-state-title", title
+      assert_select ".empty-state a[href='#{source_path(@shop)}']", "See its URL"
+    end
+  end
+
+  test "a page of the wire past the oldest event says how long postie keeps one" do
+    get root_path(before: receive_event(@github).id)
+
+    assert_select ".empty-state", /There is no older event\..*postie keeps an event for 90 days\./m
+  end
+
+  test "a wire whose events are all gone stays the wire, and does not start the first run again" do
+    @github.update_columns(created_at: 91.days.ago)
+    event = travel_to(91.days.ago) { receive_event(@github) }
+    travel_to(86.days.ago) { event.deliveries.create!(connection: connect(@github), status: :delivered, delivered_at: Time.current) }
+    Event.expire
+    get root_path
+
+    assert_select "h1", "The wire"
+    assert_select ".beacon", false
+    assert_equal [ "Quiet github deploys" ], css_select(".strip-link").map { it.text.squish }
+    assert_select ".empty-state-title", "No event in the last 90 days."
+    assert_select ".empty-state a[href='#{sources_path}']", "See the sources"
   end
 
   test "the wire filters only by a source that exists" do

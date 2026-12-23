@@ -42,7 +42,7 @@ class FailuresTest < ApplicationSystemTestCase
       assert_selector "dialog[open]", text: "Nobody needs these 2?"
       assert_design "the question #{label}", within: "dialog[open]", lacking: [ "scroll regions" ]
 
-      Delivery.where(connection: eng).update_all(status: "delivered")
+      Delivery.where(connection: eng).update_all(status: "delivered", delivered_at: Time.current)
       Delivery.where(connection: deploys).update_all(status: "pending")
       Cause.settle
       visit root_path
