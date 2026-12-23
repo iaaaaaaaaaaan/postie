@@ -23,7 +23,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-16);
+    gap: var(--gap-group);
     padding: var(--space-12) var(--space-16);
     border-block-end: 1px solid var(--color-border);
   }
@@ -35,7 +35,7 @@
 
   .dialog-body {
     display: grid;
-    gap: var(--space-16);
+    gap: var(--gap-group);
     padding: var(--space-16);
   }
 
@@ -43,7 +43,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: end;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     padding: var(--space-12) var(--space-16);
     border-block-start: 1px solid var(--color-border);
   }

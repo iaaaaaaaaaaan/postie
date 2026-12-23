@@ -2,14 +2,14 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-8);
+    gap: var(--gap-item);
   }
 
   .chip {
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     min-block-size: var(--control-sm);
     padding-inline: var(--space-12);
     border-radius: var(--radius-full);

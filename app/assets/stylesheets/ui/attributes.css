@@ -2,7 +2,7 @@
   .attributes {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--space-480)), 1fr));
-    column-gap: var(--space-24);
+    column-gap: var(--gap-section);
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     line-height: var(--line-sm);
@@ -12,7 +12,7 @@
     display: grid;
     grid-template-columns: min(var(--space-160), 45%) minmax(0, 1fr);
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     min-block-size: var(--space-28);
     padding-block: var(--space-4);
     border-block-end: 1px solid var(--color-border);

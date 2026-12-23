@@ -3,7 +3,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-md);
     background: var(--color-raised);

@@ -4,14 +4,14 @@
     grid-template-columns: minmax(0, calc(var(--space-768) + var(--space-224)));
     align-content: start;
     justify-content: center;
-    gap: var(--space-24);
+    gap: var(--gap-section);
   }
 
   .wire-header {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-4) var(--space-16);
+    gap: var(--gap-item) var(--gap-group);
   }
 
   .wire-choose {
@@ -28,13 +28,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-8) var(--space-16);
+    gap: var(--gap-item) var(--gap-group);
   }
 
   .cards {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
+    gap: var(--gap-group);
   }
 
   .cards-more {
@@ -44,7 +44,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0 var(--space-12);
+      gap: 0 var(--gap-group);
       min-block-size: var(--target-min);
     }
   }
@@ -54,7 +54,7 @@
   .strips-list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
+    gap: var(--gap-item);
   }
 
   .strips:not(:has(*)) {
@@ -65,7 +65,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0 var(--space-16);
+    gap: 0 var(--gap-group);
     padding: var(--space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -76,7 +76,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4) var(--space-16);
+    gap: var(--gap-part) var(--gap-group);
     min-block-size: var(--space-44);
     padding: var(--space-4) var(--space-8);
     border-radius: var(--radius-sm);
@@ -92,7 +92,7 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4) var(--space-8);
+    gap: var(--gap-part) var(--gap-item);
     min-inline-size: var(--space-160);
 
     strong {
@@ -108,7 +108,7 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4) var(--space-8);
+    gap: var(--gap-part) var(--gap-item);
     min-inline-size: 0;
     color: var(--color-text);
     font-weight: 600;
@@ -121,7 +121,7 @@
   .strip-hour {
     display: flex;
     align-items: center;
-    gap: var(--space-12);
+    gap: var(--gap-item);
     padding-inline: var(--space-8);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -156,7 +156,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-8) var(--space-12);
+    gap: var(--gap-item);
     padding-inline: var(--space-12);
     color: var(--color-text-muted);
 
@@ -178,14 +178,14 @@
   /* The connections that read a field which is gone. */
   .wire-readers {
     display: grid;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     margin-block: var(--space-8);
 
     & > li {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-8) var(--space-12);
+      gap: var(--gap-item);
     }
 
     p {
@@ -200,14 +200,14 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-8) var(--space-16);
+    gap: var(--gap-item) var(--gap-group);
   }
 
   .wire-find {
     display: flex;
     flex: 1 1 var(--space-320);
     justify-content: end;
-    gap: var(--space-8);
+    gap: var(--gap-item);
 
     & > .input {
       flex: 1 1 var(--space-160);
@@ -238,7 +238,7 @@
     &::before {
       position: absolute;
       inset-block: var(--space-28);
-      inset-inline-start: calc(var(--space-80) + var(--space-24));
+      inset-inline-start: calc(var(--space-80) + var(--gap-item) + var(--space-12));
       border-inline-start: 2px solid var(--color-border);
       translate: -50%;
       content: "";
@@ -246,7 +246,7 @@
   }
 
   .lines-day {
-    padding: var(--space-12) 0 var(--space-4) var(--space-128);
+    padding: var(--space-12) 0 var(--space-4) calc(var(--space-80) + var(--space-24) + 2 * var(--gap-item));
     color: var(--color-text-muted);
     font-size: var(--text-sm);
     font-weight: 600;
@@ -257,7 +257,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(60%);
     align-items: center;
-    gap: var(--space-4) var(--space-16);
+    gap: var(--gap-part) var(--gap-group);
     padding-block: var(--space-4);
   }
 
@@ -266,7 +266,7 @@
     display: grid;
     grid-template-columns: var(--space-80) var(--space-24) minmax(0, 1fr);
     align-items: center;
-    gap: 0 var(--space-12);
+    gap: 0 var(--gap-item);
     min-block-size: var(--space-44);
     padding: var(--space-4) var(--space-8) var(--space-4) 0;
     border-radius: var(--radius-md);
@@ -286,7 +286,7 @@
   .choice {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
+    gap: var(--gap-group);
   }
 
   .choice-bar {
@@ -296,7 +296,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-8) var(--space-16);
+    gap: var(--gap-item) var(--gap-group);
     padding: var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -311,7 +311,7 @@
   .choice-all {
     display: flex;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     min-block-size: var(--control-md);
     cursor: pointer;
 
@@ -324,7 +324,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
   }
 
   .choice-limit {
@@ -334,7 +334,7 @@
   }
 
   .choice .lines::before {
-    inset-inline-start: calc(var(--space-44) + var(--space-80) + var(--space-24));
+    inset-inline-start: calc(var(--space-44) + var(--space-80) + var(--gap-item) + var(--space-12));
   }
 
   .line-choice {
@@ -372,7 +372,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 var(--space-12);
+    gap: 0 var(--gap-group);
     min-inline-size: 0;
     color: var(--color-text-muted);
 
@@ -398,7 +398,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: end;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     min-inline-size: 0;
   }
 
@@ -406,7 +406,7 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--space-8);
+    gap: 0 var(--gap-item);
     min-block-size: var(--space-28);
     padding: var(--space-4) var(--space-12) var(--space-4) var(--space-8);
     border: 1px solid var(--color-border);
@@ -443,7 +443,7 @@
   .resend {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    column-gap: var(--space-12);
+    column-gap: var(--gap-item);
 
     label {
       display: flex;
@@ -456,7 +456,7 @@
 
   .resend-warning {
     display: flex;
-    gap: var(--space-8);
+    gap: var(--gap-item);
     margin-block-start: var(--space-4);
 
     .icon {
@@ -478,7 +478,7 @@
     grid-template-columns: minmax(0, var(--space-768));
     justify-content: center;
     justify-items: center;
-    gap: var(--space-16);
+    gap: var(--gap-group);
     padding-block: var(--space-48);
     color: var(--color-text-muted);
     text-align: center;
@@ -622,13 +622,13 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: var(--space-8);
+    gap: var(--gap-item);
   }
 
   .beacon-ways {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-16);
+    gap: var(--gap-group);
     inline-size: 100%;
     color: var(--color-text);
     text-align: start;
@@ -781,7 +781,7 @@
     }
 
     .lines-day {
-      padding-inline-start: var(--space-36);
+      padding-inline-start: calc(var(--space-24) + var(--gap-item));
     }
 
     .line {
@@ -799,7 +799,7 @@
 
     .line-ends {
       justify-content: start;
-      padding-inline-start: var(--space-36);
+      padding-inline-start: calc(var(--space-24) + var(--gap-item));
     }
 
     .choice .lines::before {
