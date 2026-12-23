@@ -94,6 +94,64 @@ class ComponentsTest < ApplicationSystemTestCase
     assert find_button("Export").evaluate_script("this === document.activeElement")
   end
 
+  test "a dialog shows the focus to a person with a keyboard, and not after a click" do
+    visit components_explorer_path
+    # Safari does this itself.
+    execute_script <<~JS
+      const { showModal } = HTMLDialogElement.prototype
+      HTMLDialogElement.prototype.showModal = function () {
+        showModal.call(this)
+        const focused = document.activeElement
+        focused.blur()
+        focused.focus({ focusVisible: true })
+      }
+    JS
+
+    click_on "Export"
+    assert_selector "dialog [aria-label=Close]:focus"
+    assert_no_selector "dialog :focus-visible"
+    assert_no_selector "dialog .tooltip-text"
+    click_on "Cancel"
+
+    find_button("Export").send_keys :enter
+    assert_selector "dialog [aria-label=Close]:focus-visible"
+    assert_selector "dialog .tooltip-text", text: "Close"
+
+    find("dialog").send_keys :escape
+    assert_no_selector "dialog"
+    assert_selector "button:focus-visible", exact_text: "Export"
+  end
+
+  test "a click on text takes no focus, so no key draws a ring around the page" do
+    visit components_explorer_path
+
+    find("h1").click
+    send_keys :shift
+
+    assert_no_selector ":focus-visible"
+  end
+
+  test "Skip to content shows where it leads, and the keyboard goes on from there" do
+    visit components_explorer_path
+
+    send_keys :tab, :enter
+    assert_selector "#main:focus"
+    assert_equal "solid", find("main").style("outline-style")["outline-style"]
+
+    send_keys :tab
+    assert_equal "none", find("main").style("outline-style")["outline-style"]
+    assert_selector "main a[aria-label=Refresh]:focus"
+  end
+
+  { [ 844, true ] => "16px", [ 844, false ] => "14px", [ 640, false ] => "16px" }.each do |(width, touch), size|
+    test "a field has #{size} text at #{width}px#{" on a touchscreen" if touch}" do
+      emulate(scheme: "light", width:, touch:)
+      visit components_path
+
+      assert_equal [ size ], evaluate_script("[ ...document.querySelectorAll('main :is(input:not([type=hidden]), select, textarea)') ].map(field => getComputedStyle(field).fontSize)").uniq
+    end
+  end
+
   test "a log row opens and closes its details" do
     visit components_explorer_path
     details = expand_row

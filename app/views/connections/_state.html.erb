@@ -8,5 +8,5 @@
     <%= status ? status[:words] : flow_in_words(connection) %>
     <%= pause_hint unless connection.paused? %>
   </p>
-  <%= render "connections/pause_button", connection:, backlog:, size: :sm, autofocus: turbo_frame_request? %>
+  <%= render "connections/pause_button", connection:, backlog:, size: :sm, data: { controller: ("focus-on-connect" if turbo_frame_request?) } %>
 <% end %>

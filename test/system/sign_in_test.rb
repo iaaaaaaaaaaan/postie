@@ -223,6 +223,13 @@ class SignInTest < ApplicationSystemTestCase
     end
   end
 
+  # While Figtree loads, Safari would hide a password behind a dot that Figtree lacks.
+  test "a password never waits for its font in that of the system" do
+    visit new_session_path
+
+    assert_no_match "system-ui", find_field("Password").style("font-family")["font-family"]
+  end
+
   test "a phone signs out from the page of the account" do
     emulate(scheme: "light", width: 320, touch: true)
     sign_in_as users(:one)

@@ -46,11 +46,17 @@
   }
 
   /* iOS zooms in on a focused control whose text is smaller than 16px. */
-  @media (width <= 640px) {
+  @media (width <= 640px), (pointer: coarse) {
     input, select, textarea {
       font-size: var(--text-lg);
       line-height: var(--line-lg);
     }
+  }
+
+  /* Safari picks the dots of a password by the font that the field has at that moment. Those of the system font are not in
+     Figtree, so a password that was filled in while Figtree still loaded turned into boxes. */
+  input[type="password"] {
+    font-family: "Figtree", sans-serif;
   }
 
   code, pre {
