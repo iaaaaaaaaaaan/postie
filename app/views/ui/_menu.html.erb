@@ -1,7 +1,6 @@
 <%# locals: (title:, items:, icon: nil, align: :start, inline: false) -%>
-<%# An inline one is only a chevron, after the words that it changes. It closes once postie answered: until then, the second
-    press of a double click falls on the list, and not on what is under it. -%>
-<details class="<%= token_list("menu", UiHelper::ALIGNMENTS.fetch(align), "menu-inline": inline) %>" data-controller="menu" data-action="keydown.esc->menu#closeAndRestoreFocus turbo:submit-end->menu#closeAndRestoreFocus click@window->menu#closeFromOutside focusout->menu#closeOnFocusOut turbo:before-cache@window->menu#close">
+<%# An inline one is only a chevron, after the words that it changes. -%>
+<details class="<%= token_list("menu", UiHelper::ALIGNMENTS.fetch(align), "menu-inline": inline) %>" data-controller="menu" data-action="keydown.esc->menu#closeAndRestoreFocus turbo:submit-start->menu#pick click@window->menu#closeFromOutside focusout->menu#closeOnFocusOut turbo:before-cache@window->menu#close">
   <%= tag.summary class: ("button button-secondary button-md" unless inline), title: (title if inline), data: { menu_target: "summary" } do %>
     <%= ui_icon icon if icon %>
     <%= tag.span title, class: ("visually-hidden" if inline) %>

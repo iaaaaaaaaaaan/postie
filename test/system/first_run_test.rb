@@ -189,21 +189,30 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_equal "Not GitHub? Pick another service", page.evaluate_script("document.activeElement.textContent").squish
   end
 
-  test "a double click on another service falls on the list, and not on what is under it" do
+  test "a double click on another service picks it, and presses nothing that comes under the mouse" do
     Source.create!(name: "Stripe", kind: "stripe")
     sign_in_as users(:one)
     find(".beacon-waits").click
+    # What comes under the mouse, wherever the service stood.
     execute_script <<~JS
-      addEventListener("turbo:submit-start", ({ detail }) => {
-        const { x, y, width, height } = detail.formSubmission.submitter.getBoundingClientRect()
-        setTimeout(() => sessionStorage.under = Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest(".menu-panel")))
+      sessionStorage.presses = 0
+      addEventListener("turbo:submit-end", () => {
+        const button = document.createElement("button")
+        button.style.cssText = "position: fixed; inset: 0; z-index: 9; opacity: 0"
+        button.onclick = () => sessionStorage.presses++
+        document.documentElement.append(button)
       }, { once: true })
     JS
+    x, y = evaluate_script("(({ x, y, width, height }) => [ x + width / 2, y + height / 2 ])(arguments[0].getBoundingClientRect())", find_button("Uptime check"))
+    press = ->(count) { %w[ mousePressed mouseReleased ].each { |type| page.driver.browser.execute_cdp("Input.dispatchMouseEvent", type:, x:, y:, button: "left", clickCount: count) } }
 
-    click_on "Uptime check"
-
+    press.(1)
     assert_text "Listening for the first webhook from Uptime check"
-    assert_equal "true", evaluate_script("sessionStorage.under")
+    press.(2)
+    assert_equal "0", evaluate_script("sessionStorage.presses")
+
+    press.(1)
+    assert_equal "1", evaluate_script("sessionStorage.presses"), "a press of its own counts at once"
   end
 
   test "without JavaScript, a person picks another service too" do
