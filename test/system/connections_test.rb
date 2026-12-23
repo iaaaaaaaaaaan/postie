@@ -178,7 +178,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   end
 
   { 1280 => false, 390 => true }.each do |width, touch|
-    test "a press just below a row of pills puts the caret in a text there, not at the end of the message, at #{width}px" do
+    test "a press just below a text or a pill puts the caret there, not at the end of the message, at #{width}px" do
       record_events
       connection = connect_github(sending(*[ { path: "body.sender.login" }, " and " ] * 12))
       sign_in_as users(:one)
@@ -201,6 +201,18 @@ class ConnectionsTest < ApplicationSystemTestCase
       page.driver.browser.action.move_to_location(x, y).click.perform
 
       assert_includes texts, page.active_element["data-i"]
+
+      left, right, above, below = evaluate_script(<<~JS)
+        (() => {
+          const { left, right, top, bottom } = document.querySelectorAll(".flow-text > .flow-pill")[1].getBoundingClientRect()
+          return [ left + 4, right - 4, top - 2, bottom + 2 ].map(Math.round)
+        })()
+      JS
+      { left => "2", right => "4" }.to_a.product([ above, below ]).each do |(x, i), y|
+        find(".flow-gap", match: :first).click
+        page.driver.browser.action.move_to_location(x, y).click.perform
+        assert_equal i, page.active_element["data-i"], "a press at #{x}, #{y}, beside the second pill"
+      end
     end
   end
 
