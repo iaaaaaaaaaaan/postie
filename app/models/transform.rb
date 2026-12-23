@@ -16,7 +16,7 @@ module Transform
   Sent = Data.define(:payload, :logs, :thread, :shown, :missing, :line) do
     def initialize(payload:, logs: [], thread: nil, shown: nil, missing: [], line: nil) = super
   end
-  Skipped = Data.define(:logs) { def initialize(logs: []) = super }
+  Skipped = Data.define(:reason, :logs) { def initialize(reason:, logs: []) = super }
   Failed = Data.define(:message, :logs) { def initialize(message:, logs: []) = super }
   TooLarge = Class.new(Failed) # whatever the transform is
 
@@ -47,10 +47,12 @@ module Transform
 
   SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
     function postieRun(kind, transform, input, nonce, people, lined) {
-      const result = PostieEdges.deliver(kind, JSON.parse(transform), JSON.parse(input), nonce, { people: JSON.parse(people) })
+      const flow = JSON.parse(transform)
+      const result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce, { people: JSON.parse(people) })
       const { status, payload, message, logs, thread, shown, missing } = result
       const line = lined && status === "send" ? PostieEdges.line(kind, result) : undefined
-      return JSON.stringify({ status, payload, message, logs, thread, shown, missing, line })
+      const reason = status === "skip" ? PostieCore.whyNothing(flow, result, true) : undefined
+      return JSON.stringify({ status, payload, message, logs, thread, shown, missing, line, reason })
     }
     function postieValidate(kind, transform) {
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
@@ -266,7 +268,7 @@ module Transform
 
       case result["status"]
       when "send" then Sent.new(payload: result["payload"], logs:, thread: result["thread"].to_s.presence, shown: result["shown"], missing: Array(result["missing"]).map(&:to_s), line: result["line"])
-      when "skip" then Skipped.new(logs:)
+      when "skip" then Skipped.new(reason: result["reason"].to_s.truncate(500), logs:)
       else Failed.new(message: evaluated[:refused] ? needed_more(evaluated[:memory_limit]) : result["message"].to_s.truncate(500), logs:)
       end
     rescue Fault => fault

@@ -114,7 +114,7 @@ class Delivery < ApplicationRecord
     def settle(result)
       case result
       in Transform::Sent then result
-      in Transform::Skipped then end_as :skipped
+      in Transform::Skipped(reason:) then end_as :skipped, skip_reason: reason
       in Transform::TooLarge(message:) then fail_for :large, message
       in Transform::Failed(message:) then fail_for :message, message
       end
@@ -161,11 +161,11 @@ class Delivery < ApplicationRecord
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.
     def fail_for(reason, error = nil)
       self.cause = Cause.behind(reason, reason.in?(%i[ message large ]) ? connection : destination)
-      end_as :failed, error
+      end_as :failed, last_error: error
     end
 
-    def end_as(status, error = nil)
-      update!(status:, last_error: error)
+    def end_as(status, last_error: nil, skip_reason: nil)
+      update!(status:, last_error:, skip_reason:)
       nil
     end
 

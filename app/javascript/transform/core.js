@@ -484,6 +484,25 @@
     return interpret(flow, input, edge, options)
   }
 
+  // Why a run sent nothing, in words: for the editor of the flow as it is, and `past` for what postie keeps with a
+  // delivery, since the flow can be another one by the time that a person reads it.
+  function whyNothing(flow, { trace }, past = false) {
+    const stop = trace && trace.stop
+    const nothing = past ? "so postie sent nothing." : "so postie sends nothing."
+    const has = past ? "had" : "has"
+    if (!stop) return `The code returned nothing, ${nothing}`
+    if (stop.at === "filter") return `Skipped at Only continue if: the event ${past ? "did" : "does"} not match its rules, ${nothing}`
+    if (stop.at === "case") return `The ${caseName(flow, stop.step)} case took this event and ${has} no Send, ${nothing}`
+    if (stop.at === "otherwise") return `No case matched, and Everything else ${has} no Send, ${nothing}`
+    return `The steps ended without a Send, ${nothing}`
+  }
+
+  function caseName(flow, id) {
+    const { cases } = flow.steps.find((step) => step.type === "route")
+    const at = cases.findIndex((c) => c.id === id)
+    return cases[at].label || `Case ${at + 1}`
+  }
+
   // The editor reads a value for one event with the code the run uses.
   function value(v, scope, edge, input) {
     const ctx = { input, edge, helpers: edge.helpers, now: input && input.event && input.event.received_at }
@@ -491,5 +510,5 @@
     return evalValue(v, scope, ctx)
   }
 
-  root.PostieCore = { OPS, FNS, fnOf, text, list, seconds, read, segments, testRule, validate, run, value }
+  root.PostieCore = { OPS, FNS, fnOf, text, list, seconds, read, segments, testRule, validate, run, whyNothing, value }
 })(globalThis)

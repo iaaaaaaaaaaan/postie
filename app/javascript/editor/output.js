@@ -3,6 +3,8 @@
 import { h, icon } from "editor/dom"
 import { localTime } from "editor/model"
 
+const { PostieCore: Core } = globalThis
+
 const STATUS = {
   send: { tone: "tone-success", icon: "check_circle", label: "Send" },
   skip: { tone: "tone-neutral", icon: "minus_circle", label: "Skip" },
@@ -92,7 +94,7 @@ export class OutputPane {
     if (state.unanswered) return [ h("p", { class: "editor-note", text: "postie could not run this. Reload the page to try again." }) ]
     if (!result) return [ h("p", { class: "editor-note", text: "Running the code…" }) ]
     const status = STATUS[result.status]
-    const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? this.reason(result) : result.message
+    const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? Core.whyNothing(this.editor.state.flow, result) : result.message
     const out = [
       ...this.outdated(),
       h("div", { class: `alert ${status.tone} output-status`, "data-status": result.status }, icon(status.icon),
@@ -206,15 +208,6 @@ export class OutputPane {
       entries.length > 0 && h("dl", { class: "output-headers" }, entries),
       h("p", { class: "output-subject", text: subject }),
       h("p", { class: "output-message-body", text }))
-  }
-
-  reason(result) {
-    const stop = result.trace && result.trace.stop
-    if (!stop) return "The code returned null, so postie sends nothing."
-    if (stop.at === "filter") return "Skipped at Only continue if: the event does not match its rules, so postie sends nothing."
-    if (stop.at === "case") return `The ${this.editor.flowPane.caseName(stop.step)} case took this event and has no Send, so postie sends nothing.`
-    if (stop.at === "otherwise") return "No case matched, and Everything else has no Send, so postie sends nothing."
-    return "The steps ended without a Send, so postie sends nothing."
   }
 
   // A message as a reader sees it, built from text pieces: a webhook's text is never markup here.

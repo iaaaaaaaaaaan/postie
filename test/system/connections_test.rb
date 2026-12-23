@@ -223,7 +223,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_field "JavaScript", with: /\Areturn \{ body: text\(body\) \}/
     fill_in "JavaScript", with: 'return headers["x-github-event"] === "push" ? { body: { by: body.pusher.name }, path: `/${source.name}` } : null'
     assert_selector ".output-summary .badge", text: "7 send"
-    assert_selector ".output-status", text: "The code returned null, so postie sends nothing."
+    assert_selector ".output-status", text: "The code returned nothing, so postie sends nothing."
     find(".editor-event", text: "##{push.id} ").click
     assert_selector ".output-request-line", text: "POST #{endpoint.url}/hooks/github"
     shown = find(".output-body").text

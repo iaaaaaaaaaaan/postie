@@ -7,6 +7,8 @@ class DeliveryJobTest < ActiveJob::TestCase
   include SlackTestHelper, EndpointTestHelper
   include QueueTestHelper
 
+  NO_MATCH = "Skipped at Only continue if: the event did not match its rules, so postie sent nothing."
+
   setup { freeze_time }
 
   test "a message that Slack accepts is delivered" do
@@ -37,7 +39,7 @@ class DeliveryJobTest < ActiveJob::TestCase
 
     delivery = deliver_to "#{slack.url}/services/deploys", transform: skipping
 
-    assert_equal [ "skipped", nil, nil ], [ delivery.status, delivery.last_error, delivery.delivered_at ]
+    assert_equal [ "skipped", NO_MATCH, nil, nil ], delivery.values_at(:status, :skip_reason, :last_error, :delivered_at)
     assert_empty slack.messages
     assert_empty Attempt.all
   end
@@ -111,7 +113,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     travel 1.minute
     run_due_jobs
 
-    assert_equal [ "skipped", nil ], delivery.reload.values_at(:status, :last_error)
+    assert_equal [ "skipped", NO_MATCH, nil ], delivery.reload.values_at(:status, :skip_reason, :last_error)
     assert_equal 1, slack.messages.size
     assert_equal [ 500 ], delivery.attempts.map(&:response_code)
   end

@@ -4,7 +4,7 @@
 # Use this to limit dissemination of sensitive information.
 # See the ActiveSupport::ParameterFilter documentation for supported notations and behaviors.
 Rails.application.config.filter_parameters += [
-  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc, :webhook_url, :request_body, :response_body, :query_string, :request_line, :request_headers, :header_value, :transform, :last_error, /\A(body|raw_body|code|headers)\z/
+  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc, :webhook_url, :request_body, :response_body, :query_string, :request_line, :request_headers, :header_value, :transform, :last_error, :skip_reason, /\A(body|raw_body|code|headers)\z/
 ]
 
 # Whatever a person sets for a destination or for a watched URL besides its name, also in a field that comes later. An

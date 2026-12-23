@@ -102,6 +102,7 @@ class Delivery::BundleTest < ActiveSupport::TestCase
 
     assert_equal "2 events from github in 1 min:\n• push 6\n• push 8", @got.last.last
     assert Delivery.skipped.sole.event.body.include?("7")
+    assert_equal "Skipped at Only continue if: the event did not match its rules, so postie sent nothing.", Delivery.skipped.sole.skip_reason
   end
 
   test "a bundle that Slack does not take goes again as it was, and each of its deliveries keeps the try" do

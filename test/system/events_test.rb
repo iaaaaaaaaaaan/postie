@@ -28,7 +28,7 @@ class EventsTest < ApplicationSystemTestCase
 
       sources(:github).update!(name: LONG_NAME)
       event = sources(:github).events.create!(body: LONG_PAYLOAD, headers: { "x-signature" => "sha256=#{"ab" * 100}" })
-      Delivery.statuses.each_key { |status| create_delivery event, ATTEMPTS.fetch(status, []), status:, last_error: ("Slack answered 404 #{LONG_NAME}" if status == "failed") }
+      Delivery.statuses.each_key { |status| create_delivery event, ATTEMPTS.fetch(status, []), status:, last_error: ("Slack answered 404 #{LONG_NAME}" if status == "failed"), skip_reason: ("The #{LONG_NAME} case took this event and had no Send, so postie sent nothing." if status == "skipped") }
       sources(:shop).events.create!(body: { list: [ "a" * 300 ] * 1000 }.to_json, headers: {})
 
       visit event_path(event)
@@ -144,6 +144,27 @@ class EventsTest < ApplicationSystemTestCase
 
     assert_selector "summary", text: "Slack answered 200", wait: CATCH_UP
     assert_no_text "Next try"
+  end
+
+  test "a person reads why an event did not go out, changes the rule, and the event still says why it did not" do
+    then_said = "Skipped at Only continue if: the event did not match its rules, so postie sent nothing."
+    rule = { value: { path: "body.action", fns: [] }, op: "is", right: "closed" }
+    transform = sending("Hello").tap { it["steps"].unshift({ id: "f1", type: "filter", match: "all", rules: [ rule ] }) }
+    Connection.create!(source: sources(:github), destination: destinations(:deploys), transform:)
+    event = perform_enqueued_jobs { sources(:github).events.create!(body: '{"action":"opened"}', headers: {}) }
+    sign_in_as users(:one)
+
+    visit event_path(event)
+    assert_text then_said
+    click_on "github to deploys"
+    assert_selector ".output-status", text: "Skipped at Only continue if: the event does not match its rules, so postie sends nothing."
+    fill_in "value", with: "opened"
+    assert_selector ".output-status", text: "Send"
+    click_on "Save", exact: true
+    assert_text "Updated github to deploys."
+
+    visit event_path(event)
+    assert_text then_said
   end
 
   test "the page of an event shows a failure that someone else said nobody needs" do
