@@ -68,6 +68,7 @@ Steps run in order, and the first failure exits 1 and saves `FAILED.png`/`FAILED
 | Step | Meaning |
 | --- | --- |
 | `visit:/path` | navigate |
+| `back` / `reload` | press Back or reload in the browser |
 | `click:Text` | click a link or button by visible text or aria-label (`click_on`) |
 | `mail:N` | open `/letter_opener`, and reload it for up to 15 s until it lists N mails |
 | `letter:Text` | click a link in the newest mail, after `mail:N` |

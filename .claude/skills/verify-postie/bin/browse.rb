@@ -3,6 +3,7 @@
 # Steps run in order; the first failure exits 1 after saving a failure screenshot.
 #
 #   visit:/path              navigate (relative to the run's URL)
+#   back | reload            press Back or reload in the browser
 #   click:Text               click a link or button by its visible text / aria-label
 #   mail:N                   open /letter_opener, and reload it for up to 15s until it lists N mails
 #   letter:Text              click a link in the newest mail, after mail:N
@@ -58,6 +59,8 @@ begin
     puts "> #{s}"
     case kind
     when "visit"  then page.visit(arg)
+    when "back"   then page.go_back
+    when "reload" then page.refresh
     when "click"  then page.click_on(arg)
     when "mail"
       15.times { page.visit("/letter_opener"); break if page.has_css?(".letter-opener li", count: Integer(arg), wait: 1) }

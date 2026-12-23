@@ -7,8 +7,8 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
 
   # A clock, a date in digits, a day of a month, and the word that a page has only while postie does not know the zone.
   A_TIME = /\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2} Dec\b|\bDec(ember)? \d{1,2}\b|\bUTC\b/
-  # JSON, a file, what leads to another page, and the components with their made-up data.
-  NO_PAGES = %w[ change_deletion connection_version source_events event_body events auth_oidc_callback auth_oidc_initiate auth_failure components components_explorer ]
+  # JSON, a file, what leads a signed-in person to another page, and the components with their made-up data.
+  NO_PAGES = %w[ change_deletion connection_version source_events event_body events auth_oidc_callback auth_oidc_initiate auth_failure new_session components components_explorer ]
 
   test "only the helper finds the words for a time" do
     words = /\bUTC\b|strftime|time_tag|tag\.time|<time\b|to_formatted_s|to_fs(?!\(:delimited\))|\blocalize\b|I18n\.l\b|\btime_zone\b|\b(use|in_time|find)_zone\b/
@@ -87,7 +87,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
         "source_refused_requests" => source_refused_requests_path(source), "source_refused_request" => source_refused_request_path(source, refused),
         "new_watch" => new_watch_path, "edit_watch" => edit_watch_path(watch),
         "changes" => changes_path, "users" => users_path, "new_user" => new_user_path, "edit_user_handles" => edit_user_handles_path(users(:one)), "account" => account_path,
-        "new_session" => new_session_path, "new_password" => new_password_path, "edit_password" => edit_password_path(users(:one).password_reset_token)
+        "new_password" => new_password_path, "edit_password" => edit_password_path(users(:one).password_reset_token)
       }
     end
 end
