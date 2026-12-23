@@ -1079,6 +1079,82 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "When shop receives an event"
   end
 
+  test "the first message is about its event, however early the person creates the connection" do
+    Event.delete_all
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    receive_payment
+    sign_in_as users(:one)
+
+    with_events_held do
+      visit root_path
+      click_on "deploys"
+      assert_text "Loading the recent events…"
+      click_on "Create connection"
+    end
+    click_on "Send it now"
+    assert_selector ".guide", text: "The first message is on its way"
+    2.times { perform_enqueued_jobs }
+
+    assert_equal [ "Stripe invoice.paid · evt_1" ], texts_sent_to(slack)
+  end
+
+  test "the first message fits what the person picks while the recent events load" do
+    Destination::Telegram.create!(name: "ops", bot_token: "1:#{"a" * 35}", chat_id: "-1")
+    payment, push = receive_payment, events(:push)
+    sign_in_as users(:one)
+
+    { { "Destination" => "ops" } => [ payment, "Stripe invoice.paid · evt_1" ], { "Source" => "github" } => [ push, "New event from *github*: <#{push.url}|View>" ],
+      { "Source" => "github", "Destination" => "ops" } => [ push, "New event from <b>github</b>: <a href=\"#{push.url}\">View</a>" ] }.each do |picks, (event, text)|
+      with_events_held do
+        visit new_connection_path(source_id: sources(:shop), destination_id: destinations(:deploys))
+        assert_text "Loading the recent events…"
+        picks.each { |field, name| select name, from: field }
+        click_on "Create connection"
+        assert_text "Created "
+      end
+
+      connection = Connection.last
+      Transform.run(connection.transform, event.envelope, connection.destination.kind) => Transform::Sent(payload:)
+      assert_equal [ event.source.name, text ], [ connection.source.name, payload["text"] ]
+    end
+  end
+
+  test "the first message keeps what the person types while the recent events load" do
+    receive_payment
+    sign_in_as users(:one)
+
+    with_events_held do
+      visit new_connection_path(source_id: sources(:shop))
+      assert_text "Loading the recent events…"
+      all(".flow-gap").last.send_keys("!")
+      execute_script "window.release()"
+      assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1!"
+    end
+  end
+
+  test "the first message follows the source until the person changes it, and stays when the recent events do not load" do
+    receive_payment
+    sign_in_as users(:one)
+
+    with_events_held do
+      visit new_connection_path(source_id: sources(:shop))
+      assert_text "Loading the recent events…"
+      execute_script "window.release(Promise.reject())"
+      assert_text "postie could not load the recent events"
+      assert_selector ".flow-pill", text: "type"
+    end
+
+    visit new_connection_path(source_id: sources(:shop))
+    assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1"
+    select "github", from: "Source"
+    assert_selector ".output-message-body", text: /\Apush by/
+    all(".flow-gap").last.send_keys("!")
+    select "shop", from: "Source"
+    assert_selector ".output-status", text: "Send · invoice.paid"
+    assert_selector ".output-message-body", text: /\A\s*by\s+in !\z/
+  end
+
   test "a phone shows one pane at a time" do
     record_events
     emulate(scheme: "light", width: 390, touch: true)
@@ -1166,6 +1242,10 @@ class ConnectionsTest < ApplicationSystemTestCase
       EVENTS.each do |event|
         sources(:github).events.create!(headers: event["headers"], body: event["body"].to_json, created_at: event["event"]["received_at"])
       end
+    end
+
+    def receive_payment
+      sources(:shop).receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
     end
 
     # The page gets its events once the test calls window.release.

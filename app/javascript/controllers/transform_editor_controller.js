@@ -40,7 +40,7 @@ export default class extends Controller {
     const stored = JSON.parse(this.fieldTarget.value) || {}
     this.state = { events: [], results: [], selected: 0, loading: true, pills: "values" }
     this.use({ kind: this.kind, transform: stored })
-    this.starter = this.starterValue ? stored : null
+    this.starter = this.starterValue ? structuredClone(stored) : null // a copy, since the editor changes the flow in place
     this.left = {} // by kind of destination, what the user made for it
     const { work, past, ...rest } = (this.refusedValue && submitted) || this.awayValue
     submitted = null
@@ -231,8 +231,10 @@ export default class extends Controller {
     return this.state.events[this.state.selected]
   }
 
+  // What the newest event comes from. Until the events are here, the page says it for the source that it came with.
   sourceOf() {
-    return Edges.sourceOf(this.state.events[0] || { headers: {} })
+    const [ newest ] = this.state.events
+    return newest ? Edges.sourceOf(newest) : Edges.sources[this.sourceTarget.selectedOptions[0].dataset.kind || "generic"]
   }
 
   describe(input) {
@@ -448,7 +450,10 @@ export default class extends Controller {
 
   // ---------- the form ----------
 
+  // The first message for the source before can say nothing about the events of this one.
   changeSource() {
+    this.state.events = []
+    this.offerStarter()
     this.load()
   }
 

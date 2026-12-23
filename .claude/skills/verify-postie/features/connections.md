@@ -5,7 +5,7 @@
 ## Sub-features
 
 - `connections-needs` leads to a new source or a new destination when there is none.
-- `connections-create` creates a connection. Its flow starts as one Send, with a message that works for any webhook.
+- `connections-create` creates a connection. Its flow starts as one Send, with a message for the newest event of the source, such as `Stripe invoice.paid · evt_1`. Without an event, that message works for any webhook.
 - `connections-preview` shows, for each recent event of the source, whether the flow sends it, skips it, or fails, and the message that Slack would get.
 - `connections-deliver` sends a message to Slack for each webhook.
 - `connections-fail` shows on the event why Slack did not accept the message.

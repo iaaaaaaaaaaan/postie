@@ -29,10 +29,6 @@ class Connection < ApplicationRecord
     "#{source.name} to #{destination.name}"
   end
 
-  def starter
-    Transform.starter(destination.kind)
-  end
-
   def transform=(transform)
     super(Transform.parse(transform))
   end
