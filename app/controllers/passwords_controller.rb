@@ -16,7 +16,7 @@ class PasswordsController < ApplicationController
     user = User.active.find_by(email_address: params.expect(:email_address))
     PasswordsMailer.reset(user).deliver_later
 
-    redirect_to new_session_path, notice: "Password link sent (if a user with that email address exists)."
+    redirect_to new_session_path, notice: "Password link sent (if a user with that email address exists).", about: nil
   end
 
   def edit
@@ -30,7 +30,7 @@ class PasswordsController < ApplicationController
 
     if @user.save(context: :set_password)
       @user.sessions.destroy_all
-      redirect_to new_session_path, notice: "Password has been set."
+      redirect_to new_session_path, notice: "Password has been set.", about: nil
     else
       render :edit, status: :unprocessable_content
     end

@@ -15,7 +15,7 @@ class UsersController < ApplicationController
 
     if @user.save
       PasswordsMailer.reset(@user).deliver_later
-      redirect_to users_path, notice: "Added #{@user.email_address}."
+      redirect_to users_path, notice: "Added #{@user.email_address}.", about: helpers.dom_id(@user)
     else
       render :new, status: :unprocessable_content
     end

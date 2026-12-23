@@ -10,7 +10,10 @@ class ResendsController < ApplicationController
     again, second = ids_in(:again), ids_in(:second)
     sent = Delivery.where(id: again).send_again(by: Current.user) + Delivery.where(id: second).send_second_time(by: Current.user)
 
-    redirect_to after_sending, status: :see_other, **helpers.sent_in_words(sent, again.size + second.size)
+    # A second message gets a row of its own, and several are not in one place. Only one that goes again starts where it was.
+    one = Delivery.find_by(id: again) if again.one? && second.none?
+
+    redirect_to after_sending, status: :see_other, **helpers.sent_in_words(sent, again.size + second.size, about: (helpers.dom_id(one) if one))
   end
 
   private

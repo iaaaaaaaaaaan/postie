@@ -62,7 +62,6 @@ class ChangesTest < ApplicationSystemTestCase
     assert_selector ".change", count: 1
     assert_selector "button[aria-label='Undo: two@example.com renamed GitHub main']"
     click_on "Undo"
-    assert_text "Undid “Renamed by two@example.com” on GitHub main."
     assert_text "Undone by one@example.com"
 
     refresh
@@ -117,7 +116,7 @@ class ChangesTest < ApplicationSystemTestCase
     assert_equal "none", evaluate_script("getComputedStyle(document.getElementById('newest-change')).display"), "the empty frame takes no room"
     assert_field "Name", with: "GitHub main"
     click_on "Save"
-    assert_text "Saved GitHub main."
+    assert_text "Renamed by one@example.com"
   end
 
   test "an open page says at once that somebody else took a deletion back, and gives Delete back" do

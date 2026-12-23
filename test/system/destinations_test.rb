@@ -127,7 +127,7 @@ class DestinationsTest < ApplicationSystemTestCase
     assert_selector "code", text: secret
     click_on "Replace signing secret"
     within("dialog") { click_on "Replace" }
-    assert_text "Replaced the signing secret of billing."
+    assert_text "Signing secret replaced by one@example.com"
     assert_no_selector "code", text: secret
     assert_selector "code", text: destination.reload.signing_secret
   end

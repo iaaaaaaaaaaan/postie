@@ -1,7 +1,4 @@
 <% { notice: :success, alert: :danger }.each do |type, tone| %>
-  <%# A page can say itself what a person made or sent. A notice of that very thing would say it twice. %>
-  <% next if type == :notice && flash[:about] && flash[:about] == content_for(:says) %>
-  <% if flash[type] %>
-    <div id="flash-<%= type %>" role="status" data-turbo-temporary><%= render "ui/alert", title: flash[type], tone: %></div>
-  <% end %>
+  <% next if flash[type].blank? || (type == :notice && about_named?(:says)) %>
+  <%= tag.div render("ui/alert", title: flash[type], tone:), id: "flash-#{type}", class: ("visually-hidden" if type == :notice && about_named?(:shows)), role: "status", data: { turbo_temporary: true } %>
 <% end %>

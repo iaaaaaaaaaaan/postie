@@ -14,6 +14,7 @@
     <% end %>
     <% obstacle = Change::Undo.new(change, by: Current.user).obstacle %>
     <% if change.undone_by %>
+      <%= shows dom_id(change) %>
       <p class="change-note">Undone by <%= change.undone_by.actor_name %> <%= ago change.undone_by.created_at %></p>
     <% elsif obstacle %>
       <p class="change-note">No undo: <%= obstacle %></p>

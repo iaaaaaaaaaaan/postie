@@ -31,7 +31,7 @@ class ConnectionsController < ApplicationController
 
   def update
     if @connection.update(connection_params)
-      redirect_to (FirstRun.new.stuck? || repairing?(@connection) ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}."
+      redirect_to (FirstRun.new.stuck? || repairing?(@connection) ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}.", about: helpers.dom_id(@connection, :change)
     else
       render :edit, status: :unprocessable_content
     end
@@ -39,7 +39,7 @@ class ConnectionsController < ApplicationController
 
   def destroy
     @connection.delete_later
-    redirect_to connections_path, status: :see_other, notice: "Deleting #{@connection.name}. Undo takes that back."
+    redirect_to connections_path, status: :see_other, notice: "Deleting #{@connection.name}. Undo takes that back.", about: nil
   end
 
   private

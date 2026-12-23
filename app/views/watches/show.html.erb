@@ -1,6 +1,7 @@
 <% watch = @source.watch %>
 <% last_look, *earlier = watch.looks.newest_first.limit(5).to_a %>
 <% content_for :title, @source.name %>
+<%= shows dom_id(@source) %>
 <%= render "ui/page_header", title: @source.name, actions: safe_join([
       ui_button("Send the newest item", href: watch_newest_item_path(watch), method: :post),
       ui_button("Edit", href: edit_watch_path(watch)),

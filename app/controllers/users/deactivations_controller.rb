@@ -6,7 +6,7 @@ class Users::DeactivationsController < ApplicationController
       redirect_to users_path, alert: refusal
     else
       @user.deactivate
-      redirect_to users_path, notice: "Deactivated #{@user.name}."
+      redirect_to users_path, notice: "Deactivated #{@user.name}.", about: helpers.dom_id(@user, :change)
     end
   end
 
@@ -15,7 +15,7 @@ class Users::DeactivationsController < ApplicationController
       redirect_to users_path, status: :see_other, alert: refusal
     else
       @user.reactivate
-      redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.name}."
+      redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.name}.", about: helpers.dom_id(@user, :change)
     end
   end
 

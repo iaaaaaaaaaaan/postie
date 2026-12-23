@@ -106,9 +106,10 @@ export default class extends Controller {
   get isCode() { return this.state.mode === "javascript" }
   get pane() { return this.isCode ? this.codePane : this.flowPane }
 
-  // A short message about something the editor did not do.
-  notice(text) {
+  // A short message about something the editor did not do. One about what it `shows` by itself is for a screen reader only.
+  notice(text, { shows = false } = {}) {
     this.noticeTarget.textContent = text
+    this.noticeTarget.classList.toggle("visually-hidden", shows)
     clearTimeout(this.noticeTimer)
     this.noticeTimer = setTimeout(() => { this.noticeTarget.textContent = "" }, 6000)
   }

@@ -5,6 +5,7 @@
   <% if deliveries.any? %>
     <ul class="list">
       <% deliveries.each do |delivery| %>
+        <%= shows dom_id(delivery) %>
         <li class="list-item" id="<%= dom_id delivery %>">
           <div>
             <p class="list-title"><%= delivery.connection.destination.name %></p>

@@ -15,6 +15,8 @@
     <%# What is about to be deleted can put the first run back before the wire had events. The wire says nothing of it then. %>
     <% guided = !@wire.choosing? && first_run.step.in?(%i[ place message done ]) %>
     <%= render "wire/first_#{first_run.step}" if guided %>
+    <%# Its cards say what needs somebody. Below a scene, they are not at once in view. %>
+    <%= shows dom_class(Cause) unless guided %>
 
     <header class="wire-header">
       <%= content_tag guided ? :h2 : :h1, @wire.choosing? ? "Send events again" : "The wire", class: "page-header-title" %>

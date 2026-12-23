@@ -1,6 +1,6 @@
 <%# locals: (title:, news:, says:, source:, done:, here: :taken, there: nil) -%>
 <%# What a new postie needs next, in the scene of its first event and above the wire. %>
-<% content_for :says, dom_id(says) %>
+<% content_for :says, Array(says).map { dom_id it }.join(" ") %>
 <section class="beacon beacon-guide">
   <%= render "wire/first_steps", done: %>
   <%= render "wire/first_mark", here:, there: %>

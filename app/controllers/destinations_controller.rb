@@ -16,7 +16,7 @@ class DestinationsController < ApplicationController
     @destination = kind.new(destination_params(kind))
 
     if made = @destination.save_once
-      redirect_to after_create(made), notice: "Created #{made.name}."
+      redirect_to after_create(made), notice: "Created #{made.name}.", about: helpers.dom_id(made)
     else
       render :new, status: :unprocessable_content
     end
@@ -27,7 +27,7 @@ class DestinationsController < ApplicationController
 
   def update
     if @destination.update(destination_params(@destination.class))
-      redirect_to (FirstRun.new.stuck? || repairing?(@destination) ? root_path : destinations_path), status: :see_other, notice: "Updated #{@destination.name}."
+      redirect_to (FirstRun.new.stuck? || repairing?(@destination) ? root_path : destinations_path), status: :see_other, notice: "Updated #{@destination.name}.", about: helpers.dom_id(@destination, :change)
     else
       render :edit, status: :unprocessable_content
     end
@@ -35,7 +35,7 @@ class DestinationsController < ApplicationController
 
   def destroy
     @destination.delete_later
-    redirect_to destinations_path, status: :see_other, notice: "Deleting #{@destination.name}. Undo takes that back."
+    redirect_to destinations_path, status: :see_other, notice: "Deleting #{@destination.name}. Undo takes that back.", about: nil
   end
 
   private

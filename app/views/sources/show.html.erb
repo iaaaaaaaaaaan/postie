@@ -1,4 +1,5 @@
 <% content_for :title, @source.name %>
+<%= shows dom_id(@source) %>
 <%= render "ui/page_header", title: @source.name, actions: safe_join([
       sample_control(@source),
       ui_button("Edit", href: edit_source_path(@source)),

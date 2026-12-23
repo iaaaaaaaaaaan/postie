@@ -43,7 +43,6 @@ class ArrivalsTest < ApplicationSystemTestCase
     assert_text "No connection sent this event."
     click_on "Send anyway"
 
-    assert_text "Sent event #{repeat.id} to 1 connection."
     assert_text "A person sent it anyway at"
     assert_no_button "Send anyway"
     assert_no_text "No connection sent this event."
@@ -55,7 +54,7 @@ class ArrivalsTest < ApplicationSystemTestCase
     visit source_path(@source)
 
     click_on "Make it a Trello source"
-    assert_text "Saved github."
+    assert_text "Kind changed by one@example.com"
     click_on "Send Trello's check"
 
     assert_text "Sent Trello's check. postie answered 200."

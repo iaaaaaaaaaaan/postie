@@ -154,12 +154,12 @@ module CausesHelper
   end
 
   # Of a person's click on Send again.
-  def sent_in_words(sent, chosen)
+  def sent_in_words(sent, chosen, about:)
     left = chosen - sent
 
     if chosen.zero? then { alert: "Choose what to send again." }
     elsif sent.zero? then { alert: "Nothing went out. Someone else sent #{chosen == 1 ? "it" : "them"} again, or #{chosen == 1 ? "it arrived" : "they arrived"} meanwhile." }
-    else { notice: [ "Sending #{count_of(sent, "delivery")} again#{", oldest first" if sent > 1}.", ("#{number_with_delimiter left} #{left == 1 ? "is" : "are"} not as you saw #{left == 1 ? "it" : "them"} any more, so postie left #{left == 1 ? "it" : "them"} alone." if left.positive?) ].compact.join(" ") }
+    else { notice: [ "Sending #{count_of(sent, "delivery")} again#{", oldest first" if sent > 1}.", ("#{number_with_delimiter left} #{left == 1 ? "is" : "are"} not as you saw #{left == 1 ? "it" : "them"} any more, so postie left #{left == 1 ? "it" : "them"} alone." if left.positive?) ].compact.join(" "), about: }
     end
   end
 
