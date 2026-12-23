@@ -48,5 +48,6 @@ module Authentication
     def terminate_session
       Current.session.destroy
       cookies.delete(:session_id)
+      response.headers["Clear-Site-Data"] = '"cache"' # Back would bring pages with data from there.
     end
 end
