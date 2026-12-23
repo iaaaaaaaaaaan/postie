@@ -70,6 +70,19 @@ class ComponentsTest < ApplicationSystemTestCase
     assert_no_link "github"
   end
 
+  # Safari gives no focus to a button that is pressed, as Chrome gives none to the edge of the list.
+  test "a menu stays open when a person presses something in it that takes no focus" do
+    visit components_explorer_path
+    find("summary", text: "All sources").click
+    list = find("details[open] .menu-panel")
+
+    page.driver.browser.action.move_to_location(*list.evaluate_script("(({ x, y }) => [ x + 3, y + 3 ])(this.getBoundingClientRect())").map(&:round)).click.perform
+
+    assert_link "github"
+    find_link("github").send_keys :escape
+    assert_no_link "github"
+  end
+
   test "a dialog closes on Escape and gives the focus back" do
     visit components_explorer_path
     click_on "Export"
