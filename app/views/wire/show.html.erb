@@ -48,7 +48,7 @@
       <% if !@wire.choosing? && older = @wire.older %>
         <%= ui_button "Show older events", href: root_path(older), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
       <% end %>
-      <p>Times are UTC.</p>
+      <%= tag.p utc_note if utc_note %>
     </footer>
   <% end %>
 <% end %>

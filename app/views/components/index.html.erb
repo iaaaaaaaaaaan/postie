@@ -49,7 +49,7 @@
   <%= render "components/section", title: "Cards" do %>
     <%= render "ui/card", id: "card-failing", title: "#deploys does not take what postie sends", tone: :danger,
           actions: safe_join([ ui_button("Send all 12 again", variant: :primary, icon: :refresh), ui_button("Edit #deploys"), ui_button("No longer needed", variant: :ghost) ]) do %>
-      <p><strong>12 deliveries failed</strong> since 09:12 UTC, the newest 4 min ago.</p>
+      <p><strong>12 deliveries failed</strong> since 09:12, the newest 4 min ago.</p>
       <p class="card-muted">Repair it there or in postie.</p>
       <p class="card-verdict">One goes first. Once it arrived, the other 11 follow.</p>
     <% end %>

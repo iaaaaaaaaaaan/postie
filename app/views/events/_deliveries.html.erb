@@ -1,6 +1,6 @@
 <%# locals: (deliveries:) -%>
 <%# Each one, also those that went out again, so the page says how often the event is there. -%>
-<% footer = "Times are UTC. postie keeps the last #{Attempt::KEPT} tries of each delivery." if deliveries.any? { |delivery| delivery.attempts.any? } %>
+<% footer = [ utc_note, "postie keeps the last #{Attempt::KEPT} tries of each delivery." ].compact.join(" ") if deliveries.any? { |delivery| delivery.attempts.any? } %>
 <%= render "ui/panel", title: "Deliveries", footer: do %>
   <% if deliveries.any? %>
     <ul class="list">

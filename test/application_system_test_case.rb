@@ -17,7 +17,13 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     options.add_preference "profile.password_manager_leak_detection", false
   end
 
+  # Not the zone of the computer, which is UTC in one place and not in another.
+  setup { browser_in "Asia/Seoul" }
   teardown { assert_empty content_security_policy_violations }
+
+  def browser_in(zone)
+    page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)
+  end
 
   # Reading Chrome's log also clears it.
   def content_security_policy_violations

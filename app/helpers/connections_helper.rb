@@ -105,10 +105,6 @@ module ConnectionsHelper
       end
     end
 
-    def clock(time)
-      time_tag time, "#{time.to_fs(time.today? ? :time : :short)} UTC"
-    end
-
     def pace(destination)
       rate = destination.rate || Destination::CATCH_UP_RATE
 

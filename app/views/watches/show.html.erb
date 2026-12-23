@@ -24,8 +24,8 @@
     <%= render "ui/attributes", items: {
           "State" => watch_badge(watch),
           "Checked" => how_often(watch, last_look),
-          "Last check (UTC)" => last_look ? received_at(last_look) : "None yet",
-          "Next check (UTC)" => next_look(watch),
+          time_label("Last check") => last_look ? received_at(last_look) : "None yet",
+          time_label("Next check") => next_look(watch),
           "Path to the items" => watch.items_path,
           "Path to the id" => watch.id_path
         }.compact %>
@@ -36,7 +36,7 @@
   </div>
 <% end %>
 
-<%= render "ui/panel", title: "Last checks" do %>
+<%= render "ui/panel", title: "Last checks", footer: (utc_note if last_look) do %>
   <% if last_look %>
     <ul class="list">
       <% [ last_look, *earlier ].each do |look| %>

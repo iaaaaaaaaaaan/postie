@@ -8,7 +8,7 @@ A service sends a webhook by POSTing JSON, form fields, or plain text to the URL
 - `events-refuse` answers any other request with `404`, `405`, `413`, `415`, `400`, or `401` and one sentence, or with `501` to a method that Puma does not know, and stores no event. [Sources](./sources.md) covers the refused requests that a source keeps.
 - `events-log` keeps the URL and the JSON out of the server log.
 - `events-row` opens the details of an event under its row on the page of its source.
-- `events-show` shows the payload and the headers of one event, when postie stored it, and when postie answered.
+- `events-show` shows the payload and the headers of one event, when postie stored it, and when postie answered, in the time zone of the browser. [The wire](./wire.md) drives that.
 - `events-large` shows the first 128 KB of a larger payload, and has the whole payload as a download.
 - `events-deliveries` shows what became of the messages of an event. [Connections](./connections.md) covers it.
 - `events-old-address` leads from `/events`, the address that the list had, to the wire.

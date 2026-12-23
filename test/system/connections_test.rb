@@ -1053,7 +1053,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   test "the list of events shows the time of the viewer, with the date of an earlier day" do
     zone = "America/Los_Angeles"
     earlier, today = [ 3.days.ago, Time.current.in_time_zone(zone).change(hour: 0, min: 1) ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it.in_time_zone(zone)) }
-    page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)
+    browser_in zone
     sign_in_as users(:one)
 
     visit new_connection_path
@@ -1063,8 +1063,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     time = earlier.created_at.in_time_zone(zone)
     shown = find(".editor-event-meta", exact_text: "##{earlier.id} #{time.strftime("%b %-d %H:%M")}")
     assert_equal time.strftime("%A, %B %-d, %Y at %-I:%M:%S %p %Z"), shown[:title]
-  ensure
-    page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: "")
   end
 
   test "a source without events shows its webhook URL and the starter" do

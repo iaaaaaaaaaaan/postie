@@ -197,7 +197,7 @@ class SourcesTest < ApplicationSystemTestCase
     assert_text "Replaced the URL of gitlab. The old one works for 1 day more."
     assert_selector "code", text: "/hooks/"
     assert_no_text old_url
-    assert_text(/The old URL works until \d\d:\d\d UTC on \w+ \d+\.\s+Nothing came by it yet\./)
+    assert_text(/The old URL works until \d\d:\d\d on \w+ \d+\.\s+Nothing came by it yet\./)
 
     click_on "Stop it now"
     click_on "Stop it"

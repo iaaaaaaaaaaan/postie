@@ -24,7 +24,7 @@ module WatchesHelper
   end
 
   def next_look(watch)
-    watch.next_look_at.past? ? "Now" : time_tag(watch.next_look_at, watch.next_look_at.to_fs(:db))
+    watch.next_look_at.past? ? "Now" : shown_time(watch.next_look_at, :date_and_second)
   end
 
   # After failures, or because the other side asked for it.

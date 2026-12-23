@@ -1,7 +1,7 @@
 <%# locals: (source:, url_checks:) -%>
 <% kind = source.sender %>
 <% handshake = kind&.handshake %>
-<%= render "ui/panel", title: "URL check",
+<%= render "ui/panel", title: "URL check", footer: (utc_note if url_checks.any?),
       actions: (ui_button("Send #{kind.title}'s check", href: source_url_checks_path(source), method: :post, size: :sm) if handshake&.sample?) do %>
   <div class="stack">
     <% if handshake %>

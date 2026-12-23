@@ -384,7 +384,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     @deploys.destination.update_columns(health: "throttled", next_turn_at: Time.utc(2030, 1, 1, 14, 2))
     get root_path
     assert_select ".card form[action='#{cause_check_path(cause)}']", false
-    assert_select ".card-verdict", "#deploys asked postie to wait until 14:02 UTC. Send it after that."
+    assert_select ".card-verdict", "#deploys asked postie to wait until 01 Jan 14:02 UTC. Send it after that."
 
     assert_no_enqueued_jobs { post cause_check_path(cause) }
     assert_match(/asked postie to wait/, flash[:alert])

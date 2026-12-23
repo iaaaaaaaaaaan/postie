@@ -3,7 +3,7 @@
   <div class="change-words">
     <p>
       <strong><%= change.actor_name %></strong> <%= change.did %> <%= changed_thing change %>
-      <%= tag.time ago(change.created_at), datetime: change.created_at.iso8601, title: change.created_at.strftime("%B %-d, %Y at %H:%M UTC"), class: "change-time" %>
+      <%= shown_time(change.created_at, class: "change-time") { ago change.created_at } %>
     </p>
     <% if change.aspects.any? %>
       <dl class="change-aspects">

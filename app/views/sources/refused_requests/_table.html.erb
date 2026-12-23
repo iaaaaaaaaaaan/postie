@@ -1,5 +1,5 @@
 <%# locals: (source:, refused_requests:) -%>
-<%= render "ui/log_table", title: "Refused requests", columns: [ { label: "Now" }, { label: "Received (UTC)" }, { label: "Answer" }, { label: "Size" }, { label: "Reason" } ] do %>
+<%= render "ui/log_table", title: "Refused requests", columns: [ { label: "Now" }, { label: time_label("Received") }, { label: "Answer" }, { label: "Size" }, { label: "Reason" } ] do %>
   <% refused_requests.each do |refused_request| %>
     <%= render "ui/log_row",
           id: dom_id(refused_request, :row),

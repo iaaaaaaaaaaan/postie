@@ -4,13 +4,13 @@
   <p>
     <%= request_line event %><%= ", no query" if event.query_string.blank? %>.
     <% if event.pasted_by %>
-      Pasted by <%= event.pasted_by.name %>, and stored at <%= clock_time event.created_at %>.
+      Pasted by <%= event.pasted_by.name %>, and stored at <%= shown_time event.created_at, :millisecond %>.
     <% elsif event.let_in? %>
-      Refused at <%= clock_time event.refused_at %>, then let in and stored at <%= clock_time event.created_at %>.
+      Refused at <%= shown_time event.refused_at, :millisecond %>, then let in and stored at <%= shown_time event.created_at, :millisecond %>.
     <% elsif event.answered_at %>
-      Stored at <%= clock_time event.stored_at %>, then answered <%= event.answer_status %> at <%= clock_time event.answered_at %>.
+      Stored at <%= shown_time event.stored_at, :millisecond %>, then answered <%= event.answer_status %> at <%= shown_time event.answered_at, :millisecond %>.
     <% else %>
-      Stored at <%= clock_time event.created_at %>. postie has no record of its answer.
+      Stored at <%= shown_time event.created_at, :millisecond %>. postie has no record of its answer.
     <% end %>
     <% if event.signature_check && !event.pasted_by %>
       The signature matched (<%= Source::Kind.find(event.signature_check).check %>)<%= ", made with a secret that was replaced" if event.old_secret_id %>.
@@ -20,7 +20,7 @@
     <% end %>
   </p>
 <% elsif event.source.sender == Source::Kind::WATCHED %>
-  <p>postie found it at the URL that it watches, and stored it at <%= clock_time event.created_at %>.</p>
+  <p>postie found it at the URL that it watches, and stored it at <%= shown_time event.created_at, :millisecond %>.</p>
 <% end %>
 <% if reading = SourcesHelper::READINGS[event.read_as] %>
   <p><%= reading %></p>

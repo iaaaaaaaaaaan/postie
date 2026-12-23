@@ -1,9 +1,7 @@
 module EventsHelper
   # A request that a person let in came before its event was made. Lists do not load when.
   def received_at(record)
-    at = (record.refused_at if record.has_attribute?(:refused_at)) || record.created_at
-
-    time_tag at, at.to_fs(:db)
+    shown_time (record.refused_at if record.has_attribute?(:refused_at)) || record.created_at, :date_and_second
   end
 
   # JSON::Fragment keeps a number as it was sent, such as 10.00.
@@ -67,7 +65,7 @@ module EventsHelper
 
   def attempt_title(attempt)
     safe_join [
-      time_tag(attempt.sent_at, attempt.sent_at.to_fs(:db), class: "disclosure-note"),
+      shown_time(attempt.sent_at, :date_and_second, class: "disclosure-note"),
       tag.span(attempt.error || "#{attempt.delivery.connection.destination.who.upcase_first} answered #{attempt.response_code}"),
       tag.span(milliseconds(attempt.duration), class: "disclosure-note")
     ], " "

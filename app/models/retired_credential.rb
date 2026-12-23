@@ -49,6 +49,6 @@ class RetiredCredential < ApplicationRecord
   def label_for(_) = "Old #{thing}"
 
   def side_of(_, time)
-    time ? Change::Side.word(time.strftime("works until %H:%M UTC on %B %-d")) : Change::Side::NOTHING
+    time ? Change::Side.until_time(time) : Change::Side::NOTHING
   end
 end

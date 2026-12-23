@@ -67,10 +67,6 @@ module SourcesHelper
     end
   end
 
-  def clock_time(time)
-    time_tag time, time.strftime("%H:%M:%S.%L")
-  end
-
   READINGS = {
     "form" => "It came as form fields. postie read each one into the payload, and a name that came more than once into a list.",
     "payload" => "It came as a form with JSON in its payload field. postie read that JSON.",

@@ -12,6 +12,9 @@ class Change::Side < Data.define(:kept, :text, :value)
 
     def word(text) = new(kept: "word", text:)
 
+    # Until when something works. The page that shows it finds the words, in the zone of the person who reads it.
+    def until_time(time) = new(kept: "until", text: time.iso8601)
+
     def address(text)
       place = Change::Place.of(text)
       place ? word("at #{place}") : TYPED
@@ -24,5 +27,6 @@ class Change::Side < Data.define(:kept, :text, :value)
 
   def whole? = kept == "whole"
   def secret? = kept == "secret"
+  def until? = kept == "until"
   def nothing? = whole? && value.nil?
 end
