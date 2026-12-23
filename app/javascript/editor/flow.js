@@ -324,7 +324,7 @@ export class FlowPane {
       e.preventDefault()
       const gaps = row.querySelectorAll(":scope > .flow-gap:not([hidden])")
       const last = gaps[gaps.length - 1]
-      if (last) placeCaret(last, last.textContent.length)
+      if (!placeCaretBeside(row, e.clientX, e.clientY) && last) placeCaret(last, last.textContent.length)
     })
     return row
   }
@@ -1042,6 +1042,20 @@ function placeCaret(element, offset, options) {
   let at = Math.max(offset, 0)
   for (; at > node.length; node = node.nextSibling) at -= node.length
   getSelection().collapse(...(node.nodeType === Node.TEXT_NODE ? [ node, at ] : endOf(element)))
+}
+
+// The margin above and below a pill belongs to the row. A press there goes to the text at the nearer side of the pill.
+function placeCaretBeside(row, x, y) {
+  for (const pill of row.querySelectorAll(":scope > .flow-pill:not([hidden])")) {
+    const { left, right, top, bottom } = pill.getBoundingClientRect()
+    const margin = parseFloat(getComputedStyle(pill).marginBlockStart)
+    if (x < left || x > right || y < top - margin || y > bottom + margin) continue
+
+    const isBefore = x < (left + right) / 2
+    const gap = isBefore ? pill.previousElementSibling : pill.nextElementSibling
+    placeCaret(gap, isBefore ? gap.textContent.length : 0)
+    return true
+  }
 }
 
 // The last place in a text, in front of its <img>.
