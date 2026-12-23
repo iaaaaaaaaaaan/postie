@@ -186,15 +186,39 @@ class SignInTest < ApplicationSystemTestCase
     OmniAuth.config.mock_auth[:oidc] = nil
   end
 
-  test "Back after Sign out shows no page of the person who signed out" do
-    sign_in_as users(:one)
-    [ users_path, sources_path, account_path ].each { visit it }
+  [ true, false ].each do |javascript|
+    test "Back after Sign out shows no page of the person who signed out, #{javascript ? "with" : "without"} JavaScript" do
+      emulate(scheme: "light", width: 1440, touch: false, javascript:)
+      sign_in_as users(:one)
+      [ users_path, sources_path, account_path ].each { visit it }
+      within("main") { click_on "Sign out" }
+      assert_button "Sign in with SSO"
+
+      3.times do
+        page.go_back
+        assert_button "Sign in with SSO"
+        assert_no_selector ".shell"
+      end
+    end
+  end
+
+  test "Back after Sign out shows no page of a person who came by a password link" do
+    visit edit_password_path(users(:one).password_reset_token)
+    fill_in "Password", with: "a-long-password", exact: true
+    fill_in "Password confirmation", with: "a-long-password"
+    click_on "Set password"
+    assert_text "Password has been set."
+    fill_in "Email address", with: "one@example.com"
+    fill_in "Password", with: "a-long-password"
+    click_on "Sign in"
+    click_on "Destinations"
+    assert_selector "h1", text: "Destinations"
+    visit account_path
     within("main") { click_on "Sign out" }
     assert_button "Sign in with SSO"
 
     3.times do
       page.go_back
-      assert_button "Sign in with SSO"
       assert_no_selector ".shell"
     end
   end

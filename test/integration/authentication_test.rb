@@ -39,6 +39,20 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "no browser keeps a copy of a page" do
+    signed_out = [ new_session_path, new_password_path, edit_password_path(users(:one).password_reset_token) ]
+    signed_in = [ root_path, account_path, users_path, source_path(sources(:github)), edit_destination_path(destinations(:deploys)) ]
+
+    { signed_out => -> { }, signed_in => -> { sign_in_as users(:one) } }.each do |pages, arrive|
+      arrive.call
+      pages.each do |page|
+        get page
+        assert_response :success
+        assert_equal "no-store", response.headers["cache-control"], page
+      end
+    end
+  end
+
   test "a session lasts 7 days" do
     sign_in_as users(:one)
 

@@ -2,6 +2,9 @@ module Authentication
   extend ActiveSupport::Concern
 
   included do
+    # Back asks postie for each page, or it would show those of a person who signed out. Also a page without data has no copy,
+    # because Turbo shows the next ones in its document, and a browser keeps that by the header that it came with.
+    before_action :no_store
     before_action :require_authentication
     helper_method :authenticated?
   end
@@ -48,6 +51,5 @@ module Authentication
     def terminate_session
       Current.session.destroy
       cookies.delete(:session_id)
-      response.headers["Clear-Site-Data"] = '"cache"' # Back would bring pages with data from there.
     end
 end

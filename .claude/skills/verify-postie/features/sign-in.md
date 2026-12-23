@@ -38,7 +38,7 @@ Preconditions:
 
 ## Gotchas
 
-- Only an `https://` address or this machine clears the pages that the browser kept at a sign-out. Without JavaScript, the browser still keeps the one page that the person signed out from.
+- No browser keeps a copy of a page, so Back asks postie for it. In a second tab, Turbo still has the pages that it showed there before the sign-out.
 - postie refuses more than 10 sign-ins in 3 minutes with **Try again later.** Put a whole journey in one `browse` call, because each call starts signed out.
 - postie refuses more than 3 password links for one email address in 15 minutes, and more than 10 from one IP address in 3 minutes, also with **Try again later.**
 - A password has at least 12 characters.
