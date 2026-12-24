@@ -789,7 +789,7 @@ export class FlowPane {
     this.editor.popover.open(anchor, "Formats", () => {
       const current = show(result(value.fns), this.destination, 48)
       const label = this.pillLabel(value, ctx)
-      const out = [ h("div", { class: "editor-menu-head" }, h("strong", { class: "editor-mono", text: (ctx.item ? "each item's " : "") + label.name }), h("span", { class: `flow-result flow-kind-${current.kind}`, text: current.text })) ]
+      const out = [ h("div", { class: "editor-menu-head" }, h("span", { class: "editor-mono", text: (ctx.item ? "each item's " : "") + label.name }), h("span", { class: `flow-result flow-kind-${current.kind}`, text: current.text })) ]
       if (event() && event() !== this.editor.selectedEvent()) out.push(h("p", { class: "editor-menu-note", text: `Results for #${event().event.id}, the first event that reaches this Send.` }))
       if (value.fns.length) {
         out.push(menuGroup("Applied, in order"))

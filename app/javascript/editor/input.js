@@ -105,7 +105,7 @@ export class InputPane {
     const row = h("button", { type: "button", class: "editor-event", "data-event": id, onclick: () => this.editor.select(input) },
       marks,
       h("span", { class: "editor-event-text" },
-        h("span", { class: name ? "editor-event-name" : "editor-event-meta", text: name || `#${id}` }),
+        h("span", { class: name ? "editor-event-name" : "editor-mono", text: name || `#${id}` }),
         h("span", { class: "editor-event-meta", title: at.toLocaleString("en-US", { dateStyle: "full", timeStyle: "long" }), text: name ? `#${id} ${shortTime(at)}` : shortTime(at) })))
     this.rows.push({ input, row, marks })
     return row

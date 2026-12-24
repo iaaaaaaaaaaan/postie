@@ -12,12 +12,11 @@
     padding-inline: var(--inset-12);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
-    color: var(--color-text-muted);
+    color: var(--color-text);
     text-decoration: none;
 
     &:hover {
       background: var(--color-hover);
-      color: var(--color-text);
     }
 
     &[aria-current] {

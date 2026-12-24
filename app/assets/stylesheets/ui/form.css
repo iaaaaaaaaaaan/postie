@@ -33,12 +33,6 @@
     font-weight: 500;
   }
 
-  .field-hint,
-  .field-error {
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
-  }
-
   .field-hint {
     color: var(--color-text-muted);
   }

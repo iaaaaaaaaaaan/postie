@@ -1,5 +1,7 @@
 (() => {
-  const FONT_SIZES = [ 12, 13, 14, 16, 20, 24 ]
+  // Title, title of an empty page, section, words, button, strong words, code, badge or small title.
+  const TEXT_STYLES = [ "24px 600 sans", "20px 600 sans", "16px 600 sans", "14px 400 sans", "14px 500 sans", "14px 600 sans", "13px 400 mono", "12px 500 sans" ]
+  const TOUCH_FIELD_STYLES = [ "16px 400 sans", "16px 400 mono" ]
   const CONTROLS = "input:not([type=hidden]), select, textarea"
   const TARGETS = `a[href], button, summary, [tabindex="0"], ${CONTROLS}`
   const TOUCH_TARGETS = `button, summary, .button, nav a[href], ${CONTROLS}`
@@ -23,9 +25,12 @@
   const style = element => getComputedStyle(element)
 
   const texts = visible("*").filter(element => hasText(element) || element.matches(CONTROLS))
+  const touch = matchMedia("(width <= 640px), (pointer: coarse)").matches
   for (const element of texts) {
-    const size = parseFloat(style(element).fontSize)
-    if (!FONT_SIZES.includes(size)) fail(element, `has ${size}px text`)
+    const { fontSize, fontWeight, fontFamily } = style(element), size = parseFloat(fontSize)
+    const look = `${fontSize} ${fontWeight} ${fontFamily.includes("mono") ? "mono" : "sans"}`
+    const field = touch && element.closest(`${CONTROLS}, [contenteditable]`)
+    if (!TEXT_STYLES.includes(look) && !(field && TOUCH_FIELD_STYLES.includes(look))) fail(element, `has text in ${look}, and the styles of text are ${TEXT_STYLES.join(", ")}`)
     if (size < READING_MINIMUM && element.closest(READING) && !element.closest(".badge")) fail(element, `has ${size}px text to read`)
   }
 

@@ -35,6 +35,12 @@
     line-height: var(--line-md);
   }
 
+  /* A name or a state among muted words stands in front of them. */
+  strong, b {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+
   ul {
     padding: 0;
     list-style: none;
@@ -45,9 +51,12 @@
     font: inherit;
   }
 
-  /* iOS zooms in on a focused control whose text is smaller than 16px. */
+  /* iOS zooms in on a focused control whose text is smaller than 16px, so code in a control has that size too. */
   @media (width <= 640px), (pointer: coarse) {
     input, select, textarea {
+      --text-code: var(--text-lg);
+      --line-code: var(--line-lg);
+
       font-size: var(--text-lg);
       line-height: var(--line-lg);
     }
@@ -61,8 +70,8 @@
 
   code, pre {
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
   }
 
   a {

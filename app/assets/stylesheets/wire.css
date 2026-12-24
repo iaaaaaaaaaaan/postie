@@ -95,10 +95,6 @@
     gap: var(--gap-part) var(--gap-item);
     min-inline-size: var(--space-160);
 
-    strong {
-      color: var(--color-text);
-    }
-
     .icon {
       color: var(--tone-text);
     }
@@ -130,18 +126,12 @@
     & > span {
       min-inline-size: var(--space-128);
     }
-
-    strong {
-      color: var(--color-text);
-    }
   }
 
   .strip-answer {
     grid-column: 1 / -1;
     padding: 0 var(--space-8) var(--space-8);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   .strips-more {
@@ -168,10 +158,6 @@
 
     & > .icon {
       color: var(--tone-text);
-    }
-
-    strong {
-      color: var(--color-text);
     }
   }
 
@@ -253,9 +239,9 @@
   .lines-day {
     padding: var(--space-12) 0 var(--space-4) calc(var(--space-80) + var(--space-24) + 2 * var(--gap-item));
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    line-height: var(--line-sm);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: var(--line-xs);
   }
 
   .line {
@@ -334,8 +320,6 @@
 
   .choice-limit {
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   .choice .lines::before {
@@ -358,8 +342,8 @@
   .line-time {
     color: var(--color-text-muted);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
     text-align: end;
   }
 
@@ -380,23 +364,17 @@
     gap: 0 var(--gap-group);
     min-inline-size: 0;
     color: var(--color-text-muted);
-
-    strong {
-      color: var(--color-text);
-    }
   }
 
   .line-detail {
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
   }
 
   .line-note {
     color: var(--color-text);
-    font-size: var(--text-sm);
     font-weight: 600;
-    line-height: var(--line-sm);
   }
 
   .line-ends {
@@ -563,11 +541,6 @@
     align-content: start;
     min-block-size: calc(var(--space-480) - var(--space-24));
 
-    /* As wide as when it is not bold. On a phone of 360 px, it would take a second line and move all below it. */
-    [aria-current] {
-      letter-spacing: -0.1px;
-    }
-
     & > p {
       max-inline-size: var(--space-480);
       text-wrap: balance;
@@ -647,6 +620,8 @@
 
     textarea {
       font-family: var(--font-mono);
+      font-size: var(--text-code);
+      line-height: var(--line-code);
     }
   }
 

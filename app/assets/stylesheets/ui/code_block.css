@@ -19,9 +19,9 @@
     padding: var(--inset-8) var(--inset-8) var(--inset-8) var(--inset-12);
     border-block-end: 1px solid var(--color-border);
     font-family: var(--font-sans);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     font-weight: 600;
-    line-height: var(--line-sm);
+    line-height: var(--line-md);
   }
 
   .code-block-copy {
@@ -30,9 +30,7 @@
     align-items: center;
     gap: var(--gap-item);
     color: var(--color-text-muted);
-    font-size: var(--text-xs);
     font-weight: 400;
-    line-height: var(--line-xs);
   }
 
   @media (scripting: none) {

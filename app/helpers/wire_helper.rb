@@ -104,7 +104,7 @@ module WireHelper
   def answer_in_parts(delivery)
     answer, _, meaning = answer_in_full(delivery).partition(/\.(?:\s|\z)/)
 
-    [ answer, meaning ]
+    [ tag.strong(answer), meaning ]
   end
 
   # The guide of a first run speaks for its message. A card for the same failure would say it again, but one for more of

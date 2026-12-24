@@ -50,9 +50,7 @@
 
   .chip-count {
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
     font-weight: 400;
-    line-height: var(--line-sm);
   }
 }

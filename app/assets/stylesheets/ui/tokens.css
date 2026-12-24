@@ -9,7 +9,7 @@
     --color-selected: #D3ECE8;
 
     --color-text: #1A1C20;
-    --color-text-muted: #454A52;
+    --color-text-muted: #5D626B;
     --color-border: #D8D4C9;
     --color-border-control: #7C828B;
     --color-focus: #0A6B66;
@@ -20,7 +20,7 @@
     --color-accent-text: #0A6B66;
     --color-on-accent: #FFFFFF;
     /* Below 4.5:1 on every light surface, so it colors chart bars, never text. */
-    --color-chart: #428CE9;
+    --color-chart: #448DEA;
 
     --color-danger-solid: #B0222B;
     --color-danger-solid-hover: #951B23;
@@ -51,19 +51,19 @@
     --font-sans: "Figtree", system-ui, sans-serif;
     --font-mono: ui-monospace, Menlo, Consolas, monospace;
 
-    --text-xs: 12px;
-    --text-sm: 13px;
+    --text-xs: 12px; /* Badges and small titles. Text to read starts at --text-md. */
     --text-md: 14px;
     --text-lg: 16px;
     --text-xl: 20px;
     --text-2xl: 24px;
+    --text-code: 13px; /* Code alone. Its letters look as large as those of --text-md. */
 
     --line-xs: 16px;
-    --line-sm: 20px;
     --line-md: 20px;
     --line-lg: 24px;
     --line-xl: 28px;
     --line-2xl: 32px;
+    --line-code: 20px;
 
     --space-4: 4px;
     --space-8: 8px;
@@ -127,7 +127,7 @@
       --color-selected: #11302D;
 
       --color-text: #E9EBEE;
-      --color-text-muted: #B9BFC8;
+      --color-text-muted: #949BA6;
       --color-border: #2A3038;
       --color-border-control: #6D7682;
       --color-focus: #62D6C6;
@@ -137,7 +137,7 @@
       --color-accent-active: #4CC3B3;
       --color-accent-text: #62D6C6;
       --color-on-accent: #06201D;
-      --color-chart: #3EA4F0;
+      --color-chart: #2D7DB8;
 
       --color-danger-solid: #C92035;
       --color-danger-solid-hover: #B3102A;

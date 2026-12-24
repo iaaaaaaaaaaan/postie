@@ -134,8 +134,9 @@
 
   .editor-section-title {
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: var(--line-xs);
   }
 
   .editor-pane-note,
@@ -143,15 +144,10 @@
     color: var(--color-text-muted);
   }
 
-  .editor-pane-note {
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
-  }
-
   .editor-mono {
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
   }
 
   .editor-scroll {
@@ -263,8 +259,8 @@
   .editor-event-meta {
     color: var(--color-text-muted);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
     white-space: nowrap;
   }
 
@@ -300,8 +296,8 @@
   .editor-envelope {
     padding: var(--space-8) var(--space-4);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
   }
 
   .editor-json {
@@ -433,8 +429,6 @@
   .flow-kinds,
   .flow-hint {
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   .flow-spacer {
@@ -482,9 +476,8 @@
     border-radius: var(--radius-sm);
     background: var(--color-neutral-bg);
     color: var(--color-neutral-text);
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     line-height: var(--line-xs);
     text-transform: uppercase;
   }
@@ -537,8 +530,6 @@
     border: 1px dashed var(--color-border-control);
     border-radius: var(--radius-full);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   .flow-skip.is-hit .flow-skip-tag {
@@ -610,8 +601,6 @@
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-sm);
     background: var(--color-raised);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   /* WebKit ignores the least height and the padding of a native select. Chrome adds 4px to the padding. */
@@ -627,6 +616,8 @@
     min-inline-size: var(--space-48);
     max-inline-size: 100%;
     font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
   }
 
   .flow-search {
@@ -636,11 +627,6 @@
 
   /* iOS zooms in on a focused text smaller than 16px. */
   @media (width <= 640px), (pointer: coarse) {
-    .flow-select,
-    .flow-right,
-    .flow-arg,
-    .flow-search,
-    .flow-case-name,
     .flow-text {
       font-size: var(--text-lg);
       line-height: var(--line-lg);
@@ -689,7 +675,7 @@
     .flow-kinds {
       flex-basis: 100%;
       order: 1;
-      min-block-size: var(--line-sm);
+      min-block-size: var(--line-md);
       text-align: start;
     }
 
@@ -750,13 +736,14 @@
     overflow: hidden;
     white-space: nowrap;
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   .flow-left {
     overflow: hidden;
+    color: var(--color-text);
     font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
     text-overflow: ellipsis;
   }
 
@@ -772,8 +759,8 @@
     background: var(--tone-bg, var(--color-info-bg));
     color: var(--tone-text, var(--color-info-text));
     font-family: var(--font-sans);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-md);
+    line-height: var(--line-md);
     cursor: pointer;
 
     &.is-linked,
@@ -795,6 +782,8 @@
     --tone-text: var(--color-accent-text);
 
     font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
   }
 
   .flow-pill-list {
@@ -820,6 +809,8 @@
     background: var(--color-raised);
     color: var(--color-accent-text);
     font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
   }
 
   .flow-kind-list,
@@ -847,6 +838,7 @@
 
     .flow-note {
       font-size: var(--text-xs);
+      font-weight: 500;
       line-height: var(--line-xs);
     }
   }
@@ -854,9 +846,7 @@
   .flow-field-label {
     flex: none;
     min-inline-size: var(--space-48);
-    font-size: var(--text-sm);
     font-weight: 600;
-    line-height: var(--line-sm);
 
     .flow-send-wide & {
       min-inline-size: var(--space-96);
@@ -1011,8 +1001,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-item);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-md);
+    line-height: var(--line-md);
   }
 
   .flow-each-title {
@@ -1049,8 +1039,9 @@
     justify-content: space-between;
     column-gap: var(--gap-item);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: var(--line-xs);
     text-transform: uppercase;
   }
 
@@ -1106,8 +1097,6 @@
 
     time {
       color: var(--color-text-muted);
-      font-size: var(--text-sm);
-      line-height: var(--line-sm);
     }
   }
 
@@ -1132,7 +1121,7 @@
     background: var(--color-neutral-bg);
     color: var(--color-neutral-text);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     line-height: var(--line-xs);
   }
 
@@ -1173,8 +1162,8 @@
   .output-request-line,
   .output-headers {
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
     overflow-wrap: anywhere;
   }
 
@@ -1259,8 +1248,8 @@
     border-radius: var(--radius-md);
     background: var(--color-raised);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
     resize: vertical;
     field-sizing: content;
     tab-size: 2;
@@ -1279,14 +1268,6 @@
     .icon {
       flex: none;
       block-size: var(--line-md);
-    }
-  }
-
-  /* iOS zooms in on a focused control whose text is smaller than 16px. */
-  @media (width <= 640px), (pointer: coarse) {
-    .code-input {
-      font-size: var(--text-lg);
-      line-height: var(--line-lg);
     }
   }
 
@@ -1345,12 +1326,12 @@
   .editor-menu-empty {
     padding: var(--space-4) var(--space-8);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   .editor-menu-group {
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: var(--line-xs);
     text-transform: uppercase;
   }
 
@@ -1393,6 +1374,10 @@
     &:disabled {
       color: var(--color-text-muted);
       cursor: default;
+
+      strong {
+        color: inherit;
+      }
     }
   }
 
@@ -1445,8 +1430,8 @@
     overflow: hidden;
     color: var(--tone-text, var(--color-text-muted));
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

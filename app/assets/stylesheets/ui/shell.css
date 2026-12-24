@@ -71,6 +71,10 @@
     &:hover {
       background: var(--tone-bg);
     }
+
+    strong {
+      color: inherit;
+    }
   }
 
   .shell-nav {
@@ -101,8 +105,6 @@
     padding-block: var(--space-4);
     border-radius: var(--radius-md);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
     text-align: center;
     text-decoration: none;
 
@@ -165,9 +167,10 @@
     min-block-size: var(--space-56);
     padding-inline: 0;
     border: 0;
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
+
+    .icon {
+      color: var(--color-text-muted);
+    }
   }
 
   .shell-main {
@@ -185,6 +188,13 @@
 
   .shell-start {
     scroll-margin-block-start: var(--space-24);
+  }
+
+  @media (width >= 768px) {
+    .shell-place-label,
+    .shell-place-short {
+      color: var(--color-text);
+    }
   }
 
   @media (width >= 1280px) {
@@ -219,8 +229,6 @@
       display: inline;
       margin-inline-start: auto;
       color: var(--color-text-muted);
-      font-size: var(--text-sm);
-      line-height: var(--line-sm);
     }
 
     .shell-nav {
@@ -232,8 +240,6 @@
       justify-items: start;
       gap: 0 var(--gap-item);
       padding-inline: var(--space-12);
-      font-size: var(--text-md);
-      line-height: var(--line-md);
       text-align: start;
     }
 
@@ -261,8 +267,6 @@
       max-inline-size: 100%;
       block-size: auto;
       color: var(--tone-text, var(--color-text-muted));
-      font-size: var(--text-sm);
-      line-height: var(--line-sm);
       clip-path: none;
       white-space: normal;
     }
@@ -284,7 +288,7 @@
       padding-inline: var(--space-12);
       color: var(--color-text-muted);
       font-size: var(--text-xs);
-      font-weight: 600;
+      font-weight: 500;
       line-height: var(--line-xs);
     }
 
@@ -296,8 +300,6 @@
       padding: var(--space-4) var(--space-12);
       border-radius: var(--radius-md);
       color: var(--color-text);
-      font-size: var(--text-sm);
-      line-height: var(--line-sm);
       text-decoration: none;
 
       &:hover {
@@ -327,8 +329,6 @@
       gap: var(--gap-item);
       min-block-size: var(--control-md);
       padding-inline: var(--space-12);
-      font-size: var(--text-md);
-      line-height: var(--line-md);
     }
   }
 
@@ -385,7 +385,7 @@
       flex-flow: row wrap;
       grid-row: 3;
       justify-content: stretch;
-      gap: 0;
+      gap: 0 var(--gap-part);
       padding: 0 var(--space-4) env(safe-area-inset-bottom);
       border-block-start: 1px solid var(--color-border);
       background: var(--color-sunken);
@@ -420,6 +420,11 @@
           font-weight: 400;
         }
       }
+    }
+
+    /* On a phone of 320px, the short names take the room of the shorter ones rather than break. */
+    .shell-place-short {
+      overflow-wrap: normal;
     }
 
     .shell-place-live {

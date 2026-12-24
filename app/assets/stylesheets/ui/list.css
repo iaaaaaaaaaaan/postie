@@ -38,8 +38,6 @@
   /* What else names an item, under its title, such as the email address of a person. */
   .list-subtitle {
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   a.list-title {
@@ -63,8 +61,6 @@
     flex-wrap: wrap;
     gap: var(--gap-part) var(--gap-group);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
     overflow-wrap: anywhere;
 
     dt,
@@ -76,6 +72,8 @@
       margin-inline-start: var(--space-4);
       color: var(--color-text);
       font-family: var(--font-mono);
+      font-size: var(--text-code);
+      line-height: var(--line-code);
     }
   }
 
