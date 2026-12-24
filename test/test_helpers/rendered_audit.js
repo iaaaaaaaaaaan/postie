@@ -253,6 +253,11 @@
     if (Math.abs(off) > 1) fail(row, `is a row with buttons that ${under ? "start" : "end"} ${Math.round(off)}px from where it ${under ? "starts" : "ends"}`)
   }
 
+  // In a flow a state is about the step whose box it stands in. Between two steps, nobody can tell whose it is.
+  for (const element of visible(".flow :is(.badge, .mark, .tag, .field-error):not(.editor-history *)")) {
+    if (!holder(element)?.closest(".flow")) fail(element, "is a state between the steps of a flow, so put it into the step that it is about")
+  }
+
   // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.
   const offGrid = length => Math.abs(length - GRID * Math.round(length / GRID)) > 0.1
   for (const { element, css, sides, box } of bordered) {

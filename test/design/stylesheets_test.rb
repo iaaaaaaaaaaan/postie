@@ -14,7 +14,7 @@ class StylesheetsTest < ActiveSupport::TestCase
   NO_LOOK = /\A(0|none|inherit|transparent)\z/
 
   # How often the stylesheet of a page still decides how something looks. A number only falls.
-  LOOKS_OF_PAGES = { "changes.css" => 4, "editor.css" => 85, "gallery.css" => 2, "signed_out.css" => 1, "wire.css" => 36 }
+  LOOKS_OF_PAGES = { "changes.css" => 4, "editor.css" => 82, "gallery.css" => 2, "signed_out.css" => 1, "wire.css" => 36 }
 
   # A page is made of the classes in these: rows, words, boxes, fields, and how they stand. All others in ui/ belong to a component.
   FOR_PAGES = %w[ actions base form link list stack surface text tone ].map { "ui/#{it}.css" }

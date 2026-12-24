@@ -1,5 +1,5 @@
 // The Transform pane as JavaScript. The server runs the code, since the page lets no text run as code.
-import { h, icon, button } from "editor/dom"
+import { h, button, fault } from "editor/dom"
 
 export class CodePane {
   constructor(editor, element) {
@@ -13,7 +13,7 @@ export class CodePane {
     this.input = h("textarea", { class: "input input-code code-input", id: "code-input", "aria-describedby": "code-help", spellcheck: "false", autocapitalize: "off", autocomplete: "off",
       oninput: () => this.typed(), onkeydown: (e) => this.indent(e), onblur: () => { this.leaving = false } })
     this.input.value = state.code
-    this.error = h("p", { class: "code-error", role: "status" })
+    this.error = h("p", { class: "field-error code-error", role: "status" })
     this.element.replaceChildren(
       this.editor.transformHeader(),
       h("div", { class: "editor-scroll code", tabindex: "0", role: "region", "aria-label": "Code" },
@@ -34,7 +34,7 @@ export class CodePane {
   paint() {
     const result = this.editor.state.results[this.editor.state.selected]
     const message = result && result.status === "error" ? result.message : ""
-    if (this.error.textContent !== message) this.error.replaceChildren(...(message ? [ icon("x_circle"), h("span", { text: message }) ] : []))
+    if (this.error.textContent !== message) this.error.replaceChildren(...(message ? fault(message) : []))
   }
 
   typed() {

@@ -455,8 +455,9 @@ export default class extends Controller {
             : await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
           for (const { request, ...result } of results) {
             if (request) state.request = { id: result.id, ...request }
-            // Only the server knows a limit such as that of the headers, so it can refuse what a flow made.
-            if (this.isCode || result.status === "error") state.results[state.events.findIndex(({ event }) => event.id === result.id)] = { ...result, ranWith: version }
+            // Only the server knows a limit such as that of the headers, so it can refuse what a flow made. The run was the same.
+            const at = state.events.findIndex(({ event }) => event.id === result.id)
+            if (this.isCode || result.status === "error") state.results[at] = { trace: state.results[at]?.trace, ...result, ranWith: version }
           }
           events = this.isCode && results.length ? untried(state.events, state.results, version) : []
           state.asking = events.length > 0

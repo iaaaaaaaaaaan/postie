@@ -155,7 +155,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "the design criteria find lines that come near each other and boxes off the grid, and not two pills with a space between them" do
+  test "the design criteria find lines that come near each other, boxes off the grid and a state between two steps, and not two pills with a space between them" do
     record_events
     connection = connect_github(sending(*[ { path: "body.sender.login" }, " " ] * 12))
     sign_in_as users(:one)
@@ -166,7 +166,8 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     {
       ".flow-text > .flow-pill { margin-block: 0 }" => /flow-pill.* 0(\.\d)?px from one of .*flow-pill/,
-      ".flow-line { padding-block: 0 }" => /flow-node.* 0px from one of .*flow-add/,
+      ".flow-between { padding-block: 0 }" => /flow-node.* 0px from one of .*flow-add/,
+      ".flow-send { border: 0 }" => /badge.* "Sent" is a state between the steps/,
       ".page-header > .actions { gap: 4px }" => /button.* 4px from one of .*button/,
       ".editor-pane-header { min-block-size: 0; padding-block: 4px }" => /editor-pane-header.* 5px from one of .*tabs/,
       ".flow-node { padding-inline: 8px }" => /flow-node.* has a padding of 8px beside its border at the right and left, use --inset-8/,
@@ -212,6 +213,15 @@ class ConnectionsTest < ApplicationSystemTestCase
         page.driver.browser.action.move_to_location(x, y).click.perform
         assert_equal i, page.active_element["data-i"], "a press at #{x}, #{y}, beside the second pill"
       end
+
+      # A message starts at one place, with a field as well as with a word, and the caret goes before that field too.
+      starts_at = ->(part) { evaluate_script("arguments[0].getBoundingClientRect().x - document.querySelector('.flow-text').getBoundingClientRect().x", find(part, match: :first)) }
+      assert_equal 8, starts_at[".flow-text > .flow-pill"]
+      x, y = evaluate_script("(({ x, y }) => [ Math.round(x) + 4, Math.round(y) + 20 ])(document.querySelector('.flow-text').getBoundingClientRect())")
+      page.driver.browser.action.move_to_location(x, y).click.perform
+      send_keys "By"
+      assert_equal "By", find(".flow-gap", match: :first).text
+      assert_equal 8, starts_at[".flow-gap"]
     end
   end
 
@@ -812,6 +822,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-kinds", exact_text: "takes push"
     assert_selector ".flow-otherwise .flow-kinds", exact_text: "takes all but push"
     assert_selector ".flow-mark-no", count: 1
+    assert_selector ".flow-otherwise .flow-case", text: "Skipped here: no Send"
+    within(".flow-otherwise") { click_on "Add a step here" }
+    click_on "Only continue if"
+    assert_selector ".flow-otherwise .flow-filter", text: "Skipped at the end: no Send"
+    assert_no_selector ".flow-otherwise .flow-case", text: "Skip"
+    within(".flow-otherwise") { click_on "Delete this step" }
     assert_selector ".output-status", text: "Skip · pull_request · closed"
 
     within(".flow-branch:not(.flow-otherwise)") { click_on "Add a field to the message" }
@@ -823,7 +839,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     find(".editor-event", text: "push").click
     assert_selector ".flow-mark-ok", count: 1
-    assert_selector ".flow-chip", text: "Sent"
+    assert_selector ".flow-send", text: "Sent"
     assert_selector ".output-status", text: "Send · push ##{push.id}"
     assert_selector ".output-message-body", text: "#{push.payload["pusher"]["name"]} pushed to main"
 
@@ -852,7 +868,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_marks "invoice.paid" => "Sends", "charge.succeeded" => "Skips"
     find(".editor-event", text: "charge.succeeded").click
     assert_selector ".output-status", text: "Skip · charge.succeeded ##{charge.id}"
+    assert_selector ".flow-filter", text: "Skipped here"
 
+    find("[aria-label=Check]").select "is not empty"
+    assert_no_selector "[aria-label=Value]"
+    find("[aria-label=Check]").select "is"
+    assert_equal "invoice.paid", find("[aria-label=Value]").value
     find("[aria-label=Value]").set "charge.succeeded"
     assert_selector ".flow-kinds", exact_text: "charge.succeeded passes"
     click_on "+ Rule"
@@ -993,6 +1014,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     assert_events
     assert_equal '"Write the message, or drag a field here."', hint.call
+    assert_selector ".flow-send", text: "Error: Slack needs text, and the text is empty."
     find(".flow-send .flow-text").click
     send_keys "x"
     assert_equal "none", hint.call

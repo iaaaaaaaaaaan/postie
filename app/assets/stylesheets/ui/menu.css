@@ -21,6 +21,7 @@
   .menu-panel {
     padding: var(--inset-4);
     box-shadow: var(--shadow-overlay);
+    color: var(--color-text); /* A popover has the color of the browser. */
 
     .menu > & {
       position: absolute;
