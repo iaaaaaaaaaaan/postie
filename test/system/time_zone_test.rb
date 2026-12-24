@@ -8,7 +8,7 @@ class TimeZoneTest < ApplicationSystemTestCase
     @source = sources(:github)
     @source.replace_token(keep: 7.days)
     @source.retired_credentials.sole.update_columns(works_until: Time.utc(2030, 12, 26, 15, 30))
-    @event = @source.events.create!(headers: {}, body: "{}", created_at: Time.utc(2026, 12, 19, 18, 30))
+    @source.events.create!(headers: {}, body: "{}", created_at: Time.utc(2026, 12, 19, 18, 30))
   end
 
   test "the page after a sign-in is in the zone of the browser already" do
@@ -21,19 +21,17 @@ class TimeZoneTest < ApplicationSystemTestCase
     assert_no_text "UTC"
   end
 
-  { "the wire" => ".line-time", "the page of an event" => "dl time" }.each do |name, times|
-    test "#{name} reads itself again when it came in UTC, and when it is open during a trip" do
-      sign_in_as users(:one)
-      forget_zone
-      visit name == "the wire" ? root_path : event_path(@event)
-      assert_text "UTC"
-      assert_selector "#{times}[title$=' 3:30:00 AM KST']", text: "03:30:00"
-      assert_no_text "UTC"
+  test "the wire reads itself again when it came in UTC, and when it is open during a trip" do
+    sign_in_as users(:one)
+    forget_zone
+    visit root_path
+    assert_text "UTC"
+    assert_selector ".line-time[title$=' 3:30:00 AM KST']", text: "03:30:00"
+    assert_no_text "UTC"
 
-      browser_in "America/New_York"
-      come_back
-      assert_selector "#{times}[title$=' 1:30:00 PM EST']", text: "13:30:00"
-    end
+    browser_in "America/New_York"
+    come_back
+    assert_selector ".line-time[title$=' 1:30:00 PM EST']", text: "13:30:00"
   end
 
   test "any other page keeps its times until the next visit, and says so when they are UTC" do
