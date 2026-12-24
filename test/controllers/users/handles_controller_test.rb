@@ -9,6 +9,7 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
     get edit_user_handles_path(users(:two))
 
     assert_select ".field-label", text: "GitHub login"
+    assert_select "form[action=?] [name=_method][value=patch]", user_handles_path(users(:two))
     assert_equal Handle.kinds.values.map(&:label), css_select(".field-label").map(&:text)
     assert_equal [ "jun", *[ nil ] * 6 ], css_select("input[type=text]").map { it["value"] }
   end
