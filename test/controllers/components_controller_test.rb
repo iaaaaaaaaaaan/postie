@@ -24,4 +24,16 @@ class ComponentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "application", stylesheets.first
     assert_includes stylesheets, "ui/tokens"
   end
+
+  test "the stylesheets lead to the font of the app, by the name that text asks for" do
+    get components_url
+    styles = css_select("link[rel=stylesheet]").map { get it["href"]; response.body }.join
+    face = styles[/@font-face\s*\{[^}]*\}/].to_s
+    name, url = face[/font-family:\s*["']?([\w ]+)/, 1], face[/url\(["']?([^"')]+)/, 1]
+
+    assert name && url, "no font with a name and a URL in #{face.inspect}"
+    assert_match(/--font-sans:\s*["']?#{name}["']?,/, styles)
+    get url
+    assert_equal "wOF2", response.body.first(4), "#{url} is no font"
+  end
 end
