@@ -42,6 +42,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     ], cards.first.css(".card-words p").map { it.text.squish }
     assert_equal [ "Send all 3 again", "Edit #deploys", "See the events" ], cards.first.css(".card-actions > .button, .card-actions > form").map { it.text.squish }
     assert_select ".card-actions a[href='#{edit_destination_path(@deploys.destination)}']"
+    assert_select ".card-actions a[href=?]", root_path(cause_id: Cause.order(:id).first, anchor: "events"), "See the events"
   end
 
   test "a card says what each kind of cause is about, and leads to the place of the repair" do
@@ -182,7 +183,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal 3, cards.size
     assert_select ".cards summary", "2 more with a cause of their own"
-    assert_select ".cards-more a[href=?]", root_path(cause_id: causes.last), "#team4 does not take what postie sends"
+    assert_select ".cards-more a[href=?]", root_path(cause_id: causes.last, anchor: "cause_#{causes.last.id}"), "#team4 does not take what postie sends"
 
     get root_path(cause_id: causes.last)
     assert_includes cards.map { it.at_css("h2").text }, "#team4 does not take what postie sends"
@@ -196,7 +197,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     warehouse.destination.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
     outage = Cause.behind(:outage, warehouse.destination)
     get root_path
-    assert_select ".cards-more a[href=?]", root_path(cause_id: outage), "Warehouse is down"
+    assert_select ".cards-more a[href=?]", root_path(cause_id: outage, anchor: "cause_#{outage.id}"), "Warehouse is down"
 
     get root_path(cause_id: outage)
     assert_response :success

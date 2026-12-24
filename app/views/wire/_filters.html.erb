@@ -22,5 +22,7 @@
       <%= ui_icon :chevron_down %>
     </div>
     <%= ui_button "Find", type: "submit", class: "wire-find-go" %>
+    <%# A link to the events leads here and not to their list, which can be empty, and which would take the focus at each click on its text. %>
+    <h2 id="events" class="wire-events visually-hidden" tabindex="-1">Events</h2>
   </div>
 <% end %>

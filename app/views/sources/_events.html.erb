@@ -1,5 +1,5 @@
 <%# locals: (source:, events:, hint:) -%>
-<%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: events_path(source_id: source), size: :sm) if events.any?) do %>
+<%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: root_path(source_id: source, anchor: "events"), size: :sm) if events.any?) do %>
   <% if events.any? %>
     <%= render "events/table", events: events %>
   <% else %>

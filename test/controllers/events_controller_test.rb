@@ -332,7 +332,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     get root_path(source_id: @source.id, find: "a b")
     wire = request.url
 
-    { wire => root_path(source_id: @source.id, find: "a b"), request.base_url + "/" => "/", nil => "/", "http://evil.example/?find=x" => "/", request.base_url + users_path(a: 1) => "/" }.each do |referer, path|
+    { wire => root_path(source_id: @source.id, find: "a b", anchor: "events"), request.base_url + "/" => "/", nil => "/", "http://evil.example/?find=x" => "/", request.base_url + users_path(a: 1) => "/" }.each do |referer, path|
       get event_path(event), headers: { "Referer" => referer }.compact
 
       assert_equal [ path ], css_select("#back-to-wire a").pluck("href"), referer

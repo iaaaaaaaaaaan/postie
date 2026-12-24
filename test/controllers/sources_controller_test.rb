@@ -106,7 +106,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get source_path(@source)
 
     assert_equal 10.downto(1).map(&:to_s), css_select(".log-row td:last-child").map(&:text)
-    assert_select "a[href=?]", events_path(source_id: @source), "All events"
+    assert_select "a[href=?]", root_path(source_id: @source, anchor: "events"), "All events"
   end
 
   test "show without events says how to get one" do
