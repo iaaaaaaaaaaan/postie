@@ -12,15 +12,15 @@ class RecordsTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the setup and the editor of an issue, a queue and a bucket #{label} meet the design criteria" do
       record({ dispute: "dp_1", reason: LONG, status: "won" }, { dispute: "dp_1", reason: LONG, status: "open" })
       github_issues name: "disputes" * 12
       Destination::Sqs.create!(name: "orders", queue_url: "#{start_endpoint.url}/123456789012/#{"orders" * 10}.fifo", **KEY)
       Destination::S3.create!(name: "archive", bucket_url: "#{start_endpoint.url}/acme-events", **KEY)
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       %w[ github_issues s3 ].each do |kind|

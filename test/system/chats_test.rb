@@ -17,11 +17,11 @@ class ChatsTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the setup of each kind and the handles of a person #{label} meet the design criteria" do
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       without_mail do
@@ -47,7 +47,7 @@ class ChatsTest < ApplicationSystemTestCase
       google_chat "#{start_endpoint.url}/v1/spaces/a/messages?key=b&token=c"
       teams = Destination::Teams.create!(name: "ops", webhook_url: "#{start_endpoint.url}/workflows/a")
       mail = Destination::Mail.create!(name: LONG_NAME, address: "#{"team" * 10}@example.com")
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit new_connection_path

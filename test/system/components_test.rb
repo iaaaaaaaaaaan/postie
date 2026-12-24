@@ -6,13 +6,12 @@ class ComponentsTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ /components /components/explorer ].product(%w[ light dark ], [ 320, 1440 ], [ false, true ]).each do |path, scheme, width, touch|
-    label = "#{path} in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  %w[ /components /components/explorer ].product([ 320, 1440 ]).each do |path, width|
+    label = "#{path} at #{width}px"
 
     test "#{label} meets the design criteria" do
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       visit path
-      assert_emulated(scheme:, width:, touch:)
 
       assert_design label
 

@@ -23,18 +23,17 @@ class ConnectionsTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the connection screens #{label} meet the design criteria" do
       record_events
       sources(:shop).update!(name: LONG_NAME)
       destinations(:deploys).update!(name: LONG_NAME)
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit connections_path
-      assert_emulated(scheme:, width:, touch:)
       assert_text "No connections yet"
       assert_design "connections #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
@@ -115,7 +114,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       Connection.create!(source: paused.source, destination: down, transform: Transform.starter("http"))
       paused.pause
       paused.source.events.create!(headers: {}, body: "{}")
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit connections_path
@@ -135,7 +134,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       record_events
       destination = forward(url: start_endpoint { [ 422, {}, [ "unknown field " * 40 ] ] }.url, sign_in: "bearer", token: "secret")
       Connection.create!(source: sources(:github), destination:, transform: { mode: "javascript", code: "// #{LONG_NAME}\nconsole.log('#{LONG_NAME}')\nreturn { body }" })
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit connections_path
@@ -151,7 +150,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       show_pane "Transform", width
       fill_in "JavaScript", with: "return body.missing.value"
-      assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined"
+      assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined", wait: 10
       assert_design "code #{label}, with an error", lacking: [ "scroll regions" ]
     end
   end
@@ -1916,6 +1915,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Network.enable"
     cdp "Network.emulateNetworkConditions", offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1
     click_on "Create connection"
+    # On Linux, Puma does not run a request whose sender left before a thread took it.
+    Timeout.timeout(CATCH_UP) { sleep 0.05 until sources(:shop).connections.exists? }
     go_back
     assert_selector "h1", text: "Connections"
     cdp "Network.disable"

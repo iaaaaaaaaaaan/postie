@@ -57,6 +57,8 @@ module DesignAudit
   JS
 
   def emulate(scheme:, width:, touch:, javascript: true)
+    @emulated = { scheme:, width:, touch:, javascript: }
+
     cdp "Emulation.setEmulatedMedia", features: [
       { name: "prefers-color-scheme", value: scheme },
       { name: "prefers-reduced-motion", value: "reduce" }
@@ -74,27 +76,35 @@ module DesignAudit
     cdp "Emulation.setScriptExecutionDisabled", value: false
   end
 
-  def assert_emulated(scheme:, width:, touch:)
-    queries = [ "(width: #{width}px)", "(prefers-color-scheme: #{scheme})", "#{"not " unless touch}(pointer: coarse)" ]
-    queries.each { |query| assert evaluate_script("matchMedia(arguments[0]).matches", query), "#{query} does not match" }
-  end
-
+  # Audits an open screen in both themes, by touch and by mouse, at the width that the test emulates, and leaves it as it was.
+  # The tests walk to their screens by touch, because most other tests walk by mouse.
   def assert_design(label, within: "html", lacking: [])
+    opened = @emulated
     execute_script Axe::Configuration.instance.jslib unless evaluate_script("'axe' in window")
 
-    # Capybara gives a script no more time than it waits for an element, and axe needs more for a long page on a slow machine.
-    audits = [ evaluate_script(RENDERED_AUDIT), using_wait_time(30) { evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) } ]
+    [ true, false ].product(%w[ light dark ]).each do |touch, scheme|
+      emulate(**opened, scheme:, touch:)
+      look = "#{label}, in #{scheme} by #{touch ? "touch" : "mouse"}"
+      [ "(width: #{opened[:width]}px)", "(prefers-color-scheme: #{scheme})", "#{"not " unless touch}(pointer: coarse)" ].each do |query|
+        assert evaluate_script("matchMedia(arguments[0]).matches", query), "#{look}: #{query} does not match"
+      end
 
-    audits.each do |result|
-      assert_empty result["failures"], label
-      result["checked"].each do |name, count|
-        if lacking.include?(name)
-          assert_equal 0, count, "#{label} does not lack #{name}"
-        else
-          assert_operator count, :>, 0, "#{label} found no #{name} to check"
+      # Capybara gives a script no more time than it waits for an element, and axe needs more for a long page on a slow machine.
+      audits = [ evaluate_script(RENDERED_AUDIT), using_wait_time(30) { evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) } ]
+
+      audits.each do |result|
+        assert_empty result["failures"], look
+        result["checked"].each do |name, count|
+          if lacking.include?(name)
+            assert_equal 0, count, "#{look} does not lack #{name}"
+          else
+            assert_operator count, :>, 0, "#{look} found no #{name} to check"
+          end
         end
       end
     end
+
+    emulate(**opened)
   end
 
   private

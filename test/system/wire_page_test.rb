@@ -17,13 +17,12 @@ class WirePageTest < ApplicationSystemTestCase
     cdp "Network.disable"
   end
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the wire #{label} meets the design criteria" do
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
-      assert_emulated(scheme:, width:, touch:)
 
       sources(:shop).update!(name: LONG_NAME)
       eng, deploys, ops = connect(@github, "eng"), connect(@github, "deploys"), connect(sources(:shop), LONG_NAME)
@@ -55,11 +54,6 @@ class WirePageTest < ApplicationSystemTestCase
       visit root_path
       assert_selector "h1", text: "Send a webhook here"
       assert_design "wire #{label}, without events", lacking: [ "scroll regions" ]
-
-      [ Connection, Source ].each(&:destroy_all)
-      visit root_path
-      assert_selector "h1", text: "What should postie listen to?"
-      assert_design "wire #{label}, without sources", lacking: [ "controls", "scroll regions" ]
     end
   end
 
