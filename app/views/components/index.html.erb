@@ -100,7 +100,15 @@
     <% end %>
   <% end %>
 
-  <%= render "components/section", title: "Form controls" do %>
+  <%= render "components/section", title: "Fields" do %>
+    <p>A field is 36px high in a form, over the wire and in the header of the editor. On a touchscreen it is 44px, and its text is 16px.</p>
+    <%= render "components/fields", size: :md %>
+    <%= render "components/messages" %>
+    <p>In the flow of the editor and in its menus a field is 28px high, as the buttons there are. On a touchscreen it is as large as any other.</p>
+    <%= render "components/fields", size: :sm %>
+  <% end %>
+
+  <%= render "components/section", title: "Forms" do %>
     <div class="gallery-columns">
       <% { source: @source, invalid_source: @invalid_source }.each do |scope, source| %>
         <%= form_with model: source, scope:, url: components_path do |form| %>

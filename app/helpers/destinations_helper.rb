@@ -19,6 +19,7 @@ module DestinationsHelper
     when :url then form.url_field field.name, **options
     when :email then form.email_field field.name, **options
     when :text then form.text_field field.name, **options
+    when :number then form.text_field field.name, **options, class: "input-number" # as text, so postie says itself what is wrong with it
     end
   end
 end

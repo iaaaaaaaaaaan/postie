@@ -29,6 +29,25 @@
     gap: var(--gap-section);
   }
 
+  /* The six states of one kind of field, in one row where there is room. */
+  .gallery-states {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(var(--space-128), (100% - 5 * var(--gap-group)) / 6), 1fr));
+    align-items: start;
+    gap: var(--gap-item) var(--gap-group);
+
+    & > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* A page has one focus, so the gallery draws the ring that a field has with it. */
+  .gallery-focused .input,
+  .gallery-focused :is(.checkbox, .switch)::before {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
   .gallery-icon {
     display: inline-flex;
     align-items: center;

@@ -1,0 +1,11 @@
+<%# locals: (size:) -%>
+<%= fields :sample do |form| %>
+  <% ComponentsHelper::FIELD_KINDS.fetch(size).each do |kind, (control, value, options)| %>
+    <div class="gallery-states" role="group" aria-label="<%= kind %>, <%= size %>">
+      <h3><%= kind %></h3>
+      <% ComponentsHelper::FIELD_STATES.each do |state, attributes| %>
+        <%= tag.div sample_field(form, control, value, state, size:, **options.to_h, **attributes), class: ("gallery-focused" if state == "Focused") %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

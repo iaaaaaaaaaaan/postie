@@ -43,6 +43,7 @@
     color: var(--color-danger-text);
   }
 
+  /* A field: what a person types into, picks from, or writes a message in. */
   .input {
     inline-size: 100%;
     min-block-size: var(--control-md);
@@ -50,14 +51,18 @@
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-md);
     background: var(--color-raised);
+    appearance: none;
 
     &::placeholder {
       color: var(--color-text-muted);
       opacity: 1;
     }
 
-    &[aria-invalid="true"] {
+    /* Its line is twice as wide, so what is wrong does not rest on a color alone. */
+    &[aria-invalid="true"],
+    &:has(> [aria-invalid="true"]) {
       border-color: var(--color-danger-border);
+      box-shadow: inset 0 0 0 1px var(--color-danger-border);
     }
 
     &[readonly] {
@@ -65,10 +70,37 @@
     }
 
     &:disabled {
+      border-color: var(--color-border);
       background: var(--color-sunken);
       color: var(--color-text-muted);
+      opacity: 1;
       cursor: not-allowed;
     }
+  }
+
+  /* In the flow of the editor and in its menus, as wide as what is in it. */
+  .input-sm {
+    inline-size: auto;
+    max-inline-size: 100%;
+    min-block-size: var(--control-sm);
+    padding: var(--inset-2) var(--inset-8);
+    field-sizing: content;
+  }
+
+  /* Wide enough to press while there is nothing in it. */
+  input.input-sm {
+    min-inline-size: var(--space-48);
+  }
+
+  .input-code {
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--line-code);
+  }
+
+  .input-number,
+  .input[type="number"] {
+    max-inline-size: var(--space-128);
   }
 
   textarea.input {
@@ -76,12 +108,30 @@
     resize: vertical;
   }
 
+  /* A box with its text among other things, such as a message with its pills, has the ring of that text. */
+  .input:where(:has(> :is(input, [contenteditable]):focus-visible)) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .input > :is(input, [contenteditable]) {
+    outline: none;
+  }
+
   .select {
     position: relative;
+    min-inline-size: 0;
+
+    .field > &:has(> .input-sm) {
+      justify-self: start;
+    }
 
     .input {
       padding-inline-end: calc(var(--inset-12) + var(--space-16) + var(--gap-item));
-      appearance: none;
+    }
+
+    .input-sm {
+      padding-inline-end: calc(var(--inset-4) + var(--space-16) + var(--gap-part));
     }
 
     .icon {
@@ -91,6 +141,40 @@
       translate: 0 -50%;
       pointer-events: none;
     }
+
+    .input-sm + .icon {
+      inset-inline-end: var(--space-4);
+    }
+
+    .input:disabled + .icon {
+      color: var(--color-text-muted);
+    }
+  }
+
+  /* What a browser puts into a field differs from one to the next. The list of a field still opens as a person types, and
+     the arrow keys still count. Chrome shows its arrow with an inline style. */
+  ::-webkit-calendar-picker-indicator,
+  ::-webkit-list-button,
+  ::-webkit-inner-spin-button {
+    display: none !important;
+  }
+
+  [type="search"]::-webkit-search-cancel-button {
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    margin: auto 0;
+    color: var(--color-text-muted);
+    background:
+      linear-gradient(45deg, transparent calc(50% - 1px), currentcolor calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px)) center / 9px 9px no-repeat,
+      linear-gradient(-45deg, transparent calc(50% - 1px), currentcolor calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px)) center / 9px 9px no-repeat;
+    opacity: 1;
+    pointer-events: auto;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  :is(:disabled, [readonly])::-webkit-search-cancel-button {
+    display: none;
   }
 
   .field-check {
@@ -143,6 +227,7 @@
 
     &[aria-invalid="true"]::before {
       border-color: var(--color-danger-border);
+      box-shadow: inset 0 0 0 1px var(--color-danger-border);
     }
 
     &:disabled {
@@ -150,6 +235,7 @@
     }
 
     &:disabled::before {
+      border-color: var(--color-border);
       background: var(--color-sunken);
     }
   }

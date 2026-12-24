@@ -2,7 +2,7 @@
 // the selected event. On webhook, then Filter ("Only continue if"), Route with its cases and
 // "Everything else", and Send.
 import "transform/core"
-import { h, icon, button, iconButton, keepFocus } from "editor/dom"
+import { h, icon, button, iconButton, textField, selectField, keepFocus } from "editor/dom"
 import { normText, shownFields, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
 import { passing, taking } from "editor/kinds"
 import { menuHead, menuGroup, menuRow } from "editor/menus"
@@ -148,7 +148,7 @@ export class FlowPane {
 
   matchSelect(owner) {
     if (owner.rules.length < 2) return null
-    return h("select", { class: "flow-select", "aria-label": "Match", onchange: (e) => { owner.match = e.target.value; this.editor.changed() } },
+    return selectField({ "aria-label": "Match", onchange: (e) => { owner.match = e.target.value; this.editor.changed() } },
       [ [ "all", "all of" ], [ "any", "any of" ] ].map(([ value, label ]) => h("option", { value, selected: owner.match === value, text: label })))
   }
 
@@ -163,7 +163,7 @@ export class FlowPane {
 
   caseBranch(route, c, k) {
     const remove = iconButton("close", "Delete this case", { onclick: () => { route.cases.splice(route.cases.indexOf(c), 1); this.editor.changed({ rerender: true }) } })
-    const label = h("input", { class: "flow-case-name", type: "text", value: c.label || "", placeholder: `Case ${k + 1}`, "aria-label": "Case name", spellcheck: "false",
+    const label = textField({ class: "flow-case-name", value: c.label || "", placeholder: `Case ${k + 1}`, "aria-label": "Case name",
       oninput: (e) => { c.label = e.target.value; this.editor.save() } })
     const box = h("div", { class: "flow-node flow-case", "data-step": c.id, "data-drop": "rules" },
       h("div", { class: "flow-head" }, h("span", { class: "flow-tag", text: k ? "Else if" : "If" }), label, this.matchSelect(c), this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id)), this.headTools(this.addRuleButton(c), remove)),
@@ -204,8 +204,8 @@ export class FlowPane {
       mark,
       h("span", { class: "flow-rule-check" },
         this.pill(rule.value, { where: "rule", scope: (e) => e, path: norm(rule.value.path) }),
-        h("select", { class: "flow-select", "aria-label": "Check", onchange: (e) => this.setOp(rule, e.target.value) }, ops.map((op) => h("option", { value: op, selected: op === rule.op, text: op }))),
-        unary ? null : h("input", { class: "flow-right", type: "text", value: Array.isArray(rule.right) ? rule.right.join(", ") : rule.right ?? "", "aria-label": "Value", spellcheck: "false", list: listId,
+        selectField({ "aria-label": "Check", onchange: (e) => this.setOp(rule, e.target.value) }, ops.map((op) => h("option", { value: op, selected: op === rule.op, text: op }))),
+        unary ? null : textField({ class: "input-code flow-right", value: Array.isArray(rule.right) ? rule.right.join(", ") : rule.right ?? "", "aria-label": "Value", list: listId,
           placeholder: rule.op === "is one of" ? "a, b, c" : "value",
           oninput: (e) => { rule.right = rule.op === "is one of" ? e.target.value.split(",").map((s) => s.trim()) : e.target.value; this.editor.changed() } }),
         unary ? null : h("datalist", { id: listId }, this.seenValues(rule.value).map((value) => h("option", { value })))),
@@ -300,7 +300,7 @@ export class FlowPane {
   // ---------- texts with pills ----------
 
   textRow(parts, ctx) {
-    const row = h("div", { class: "flow-text", "data-row": ctx.key, "data-drop": "text" })
+    const row = h("div", { class: "input flow-text", "data-row": ctx.key, "data-drop": "text" })
     row.parts = parts
     row.ctx = ctx
     parts.forEach((part, i) => {
@@ -475,7 +475,7 @@ export class FlowPane {
         h("span", { class: "flow-each-title", text: "For each" }),
         this.pill(part.list, { ...ctx, where: "list", path: listPath, parts, index: i }), n,
         h("span", { class: "editor-muted", text: "one line, joined by" }),
-        h("select", { class: "flow-select", "aria-label": "Between lines", onchange: (e) => { part.sep = e.target.value; this.editor.changed() } },
+        selectField({ "aria-label": "Between lines", onchange: (e) => { part.sep = e.target.value; this.editor.changed() } },
           SEPARATORS.map(([ value, label ]) => h("option", { value, selected: part.sep === value, text: label }))),
         h("span", { class: "flow-spacer" }),
         button("+ Item field", { onclick: (e) => this.openFieldPicker(e.currentTarget, { title: "Add a field of each item", item: firstItem, step: ctx.step, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
@@ -721,7 +721,7 @@ export class FlowPane {
     const source = this.editor.sourceOf()
     this.editor.popover.open(anchor, "Add a case", () => {
       const path = this.caseField
-      const select = h("select", { class: "flow-select", "aria-label": "Field", onchange: (e) => { this.caseField = e.target.value; this.editor.popover.refresh() } },
+      const select = selectField({ "aria-label": "Field", onchange: (e) => { this.caseField = e.target.value; this.editor.popover.refresh() } },
         h("option", { value: "", selected: !path, text: "Pick a field…" }),
         fields.hints.length ? h("optgroup", { label: `Suggested for ${source.title}` }, fields.hints.map((p) => h("option", { value: p, selected: p === path, text: shortPath(p) }))) : null,
         fields.others.length ? h("optgroup", { label: "Fields that vary in your events" }, fields.others.map((p) => h("option", { value: p, selected: p === path, text: shortPath(p) }))) : null)
@@ -758,7 +758,7 @@ export class FlowPane {
         rows = fieldsOf(item, "", item != null && typeof item !== "object" ? [ { path: "", value: item } ] : [])
       } else if (input) rows = ROOTS.flatMap((key) => fieldsOf(input[key], key))
       if (query) rows = rows.filter((row) => row.path.toLowerCase().includes(query.toLowerCase()))
-      const search = h("input", { class: "flow-search", type: "search", placeholder: "Search fields", value: query, "aria-label": "Search fields",
+      const search = textField({ class: "flow-search", type: "search", placeholder: "Search fields", value: query, "aria-label": "Search fields",
         oninput: (e) => {
           query = e.target.value
           const at = e.target.selectionStart
@@ -863,22 +863,22 @@ export class FlowPane {
   appliedRow(value, f, j, change, ctx) {
     const def = Core.fnOf(f.fn, this.edge)
     const set = (key) => (e) => { f[key] = e.target.type === "number" ? Number(e.target.value) : e.target.value; this.editor.changed() }
-    const input = (key, label, type = "text") => h("input", { class: "flow-arg", type, value: f[key] ?? "", "aria-label": label, spellcheck: "false", min: type === "number" ? "1" : null, oninput: set(key) })
+    const arg = (key, label, type = "text") => textField({ class: "input-code", type, value: f[key] ?? "", "aria-label": label, min: type === "number" ? "1" : null, oninput: set(key) })
     let args
-    if (f.fn === "first") args = h("span", { class: "flow-args" }, "First ", input("n", "Characters", "number"), " characters")
-    else if (f.fn === "after" || f.fn === "before") args = h("span", { class: "flow-args" }, f.fn === "after" ? "Text after " : "Text before ", input("find", "Text to find"))
-    else if (f.fn === "replace") args = h("span", { class: "flow-args" }, "Replace ", input("find", "Text to find"), " with ", input("with", "Replacement"))
-    else if (f.fn === "fallback") args = h("span", { class: "flow-args" }, "If empty, use ", input("value", "Text if empty"))
+    if (f.fn === "first") args = h("span", { class: "flow-args" }, "First ", arg("n", "Characters", "number"), " characters")
+    else if (f.fn === "after" || f.fn === "before") args = h("span", { class: "flow-args" }, f.fn === "after" ? "Text after " : "Text before ", arg("find", "Text to find"))
+    else if (f.fn === "replace") args = h("span", { class: "flow-args" }, "Replace ", arg("find", "Text to find"), " with ", arg("with", "Replacement"))
+    else if (f.fn === "fallback") args = h("span", { class: "flow-args" }, "If empty, use ", arg("value", "Text if empty"))
     else if (f.fn === "date") {
-      args = h("select", { class: "flow-select", "aria-label": "Date style", onchange: (e) => change(() => { f.style = e.target.value }) },
+      args = selectField({ "aria-label": "Date style", onchange: (e) => change(() => { f.style = e.target.value }) },
         STYLES.map(([ style, title ]) => h("option", { value: style, selected: f.style === style, text: title })))
     } else if (f.fn === "link") {
       const urls = this.urlCandidates(value.path, ctx)
       if (!urls.includes(f.url.path)) urls.push(f.url.path)
       args = h("span", { class: "flow-args" }, "Link to ",
-        h("select", { class: "flow-select", "aria-label": "URL", onchange: (e) => change(() => { f.url = { path: e.target.value, fns: [] } }) },
+        selectField({ "aria-label": "URL", onchange: (e) => change(() => { f.url = { path: e.target.value, fns: [] } }) },
           urls.map((path) => h("option", { value: path, selected: path === f.url.path, text: path === "" ? "the item" : /^(body|headers)\./.test(path) ? shortPath(path) : path }))),
-        " shown as ", h("input", { class: "flow-arg", type: "text", value: f.text ?? "", placeholder: "the value", "aria-label": "Link text", spellcheck: "false",
+        " shown as ", textField({ class: "input-code", value: f.text ?? "", placeholder: "the value", "aria-label": "Link text",
           oninput: (e) => { if (e.target.value) f.text = e.target.value; else delete f.text; this.editor.changed() } }))
     } else args = h("span", { class: "flow-args", text: def && def.label ? def.label(f) : def ? def.title : f.fn })
     return h("div", { class: "editor-menu-applied", "data-applied": f.fn }, args, iconButton("close", "Remove this format", { onclick: () => change(() => value.fns.splice(j, 1)) }))

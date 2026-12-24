@@ -19,7 +19,7 @@ class Destination::Http < Destination
   setup :password, as: :password, label: "Password", secret: true, only: { sign_in: "basic" }
   setup :header_name, as: :text, label: "Header name", placeholder: "x-api-key", only: { sign_in: "header" }
   setup :header_value, as: :password, label: "Header value", secret: true, only: { sign_in: "header" }
-  setup :most_per_second, as: :text, label: "Most requests a second", placeholder: "No limit", optional: true,
+  setup :most_per_second, as: :number, label: "Most requests a second", placeholder: "No limit", optional: true,
     hint: "postie then sends one request at a time, oldest first, and no faster than this."
   store_accessor :config, :signing_secret
 
