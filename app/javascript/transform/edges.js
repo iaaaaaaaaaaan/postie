@@ -228,7 +228,7 @@
     helper: "slack", // the name of its helpers in JavaScript, and what they are called with
     calls: [ "slack.link(url, label)", 'slack.mention("here")', "slack.person(login)", "slack.date(value)" ],
     frame: "chat",
-    badge: "App",
+    tag: "App",
     mentions: "Slack member ID", // what Users calls the id that it mentions people by
     threads: { cannot: "Slack does not tell a webhook which message it posted, so a follow-up has nothing to reply to." },
     fields: [ TEXT ],
@@ -383,7 +383,7 @@
     mention: ({ id }) => `<@${id}>`
   }
   const discord = messenger({
-    title: "Discord", helper: "discord", badge: "App", localTime: true, mentions: "Discord user ID", most: 2000,
+    title: "Discord", helper: "discord", tag: "App", localTime: true, mentions: "Discord user ID", most: 2000,
     threads: { cannot: "A Discord webhook can start a thread only in a forum channel, and never under a message in a text channel." },
     body(pieces) {
       const content = inMarkdown(pieces, DISCORD)
@@ -395,7 +395,7 @@
   // A card of plain runs of text: a TextRun knows no Markdown, so nothing that a webhook writes is read as markup.
   // https://learn.microsoft.com/adaptive-cards/authoring-cards/text-features
   const teams = messenger({
-    title: "Teams", helper: "teams", badge: "Workflow", most: 28 * 1024, unit: "bytes",
+    title: "Teams", helper: "teams", tag: "Workflow", most: 28 * 1024, unit: "bytes",
     threads: { cannot: "Teams takes a message without saying where it went, so a follow-up has nothing to reply to." },
     extra: [ { name: "title", label: "Title", heading: true, hint: "A title over the text, when it needs one." } ],
     body(pieces, title) {
@@ -422,7 +422,7 @@
     mention: ({ id }) => `<chat-user data-user="users/${id}">`
   }
   const googleChat = messenger({
-    title: "Google Chat", helper: "googleChat", badge: "App", mentions: "Google Chat user ID", most: 32_000, unit: "bytes",
+    title: "Google Chat", helper: "googleChat", tag: "App", mentions: "Google Chat user ID", most: 32_000, unit: "bytes",
     threads: { by: "Follow-ups go under the first message with the same value. Google Chat keeps the thread by a key that postie makes of it." },
     body(pieces) {
       // Two spaces before a new line keep it a new line.
@@ -445,7 +445,7 @@
     bold: [ "<b>", "</b>" ], italic: [ "<i>", "</i>" ], strike: [ "<s>", "</s>" ]
   }
   const telegram = messenger({
-    title: "Telegram", helper: "telegram", badge: "Bot", localTime: true, mentions: "Telegram user ID", most: 4096,
+    title: "Telegram", helper: "telegram", tag: "Bot", localTime: true, mentions: "Telegram user ID", most: 4096,
     threads: { by: "Follow-ups reply to the first message with the same value, by the ID that Telegram gave back for it." },
     sends: "POST body. postie adds the chat ID",
     // The limit counts the text that a reader sees, not its HTML.
@@ -465,7 +465,7 @@
     bold: [ "<strong>", "</strong>" ], italic: [ "<em>", "</em>" ], strike: [ "<del>", "</del>" ]
   }
   const matrix = messenger({
-    title: "Matrix", helper: "matrix", badge: "Bot", mentions: "Matrix user ID",
+    title: "Matrix", helper: "matrix", tag: "Bot", mentions: "Matrix user ID",
     most: 60_000, unit: "bytes", // of the 65,536 that an event takes with what the homeserver adds to it
     sends: "PUT body",
     threads: { by: "Follow-ups go in a thread under the first message with the same value, by the event ID that the homeserver gave back for it." },
@@ -491,7 +491,7 @@
     mention: ({ id }) => `${JOINER}@${id}${JOINER}` // else the text before or after it could make it another name
   }
   const mattermost = messenger({
-    title: "Mattermost", helper: "mattermost", badge: "Bot", mentions: "Mattermost username", most: 16_383,
+    title: "Mattermost", helper: "mattermost", tag: "Bot", mentions: "Mattermost username", most: 16_383,
     threads: { cannot: "Mattermost answers a webhook only with ok, so postie never learns which message a follow-up would reply to." },
     body(pieces) {
       const string = inMarkdown(pieces, MATTERMOST)

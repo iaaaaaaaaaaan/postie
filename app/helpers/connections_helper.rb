@@ -1,29 +1,18 @@
 module ConnectionsHelper
-  HOLDS = {
-    paused: { label: "Paused", tone: :info, icon: :pause },
-    retrying: { label: "Retrying", tone: :warning, icon: :refresh },
-    throttled: { label: "Waiting", tone: :info, icon: :clock },
-    down: { label: "Retrying", tone: :warning, icon: :refresh },
-    catching_up: { label: "Catching up", tone: :info, icon: :refresh },
-    in_line: { label: "Waiting", tone: :info, icon: :clock }
-  }.freeze
-
   # How a connection does: what failed there, and then why its other deliveries wait. Nil when they go out as they come.
   def connection_status(connection, backlog)
     hold = hold_status(connection, backlog)
     trouble = troubles.find { it.connection == connection && it.failed.positive? } or return hold
 
-    WireHelper::HEALTHS.fetch(:failing) => { label:, tone:, icon: }
-    waiting = [ tag.strong("#{hold[:name]}:"), hold[:words] ] if hold
-    { label: "#{label} · #{trouble_count trouble}", tone:, icon:, words: safe_join([ *failures_in_words(connection), *waiting ], " ") }
+    waiting = [ tag.strong("#{status_label hold[:status]}:"), hold[:words] ] if hold
+    { status: :failing, label: status_label(:failing, trouble_count(trouble)), words: safe_join([ *failures_in_words(connection), *waiting ], " ") }
   end
 
   # Why the deliveries of a connection wait, with how many wait, or nil when none has to.
   def hold_status(connection, backlog)
     hold = connection.wait(backlog, retrying: retries(connection)) or return
 
-    HOLDS.fetch(hold) => { label:, tone:, icon: }
-    { name: label, label: [ label, held_count(backlog) ].compact.join(" · "), tone:, icon:, words: hold_in_words(hold, connection, backlog) }
+    { status: hold, label: status_label(hold, held_count(backlog)), words: hold_in_words(hold, connection, backlog) }
   end
 
   # The list also says which connection reads a field that is gone. The page of a connection has an alert for that.
@@ -32,7 +21,12 @@ module ConnectionsHelper
     return status unless lost
 
     missing = link_to(missing_fields(lost, connection.source), edit_connection_path(connection), data: { turbo_frame: "_top" }) + "."
-    { label: gone_count(lost), tone: :warning, icon: :alert, **status.to_h, words: safe_join([ *status&.fetch(:words), missing ], " ") }
+    { status: :field_gone, label: gone_count(lost), **status.to_h, words: safe_join([ *status&.fetch(:words), missing ], " ") }
+  end
+
+  # A state and how many it is about.
+  def status_label(status, count = nil)
+    [ UiHelper::STATUSES.dig(status, :label), count ].compact.join(" · ")
   end
 
   def held_count(backlog)

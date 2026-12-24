@@ -1,11 +1,4 @@
 module WireHelper
-  HEALTHS = {
-    failing: { label: "Failing", tone: :danger, icon: :x_circle },
-    healthy: { label: "Healthy", tone: :success, icon: :check_circle },
-    quiet: { label: "Quiet", tone: :neutral, icon: :clock },
-    **ConnectionsHelper::HOLDS
-  }.freeze
-
   RANGES = { "hour" => "Last hour", "6_hours" => "Last 6 hours", "day" => "Last day", "week" => "Last 7 days" }.freeze
 
   # A page that reads itself again on each signal of the stream. Turbo shows no preview of it after a link: that old copy
@@ -136,13 +129,7 @@ module WireHelper
   end
 
   def line_status(event)
-    if event.state
-      UiHelper::STATUSES.fetch(event.state)
-    elsif event.held_back?
-      { label: "Repeat", tone: :neutral, icon: :copy }
-    else
-      { label: "Not connected", tone: :neutral, icon: :minus_circle }
-    end
+    event.state || (event.held_back? ? :repeat : :not_connected)
   end
 
   # What sets an event apart from its neighbors.

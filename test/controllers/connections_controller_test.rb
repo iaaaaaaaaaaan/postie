@@ -57,7 +57,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       end
 
       get root_path
-      assert_select ".strip-health strong", label.split(" · ").first
+      assert_select ".strip-health", /\A#{label.split(" · ").first}/
     end
   end
 

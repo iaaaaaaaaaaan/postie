@@ -68,7 +68,7 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line-end", text: /eng\s+Queued/, wait: CATCH_UP
 
     eng.pause
-    assert_selector ".strip", text: /Paused\s+1 held.*1 delivery waits here, and new events join it, each for up to 90 days\./m, wait: CATCH_UP
+    assert_selector ".strip", text: /Paused · 1 held.*1 delivery waits here, and new events join it, each for up to 90 days\./m, wait: CATCH_UP
     assert_selector ".line-end", text: /eng\s+Paused/, wait: CATCH_UP
     eng.resume
     assert_selector ".line-end", text: /eng\s+Queued/, wait: CATCH_UP

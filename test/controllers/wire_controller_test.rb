@@ -470,7 +470,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_equal [
-      [ event_path(event), "Failing 1 failed shop ops", "0 in the last hour", "Last answer 404 no_service in 81 ms, 2 h ago" ],
+      [ event_path(event), "Failing · 1 failed shop ops", "0 in the last hour", "Last answer 404 no_service in 81 ms, 2 h ago" ],
       [ edit_connection_path(healthy), "Healthy github eng", "2 in the last hour", nil ]
     ], css_select(".strip").map { |strip| [ strip.at_css("a")["href"], strip.at_css("a").text.squish, strip.at_css(".strip-hour > span").text, strip.at_css(".strip-answer")&.text&.squish ] }
   end
@@ -484,13 +484,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     {
       -> { } => [ "Healthy", nil ],
-      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "Waiting 2 held", "2 waiting, sending up to 1 a second." ],
-      -> { eng.update!(bundle_over: 3) && eng.deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) } => [ "Waiting 2 held", "2 waiting, to go as one message at 14:03 UTC." ],
-      -> { destination.update_columns(health: "throttled", next_turn_at: 17.minutes.from_now) } => [ "Waiting 2 held", "eng asked postie to wait. 2 waiting, sending again in 17 minutes." ],
+      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "Waiting · 2 held", "2 waiting, sending up to 1 a second." ],
+      -> { eng.update!(bundle_over: 3) && eng.deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) } => [ "Waiting · 2 held", "2 waiting, to go as one message at 14:03 UTC." ],
+      -> { destination.update_columns(health: "throttled", next_turn_at: 17.minutes.from_now) } => [ "Waiting · 2 held", "eng asked postie to wait. 2 waiting, sending again in 17 minutes." ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") } =>
-        [ "Retrying 2 held", "eng down since 09:00 UTC. Holding 2. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable." ],
-      -> { destination.update_columns(health: "catching_up") } => [ "Catching up 2 held", "eng answers again. Sending the 2 held, oldest first, up to 1 a second." ],
-      -> { eng.pause } => [ "Paused 2 held", "2 deliveries wait here, and new events join them, each for up to 90 days." ],
+        [ "Retrying · 2 held", "eng down since 09:00 UTC. Holding 2. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable." ],
+      -> { destination.update_columns(health: "catching_up") } => [ "Catching up · 2 held", "eng answers again. Sending the 2 held, oldest first, up to 1 a second." ],
+      -> { eng.pause } => [ "Paused · 2 held", "2 deliveries wait here, and new events join them, each for up to 90 days." ],
       -> { Delivery.where(connection: eng).delete_all } => [ "Paused", "New events wait here until you resume, each for up to 90 days." ]
     }.each do |change, (health, words)|
       change.call
@@ -509,7 +509,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select ".strip-link[href='#{event_path(event)}']", /Failing\s+1 failed/
+    assert_select ".strip-link[href='#{event_path(event)}']", /Failing · 1 failed/
     assert_equal [ "Last answer 404 no_service in 81 ms, 2 h ago", "Paused: 1 delivery waits here, and new events join it, each for up to 90 days." ], css_select(".strip-answer").map { it.text.squish }
   end
 
@@ -784,7 +784,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "section[aria-labelledby=changed_shape_source_#{@github.id}]", count: 1 do
+    assert_select "section#changed_shape_source_#{@github.id}", count: 1 do
       assert_select "h2", "2 fields are missing from the events of github"
       assert_select ".alert-body", "For about 3 hours, push events have come without sender.login and number, and with actor.login instead."
       assert_equal [

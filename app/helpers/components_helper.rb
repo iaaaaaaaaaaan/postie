@@ -45,6 +45,12 @@ module ComponentsHelper
 
   BUTTON_ICON_USES = { plus: "New connection", copy: "Copy", download: "Download", destinations: "Send test" }.freeze
 
+  STATE_USES = {
+    loud: "It is broken, and stays so until a person does something.",
+    soft: "It waits for a person, or for another try.",
+    calm: "It went well, waits its turn or is simply so. Nobody has to do anything."
+  }.freeze
+
   # Every kind of field in both sizes, with what a filled one has in it.
   FIELD_KINDS = {
     md: {

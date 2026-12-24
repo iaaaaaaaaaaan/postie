@@ -15,7 +15,7 @@
             <%= turbo_frame_tag connection do %>
               <%= link_to connection.name, edit_connection_path(connection), class: "list-title",
                     data: { turbo_frame: "_top", controller: ("focus-on-connect" if turbo_frame_request? && !connection.paused?) } %>
-              <span class="list-status"><%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %></span>
+              <span class="list-status"><%= ui_status status[:status], status[:label] if status %></span>
               <% if connection.paused? %>
                 <div class="list-actions"><%= render "connections/resume_button", connection:, backlog: %></div>
               <% end %>

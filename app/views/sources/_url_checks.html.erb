@@ -21,7 +21,7 @@
               <p><%= url_check.note %></p>
             </div>
             <span><%= received_at url_check %></span>
-            <span><%= url_check_badge url_check %></span>
+            <span><%= ui_status url_check_status(url_check) %></span>
           </li>
         <% end %>
       </ul>

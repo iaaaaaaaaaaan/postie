@@ -4,7 +4,7 @@ import "transform/rich_text"
 import "transform/edges"
 import "transform/codegen"
 import "transform/reads"
-import { h, button, useIcons } from "editor/dom"
+import { h, button, useParts } from "editor/dom"
 import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
 import { FlowPane } from "editor/flow"
@@ -32,11 +32,11 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "icons", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
+  static targets = [ "field", "source", "destination", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
   static values = { new: Boolean, starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
-    useIcons(this.iconsTarget)
+    useParts(this.partsTarget)
     this.people = this.peopleValue // read from the page once, since every pill asks for them
     this.useDestination()
     const stored = JSON.parse(this.fieldTarget.value) || {}

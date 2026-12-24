@@ -60,9 +60,15 @@
 
   <%= render "connections/history", connection: %>
   <div class="editor-popover" popover role="dialog" aria-label="Menu" data-transform-editor-target="popover"></div>
-  <%= tag.template data: { transform_editor_target: "icons", button: UiHelper::BUTTON_ICONS.join(" "), icon_button: UiHelper::ICON_BUTTON_ICONS.join(" ") } do %>
-    <% %i[ alert check check_circle chevron_down chevron_right close copy destinations filter minus_circle plus route sources x_circle ].each do |name| %>
+  <%= tag.template data: { transform_editor_target: "parts", button: UiHelper::BUTTON_ICONS.join(" "), icon_button: UiHelper::ICON_BUTTON_ICONS.join(" ") } do %>
+    <% %i[ chevron_down chevron_right close copy destinations filter plus route sources x_circle ].each do |name| %>
       <%= tag.span ui_icon(name), data: { icon: name } %>
+    <% end %>
+    <% %i[ sent skipped failed passes issue_open issue_closed ].each do |name| %>
+      <%= tag.span ui_status(name) + ui_mark(name), data: { status: name } %>
+    <% end %>
+    <% %i[ success neutral warning danger ].each do |tone| %>
+      <%= tag.div render("ui/alert", title: nil, tone:), data: { alert: tone } %>
     <% end %>
   <% end %>
 <% end %>

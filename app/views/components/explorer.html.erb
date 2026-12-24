@@ -7,12 +7,10 @@
         ui_button("All components", href: components_path)
       ]) %>
 
-  <%= render "ui/toolbar",
-        search_href: components_explorer_path,
-        search_label: "Search events",
-        tokens: [ { key: "status", operator: "is not", value: "pending", remove_href: components_explorer_path } ],
-        filters: sample_filters,
-        action: ui_button("Save view", variant: :primary) %>
+  <%= form_with url: components_explorer_path, method: :get, class: "gallery-row" do |form| %>
+    <%= sample_filters %>
+    <%= form.search_field :find, label: false, placeholder: "Find in events", aria: { label: "Find in events" } %>
+  <% end %>
 
   <%= render "ui/panel",
         title: "Events received",
@@ -28,6 +26,4 @@
       ] %>
 
   <%= render "components/event_table", events: ComponentsHelper::SAMPLE_EVENTS %>
-
-  <%= render "ui/pagination", summary: "1 to 12 of 1,018 events", previous_href: nil, next_href: "#" %>
 <% end %>

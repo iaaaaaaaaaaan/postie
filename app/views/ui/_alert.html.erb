@@ -1,14 +1,16 @@
-<%# locals: (title:, body: nil, actions: nil, tone: :info) -%>
-<% tone = UiHelper::TONES.fetch(tone) %>
-<div class="<%= token_list("alert", tone[:class]) %>">
+<%# locals: (title:, id: nil, body: nil, details: nil, actions: nil, tone: :info) -%>
+<%# With an id it is a section of the page, and its title the heading of that. %>
+<% tone, title_id = UiHelper::TONES.fetch(tone), ("#{id}-title" if id) %>
+<%= content_tag id ? :section : :div, id:, class: [ "alert", tone[:class] ], aria: { labelledby: title_id } do %>
   <%= ui_icon tone[:icon] %>
   <div>
-    <p class="alert-title"><%= title %></p>
+    <%= content_tag id ? :h2 : :p, title, id: title_id, class: "alert-title" %>
     <% if body %>
       <p class="alert-body"><%= body %></p>
     <% end %>
+    <%= details %>
     <% if actions %>
       <div class="alert-actions"><%= actions %></div>
     <% end %>
   </div>
-</div>
+<% end %>

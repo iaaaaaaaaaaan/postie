@@ -1,17 +1,46 @@
 @layer components {
+  /* How something is. The words step back, and only the icon has a color. */
   .badge {
     display: inline-flex;
     align-items: center;
     gap: var(--gap-part);
-    padding: var(--inset-2) var(--inset-8);
-    border: 1px solid var(--tone-border);
-    border-radius: var(--radius-sm);
-    background: var(--tone-bg);
-    color: var(--tone-text);
+    padding-block: calc(var(--space-4) / 2);
+    color: var(--color-text-muted);
     font-family: var(--font-sans);
     font-size: var(--text-xs);
     font-weight: 500;
     line-height: var(--line-xs);
     vertical-align: top;
+
+    .icon {
+      color: var(--tone-text);
+    }
+  }
+
+  /* Only what waits for a person or for another try, and what is broken, is painted. */
+  .badge-soft,
+  .badge-loud {
+    padding-inline: var(--space-8);
+    border-radius: var(--radius-sm);
+
+    .icon {
+      color: inherit;
+    }
+  }
+
+  .badge-soft {
+    background: var(--tone-bg);
+    color: var(--tone-text);
+  }
+
+  .badge-loud {
+    background: var(--color-danger-solid);
+    color: var(--color-on-danger);
+  }
+
+  /* The icon of a state alone. */
+  .mark {
+    display: inline-flex;
+    color: var(--tone-text);
   }
 }

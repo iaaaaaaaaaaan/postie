@@ -1,12 +1,12 @@
 (() => {
-  // Title, title of an empty page, section, words, button, strong words, code, badge or small title.
+  // Title, title of an empty page, section, words, button, strong words, code, state, tag or small title.
   const TEXT_STYLES = [ "24px 600 sans", "20px 600 sans", "16px 600 sans", "14px 400 sans", "14px 500 sans", "14px 600 sans", "13px 400 mono", "12px 500 sans" ]
   const TOUCH_FIELD_STYLES = [ "16px 400 sans", "16px 400 mono" ]
   const CONTROLS = "input:not([type=hidden]), select, textarea"
   const TOGGLES = "[type=checkbox], [type=radio]"
   const TARGETS = `a[href], button, summary, [tabindex="0"], ${CONTROLS}`
   const TOUCH_TARGETS = `button, summary, .button, nav a[href], ${CONTROLS}`
-  const READING = `td, dt, dd, pre, label, a, button, summary, .field-hint, .field-error, .filter-token, ${CONTROLS}`
+  const READING = `td, dt, dd, pre, label, a, button, summary, .field-hint, .field-error, ${CONTROLS}`
   const READING_MINIMUM = 13
   const FIELD_HEIGHTS = { mouse: [ 28, 36 ], touch: [ 44 ] }
   const LINES_APART = 8
@@ -34,7 +34,7 @@
     const look = `${fontSize} ${fontWeight} ${fontFamily.includes("mono") ? "mono" : "sans"}`
     const field = touch && element.closest(`${CONTROLS}, [contenteditable]`)
     if (!TEXT_STYLES.includes(look) && !(field && TOUCH_FIELD_STYLES.includes(look))) fail(element, `has text in ${look}, and the styles of text are ${TEXT_STYLES.join(", ")}`)
-    if (size < READING_MINIMUM && element.closest(READING) && !element.closest(".badge")) fail(element, `has ${size}px text to read`)
+    if (size < READING_MINIMUM && element.closest(READING) && !element.closest(".badge, .tag")) fail(element, `has ${size}px text to read`)
   }
 
   const controls = visible(CONTROLS)
@@ -151,6 +151,28 @@
     const inRow = other => near(field, other) && between(field.box, other.box).down < -0.5 * Math.min(field.box.height, other.box.height)
     const uneven = neighbors.find(other => inRow(other) && [ "top", "bottom" ].some(side => Math.abs(field.box[side] - other.box[side]) > 0.5))
     if (uneven) fail(field.element, `is a field ${field.box.height}px high that does not line up with ${describe(uneven.element)} beside it, which is ${uneven.box.height}px high`)
+  }
+
+  // Color is for what needs a person. What is painted in one is broken, waits for somebody or for another try, or is an alert.
+  // This leaves out what a person presses or fills in, with all that is in it, and a message as its chat shows it.
+  const PAINTED = ".badge-loud, .badge-soft, .alert, .card:is(.tone-danger, .tone-warning), .shell-alarm, .shell-place-dot"
+  const OWN_COLORS = `button, .button, .input, .output-message, ${CONTROLS}`
+  const paints = new Set([ "info", "success", "warning", "danger" ].flatMap(tone => [ `--color-${tone}-bg`, `--color-${tone}-border` ]).concat("--color-danger-solid").map(token))
+  const grounds = visible("*").map(element => [ element, style(element).backgroundColor ])
+  const edges = bordered.flatMap(({ element, css, sides }) => sides.map(side => [ element, css[`border${side}Color`] ]))
+  const painted = new Set([ ...grounds, ...edges ].filter(([ , color ]) => paints.has(hex(color))).map(([ element ]) => element))
+  for (const element of painted) {
+    if (!element.matches(PAINTED) && !element.closest(OWN_COLORS)) fail(element, "is painted in a color, and is not broken, waiting or an alert, so give the color to its icon alone")
+  }
+
+  // A state has no outline, or it looks like a button. This also finds one that a page draws by hand.
+  const STATE = /^(Failed|Failing|Retrying|Paused|Queued|Waiting|Delivered|Skipped|Not needed|Healthy|Quiet)( · .+)?$/
+  const ownText = element => [ ...element.childNodes ].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.data).join("").trim()
+  const states = [ ...visible(".badge, .mark"), ...texts.filter(element => STATE.test(ownText(element)) && !element.closest(".badge")) ]
+  const outlines = new Set(bordered.filter(({ sides, box }) => sides.length === 4 && box.height < 48).map(({ element }) => element))
+  for (const element of states) {
+    const { boxShadow, outlineStyle } = style(element), around = [ element, element.parentElement, element.parentElement.parentElement ]
+    if (around.some(one => outlines.has(one)) || boxShadow !== "none" || outlineStyle !== "none") fail(element, "is a state with an outline, so make it with ui_status, or in the editor with badge")
   }
 
   // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.

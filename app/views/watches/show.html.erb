@@ -23,7 +23,7 @@
     <% end %>
     <%= render "ui/code_block", title: "URL", code: watch.url %>
     <%= render "ui/attributes", items: {
-          "State" => watch_badge(watch),
+          "State" => ui_status(watch_status(watch)),
           "Checked" => how_often(watch, last_look),
           time_label("Last check") => last_look ? received_at(last_look) : "None yet",
           time_label("Next check") => next_look(watch),
@@ -48,7 +48,7 @@
             <%= tag.p look.note unless watch.failing? && look.note == last_look.note %>
           </div>
           <span><%= received_at look %></span>
-          <span><%= look.passed? ? ui_badge("Worked", tone: :success, icon: :check_circle) : ui_badge("Failed", tone: :danger, icon: :x_circle) %></span>
+          <span><%= ui_status look.passed? ? :worked : :failed %></span>
         </li>
       <% end %>
     </ul>

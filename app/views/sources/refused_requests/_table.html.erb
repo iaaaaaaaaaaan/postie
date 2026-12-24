@@ -5,7 +5,7 @@
           id: dom_id(refused_request, :row),
           title: "refused request #{refused_request.id}",
           cells: [
-            refused_request_badge(refused_request),
+            ui_status(refused_request_status(refused_request)),
             link_to(received_at(refused_request), source_refused_request_path(source, refused_request)),
             refused_request.status,
             number_to_human_size(refused_request.size),

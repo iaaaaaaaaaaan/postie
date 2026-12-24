@@ -1,13 +1,13 @@
 // The Input pane: examples of each kind of event of the source with the result of each, and the selected event.
-import { h, icon, button, keepFocus } from "editor/dom"
+import { h, icon, button, mark, keepFocus } from "editor/dom"
 import { kindOf, readableKey } from "editor/model"
 import { tooLarge } from "editor/kinds"
 import { best, rows } from "editor/examples"
 
-const DOTS = {
-  send: [ "check_circle", "Sends" ],
-  skip: [ "minus_circle", "Skips" ],
-  error: [ "x_circle", "Fails" ]
+const MARKS = {
+  send: [ "sent", "Sends" ],
+  skip: [ "skipped", "Skips" ],
+  error: [ "failed", "Fails" ]
 }
 const ROOTS = [ "body", "headers", "event", "source" ]
 
@@ -247,6 +247,6 @@ function apart(name, topic) {
 
 // A mark for each of these results that differs from the others, or a dot while there is none.
 function marksOf(results) {
-  const marks = Object.keys(DOTS).filter((status) => results.includes(status)).map((status) => h("span", { class: `editor-dot editor-dot-${status}` }, icon(...DOTS[status])))
+  const marks = Object.keys(MARKS).filter((status) => results.includes(status)).map((status) => mark(...MARKS[status]))
   return marks.length ? marks : [ h("span", { class: "editor-dot" }, h("span", { class: "flow-dot", role: "img", "aria-label": "Not run yet" })) ]
 }
