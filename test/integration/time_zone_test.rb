@@ -155,7 +155,7 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
       event = Event.sole
       post hook_path(@github.token), params: +"{"
       get source_events_path(@github)
-      listed = response.parsed_body["events"].sole["event"]["received_at"]
+      listed = response.parsed_body["groups"].sole["events"].sole["event"]["received_at"]
       in_body, in_bucket = [ billing, bucket ].map do |destination|
         post destination_preview_path(destination), params: { transform: transform.to_json, event_id: event.id, event_ids: [ event.id ] }
         response.parsed_body["results"].sole

@@ -40,7 +40,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       click_on "New connection"
       select "github", from: "Source"
-      assert_selector ".editor-event", count: EVENTS.size, visible: :all
+      assert_events
       assert_design "new connection #{label}", lacking: [ "scroll regions" ]
       show_pane "Input", width
       assert_design "new connection #{label}, Input", lacking: [ "scroll regions" ]
@@ -83,7 +83,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       visit connections_path
       find(".list a", text: "github").click
       assert_selector "h1", text: "Edit connection"
-      assert_selector ".editor-event", count: EVENTS.size, visible: :all
+      assert_events
       assert_selector ".flow-each"
       assert_design "edit connection #{label}, with For each", lacking: [ "scroll regions" ]
       all(".flow-each .flow-pill")[1].click
@@ -127,7 +127,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_button "Resume and send 1"
       show_pane "Output", width
       check "Bundle a burst"
-      assert_text "Below: the last 12 events as one message."
+      assert_text "Below: how that message looks."
       assert_design "edit connection #{label}, with bursts", lacking: [ "scroll regions" ]
     end
 
@@ -226,7 +226,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit new_connection_path
     select "github", from: "Source"
     select "billing", from: "Destination"
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     assert_selector ".output-request-line", text: "POST #{endpoint.url}/hooks"
     assert_selector "dd", text: "Bearer ••••••••"
     assert_no_text "a-secret"
@@ -234,9 +234,9 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "JavaScript"
     assert_field "JavaScript", with: /\Areturn \{ body: text\(body\) \}/
     fill_in "JavaScript", with: 'return headers["x-github-event"] === "push" ? { body: { by: body.pusher.name }, path: `/${source.name}` } : null'
-    assert_selector ".output-summary .badge", text: "7 send"
+    assert_marks "push" => "Sends", "issues · opened" => "Skips"
     assert_selector ".output-status", text: "The code returned nothing, so postie sends nothing."
-    find(".editor-event", text: "##{push.id} ").click
+    find(".editor-event", text: "push").click
     assert_selector ".output-request-line", text: "POST #{endpoint.url}/hooks/github"
     shown = find(".output-body").text
     assert_text "The body is laid out here for reading. The signature is of the body as postie sends it."
@@ -259,7 +259,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit connections_path
     click_on "github to billing"
     assert_field "JavaScript", with: /\Areturn headers/
-    assert_selector ".output-summary .badge", text: "8 send"
+    assert_marks "push" => "Sends", "issues · opened" => "Skips"
     click_on "Visual"
     assert_text "Code does not turn back into steps"
     assert_selector ".flow-send"
@@ -488,7 +488,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     page.execute_script "document.querySelector('#connection_transform').value = '{}'"
     click_on "Save"
     assert_text "postie cannot save this flow"
-    assert_selector ".editor-event", count: EVENTS.size, visible: :all
+    assert_events
 
     read_again
     assert_text "postie cannot save this flow"
@@ -537,7 +537,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Off: each event goes to deploys as a message of its own."
       assert_no_selector ".output-message"
       check "Bundle a burst"
-      assert_text "The first 5 events in a minute go to deploys one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: the last 12 events as one message."
+      assert_text "The first 5 events in a minute go to deploys one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
       select "10", from: "More than"
       select "15 minutes", from: "events within"
       assert_text "The first 10 events in 15 minutes go to deploys one by one."
@@ -650,20 +650,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_field "JavaScript", with: "return { body }"
   end
 
-  test "every event gets its result when the user opens one before the code ran" do
-    record_events
-    connection = connect_github({ mode: "javascript", code: "return headers['x-github-event'] === 'push' ? { text: 'A push' } : null" })
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    assert_selector ".output-summary .badge", text: "15 skip"
-    fill_in "JavaScript", with: "return { text: 'Any event' }"
-    find(".editor-event:not([aria-current=true])", match: :first).click
-    assert_selector ".output-message-body", text: "Any event"
-    assert_selector ".output-summary .badge", text: "22 send"
-    assert_selector ".output-summary .badge", text: "0 skip"
-  end
-
   test "a user types on in code while the events arrive, and its size stays the same after a reload" do
     record_events
     connection = connect_github({ mode: "javascript", code: "return null" })
@@ -674,7 +660,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       find_field("JavaScript").send_keys(:end, " // <b>")
       execute_script "window.release()"
-      assert_selector ".editor-event", count: EVENTS.size
+      assert_events
       send_keys " & on"
     end
     assert_field "JavaScript", with: "return null // <b> & on"
@@ -697,7 +683,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       find_button("Visual").send_keys :enter
       execute_script "window.release()"
-      assert_selector ".editor-event", count: EVENTS.size
+      assert_events
     end
     assert_equal "Visual", page.active_element.text
 
@@ -721,7 +707,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_operator scrolled, :>, 0
 
       execute_script "window.release()"
-      assert_selector ".editor-event", count: EVENTS.size, visible: :all
+      assert_events
       assert_equal "Fields", page.active_element.text
       assert_equal scrolled, evaluate_script("scrollY")
     end
@@ -792,13 +778,13 @@ class ConnectionsTest < ApplicationSystemTestCase
     record_events
     slack = start_slack
     destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
-    pushes = sources(:github).events.newest_first.select { it.headers["x-github-event"] == "push" }
+    push = newest("push")
     sign_in_as users(:one)
 
     click_on "Connections"
     click_on "New connection"
     select "github", from: "Source"
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     assert_selector ".output-status", text: "Send · pull_request · closed ##{newest.id}"
     assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
 
@@ -809,11 +795,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "+ Case"
     within(".editor-popover") do
       assert_selector ".editor-menu-row", text: "push", count: 1
-      assert_selector ".editor-menu-row", text: "7 events"
       find(".editor-menu-row", text: "push").click
     end
     send_keys :escape
-    assert_selector ".flow-count", text: "7 of 22"
+    assert_selector ".flow-kinds", exact_text: "takes push"
+    assert_selector ".flow-otherwise .flow-kinds", exact_text: "takes all but push"
     assert_selector ".flow-mark-no", count: 1
     assert_selector ".output-status", text: "Skip · pull_request · closed"
 
@@ -824,23 +810,58 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
     send_keys " pushed to main"
 
-    find(".editor-event", text: "##{pushes.first.id} ").click
+    find(".editor-event", text: "push").click
     assert_selector ".flow-mark-ok", count: 1
     assert_selector ".flow-chip", text: "Sent"
-    assert_selector ".output-status", text: "Send · push ##{pushes.first.id}"
-    assert_selector ".output-message-body", text: "#{pushes.first.payload["pusher"]["name"]} pushed to main"
-    assert_selector ".output-summary .badge", text: "7 send"
-    assert_selector ".output-summary .badge", text: "15 skip"
+    assert_selector ".output-status", text: "Send · push ##{push.id}"
+    assert_selector ".output-message-body", text: "#{push.payload["pusher"]["name"]} pushed to main"
 
     click_on "Create connection"
     assert_text "github is connected to deploys"
 
     perform_enqueued_jobs do
-      post_hook pushes.last
+      post_hook push
       post_hook sources(:github).events.find { it.headers["x-github-event"] == "issues" }
     end
-    assert_equal [ "#{pushes.last.payload["pusher"]["name"]} pushed to main" ], texts_sent_to(slack)
+    assert_equal [ "#{push.payload["pusher"]["name"]} pushed to main" ], texts_sent_to(slack)
     assert_equal %w[ delivered skipped ], Delivery.order(:id).pluck(:status)
+  end
+
+  test "a person writes a rule on a kind and on a value, sees what passes it and what does not, and saves it" do
+    receive = ->(type, **object) { sources(:shop).receive Webhook.new(body: { object: "event", type:, data: { object: } }.to_json) }
+    invoice = receive["invoice.paid"]
+    large, *, charge = [ 20_000, 100, 200, 300, 400 ].map { receive["charge.succeeded", amount: it] }
+    rule = { value: { path: "body.type", fns: [] }, op: "is", right: "invoice.paid" }
+    connection = Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: sending("Paid").tap { it["steps"].unshift({ id: "f1", type: "filter", match: "all", rules: [ rule ] }) })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".output-status", text: "Send · invoice.paid ##{invoice.id}"
+    assert_selector ".flow-kinds", exact_text: "invoice.paid passes"
+    assert_marks "invoice.paid" => "Sends", "charge.succeeded" => "Skips"
+    find(".editor-event", text: "charge.succeeded").click
+    assert_selector ".output-status", text: "Skip · charge.succeeded ##{charge.id}"
+
+    find("[aria-label=Value]").set "charge.succeeded"
+    assert_selector ".flow-kinds", exact_text: "charge.succeeded passes"
+    click_on "+ Rule"
+    fill_in "Search fields", with: "amount"
+    find(".editor-menu-row", text: "amount").click
+    within ".flow-rule:last-child" do
+      find("[aria-label=Check]").select "greater than"
+      find("[aria-label=Value]").set "90000"
+    end
+    assert_selector ".flow-kinds", exact_text: "nothing here passes"
+    find(".flow-rule:last-child [aria-label=Value]").set "10000"
+    assert_selector ".flow-kinds", exact_text: "some charge.succeeded pass"
+    assert_selector ".output-status", text: "Skip · charge.succeeded ##{charge.id}"
+    click_on "Save", exact: true
+    assert_text "Updated shop to deploys."
+
+    assert_equal %w[ charge.succeeded 10000 ], connection.reload.transform.dig("steps", 0, "rules").pluck("right")
+    visit edit_connection_path(connection)
+    assert_selector ".output-status", text: "Send · charge.succeeded ##{large.id}"
+    assert_selector ".editor-event[aria-current=true][data-event='#{large.id}']"
   end
 
   test "steps and cases added in the editor get ids of their own, also in a flow that postie converted" do
@@ -849,14 +870,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     click_on "Add a step here", match: :first
     click_on "Only continue if"
     click_on "Add a step here", match: :first
     click_on "Route"
-    2.times do
+    %w[ push star ].each do |event|
       click_on "+ Case"
-      find(".editor-popover .editor-menu-row:not(:disabled)", text: "event", match: :first).click
+      find(".editor-popover .editor-menu-row", text: "x-github-event is #{event}").click
       send_keys :escape
     end
     assert_selector ".flow-case", count: 3
@@ -878,8 +899,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     issue = sources(:github).events.find { it.payload.dig("issue", "title") == title }
     sign_in_as users(:one)
 
-    visit edit_connection_path(connection)
-    find(".editor-event", text: "##{issue.id} ").click
+    visit edit_connection_path(connection, event_id: issue.id)
     assert_selector ".output-status", text: "Send · issues · opened ##{issue.id}"
     assert_selector ".flow-pill", text: "#{title} ↗"
     assert_selector ".output-message-body", text: "New issue #46 #{title} by mina"
@@ -902,8 +922,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
-    find(".editor-event", text: "push", match: :first).click
+    assert_events
+    find(".editor-event", text: "push").click
     find(".flow-each + .flow-gap").click
     send_keys "Pushed with postie"
     assert_selector ".output-message-body", text: /\S\s*Pushed with postie\z/
@@ -925,8 +945,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     push = sources(:github).events.newest_first.find { it.payload["ref"] == "refs/heads/design/font" }
     sign_in_as users(:one)
 
-    visit edit_connection_path(connection)
-    find(".editor-event", text: "##{push.id} ").click
+    visit edit_connection_path(connection, event_id: push.id)
     find(".flow-pill", text: "refs/heads/design/font").click
     find(".editor-menu-row", text: 'Text after "refs/heads/"').click
     assert_selector ".flow-pill", text: "design/font"
@@ -939,8 +958,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     push = sources(:github).events.find { it.payload["commits"] == [] }
     sign_in_as users(:one)
 
-    visit edit_connection_path(connection)
-    find(".editor-event", text: "##{push.id} ").click
+    visit edit_connection_path(connection, event_id: push.id)
     click_on "Add a step here", match: :first
     click_on "Only continue if"
     click_on "+ Rule"
@@ -957,7 +975,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     assert_equal '"Write the message, or drag a field here."', hint.call
     find(".flow-send .flow-text").click
     send_keys "x"
@@ -975,7 +993,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Push by").click
     send_keys :end, :enter
     assert_equal [ 2, [ "Push by \n" ] ], [ lines.call, message_texts ]
@@ -1002,7 +1020,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Title").click
     send_keys :down, :end, *[ :backspace ] * 4, "new"
     assert_equal [ "Title\nnew" ], message_texts
@@ -1014,7 +1032,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     # An input method in Safari writes over a selection before the page hears of the key.
     in_text = -> { evaluate_script("!getSelection().containsNode(document.activeElement.lastChild, true)") }
     text = find(".flow-gap", text: "Push by")
@@ -1041,7 +1059,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Pushed by").click
     # WebKit does so when the user picks Cut in a menu.
     execute_script <<~JS
@@ -1069,7 +1087,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Push by").click
     plain = background_of(".flow-send .flow-text")
     send_keys [ command_key, "a" ]
@@ -1115,7 +1133,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     all(".flow-gap").last.click
     send_keys [ command_key, "a" ], "No", :backspace, :home, :backspace, "A "
     assert_equal [ "A N" ], message_texts
@@ -1147,7 +1165,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Push by").click
     send_keys :end, "to "
     all(".flow-gap").last.click
@@ -1181,7 +1199,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Push by").click
     send_keys [ command_key, "a" ], :right, "a "
     assert_equal [ "Push by a " ], message_texts
@@ -1210,7 +1228,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Emulation.setUserAgentOverride", userAgent: evaluate_script("navigator.userAgent"), platform: "MacIntel"
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Push by").click
     press "ф", "KeyA", modifiers: 4
     assert_selector ".flow-text[data-all]"
@@ -1228,7 +1246,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Push by").click
     send_keys :end
     leave_open "é"
@@ -1254,7 +1272,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Title").click
     send_keys :end, :enter, "aaaaaaaaaaaaaaaa", :enter, "end"
     find(".tree-key", exact_text: "action").drag_to find(".flow-gap", text: "Title")
@@ -1270,7 +1288,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-gap", text: "Push by").click
     send_keys :home, *[ :right ] * 5, :enter, *[ :right ] * 3, *[ :backspace ] * 3, "from "
     assert_selector ".output-message-body", text: "from mina"
@@ -1343,7 +1361,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     click_on "+ Case"
     find(".editor-popover [data-value]:not(:disabled)", match: :first).click
     assert_selector ".flow-case-name", count: 4
@@ -1362,7 +1380,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find_button("+ Case").send_keys(:enter)
     find(".editor-popover select").select "action"
     assert_equal "Field", page.active_element["aria-label"]
@@ -1388,7 +1406,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 800, deviceScaleFactor: 1, mobile: false
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     find(".flow-case-name[placeholder='Case 1']").ancestor(".flow-branch").find(".flow-gap", match: :first).click
     keep_scrolled do
       all(".flow-pill").last.click
@@ -1446,7 +1464,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       keep_scrolled 100 do
         execute_script "window.release()"
-        assert_selector ".editor-event", count: EVENTS.size
+        assert_events
       end
     end
     keep_scrolled 100 do
@@ -1462,7 +1480,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 800, deviceScaleFactor: 1, mobile: false
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     # WebKit does so when it lays the flow out while a part of it is missing.
     execute_script <<~JS
       const { thread } = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("[data-controller~=transform-editor]"), "transform-editor")
@@ -1477,8 +1495,9 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_selector ".flow-gap", text: "Hi"
     end
     keep_scrolled do
-      all(".editor-event")[1].click
-      assert_selector ".editor-event[aria-current=true]", text: "##{sources(:github).events.newest_first.second.id} "
+      older = all(".editor-event[data-event]", minimum: 2)[1]
+      older.click
+      assert older.matches_selector?("[aria-current=true]")
     end
     keep_scrolled do
       all(".flow-pill").last.click
@@ -1493,7 +1512,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     all(".flow-pill").last.send_keys :enter
     find(".editor-popover .editor-menu-row", text: "First 7 characters").send_keys :enter
     assert_selector ".editor-menu-applied"
@@ -1542,7 +1561,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     [ 390, 800, 900, 1024, 1280, 1440 ].each do |width|
       emulate(scheme: "light", width:, touch: false)
       assert_equal 0, evaluate_script("(flow => flow.scrollWidth - flow.clientWidth)(document.querySelector('.editor-flow .flow'))"), "the Transform pane scrolls sideways at #{width}px"
@@ -1556,7 +1575,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit edit_connection_path(connection)
-      assert_selector ".editor-event", count: EVENTS.size
+      assert_events
 
       assert_equal results_on_server(connection), results_in_editor
     end
@@ -1570,7 +1589,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit edit_connection_path(connection)
     events.each do |event|
-      find(".editor-event", text: "##{event.id} ").click
+      find(".editor-event", text: "##{event.id}").click
       assert_selector ".output-status", text: "Send · Webhook ##{event.id}"
       assert_no_selector ".output-mention, .output-message-body a"
       assert_no_selector ".flow-pill", text: "@channel"
@@ -1585,14 +1604,14 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit new_connection_path
     select "github", from: "Source"
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     click_on "Add a step here", match: :first
     click_on "Only continue if"
     Destination.find_by!(name: "alerts").destroy!
     click_on "Create connection"
 
     assert_no_selector "#connection_destination_id option", text: "alerts"
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     assert_equal %w[ filter send ], JSON.parse(find("#connection_transform", visible: :all).value)["steps"].pluck("type")
     assert_empty Connection.all
   end
@@ -1603,7 +1622,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit new_connection_path
     select "github", from: "Source"
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     click_on "JavaScript"
     code = "return null // #{"a" * 600.kilobytes}"
     execute_script "arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", find_field("JavaScript"), code
@@ -1625,7 +1644,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit new_connection_path
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     sources(:shop).destroy!
     select "shop", from: "Source"
     within "#editor-input" do
@@ -1635,44 +1654,31 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
     select "github", from: "Source"
 
-    assert_selector ".editor-event", count: EVENTS.size
+    assert_events
     assert_selector ".output-status", text: "Send · pull_request"
     assert_no_text "postie could not load the recent events"
   end
 
-  test "an event that is too large to show does not hide the others, and the editor says so" do
-    large = -> { sources(:github).events.create!(headers: {}, body: { pad: "x" * 3.megabytes }.to_json) }
-    large.call
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "github", from: "Source"
-    assert_selector ".editor-event", count: 1
-    assert_text "1 recent event was too large to show."
-    assert_design "new connection, an event too large to show"
-
-    events(:push).destroy!
-    large.call
-    visit new_connection_path
-    select "github", from: "Source"
-    assert_text "No events to show"
-    assert_text "2 recent events were too large to show."
-    assert_no_text "No events yet"
-  end
-
-  test "the list of events shows the time of the viewer, with the date of an earlier day" do
+  test "the list of events shows the time of the viewer, with the date of an earlier day and the year of an earlier one, and breaks no name" do
     zone = "America/Los_Angeles"
-    earlier, today = [ 3.days.ago, Time.current.in_time_zone(zone).change(hour: 0, min: 1) ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it.in_time_zone(zone)) }
+    midnight = Time.current.in_time_zone(zone).beginning_of_day
+    last_year, earlier, today = [ midnight.beginning_of_year - 1.day, midnight - 3.days, midnight + 1.minute ].map do |time|
+      sources(:shop).receive(Webhook.new(body: { monitor: "billing", status: "down" }.to_json)).tap { it.update_columns(created_at: time) }
+    end
     browser_in zone
+    emulate(scheme: "light", width: 1280, touch: false)
     sign_in_as users(:one)
 
-    visit new_connection_path
-    select "github", from: "Source"
-    assert_selector ".editor-event-meta", count: 3
-    assert_selector ".editor-event-meta", exact_text: "##{today.id} 00:01"
-    time = earlier.created_at.in_time_zone(zone)
-    shown = find(".editor-event-meta", exact_text: "##{earlier.id} #{time.strftime("%b %-d %H:%M")}")
-    assert_equal time.strftime("%A, %B %-d, %Y at %-I:%M:%S %p %Z"), shown[:title]
+    visit new_connection_path(event_id: today.id)
+    select "shop", from: "Source"
+    [ today, earlier, last_year ].each do |event|
+      time = event.created_at.in_time_zone(zone)
+      date = "%b %-d#{", %Y" if time.year != midnight.year} " if event != today
+      row = find("[data-event='#{event.id}']")
+      assert_equal "billing · down ##{event.id} #{time.strftime("#{date}%H:%M")}", row.text.squish
+      assert_equal 20, evaluate_script("arguments[0].offsetHeight", row.find(".editor-event-name")), "the name is on several lines"
+    end
+    assert_equal earlier.created_at.in_time_zone(zone).strftime("%A, %B %-d, %Y at %-I:%M:%S %p %Z"), find(".editor-event-meta", text: "##{earlier.id}")[:title]
   end
 
   test "a source without events shows its webhook URL and the starter" do
@@ -1775,7 +1781,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-status", text: "Send · pull_request"
     assert_no_selector ".flow-node"
     click_on "Input"
-    find(".editor-event", text: "push", match: :first).click
+    find(".editor-event", text: "push").click
     click_on "Output"
     assert_selector ".output-status", text: "Send · push"
   end
@@ -1842,7 +1848,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit new_connection_path
-    assert_selector ".editor-event", count: EVENTS.size, visible: :all
+    assert_events
     find("[role=tab]", text: "Transform").send_keys(:right)
     assert_equal "Output", page.active_element.text
     assert_selector "[role=tab][aria-selected=true]", text: "Output"
@@ -1975,8 +1981,19 @@ class ConnectionsTest < ApplicationSystemTestCase
     def record_events
       Event.delete_all
       EVENTS.each do |event|
-        sources(:github).events.create!(headers: event["headers"], body: event["body"].to_json, created_at: event["event"]["received_at"])
+        headers, body = event["headers"], event["body"].to_json
+        sources(:github).events.create!(headers:, body:, topic: Source::Kind.find("github").topic(Webhook.new(headers:, body:)), created_at: event["event"]["received_at"])
       end
+    end
+
+    # The events are here, and one of them is selected.
+    def assert_events
+      assert_selector ".editor-event[aria-current=true]", visible: :all
+    end
+
+    # What the flow does with these kinds of event, as Input marks them.
+    def assert_marks(marks)
+      marks.each { |topic, does| assert_selector ".editor-event[aria-expanded]:has([aria-label=#{does}]):not(:has([aria-label]:not([aria-label=#{does}])))", exact_text: topic }
     end
 
     def design_failures(css = "")
@@ -1993,7 +2010,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       held = page.driver.browser.execute_cdp("Page.addScriptToEvaluateOnNewDocument", source: <<~JS)
         const ask = window.fetch
         window.fetch = async (url, options) => {
-          if (/\\/events$/.test(url)) await new Promise((release) => { window.release = release })
+          if (/\\/events(\\?event_id|$)/.test(url)) await new Promise((release) => { window.release = release })
           return ask(url, options)
         }
       JS
@@ -2002,8 +2019,8 @@ class ConnectionsTest < ApplicationSystemTestCase
       page.driver.browser.execute_cdp("Page.removeScriptToEvaluateOnNewDocument", identifier: held["identifier"])
     end
 
-    def newest
-      sources(:github).events.newest_first.first
+    def newest(topic = nil)
+      sources(:github).events.where({ topic: }.compact).newest_first.first
     end
 
     def connect_github(transform)
@@ -2093,7 +2110,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
 
     def results_on_server(connection)
-      connection.source.recent_events.map do |event|
+      connection.source.events.newest_first.map do |event|
         result = Transform.run(connection.transform, event.envelope, "slack")
         [ event.id, { Transform::Sent => "send", Transform::Skipped => "skip" }.fetch(result.class, "error"), result.try(:payload) ]
       end

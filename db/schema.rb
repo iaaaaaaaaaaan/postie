@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_202033) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_231744) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -177,12 +177,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_202033) do
     t.bigint "old_url_id"
     t.bigint "old_secret_id"
     t.bigint "pasted_by_id"
+    t.string "topic"
     t.index ["created_at"], name: "index_events_on_created_at"
     t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "(old_secret_id IS NOT NULL)"
     t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "(old_url_id IS NOT NULL)"
     t.index ["pasted_by_id"], name: "index_events_on_pasted_by_id", where: "(pasted_by_id IS NOT NULL)"
     t.index ["source_id", "id"], name: "index_events_on_source_id_and_id"
     t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "(sender_id IS NOT NULL)"
+    t.index ["source_id", "topic", "id"], name: "index_events_on_source_id_and_topic_and_id"
   end
 
   create_table "handles", force: :cascade do |t|

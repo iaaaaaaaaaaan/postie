@@ -17,16 +17,16 @@ class Event < ApplicationRecord
   scope :newest_first, -> { order(id: :desc) }
   scope :previews, -> { select(:id, :source_id, :created_at, "left(body, 200) AS preview").includes(:source) }
 
-  # Of these events, newest first, the ones whose envelopes fit in so many bytes together, as the JSON that
-  # the editor gets, where < > & take six bytes each. One that does not fit is skipped, and so is one from
+  # Of these events, newest first, the ones whose envelopes fit in so many bytes together, and in `each` alone, as the
+  # JSON that the editor gets, where < > & take six bytes each. One that does not fit is skipped, and so is one from
   # before JSON had its limits. A body that is too large on its own is not even loaded. The
   # list is lazy, so whoever takes only the first event reads no others.
-  def self.fitting(bytes)
-    where("octet_length(body) <= ?", bytes).find_each(order: :desc, batch_size: 10).lazy.select do |event|
+  def self.fitting(bytes, each: bytes)
+    where("octet_length(body) <= ?", each).find_each(order: :desc, batch_size: 10).lazy.select do |event|
       next unless event.json?
 
       size = event.envelope.to_json.bytesize
-      bytes -= size if size <= bytes
+      bytes -= size if size <= [ bytes, each ].min
     end
   end
 

@@ -91,7 +91,7 @@
   }
 
   .editor-input {
-    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1.4fr);
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
 
     /* Without events, the note takes every row below the header. */
     > .editor-empty,
@@ -191,8 +191,26 @@
 
   /* ---------- Input ---------- */
 
-  .editor-events li + li {
+  .editor-events > ul > li + li {
     border-block-start: 1px solid var(--color-border);
+  }
+
+  /* The examples of a kind begin where its name does. */
+  .editor-examples {
+    padding-block-end: var(--space-4);
+
+    & > li > .editor-event,
+    & > .editor-older {
+      padding-inline-start: var(--space-36);
+    }
+  }
+
+  .editor-older {
+    padding: var(--space-4) var(--space-12);
+
+    .editor-events > ul > & {
+      padding-block: var(--inset-8) var(--space-8);
+    }
   }
 
   .editor-event {
@@ -218,8 +236,23 @@
     }
   }
 
+  /* The time goes on a line of its own rather than break a name beside it. */
+  .editor-event-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--gap-item);
+  }
+
   .editor-event-name {
+    min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  .editor-marks {
+    display: inline-flex;
+    gap: var(--gap-part);
   }
 
   .editor-event-meta {
@@ -232,14 +265,14 @@
 
   .editor-dot {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--space-16);
+    color: var(--color-text-muted);
   }
 
   .editor-dot-send {
     color: var(--color-success-text);
-  }
-
-  .editor-dot-skip {
-    color: var(--color-text-muted);
   }
 
   .editor-dot-error {
@@ -392,6 +425,7 @@
 
   .flow-note,
   .flow-count,
+  .flow-kinds,
   .flow-hint {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
@@ -421,6 +455,16 @@
   .flow-head > .flow-note {
     flex: 1 1 var(--space-96);
     min-inline-size: 0;
+  }
+
+  /* The names of kinds change with each key in a rule, and nothing around them moves. */
+  .flow-kinds {
+    flex: 1 1 var(--space-96);
+    min-inline-size: 0;
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .flow-head-tools {
@@ -637,6 +681,13 @@
   /* In a narrow Transform pane a rule wraps. The mark and the delete button stay beside the first line
      of the check. */
   @container (width < 600px) {
+    .flow-kinds {
+      flex-basis: 100%;
+      order: 1;
+      min-block-size: var(--line-sm);
+      text-align: start;
+    }
+
     .flow-rule {
       flex-wrap: wrap;
       align-items: start;
@@ -969,7 +1020,6 @@
 
   /* ---------- Output ---------- */
 
-  .output-summary,
   .output-tags {
     display: inline-flex;
     flex-wrap: wrap;
@@ -1268,7 +1318,7 @@
       position-area: block-end span-inline-end;
       position-try-fallbacks: flip-inline;
       inset: auto;
-      max-block-size: min(var(--space-480), 100%);
+      max-block-size: min(var(--space-480), calc(100% - var(--space-8))); /* The margins take a part of the room too. */
       margin: var(--space-4) 0;
 
       &.is-above {
@@ -1417,6 +1467,11 @@
 
     .editor-pane + .editor-pane {
       border-inline-start: 0;
+    }
+
+    /* The kinds of event fill what a phone shows of the page at first. */
+    .editor-input {
+      grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 2fr);
     }
 
     .editor:not([data-pane="input"]) .editor-input,

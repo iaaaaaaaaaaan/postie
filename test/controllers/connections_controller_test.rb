@@ -244,8 +244,8 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to edit_connection_path(@connection)
 
     other = Connection.create!(source: @source, destination: @destination, transform: sending("Paid"))
-    get new_connection_path(named)
-    assert_redirected_to edit_connection_path(other)
+    get new_connection_path(**named, event_id: 5)
+    assert_redirected_to edit_connection_path(other, event_id: 5)
 
     [ named.slice(:destination_id), named.slice(:source_id), { **named, destination_id: 0 } ].each do |address|
       get new_connection_path(address)

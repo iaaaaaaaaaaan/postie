@@ -16,7 +16,7 @@ class ConnectionsController < ApplicationController
 
     flash.now[:alert] = going_words if going_words
 
-    redirect_to edit_connection_path(made_here) if made_here
+    redirect_to edit_connection_path(made_here, event_id: params[:event_id]) if made_here
   end
 
   def create

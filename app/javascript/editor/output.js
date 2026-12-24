@@ -24,15 +24,9 @@ export class OutputPane {
 
   render() {
     const { state, destination } = this.editor
-    const count = (status) => state.results.filter((r) => r.status === status).length
-    this.header.replaceChildren(...[
+    this.header.replaceChildren(
       h("h2", { class: "editor-pane-title", text: "Output" }),
-      h("span", { class: "editor-pane-note", text: state.asking ? "Updating…" : destination.title }),
-      h("span", { class: "flow-spacer" }),
-      state.events.length ? h("span", { class: "output-summary" },
-        h("span", { class: "badge tone-success", title: "Recent events the flow sends", text: `${count("send")} send` }),
-        h("span", { class: "badge tone-neutral", title: "Recent events the flow skips", text: `${count("skip")} skip` }),
-        h("span", { class: "badge tone-danger", title: "Recent events that fail", text: `${count("error")} error` })) : null ].filter(Boolean))
+      h("span", { class: "editor-pane-note", text: state.asking ? "Updating…" : destination.title }))
     this.output.setAttribute("aria-busy", String(state.asking))
     this.output.replaceChildren(...this.body())
     this.bursts()
@@ -52,7 +46,7 @@ export class OutputPane {
     const sent = on ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
     const name = chosen.textContent
     bundleHintTarget.textContent = on
-      ? `The first ${over.value} events in ${within.selectedOptions[0].textContent} go to ${name} one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them.${alone}${sent.length > 1 ? ` Below: the last ${sent.length} events as one message.` : ""}`
+      ? `The first ${over.value} events in ${within.selectedOptions[0].textContent} go to ${name} one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them.${alone}${sent.length > 1 ? " Below: how that message looks." : ""}`
       : `Off: each event goes to ${name} as a message of its own.`
     bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.bundled(sent[0].input, this.editor.bundle(sent.toReversed(), Number(within.value))) ] : []))
   }
@@ -113,7 +107,7 @@ export class OutputPane {
     const { outdated, movedValue, state } = this.editor
     if (!outdated.length) return []
     const names = [ ...new Set(Object.values(movedValue)) ].map((path) => path.replace(/^(body|headers)\./, ""))
-    return [ h("p", { class: "editor-note" }, `${outdated.length} of these ${state.events.length} events are from before `, ...names.flatMap((name, k) => [ k ? (k === names.length - 1 ? " and " : ", ") : "", h("code", { text: name }) ]),
+    return [ h("p", { class: "editor-note" }, `${outdated.length === state.events.length ? "These" : "Some of these"} events are from before `, ...names.flatMap((name, k) => [ k ? (k === names.length - 1 ? " and " : ", ") : "", h("code", { text: name }) ]),
       ", so they say nothing about the next ones. postie does not send them again.") ]
   }
 

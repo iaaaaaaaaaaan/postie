@@ -1,8 +1,5 @@
 class Source < ApplicationRecord
-  include Checks, Deletable, Intake, Nameable, Recorded, Rotation
-
-  RECENT_EVENTS = 50
-  RECENT_BYTES = 2.megabytes
+  include Checks, Deletable, Examples, Intake, Nameable, Recorded, Rotation
 
   # The name of a first source until its first webhook says what sends to it.
   FIRST_NAME = "Webhooks"
@@ -33,20 +30,6 @@ class Source < ApplicationRecord
   before_save :replace_signing_secret, if: -> { signature_check_changed? && !signing_secret_changed? }
   after_destroy_commit -> { Cause.settle } # its deliveries are gone
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
-
-  def recent_events
-    newest_events.fitting(RECENT_BYTES).to_a
-  end
-
-  # The key of the Kind that the newest of them looks like, whatever kind the source has, or nil without events.
-  def recent_kind
-    newest = newest_events.fitting(RECENT_BYTES).first
-    Transform.source_kind(newest.envelope_json) if newest
-  end
-
-  def newest_events
-    events.where(id: events.newest_first.limit(RECENT_EVENTS))
-  end
 
   def goes_along
     connections.includes(:source, :destination)

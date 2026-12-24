@@ -411,6 +411,7 @@ class Source::Kind
     title: "Watched URL",
     sends: ->(_) { false },
     names: ->(item) { item.fields.values_at("title", "name", "summary").find { |name| name.is_a?(String) && name.present? } },
+    topic: ->(_) { },
     sample: nil
   )
 

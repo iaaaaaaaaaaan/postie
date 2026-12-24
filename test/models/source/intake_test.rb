@@ -6,15 +6,15 @@ class Source::IntakeTest < ActiveSupport::TestCase
     @source = sources(:github)
   end
 
-  test "an event keeps how the webhook arrived, what it is called and the id of its sender" do
+  test "an event keeps how the webhook arrived, what it is called, its topic and the id of its sender" do
     freeze_time
-    webhook = Webhook.new(query_string: "a=1", headers: { "x-github-event" => "issues", "x-github-delivery" => "72d3162e" }, body: '{"action":"opened"}')
+    webhook = Webhook.new(query_string: "a=1", headers: { "x-shopify-topic" => "orders/create", "x-shopify-webhook-id" => "72d3162e" }, body: '{"name":"#1003"}')
 
     event = @source.receive(webhook)
 
     assert_equal Event.sole, event
-    assert_equal [ "POST", "a=1", "issues · opened", "72d3162e", nil, nil ],
-      event.values_at(:request_method, :query_string, :name, :sender_id, :signature_check, :refused_at)
+    assert_equal [ "POST", "a=1", "orders/create · #1003", "orders/create", "72d3162e", nil, nil ],
+      event.values_at(:request_method, :query_string, :name, :topic, :sender_id, :signature_check, :refused_at)
     assert_empty RefusedRequest.all
   end
 
