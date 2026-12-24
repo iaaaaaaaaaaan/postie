@@ -5,11 +5,14 @@
   }
 
   .list-item {
+    /* Between the edge of a button and that of the name beside it. */
+    --beside-button: calc((var(--control-md) - var(--line-md)) / 2);
+
     display: grid;
-    grid-template-columns: subgrid;
-    grid-column: 1 / -1;
-    align-items: center;
-    gap: var(--gap-item) var(--gap-section);
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: var(--gap-part) var(--gap-section);
     padding-block: var(--space-12);
 
     &:first-child {
@@ -24,35 +27,61 @@
       padding-block-end: var(--inset-12);
       border-block-end: 1px solid var(--color-border);
     }
+
+    & > turbo-frame {
+      display: contents;
+    }
   }
 
-  /* A frame around what is in an item, so that a click changes this item alone. */
-  .list-item > turbo-frame {
-    display: contents;
+  /* What it is and how it is, side by side. What does not fit goes under the name. */
+  .list-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-part) var(--gap-item);
+    min-inline-size: 0;
   }
 
   .list-title {
-    font-weight: 500;
+    font-weight: 600;
+
+    /* Large enough to tap, without moving what is around it. */
+    a,
+    label {
+      display: block;
+      margin-block: calc((var(--line-md) - var(--target-min)) / 2);
+      padding-block: calc((var(--target-min) - var(--line-md)) / 2);
+      color: inherit;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
   }
 
-  /* What else names an item, under its title, such as the email address of a person. */
+  /* What else names it, such as the email address of a person. */
   .list-subtitle {
     color: var(--color-text-muted);
   }
 
-  a.list-title {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--target-min);
-  }
-
+  .list-body,
   .list-details {
     grid-column: 1 / -1;
   }
 
-  /* Makes a link in the words large enough to tap, without moving the lines. */
-  .list-status a {
+  .list-body a {
     padding-block: var(--space-4);
+  }
+
+  /* Under the words, from the start of the line, and the button that matters most comes first. */
+  .list-actions {
+    display: flex;
+    flex-flow: row-reverse wrap-reverse;
+    justify-content: flex-end;
+    gap: var(--gap-item);
+    margin-block-start: var(--space-8);
   }
 
   /* What is known of an item: short names and values that share a line where they fit. */
@@ -77,43 +106,55 @@
     }
   }
 
-  .list-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: end;
-    gap: var(--gap-item);
-  }
-
-  /* On a phone the button of an item stands above the status that it changes, so it stays under the finger. What
-     follows the frame, such as the last change, still comes after the status. */
+  /* A menu is so small that it stays beside the name, and takes no more room there than the name. */
   @media (width < 768px) {
-    .list-status,
-    .list-item > turbo-frame ~ * {
-      order: 1;
-    }
-
-    .list-status:empty {
-      display: none;
-    }
-
-    /* A menu is so small that it needs no line of its own. */
-    .list-item:has(> .list-actions > .menu) {
+    .list-item:has(.list-actions > .menu) {
       grid-template-columns: minmax(0, 1fr) auto;
 
-      & > .list-actions {
+      .list-actions {
         grid-area: 1 / 2;
+        margin-block: calc(var(--beside-button) * -1);
       }
     }
   }
 
   @media (width >= 768px) {
-    .list {
-      grid-template-columns: minmax(0, 1fr) auto auto;
-      column-gap: var(--gap-section);
+    .list-item {
+      grid-template-columns: minmax(0, 1fr) auto;
     }
 
-    .list-item > :last-child:has(> .badge) {
-      justify-self: end;
+    /* Also in a row without a button, so each name has the same place in its row. */
+    .list-head {
+      padding-block: var(--beside-button);
+    }
+
+    .list-actions {
+      flex-flow: row wrap;
+      grid-area: 1 / 2;
+      margin-block-start: 0;
+    }
+
+    /* Words that end a row are as far from its line as the name is. */
+    .list-item:not(:last-child):is(:has(.list-facts), :has(.list-body):not(:has(> .list-details))) {
+      padding-block-end: calc(var(--inset-12) + var(--beside-button));
+    }
+  }
+
+  /* A box to tick stands before the name, and all else under the name. */
+  .list-item:has(> .checkbox) {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--gap-item);
+
+    & > :not(.checkbox) {
+      grid-column: 2;
+    }
+
+    & > .checkbox {
+      margin-block: calc((var(--line-md) - var(--target-min)) / 2);
+    }
+
+    .list-head {
+      padding-block: 0;
     }
   }
 }

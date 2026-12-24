@@ -6,11 +6,11 @@
   <% if @destinations.any? %>
     <ul class="list">
       <% @destinations.each do |destination| %>
-        <li class="list-item">
-          <%= link_to destination.name, edit_destination_path(destination), class: "list-title" %>
-          <span><%= destination.title %></span>
-          <div class="list-details"><%= render "changes/newest", thing: destination, change: @changes[destination] %></div>
-        </li>
+        <%= render "ui/list_item", title: link_to(destination.name, edit_destination_path(destination)), subtitle: destination.title do %>
+          <% if (deletion = @deletions[destination]) %>
+            <%= render "changes/newest", thing: destination, change: deletion %>
+          <% end %>
+        <% end %>
       <% end %>
     </ul>
   <% else %>

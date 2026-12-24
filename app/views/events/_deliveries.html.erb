@@ -1,41 +1,27 @@
-<%# locals: (deliveries:) -%>
+<%# locals: (event:, deliveries:) -%>
 <%# Each one, also those that went out again, so the page says how often the event is there. -%>
 <% footer = [ utc_note, "postie keeps the last #{Attempt::KEPT} tries of each delivery." ].compact.join(" ") if deliveries.any? { |delivery| delivery.attempts.any? } %>
 <%= render "ui/panel", title: "Deliveries", footer: do %>
   <% if deliveries.any? %>
+    <% decidable = event.current_deliveries.reject(&:pending?) %>
+    <% first_failed = decidable.find(&:failed?) %>
     <ul class="list">
       <% deliveries.each do |delivery| %>
         <%= shows dom_id(delivery) %>
-        <li class="list-item" id="<%= dom_id delivery %>">
-          <div>
-            <p class="list-title"><%= delivery.connection.destination.name %></p>
-            <% if delivery.last_error %>
-              <p><%= delivery.last_error %></p>
-            <% end %>
-            <% if (words = delivery_in_words(delivery)) %>
-              <p><%= words %></p>
-            <% end %>
-            <% if (words = decision_in_words(delivery)) %>
-              <p><%= words %></p>
-            <% end %>
-          </div>
-          <span><%= ui_status delivery.state %></span>
-          <%= render "events/decision", delivery: delivery if delivery.in?(delivery.event.current_deliveries) %>
-          <% if delivery.attempts.any? %>
-            <div class="list-details">
-              <% delivery.attempts.chunk(&:answer).each do |_, (*earlier, last)| %>
-                <% if earlier.many? %>
-                  <%= render "ui/disclosure", title: "#{earlier.size} earlier tries, the same #{last.error ? "error" : "answer"}" do %>
-                    <%= render partial: "events/attempt", collection: earlier %>
-                  <% end %>
-                <% else %>
-                  <%= render partial: "events/attempt", collection: earlier %>
-                <% end %>
-                <%= render "events/attempt", attempt: last, open: last == delivery.attempts.last && (delivery.pending? || delivery.failed?) %>
+        <%= render "ui/list_item", id: dom_id(delivery), title: delivery.connection.destination.name, status: ui_status(delivery.state),
+              body: [ delivery.last_error, delivery_in_words(delivery), decision_in_words(delivery) ].compact,
+              actions: (render("events/decision", delivery:, lead: delivery == first_failed) if decidable.include?(delivery)) do %>
+          <% delivery.attempts.chunk(&:answer).each do |_, (*earlier, last)| %>
+            <% if earlier.many? %>
+              <%= render "ui/disclosure", title: "#{earlier.size} earlier tries, the same #{last.error ? "error" : "answer"}" do %>
+                <%= render partial: "events/attempt", collection: earlier %>
               <% end %>
-            </div>
+            <% else %>
+              <%= render partial: "events/attempt", collection: earlier %>
+            <% end %>
+            <%= render "events/attempt", attempt: last, open: last == delivery.attempts.last && (delivery.pending? || delivery.failed?) %>
           <% end %>
-        </li>
+        <% end %>
       <% end %>
     </ul>
   <% else %>

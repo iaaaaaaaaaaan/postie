@@ -32,7 +32,7 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to source_path(source)
     follow_redirect!
     assert_select "[role=status]", /Created Releases/
-    assert_select ".list-item", /200 OK\s+Found 1 item. postie will send only new ones./
+    assert_select ".list-item", /200 OK.*Worked\s+Found 1 item. postie will send only new ones./m
     assert_select "code", @site.url
     assert_select ".attributes-item", /Checked\s+every 30 minutes/
     assert_no_match source.token, response.body

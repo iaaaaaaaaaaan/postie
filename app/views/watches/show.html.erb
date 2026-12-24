@@ -41,15 +41,9 @@
   <% if last_look %>
     <ul class="list">
       <% [ last_look, *earlier ].each do |look| %>
-        <li class="list-item">
-          <div>
-            <%# The alert above has the reason of a failure already. %>
-            <p class="list-title"><%= look_title look %></p>
-            <%= tag.p look.note unless watch.failing? && look.note == last_look.note %>
-          </div>
-          <span><%= received_at look %></span>
-          <span><%= ui_status look.passed? ? :worked : :failed %></span>
-        </li>
+        <%# The alert above has the reason of a failure already. %>
+        <%= render "ui/list_item", title: look_title(look), subtitle: received_at(look), status: ui_status(look.passed? ? :worked : :failed),
+              body: (look.note unless watch.failing? && look.note == last_look.note) %>
       <% end %>
     </ul>
   <% else %>

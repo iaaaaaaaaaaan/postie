@@ -18,7 +18,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get connections_path
 
     assert_equal [ [ "github to alerts", edit_connection_path(github) ], [ "github to deploys", edit_connection_path(@connection) ], [ "shop to alerts", edit_connection_path(shop) ] ],
-      css_select(".list-title").map { |link| [ link.text, link["href"] ] }
+      css_select(".list-title a").map { |link| [ link.text, link["href"] ] }
     assert_select ".empty-state", false
     assert_select "nav [aria-current=page]", /Connections/
   end
@@ -178,7 +178,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the rows and the navigation tell of the same moment, also when a delivery fails while the page is made" do
-    late = ->(*, payload) { receive_event(@source, { @connection => :failed }) if payload[:identifier].end_with?("changes/_newest.html.erb") }
+    late = ->(*, payload) { receive_event(@source, { @connection => :failed }) if payload[:identifier].end_with?("ui/_list_item.html.erb") }
 
     ActiveSupport::Notifications.subscribed(late, "render_partial.action_view") { get connections_path }
     assert_equal 1, Delivery.failed.count

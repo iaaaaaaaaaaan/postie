@@ -21,20 +21,21 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     assert_select ".change button", false
   end
 
-  test "after a take-back, the rows of what would have gone along say so too" do
+  test "after a take-back, the pages of what it was about say so, and nothing says any more that it goes" do
     destination = destinations(:deploys)
     connection = Connection.create!(source: @source, destination:, transform: sending("A push"))
     delete destination_path(destination)
     post change_undo_path(Change.last)
 
-    [ connections_path, sources_path, source_path(@source) ].each do |page|
+    { source_path(@source) => " · deploys", edit_destination_path(destination) => "" }.each do |page, about|
       get page
-      assert_select ".last-change", /“Deleted by one@example\.com” undone by one@example\.com now · deploys/, page
-      assert_select ".last-change", { text: /\ADeleted by/, count: 0 }, page
+      assert_equal [ "“Deleted by one@example.com” undone by one@example.com now#{about}" ], css_select(".last-change").map { it.text.squish }, page
     end
 
-    get edit_connection_path(connection)
-    assert_select ".newest-change", text: /deleted/i, count: 0
+    [ connections_path, destinations_path, edit_connection_path(connection) ].each do |page|
+      get page
+      assert_select ".going, .last-change", false, page
+    end
   end
 
   test "a second press and a press that comes too late change nothing, and say why" do
@@ -114,9 +115,9 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
         end
       end
 
-      { connections_path => "github is deleted in 30 s by one@example.com, and this with it", destinations_path => "github is deleted in 30 s by one@example.com" }.each do |page, expected|
+      { connections_path => [ "github is deleted in 30 s by one@example.com, and this with it" ], destinations_path => [] }.each do |page, expected|
         get page
-        assert_equal [ expected ], css_select(".last-change").map { it.text.squish }
+        assert_equal expected, css_select(".last-change").map { it.text.squish }
       end
 
       get changes_path

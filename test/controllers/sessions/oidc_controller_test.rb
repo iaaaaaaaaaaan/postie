@@ -122,7 +122,8 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   test "each sign-in takes the name that the identity provider sends, and a sign-in without one keeps it" do
     sign_in_with_sso subject: "two", email: "two@example.com", name: "Grace Hopper"
     assert_signed_in_as "Grace Hopper"
-    assert_select ".list-item", text: /\A\s*Grace Hopper\s+two@example\.com\s.*by Grace Hopper/m
+    assert_select ".list-item", text: /\A\s*Grace Hopper\s+two@example\.com\s/
+    assert_equal "Grace Hopper (two@example.com)", Change.where(subject: users(:two)).last.actor_name
 
     [ nil, " " ].each do |name|
       delete session_path

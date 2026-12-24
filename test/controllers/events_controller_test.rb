@@ -118,11 +118,14 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     event = create_event
     create_delivery event, :delivered, name: "deploys"
     create_delivery event, :failed, name: "alerts", last_error: "Slack answered 404 no_service"
+    create_delivery event, :failed, name: "billing", last_error: "Slack did not answer in time."
     create_delivery event, :pending, name: "new"
 
     get event_path(event)
 
-    assert_equal [ "deploys Delivered Send again…", "alerts Slack answered 404 no_service Failed Send again No longer needed", "new It goes out next. See github to new. Queued" ], css_select(".list-item").map { |item| item.text.squish }
+    assert_equal [ "deploys Delivered Send again…", "alerts Failed Slack answered 404 no_service Mark as not needed Send again",
+      "billing Failed Slack did not answer in time. Mark as not needed Send again", "new Queued It goes out next. See github to new." ], css_select(".list-item").map { |item| item.text.squish }
+    assert_equal [ "Send again to alerts" ], css_select(".button-primary").pluck("aria-label"), "the first one that failed leads"
     assert_select ".panel", text: /No connection sent this event/, count: 0
     assert_select ".panel-footer", false
   end
@@ -147,7 +150,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
       get event_path(Event.last)
 
-      assert_select ".list-item p:not(.list-title)", "#{words} See github to deploys."
+      assert_select ".list-item p", "#{words} See github to deploys."
       assert_select ".list-item a[href=?]", edit_connection_path(connection), "github to deploys"
       assert_select ".list-item .badge", state == "paused" ? "Paused" : "Queued"
     end
@@ -163,7 +166,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       get event_path(event)
 
       assert_select ".list-item .badge", "Skipped"
-      assert_select ".list-item p:not(.list-title)", "The <b>Closed</b> case took this event and had no Send, so postie sent nothing. See github to deploys."
+      assert_select ".list-item p", "The <b>Closed</b> case took this event and had no Send, so postie sent nothing. See github to deploys."
       assert_select ".list-item a[href=?]", edit_connection_path(connection, event_id: event.id), "github to deploys"
     end
   end
@@ -208,7 +211,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    assert_select ".list-item", /deploys\s+Next try: again in 5 min\. See github to deploys\.\s+Retrying/
+    assert_select ".list-item", /deploys\s+Retrying\s+Next try: again in 5 min\. See github to deploys\./
   end
 
   test "show folds 3 or more tries in a row with the same answer, all but the last" do

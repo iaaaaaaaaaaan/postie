@@ -26,7 +26,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get sources_path
 
     assert_equal [ "github GitHub Signature checked", "shop Waits for its first webhook", "store Shopify Needs a secret" ],
-      css_select(".list-item").map { |item| item.css("> :not(.list-details)").map(&:text).join(" ").squish }
+      css_select(".list-item").map { it.text.squish }
   end
 
   test "index without sources says what a source is for" do
@@ -210,9 +210,9 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     @source.receive(Webhook.new(request_method: "GET", query_string: "hub.mode=subscribe&hub.verify_token=another"))
     get source_path(@source)
     assert_equal [
-      "Meta: GET, answered 403 The verify token was not the one of this source. Paste the one above into Meta, and verify again. Failed",
-      "Meta: GET, answered 200 Sent from this page. The verify token was right, so postie sent the challenge back. Passed"
-    ], css_select(".list-item").map { |item| item.css("p, .badge").map { it.text.squish }.join(" ") }
+      "Meta: GET, answered 403 Failed The verify token was not the one of this source. Paste the one above into Meta, and verify again.",
+      "Meta: GET, answered 200 Passed Sent from this page. The verify token was right, so postie sent the challenge back."
+    ], css_select(".list-item").map { |item| item.css(".list-title, .badge, .list-body").map { it.text.squish }.join(" ") }
   end
 
   test "show says when postie has not confirmed a subscription yet" do
@@ -221,7 +221,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get source_path(@source)
 
-    assert_select ".list-item", /It asked postie to confirm a subscription to deploys at AWS\..*Waits/m
+    assert_select ".list-item", /Waits\s+It asked postie to confirm a subscription to deploys at AWS\./
     assert_select "button", text: /'s check/, count: 0
     assert_no_match "2336412f", response.body
   end

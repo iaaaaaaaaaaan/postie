@@ -365,9 +365,11 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       visit connections_path
       button = find("button[aria-label='Resume and send 2, github to billing']").rect
-      click = -> { page.driver.browser.action.move_to_location((button.x + button.width - 8).round, (button.y + button.height / 2).round).click.perform }
+      click = -> { page.driver.browser.action.move_to_location((button.x + button.width / 2).round, (button.y + button.height / 2).round).click.perform }
+      rows = all(".list-item").map { it.rect.y }
       click.call
       assert_selector "a:focus", text: "github to billing"
+      assert_equal rows, all(".list-item").map { it.rect.y }, "a click moves no row"
       click.call
 
       sleep 0.3

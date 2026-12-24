@@ -37,8 +37,8 @@ class FailuresTest < ApplicationSystemTestCase
       assert_selector ".cards summary", text: "1 more"
       assert_design "cards #{label}", lacking: [ "scroll regions" ]
 
-      within(".card", text: "#deploys") { click_on "No longer needed" }
-      assert_selector "dialog[open]", text: "Nobody needs these 2?"
+      within(".card", text: "#deploys") { click_on "Mark as not needed" }
+      assert_selector "dialog[open]", text: "Mark these 2 as not needed?"
       assert_design "the question #{label}", within: "dialog[open]", lacking: [ "scroll regions" ]
 
       Delivery.where(connection: eng).update_all(status: "delivered", delivered_at: Time.current)
@@ -55,7 +55,7 @@ class FailuresTest < ApplicationSystemTestCase
 
       Delivery.where(connection: deploys).update_all(status: "failed")
       visit new_resend_path(event_ids: events)
-      assert_selector ".resend", count: 2
+      assert_selector ".list-item", count: 2
       assert_design "the page before sending #{label}", lacking: [ "scroll regions" ]
     end
   end
@@ -86,21 +86,21 @@ class FailuresTest < ApplicationSystemTestCase
     first_message_sent deploys = connect(@github, "#deploys")
     receive_event(@github, { deploys => :failed })
     assert_selector ".card", text: "#deploys", wait: 10
-    page.execute_script <<~JS, find_button("No longer needed")
+    page.execute_script <<~JS, find_button("Mark as not needed")
       addEventListener("turbo:before-fetch-request", () => arguments[0].click(), { once: true })
       addEventListener("turbo:load", () => document.title = "Read again", { once: true })
     JS
 
     receive_event(@github, body: '{"note":"meanwhile"}')
     assert_title "Read again", wait: 10
-    assert_selector "dialog[open]", text: "Nobody needs this one?"
+    assert_selector "dialog[open]", text: "Mark this one as not needed?"
     assert_no_selector ".line", text: "meanwhile"
 
     within("dialog[open]") { click_on "Cancel" }
     assert_selector ".line", text: "meanwhile", wait: 10
 
-    click_on "No longer needed"
-    within("dialog[open]") { click_on "No longer needed" }
+    click_on "Mark as not needed"
+    within("dialog[open]") { click_on "Mark as not needed" }
     assert_selector ".line", text: "Not needed"
     assert_no_selector ".card"
   end

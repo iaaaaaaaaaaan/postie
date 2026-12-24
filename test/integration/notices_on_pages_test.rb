@@ -79,7 +79,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_undo_shown @deploys, edit_destination_path(@deploys)
   end
 
-  test "a list shows what came back where a person clicked, and can be too long to show a new or changed row at once" do
+  test "a list can be too long to show a new or changed row at once, and does not say of a row that it came back" do
     assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/a" }) }
     assert_notice("Updated alerts.") { patch destination_path(Destination.last), params: { destination: { name: "alerts" } } }
     assert_notice("Created shop to deploys.") { post connections_path(connection: { source_id: sources(:shop).id, destination_id: @deploys.id, transform: sending("Paid").to_json }) }
@@ -88,8 +88,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     { @github => sources_path, @deploys => destinations_path, @connection => connections_path }.each do |thing, list|
       assert_notice("Deleting #{thing.name}. Undo takes that back.") { delete polymorphic_path(thing) }
       assert_equal list, path
-      Change::Undo.new(Change.last, by: users(:one)).run
-      assert_undo_shown thing, list
+      assert_notice("#{thing.name} stays, and lost nothing.") { post change_undo_path(Change.last), headers: from(list) }
+      assert_equal list, path
     end
 
     assert_notice("Added zoe@example.com.") { post users_path, params: { user: { email_address: "zoe@example.com" } } }
@@ -118,7 +118,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
     failed, arrived = receive_event(@github, { @connection => :failed, ops => :delivered }).deliveries.order(:id)
     again = ->(**chosen) { post resends_path, params: { event_id: failed.event_id, **chosen } }
-    assert_shown("Sending 1 delivery again.", /one@example\.com sent it again at .*Queued/) { again.(again: failed.id) }
+    assert_shown("Sending 1 delivery again.", /Queued.*one@example\.com sent it again at/) { again.(again: failed.id) }
     assert_notice("Sending 1 delivery again.") { again.(second: arrived.id) }
     failed.reload.update!(status: "failed")
     arrived = receive_event(@github, { @connection => :delivered }).deliveries.sole

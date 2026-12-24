@@ -79,7 +79,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "1 delivery failed now.", "The event is too large to transform. It has 2 KB, and a transform takes up to 1 KB.",
       "The page of the event downloads all of it.", "Another try gets the same result, so postie makes none." ], cards.last.css(".card-words p").map { it.text.squish }
     assert_equal [ event_path(large) ], cards.last.css(".card-actions > a").map { it["href"] }
-    assert_match(/No longer needed/, cards.last.at_css(".card-actions").text)
+    assert_match(/Mark as not needed/, cards.last.at_css(".card-actions").text)
     assert_no_match(/Send|Edit/, cards.last.at_css(".card-actions").text)
     assert_select cards.first, ".card-actions a[href=?]", edit_connection_path(@deploys)
 
@@ -140,7 +140,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".card", /Down since 05:00 UTC\. 1 delivery waits for it\. postie tries the oldest every 5 minutes, and gives up on one 3 days after it came\./
     assert_select ".card", /Its last answer was 503 Service Unavailable\./
     assert_select ".card form button", "Try it now"
-    assert_select ".card", { text: /No longer needed/, count: 0 }
+    assert_select ".card", { text: /Mark as not needed/, count: 0 }
     assert_select ".strip-health", "Retrying · 1 held"
     assert_select ".shell-need", /\A\s*#deploys\s+1 held\s*\z/, "the same word as its connection"
   end

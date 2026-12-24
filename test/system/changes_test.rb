@@ -29,16 +29,17 @@ class ChangesTest < ApplicationSystemTestCase
       users(:two).deactivate
       Change::Undo.new(Change.last, by: users(:one)).run
       connection.destroy!
+      Connection.create!(source:, destination: destinations(:deploys), transform: sending("Hello"))
       source.delete_later
 
       visit changes_path
-      assert_selector ".change", count: 8
+      assert_selector ".change", count: 9
       assert_design "changes #{label}", lacking: [ "scroll regions" ]
 
-      { sources_path => ".going", destinations_path => ".last-change", users_path => ".last-change" }.each do |path, newest|
+      { sources_path => ".going", connections_path => ".last-change", destinations_path => ".list-item", users_path => ".list-item" }.each do |path, row|
         visit path
-        assert_selector newest
-        assert_design "#{path} #{label}, with the newest change", lacking: [ "controls", "scroll regions" ]
+        assert_selector row
+        assert_design "#{path} #{label}, with what is about to go", lacking: [ "controls", "scroll regions" ]
       end
     end
   end
@@ -49,6 +50,8 @@ class ChangesTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     click_on "Sources"
+    assert_selector "h1", text: "Sources"
+    click_on "GitHub main"
     click_on "Renamed by two@example.com"
     assert_selector "h1", text: "Changes"
     assert_equal "GitHub main", find_field("Where").find("option:checked").text
@@ -121,6 +124,7 @@ class ChangesTest < ApplicationSystemTestCase
     within("dialog[open]", text: "Delete deploys?") { click_on "Cancel" }
     assert_field "Name", with: "releases"
     click_on "Save"
+    click_on "releases"
     assert_text "Renamed by one@example.com"
   end
 

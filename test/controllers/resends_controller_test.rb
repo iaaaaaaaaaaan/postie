@@ -113,7 +113,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       [ "github to #deploys cannot send events this large. Another try gets the same result.",
         "#deploys does not take what postie sends. Send again here sends them without a check. The card there sends one first, and the others only once it arrived." ],
       [ "github to #eng cannot send events this large. Another try gets the same result." ]
-    ], css_select(".resend").map { |part| part.css(".resend-warning").map { it.text.squish } }
+    ], css_select(".list-item").map { |part| part.css(".resend-warning").map { it.text.squish } }
   end
 
   test "what arrived at a single connection is ticked, since that is all there is to send" do
@@ -236,8 +236,8 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     post delivery_dismissal_path(delivery)
     assert_redirected_to event_path(event)
     follow_redirect!
-    assert_select ".list-item", /one@example\.com said at .* that nobody needs it\./
-    assert_select ".list-item form button", { text: "No longer needed", count: 0 }
+    assert_select ".list-item", /one@example\.com marked it as not needed at /
+    assert_select ".list-item form button", { text: "Mark as not needed", count: 0 }
     assert_select ".shell-alarm", false
 
     post delivery_dismissal_path(delivery)
@@ -249,6 +249,6 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
 
   private
     def parts
-      css_select(".resend").map { |part| [ part.at_css("input")["name"], part.at_css("input")["checked"].present?, *part.css("label, p:not(.resend-warning)").map { it.text.squish } ] }
+      css_select(".list-item").map { |part| [ part.at_css("input")["name"], part.at_css("input")["checked"].present?, *part.css("label, p:not(.resend-warning)").map { it.text.squish } ] }
     end
 end

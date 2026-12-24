@@ -44,25 +44,23 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "every page of the setup leads to the log, and says who changed each thing last" do
+  test "every list of the setup leads to the log, and the page of a source or a destination says who changed it last" do
     connection = connect(@source, @destination)
-    users(:two).deactivate
     @source.update!(name: "GitHub main")
     connection.update!(transform: sending("Another push"))
 
-    {
-      sources_path => [ "source", "Message changed by one@example.com now · GitHub main to deploys" ],
-      destinations_path => [ "destination", "Message changed by one@example.com now · GitHub main to deploys" ],
-      connections_path => [ "connection", "Message changed by one@example.com now" ],
-      users_path => [ "user", "Deactivated by one@example.com now" ],
-      source_path(@source) => [ nil, "Message changed by one@example.com now · GitHub main to deploys" ],
-      edit_destination_path(@destination) => [ nil, "Message changed by one@example.com now · GitHub main to deploys" ]
-    }.each do |path, (kind, words)|
+    { sources_path => "source", destinations_path => "destination", connections_path => "connection", users_path => "user" }.each do |path, kind|
       get path
 
-      assert_select ".page-header a[href=?]", changes_path(at: kind), "Changes" if kind
-      link = css_select(".last-change").find { it.text.squish == words }
-      assert link, "#{path} has #{css_select(".last-change").map { it.text.squish }}"
+      assert_select ".page-header a[href=?]", changes_path(at: kind), "Changes"
+      assert_select ".last-change", false
+    end
+
+    [ source_path(@source), edit_destination_path(@destination) ].each do |path|
+      get path
+
+      link = css_select(".last-change").sole
+      assert_equal "Message changed by one@example.com now · GitHub main to deploys", link.text.squish
       get link["href"]
       assert_select ".change", minimum: 1
     end
@@ -150,14 +148,14 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.note", /No undo: Its events and connections went with it\./
   end
 
-  test "a row says what was undone there" do
+  test "the page of a thing says what was undone there" do
     @source.update!(name: "GitHub main")
     Current.set(actor: users(:two)) { Change::Undo.new(Change.last, by: users(:two)).run }
 
-    get sources_path
+    get source_path(@source)
     assert_select ".last-change", "“Renamed by one@example.com” undone by two@example.com now"
     Change.first.delete
-    get sources_path
+    get source_path(@source)
     assert_select ".last-change", "A change undone by two@example.com now"
   end
 

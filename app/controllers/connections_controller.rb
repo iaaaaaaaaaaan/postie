@@ -6,7 +6,7 @@ class ConnectionsController < ApplicationController
 
   def index
     @connections = Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id)
-    @changes = Change.newest_of(@connections)
+    @deletions = Change.deletions_of(@connections)
     @backlogs = Connection::Backlog.all
   end
 

@@ -5,7 +5,7 @@ class SourcesController < ApplicationController
 
   def index
     @sources = Source.includes(:watch).order(:name)
-    @changes = Change.newest_of(@sources)
+    @deletions = Change.deletions_of(@sources)
   end
 
   def show

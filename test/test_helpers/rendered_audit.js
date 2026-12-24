@@ -200,6 +200,56 @@
     if (around.some(one => outlines.has(one)) || boxShadow !== "none" || outlineStyle !== "none") fail(element, "is a state with an outline, so make it with ui_status, or in the editor with badge")
   }
 
+  const BROKEN = /^(Failed|Failing|Fails|Cannot read it)( · .+)?$/
+  for (const element of states.filter(element => element.matches(".badge.tone-danger") || BROKEN.test(ownText(element)))) {
+    const ground = hex(style(element).backgroundColor)
+    if (ground !== token("--color-danger-solid")) fail(element, `is broken and stands on ${ground}, and not on --color-danger-solid`)
+  }
+
+  // A row says what it is, then how it is, and at its end what a person can do. A state has no room beside a name of several
+  // lines, or beside one that is nearly as wide as the row, and starts the next line then.
+  const narrow = matchMedia("(width < 768px)").matches
+  const wordsBox = element => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), range = document.createRange(), boxes = []
+    while (walker.nextNode()) {
+      range.selectNodeContents(walker.currentNode)
+      boxes.push(...range.getClientRects())
+    }
+    const [ left, top, right, bottom ] = [ "left", "top", "right", "bottom" ].map((side, i) => Math[i < 2 ? "min" : "max"](...boxes.map(box => box[side])))
+    return { left, top, right, bottom, lines: new Set(boxes.map(box => Math.round(box.top))).size }
+  }
+  const apart = (a, b) => Math.hypot(...Object.values(between(a, b)).map(gap => Math.max(gap, 0)))
+
+  for (const row of visible(".list-item")) {
+    const box = row.getBoundingClientRect(), name = wordsBox([ ...row.querySelectorAll(".list-title, .list-subtitle") ].at(-1))
+    const actions = buttons.filter(({ element }) => row.contains(element) && !element.closest(".list-details, dialog"))
+
+    for (const element of row.querySelectorAll(".badge")) {
+      if (element.closest(".list-details, dialog")) continue
+
+      const state = element.getBoundingClientRect(), after = state.left - name.right, under = between(name, state).down
+      const room = element.parentElement.getBoundingClientRect().right - name.right
+      const fits = name.lines === 1 && state.width + LINES_APART <= room
+      const first = wordsBox(row.querySelector(".list-title")).left
+      const placed = under < 0 ? Math.abs(after - LINES_APART) <= 0.5 : !fits && under <= LINES_APART && Math.abs(state.left - first) <= 0.5
+      if (!placed) fail(element, `is a state ${under < 0 ? `${Math.round(after)}px after` : "under"} the name of its row, so give it to ui/list_item, which puts it ${LINES_APART}px after the name`)
+
+      const nearer = actions.find(button => apart(button.box, state) <= apart(name, state))
+      if (nearer) fail(element, `is a state that is nearer to ${describe(nearer.element)} than to the name of its row`)
+    }
+
+    if (!actions.length) continue
+
+    const sizes = new Set(actions.map(({ size }) => size))
+    const looks = new Set(actions.map(({ element }) => element.className.match(/button-(primary|secondary|ghost|danger)/)[1]))
+    if (sizes.size > 1) fail(row, `is a row with buttons of ${[ ...sizes ].join(" and ")}, so give them one size`)
+    if (looks.size > 2) fail(row, `is a row with buttons that look ${[ ...looks ].join(", ")}, so give them two looks at most`)
+
+    const under = narrow && !row.querySelector(".list-actions > .menu")
+    const off = under ? Math.min(...actions.map(({ box }) => box.left)) - box.left : box.right - Math.max(...actions.map(({ box }) => box.right))
+    if (Math.abs(off) > 1) fail(row, `is a row with buttons that ${under ? "start" : "end"} ${Math.round(off)}px from where it ${under ? "starts" : "ends"}`)
+  }
+
   // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.
   const offGrid = length => Math.abs(length - GRID * Math.round(length / GRID)) > 0.1
   for (const { element, css, sides, box } of bordered) {

@@ -5,7 +5,7 @@ class DestinationsController < ApplicationController
 
   def index
     @destinations = Destination.order(:name)
-    @changes = Change.newest_of(@destinations)
+    @deletions = Change.deletions_of(@destinations)
   end
 
   def new
