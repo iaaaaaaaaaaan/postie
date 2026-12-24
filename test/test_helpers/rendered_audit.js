@@ -180,7 +180,7 @@
 
   // Color is for what needs a person. What is painted in one is broken, waits for somebody or for another try, or is an alert.
   // This leaves out what a person presses or fills in, with all that is in it, and a message as its chat shows it.
-  const PAINTED = ".badge-loud, .badge-soft, .alert, .card:is(.tone-danger, .tone-warning), .shell-alarm, .shell-place-dot"
+  const PAINTED = ".badge-loud, .badge-soft, .alert, .shell-alarm"
   const OWN_COLORS = `button, .button, .input, .output-message, ${CONTROLS}`
   const paints = new Set([ "info", "success", "warning", "danger" ].flatMap(tone => [ `--color-${tone}-bg`, `--color-${tone}-border` ]).concat("--color-danger-solid").map(token))
   const grounds = visible("*").map(element => [ element, style(element).backgroundColor ])
@@ -219,6 +219,25 @@
     return { left, top, right, bottom, lines: new Set(boxes.map(box => Math.round(box.top))).size }
   }
   const middle = ({ top, bottom }) => (top + bottom) / 2
+
+  // The words of a button stay on one line for as long as the box or the page around it has room for them.
+  for (const { element, box } of used(":not(.button-icon)").filter(({ element }) => wordsBox(element).lines > 1)) {
+    const around = holder(element) ?? document.querySelector("main"), { paddingLeft, paddingRight } = style(around)
+    const label = element.lastElementChild ?? element, { fontWeight, fontSize, fontFamily } = style(label)
+    paint.font = `${fontWeight} ${fontSize} ${fontFamily}`
+    const width = paint.measureText(label.textContent.trim()).width + box.width - label.getBoundingClientRect().width
+    if (width <= around.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)) fail(element, `breaks its words into lines of ${Math.round(box.width)}px, and has room for all of its ${Math.round(width)}px, so give the button that room`)
+  }
+
+  // The title of a page stands at one place, whatever is beside or below it. The pages that are not listed here have a title of
+  // another kind so far: a scene stands in the middle, the editor fills the window, and an event has the way back above it.
+  const main = document.querySelector(".shell-main")
+  for (const element of visible(".shell-main h1.page-title:not(.beacon *, .editor *, :has(.link-back) ~ * *)")) {
+    const { left, top } = main.getBoundingClientRect(), { paddingLeft, paddingTop } = style(main)
+    const line = element.closest(".page-header").getBoundingClientRect(), edge = left + parseFloat(paddingLeft), start = top + parseFloat(paddingTop)
+    if (Math.abs(element.getBoundingClientRect().left - edge) > 0.5) fail(element, `is a title that starts ${Math.round(element.getBoundingClientRect().left - edge)}px from the edge that all pages share`)
+    if (Math.abs(line.top - start) > 0.5 || line.height < heights.at(-1) - 0.5) fail(element, `is a title in a line ${Math.round(line.height)}px high that starts ${Math.round(line.top - start)}px below the top of the page, and all titles stand in the first ${heights.at(-1)}px`)
+  }
   const apart = (a, b) => Math.hypot(...Object.values(between(a, b)).map(gap => Math.max(gap, 0)))
 
   for (const row of visible(".list-item")) {
@@ -243,13 +262,15 @@
     if (!actions.length) continue
 
     const sizes = new Set(actions.map(({ size }) => size))
-    const looks = new Set(actions.map(({ element }) => element.className.match(/button-(primary|secondary|ghost|danger)/)[1]))
+    const looks = new Set(actions.filter(({ element }) => !element.matches(".button-icon")).map(({ element }) => element.className.match(/button-(primary|secondary|ghost|danger)/)[1]))
     if (sizes.size > 1) fail(row, `is a row with buttons of ${[ ...sizes ].join(" and ")}, so give them one size`)
     if (looks.size > 2) fail(row, `is a row with buttons that look ${[ ...looks ].join(", ")}, so give them two looks at most`)
 
-    const under = narrow && !row.querySelector(".list-actions > .menu")
+    const under = narrow && !row.querySelector(".list-actions > .menu:only-child")
     if (!under && title.lines === 1 && Math.abs(middle(actions[0].box) - middle(title)) > 2) fail(row, "is a row with buttons that are not on the line of its name")
-    const off = under ? Math.min(...actions.map(({ box }) => box.left)) - box.left : box.right - Math.max(...actions.map(({ box }) => box.right))
+    // Nobody sees the box around an icon alone.
+    const right = ({ element, box }) => element.matches(".button-icon") ? element.querySelector("path").getBoundingClientRect().right : box.right
+    const off = under ? Math.min(...actions.map(({ box }) => box.left)) - box.left : box.right - Math.max(...actions.map(right))
     if (Math.abs(off) > 1) fail(row, `is a row with buttons that ${under ? "start" : "end"} ${Math.round(off)}px from where it ${under ? "starts" : "ends"}`)
   }
 

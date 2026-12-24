@@ -352,7 +352,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     newest = Event.find(lose_sender.last)
 
     assert_text "The message to deploys reads sender.login, and has not missed it yet.", wait: CATCH_UP
-    assert_selector ".shell-need", text: "1 field gone"
+    assert_selector ".shell-alarm", text: /1\s+field gone/
     click_on "Use actor.login instead"
     assert_field "JavaScript", with: "return { text: `By ${body.actor.login}` }"
     assert_preview "By #{newest.payload.dig("actor", "login")}"
@@ -362,9 +362,9 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_text "Updated github to deploys."
     click_on "The wire"
     assert_text "The message to deploys no longer misses it."
-    assert_no_selector ".shell-need"
+    assert_no_selector ".shell-alarm"
     click_on "Got it"
-    assert_no_text "A field is missing"
+    assert_no_text "no longer misses it"
     assert_current_path root_path
   end
 

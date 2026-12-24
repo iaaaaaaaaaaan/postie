@@ -44,6 +44,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   }.each do |state, (change, held, label, words, button)|
     test "the list and the page of a connection say that it is #{state}, and why, and the wire has the same word" do
       travel_to Time.utc(2026, 12, 19, 14)
+      receive_event(sources(:shop), { connect(sources(:shop), "ops") => :delivered }) # past the first message, whose guide would speak for this one
       held.times { @source.events.create!(headers: {}, body: "{}") }
       @connection.define_singleton_method(:tried) { |count| deliveries.first(count).each { it.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 500) } }
       @connection.instance_exec(&change)
@@ -57,7 +58,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       end
 
       get root_path
-      assert_select ".strip-health", /\A#{label.split(" · ").first}/
+      assert_select ".panel .badge, .healthy .badge", label
     end
   end
 
@@ -92,25 +93,24 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item .badge, .list-item p, .list-item button", false
   end
 
-  test "a connection whose deliveries failed says so in the list and on its page, and leads to the card, for as long as the navigation counts it" do
+  test "a connection whose deliveries failed says so in the list and on its page, and leads to the row of its cause" do
     beside = Connection.create!(source: sources(:shop), destination: @destination, transform: sending("Hello"))
     events = 2.times.map { receive_event(@source, { @connection => :failed }) }
     receive_event(@source, { @connection => :delivered })
-    card = root_path(cause_id: Cause.sole, anchor: "cause_#{Cause.sole.id}")
+    row = root_path(cause_id: Cause.sole, anchor: "cause_#{Cause.sole.id}")
 
     { connections_path => "#row_connection_#{@connection.id}", edit_connection_path(@connection) => "turbo-frame" }.each do |path, place|
       get path
 
       assert_select "#{place} .badge.tone-danger", "Failing · 2 failed"
       assert_select "#{place} p", /\A\s*deploys does not take what postie sends\./
-      assert_select "#{place} p a[data-turbo-frame=_top][href=?]", card, "deploys does not take what postie sends"
-      assert_select ".shell-place", /1 of 2 failing/
+      assert_select "#{place} p a[data-turbo-frame=_top][href=?]", row, "deploys does not take what postie sends"
     end
 
     get connections_path
     assert_select "#row_connection_#{beside.id} .badge", false, "nothing of this one failed, though its destination is the same"
 
-    get card
+    get row
     assert_select "#cause_#{Cause.sole.id} button", "Send all 2 again"
     assert_equal events.reverse.map { event_path(it) }, css_select(".line-link").pluck("href")
 
@@ -137,7 +137,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
         get path
         assert_select "#{place} .badge", "Failing · #{@connection.deliveries.failed.count} failed"
         assert_select "#{place} p", /\A\s*#{Regexp.escape words}/
-        assert_select ".shell-place", /1 of 1 failing/
       end
     end
   end
@@ -149,7 +148,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
     get connections_path
     assert_select ".list-item .badge", "Retrying"
-    assert_select ".shell-place", /1 of 1 retrying/
+    assert_select ".shell-alarm", /1\s+down/
 
     @connection.pause
     get connections_path
@@ -157,14 +156,14 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".shell-place", /1 of 1 paused/
   end
 
-  test "a connection whose message misses a field says so in the list, as the navigation counts it" do
+  test "a connection whose message misses a field says so in the list, and in the navigation" do
     lost = { "body.sender" => :missed, "body.sender.login" => :missed, "body.number" => :settled }.map { |path, standing| lose(@connection, path, standing:) }
 
     get connections_path
     assert_select ".list-item .badge.tone-warning", "1 field gone"
     assert_select ".list-item p", "A field is missing from the events of github."
     assert_select ".list-item p a[data-turbo-frame=_top][href=?]", edit_connection_path(@connection)
-    assert_select ".shell-place", /1 of 1 missing a field/
+    assert_select ".shell-alarm", /1\s+field gone/
 
     @connection.pause
     get connections_path
@@ -182,12 +181,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
     ActiveSupport::Notifications.subscribed(late, "render_partial.action_view") { get connections_path }
     assert_equal 1, Delivery.failed.count
-    assert_select ".list-item .badge, .shell-need", false
+    assert_select ".list-item .badge, .shell-alarm", false
     assert_select ".shell-place", /1 connection, no trouble/
 
     get connections_path
     assert_select ".list-item .badge", "Failing · 1 failed"
-    assert_select ".shell-need", /deploys\s+1 failed/
+    assert_select ".shell-alarm", /1\s+failed/
   end
 
   test "the list reads what failed, and which fields are gone, at once for all connections" do

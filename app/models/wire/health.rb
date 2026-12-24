@@ -1,10 +1,10 @@
-# One connection on the wire: whether its deliveries get through, and its last hour in bars of five minutes.
-class Wire::Strip
+# How one connection does: whether its deliveries get through, and its last hour in bars of five minutes.
+class Wire::Health
   BARS = 12
   BAR = 5.minutes
 
-  Bar = Data.define(:delivered, :troubled, :unsent) do
-    def total = delivered + troubled + unsent
+  Bar = Data.define(:delivered, :unsent) do
+    def total = delivered + unsent
   end
 
   attr_reader :connection, :bars, :trouble, :backlog
@@ -13,28 +13,28 @@ class Wire::Strip
     now = Time.current
     hour = Delivery.where(created_at: (now - BARS * BAR)..)
     bar = Arel.sql(Delivery.sanitize_sql([ "#{BARS - 1} - floor(extract(epoch FROM :now - deliveries.created_at) / #{BAR.to_i})::int", now: ]))
-    counts = hour.group(:connection_id, bar, :status).count
-    retrying = hour.retrying.group(:connection_id, bar).count
+    counts = hour.group(:connection_id, bar, Delivery.arel_table[:status].eq("delivered")).count
     backlogs = Connection::Backlog.all
     troubles = troubles.index_by { it.connection.id }
 
-    strips = Connection.includes(:source, :destination).map do |connection|
+    healths = Connection.includes(:source, :destination).map do |connection|
       bars = BARS.times.map do |index|
-        of = ->(status) { counts.fetch([ connection.id, index, status ], 0) }
-        tried = retrying.fetch([ connection.id, index ], 0)
-        Bar.new(delivered: of["delivered"], troubled: of["failed"] + tried, unsent: of["skipped"] + of["dismissed"] + of["pending"] - tried)
+        Bar.new(delivered: counts.fetch([ connection.id, index, true ], 0), unsent: counts.fetch([ connection.id, index, false ], 0))
       end
       new(connection, bars, troubles[connection.id], backlogs[connection.id])
     end
-    strips.sort_by { [ HEALTHS.index(it.health), -it.trouble&.count.to_i, it.connection.name.downcase, it.connection.id ] }
+    healths.sort_by { [ STATES.index(it.state), it.connection.name.downcase, it.connection.id ] }
   end
 
-  # What failed needs a person, and then comes what does not get through, what waits, and what does well.
-  HEALTHS = %i[ failing down retrying paused throttled catching_up in_line healthy quiet ]
+  # In these a connection waits for a person, or for another try. In all others it does well, also while it holds something.
+  NEEDY = %i[ failing down retrying paused ]
+  STATES = [ *NEEDY, *%i[ throttled catching_up in_line healthy quiet ] ]
 
   def initialize(connection, bars, trouble, backlog)
     @connection, @bars, @trouble, @backlog = connection, bars, trouble, backlog
   end
+
+  def needy? = state.in?(NEEDY)
 
   def total
     bars.sum(&:total)
@@ -45,7 +45,7 @@ class Wire::Strip
     connection.wait(backlog)
   end
 
-  def health
+  def state
     return :failing if trouble&.failed.to_i.positive?
 
     connection.wait(backlog, retrying: trouble&.retrying.to_i) || (total.positive? ? :healthy : :quiet)

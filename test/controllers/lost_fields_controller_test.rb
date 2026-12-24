@@ -27,7 +27,7 @@ class LostFieldsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#lost-fields button", "Got it"
   end
 
-  test "Got it closes only the fields that the person saw, and the card goes" do
+  test "Got it closes only the fields that the person saw, and the alert goes" do
     other = @connection.lost_fields.create!(**@lost.attributes.except("id", "path"), path: "body.ref")
     sign_in_as users(:one)
 

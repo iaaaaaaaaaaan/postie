@@ -15,7 +15,7 @@ The editor of a [connection](./connections.md) keeps the last 20 messages that s
 
 ## How to get to it (user POV)
 
-- Click **Connections**, and the name of a connection. **History** is below the steps or the code, once there is an earlier version. An alarm is above the panes, and on **The wire** above the strips.
+- Click **Connections**, and the name of a connection. **History** is below the steps or the code, once there is an earlier version. An alarm is above the panes, and **The wire** has a row for its source.
 
 ## Driving it with verify
 

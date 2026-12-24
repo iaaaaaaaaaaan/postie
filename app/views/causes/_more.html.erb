@@ -1,0 +1,13 @@
+<%# locals: (problem:) -%>
+<%# What a person seldom does with what failed: to see its events, and to let go of them, which postie asks about first.
+    While a check runs, it decides about them. -%>
+<% one, count, name = problem.failed == 1, number_with_delimiter(problem.failed), problem.target.name %>
+<% see = { label: one ? "See the event" : "See the events", href: one ? event_path(problem.newest.event_id) : root_path(cause_id: problem.cause, anchor: "events") } %>
+<% let_go = { label: "Mark as not needed", data: { action: "menu#closeAndRestoreFocus dialog#open" } } unless problem.checking? %>
+<%= render "ui/dialog",
+      id: dom_id(problem.cause, :dismiss),
+      title: "Mark #{one ? "this one" : "these #{count}"} as not needed?",
+      trigger: render("ui/menu", title: "More for #{name}", more: true, align: :end, items: [ see, let_go ].compact),
+      action: ui_button("Mark as not needed", href: cause_dismissal_path(problem.cause), method: :post, variant: :primary, params: { failed_until: Time.current.iso8601(6) }, data: { turbo_action: "replace" }) do %>
+  <p><%= one ? "It counts" : "They count" %> as failed no longer, and <%= name %> never gets <%= one ? "it" : "them" %>. postie keeps <%= one ? "the event until it is #{Event::KEPT_FOR.inspect} old, and you can still send it" : "the events until they are #{Event::KEPT_FOR.inspect} old, and you can still send each one" %> again from its page.</p>
+<% end %>

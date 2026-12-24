@@ -6,9 +6,37 @@
     justify-content: space-between;
     gap: var(--gap-item) var(--gap-group);
 
+    /* As high as a button also without one, and first also when a notice comes, so a title stands at one place on every page. */
+    .shell-main > & {
+      order: -1;
+      min-block-size: var(--control-md);
+    }
+
     /* The line under a title belongs to the title. */
     &:has(+ .newest-change > .last-change, + .line-words) {
       margin-block-end: calc(var(--gap-item) - var(--gap-group));
+    }
+
+    /* A notice comes between the two. */
+    [id^="flash-"]:not(.visually-hidden) ~ & {
+      margin-block-end: 0;
+    }
+
+    &:has(> .page-header-name) {
+      align-items: start;
+    }
+  }
+
+  /* The words beside the title stand on its line, and below it where they have no room. */
+  .page-header-name {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--gap-group);
+
+    .page-title {
+      padding-block: calc((var(--control-md) - var(--line-2xl)) / 2);
     }
   }
 }

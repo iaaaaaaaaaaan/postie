@@ -1,0 +1,10 @@
+<%# locals: (health:) -%>
+<% connection, backlog = health.connection, health.backlog %>
+<% if connection.paused?
+     actions = render("connections/resume_button", connection:, backlog:)
+   elsif health.trouble
+     actions = ui_button("See the event", href: event_path(health.trouble.event_id))
+     last_try = last_try_in_words(health.trouble.delivery)
+   end %>
+<%= render "ui/list_item", id: dom_id(connection, :wire), title: tag.h3(link_to(connection.name, edit_connection_path(connection))), status: need_status(health), data: WireHelper::NEED_ROW, actions:,
+      body: [ *last_try, hold_status(connection, backlog)[:words] ] %>

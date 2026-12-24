@@ -28,7 +28,7 @@ module ResendsHelper
       (safe_join([ destination.name, " has been down since ", clock(destination.failing_since), ", so #{one ? "it waits" : "they wait"} until it answers." ]) if destination.down?),
       *failing.map { |problem|
         safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), problem.cause.large? ? ". Another try gets the same result." :
-          ". Send again here sends #{one ? "it" : "them"} without a check. The card there sends one first, and the others only once it arrived." ])
+          ". Send again here sends #{one ? "it" : "them"} without a check. The wire sends one first, and the others only once it arrived." ])
       }
     ].compact
   end

@@ -119,7 +119,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Where should it go?", "The wire", "Events" ], css_select("h1, h2").map(&:text)
     assert_select ".beacon", /push from github is here.*Where should it go\?/m
     assert_equal Destination.kinds.map { new_destination_path(kind: it.kind) }, css_select(".beacon a").pluck("href")
-    assert_select ".wire-note", { text: /go nowhere yet/, count: 0 }, "the guide says it"
+    assert_select ".wire-idle", { count: 0 }, "the guide says it"
 
     destination = Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a")
     without_mail { get root_path }
@@ -359,22 +359,21 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a watched URL that cannot be read is on the wire and in the navigation" do
+    freeze_time
     receive_event(@github)
-    watches = %w[ a b c d ].map { |name| watching(name, failures: 1) }
-    watches.first.looks.create!(status: 404, passed: false, note: "Nothing is at this URL. It moved or is gone.")
+    watch = watching("Releases", failures: 1, next_look_at: 24.minutes.from_now)
+    watch.looks.create!(status: 404, passed: false, note: "Nothing is at this URL. It moved or is gone.")
 
     get root_path
-    assert_select ".wire-note.tone-danger", 3
-    assert_select ".wire-note.tone-danger", /postie cannot read the URL of a\. Nothing is at this URL/
-    assert_select ".link[href=?]", sources_path, "1 more in Sources"
+    assert_equal [ [ "Releases", "Cannot read it", [ "Nothing is at this URL. It moved or is gone.", "postie checks the URL again in 24 min." ], [ [ "See its checks", source_path(watch.source) ] ] ] ], rows
 
     get sources_path
-    assert_select ".shell-place", /4 of 6 unreadable/
-    assert_equal watches.first(3).map { source_path(it.source) }, css_select(".shell-need").pluck("href")
+    assert_equal [ [ root_path(anchor: "needs"), "1 unreadable Show it" ] ], alarms
+    assert_select ".shell-place", /Some go nowhere yet/, "the count is on top"
 
-    Watch.update_all(failures: 0)
+    watch.update!(failures: 0)
     get root_path
-    assert_select ".wire-note.tone-danger, .shell-need", 0
+    assert_equal [ [], [] ], [ rows, alarms ]
   end
 
   test "a line says what the event was, where it came from and what became of it" do
@@ -407,13 +406,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_equal [ [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
-    assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
-    assert_select ".wire-note a[href=?]", new_connection_path(source_id: @github), "Send it somewhere"
+    assert_equal [ "github Not connected Send it somewhere" ], css_select(".wire-idle li").map { it.text.squish }
+    assert_select ".wire-idle li a[href=?]", new_connection_path(source_id: @github)
+    assert_empty rows, "nobody has to do anything about it"
 
     @github.delete_later
     get root_path
-    assert_select ".wire-note", count: 1, text: /github sends events that go nowhere yet/
-    assert_select ".wire-note a", false, "a connection to what is about to go would be refused"
+    assert_equal [ "github Not connected" ], css_select(".wire-idle li").map { it.text.squish }, "a connection to what is about to go would be refused"
   end
 
   test "a line of an event that was refused first says so" do
@@ -449,68 +448,77 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     2.times { @shop.receive(Webhook.new(request_method: "GET", body: "")) }
     @shop.refused_requests.first.update!(passes: true)
     refused = [
-      [ "2 requests refused at shop, the newest now. 1 can come in now.", source_path(@shop) ],
-      [ "1 request refused at github, the newest now. The body is not JSON in UTF-8.", source_path(@github) ]
+      [ "shop", "2 refused", [ "1 can come in now.", "The newest came now." ], [ [ "See the requests", source_path(@shop) ] ] ],
+      [ "github", "1 refused", [ "The body is not JSON in UTF-8.", "The newest came now." ], [ [ "See the requests", source_path(@github) ] ] ]
     ]
 
     get root_path
     assert_select "h1", "Send a webhook here"
-    assert_equal refused, notes
+    assert_equal refused, rows
 
     receive_event(@github, { connect(@github) => :delivered })
     get root_path
-    assert_equal refused, notes
+    assert_equal refused, rows
   end
 
-  test "a strip says how a connection does, and leads to what needs a person" do
-    healthy, failing = connect(@github, "eng"), connect(@shop, "ops")
-    event = receive_event(@shop, { failing => :failed }, at: 2.hours.ago)
-    2.times { receive_event(@github, { healthy => :delivered }) }
+  test "what does well has its name, its last hour and a count, and leads to it" do
+    quiet, busy, held = connect(@shop, "ops"), connect(@github, "eng"), connect(@github, "deploys")
+    2.times { receive_event(@github, { busy => :delivered, held => :skipped }) }
+    receive_event(@github, { held => :queued })
+    held.destination.update_columns(health: "throttled", next_turn_at: 17.minutes.from_now)
 
     get root_path
 
+    assert_empty rows
     assert_equal [
-      [ event_path(event), "Failing · 1 failed shop ops", "0 in the last hour", "Last answer 404 no_service in 81 ms, 2 h ago" ],
-      [ edit_connection_path(healthy), "Healthy github eng", "2 in the last hour", nil ]
-    ], css_select(".strip").map { |strip| [ strip.at_css("a")["href"], strip.at_css("a").text.squish, strip.at_css(".strip-hour > span").text, strip.at_css(".strip-answer")&.text&.squish ] }
+      [ edit_connection_path(held), "github to deploys", "3 in the last hour", "Waiting · 1 held sends again in 17 min" ],
+      [ edit_connection_path(busy), "github to eng", "2 in the last hour", nil ], [ edit_connection_path(quiet), "shop to ops", "0 in the last hour", nil ]
+    ], css_select(".healthy-list > li").map { [ it.at_css("a")["href"], it.at_css("a").text, it.at_css(".healthy-hour > span").text.squish, it.at_css(".healthy-hold")&.text&.squish ] }
+    assert_select ".healthy-title", "Healthy in the last hour"
+
+    Delivery.delete_all
+    held.destination.update_columns(health: "up", next_turn_at: nil)
+    get root_path
+    assert_select ".healthy-title", "Quiet in the last hour"
   end
 
-  test "a strip says in words what its connection holds and why, and leads to it" do
+  test "a connection says in words what it holds and why, in a row when it waits for a person or another try, and else beside its last hour" do
     travel_to Time.utc(2026, 12, 19, 14)
     eng = connect(@github, "eng")
     { eng => :queued, connect(@github, "ops") => :delivered }.then { |outcomes| 2.times { receive_event(@github, outcomes) } }
     destination = eng.destination
-    head = ->(words) { "#{words} github eng" }
 
     {
-      -> { } => [ "Healthy", nil ],
-      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "Waiting · 2 held", "2 waiting, sending up to 1 a second." ],
-      -> { eng.update!(bundle_over: 3) && eng.deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) } => [ "Waiting · 2 held", "2 waiting, to go as one message at 14:03 UTC." ],
-      -> { destination.update_columns(health: "throttled", next_turn_at: 17.minutes.from_now) } => [ "Waiting · 2 held", "eng asked postie to wait. 2 waiting, sending again in 17 minutes." ],
+      -> { } => [ nil, nil ],
+      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ nil, "Waiting · 2 held up to 1 a second" ],
+      -> { eng.update!(bundle_over: 3) && eng.deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) } => [ nil, "Waiting · 2 held in one message at 14:03 UTC" ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") } =>
-        [ "Retrying · 2 held", "eng down since 09:00 UTC. Holding 2. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable." ],
-      -> { destination.update_columns(health: "catching_up") } => [ "Catching up · 2 held", "eng answers again. Sending the 2 held, oldest first, up to 1 a second." ],
-      -> { eng.pause } => [ "Paused · 2 held", "2 deliveries wait here, and new events join them, each for up to 90 days." ],
-      -> { Delivery.where(connection: eng).delete_all } => [ "Paused", "New events wait here until you resume, each for up to 90 days." ]
-    }.each do |change, (health, words)|
+        [ "Retrying · 2 held eng down since 09:00 UTC. Holding 2. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", nil ],
+      -> { destination.update_columns(health: "catching_up") } => [ nil, "Catching up · 2 held up to 1 a second" ],
+      -> { eng.pause } => [ "Paused · 2 held 2 deliveries wait here, and new events join them, each for up to 90 days.", nil ],
+      -> { Delivery.where(connection: eng).delete_all } => [ "Paused New events wait here until you resume, each for up to 90 days.", nil ]
+    }.each do |change, (row, beside)|
       change.call
       get root_path
 
-      strip = css_select(".strip").find { it.text.include?("eng") }
-      assert_equal [ edit_connection_path(eng), head.(health), words ], [ strip.at_css("a")["href"], strip.at_css("a").text.squish, strip.at_css(".strip-answer")&.text&.squish ]
+      assert_equal [ row, beside ], [
+        rows.find { it.first == "github to eng" }&.then { |_, state, words| [ state, *words ].join(" ") },
+        css_select(".healthy-list > li").find { it.at_css("a").text == "github to eng" }&.at_css(".healthy-hold")&.text&.squish
+      ]
     end
   end
 
-  test "a strip of a connection that failed and is paused says both" do
-    eng = connect(@github, "eng")
-    event = receive_event(@github, { eng => :failed }, at: 2.hours.ago)
-    receive_event(@github, { eng => :queued })
-    eng.pause
-
+  test "a connection that is tried again has a row with the last answer, and leads to the event" do
+    freeze_time
+    connection = connect(@github, "eng")
+    receive_event(@github, { connection => :delivered }) # past the first message, whose guide would speak for this one
+    event = receive_event(@github, { connection => :retrying })
     get root_path
+    assert_equal [ [ "github to eng", "Retrying · 1 held", [ "Last answer 503 busy in 81 ms, now.", "1 waiting for another try." ], [ [ "See the event", event_path(event) ] ] ] ], rows
 
-    assert_select ".strip-link[href='#{event_path(event)}']", /Failing · 1 failed/
-    assert_equal [ "Last answer 404 no_service in 81 ms, 2 h ago", "Paused: 1 delivery waits here, and new events join it, each for up to 90 days." ], css_select(".strip-answer").map { it.text.squish }
+    event.deliveries.sole.attempts.create!(sent_at: 8.seconds.ago, duration: 10_000, request_body: "{}", error: "The endpoint did not answer in time.")
+    get root_path
+    assert_equal "The endpoint did not answer in time. Tried 8 s ago.", rows.sole.third.first
   end
 
   test "a line says why its event waits, and that it went out with others" do
@@ -550,7 +558,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       queries_of { get root_path }
     end
 
-    assert_select ".strip-answer", text: /1 waiting, to go as one message/, count: 5
+    assert_select ".healthy-hold", text: /in one message at/, count: 5
     assert_equal one, five
   end
 
@@ -561,16 +569,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_select ".shell-place", /Connections\s+Connect\s+1 of 2 paused/
-    assert_select ".shell-place-dot", false
-  end
-
-  test "a strip of a transform that stopped says so" do
-    connection = connect(@github)
-    receive_event(@github, { connection => :queued }).deliveries.sole.tap { it.update!(status: :failed, last_error: "The transform stopped: no text.") }.then { find_cause(it) }
-
-    get root_path
-
-    assert_select ".strip-answer", "The transform stopped: no text."
+    assert_empty alarms
   end
 
   test "a line says in one sentence why there was no answer" do
@@ -598,31 +597,20 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
       get root_path
 
-      assert_select ".strip-answer strong", answer
       assert_select ".line-end-why", answer
     end
   end
 
-  test "a strip says why there was no answer" do
-    delivery = receive_event(@github, { connect(@github) => :retrying }).deliveries.sole
-    delivery.attempts.create!(sent_at: 8.seconds.ago, duration: 10_000, request_body: "{}", error: "The endpoint did not answer in time.")
+  test "six connections that do well are on the wire, those that hold something first, and the rest is a click away" do
+    connections = Array.new(8) { |number| connect(@github, "channel #{number}") }
+    receive_event(@github, connections.index_with(:delivered))
+    receive_event(@github, { connections.last => :queued })
+    connections.last.destination.update_columns(health: "throttled", next_turn_at: 1.minute.from_now)
 
     get root_path
 
-    assert_equal "The endpoint did not answer in time. Tried 8 s ago.", css_select(".strip-answer").text.squish
-  end
-
-  test "six strips are on the wire, and the rest is a click away" do
-    failing, *, busy = Array.new(8) { |number| connect(@github, "channel #{number}") }
-    receive_event(@github, { failing => :failed })
-    Array.new(5) { |number| connect(@shop, "a#{number}") }.each { |connection| receive_event(@shop, { connection => :failed }) }
-    4.times { receive_event(@github, { busy => :delivered }) }
-
-    get root_path
-
-    assert_select ".strip", 6
-    assert_equal [ "20.0" ], css_select(".hour-bar-troubled").pluck("height").uniq
-    assert_select ".strips a[href='#{connections_path}']", "7 more in Connections"
+    assert_equal [ 0, 1, 2, 3, 4, 7 ].map { "github to channel #{it}" }, css_select(".healthy-name").map(&:text)
+    assert_select ".healthy a[href='#{connections_path}']", "2 more in Connections"
   end
 
   test "the page of someone who reads it still ends with its last line" do
@@ -707,7 +695,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "h1", "The wire"
     assert_select ".beacon", false
-    assert_equal [ "Quiet github deploys" ], css_select(".strip-link").map { it.text.squish }
+    assert_equal [ "Quiet in the last hour", "github to deploys" ], css_select(".healthy-title, .healthy-name").map { it.text.squish }
     assert_select ".empty-state-title", "No event in the last 90 days."
     assert_select ".empty-state a[href='#{sources_path}']", "See the sources"
   end
@@ -723,6 +711,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "the wire reads what became of the messages of all alarmed connections of a source at once" do
     connections = Array.new(5) { connect(@github, "team-#{it}") }
     events = [ :delivered, :skipped, :failed ].map { |outcome| receive_event(@github, connections.index_with { outcome }) }
+    Cause.update_all(settled_at: Time.current) # Their rows would leave no room for this one.
 
     two, five = [ 2, 5 ].map do |count|
       LostField.delete_all
@@ -744,10 +733,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     connection.destination.delete_later
 
     get root_path
-    assert_equal [ "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. deploys is deleted in 30 s, with 1 connection." ],
-      css_select(".wire-readers li").map { it.text.squish }
-    assert_select ".wire-readers a", 0
-    assert_select ".wire-readers [data-controller=countdown]", 1
+    _, _, (_, effect), buttons = rows.sole
+    assert_equal "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. deploys is deleted in 30 s, with 1 connection.", effect
+    assert_empty buttons
+    assert_select ".list-item [data-controller=countdown]", 1
   end
 
   test "the wire listens for the first event of a source that stays, and asks what sends when none does" do
@@ -784,48 +773,63 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "section#changed_shape_source_#{@github.id}", count: 1 do
-      assert_select "h2", "2 fields are missing from the events of github"
-      assert_select ".alert-body", "For about 3 hours, push events have come without sender.login and number, and with actor.login instead."
-      assert_equal [
-        "The message to eng reads sender.login, and has not missed it yet. Use actor.login instead",
-        "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. Open the message",
-        "The message to ops no longer misses it.",
-        "The message to qa no longer reads it, but it sends nothing for these events. Open the message"
-      ], css_select(".wire-readers li").map { it.text.squish }
-      assert_equal [ edit_connection_path(eng, fix: 1), edit_connection_path(deploys), edit_connection_path(qa) ], css_select(".wire-readers a").pluck("href")
-    end
+    assert_equal [ [ "github", "2 fields gone", [ "For about 3 hours, push events have come without sender.login and number, and with actor.login instead." ], [] ] ], rows
+    assert_equal [
+      "The message to eng reads sender.login, and has not missed it yet. Use actor.login instead",
+      "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. Open the message",
+      "The message to ops no longer misses it.",
+      "The message to qa no longer reads it, but it sends nothing for these events. Open the message"
+    ], css_select(".wire-readers li").map { it.text.squish }
+    assert_equal [ edit_connection_path(eng, fix: 1), edit_connection_path(deploys), edit_connection_path(qa) ], css_select(".wire-readers a").pluck("href")
 
     assert_select "form[action^='/lost_fields']", false, "One press would hide what two messages still miss."
     [ around, moved, gone, silent ].each(&:settled!)
     get root_path
+    assert_equal [ [ "github", "Healthy" ] ], rows.map { it.first(2) }
     assert_select "form[action^='/lost_fields'] button[data-turbo-action=replace]", "Got it"
     delete css_select("form[action^='/lost_fields']").sole["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
     assert_redirected_to root_path(find: "x")
     assert_not_includes [ around, moved, gone, settled, silent ].map { it.reload.closed_at }, nil
     follow_redirect!
-    assert_select ".wire-readers, .shell-alarm, .shell-need", false
+    assert_empty rows + alarms
   end
 
-  test "the navigation says which connections read a field that is gone, after those that fail" do
+  test "a field that one message reads is a row like any other, with the way to repair it" do
+    travel_to Time.utc(2026, 12, 19, 12)
+    receive_event(@github)
+    lose(eng = connect(@github, "eng"), "body.sender.login", moved_to: "body.actor.login", fix: { "body.sender.login" => "body.actor.login" })
+    get root_path
+
+    assert_equal [ [ "github", "1 field gone", [ "For about 3 hours, push events have come without sender.login, and with actor.login instead.",
+      "The message to eng reads sender.login, and has not missed it yet." ], [ [ "Use actor.login instead", edit_connection_path(eng, fix: 1) ] ] ] ], rows
+  end
+
+  test "the navigation counts what needs a person most, once and on top, and leads to the first row that says what to do" do
     failing, missing = connect(@github, "eng"), connect(@github, "deploys")
+    receive_event(@github, { missing => :delivered }) # past the first message, whose guide would speak for the next one
     lose(failing, "body.sender")
     lose(failing, "body.sender.login")
     lose(missing, "body.sender.login")
     lose(missing, "body.number")
     lose(connect(@github, "ops"), "body.number", standing: :settled)
 
-    get users_path
-    assert_equal [ [ root_path, "3 fields gone Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
-    assert_equal [ "github to eng 1 field gone", "github to deploys 2 fields gone" ], css_select(".shell-need").map { it.text.squish }
-    assert_equal edit_connection_path(missing), css_select(".shell-need").last["href"]
-    assert_select ".shell-place", /2 of 3 missing a field/
+    {
+      -> { } => "2 fields gone Show them",
+      -> { failing.destination.update_columns(health: "down", failing_since: 1.hour.ago) } => "1 down Show it",
+      -> { receive_event(@github, { missing => :retrying }) } => "1 retrying Show it",
+      -> { watching("Releases", failures: 1) } => "1 unreadable Show it",
+      -> { receive_event(@github, { failing => :failed }) } => "1 failed Show it"
+    }.each do |change, words|
+      change.call
+      get users_path
 
-    receive_event(@github, { failing => :failed })
-    get users_path
-    assert_select ".shell-alarm", /1\s+failed/
-    assert_equal [ "eng 1 failed", "github to deploys 2 fields gone" ], css_select(".shell-need").map { it.text.squish }
-    assert_select ".shell-place", /1 of 3 failing/
+      assert_equal [ [ root_path(anchor: "needs"), words ] ], alarms
+      assert_equal "Connections Connect 3 connections", css_select(".shell-place")[1].text.squish
+    end
+
+    get root_path
+    assert_select "h2#needs", "Needs you"
+    assert_equal [ "1 failed", "Cannot read it", "Retrying · 1 held", "2 fields gone" ], rows.map(&:second)
   end
 
   test "the navigation says what is happening in each place" do
@@ -835,16 +839,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_equal [
-      [ root_path, "The wire Wire 1 in the last hour" ], [ connections_path, "Connections Connect 1 of 1 failing" ], [ destinations_path, "Destinations Targets 2 destinations" ],
+      [ root_path, "The wire Wire 1 in the last hour" ], [ connections_path, "Connections Connect 1 connection" ], [ destinations_path, "Destinations Targets 2 destinations" ],
       [ sources_path, "Sources Sources shop goes nowhere yet" ], [ users_path, "Users Users 3 people" ], [ account_path, "Your account Account one@example.com" ]
     ], css_select(".shell-place").map { [ it["href"], it.text.squish ] }
     assert_select ".shell-place[aria-current=page]", count: 1, text: /Users/
-    assert_equal [ [ root_path(attention: 1, anchor: "events"), "1 failed Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
-    assert_select ".shell-need[href='#{root_path(anchor: "cause_#{Cause.sole.id}")}']", /deploys\s+1 failed/
-
-    Delivery.sole.update_columns(status: "pending")
-    get users_path
-    assert_equal [ [ root_path(attention: 1, anchor: "events"), "1 retrying Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
   end
 
   test "the navigation has no alarm while nothing needs a person" do
@@ -852,7 +850,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select ".shell-alarm, .shell-need, .shell-place-dot", false
+    assert_empty rows + alarms
     assert_select ".shell-place", /1 connection, no trouble/
   end
 
@@ -873,9 +871,14 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       Watch.for_new_source(name:, url: "https://example.com/feed.xml", **attributes).tap(&:save!)
     end
 
-    def notes
-      css_select(".wire-note").map { [ it.at_css("p").text.squish, it.at_css("a")["href"] ] }
+    # What the box says that needs a person: a name, a state, the sentences, and what can be pressed.
+    def rows
+      css_select(".panel:has(#needs) .list-item").map do |row|
+        [ row.at_css("h3").text, row.at_css(".badge").text, row.css(".list-body").map { it.text.squish }, row.css(".list-actions a").map { [ it.text.squish, it["href"] ] } ]
+      end
     end
+
+    def alarms = css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
 
     def lines
       css_select(".line").map { |line| [ line.at_css("a")["href"], line.at_css("time").text, line.at_css(".line-words").text.squish, line.css(".line-end").map { it.text.squish } ] }

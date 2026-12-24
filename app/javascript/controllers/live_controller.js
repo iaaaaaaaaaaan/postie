@@ -10,7 +10,7 @@ const RESTING = 30_000
 // Turbo morphs it. Turbo's own refresh waits until the signals pause, which on a busy postie they never do, and drops
 // one that comes during another visit.
 export default class extends Controller {
-  static targets = [ "stream", "line", "older", "landing", "own" ]
+  static targets = [ "stream", "row", "line", "older", "landing", "own" ]
 
   // Moving the element connects this again, with what it knew before. A timer that was cleared then would stop it for good.
   connect() {
@@ -68,6 +68,7 @@ export default class extends Controller {
   // A visit of the person comes first, and cancels one of this page. Nobody waits for one of this page, so it takes back
   // what Turbo says for each visit, that the page is busy. A screen reader can skip a busy page.
   leave(event) {
+    if (event.type === "turbo:submit-start") this.pressed = this.rowTargets.find((row) => row.contains(event.target))
     this.leaving = !this.refreshing
     this.extending = this.hasOlderTarget && event.detail.url === this.olderTarget.href
 
@@ -120,13 +121,15 @@ export default class extends Controller {
   // A page with a line that a person holds still has to end with its last one. The address never says so, because postie
   // leads back to it after a sign-in.
   reach({ detail: { fetchOptions } }) {
-    if (this.refreshing && this.heldLine()) fetchOptions.headers["X-Wire-Last"] = this.lineTargets.at(-1).id.match(/\d+$/)[0]
+    if (this.refreshing && this.hasLineTarget && this.heldLine()) fetchOptions.headers["X-Wire-Last"] = this.lineTargets.at(-1).id.match(/\d+$/)[0]
   }
 
   // Keeps the line of a person where it is, whatever comes in or changes above it. Browsers can do that for the first
-  // line on the screen, but not when Turbo morphs this page, and never at the top of one.
+  // line on the screen, but not when Turbo morphs this page, and never at the top of one. So does what a person presses in
+  // a row of what needs them: the page that comes can have news of the rows above it.
   hold({ detail }) {
-    if (!this.started && !this.extending) return
+    this.line = null
+    if (!this.started && !this.extending && !(detail.renderMethod === "morph" && this.pointedAt(this.rowTargets))) return
 
     const { render } = detail
 
@@ -143,7 +146,7 @@ export default class extends Controller {
 
       if (!focused?.isConnected) this.land()
 
-      if (line) {
+      if (line?.isConnected) {
         this.scroll(line.getBoundingClientRect().top - before)
       } else if (atTop && scrollY > 0 && !this.pointing) {
         scrollTo(0, 0)
@@ -193,18 +196,24 @@ export default class extends Controller {
     return scrollY <= 0 || scrollY === this.top
   }
 
-  // The line that a person points at, has focused or reads. A person at the top of the page reads what comes in.
+  // The line that a person points at, has focused or reads, or the row of what needs them. A person at the top of the page
+  // reads what comes in.
   heldLine(newPage = document) {
-    const lines = this.lineTargets.filter((line) => {
+    const lines = [ ...this.rowTargets, ...this.lineTargets ].filter((line) => {
       const { top, bottom } = line.getBoundingClientRect()
       return bottom > 0 && top < innerHeight
     })
-    const chosen = lines.find((line) => line.matches(":hover")) ?? lines.find((line) => line.contains(document.activeElement))
+    const chosen = this.pointedAt(lines)
     if (chosen && this.pointing) return chosen
     if (this.atTop) return null
 
     const staying = lines.filter((line) => newPage.querySelector(`#${line.id}`))
     return staying.find((line) => line === chosen) ?? staying.find((line) => line.getBoundingClientRect().top >= 0) ?? staying[0]
+  }
+
+  // A finger points at nothing any more once the button that it pressed is gone.
+  pointedAt(lines) {
+    return lines.find((line) => line.matches(":hover")) ?? lines.find((line) => line.contains(document.activeElement)) ?? lines.find((line) => line === this.pressed)
   }
 
   // With the mouse or the keyboard. After a while without either, a person only watches.
@@ -223,9 +232,10 @@ export default class extends Controller {
     return performance.now() - this.pointed < RESTING
   }
 
-  // What postie told this person, such as "Saved", stays until they leave.
+  // What postie told this person, such as "Saved", stays until they leave, and holds its place above a row that they press in.
   keepNotice(event) {
-    if (this.started && event.target.matches("[data-turbo-temporary]")) event.preventDefault()
+    const { target, detail: { newElement } } = event
+    if (target.matches("[data-turbo-temporary]") && (this.started || (this.line && !newElement))) event.preventDefault()
   }
 
   // What a person types, opens or points at is theirs, and so is all that they work on, but for the frames in it.
@@ -234,7 +244,7 @@ export default class extends Controller {
     const own = this.ownTargets.includes(element)
     const focused = element === document.activeElement && element.matches("input, select")
     const typed = element.matches("input") && element.value !== element.defaultValue
-    const held = element === this.line && !newElement
+    const held = !newElement && element.contains(this.line)
 
     if (own || focused || (this.started && (typed || held))) event.preventDefault()
     if (own && newElement) this.refreshFrames(element, newElement)

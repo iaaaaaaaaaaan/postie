@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { swallowSecondPress } from "second_press"
 
 // A press can leave less in a row, such as no button. The row keeps its height then, so that the next press, at the same place
 // or in another row, is where the person sees it. It lets go when the page reads itself again and the person has gone on to
@@ -6,6 +7,12 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   hold() {
     this.element.style.minBlockSize = `${this.element.getBoundingClientRect().height}px`
+  }
+
+  // It can also end the row, and then what is below comes under the pointer.
+  press() {
+    this.hold()
+    swallowSecondPress()
   }
 
   keep(event) {

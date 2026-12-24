@@ -4,9 +4,9 @@ module ShellHelper
   def places
     [
       { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events resends ]), live: wire_now },
-      { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), **connections_now },
+      { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), live: connections_now },
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: how_many(Destination) },
-      { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), **sources_now },
+      { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), live: sources_now },
       { label: "Users", href: users_path, icon: :users, current: at?(users_path), live: pluralize(User.active.count, "person", plural: "people") },
       { label: "Your account", short: "Account", href: account_path, icon: :person, current: at?(account_path), live: Current.user.full_name || Current.user.email_address, foot: true }
     ]
@@ -30,31 +30,18 @@ module ShellHelper
     @changed_shapes ||= Wire::ChangedShape.all
   end
 
-  # What needs a person most, or nil.
+  # What needs a person most, or nil. The navigation says it on top and nowhere else, and it leads to the first row of the
+  # wire, which says what to do.
   def alarm
-    failed, retrying, lost = troubles.sum(&:failed), troubles.sum(&:retrying), changed_shapes.sum { it.unsettled.size }
+    return @alarm if defined? @alarm
 
-    if failed.positive?
-      { count: failed, word: "failed", href: root_path(attention: 1, anchor: "events"), tone: :danger, icon: :x_circle }
-    elsif retrying.positive?
-      { count: retrying, word: "retrying", href: root_path(attention: 1, anchor: "events"), tone: :warning, icon: :refresh }
-    elsif lost.positive?
-      { count: lost, word: "#{"field".pluralize(lost)} gone", href: root_path, tone: :warning, icon: :alert }
-    end
-  end
-
-  # What a person can repair, as the navigation lists it: the card on the wire that says how, the URLs that postie cannot read,
-  # and then the connections whose messages read fields that are gone.
-  def needs
-    causes = problems.reject { it.state == :going }.first(3).map do |problem|
-      { label: problem_place(problem), href: root_path(anchor: dom_id(problem.cause)), count: problem_count(problem), **CausesHelper::LOOKS.fetch(problem.state) }
-    end
-    watches = failing_watches.first(3).map { |watch| { label: watch.name, href: source_path(watch.source), count: "unreadable", tone: :danger, icon: :x_circle } }
-    missing = lost_by_connection.except(*troubles.map(&:connection)).first(3).map do |connection, lost|
-      { label: connection.name, href: edit_connection_path(connection), count: gone_count(lost), tone: :warning, icon: :alert }
-    end
-
-    [ *causes, *watches, *missing ].first(3)
+    @alarm = [
+      { count: troubles.sum(&:failed), word: "failed", tone: :danger, icon: :x_circle },
+      { count: failing_watches.size, word: "unreadable", tone: :danger, icon: :x_circle },
+      { count: troubles.sum(&:retrying), word: "retrying", tone: :warning, icon: :refresh },
+      { count: Destination.down.where(id: Connection.where(paused_at: nil).select(:destination_id)).count, word: "down", tone: :warning, icon: :refresh },
+      { count: gone = changed_shapes.sum { it.gone.size }, word: "#{"field".pluralize(gone)} gone", tone: :warning, icon: :alert }
+    ].find { it[:count].positive? }&.merge(href: root_path(anchor: "needs"))
   end
 
   private
@@ -68,20 +55,15 @@ module ShellHelper
       count.positive? ? "#{number_with_delimiter count} in the last hour" : "Quiet this hour"
     end
 
+    # What is in trouble stands on top, and only here that nothing is.
     def connections_now
-      total = Connection.count
-      failing = troubles.count { it.failed.positive? }
+      total, paused = Connection.count, Connection.paused.count
+      connections = pluralize(total, "connection")
 
-      if failing.positive?
-        { live: "#{failing} of #{total} failing", tone: :danger }
-      elsif (retrying = retrying_connections.count).positive?
-        { live: "#{retrying} of #{total} retrying", tone: :warning }
-      elsif lost_by_connection.any?
-        { live: "#{lost_by_connection.size} of #{total} missing a field", tone: :warning }
-      elsif (paused = Connection.paused.count).positive?
-        { live: "#{paused} of #{total} paused" }
-      else
-        { live: total.positive? ? "#{pluralize(total, "connection")}, no trouble" : "No connection yet" }
+      if total.zero? then "No connection yet"
+      elsif alarm then connections
+      elsif paused.positive? then "#{paused} of #{total} paused"
+      else "#{connections}, no trouble"
       end
     end
 
@@ -93,11 +75,6 @@ module ShellHelper
       "#{pluralize lost.size, "field"} gone"
     end
 
-    # One whose destination is down is retrying as well, also while nothing of it waits.
-    def retrying_connections
-      Connection.where(id: troubles.map { it.connection.id }).or(Connection.where(paused_at: nil, destination: Destination.down))
-    end
-
     def how_many(model)
       count = model.count
       name = model.model_name.human.downcase
@@ -106,15 +83,12 @@ module ShellHelper
     end
 
     def sources_now
-      return { live: "#{failing_watches.size} of #{Source.count} unreadable", tone: :danger } if failing_watches.any?
-
       idle = Source.where.missing(:connections).limit(2).pluck(:name)
 
-      live = case idle.size
+      case idle.size
       when 0 then how_many(Source)
       when 1 then "#{idle.first} goes nowhere yet"
       else "Some go nowhere yet"
       end
-      { live: }
     end
 end

@@ -16,13 +16,9 @@
     fill: var(--color-chart);
   }
 
-  .hour-bar-troubled {
-    fill: var(--color-danger-text);
-  }
-
+  /* It came, and postie did not send it. */
   .hour-bar-unsent {
-    fill: none;
-    stroke: var(--color-neutral-border);
+    fill: var(--color-neutral-text);
   }
 
   .hour-bars:hover .hour-bar:not(:hover) {

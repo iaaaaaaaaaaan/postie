@@ -1,0 +1,25 @@
+<%# locals: (needs:, lead: true) -%>
+<%# Without a lead, something else on the page has the button for what to do now. -%>
+<% if needs.rows.any? %>
+  <%= render "ui/panel" do %>
+    <%# The count in the navigation leads here and not to a row, which would take the focus at each click on its text. %>
+    <h2 id="needs" class="wire-needs visually-hidden" tabindex="-1">Needs you</h2>
+    <ul class="list">
+      <% needs.rows.each do |need| %>
+        <%= render_need need, **({ lead: lead && need == needs.lead } if need.is_a?(Wire::Problem)) %>
+      <% end %>
+    </ul>
+
+    <% if needs.more.any? %>
+      <div class="wire-more">
+        <%= render "ui/disclosure", title: "#{number_with_delimiter needs.more.size} more #{needs.more.one? ? "needs" : "need"} you" do %>
+          <ul>
+            <% needs.more.each do |need| %>
+              <li><%= need_link need %> <%= need_status need %></li>
+            <% end %>
+          </ul>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

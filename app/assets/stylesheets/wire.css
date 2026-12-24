@@ -1,22 +1,16 @@
 @layer components {
+  /* As wide as a line of an event is easy to follow. Wider windows stay empty at the right, and the title at its place. */
+  .wire,
+  .shell-main:has(> .page-header + .wire) {
+    grid-template-columns: minmax(0, calc(var(--space-768) + var(--space-224) + var(--space-160)));
+  }
+
+  /* A scene stands in the middle, and what is below it goes along. */
   .wire {
     display: grid;
-    grid-template-columns: minmax(0, calc(var(--space-768) + var(--space-224)));
     align-content: start;
     justify-content: center;
     gap: var(--gap-section);
-  }
-
-  .wire-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--gap-item) var(--gap-group);
-  }
-
-  .wire-choose {
-    align-self: center;
-    margin-inline-start: auto;
   }
 
   .wire-footer {
@@ -26,152 +20,143 @@
     gap: var(--gap-item) var(--gap-group);
   }
 
-  .cards {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-group);
+  /* With it, the title of the page stays in view. */
+  .wire-needs {
+    scroll-margin-block-start: var(--space-96);
   }
 
-  .cards-more {
-    display: grid;
+  /* The last row, for those that have none. */
+  .wire-more {
+    padding-block-start: var(--inset-8);
+    margin-block-start: var(--space-16);
+    border-block-start: 1px solid var(--color-border);
 
     li {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0 var(--gap-group);
-      min-block-size: var(--target-min);
+      gap: 0 var(--gap-item);
     }
   }
 
-  /* One strip for each connection. */
-  .strips,
-  .strips-list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-item);
-  }
-
-  .strips:not(:has(*)) {
-    display: none;
-  }
-
-  .strip {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 var(--gap-group);
-    padding: var(--inset-4);
-  }
-
-  .strip-link {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-part) var(--gap-group);
-    min-block-size: var(--space-44);
-    padding: var(--space-4) var(--space-8);
-    border-radius: var(--radius-sm);
-    color: var(--color-text);
-    text-decoration: none;
-
-    &:hover .strip-path {
-      text-decoration: underline;
-    }
-  }
-
-  .strip-health {
-    min-inline-size: var(--space-160);
-  }
-
-  .strip-path {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-part) var(--gap-item);
-    min-inline-size: 0;
-    font-weight: 600;
-
-    .icon {
-      color: var(--color-accent-text);
-    }
-  }
-
-  .strip-hour {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-item);
-    padding-inline: var(--space-8);
-    font-variant-numeric: tabular-nums;
-
-    /* So the bars of all strips are under each other. */
-    & > span {
-      min-inline-size: var(--space-128);
-    }
-  }
-
-  .strip-answer {
-    grid-column: 1 / -1;
-    padding: 0 var(--space-8) var(--space-8);
-  }
-
-  /* What a person can do something about, in a sentence with a button. */
-  .wire-note {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-    padding-inline: var(--space-12);
-
-    & > p {
-      flex: 1 1 var(--space-224);
-      min-inline-size: 0;
-      overflow-wrap: anywhere;
-    }
-
-    & > .icon {
-      color: var(--tone-text);
-    }
-  }
-
-  /* The connections that read a field which is gone. */
+  /* The messages that read a field which is gone, each with its button at the end of the row. */
   .wire-readers {
     display: grid;
     gap: var(--gap-item);
-    margin-block: var(--space-8);
 
     & > li {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--gap-item);
+      gap: var(--gap-part) var(--gap-section);
     }
 
     p {
       flex: 1 1 var(--space-224);
       min-inline-size: 0;
-      overflow-wrap: anywhere;
     }
   }
 
+  /* What does well, in as many columns as fit: a name, its last hour, and how many came. */
+  .healthy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-part);
+  }
+
+  .healthy-title {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-part);
+  }
+
+  .healthy-list {
+    --item: calc(var(--space-320) - var(--space-16));
+
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--item)), 1fr));
+    gap: 0 var(--gap-section);
+
+    & > li {
+      display: grid;
+      grid-template: minmax(max(var(--space-32), var(--target-min)), auto) / minmax(0, 1fr) auto;
+      align-content: start;
+      align-items: baseline;
+      column-gap: var(--gap-group);
+      max-inline-size: var(--item);
+    }
+  }
+
+  /* Large enough to tap, without moving what is around it. */
+  .healthy-name {
+    padding-block: calc((var(--target-min) - var(--line-md)) / 2);
+    margin-block: calc((var(--line-md) - var(--target-min)) / 2);
+    color: var(--color-text);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  /* The line under the bars runs on that of the words. */
+  .healthy-hour {
+    display: flex;
+    align-items: baseline;
+    gap: var(--gap-item);
+    font-variant-numeric: tabular-nums;
+
+    & > :last-child {
+      min-inline-size: var(--space-16);
+    }
+  }
+
+  .healthy-hold {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--gap-item);
+    margin-block-end: var(--space-8);
+  }
+
+  /* The sources that lead nowhere yet, one after the other for as long as they fit. */
+  .wire-idle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-part) var(--gap-section);
+
+    & > li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 var(--gap-item);
+    }
+  }
+
+  /* Here the events begin, so it stands nearer to them than to what is above it. */
   .wire-filters {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--gap-item) var(--gap-group);
+
+    &:not(:first-child) {
+      margin-block-start: var(--space-16);
+    }
   }
 
+  /* At the end of the line of the filters, or on the next line, where it starts at the edge. */
   .wire-find {
     display: flex;
     flex: 1 1 var(--space-320);
-    justify-content: end;
     gap: var(--gap-item);
+    max-inline-size: calc(var(--space-480) - var(--space-28));
 
     & > .input {
       flex: 1 1 var(--space-160);
       min-inline-size: 0;
-      max-inline-size: var(--space-320);
     }
 
     .select {
@@ -210,13 +195,13 @@
   }
 
   .lines-day {
-    padding: var(--space-12) 0 var(--space-4) calc(var(--space-80) + var(--space-24) + 2 * var(--gap-item));
+    padding-block: var(--space-12) var(--space-4);
   }
 
   .line {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) fit-content(60%);
-    align-items: center;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
     gap: var(--gap-part) var(--gap-group);
     padding-block: var(--space-4);
   }
@@ -225,10 +210,12 @@
     position: relative;
     display: grid;
     grid-template-columns: var(--space-80) var(--space-24) minmax(0, 1fr);
-    align-items: center;
+    align-content: start;
+    align-items: baseline;
     gap: 0 var(--gap-item);
     min-block-size: var(--space-44);
-    padding: var(--space-4) var(--space-8) var(--space-4) 0;
+    padding: var(--space-12) var(--space-8) var(--space-8);
+    margin-inline-start: calc(var(--space-8) * -1);
     border-radius: var(--radius-md);
     color: var(--color-text);
     text-decoration: none;
@@ -282,15 +269,21 @@
   }
 
   .line-choice {
-    grid-template-columns: var(--space-44) minmax(0, 1fr) fit-content(60%);
+    grid-template-columns: var(--space-44) minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 0;
+
+    .line-link {
+      margin-inline-start: 0;
+      padding-inline-start: 0;
+    }
   }
 
   .line-pick {
     display: grid;
-    place-items: center;
+    place-items: start center;
     align-self: stretch;
     min-block-size: var(--space-44);
+    padding-block-start: calc(var(--space-12) + (var(--line-md) - var(--target-min)) / 2); /* On the first line of the words. */
     cursor: pointer;
   }
 
@@ -298,12 +291,14 @@
     font-family: var(--font-mono);
     font-size: var(--text-code);
     line-height: var(--line-code);
-    text-align: end;
   }
 
+  /* On the first line of the words, which can be more than one. */
   .line-bead {
     display: grid;
     place-items: center;
+    align-self: start;
+    margin-block: calc((var(--line-md) - var(--space-24)) / 2);
     inline-size: var(--space-24);
     block-size: var(--space-24);
     border-radius: var(--radius-full);
@@ -324,25 +319,33 @@
     line-height: var(--line-code);
   }
 
-  .line-note {
-    color: var(--color-text);
-    font-weight: 600;
-  }
-
+  /* Where it went, in columns that begin at the same place in every line. */
   .line-ends {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: end;
-    gap: var(--gap-item) var(--gap-group);
-    min-inline-size: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--gap-part) var(--gap-group);
+    padding-block-start: var(--space-12); /* On the first line of the words. */
   }
 
   .line-end {
-    display: inline-flex;
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: inherit;
     gap: 0 var(--gap-item);
+
+    &:only-child {
+      grid-column: 1 / -1;
+    }
+
+    strong {
+      font-weight: 500;
+    }
+
+    /* The name of what failed or waits is as loud as its state. */
+    &:has(.badge-loud, .badge-soft) strong {
+      font-weight: 600;
+    }
   }
 
   .resend-warning {
@@ -452,7 +455,7 @@
       text-wrap: balance;
     }
 
-    & + .wire-header {
+    & + .page-header {
       margin-block-start: var(--space-8);
       padding-block-start: calc(var(--inset-16) + var(--space-16));
       border-block-start: 1px solid var(--color-border);
@@ -642,21 +645,13 @@
   }
 
   @media (width < 768px) {
-    .strip {
-      grid-template-columns: minmax(0, 1fr);
-      padding-block-end: var(--inset-8);
-    }
-
-    .strip-answer {
-      padding-block: var(--space-8) 0;
+    .healthy-list > li {
+      max-inline-size: none;
     }
 
     .wire-find {
       flex-basis: 100%;
-
-      & > .input {
-        max-inline-size: none;
-      }
+      max-inline-size: none;
     }
 
     .lines::before {
@@ -674,6 +669,8 @@
 
     .line-link {
       grid-template-columns: var(--space-24) minmax(0, 1fr) auto;
+      padding-inline: 0;
+      margin-inline-start: 0;
     }
 
     .line-time {
@@ -681,7 +678,7 @@
     }
 
     .line-ends {
-      justify-content: start;
+      padding-block-start: 0;
       padding-inline-start: calc(var(--space-24) + var(--gap-item));
     }
 

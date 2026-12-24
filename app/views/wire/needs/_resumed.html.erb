@@ -1,0 +1,4 @@
+<%# locals: (resumed:) -%>
+<% connection, backlog = resumed.connection, resumed.health.backlog %>
+<%= render "ui/list_item", id: dom_id(connection, :wire), title: tag.h3(link_to(connection.name, edit_connection_path(connection))), status: need_status(resumed), data: WireHelper::NEED_ROW,
+      body: tag.span(safe_join([ "Resumed #{ago resumed.at}.", hold_status(connection, backlog)&.fetch(:words) || flow_in_words(connection) ], " "), role: "status") %>

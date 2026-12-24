@@ -1,17 +1,11 @@
 <%# locals: (place:) -%>
-<% tone = UiHelper::TONES.fetch(place[:tone])[:class] if place[:tone] %>
 <li>
   <%= link_to place[:href], class: "shell-place", aria: { current: ("page" if place[:current]) } do %>
-    <span class="<%= token_list "shell-place-icon", tone %>">
-      <%= ui_icon place[:icon] %>
-      <% if tone %>
-        <span class="shell-place-dot"></span>
-      <% end %>
-    </span>
+    <%= ui_icon place[:icon] %>
     <span class="shell-place-label"><%= place[:label] %></span>
     <span class="shell-place-short"><%= place.fetch(:short, place[:label]) %></span>
     <% if place[:live] %>
-      <span class="<%= token_list "shell-place-live", tone %>"><%= place[:live] %></span>
+      <span class="shell-place-live"><%= place[:live] %></span>
     <% end %>
   <% end %>
 </li>

@@ -26,7 +26,7 @@ class Wire::RefusalTest < ActiveSupport::TestCase
     stub_const(RefusedRequest, :KEPT, 2) do
       helpers = ApplicationController.helpers
 
-      assert_equal [ "1 request", "2+ requests", "2+ requests" ], Array.new(3) { refuse(@github) && helpers.refused_count(Wire::Refusal.all.sole) }
+      assert_equal [ 1, "2+", "2+" ], Array.new(3) { refuse(@github) && helpers.refused_count(Wire::Refusal.all.sole) }
     end
   end
 

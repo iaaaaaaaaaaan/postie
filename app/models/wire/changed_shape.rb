@@ -13,4 +13,7 @@ class Wire::ChangedShape < Data.define(:source, :lost)
   def unsettled
     connections.values.flat_map { |some| LostField.innermost(some.reject(&:settled?)) }
   end
+
+  # The fields that those miss, each once however many messages read it.
+  def gone = unsettled.uniq(&:path)
 end

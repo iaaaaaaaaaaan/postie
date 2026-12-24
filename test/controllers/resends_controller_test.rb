@@ -59,7 +59,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     ], parts
     assert_select "li", "2 deliveries are on the way already."
     assert_select "li", "1 event went to no connection: it is a repeat, or came before one was there."
-    assert_select ".resend-warning", "#deploys does not take what postie sends. Send again here sends it without a check. The card there sends one first, and the others only once it arrived."
+    assert_select ".resend-warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
   end
 
   test "a message to an endpoint goes again with its ID, which a chat message does not have" do
@@ -99,7 +99,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     end
     get new_resend_path(event_ids: [ receive_event(@github, { @deploys => :failed, @eng => :delivered }) ])
 
-    assert_equal [ "#deploys does not take what postie sends. Send again here sends it without a check. The card there sends one first, and the others only once it arrived." ],
+    assert_equal [ "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived." ],
       css_select(".resend-warning").map { it.text.squish }
   end
 
@@ -111,7 +111,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [
       [ "github to #deploys cannot send events this large. Another try gets the same result.",
-        "#deploys does not take what postie sends. Send again here sends them without a check. The card there sends one first, and the others only once it arrived." ],
+        "#deploys does not take what postie sends. Send again here sends them without a check. The wire sends one first, and the others only once it arrived." ],
       [ "github to #eng cannot send events this large. Another try gets the same result." ]
     ], css_select(".list-item").map { |part| part.css(".resend-warning").map { it.text.squish } }
   end

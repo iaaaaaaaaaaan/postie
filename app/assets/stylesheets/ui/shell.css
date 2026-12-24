@@ -129,24 +129,7 @@
     }
   }
 
-  .shell-place-icon {
-    position: relative;
-    display: grid;
-    place-items: center;
-  }
-
-  .shell-place-dot {
-    position: absolute;
-    inset-block-start: calc(var(--space-4) * -1);
-    inset-inline-end: calc(var(--space-8) * -1);
-    inline-size: var(--space-8);
-    block-size: var(--space-8);
-    border-radius: var(--radius-full);
-    background: var(--tone-text);
-  }
-
   .shell-place-label,
-  .shell-needs,
   .shell-alarm-go {
     display: none;
   }
@@ -258,20 +241,16 @@
       text-align: start;
     }
 
-    .shell-place-icon {
+    .shell-place:has(.shell-place-live) > .icon {
       grid-row: span 2;
-    }
-
-    .shell-place:not(:has(.shell-place-live)) .shell-place-icon {
-      grid-row: auto;
+      align-self: center;
     }
 
     .shell-place-label {
       display: block;
     }
 
-    .shell-place-short,
-    .shell-place-dot {
+    .shell-place-short {
       display: none;
     }
 
@@ -281,57 +260,9 @@
       inline-size: auto;
       max-inline-size: 100%;
       block-size: auto;
-      color: var(--tone-text, var(--color-text-muted));
+      color: var(--color-text-muted);
       clip-path: none;
       white-space: normal;
-    }
-
-    .shell-needs {
-      display: grid;
-      gap: var(--gap-part);
-      padding-block-start: var(--inset-12);
-      margin-block-start: var(--space-8);
-      border-block-start: 1px solid var(--color-border);
-
-      ul {
-        display: grid;
-        gap: var(--gap-part);
-      }
-    }
-
-    .shell-needs-title {
-      padding-inline: var(--space-12);
-    }
-
-    .shell-need {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: center;
-      column-gap: var(--gap-item);
-      padding: var(--space-4) var(--space-12);
-      border-radius: var(--radius-md);
-      color: var(--color-text);
-      text-decoration: none;
-
-      &:hover {
-        background: var(--color-hover);
-      }
-
-      .icon {
-        color: var(--tone-text);
-      }
-    }
-
-    .shell-need-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .shell-need-count {
-      grid-column: 2;
-      color: var(--tone-text);
-      font-weight: 600;
     }
 
     .shell-sign-out {
@@ -407,7 +338,6 @@
       display: contents;
     }
 
-    .shell-places .shell-needs,
     .shell-places .shell-foot-more {
       display: none;
     }

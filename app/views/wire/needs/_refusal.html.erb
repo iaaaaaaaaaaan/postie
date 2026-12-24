@@ -1,0 +1,5 @@
+<%# locals: (refusal:) -%>
+<% source = refusal.newest.source %>
+<%= render "ui/list_item", id: dom_id(source, :refusal), title: tag.h3(link_to(source.name, source_path(source))), status: need_status(refusal), data: WireHelper::NEED_ROW,
+      body: refusal.passing.positive? ? "#{refusal.passing} can come in now." : refusal.newest.reason, note: "The newest came #{ago refusal.newest.created_at}.",
+      actions: ui_button("See the requests", href: source_path(source)) %>

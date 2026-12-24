@@ -25,10 +25,10 @@ module ComponentsHelper
   end.freeze
 
   SAMPLE_HOURS = {
-    "A quiet hour" => [ [ 0, 0, 0 ] ] * 12,
-    "Every delivery arrived" => [ 3, 5, 2, 8, 6, 4, 7, 9, 5, 3, 6, 4 ].map { |delivered| [ delivered, 0, 0 ] },
-    "Deliveries started to fail" => [ [ 4, 0, 1 ], [ 6, 0, 0 ], [ 5, 0, 2 ], [ 7, 0, 0 ], [ 3, 2, 0 ], [ 1, 5, 0 ], *[ [ 0, 6, 1 ] ] * 6 ]
-  }.transform_values { |bars| bars.map { |bar| Wire::Strip::Bar.new(*bar) } }.freeze
+    "A quiet hour" => [ [ 0, 0 ] ] * 12,
+    "Every event went out" => [ 3, 5, 2, 8, 6, 4, 7, 9, 5, 3, 6, 4 ].map { |delivered| [ delivered, 0 ] },
+    "Some were not sent" => [ [ 4, 1 ], [ 6, 0 ], [ 5, 2 ], [ 7, 0 ], [ 3, 2 ], [ 1, 5 ], *[ [ 0, 6 ] ] * 3, *[ [ 5, 0 ] ] * 3 ]
+  }.transform_values { |bars| bars.map { |bar| Wire::Health::Bar.new(*bar) } }.freeze
 
   # When to use which button, with samples in both sizes. The last word on something is never small.
   BUTTON_USES = {
@@ -93,16 +93,12 @@ module ComponentsHelper
   def sample_nav
     [
       { label: "Events", href: components_explorer_path, icon: :wire, live: "1,018 in 24 hours", current: current_page?(components_explorer_path) },
-      { label: "Connections", short: "Connect", href: "#", icon: :connections, live: "1 of 4 failing", tone: :danger },
+      { label: "Connections", short: "Connect", href: "#", icon: :connections, live: "4 connections" },
       { label: "Destinations", short: "Targets", href: "#", icon: :destinations, live: "3 destinations" },
       { label: "Sources", href: "#", icon: :sources, live: "4 sources" },
       { label: "Components", short: "Parts", href: components_path, icon: :grid, current: current_page?(components_path) },
       { label: "Your account", short: "Account", href: "#", icon: :person, live: "demo@example.com", foot: true }
     ]
-  end
-
-  def sample_needs
-    [ { label: "stripe to #billing-alerts", href: "#", count: "3 failed", tone: :danger, icon: :x_circle } ]
   end
 
   def sample_filters

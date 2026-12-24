@@ -1,4 +1,0 @@
-<%# locals: (recovery:) -%>
-<%= render "ui/card", id: dom_id(recovery.cause), title: "#{recovery.cause.target.name} delivers again", tone: :success do %>
-  <p role="status"><%= recovery_in_words recovery %></p>
-<% end %>

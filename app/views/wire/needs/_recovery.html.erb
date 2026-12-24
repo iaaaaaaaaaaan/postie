@@ -1,0 +1,3 @@
+<%# locals: (recovery:) -%>
+<%= render "ui/list_item", id: dom_id(recovery.cause), title: tag.h3("#{recovery.cause.target.name} delivers again"), status: need_status(recovery), data: WireHelper::NEED_ROW,
+      body: tag.span(recovery_in_words(recovery), role: "status") %>

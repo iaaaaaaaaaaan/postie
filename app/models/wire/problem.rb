@@ -1,13 +1,13 @@
 # An unsettled cause on the wire, with how many deliveries failed for it and how many of them are on their way again. What
-# waits for a paused connection is not on its way, and its strip says so.
+# waits for a paused connection is not on its way, and the row of that connection says so.
 class Wire::Problem
   attr_reader :cause, :failed, :going
   delegate :target, to: :cause
 
-  # How many connections a card names.
+  # How many sources a row names.
   NAMED = 3
 
-  # Oldest first, which no new failure changes: a card that moves takes its button from under the pointer.
+  # Oldest first, which no new failure changes: a row that moves takes its button from under the pointer.
   def self.all
     causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).to_a
     counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status).count
@@ -42,6 +42,15 @@ class Wire::Problem
     @obstacle = cause.obstacle
   end
 
+  # What a person presses first to end it, :repair or :send. Nil while nothing in postie ends it, and while a check runs.
+  def first_press
+    return if state != :failing || checking?
+
+    if cause.repair_first? then :repair if cause.editable
+    elsif obstacle.nil? then :send
+    end
+  end
+
   # What failed again after a message of a check got through.
   def failed_since_check
     check&.arrived? ? cause.deliveries.failed.where(resent_at: check.created_at..).count : 0
@@ -57,6 +66,11 @@ class Wire::Problem
     return @newest if defined? @newest
 
     @newest = cause.deliveries.failed.order(id: :desc).first
+  end
+
+  # When the first of those that failed came in.
+  def oldest_at
+    cause.deliveries.failed.minimum(:created_at)
   end
 
   def newest_attempt

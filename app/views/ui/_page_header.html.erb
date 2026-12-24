@@ -1,6 +1,15 @@
-<%# locals: (title:, middle: nil, actions: nil) -%>
+<%# locals: (title:, level: :h1, note: nil, middle: nil, actions: nil) -%>
+<%# The note is a few words that change beside the title, such as when the last event came. -%>
 <header class="page-header">
-  <h1 class="page-title"><%= title %></h1>
+  <% heading = content_tag level, title, class: "page-title" %>
+  <% if note %>
+    <div class="page-header-name">
+      <%= heading %>
+      <p class="note"><%= note %></p>
+    </div>
+  <% else %>
+    <%= heading %>
+  <% end %>
   <%= middle %>
   <% if actions %>
     <div class="actions"><%= actions %></div>
