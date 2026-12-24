@@ -14,6 +14,7 @@ import { ThreadSetting } from "editor/thread"
 import { History } from "editor/history"
 import { Popover } from "editor/menus"
 import { ask } from "editor/server"
+import { begin, all, best, show, add, untried } from "editor/examples"
 
 const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen, PostieReads: Reads } = globalThis
 
@@ -22,6 +23,7 @@ const MAX_KB = 64
 // The server says so too, but it reads no request that is far larger, and the page would have no answer.
 const TOO_LARGE = `The transform is larger than ${MAX_KB} KB.`
 const PAUSE = 300 // milliseconds without typing, before the server runs the code
+const OLDER = 10 // events, as in Sources::EventsController
 
 let submitted = null // what the editor had when the user saved. The page comes back without it when the server refuses that.
 
@@ -38,11 +40,11 @@ export default class extends Controller {
     this.people = this.peopleValue // read from the page once, since every pill asks for them
     this.useDestination()
     const stored = JSON.parse(this.fieldTarget.value) || {}
-    this.state = { events: [], results: [], selected: 0, loading: true, pills: "values" }
+    this.state = { groups: [], events: [], results: [], selected: 0, loading: true, pills: "values" }
     this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? structuredClone(stored) : null // a copy, since the editor changes the flow in place
     this.left = {} // by kind of destination, what the user made for it
-    const { work, past, ...rest } = (this.refusedValue && submitted) || this.awayValue
+    const { work, past, event, ...rest } = (this.refusedValue && submitted) || this.awayValue
     submitted = null
     if (work) {
       this.resume(work)
@@ -55,8 +57,13 @@ export default class extends Controller {
     this.flowPane = new FlowPane(this, this.flowTarget)
     this.codePane = new CodePane(this, this.flowTarget)
     this.outputPane = new OutputPane(this, this.outputTarget)
-    if (!work && new URLSearchParams(location.search).has("fix")) this.fix()
-    this.load()
+    const query = new URLSearchParams(location.search)
+    if (!work && query.has("fix")) this.fix()
+    const linked = !event && Number(query.get("event_id"))
+    // An event without a field that the message reads shows what went wrong, and what a change makes of it.
+    this.load(event || linked || this.lostValue).then(() => {
+      if (linked && !this.state.failed && this.selectedEvent()?.event.id !== linked) this.notice(`postie cannot show event ${linked} here, so another one is selected.`)
+    })
   }
 
   disconnect() {
@@ -73,24 +80,26 @@ export default class extends Controller {
     this.awayValue = this.belongings()
   }
 
-  // The address of a new connection says what it joins from now on, so that Back and a reload lead to the one that was made.
-  submit() {
-    submitted = this.belongings()
-    if (!this.newValue) return
+  // Turbo keeps no copy of a page whose form went out. So its address says from now on which event was selected, and what a
+  // new connection joins, and Back and a reload lead to that event in the connection that was made.
+  submit({ target }) {
+    if (target.id !== "connection-form") return
 
+    submitted = this.belongings()
+    const { event } = submitted
     this.address = location.href
-    history.replaceState(history.state, "", `?${new URLSearchParams({ source_id: this.sourceTarget.value, destination_id: this.destinationTarget.value })}`)
+    history.replaceState(history.state, "", `?${new URLSearchParams({ ...(this.newValue && { source_id: this.sourceTarget.value, destination_id: this.destinationTarget.value }), ...(event && { event_id: event }) })}`)
   }
 
   // A refused connection gives the page its address back, so that Back finds what the person wrote. When a person leaves before
   // the answer, success is undefined, and the address is that of another page.
-  submitEnd({ detail: { success } }) {
-    if (this.newValue && success === false) history.replaceState(history.state, "", this.address)
+  submitEnd({ target, detail: { success } }) {
+    if (target.id === "connection-form" && success === false) history.replaceState(history.state, "", this.address)
   }
 
   belongings() {
     const { kept, known } = this.history
-    return { work: this.work(), starter: this.starter, left: this.left, past: { kept, known } }
+    return { work: this.work(), starter: this.starter, left: this.left, event: this.selectedEvent()?.event.id, past: { kept, known } }
   }
 
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
@@ -134,7 +143,7 @@ export default class extends Controller {
     const own = shown ? stored : Edges.starter(this.kind, Edges.sources.generic)
     const { flow, lost } = shown && kind !== this.kind ? convert(own, from, this.destination) : { flow: normalize(own, this.destination), lost: [] }
     const code = stored.mode === "javascript" && typeof stored.code === "string" ? this.renameHelper(stored.code, from) : null
-    Object.assign(this.state, { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow, converted: false, writtenFrom: code === null ? null : compact(flow), results: [], ranWith: null, request: null })
+    Object.assign(this.state, { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow, converted: false, writtenFrom: code === null ? null : compact(flow), results: [], request: null })
     return lost
   }
 
@@ -157,7 +166,7 @@ export default class extends Controller {
   // Work for another kind of destination keeps what this one can send.
   resume({ kind, ...work }) {
     const { state } = this, from = Edges.destinations[kind]
-    Object.assign(state, structuredClone(work), { results: [], ranWith: null, request: null })
+    Object.assign(state, structuredClone(work), { results: [], request: null })
     if (kind === this.kind) return
     state.flow = convert(state.flow, from, this.destination).flow
     if (state.code !== null) state.code = this.renameHelper(state.code, from)
@@ -192,7 +201,7 @@ export default class extends Controller {
     Object.assign(state, {
       flow: normalize(moved(compact(state.flow)), this.destination), writtenFrom: state.writtenFrom && moved(state.writtenFrom),
       code: state.code === null ? null : moved({ mode: "javascript", code: state.code }).code, thread: moved({ ...this.threading, steps: [] }).thread ?? state.thread,
-      results: [], ranWith: null, request: null
+      results: [], request: null
     })
     if (written) this.write()
     this.changed({ rerender: true })
@@ -210,25 +219,93 @@ export default class extends Controller {
 
   // ---------- events ----------
 
-  async load() {
+  // The recent events, the newest of each kind, and the one that is `asked` for.
+  async load(asked) {
     this.request?.abort()
     const request = this.request = new AbortController()
     const option = this.sourceTarget.selectedOptions[0]
-    Object.assign(this.state, { loading: true, failed: false, sourceName: option.textContent, events: [], leftOut: 0, results: [], ranWith: null, selected: 0 })
+    Object.assign(this.state, { loading: true, failed: false, sourceName: option.textContent, groups: [], events: [], results: [], selected: 0 })
     this.render()
     try {
-      const response = await fetch(option.dataset.eventsUrl, { headers: { accept: "application/json" }, signal: request.signal })
-      if (!response.ok) throw new Error(response.statusText)
-      const { hook_url: hookUrl, events, left_out: leftOut } = await response.json()
-      // An event without a field that the message reads shows what went wrong, and what a change makes of it.
-      const selected = Math.max(0, events.findIndex(({ event }) => event.id === this.lostValue))
-      Object.assign(this.state, { loading: false, hookUrl, events, leftOut, selected })
+      const { hook_url: hookUrl, none, groups } = await this.fetchEvents(asked && { event_id: asked })
+      Object.assign(this.state, { loading: false, hookUrl, none, groups: begin(groups) })
     } catch (error) {
       if (request.signal.aborted) return
       Object.assign(this.state, { loading: false, failed: true })
     }
+    this.gather()
+    const found = this.state.events.findIndex(({ event }) => event.id === asked)
+    this.choosing = found < 0
+    this.state.selected = Math.max(0, found)
     this.offerStarter()
     this.render({ loaded: true })
+    if (!this.isCode || !this.choosing) this.settle()
+  }
+
+  // The selected event is the one to start with.
+  settle() {
+    this.choosing = false
+    this.open(this.groupOf(this.selectedEvent()))
+  }
+
+  async fetchEvents(query) {
+    const { eventsUrl } = this.sourceTarget.selectedOptions[0].dataset
+    const response = await fetch(query ? `${eventsUrl}?${new URLSearchParams(query)}` : eventsUrl, { headers: { accept: "application/json" }, signal: this.request.signal })
+    if (!response.ok) throw new Error(response.statusText)
+    return response.json()
+  }
+
+  // All events of the groups, newest first, each with the result that it had.
+  gather() {
+    const { state } = this, selected = this.selectedEvent()
+    const results = new Map(state.events.map((input, i) => [ input, state.results[i] ]))
+    const events = all(state.groups)
+    Object.assign(state, { events, results: events.map((input) => results.get(input)), selected: Math.max(0, events.indexOf(selected)) })
+  }
+
+  groupOf(input) {
+    return this.state.groups.find(({ events }) => events.includes(input))
+  }
+
+  // Opens the kind of the selected event, which stays in sight.
+  async open(group) {
+    if (group && !group.open) {
+      Object.assign(group, { open: true, kept: this.selectedEvent() })
+      await this.showMore(group)
+    }
+    this.inputPane.reveal()
+  }
+
+  close(group) {
+    group.open = false
+    this.inputPane.drawEvents()
+  }
+
+  showOlder(group) {
+    return group.loading ? undefined : this.showMore(group, OLDER)
+  }
+
+  // Shows what is here at once, and gets the rest from the server.
+  async showMore(group, more) {
+    const query = show(group, more)
+    group.loading = Boolean(query)
+    this.inputPane.drawEvents()
+    if (!query) return
+    const { signal } = this.request
+    try {
+      add(group, await this.fetchEvents(query))
+    } catch {
+      if (signal.aborted) return
+      group.shown -= query.count
+      this.notice("postie could not load older events. Try again.")
+    }
+    group.loading = false
+    this.gather()
+    this.hold(() => {
+      this.run(0)
+      this.inputPane.drawEvents()
+      this.paint()
+    })
   }
 
   // A new connection that still has its first flow gets the starter of the source its events come from.
@@ -250,19 +327,33 @@ export default class extends Controller {
   }
 
   describe(input) {
-    return Edges.sourceOf(input).describe(input) || (this.state.hookUrl === null ? "New item" : "Webhook")
+    return this.nameOf(input) || (this.state.hookUrl === null ? "New item" : "Webhook")
   }
 
-  select(index) {
-    this.state.selected = index
+  // What the sender calls an event, or nothing.
+  nameOf(input) {
+    return Edges.sourceOf(input).describe(input) || this.groupOf(input)?.topic
+  }
+
+  select(input) {
+    this.choosing = false
+    this.state.selected = this.state.events.indexOf(input)
     this.inputPane.paintEnvelope()
-    this.askAgain()
+    this.askServer(0)
     this.paint()
   }
 
-  // The selected event, and all of them when the code has not run on them yet.
-  askAgain() {
-    this.askServer(this.isCode && this.state.ranWith !== this.version() ? this.state.events : [ this.selectedEvent() ], 0)
+  // Whether an event gets through, so that Output has a message or says what is wrong with it.
+  passes(input) {
+    const result = this.state.results[this.state.events.indexOf(input)]
+    return Boolean(result) && result.status !== "skip"
+  }
+
+  // The event to start with.
+  choose() {
+    const { state } = this, event = best(state.events, (input) => this.passes(input))
+    state.selected = Math.max(0, state.events.indexOf(event))
+    return Boolean(event) && this.passes(event)
   }
 
   // ---------- running ----------
@@ -270,7 +361,7 @@ export default class extends Controller {
   // Code says nothing about the events, so its box stays when they arrive, with the focus of whoever types in it.
   render({ loaded = false } = {}) {
     this.hold(() => {
-      this.run()
+      this.run(loaded ? 0 : PAUSE)
       this.inputPane.render()
       if (loaded && this.isCode) this.pane.paint()
       else this.pane.render()
@@ -297,6 +388,7 @@ export default class extends Controller {
 
   // After every change of the flow: save it in the field, run it on every event, paint the results.
   changed({ rerender = false } = {}) {
+    if (this.choosing) this.settle()
     this.hold(() => {
       this.save()
       this.run()
@@ -317,10 +409,11 @@ export default class extends Controller {
     if (!this.isCode) flowPane.body.scrollTop = scrolled
   }
 
-  run() {
+  run(wait) {
     const { state } = this
     if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, { ...state.flow, ...this.threading }, input, NONCE, { people: this.people, preview: true }))
-    this.askServer(this.isCode ? state.events : state.events.slice(state.selected, state.selected + 1))
+    if (this.choosing && !this.isCode) this.choose()
+    this.askServer(wait)
     this.testTarget.disabled = !this.selectedEvent() || state.testing
   }
 
@@ -342,9 +435,9 @@ export default class extends Controller {
     }
   }
 
-  // The results of these events on the server, for code, and the request of the selected one, for a
-  // destination that shows it. An answer that comes after the next question is dropped.
-  askServer(events, wait = PAUSE) {
+  // Asks the server for the request of the selected event, for a destination that shows it, and for the result of each
+  // event on which the code did not run yet, some at a time. An answer that comes after the next question is dropped.
+  askServer(wait = PAUSE) {
     this.question?.abort()
     clearTimeout(this.pause)
     const { state } = this
@@ -353,23 +446,31 @@ export default class extends Controller {
     if (!state.asking) return
     const question = this.question = new AbortController()
     const version = this.version()
+    let events = this.isCode ? untried(state.events, state.results, version, selected) : [ selected ]
     this.pause = setTimeout(async () => {
       try {
-        const { results } = this.tooLarge()
-          ? { results: events.map(({ event }) => ({ id: event.id, logs: [], status: "error", message: TOO_LARGE })) }
-          : await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
-        if (events === state.events) state.ranWith = version
-        for (const { request, ...result } of results) {
-          if (request) state.request = { id: result.id, ...request }
-          // Only the server knows a limit such as that of the headers, so it can refuse what a flow made.
-          if (this.isCode || result.status === "error") state.results[state.events.findIndex(({ event }) => event.id === result.id)] = result
+        while (events.length) {
+          const { results } = this.tooLarge()
+            ? { results: (this.isCode ? state.events : events).map(({ event }) => ({ id: event.id, logs: [], status: "error", message: TOO_LARGE })) }
+            : await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
+          for (const { request, ...result } of results) {
+            if (request) state.request = { id: result.id, ...request }
+            // Only the server knows a limit such as that of the headers, so it can refuse what a flow made.
+            if (this.isCode || result.status === "error") state.results[state.events.findIndex(({ event }) => event.id === result.id)] = { ...result, ranWith: version }
+          }
+          events = this.isCode && results.length ? untried(state.events, state.results, version) : []
+          state.asking = events.length > 0
+          if (this.choosing && (this.choose() || !events.length)) {
+            this.settle()
+            return this.select(this.selectedEvent())
+          }
+          this.paint()
         }
       } catch (error) {
         if (question.signal.aborted) return
-        state.unanswered = true
+        Object.assign(state, { asking: false, unanswered: state.results[state.selected]?.ranWith !== version })
+        this.paint()
       }
-      state.asking = false
-      this.paint()
     }, wait)
   }
 
@@ -392,7 +493,7 @@ export default class extends Controller {
       if (state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)) Object.assign(state, { code: null, writtenFrom: null, converted: false })
       else this.notice(`Code does not turn back into steps, so these ${state.converted ? "are as you left them" : "start over"}. Until you save, JavaScript still has your code.`)
     }
-    Object.assign(state, { mode, results: [], ranWith: null })
+    Object.assign(state, { mode, results: [] })
     this.changed({ rerender: true })
     this.focusTransform()
   }
@@ -469,7 +570,7 @@ export default class extends Controller {
     }
     state.testing = false
     this.testTarget.disabled = !this.selectedEvent()
-    this.askAgain() // since a test can open the issue that this event comments on from now on
+    this.askServer(0) // since a test can open the issue that this event comments on from now on
     this.outputPane.render()
     this.outputPane.test.scrollIntoView({ block: "nearest" })
   }
@@ -512,7 +613,7 @@ export default class extends Controller {
         // Code that a person wrote still has its mention, and Output says what is wrong with it.
         if (lost.length && (!this.isCode || asWritten)) this.notice(`${this.destination.title} has no ${lost.join(" and no ")}, so the message goes without. Switch back to ${from.title} and it is there again.`)
       }
-      Object.assign(state, { results: [], ranWith: null, request: null })
+      Object.assign(state, { results: [], request: null })
       this.save()
       this.carried = left ? null : this.fieldTarget.value
     }
@@ -549,6 +650,7 @@ export default class extends Controller {
       tab.tabIndex = tab === currentTarget ? 0 : -1
     }
     this.element.dataset.pane = currentTarget.dataset.pane
+    if (currentTarget.dataset.pane === "input") this.inputPane.reveal()?.scrollIntoView({ block: "nearest" })
   }
 
   // The arrow keys, Home and End move between the tabs and show the pane of the tab they reach.

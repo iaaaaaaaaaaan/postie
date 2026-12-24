@@ -122,6 +122,7 @@ class Source::KindTest < ActiveSupport::TestCase
     event = source.add(item)
     input = event.envelope.to_json
 
+    assert_nil event.topic, "each item has a title of its own, so a topic would be a group of one"
     assert_equal [ event.name, "Watched URL" ], JSON.parse(vm.eval_code("((source, input) => JSON.stringify([ source.describe(input), source.title ]))(PostieEdges.sourceOf(#{input}), #{input})"))
     flow = JSON.parse(vm.eval_code("JSON.stringify(PostieEdges.starter('slack', PostieEdges.sourceOf(#{input})))"))
     Transform.run(flow, event.envelope, "slack") => Transform::Sent(payload:)

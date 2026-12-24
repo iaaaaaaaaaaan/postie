@@ -151,13 +151,13 @@ class EventsTest < ApplicationSystemTestCase
     rule = { value: { path: "body.action", fns: [] }, op: "is", right: "closed" }
     transform = sending("Hello").tap { it["steps"].unshift({ id: "f1", type: "filter", match: "all", rules: [ rule ] }) }
     Connection.create!(source: sources(:github), destination: destinations(:deploys), transform:)
-    event = perform_enqueued_jobs { sources(:github).events.create!(body: '{"action":"opened"}', headers: {}) }
+    event, _ = perform_enqueued_jobs { %w[ opened closed ].map { |action| sources(:github).events.create!(body: { action: }.to_json, headers: {}) } }
     sign_in_as users(:one)
 
     visit event_path(event)
     assert_text then_said
     click_on "github to deploys"
-    assert_selector ".output-status", text: "Skipped at Only continue if: the event does not match its rules, so postie sends nothing."
+    assert_selector ".output-status", text: "Skip · Webhook ##{event.id} Skipped at Only continue if: the event does not match its rules, so postie sends nothing.", normalize_ws: true
     fill_in "value", with: "opened"
     assert_selector ".output-status", text: "Send"
     click_on "Save", exact: true

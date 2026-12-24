@@ -1,13 +1,14 @@
-// The Input pane: the recent events of the source with the result of each, and the selected event.
-import { h, icon, button } from "editor/dom"
+// The Input pane: examples of each kind of event of the source with the result of each, and the selected event.
+import { h, icon, button, keepFocus } from "editor/dom"
 import { kindOf, readableKey } from "editor/model"
+import { tooLarge } from "editor/kinds"
+import { best, rows } from "editor/examples"
 
 const DOTS = {
   send: [ "check_circle", "Sends" ],
   skip: [ "minus_circle", "Skips" ],
   error: [ "x_circle", "Fails" ]
 }
-const NOT_RUN = [ "minus_circle", "Not run yet" ]
 const ROOTS = [ "body", "headers", "event", "source" ]
 
 export class InputPane {
@@ -27,15 +28,17 @@ export class InputPane {
   render() {
     const pressed = this.element.querySelector(".editor-segmented")?.contains(document.activeElement) && document.activeElement.textContent
     const { state } = this.editor
-    const count = state.events.length
+    const some = state.events.length > 0
+    const scrolled = this.list?.scrollTop
+    this.list = null
     this.element.replaceChildren(
       h("header", { class: "editor-pane-header" },
         h("h2", { class: "editor-pane-title", text: "Input" }),
-        h("span", { class: "editor-pane-note", text: state.loading ? state.sourceName : `${state.sourceName} · ${count} event${count === 1 ? "" : "s"}` })),
+        h("span", { class: "editor-pane-note", text: state.sourceName })),
       state.loading ? h("p", { class: "editor-note", text: "Loading the recent events…" })
         : state.failed ? h("p", { class: "editor-note", text: "postie could not load the recent events. Reload the page to try again." })
-        : count ? this.events() : this.empty())
-    if (!state.loading && count) {
+        : some ? this.events() : this.empty())
+    if (some) {
       this.envelopeBox = h("div", { class: "editor-scroll editor-envelope", tabindex: "0", role: "region", "aria-label": "Selected event" })
       this.element.append(
         h("div", { class: "editor-section-header" },
@@ -44,52 +47,104 @@ export class InputPane {
             [ [ "tree", "Tree" ], [ "json", "JSON" ] ].map(([ view, label ]) => button(label, { "aria-pressed": String(this.view === view), onclick: () => { this.view = view; this.render() } })))),
         this.envelopeBox)
       this.paintEnvelope()
+      if (scrolled !== undefined) this.list.scrollTop = scrolled
       if (pressed) [ ...this.element.querySelectorAll(".editor-segmented button") ].find((button) => button.textContent === pressed)?.focus({ preventScroll: true })
     }
   }
 
   events() {
-    const { state } = this.editor
-    this.rows = state.events.map((input, i) => {
-      const at = new Date(input.event.received_at)
-      const dot = h("span", { class: "editor-dot" })
-      const row = h("button", { type: "button", class: "editor-event", "aria-current": String(i === state.selected), onclick: () => this.editor.select(i) },
-        dot,
-        h("span", { class: "editor-event-name", text: this.editor.describe(input) }),
-        h("span", { class: "editor-event-meta", title: at.toLocaleString("en-US", { dateStyle: "full", timeStyle: "long" }), text: `#${input.event.id} ${shortTime(at)}` }))
-      return { row, dot }
-    })
-    this.paintResults()
-    return h("div", { class: "editor-scroll editor-events", tabindex: "0", role: "region", "aria-label": "Recent events" },
-      state.leftOut > 0 && h("p", { class: "editor-note", text: this.tooLarge() }),
-      h("ul", null, this.rows.map(({ row }) => h("li", null, row))))
+    this.list = h("div", { class: "editor-scroll editor-events", tabindex: "0", role: "region", "aria-label": "Recent events" })
+    this.drawEvents()
+    return this.list
   }
 
-  // The result dot of each event and the selected row, after a run or a pick.
+  // Each kind as a row that opens its examples, and the events without a kind as rows of their own.
+  drawEvents() {
+    if (!this.list) return
+    const { state } = this.editor
+    this.kinds = []
+    this.rows = []
+    const kinds = state.groups.filter(({ topic, events }) => topic && events.length)
+    const others = state.groups.find(({ topic }) => !topic)
+    keepFocus(() => this.list.querySelectorAll("button"), () => this.list.replaceChildren(
+      ...[ tooLarge(state.groups) ].filter(Boolean).map((text) => h("p", { class: "editor-note", text })),
+      h("ul", null, kinds.map((group) => h("li", null, this.kind(group), group.open && h("ul", { class: "editor-examples" }, this.examples(group)))), others && this.examples(others))), { preventScroll: true })
+    this.paintResults()
+  }
+
+  // A press shows what the flow does with this kind, so it selects the newest event that passes, or else the newest.
+  kind(group) {
+    const { editor } = this
+    const marks = h("span", { class: "editor-marks" })
+    const press = () => {
+      if (group.open) return editor.close(group)
+      if (editor.groupOf(editor.selectedEvent()) !== group) editor.select(best(group.events, (input) => editor.passes(input)))
+      editor.open(group)
+    }
+    const row = h("button", { type: "button", class: "editor-event", "aria-expanded": String(group.open === true), onclick: press },
+      icon(group.open ? "chevron_down" : "chevron_right"), h("span", { class: "editor-event-text" }, h("strong", { class: "editor-event-name", text: group.topic })), marks)
+    this.kinds.push({ group, row, marks })
+    return row
+  }
+
+  // The button for older ones stands where they go, which is above an event that is kept in sight.
+  examples(group) {
+    const { first, more, kept } = rows(group)
+    return [
+      ...first.map((input) => h("li", null, this.example(input, group.topic))),
+      more && h("li", { class: "editor-older" }, button(group.loading ? "Loading…" : "Show older", { "data-older": group.topic || "", onclick: () => this.editor.showOlder(group) })),
+      kept && h("li", null, this.example(kept, group.topic))
+    ].filter(Boolean)
+  }
+
+  example(input, topic) {
+    const { id, received_at: receivedAt } = input.event
+    const at = new Date(receivedAt)
+    const marks = h("span", { class: "editor-marks" })
+    const name = apart(this.editor.nameOf(input), topic)
+    const row = h("button", { type: "button", class: "editor-event", "data-event": id, onclick: () => this.editor.select(input) },
+      marks,
+      h("span", { class: "editor-event-text" },
+        h("span", { class: name ? "editor-event-name" : "editor-event-meta", text: name || `#${id}` }),
+        h("span", { class: "editor-event-meta", title: at.toLocaleString("en-US", { dateStyle: "full", timeStyle: "long" }), text: name ? `#${id} ${shortTime(at)}` : shortTime(at) })))
+    this.rows.push({ input, row, marks })
+    return row
+  }
+
+  // The result of each event and the selected row, after a run or a pick. A kind whose examples differ has the mark of each.
   paintResults() {
     if (!this.rows) return
     const { state } = this.editor
-    this.rows.forEach(({ row, dot }, i) => {
-      const result = state.results[i]
-      const [ name, label ] = result ? DOTS[result.status] : NOT_RUN
-      dot.className = `editor-dot editor-dot-${result ? result.status : "skip"}`
-      dot.replaceChildren(icon(name, label))
-      row.setAttribute("aria-current", String(i === state.selected))
-    })
+    const selected = this.editor.selectedEvent()
+    const results = new Map(state.events.map((input, i) => [ input, state.results[i]?.status ]))
+    for (const { input, row, marks } of this.rows) {
+      marks.replaceChildren(...marksOf([ results.get(input) ]))
+      row.setAttribute("aria-current", String(input === selected))
+    }
+    for (const { group, row, marks } of this.kinds) {
+      marks.replaceChildren(...marksOf(group.events.map((input) => results.get(input))))
+      row.setAttribute("aria-current", String(!group.open && group.events.includes(selected)))
+    }
   }
 
-  tooLarge() {
-    const { leftOut } = this.editor.state
-    return `${leftOut} recent event${leftOut === 1 ? " was" : "s were"} too large to show. The editor loads up to 2 MB of events.`
+  // Scrolls the list alone, by as little as shows the selected event with the others of its kind. Returns its row.
+  reveal() {
+    const row = this.list?.querySelector("[aria-current=true]")
+    if (!row) return null
+    for (const element of [ row.closest(".editor-events > ul > li"), row ]) {
+      const [ box, at ] = [ this.list, element ].map((one) => one.getBoundingClientRect())
+      this.list.scrollTop += Math.min(at.top - box.top, Math.max(0, at.bottom - box.bottom))
+    }
+    return row
   }
 
   empty() {
     const { state } = this.editor
-    const hidden = state.leftOut > 0
+    const missed = tooLarge(state.groups)
     return h("div", { class: "editor-empty" },
-      h("p", { class: "editor-empty-title", text: hidden ? "No events to show" : "No events yet" }),
-      hidden && h("p", { text: this.tooLarge() }),
-      h("p", { text: `${this.howToGetOne(hidden)} Its events will appear here, and the flow runs on each of them.` }),
+      h("p", { class: "editor-empty-title", text: missed ? "No events to show" : state.none }),
+      missed && h("p", { text: missed }),
+      h("p", { text: `${this.howToGetOne(missed)} Its events will appear here, and the flow runs on each of them.` }),
       state.hookUrl && h("figure", { class: "code-block", "data-controller": "clipboard" },
         h("figcaption", { class: "code-block-header" }, "Webhook URL",
           h("span", { class: "code-block-copy" },
@@ -177,9 +232,21 @@ function preview(value) {
   return String(value)
 }
 
-// The time of an event in the viewer's zone, with the date unless it is today.
+// The time of an event in the viewer's zone, with the date unless it is today, and with its year unless it is this one.
 function shortTime(at) {
   const time = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-  const today = new Date().toDateString() === at.toDateString()
-  return today ? time : `${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`
+  const today = new Date()
+  if (today.toDateString() === at.toDateString()) return time
+  return `${at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: today.getFullYear() === at.getFullYear() ? undefined : "numeric" })} ${time}`
+}
+
+// What the name of an event says besides its kind.
+function apart(name, topic) {
+  return name && topic && name.startsWith(topic) ? name.slice(topic.length).replace(/^ · /, "") : name
+}
+
+// A mark for each of these results that differs from the others, or a dot while there is none.
+function marksOf(results) {
+  const marks = Object.keys(DOTS).filter((status) => results.includes(status)).map((status) => h("span", { class: `editor-dot editor-dot-${status}` }, icon(...DOTS[status])))
+  return marks.length ? marks : [ h("span", { class: "editor-dot" }, h("span", { class: "flow-dot", role: "img", "aria-label": "Not run yet" })) ]
 }

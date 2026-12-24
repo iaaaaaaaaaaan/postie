@@ -153,7 +153,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "show says why a delivery was skipped, as postie decided it then, and leads to its connection" do
+  test "show says why a delivery was skipped, as postie decided it then, and leads to the event in its connection" do
     connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: skipping("<b>Closed</b>"))
     event = perform_enqueued_jobs { create_event }
 
@@ -164,7 +164,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
       assert_select ".list-item .badge", "Skipped"
       assert_select ".list-item p:not(.list-title)", "The <b>Closed</b> case took this event and had no Send, so postie sent nothing. See github to deploys."
-      assert_select ".list-item a[href=?]", edit_connection_path(connection), "github to deploys"
+      assert_select ".list-item a[href=?]", edit_connection_path(connection, event_id: event.id), "github to deploys"
     end
   end
 

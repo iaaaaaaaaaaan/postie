@@ -64,8 +64,8 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "request_line" => "To: team@example.com", "request_headers" => { "from" => "postie@example.com", "subject" => "Deployed", "message-id" => "postie-…@example.com" }, "request_body" => "Deployed" }, response.parsed_body["results"].last["request"])
   end
 
-  test "events that are too much together are left out before they load" do
-    large = sources(:github).events.create!(headers: {}, body: { pad: "x" * Source::RECENT_BYTES }.to_json)
+  test "an event that is too large for the editor is left out before it loads" do
+    large = sources(:github).events.create!(headers: {}, body: { pad: "x" * Source::Examples::LARGEST }.to_json)
 
     post destination_preview_path(destinations(:deploys)), params: { transform: Transform.starter("slack").to_json, event_id: @event.id, event_ids: [ @event.id, large.id ] }
 

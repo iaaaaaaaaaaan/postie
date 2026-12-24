@@ -127,7 +127,7 @@ module Source::Intake
       settle_kind webhook unless webhook.sample?
       attributes = {
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers_to_keep,
-        name: kind.event_name(webhook), sender_id: kind.sender_id(webhook),
+        name: kind.event_name(webhook), topic: kind.topic(webhook), sender_id: kind.sender_id(webhook),
         signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && fault_with(signing_secret, webhook)),
         refused_at:, answer_status: kind.receipt.status, pasted_by:
       }

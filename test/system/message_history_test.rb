@@ -324,7 +324,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_preview(/By.* #{newest.payload.dig("actor", "login")}/)
     assert_button "Use actor.login instead", disabled: true
     assert_text "The draft reads actor.login now."
-    assert_text "44 of these 50 events are from before actor.login, so they say nothing about the next ones."
+    assert_text "Some of these events are from before actor.login, so they say nothing about the next ones."
 
     click_on "Save"
     assert_text "Updated github to deploys."

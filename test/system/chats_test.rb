@@ -75,7 +75,7 @@ class ChatsTest < ApplicationSystemTestCase
       assert_text "postie cannot send mail yet."
       assert_selector ".output-subject"
       check "Bundle a burst"
-      assert_text "Below: the last 3 events as one message."
+      assert_text "Below: how that message looks."
       assert_design "mail editor #{label}, Output while mail is off", lacking: [ "scroll regions" ]
     end
   end
@@ -91,9 +91,9 @@ class ChatsTest < ApplicationSystemTestCase
     select "github", from: "Source"
     mention "mina"
     check "Bundle a burst"
-    assert_text "go to eng one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: the last 3 events as one message."
+    assert_text "go to eng one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
     select "number matches (46 here)", from: "Same thread when"
-    assert_text "That message joins no thread. Below: the last 3 events as one message."
+    assert_text "That message joins no thread. Below: how that message looks."
     within(".bursts") do
       assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• push by.*\n• pull_request by .*jun.*\n• pull_request by .*\z/
       assert_selector ".output-mention", exact_text: "@mina", count: 1

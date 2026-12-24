@@ -41,7 +41,7 @@ module ConnectionsHelper
     if delivery.pending?
       with_connection delivery, wait_in_words(delivery)
     elsif delivery.skip_reason
-      with_connection delivery, delivery.skip_reason
+      with_connection delivery, delivery.skip_reason, event_id: delivery.event_id
     elsif (others = delivery.others_in_message).positive?
       "It went out in one message with #{pluralize(others, "other event")}."
     end
@@ -53,9 +53,9 @@ module ConnectionsHelper
       troubles.find { it.connection == connection }&.retrying.to_i
     end
 
-    # Words about a delivery, and the way to the flow behind it.
-    def with_connection(delivery, words)
-      safe_join [ words, " See ", link_to(delivery.connection.name, edit_connection_path(delivery.connection)), "." ]
+    # Words about a delivery, and the way to the flow behind it, which can show what it does with an event.
+    def with_connection(delivery, words, event_id: nil)
+      safe_join [ words, " See ", link_to(delivery.connection.name, edit_connection_path(delivery.connection, event_id:)), "." ]
     end
 
     def wait_in_words(delivery)
