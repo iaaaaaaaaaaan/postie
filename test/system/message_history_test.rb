@@ -182,6 +182,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
   test "a version that was made for another kind of destination says so, and gives what this kind can take" do
     connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
     connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } << { "t" => "text", "text" => " by someone" } })
+    connection.update!(transform: { mode: "javascript", code: "return { text: `${slack.link('', slack.text(body.pusher.name))} ${slack.date('today')}` }" })
     discord = Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret")
     connection.update!(destination: discord, transform: Transform.starter("discord"))
     sign_in_as users(:one)
@@ -195,6 +196,10 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_text "This version was made for Slack. The draft has what Discord can take of it."
     assert_preview "Pushed by octocat"
     within(".history-version:nth-child(2)") { click_on "Use this version" }
+    assert_text "This version was made for Slack. Its code may have to return something else here."
+    assert_field "JavaScript", with: "return { text: `${discord.link('', discord.text(body.pusher.name))} ${discord.date('today')}` }"
+    assert_preview "octocat today"
+    within(".history-version:nth-child(3)") { click_on "Use this version" }
     assert_text "This version was made for Slack. Discord has no @here, so the draft goes without."
     assert_equal [ { "t" => "text", "text" => "Pushed by someone" } ], draft["steps"][0]["fields"]["text"]
 
