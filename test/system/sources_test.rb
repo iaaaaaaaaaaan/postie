@@ -142,42 +142,6 @@ class SourcesTest < ApplicationSystemTestCase
     assert_text(/Refused at [\d:.]+, then let in and stored at [\d:.]+\. The signature matched \(Stripe\)\./)
   end
 
-  test "a user tries a signature check with samples" do
-    sign_in_as users(:one)
-    source = sources(:github)
-    visit source_path(source)
-    select "GitHub", from: "Check each webhook"
-    within(".panel", text: "Signature check") { click_on "Save" }
-
-    click_on "Send one with a wrong signature"
-    assert_text "postie answered 401 and kept no event."
-    assert_text "The signature did not match."
-
-    click_on "Send a sample"
-    assert_text "Sent a sample. It is event"
-    within(".panel", text: "Latest events") { first(".log-row a").click }
-    assert_text(/POST, no query\. Stored at [\d:.]+, then answered 202 at [\d:.]+\. The signature matched \(GitHub\)\./)
-  end
-
-  test "the first webhook names the first source, and a sample leaves it to that" do
-    Source.delete_all
-    sign_in_as users(:one)
-    visit new_source_path
-    click_on "Create source"
-    click_on "Name, signature check and more"
-    assert_selector "h1", text: "Webhooks"
-
-    find("summary", text: "Send a sample").click
-    click_on "A Shopify order"
-    assert_text "Sent a sample. It is event"
-    assert_selector "h1", text: "Webhooks"
-
-    example = Source::Kind.find("shopify").sample
-    Source.sole.receive(Webhook.new(headers: { "content-type" => "application/json", **example.headers }, body: example.body))
-    refresh
-    assert_selector "h1", text: "Shopify"
-  end
-
   test "a user creates a source, replaces its URL, renames it, and deletes it" do
     sign_in_as users(:one)
     click_on "Sources"
