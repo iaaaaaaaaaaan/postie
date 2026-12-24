@@ -54,7 +54,7 @@ class TokensTest < ActiveSupport::TestCase
     sizes.delete("code") # Its letters look as large as those of the next size.
 
     assert_operator sizes.size, :>, 1
-    assert_empty sizes.values.sort.each_cons(2).select { |smaller, larger| larger < smaller * 1.125 }
+    assert_empty sizes.values.sort.each_cons(2).select { |smaller, larger| larger < smaller * 1.125 }, "take them further apart, by at least an eighth"
   end
 
   test "dark scheme changes the surfaces" do

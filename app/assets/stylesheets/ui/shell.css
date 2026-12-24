@@ -71,6 +71,10 @@
     &:hover {
       background: var(--tone-bg);
     }
+
+    strong {
+      color: inherit;
+    }
   }
 
   .shell-nav {
@@ -163,7 +167,10 @@
     min-block-size: var(--space-56);
     padding-inline: 0;
     border: 0;
-    color: var(--color-text-muted);
+
+    .icon {
+      color: var(--color-text-muted);
+    }
   }
 
   .shell-main {
@@ -181,6 +188,13 @@
 
   .shell-start {
     scroll-margin-block-start: var(--space-24);
+  }
+
+  @media (width >= 768px) {
+    .shell-place-label,
+    .shell-place-short {
+      color: var(--color-text);
+    }
   }
 
   @media (width >= 1280px) {

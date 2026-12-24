@@ -30,7 +30,7 @@
     const { fontSize, fontWeight, fontFamily } = style(element), size = parseFloat(fontSize)
     const look = `${fontSize} ${fontWeight} ${fontFamily.includes("mono") ? "mono" : "sans"}`
     const field = touch && element.closest(`${CONTROLS}, [contenteditable]`)
-    if (!TEXT_STYLES.includes(look) && !(field && TOUCH_FIELD_STYLES.includes(look))) fail(element, `has text in ${look}, which is not a style of text here`)
+    if (!TEXT_STYLES.includes(look) && !(field && TOUCH_FIELD_STYLES.includes(look))) fail(element, `has text in ${look}, and the styles of text are ${TEXT_STYLES.join(", ")}`)
     if (size < READING_MINIMUM && element.closest(READING) && !element.closest(".badge")) fail(element, `has ${size}px text to read`)
   }
 

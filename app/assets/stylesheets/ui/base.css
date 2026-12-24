@@ -35,7 +35,9 @@
     line-height: var(--line-md);
   }
 
+  /* A name or a state among muted words stands in front of them. */
   strong, b {
+    color: var(--color-text);
     font-weight: 600;
   }
 

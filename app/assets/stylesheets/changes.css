@@ -82,8 +82,16 @@
       content: ":";
     }
 
-    ins {
+    dd {
       color: var(--color-text);
+    }
+
+    del,
+    .icon {
+      color: var(--color-text-muted);
+    }
+
+    ins {
       font-weight: 500;
       text-decoration: none;
     }

@@ -740,6 +740,7 @@
 
   .flow-left {
     overflow: hidden;
+    color: var(--color-text);
     font-family: var(--font-mono);
     font-size: var(--text-code);
     line-height: var(--line-code);
@@ -1373,6 +1374,10 @@
     &:disabled {
       color: var(--color-text-muted);
       cursor: default;
+
+      strong {
+        color: inherit;
+      }
     }
   }
 

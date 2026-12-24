@@ -95,10 +95,6 @@
     gap: var(--gap-part) var(--gap-item);
     min-inline-size: var(--space-160);
 
-    strong {
-      color: var(--color-text);
-    }
-
     .icon {
       color: var(--tone-text);
     }
@@ -129,10 +125,6 @@
     /* So the bars of all strips are under each other. */
     & > span {
       min-inline-size: var(--space-128);
-    }
-
-    strong {
-      color: var(--color-text);
     }
   }
 
@@ -166,10 +158,6 @@
 
     & > .icon {
       color: var(--tone-text);
-    }
-
-    strong {
-      color: var(--color-text);
     }
   }
 
@@ -376,10 +364,6 @@
     gap: 0 var(--gap-group);
     min-inline-size: 0;
     color: var(--color-text-muted);
-
-    strong {
-      color: var(--color-text);
-    }
   }
 
   .line-detail {
