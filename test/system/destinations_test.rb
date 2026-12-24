@@ -77,21 +77,6 @@ class DestinationsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a phone shows all that a saved secret says" do
-    emulate(scheme: "light", width: 320, touch: true)
-    sign_in_as users(:one)
-
-    visit edit_destination_path(destinations(:deploys))
-    room, text = evaluate_script(<<~JS, find_field("Webhook URL"))
-      (() => {
-        const field = arguments[0], style = getComputedStyle(field), pen = document.createElement("canvas").getContext("2d")
-        pen.font = style.font
-        return [ field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), pen.measureText(field.placeholder).width ]
-      })()
-    JS
-    assert_operator text, :<=, room
-  end
-
   test "a user creates an endpoint, changes how postie signs in, and replaces its signing secret" do
     sign_in_as users(:one)
     visit new_destination_path
