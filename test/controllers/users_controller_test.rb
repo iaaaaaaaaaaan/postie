@@ -45,6 +45,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       "Edit handles of one@example.com (deactivated@example.com)", "Reactivate one@example.com (deactivated@example.com)",
       "Edit handles of one@example.com"
     ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
+    assert_select "[aria-label='Edit handles of Alex Kim (two@example.com)'][href=?]", edit_user_handles_path(users(:two))
     assert_select ".list-item", text: /Alex Kim\s+two@example\.com.*by Alex Kim \(no-password@example\.com\) now/m
   end
 

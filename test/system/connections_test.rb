@@ -327,7 +327,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "New events wait here until you resume, each for up to 90 days."
     assert connection.reload.paused?
     assert_selector ".output-message-body", text: "Saved not yet"
-    assert_selector "button[aria-label='Resume, github to deploys']:focus"
+    find("button[aria-label='Resume, github to deploys']:focus").send_keys :enter
+    assert_selector "button[aria-label='Pause github to deploys']:focus"
+    assert_not connection.reload.paused?
+    click_on "Pause"
+    assert_button "Resume"
 
     click_on "Save"
     assert_text "Updated github to deploys."
@@ -481,10 +485,15 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     # And it is no draft, since postie can write it again.
     click_on "Visual"
-    all(".flow-gap").last.send_keys("!")
+    click_on "Insert a mention"
+    find("[data-token=here]").click
+    send_keys "!"
     click_on "JavaScript"
-    assert_field "JavaScript", with: /full_name\)\}!`/
+    assert_field "JavaScript", with: /full_name\)\}\$\{slack\.mention\("here"\)\}!`/
     assert_no_button "Back to your draft"
+    select "billing", from: "Destination"
+    assert_selector ".editor-notice", text: "HTTP endpoint has no @here"
+    select "deploys", from: "Destination"
 
     fill_in "JavaScript", with: "return { text: 'Mine' }"
     assert_selector ".output-message-body", text: "Mine"
@@ -514,6 +523,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_selector ".output-message-body, .flow-token"
     assert_selector ".editor-notice", exact_text: "HTTP endpoint has no @here, so the message goes without. Switch back to Slack and it is there again."
     select "deploys", from: "Destination"
+    assert_selector ".flow-token", exact_text: "@here"
     assert_selector ".output-message-body", exact_text: message
     assert_selector ".editor-notice", visible: :all, exact_text: ""
 
@@ -536,19 +546,19 @@ class ConnectionsTest < ApplicationSystemTestCase
     record_events
     forward(url: "https://api.example.com/hooks")
     Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/a")
-    connection = connect_github({ "mode" => "javascript", "code" => "return { text: `See slack.com, ${slack.mention('here')} ${slack.text(source.name)}` }" })
+    connection = connect_github({ "mode" => "javascript", "code" => "return { text: `See slack.com, ${slack.mention('here')} ${slack.link('', slack.text(source.name))} ${slack.date('today')} ${slack.person('ana')}` }" })
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".output-message-body", exact_text: "See slack.com, @here github"
+    assert_selector ".output-message-body", exact_text: "See slack.com, @here github today ana"
     select "chat", from: "Destination"
-    assert_field "JavaScript", with: "return { text: `See slack.com, ${slack.mention('here')} ${discord.text(source.name)}` }"
+    assert_field "JavaScript", with: "return { text: `See slack.com, ${slack.mention('here')} ${discord.link('', discord.text(source.name))} ${discord.date('today')} ${discord.person('ana')}` }"
     assert_selector ".code-error", text: "slack"
     fill_in "JavaScript", with: "return { text: discord.text(source.name) }"
     assert_selector ".output-message-body", exact_text: "github"
     select "deploys", from: "Destination"
     assert_field "JavaScript", with: connection.transform["code"]
-    assert_selector ".output-message-body", exact_text: "See slack.com, @here github"
+    assert_selector ".output-message-body", exact_text: "See slack.com, @here github today ana"
     select "chat", from: "Destination"
     assert_field "JavaScript", with: "return { text: discord.text(source.name) }"
   end
@@ -568,6 +578,7 @@ class ConnectionsTest < ApplicationSystemTestCase
         send_keys "r"
       end
       assert_equal transform.call("null // <br>"), draft
+      assert_text "#{JSON.generate(draft).bytesize} B of 64 KB"
     end
   end
 
@@ -657,7 +668,13 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-status", text: "Send · pull_request · closed ##{newest.id}"
     assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
 
-    # A Route takes the starter's Send into Everything else; without it, other events are skipped.
+    # A Route takes the starter's Send into Everything else, and gives it back when it goes. Without it, other events are skipped.
+    click_on "Add a step here", match: :first
+    click_on "Route"
+    assert_selector ".flow-otherwise .flow-send"
+    within(".flow-route") { click_on "Delete this step" }
+    assert_no_selector ".flow-route"
+    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
     click_on "Add a step here", match: :first
     click_on "Route"
     within(".flow-otherwise") { click_on "Delete this step" }
@@ -733,6 +750,9 @@ class ConnectionsTest < ApplicationSystemTestCase
       find("[aria-label=Value]").set "90000"
     end
     assert_selector ".flow-kinds", exact_text: "nothing here passes"
+    find("[aria-label=Match]").select "any of"
+    assert_selector ".flow-kinds", exact_text: "everything here passes"
+    find("[aria-label=Match]").select "all of"
     find(".flow-rule:last-child [aria-label=Value]").set "10000"
     assert_selector ".flow-kinds", exact_text: "some charge.succeeded pass"
     assert_selector ".output-status", text: "Skip · charge.succeeded ##{charge.id}"
@@ -788,12 +808,16 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     # The For each goes with Select All, and the text has its full height also without the caret.
     height = -> { evaluate_script("document.activeElement.closest('.flow-text').clientHeight") }
+    hint = -> { evaluate_script("getComputedStyle(document.querySelector('.flow-send .flow-text'), '::before').content") }
     send_keys [ command_key, "a" ], :backspace
     before = height.call
     find("h2", text: "Output").click
     assert_no_selector ".flow-each"
     assert_equal before, evaluate_script("document.querySelector('[data-empty]').clientHeight")
-    assert_equal '"Write the message, or drag a field here."', evaluate_script("getComputedStyle(document.querySelector('[data-empty]'), '::before').content")
+    assert_equal '"Write the message, or drag a field here."', hint.call
+    find("[data-empty]").click
+    send_keys "x"
+    assert_equal "none", hint.call
   end
 
   test "one Enter in a message is one line break, in the editor and in Slack" do
@@ -1136,8 +1160,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 800, deviceScaleFactor: 1, mobile: false
 
-    visit edit_connection_path(connection)
-    assert_events
+    with_events_held do
+      visit edit_connection_path(connection)
+      assert_text "Loading the recent events…"
+      keep_scrolled 100 do
+        execute_script "window.release()"
+        assert_events
+      end
+    end
     # WebKit does so when it lays the flow out while a part of it is missing.
     execute_script <<~JS
       const { thread } = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("[data-controller~=transform-editor]"), "transform-editor")
@@ -1169,6 +1199,16 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_selector ".flow-send .flow-pill-name"
     end
 
+    add = find("[data-step=c3] + .flow-branch-steps button[aria-label='Add a step here']")
+    execute_script "arguments[0].scrollIntoView({ block: 'end' })", add
+    add.click
+    click_on "Only continue if"
+    assert_in_view find("[data-step=c3] + .flow-branch-steps .flow-filter")
+    2.times do
+      within(".flow-filter") { click_on "+ Rule" }
+      find(".editor-popover .editor-menu-row", match: :first).click
+    end
+    assert_in_view find(".flow-filter .flow-rule:last-child")
     scroll_flow 0
     find(".tree-key", exact_text: "action").drag_to find(".flow-route")
     assert_in_view find(".flow-case-name[placeholder='Case 4']").ancestor(".flow-case")
@@ -1187,10 +1227,15 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit edit_connection_path(connection)
     assert_events
-    { "JSON" => ".editor-json", "Tree" => ".tree", "Fields" => ".flow-send .flow-pill-name" }.each do |button, change|
+    find_button("JSON").send_keys :enter
+    assert_selector ".editor-json"
+    assert_equal "JSON", page.active_element.text
+    find(".editor-event", text: "push").click
+    assert_equal newest("push").envelope.as_json, JSON.parse(find(".editor-json").text)
+    { "Tree" => ".tree", "Fields" => ".flow-send .flow-pill-name" }.each do |button, change|
       find_button(button).send_keys :enter
       assert_selector change, match: :first
-      assert_equal button, page.active_element.text
+      assert_equal [ button, "true" ], page.active_element.then { [ it.text, it["aria-pressed"] ] }
     end
     find("button[aria-label='Expand body.sender']").send_keys :enter
     assert_equal "Collapse body.sender", page.active_element["aria-label"]
@@ -1219,6 +1264,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
     find(".flow-filter .flow-rule:last-child select").select "is empty"
     assert_no_selector ".flow-filter .flow-rule:last-child [aria-label=Value]"
+    assert_selector ".output-status", text: "Skip · push"
     assert_equal find(".flow-filter .flow-rule:last-child select"), page.active_element
     find(".flow-filter .flow-rule:first-child button[aria-label='Delete this rule']").send_keys :enter
     assert_selector ".flow-filter .flow-rule", count: 1
@@ -1240,6 +1286,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :enter
     find(".editor-menu-row", text: "Empty case: write its rules").send_keys :enter
     assert_equal find("[placeholder='Case 5']").ancestor(".flow-case").find("button", text: "+ Rule"), page.active_element
+    within(all(".flow-case")[1]) { find("button[aria-label='Delete this case']").send_keys :enter }
+    assert_equal [ "Push", "Merged PR", first, "" ], all(".flow-case-name", count: 4).map(&:value)
 
     find_button("JavaScript").send_keys :enter
     assert_field "JavaScript"

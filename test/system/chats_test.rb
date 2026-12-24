@@ -96,6 +96,7 @@ class ChatsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
+    assert_selector ".output-message-body strong", exact_text: "Merged"
     { "Visual" => Destination.kinds.map(&:kind), "JavaScript" => %w[ discord mail linear http ] }.each do |mode, kinds|
       click_on mode
       kinds.each do |kind|
@@ -103,6 +104,7 @@ class ChatsTest < ApplicationSystemTestCase
         assert_selector ".output-message-body, .output-body", text: /Merged\*? Fix <!here> @everyone/
         Transform.run(draft, event.envelope, kind) => Transform::Sent(payload:)
         assert_equal payload, JSON.parse(find(".output-payload").text) if kind.in?(CHATS)
+        assert_selector ".output-subject", exact_text: payload["subject"] if kind == "mail"
         assert_equal mode, find("button[data-mode][aria-pressed=true]").text
       end
     end
@@ -130,9 +132,13 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".output-payload", text: 'by <chat-user data-user=\"users/107394625510\">'
     check "Bundle a burst"
     assert_text "That message joins no thread. Below: how that message looks."
-    uncheck "Bundle a burst"
+    within ".bursts" do
+      assert_selector ".output-message-body", text: %r{\A4 events from github in 1 min:\n• push by .*\n• pull_request by jun in acme/site\n(• pull_request by @mina in acme/site\s*){2}\z}
+      assert_selector ".output-mention", exact_text: "@mina", count: 2
+    end
     click_on "Create connection"
     assert_text "github is connected to eng"
+    assert_equal 5, Connection.last.bundle_over
 
     visit connections_path
     click_on "github to eng"
