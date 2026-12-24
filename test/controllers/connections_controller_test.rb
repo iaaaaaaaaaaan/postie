@@ -225,6 +225,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "github", @source.id.to_s ], [ "shop", sources(:shop).id.to_s ] ], options_of("#connection_source_id")
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
     assert_nil Transform.validate(transform_in_form, "slack")
+    assert_select "turbo-cable-stream-source", false, "what others do changes nothing in a form that a person fills in"
   end
 
   test "new has the first message for what sent the newest event of the source that it shows" do
@@ -431,6 +432,13 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to connections_path
     assert_equal "Updated shop to deploys.", flash[:notice]
     assert_equal [ sources(:shop), sending("Paid") ], @connection.reload.then { [ it.source, it.transform ] }
+  end
+
+  test "the editor gets a transform in as many bytes as postie counts" do
+    @connection.update!(transform: { mode: "javascript", code: "return null // <b> & on" })
+    get edit_connection_path(@connection)
+
+    assert_equal JSON.generate(@connection.reload.transform), css_select("#connection_transform").sole["value"]
   end
 
   test "update bundles a burst, and stops to" do
