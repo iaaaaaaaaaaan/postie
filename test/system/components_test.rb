@@ -184,7 +184,8 @@ class ComponentsTest < ApplicationSystemTestCase
 
   test "a code block copies its code and says so for a moment" do
     visit components_explorer_path
-    within expand_row do
+
+    assert_copies_code do
       click_on "Copy"
       assert_text "Copied"
       assert_no_text "Copied", wait: 5
@@ -193,16 +194,12 @@ class ComponentsTest < ApplicationSystemTestCase
 
   test "a code block copies its code without HTTPS" do
     visit components_explorer_path
-    execute_script <<~JS
-      Object.defineProperty(navigator, "clipboard", { value: undefined })
-      document.addEventListener("copy", () => window.copied = getSelection().toString())
-    JS
+    execute_script 'Object.defineProperty(navigator, "clipboard", { value: undefined })'
 
-    within expand_row do
+    assert_copies_code do
       click_on "Copy"
       assert_text "Copied"
     end
-    assert_includes evaluate_script("window.copied"), '"pusher": "octocat"'
   end
 
   test "after Back, a code block no longer says that it copied, and its row is still open" do
@@ -278,6 +275,29 @@ class ComponentsTest < ApplicationSystemTestCase
       toggle.click
 
       "##{toggle["aria-controls"]}".tap { |details| assert_selector details }
+    end
+
+    # The code of a row is what a person gets who pastes after this, and not what the clipboard had before.
+    def assert_copies_code(&)
+      row = expand_row
+      execute_script "document.body.append(Object.assign(document.createElement('textarea'), { value: 'Something else' })); document.body.lastChild.select()"
+      edit "cut"
+      within(row, &)
+      execute_script "document.body.lastChild.focus()"
+      edit "paste"
+
+      assert_equal <<~JSON.chomp, evaluate_script("document.body.lastChild.value")
+        {
+          "ref": "refs/heads/main",
+          "commits": 3,
+          "pusher": "octocat"
+        }
+      JSON
+    end
+
+    # As Ctrl+X and Ctrl+V do, which are other keys on a Mac.
+    def edit(command)
+      cdp "Input.dispatchKeyEvent", type: "keyDown", commands: [ command ]
     end
 
     def leave_and_go_back
