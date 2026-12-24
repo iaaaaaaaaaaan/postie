@@ -89,16 +89,16 @@
 
   buttons.forEach((a, i) => {
     const uneven = buttons.slice(i + 1).find(b => near(a, b) && between(a.box, b.box).down < 0 && a.size !== b.size)
-    if (uneven) fail(a.element, `is a button of ${a.size} beside one of ${uneven.size}, ${describe(uneven.element)}`)
+    if (uneven) fail(a.element, `is a button of ${a.size} beside one of ${uneven.size}, ${describe(uneven.element)}, so give both one size`)
   })
   for (const { element, box } of buttons.filter(({ element }) => element.matches(".button-icon"))) {
-    if (Math.abs(box.width - box.height) > 0.5) fail(element, `is an icon button of ${box.width}x${box.height}px, and not square`)
+    if (Math.abs(box.width - box.height) > 0.5) fail(element, `is an icon button of ${box.width}x${box.height}px, and not square, so leave its padding to the component`)
     if (!(element.getAttribute("aria-label") ?? element.textContent).trim()) fail(element, "is an icon button without a name")
   }
-  for (const { element } of used(".button-danger:not(dialog *)")) fail(element, "is red outside a dialog")
-  for (const { element } of used(".button-primary:not(:disabled, dialog *)").slice(1)) fail(element, "is one more filled button on the screen")
+  for (const { element } of used(".button-danger:not(dialog *)")) fail(element, "is red outside a dialog, so make it a ghost that opens one")
+  for (const { element } of used(".button-primary:not(:disabled, dialog *)").slice(1)) fail(element, "is one more filled button on the screen, so make it secondary")
   for (const button of used(".button-ghost:not(.button-icon)")) {
-    if (!buttons.some(other => near(button, other))) fail(button.element, "is a ghost button alone")
+    if (!buttons.some(other => near(button, other))) fail(button.element, "is a ghost button alone, so make it secondary")
   }
 
   // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.

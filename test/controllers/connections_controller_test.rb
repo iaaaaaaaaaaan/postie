@@ -212,8 +212,11 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get connections_path
 
     assert_select ".empty-state", /No connections yet.*to a destination/m
-    assert_select ".empty-state a[href=?]", root_path, "See what comes first"
-    assert_select "a[href=?]", new_connection_path
+    assert_equal [ [ "New connection", new_connection_path ] ], css_select(".empty-state .button").map { [ it.text, it["href"] ] }
+
+    Destination.delete_all
+    get connections_path
+    assert_equal [ [ "See what comes first", root_path ] ], css_select(".empty-state .button").map { [ it.text, it["href"] ] }
   end
 
   test "new offers every source and destination, and a flow that works" do

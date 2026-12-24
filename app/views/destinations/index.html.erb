@@ -15,6 +15,6 @@
     </ul>
   <% else %>
     <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A destination is where postie sends: a Slack channel that receives messages, for example.",
-          action: first_of_list("destination", new_destination_path) %>
+          action: first_of_list("destination", new_destination_path, needs: [ Source ]) %>
   <% end %>
 <% end %>

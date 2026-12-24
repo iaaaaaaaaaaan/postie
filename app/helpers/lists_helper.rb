@@ -8,13 +8,12 @@ module ListsHelper
     end
   end
 
-  # In the middle of an empty list. Until a first message went out, something else can come first.
-  def first_of_list(kind, new_path)
-    over = first_run.over?
-
-    safe_join([
-      (ui_button("See what comes first", href: root_path, variant: :primary) unless over),
-      ui_button("New #{kind}", href: new_path, icon: :plus, variant: over ? :primary : :secondary)
-    ].compact)
+  # In the middle of an empty list. While postie has none of what a new one needs, the wire says what comes first.
+  def first_of_list(kind, new_path, needs:)
+    if needs.all?(&:exists?)
+      ui_button "New #{kind}", href: new_path, icon: :plus, variant: :primary
+    else
+      ui_button "See what comes first", href: root_path, variant: :primary
+    end
   end
 end
