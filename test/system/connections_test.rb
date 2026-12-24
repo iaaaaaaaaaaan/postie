@@ -1864,7 +1864,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       select "shop", from: "Source"
       select "deploys", from: "Destination"
       find("[aria-label='Message text']", match: :first).send_keys "Mine"
-      click_on "Create connection"
+      find_button("Create connection").double_click
       assert_text "Created shop to deploys."
 
       go_back
@@ -1937,6 +1937,47 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Network.disable"
   end
 
+  test "a message that a person did not save goes with a reload and with a visit to another site, without a question, and Slack gets the saved one" do
+    record_events
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+
+    [ -> { refresh }, -> { visit "about:blank"; go_back } ].each do |leave|
+      change_message
+      # The driver answers a question of the browser by itself, so it would not show here.
+      assert evaluate_script("dispatchEvent(new Event('beforeunload', { cancelable: true }))"), "the page asks before it goes"
+      leave.call
+      assert_selector ".output-message-body", exact_text: "Saved"
+    end
+    perform_enqueued_jobs { post_hook newest }
+    assert_equal [ "Saved" ], texts_sent_to(slack)
+  end
+
+  test "a person who presses Save twice saves once, and finds their message after Back, a reload and Forward" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    click_on "Connections"
+    click_on "github to deploys"
+    change_message
+    find_button("Save").double_click
+    assert_text "Updated github to deploys."
+    assert_equal [ sending("Saved not yet"), sending("Saved") ], connection.reload.versions.map(&:transform)
+
+    go_back
+    assert_selector ".output-message-body", exact_text: "Saved not yet"
+    assert_no_text "Updated github to deploys."
+    refresh
+    assert_selector ".output-message-body", exact_text: "Saved not yet"
+    go_back
+    assert_selector "h1", text: "Connections"
+    go_forward
+    assert_selector ".output-message-body", exact_text: "Saved not yet"
+  end
+
   test "a user changes the source of a connection, and deletes it" do
     connect_github sending("Paid")
     sign_in_as users(:one)
@@ -1989,6 +2030,11 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     def receive_payment
       sources(:shop).receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+    end
+
+    def change_message
+      find(".flow-gap", text: "Saved").send_keys " not yet"
+      assert_selector ".output-message-body", exact_text: "Saved not yet"
     end
 
     # The page gets its events once the test calls window.release.
