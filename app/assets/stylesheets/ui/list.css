@@ -45,12 +45,12 @@
   .list-title {
     font-weight: 600;
 
-    /* Large enough to tap, without moving what is around it. */
+    /* Large enough to tap, also with a name of one letter, without moving what is around it. */
     a,
     label {
       display: block;
-      margin-block: calc((var(--line-md) - var(--target-min)) / 2);
-      padding-block: calc((var(--target-min) - var(--line-md)) / 2);
+      margin: calc((var(--line-md) - var(--target-min)) / 2) calc(var(--space-8) * -1);
+      padding: calc((var(--target-min) - var(--line-md)) / 2) var(--space-8);
       color: inherit;
       text-decoration: none;
       cursor: pointer;

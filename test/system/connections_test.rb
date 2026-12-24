@@ -376,6 +376,11 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_equal %w[ alerts deploys ], Connection.paused.map { it.destination.name }.sort
       assert_current_path connections_path
       assert_no_selector ".alert"
+
+      find("button[aria-label='Resume and send 2, github to deploys']").click
+      assert_selector "a:focus", text: "github to deploys"
+      read_again
+      assert_equal rows, all(".list-item").map { it.rect.y }, "a row that was left moves the ones below it"
     end
   end
 
