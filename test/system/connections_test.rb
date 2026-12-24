@@ -823,6 +823,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-otherwise .flow-kinds", exact_text: "takes all but push"
     assert_selector ".flow-mark-no", count: 1
     assert_selector ".flow-otherwise .flow-case", text: "Skipped here: no Send"
+    within(".flow-otherwise") { click_on "Add a step here" }
+    click_on "Only continue if"
+    assert_selector ".flow-otherwise .flow-filter", text: "Skipped at the end: no Send"
+    assert_no_selector ".flow-otherwise .flow-case", text: "Skip"
+    within(".flow-otherwise") { click_on "Delete this step" }
     assert_selector ".output-status", text: "Skip · pull_request · closed"
 
     within(".flow-branch:not(.flow-otherwise)") { click_on "Add a field to the message" }

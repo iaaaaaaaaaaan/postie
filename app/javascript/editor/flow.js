@@ -74,7 +74,7 @@ export class FlowPane {
 
   // The nodes of one list of steps, with a + wherever a step can go in.
   steps(list, owner) {
-    const out = list.flatMap((step, i) => [ this.between(list, i, owner, step.id), this.node(step, list) ])
+    const out = list.flatMap((step, i) => [ this.between(list, i, owner, step.id), this.node(step, list, owner && !list.some(isEnd) && step === list.at(-1)) ])
     if (!list.some(isEnd)) out.push(this.between(list, list.length, owner, `end:${ownerKey(owner)}`))
     return out
   }
@@ -84,14 +84,15 @@ export class FlowPane {
       iconButton("plus", "Add a step here", { variant: "secondary", class: "flow-add", onclick: (e) => this.openAddMenu(e.currentTarget, list, index, owner) }))
   }
 
-  // The last line of a step, for how the run of the event ended there. A branch without a Send says that it skips every event.
+  // The last line of a step, for how the run of the event ended there. A branch without a Send says where it ends that it
+  // skips every event.
   end(key, skips = false) {
     const element = h("div", { class: "flow-end" })
     this.reg.ends[key] = { element, skips }
     return element
   }
 
-  node(step, list) {
+  node(step, list, skips) {
     const remove = iconButton("close", "Delete this step", { onclick: () => this.deleteStep(step, list) })
     let element
     if (step.type === "filter") {
@@ -101,7 +102,7 @@ export class FlowPane {
           h("h3", { class: "flow-title", text: "Only continue if" }),
           this.matchSelect(step), this.kindsNote(passing, (trace) => trace.steps[step.id]?.passed), this.headTools(this.addRuleButton(step), remove)),
         step.rules.length ? this.rules(step) : h("p", { class: "note", text: "No rules yet, so every event continues. Add a rule, or drop a field from Input here." }),
-        this.end(step.id))
+        this.end(step.id, skips))
       element.rulesOwner = step
     } else if (step.type === "send") {
       const sample = h("span", { class: "label" })
@@ -168,7 +169,7 @@ export class FlowPane {
     const box = h("div", { class: "surface flow-node flow-case", "data-step": c.id, "data-drop": "rules" },
       h("div", { class: "flow-head" }, tag(k ? "Else if" : "If"), label, this.matchSelect(c), this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id)), this.headTools(this.addRuleButton(c), remove)),
       c.rules.length ? this.rules(c) : h("p", { class: "note", text: "No rules yet, so this case takes no event. Add a rule, or drop a field from Input here." }),
-      this.end(c.id, !c.steps.some(isEnd)))
+      this.end(c.id, !c.steps.length))
     box.rulesOwner = c
     const element = h("div", { class: "flow-branch", "data-branch": c.id }, box, h("div", { class: "flow-branch-steps" }, this.steps(c.steps, c)))
     this.reg.steps[c.id] = box
@@ -181,7 +182,7 @@ export class FlowPane {
     const element = h("div", { class: "flow-branch flow-otherwise", "data-branch": key },
       h("div", { class: "surface flow-node flow-case", "data-step": key },
         h("div", { class: "flow-head" }, tag("Else"), h("h4", { class: "flow-title", text: "Everything else" }), this.kindsNote(taking, (trace) => trace.cases[route.id] === "otherwise")),
-        this.end(key, !route.otherwise.some(isEnd))),
+        this.end(key, !route.otherwise.length)),
       h("div", { class: "flow-branch-steps" }, this.steps(route.otherwise, { otherwise: route })))
     this.reg.branches.push({ element, route, index: route.cases.length })
     return element
@@ -636,11 +637,12 @@ export class FlowPane {
     for (const { element, skips } of Object.values(ends)) element.replaceChildren(...(skips ? [ tag("Skip") ] : []))
     if (!result) return
     const { step = Object.keys(trace.steps).at(-1), at } = trace.stop ?? {}
-    const last = this.flow.steps.at(-1)?.id
+    const route = this.flow.steps.find(({ type }) => type === "route")
+    const unsent = { end: this.flow.steps, otherwise: route?.otherwise, case: route?.cases.find(({ id }) => id === step)?.steps }[at]
     const [ key, state ] = result.status === "send" ? [ step, badge("sent") ]
       : result.status === "error" ? [ step, h("p", { class: "field-error" }, ...fault(`Error: ${result.message}`)) ]
       : at === "filter" ? [ step, badge("skipped", "Skipped here") ]
-      : at === "end" ? [ last, badge("skipped", "Skipped at the end: no Send") ]
+      : at === "end" || unsent.length ? [ unsent.at(-1)?.id, badge("skipped", "Skipped at the end: no Send") ]
       : [ at === "otherwise" ? `${step}:otherwise` : step, badge("skipped", "Skipped here: no Send") ]
     ;(ends[key] ?? ends.webhook).element.replaceChildren(state)
   }
