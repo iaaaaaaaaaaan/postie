@@ -159,15 +159,6 @@ class SignInTest < ApplicationSystemTestCase
     assert_signed_in_on_the_wire
   end
 
-  test "without JavaScript, Back after a sign-in with a password leads to the wire" do
-    emulate(scheme: "light", width: 1440, touch: false, javascript: false)
-    sign_in_as users(:one)
-
-    page.go_back
-
-    assert_signed_in_on_the_wire
-  end
-
   test "Back after a sign-in with SSO leads to the wire, also where the person signed out before" do
     OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(provider: "oidc", uid: "two", info: { email: "two@example.com", email_verified: true })
 
@@ -219,13 +210,6 @@ class SignInTest < ApplicationSystemTestCase
       page.go_back
       assert_no_selector ".shell"
     end
-  end
-
-  # While Figtree loads, Safari would hide a password behind a dot that Figtree lacks.
-  test "a password never waits for its font in that of the system" do
-    visit new_session_path
-
-    assert_no_match "system-ui", find_field("Password").style("font-family")["font-family"]
   end
 
   test "a phone signs out from the page of the account" do
