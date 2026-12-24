@@ -150,7 +150,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       show_pane "Transform", width
       fill_in "JavaScript", with: "return body.missing.value"
-      assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined"
+      assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined", wait: 10
       assert_design "code #{label}, with an error", lacking: [ "scroll regions" ]
     end
   end
@@ -1915,6 +1915,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Network.enable"
     cdp "Network.emulateNetworkConditions", offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1
     click_on "Create connection"
+    # On Linux, Puma does not run a request whose sender left before a thread took it.
+    Timeout.timeout(CATCH_UP) { sleep 0.05 until sources(:shop).connections.exists? }
     go_back
     assert_selector "h1", text: "Connections"
     cdp "Network.disable"
