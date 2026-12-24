@@ -1970,7 +1970,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     [ -> { refresh }, -> { visit "about:blank"; go_back } ].each do |leave|
       change_message
       # The driver answers a question of the browser by itself, so it would not show here.
-      assert evaluate_script("dispatchEvent(new Event('beforeunload', { cancelable: true }))"), "the page asks before it goes"
+      quiet = evaluate_script(<<~JS)
+        (() => {
+          const leaving = document.createEvent("BeforeUnloadEvent")
+          leaving.initEvent("beforeunload", false, true)
+          return dispatchEvent(leaving) && leaving.returnValue === ""
+        })()
+      JS
+      assert quiet, "the page asks before it goes"
       leave.call
       assert_selector ".output-message-body", exact_text: "Saved"
     end
