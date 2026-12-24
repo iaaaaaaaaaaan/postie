@@ -3,7 +3,8 @@ require "open3"
 
 class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
   GUARD = ".claude/hooks/ask-before-journey-changes.rb"
-  JOURNEY = "e2e/first_message_test.rb"
+  JOURNEYS = "test/system/journeys"
+  JOURNEY = "#{JOURNEYS}/first_message_test.rb"
 
   setup do
     @repository = File.realpath(Dir.mktmpdir)
@@ -11,17 +12,17 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
     { "user.name" => "Ada", "user.email" => "ada@example.com", "commit.gpgsign" => "false" }.each { |name, value| git "config", name, value }
     write "app/models/event.rb", "code\n"
     save "Begin"
-    { JOURNEY => "approved\n", "bin/e2e" => "run\n", ".claude/settings.json" => "{}\n", GUARD => Rails.root.join(GUARD).read }.each { |path, text| write path, text }
+    { JOURNEY => "approved\n", "test/system/events_test.rb" => "a test\n", ".claude/settings.json" => "{}\n", GUARD => Rails.root.join(GUARD).read }.each { |path, text| write path, text }
     save "Approve a journey"
     approve
   end
 
   teardown { FileUtils.remove_entry @repository }
 
-  test "an edit of an approved journey, its command or the guard asks first" do
+  test "an edit of an approved journey or the guard asks first" do
     git "worktree", "add", "--quiet", "-b", "feat/other", other = "#{@repository}/.claude/worktrees/other"
 
-    [ JOURNEY, "bin/e2e", ".claude/settings.json", GUARD ].each do |path|
+    [ JOURNEY, ".claude/settings.json", GUARD ].each do |path|
       assert_match path, question("Edit", file_path: "#{@repository}/#{path}")
       assert_match path, question("Write", file_path: path)
       assert_match path, question("Edit", file_path: "#{other}/#{path}", cwd: Dir.tmpdir)
@@ -29,11 +30,11 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
   end
 
   test "an edit of anything else asks nothing" do
-    write "e2e/second_test.rb", "a draft"
+    write "#{JOURNEYS}/second_test.rb", "a draft"
     git "init", "--quiet", elsewhere = "#{@repository}/tmp/elsewhere"
     write "tmp/elsewhere/#{JOURNEY}", "of another repository"
 
-    [ "app/models/event.rb", "e2e/second_test.rb", "e2e/new/third_test.rb", "#{elsewhere}/#{JOURNEY}", "/nowhere/#{JOURNEY}" ].each { |path| assert_nil question("Edit", file_path: path), path }
+    [ "app/models/event.rb", "test/system/events_test.rb", "#{JOURNEYS}/second_test.rb", "#{JOURNEYS}/new/third_test.rb", "#{elsewhere}/#{JOURNEY}", "/nowhere/#{JOURNEY}" ].each { |path| assert_nil question("Edit", file_path: path), path }
   end
 
   test "a journey that a shell command changed is asked about before it is sent on, however the command did it" do
@@ -43,12 +44,12 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
     git "switch", "--quiet", "main"
 
     [
-      "echo changed > #{JOURNEY}", "rm #{JOURNEY}", "git rm -q #{JOURNEY} && git commit -qm x", "git mv #{JOURNEY} e2e/renamed_test.rb", "chmod +x #{JOURNEY}",
+      "echo changed > #{JOURNEY}", "rm #{JOURNEY}", "git rm -q #{JOURNEY} && git commit -qm x", "git mv #{JOURNEY} #{JOURNEYS}/renamed_test.rb", "chmod +x #{JOURNEY}",
       "python3 - <<'PY'\np=\"#{JOURNEY}\"\ns=open(p).read().replace(\"approved\",\"changed\")\nopen(p,\"w\").write(s)\nPY\ngit commit -qam x",
       "F=#{JOURNEY}; perl -pi -e 's/approved/changed/' $F; git commit -qam x",
-      "grep -rl approved e2e app | xargs perl -pi -e 's/approved/changed/' && git add -A && git commit -qm x",
-      "echo changed > #{JOURNEY} && git add e2e && git restore --worktree --source=main e2e",
-      "echo changed > #{JOURNEY} && git commit -qam x && git restore --source=HEAD~1 --staged --worktree e2e",
+      "grep -rl approved test app | xargs perl -pi -e 's/approved/changed/' && git add -A && git commit -qm x",
+      "echo changed > #{JOURNEY} && git add test && git restore --worktree --source=main test",
+      "echo changed > #{JOURNEY} && git commit -qam x && git restore --source=HEAD~1 --staged --worktree test",
       "git checkout side -- . && git commit -qm x", "git cherry-pick side", "git merge -q side"
     ].each do |command|
       start = git("rev-parse", "HEAD")
@@ -76,11 +77,11 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
   end
 
   test "work that sends no changed journey on asks nothing" do
-    shell "echo 'a draft' > e2e/second_test.rb && git add e2e && git commit -qm 'Add e2e/second_test.rb'"
-    [ "git push", "gh pr create --body 'Adds e2e/second_test.rb'" ].each { |command| assert_nil question("Bash", command:), command }
+    shell "echo 'a draft' > #{JOURNEYS}/second_test.rb && git add test && git commit -qm 'Add #{JOURNEYS}/second_test.rb'"
+    [ "git push", "gh pr create --body 'Adds #{JOURNEYS}/second_test.rb'" ].each { |command| assert_nil question("Bash", command:), command }
 
     shell "echo changed > #{JOURNEY}"
-    [ "bin/e2e > out.txt 2>&1", "time bin/e2e", "cat #{JOURNEY}", "git diff -- e2e", "git commit -am x", "git stash push", "gh pr view 1" ].each { |command| assert_nil question("Bash", command:), command }
+    [ "bin/rails test #{JOURNEYS} > out.txt 2>&1", "time bin/rails test:system", "cat #{JOURNEY}", "git diff -- #{JOURNEYS}", "git commit -am x", "git stash push", "gh pr view 1" ].each { |command| assert_nil question("Bash", command:), command }
   end
 
   test "a branch that is older than a journey, took in how main changed it, or is on main by now asks nothing" do
