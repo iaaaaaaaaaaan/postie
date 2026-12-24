@@ -32,7 +32,7 @@ class SignInTest < ApplicationSystemTestCase
       without_mail do
         visit new_password_path
         assert_text "Postie cannot send mail."
-        assert_design "forgot password #{label}, without mail", lacking: [ "controls", "scroll regions" ]
+        assert_design "forgot password #{label}, without mail", lacking: [ "buttons", "controls", "scroll regions" ]
       end
 
       visit edit_password_path(users(:one).password_reset_token)
@@ -57,7 +57,8 @@ class SignInTest < ApplicationSystemTestCase
       assert_design "account #{label}", lacking: [ "controls", "scroll regions" ]
       visit users_path
 
-      click_on "Deactivate", match: :first
+      find("summary[title='Actions for no-password@example.com']").click
+      click_on "Deactivate"
       assert_text "Deactivated no-password@example.com."
       assert_design "users #{label}, with a notice", lacking: [ "controls", "scroll regions" ]
 

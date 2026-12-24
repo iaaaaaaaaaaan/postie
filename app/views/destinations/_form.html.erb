@@ -1,4 +1,4 @@
-<%# locals: (destination:, submit:) -%>
+<%# locals: (destination:, submit:, lead: true) -%>
 <% named = destination.new_record? && destination.name? %>
 <%= render "ui/alert", title: "#{destination.title} is off", body: destination.class.obstacle, tone: :warning if destination.class.obstacle %>
 <%= render "ui/panel" do %>
@@ -14,6 +14,6 @@
         <%= setup_field form, field, autofocus: named && field == destination.fields.first %>
       <% end %>
     <% end %>
-    <%= form.submit submit %>
+    <%= form.submit submit, variant: lead ? :primary : :secondary %>
   <% end %>
 <% end %>

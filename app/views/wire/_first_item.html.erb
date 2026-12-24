@@ -9,5 +9,5 @@
   <%= tag.p watch.looks.newest_first.first&.note unless watch.failing? %>
   <p>postie checks the URL every <%= minutes watch.every %>. To see an event now, send the newest item that is there already.</p>
   <div><%= another_event_control source %></div>
-  <%= ui_button "URL, checks and more", href: source_path(source), variant: :ghost %>
+  <%= link_to "URL, checks and more", source_path(source), class: "link" %>
 </section>

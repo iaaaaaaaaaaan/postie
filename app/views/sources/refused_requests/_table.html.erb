@@ -12,7 +12,7 @@
             refused_request.reason
           ] do %>
       <%= turbo_frame_tag refused_request, src: source_refused_request_path(source, refused_request), loading: :lazy, target: "_top", class: "stack" do %>
-        <div><%= ui_button "Open refused request #{refused_request.id}", href: source_refused_request_path(source, refused_request), size: :sm %></div>
+        <div><%= ui_button "Open refused request #{refused_request.id}", href: source_refused_request_path(source, refused_request) %></div>
       <% end %>
     <% end %>
   <% end %>

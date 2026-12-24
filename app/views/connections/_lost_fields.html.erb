@@ -5,9 +5,9 @@
   <div id="lost-fields" data-action="turbo:submit-end->transform-editor#closedAlarm">
     <% actions = capture do %>
       <% if moves %>
-        <%= ui_button use_instead(lost), size: :sm, data: { transform_editor_target: "fix", moves: moves.to_json, names: new_places(lost), action: "transform-editor#fix" } %>
+        <%= ui_button use_instead(lost), data: { transform_editor_target: "fix", moves: moves.to_json, names: new_places(lost), action: "transform-editor#fix" } %>
       <% end %>
-      <%= ui_button "Got it", href: lost_fields_path(ids: lost.map(&:id)), method: :delete, variant: (moves ? :ghost : :secondary), size: :sm %>
+      <%= ui_button "Got it", href: lost_fields_path(ids: lost.map(&:id)), method: :delete, variant: (moves ? :ghost : :secondary) %>
     <% end %>
     <%= render "ui/alert", title: missing_fields(lost, connection.source), tone: lost.all?(&:settled?) ? :success : :warning, actions:,
           body: safe_join([ shape_change(lost), " ", shape_effect(lost, who: "This message") ]) %>

@@ -80,6 +80,7 @@
   .list-actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: end;
     gap: var(--gap-item);
   }
 
@@ -94,16 +95,21 @@
     .list-status:empty {
       display: none;
     }
+
+    /* A menu is so small that it needs no line of its own. */
+    .list-item:has(> .list-actions > .menu) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      & > .list-actions {
+        grid-area: 1 / 2;
+      }
+    }
   }
 
   @media (width >= 768px) {
     .list {
       grid-template-columns: minmax(0, 1fr) auto auto;
       column-gap: var(--gap-section);
-    }
-
-    .list-actions {
-      justify-content: end;
     }
 
     .list-item > :last-child:has(> .badge) {

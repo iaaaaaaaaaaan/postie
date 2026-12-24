@@ -22,6 +22,7 @@ module UiHelper
     info: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM8 7.5V11M8 5v.01",
     menu: "M2.5 4h11M2.5 8h11M2.5 12h11",
     minus_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8h5",
+    more: "M4.25 8a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM8.75 8a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM13.25 8a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z",
     pause: "M5.5 3v10M10.5 3v10",
     play: "M4.5 2.5 13 8l-8.5 5.5Z",
     person: "M10.8 5.5a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0ZM2.5 14c0-3 2.5-5 5.5-5s5.5 2 5.5 5",
@@ -43,7 +44,16 @@ module UiHelper
     danger: "button-danger"
   }.freeze
 
+  # A button is md. In the header of a box and in the editor it is sm.
   BUTTON_SIZES = { sm: "button-sm", md: "button-md" }.freeze
+
+  # Before the words of a button: to make, to copy, to download, to send for real at once, and the way that a press leads.
+  # A badge has none of these, so a person tells what to press from what is.
+  BUTTON_ICONS = %i[ plus copy download destinations chevron_left chevron_right ].freeze
+
+  # What everybody knows without a word.
+  ICON_BUTTON_ICONS = %i[ close plus more copy download ].freeze
+  ICON_BUTTON_VARIANTS = BUTTON_VARIANTS.slice(:ghost, :secondary).freeze
 
   ALIGNMENTS = { start: "align-start", center: "align-center", end: "align-end" }.freeze
 
@@ -73,23 +83,32 @@ module UiHelper
     tag.svg(tag.path(d: ICONS.fetch(name)), class: "icon", viewBox: "0 0 16 16", width: 16, height: 16, **accessibility)
   end
 
-  def ui_button(label, href: nil, method: nil, variant: :secondary, size: :md, icon: nil, icon_only: false, **attrs)
-    raise ArgumentError, "icon_only needs an icon" if icon_only && icon.nil?
+  # The gallery says when to use which variant.
+  def ui_button(label, icon: nil, variant: :secondary, size: :md, **attrs)
+    ui_pressable safe_join([ (icon_among(BUTTON_ICONS, icon) if icon), tag.span(label) ].compact), **attrs,
+      class: token_list("button", BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), attrs[:class])
+  end
 
-    content = safe_join([ (ui_icon(icon) if icon), (tag.span(label) unless icon_only) ].compact)
-    attrs[:class] = token_list("button", BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), { "button-icon": icon_only }, attrs[:class])
-    attrs[:aria] = { label:, **attrs.fetch(:aria, {}) } if icon_only
+  def ui_icon_button(icon, label, variant: :ghost, size: :md, **attrs)
+    button = ui_pressable icon_among(ICON_BUTTON_ICONS, icon), **attrs, aria: { label:, **attrs.fetch(:aria, {}) },
+      class: token_list("button", "button-icon", ICON_BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), attrs[:class])
+    render("ui/tooltip", text: label) { button }
+  end
 
-    button =
-      if href.nil?
-        tag.button(content, type: "button", **attrs)
-      elsif method.nil? || method.to_sym == :get
-        link_to(content, href, attrs)
-      else
-        button_to(href, method:, form_class: "button-form", **attrs) { content }
-      end
+  # A button, a link, or a form with a button, by what a press does.
+  def ui_pressable(content, href: nil, method: nil, **attrs)
+    if href.nil?
+      tag.button(content, type: "button", **attrs)
+    elsif method.nil? || method.to_sym == :get
+      link_to(content, href, attrs)
+    else
+      button_to(href, method:, form_class: "button-form", **attrs) { content }
+    end
+  end
 
-    icon_only ? render("ui/tooltip", text: label) { button } : button
+  # The way back is a link, because it changes nothing.
+  def ui_back(label, href:, **attrs)
+    link_to safe_join([ ui_icon(:chevron_left), tag.span(label) ]), href, class: "link link-back", **attrs
   end
 
   def ui_badge(label, tone:, icon: nil)
@@ -104,4 +123,9 @@ module UiHelper
   def ui_chart_ceiling(maximum)
     (0..).lazy.flat_map { |power| [ 2, 4, 10 ].map { |step| step * 10**power } }.find { |ceiling| ceiling >= maximum }
   end
+
+  private
+    def icon_among(names, name)
+      names.include?(name) ? ui_icon(name) : raise(ArgumentError, "the icon #{name} is not one of #{names.to_sentence}")
+    end
 end

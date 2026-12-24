@@ -9,7 +9,7 @@
     ]) %>
 <%= render "changes/here", thing: @source %>
 
-<%= render "ui/panel", title: "Watched URL", actions: ui_button("Check now", href: watch_look_path(watch), method: :post, icon: :refresh, size: :sm) do %>
+<%= render "ui/panel", title: "Watched URL", actions: ui_button("Check now", href: watch_look_path(watch), method: :post, size: :sm) do %>
   <div class="stack">
     <%# Not at the top of the page, or the buttons would move from under the pointer. %>
     <% if watch.failing? || flash[:checked] %>

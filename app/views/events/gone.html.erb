@@ -2,5 +2,5 @@
 <%= render "ui/page_header", title: "Event #{params[:id]}" %>
 <%= render "ui/panel" do %>
   <%= render "ui/empty_state", icon: :events, title: "postie does not have this event.", body: "It keeps an event for #{Event::KEPT_FOR.inspect}, or until its source is deleted.",
-        action: ui_button("Back to the wire", href: root_path) %>
+        action: ui_back("Back to the wire", href: root_path) %>
 <% end %>

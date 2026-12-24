@@ -8,9 +8,14 @@
       <%= "postie tries again by itself." if delivery.state == :retrying %>
       Change what is wrong, and then send one more.
     </p>
+    <%# An answer is about the destination. A message that never went out is about the connection. %>
+    <% repairs = [ [ "Edit the connection", edit_connection_path(connection) ] ] %>
+    <% repairs << [ "Edit #{destination.name}", edit_destination_path(destination) ] unless delivery.state == :skipped %>
+    <% repairs.reverse! if delivery.last_attempt %>
     <div class="beacon-choices">
-      <%= ui_button "Edit #{destination.name}", href: edit_destination_path(destination), variant: delivery.last_attempt ? :primary : :secondary unless delivery.state == :skipped %>
-      <%= ui_button "Edit the connection", href: edit_connection_path(connection), variant: delivery.last_attempt ? :secondary : :primary %>
+      <% repairs.each_with_index do |(words, path), i| %>
+        <%= ui_button words, href: path, variant: i.zero? ? :primary : :secondary %>
+      <% end %>
       <%= another_event_control source %>
     </div>
   <% end %>

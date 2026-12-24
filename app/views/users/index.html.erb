@@ -1,5 +1,5 @@
 <% content_for :title, "Users" %>
-<%= render "ui/page_header", title: "Users", actions: safe_join([ changes_button("user"), (ui_button("Add user", href: new_user_path, icon: :plus, variant: :primary) unless Current.user.under_sso?) ]) %>
+<%= render "ui/page_header", title: "Users", actions: Current.user.under_sso? ? changes_button("user", variant: :secondary) : safe_join([ changes_button("user"), ui_button("Add user", href: new_user_path, icon: :plus) ]) %>
 
 <%= render "ui/panel" do %>
   <ul class="list">
@@ -7,16 +7,7 @@
       <li class="list-item">
         <%= render "users/name", user: %>
         <span><%= user_status user %></span>
-        <div class="list-actions">
-          <%= ui_button "Edit handles", href: edit_user_handles_path(user), size: :sm, aria: { label: "Edit handles of #{user.name}" } %>
-          <% unless user == Current.user || user.owner? || Current.user.under_sso? %>
-            <% if user.deactivated_at? %>
-              <%= ui_button "Reactivate", href: user_deactivation_path(user), method: :delete, size: :sm, aria: { label: "Reactivate #{user.name}" } %>
-            <% else %>
-              <%= ui_button "Deactivate", href: user_deactivation_path(user), method: :post, size: :sm, aria: { label: "Deactivate #{user.name}" } %>
-            <% end %>
-          <% end %>
-        </div>
+        <div class="list-actions"><%= render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items: user_actions(user) %></div>
         <% if user.handles.any? %>
           <dl class="list-details list-facts">
             <% user.handles.sort_by(&:position).each do |handle| %>

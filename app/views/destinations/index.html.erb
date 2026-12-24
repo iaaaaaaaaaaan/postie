@@ -1,6 +1,6 @@
 <% content_for :title, "Destinations" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
-<%= render "ui/page_header", title: "Destinations", actions: safe_join([ changes_button("destination"), ui_button("New destination", href: new_destination_path, icon: :plus, variant: :primary) ]) %>
+<%= render "ui/page_header", title: "Destinations", actions: list_actions("destination", @destinations, new_destination_path) %>
 
 <%= render "ui/panel" do %>
   <% if @destinations.any? %>
@@ -15,6 +15,6 @@
     </ul>
   <% else %>
     <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A destination is where postie sends: a Slack channel that receives messages, for example.",
-          action: (ui_button("See what comes first", href: root_path) unless first_run.over?) %>
+          action: first_of_list("destination", new_destination_path) %>
   <% end %>
 <% end %>

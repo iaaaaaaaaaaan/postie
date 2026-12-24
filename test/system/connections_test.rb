@@ -294,13 +294,13 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "[data-test=error]", text: "The test was refused\nSlack answered 404 Not Found. Nothing is at this URL."
   end
 
-  test "a user pauses and resumes a connection in the list" do
+  test "a user pauses a connection on its page, and resumes it in the list" do
     slack = start_slack
     destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
-    connect_github(sending("Hello"))
+    connection = connect_github(sending("Hello"))
     sign_in_as users(:one)
 
-    visit connections_path
+    visit edit_connection_path(connection)
     click_on "Pause"
     assert_text "New events wait here until you resume, each for up to 90 days."
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
@@ -312,14 +312,16 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".badge", text: "Paused · 2 held"
     click_on "Resume and send 2"
     assert_text "2 waiting, sending up to 1 a second."
+    assert_no_button "Resume"
+    assert_selector "a:focus", text: "github to deploys"
     perform_enqueued_jobs { Delivery.recover }
     assert_equal [ "Hello", "Hello" ], texts_sent_to(slack)
   end
 
   test "Resume takes the focus of Pause, and shows it to a person with a keyboard only" do
-    connect_github(sending("Hello"))
+    connection = connect_github(sending("Hello"))
     sign_in_as users(:one)
-    visit connections_path
+    visit edit_connection_path(connection)
     # Safari does this itself.
     execute_script <<~JS
       new MutationObserver(() => document.querySelector("[autofocus]")?.focus({ focusVisible: true })).observe(document.body, { childList: true, subtree: true })
@@ -333,12 +335,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "button[aria-label='Pause github to deploys']:focus-visible"
   end
 
-  test "a list that a person left right after Pause takes no focus after a link, so it opens at its top" do
-    connect_github(sending("Hello"))
+  test "a list that a person left right after Resume takes no focus after a link, so it opens at its top" do
+    connect_github(sending("Hello")).pause
     sign_in_as users(:one)
     visit connections_path
-    click_on "Pause"
-    assert_button "Resume"
+    click_on "Resume"
+    assert_no_button "Resume"
     click_on "Sources"
     assert_selector "h1", text: "Sources"
     execute_script <<~JS
@@ -358,22 +360,20 @@ class ConnectionsTest < ApplicationSystemTestCase
       %w[ alerts billing ].each { |name| Connection.create!(source: sources(:github), destination: Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
       2.times { sources(:github).events.create!(headers: {}, body: "{}") }
       emulate(scheme: "light", width:, touch:)
+      Connection.find_each(&:pause)
       sign_in_as users(:one)
-      billing = Connection.joins(:destination).find_by!(destinations: { name: "billing" })
 
-      [ [ "Pause github to billing", "Resume and send 2, github to billing" ], [ "Resume and send 2, github to billing", "Pause github to billing" ] ].each do |before, after|
-        visit connections_path
-        button = find("button[aria-label='#{before}']").rect
-        click = -> { page.driver.browser.action.move_to_location((button.x + button.width - 8).round, (button.y + button.height / 2).round).click.perform }
-        click.call
-        assert_selector "button[aria-label='#{after}']:focus"
-        click.call
+      visit connections_path
+      button = find("button[aria-label='Resume and send 2, github to billing']").rect
+      click = -> { page.driver.browser.action.move_to_location((button.x + button.width - 8).round, (button.y + button.height / 2).round).click.perform }
+      click.call
+      assert_selector "a:focus", text: "github to billing"
+      click.call
 
-        sleep 0.3
-        assert_empty Connection.paused - [ billing ]
-        assert_no_selector ".alert"
-        billing.reload.tap { before.start_with?("Pause") ? it.pause : it.resume }
-      end
+      sleep 0.3
+      assert_equal %w[ alerts deploys ], Connection.paused.map { it.destination.name }.sort
+      assert_current_path connections_path
+      assert_no_selector ".alert"
     end
   end
 
@@ -400,20 +400,20 @@ class ConnectionsTest < ApplicationSystemTestCase
   test "the list follows what others and destinations do, after a click in it too, and keeps the focus" do
     github = connect_github(sending("Hello"))
     shop = Connection.create!(source: sources(:shop), destination: github.destination, transform: sending("Hello"))
+    [ github, shop ].each(&:pause)
     sign_in_as users(:one)
     click_on "Connections"
     row = find("#row_connection_#{github.id}")
     place = row.rect.y
 
-    find("button[aria-label='Pause github to deploys']").click
+    find("button[aria-label='Resume, github to deploys']").click
     assert_selector ".shell-place", text: "1 of 2 paused", wait: CATCH_UP
-    shop.pause
+    github.reload.pause
     assert_selector ".badge", text: "Paused", count: 2, wait: CATCH_UP
-    assert_selector "button[aria-label='Resume, github to deploys']:focus"
+    assert_selector "a:focus", text: "github to deploys"
     assert_equal place, row.rect.y
 
     github.reload.resume
-    assert_selector "button:focus", exact_text: "Pause", wait: CATCH_UP
     go_down github
     assert_selector "#row_connection_#{github.id}", text: /Retrying · 3 held.*deploys down since/m, wait: CATCH_UP
     assert_text "shop to deploys"

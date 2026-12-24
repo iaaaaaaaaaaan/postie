@@ -9,5 +9,5 @@
   <%= form.email_field :email_address, required: true, autofocus: !sso, autocomplete: "username", value: params[:email_address] %>
   <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
   <%= form.submit "Sign in", variant: sso ? :secondary : :primary %>
-  <%= ui_button "Forgot password?", href: new_password_path %>
+  <%= link_to "Forgot password?", new_password_path, class: "link" %>
 <% end %>

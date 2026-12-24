@@ -45,6 +45,18 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".card-actions a[href=?]", root_path(cause_id: Cause.order(:id).first, anchor: "events"), "See the events"
   end
 
+  test "of several cards, the first one that can send again has the filled button" do
+    eng = connect(@github, "#eng")
+    [ @deploys, eng ].each { |connection| receive_event(@github, { connection => :failed }) }
+
+    get root_path
+    assert_equal [ [ "Send it again" ], [] ], cards.map { |card| card.css(".card-actions > form .button-primary").map { it.text.strip } }
+
+    @deploys.pause
+    get root_path
+    assert_equal [ [], [ "Send it again" ] ], cards.map { |card| card.css(".card-actions > form .button-primary").map { it.text.strip } }
+  end
+
   test "a card says what each kind of cause is about, and leads to the place of the repair" do
     endpoint = connect_endpoint("Billing API")
     receive_event(@github, { endpoint => :failed }).deliveries.sole.tap { |delivery| put_under(delivery, 401) }

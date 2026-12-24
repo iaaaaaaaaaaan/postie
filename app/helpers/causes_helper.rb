@@ -12,6 +12,11 @@ module CausesHelper
     problems.min_by(CARDS) { [ it.cause == chosen ? 0 : 1, it.state == :going ? 1 : 0, it.cause.id ] }
   end
 
+  # The card whose button is what to do now. The others wait for their turn, and what is down gets tries by itself.
+  def first_to_send(problems)
+    problems.sort_by { it.cause.id }.find { it.state == :failing && !it.checking? && it.obstacle.nil? }
+  end
+
   def problem_title(problem)
     cause, name = problem.cause, problem.target.name
     return "Sending #{number_with_delimiter problem.going} to #{name} again" if problem.state == :going

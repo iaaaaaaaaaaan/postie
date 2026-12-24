@@ -34,5 +34,5 @@
       <%= render "ui/code_block", title: "Or try it from a terminal", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
     </div>
   <% end %>
-  <%= ui_button "Name, signature check and more", href: source_path(source), variant: :ghost %>
+  <%= link_to "Name, signature check and more", source_path(source), class: "link" %>
 </section>

@@ -2,9 +2,9 @@
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
 <%= live_page :wire, class: "stack" do %>
-  <%= render "ui/page_header", title: "Connections", actions: safe_join([ changes_button("connection"), ui_button("New connection", href: new_connection_path, icon: :plus, variant: :primary) ]) %>
+  <%= render "ui/page_header", title: "Connections", actions: list_actions("connection", @connections, new_connection_path) %>
 
-  <%= render "ui/panel", footer: (pause_hint if @connections.any?) do %>
+  <%= render "ui/panel" do %>
     <% if @connections.any? %>
       <ul class="list">
         <% @connections.each do |connection| %>
@@ -13,9 +13,12 @@
           <li class="list-item" id="<%= dom_id connection, :row %>">
             <%# A frame, so a click changes this row alone, and the rows above it keep their place under the pointer. %>
             <%= turbo_frame_tag connection do %>
-              <%= link_to connection.name, edit_connection_path(connection), class: "list-title", data: { turbo_frame: "_top" } %>
+              <%= link_to connection.name, edit_connection_path(connection), class: "list-title",
+                    data: { turbo_frame: "_top", controller: ("focus-on-connect" if turbo_frame_request? && !connection.paused?) } %>
               <span class="list-status"><%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %></span>
-              <div class="list-actions"><%= render "connections/pause_button", connection:, backlog:, size: :sm, data: { controller: ("focus-on-connect" if turbo_frame_request?) } %></div>
+              <% if connection.paused? %>
+                <div class="list-actions"><%= render "connections/resume_button", connection:, backlog: %></div>
+              <% end %>
               <% if status %>
                 <p class="list-details list-status"><%= status[:words] %></p>
               <% end %>
@@ -26,7 +29,7 @@
       </ul>
     <% else %>
       <%= render "ui/empty_state", icon: :connections, title: "No connections yet", body: "A connection sends the events of a source to a destination.",
-            action: (ui_button("See what comes first", href: root_path) unless first_run.over?) %>
+            action: first_of_list("connection", new_connection_path) %>
     <% end %>
   <% end %>
 <% end %>

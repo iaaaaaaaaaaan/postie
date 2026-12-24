@@ -2,7 +2,7 @@
 
 <%= render "ui/shell", nav: sample_nav do %>
   <%= render "ui/page_header", title: "Events", actions: safe_join([
-        ui_button("Refresh", href: components_explorer_path, icon: :refresh, icon_only: true),
+        ui_icon_button(:plus, "Add a view", variant: :secondary),
         render("components/export_dialog"),
         ui_button("All components", href: components_path)
       ]) %>
@@ -16,7 +16,7 @@
 
   <%= render "ui/panel",
         title: "Events received",
-        actions: render("ui/menu", title: "30 minutes", icon: :clock, align: :end, items: sample_menu_items("30 minutes", "1 hour", "3 hours")),
+        actions: render("ui/menu", title: "30 minutes", align: :end, items: sample_menu_items("30 minutes", "1 hour", "3 hours")),
         footer: "1,018 events in 24 hours" do %>
     <%= render "ui/bar_chart", title: "Events received every 30 minutes", bars: ComponentsHelper::SAMPLE_BARS, x_label_every: 8 %>
   <% end %>

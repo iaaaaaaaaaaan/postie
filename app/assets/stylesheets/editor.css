@@ -493,27 +493,14 @@
     }
   }
 
+  /* On the line of the flow, a round one looks like a stop. */
   .button.flow-add {
-    min-block-size: var(--target-min);
-    min-inline-size: var(--target-min);
-    border-color: var(--color-border-control);
     border-radius: var(--radius-full);
-    background: var(--color-raised);
     color: var(--color-text-muted);
 
     &:hover {
-      background: var(--color-hover);
       color: var(--color-text);
     }
-  }
-
-  /* Buttons and fields in the flow are as small as a target may be, and grow on a touchscreen. */
-  .flow .button-sm {
-    min-block-size: var(--target-min);
-  }
-
-  .flow .button-icon.button-sm {
-    min-inline-size: var(--target-min);
   }
 
   .flow-end:empty {
@@ -693,8 +680,10 @@
         flex-wrap: wrap;
       }
 
+      /* In the middle of the first line, whose fields are less high. */
       & > .button {
         order: 1;
+        margin-block: calc((var(--target-min) - var(--control-sm)) / 2);
       }
 
       & > .flow-left-box {
@@ -833,6 +822,21 @@
     gap: var(--gap-item);
   }
 
+  /* A text and its tools go to the next line together. A text with one tool has 224px at least. */
+  .flow-send-field {
+    display: flex;
+    flex: 1 1 calc(var(--space-224) + var(--gap-item) + var(--control-sm));
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-item);
+    min-inline-size: 0;
+
+    /* The only text of a step has three tools, which leave it the 212px of .flow-text. */
+    .flow-send-label + & {
+      flex-basis: var(--space-320);
+    }
+  }
+
   .flow-send-label {
     display: grid;
 
@@ -928,7 +932,7 @@
   }
 
   .flow-text {
-    flex: 1 1 var(--space-224);
+    flex: 1 1 calc(var(--space-224) - var(--space-12));
     min-inline-size: 0;
     padding: var(--inset-4) var(--inset-8);
     border: 1px solid var(--color-border-control);
@@ -1414,6 +1418,7 @@
 
     & > .button {
       flex: none;
+      margin-block: calc((var(--target-min) - var(--control-sm)) / 2);
       margin-inline-start: auto;
     }
   }

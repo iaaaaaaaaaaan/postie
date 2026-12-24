@@ -3,25 +3,64 @@
 <% long_url = "https://postie.example/webhooks/#{"0f7c1b9a4d2e" * 10}" %>
 
 <%= render "ui/shell", nav: sample_nav, needs: sample_needs do %>
-  <%= render "ui/page_header", title: "Components", actions: ui_button("Open the event explorer", href: components_explorer_path, variant: :primary) %>
+  <%= render "ui/page_header", title: "Components", actions: ui_button("Open the event explorer", href: components_explorer_path) %>
 
   <%= render "components/section", title: "Buttons" do %>
-    <% UiHelper::BUTTON_SIZES.each_key do |size| %>
-      <div class="gallery-row">
-        <% UiHelper::BUTTON_VARIANTS.each_key do |variant| %>
-          <%= ui_button variant.to_s.humanize, variant:, size: %>
+    <p>A button is 36px high. In the header of a box and in the editor it is 28px. On a touchscreen both are 44px. Buttons side by side have one height.</p>
+    <%= render "ui/panel" do %>
+      <ul class="list">
+        <% ComponentsHelper::BUTTON_USES.each do |variant, (use, *samples)| %>
+          <li class="list-item">
+            <div>
+              <p class="list-title"><%= variant.to_s.humanize %></p>
+              <p><%= use %></p>
+            </div>
+            <% UiHelper::BUTTON_SIZES.keys.reverse.zip(samples) do |size, labels| %>
+              <div class="gallery-row">
+                <% labels.each do |label| %>
+                  <%= ui_button label, variant:, size: %>
+                <% end %>
+              </div>
+            <% end %>
+          </li>
         <% end %>
-        <%= ui_button "With icon", icon: :plus, size: %>
-        <%= ui_button "Refresh", icon: :refresh, icon_only: true, size: %>
-        <%= ui_button "Disabled", disabled: true, size: %>
-        <%= ui_button "Disabled primary", variant: :primary, disabled: true, size: %>
-      </div>
+      </ul>
     <% end %>
+    <p>Four icons stand before words, each for one thing: to make, to copy, to download, and to send for real at once. No badge has one of them.</p>
     <div class="gallery-row">
-      <%= ui_button "Link", href: components_explorer_path %>
-      <%= ui_button "Form", href: components_path, method: :post %>
+      <% ComponentsHelper::BUTTON_ICON_USES.each do |icon, label| %>
+        <%= ui_button label, icon: %>
+      <% end %>
       <%= ui_button long_text, icon: :plus %>
     </div>
+    <div class="gallery-row">
+      <%= ui_button "Disabled", disabled: true %>
+      <%= ui_button "Disabled primary", variant: :primary, disabled: true %>
+      <%= ui_button "Link", href: components_explorer_path %>
+      <%= ui_button "Form", href: components_path, method: :post %>
+    </div>
+  <% end %>
+
+  <%= render "components/section", title: "Icon buttons" do %>
+    <%= render "ui/panel" do %>
+      <ul class="list">
+        <% ComponentsHelper::ICON_BUTTON_USES.each do |variant, (use, samples)| %>
+          <li class="list-item">
+            <div>
+              <p class="list-title"><%= variant.to_s.humanize %></p>
+              <p><%= use %></p>
+            </div>
+            <% UiHelper::BUTTON_SIZES.keys.reverse.each do |size| %>
+              <div class="gallery-row">
+                <% samples.each do |icon, label| %>
+                  <%= ui_icon_button icon, label, variant:, size: %>
+                <% end %>
+              </div>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
   <% end %>
 
   <%= render "components/section", title: "Badges and delivery statuses" do %>
@@ -43,17 +82,17 @@
     <% UiHelper::TONES.each_key do |tone| %>
       <%= render "ui/alert", title: "#{tone.to_s.humanize} alert", body: "Postie posted 3 of 4 deliveries to Slack.", tone: %>
     <% end %>
-    <%= render "ui/alert", title: long_text, body: long_url, tone: :warning, actions: safe_join([ ui_button("Use the new field instead", size: :sm), ui_button("Got it", variant: :ghost, size: :sm) ]) %>
+    <%= render "ui/alert", title: long_text, body: long_url, tone: :warning, actions: safe_join([ ui_button("Use the new field instead"), ui_button("Got it", variant: :ghost) ]) %>
   <% end %>
 
   <%= render "components/section", title: "Cards" do %>
     <%= render "ui/card", id: "card-failing", title: "#deploys does not take what postie sends", tone: :danger,
-          actions: safe_join([ ui_button("Send all 12 again", variant: :primary, icon: :refresh), ui_button("Edit #deploys"), ui_button("No longer needed", variant: :ghost) ]) do %>
+          actions: safe_join([ ui_button("Send all 12 again", icon: :destinations, variant: :primary), ui_button("Edit #deploys"), ui_button("No longer needed", variant: :ghost) ]) do %>
       <p><strong>12 deliveries failed</strong> since 09:12, the newest 4 min ago.</p>
       <p class="card-muted">Repair it there or in postie.</p>
       <p class="card-verdict">One goes first. Once it arrived, the other 11 follow.</p>
     <% end %>
-    <%= render "ui/card", id: "card-down", title: long_text, tone: :warning, icon: :refresh, actions: ui_button("Try it now", variant: :primary, icon: :refresh) do %>
+    <%= render "ui/card", id: "card-down", title: long_text, tone: :warning, icon: :refresh, actions: ui_button("Try it now", icon: :destinations) do %>
       <p><%= long_url %></p>
     <% end %>
     <%= render "ui/card", id: "card-recovered", title: "#deploys delivers again", tone: :success do %>
@@ -97,13 +136,17 @@
 
   <%= render "components/section", title: "Menus, dialog and tooltips" do %>
     <div class="gallery-row">
-      <%= render "ui/menu", title: "Time range", icon: :clock, items: sample_menu_items("Last 24 hours", "Last 7 days", "Last 30 days") %>
+      <%= render "ui/menu", title: "Time range", items: sample_menu_items("Last 24 hours", "Last 7 days", "Last 30 days") %>
       <%= render "ui/menu", title: "Actions", items: [
             { label: "Open the explorer", href: components_explorer_path },
             { label: "Resend the event" },
             { label: long_text },
             { label: long_url },
             { label: "Delete the event", href: components_path, method: :delete }
+          ] %>
+      <%= render "ui/menu", title: "Actions for deploys", more: true, items: [
+            { label: "Edit handles", href: components_explorer_path },
+            { label: "Deactivate", href: components_path, method: :post }
           ] %>
       <%= render "components/export_dialog" %>
       <% UiHelper::ALIGNMENTS.each_key do |align| %>
@@ -137,7 +180,7 @@
   <%= render "components/section", title: "Panel and bar chart" do %>
     <%= render "ui/panel",
           title: "Events received",
-          actions: ui_button("Refresh", size: :sm, icon: :refresh),
+          actions: ui_button("All events", size: :sm),
           footer: "1,018 events in 24 hours" do %>
       <%= render "ui/bar_chart", title: "Events received every 30 minutes", bars: ComponentsHelper::SAMPLE_BARS, x_label_every: 10 %>
     <% end %>

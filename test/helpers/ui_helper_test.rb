@@ -10,21 +10,26 @@ class UiHelperTest < ActionView::TestCase
     assert_select form, "input[name=_method][value=delete]"
   end
 
-  test "an icon-only button keeps its label as its name and as a tooltip" do
-    button = fragment(view.ui_button("Refresh", icon: :refresh, icon_only: true))
+  test "an icon button has its label as its name and as a tooltip" do
+    button = fragment(view.ui_icon_button(:close, "Close"))
 
-    assert_select button, "button[aria-label=Refresh]", text: ""
-    assert_select button, ".tooltip-text", text: "Refresh"
+    assert_select button, "button[aria-label=Close]", text: ""
+    assert_select button, ".tooltip-text", text: "Close"
   end
 
-  test "an icon-only button without an icon raises" do
-    assert_raises(ArgumentError) { view.ui_button("Refresh", icon_only: true) }
+  test "a button has no icon off its list, and none that a badge has" do
+    assert_raises(ArgumentError) { view.ui_button("Check now", icon: :refresh) }
+    assert_raises(ArgumentError) { view.ui_icon_button(:refresh, "Check now") }
+
+    of_badges = [ UiHelper::TONES, UiHelper::STATUSES, ConnectionsHelper::HOLDS, WireHelper::HEALTHS ].flat_map { |looks| looks.values.pluck(:icon) }
+    assert_empty of_badges & (UiHelper::BUTTON_ICONS | UiHelper::ICON_BUTTON_ICONS)
   end
 
   test "an unknown name raises" do
     assert_raises(KeyError) { view.ui_icon(:missing) }
     assert_raises(KeyError) { view.ui_button("Save", variant: :missing) }
     assert_raises(KeyError) { view.ui_button("Save", size: :missing) }
+    assert_raises(KeyError) { view.ui_icon_button(:close, "Close", variant: :primary) }
     assert_raises(KeyError) { view.ui_badge("New", tone: :missing) }
     assert_raises(KeyError) { view.ui_status(:missing) }
   end

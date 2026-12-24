@@ -1,5 +1,5 @@
 <% content_for :title, "Your account" %>
-<%= render "ui/page_header", title: "Your account", actions: ui_button("Sign out", href: session_path, method: :delete, icon: :sign_out) %>
+<%= render "ui/page_header", title: "Your account", actions: ui_button("Sign out", href: session_path, method: :delete) %>
 
 <%= render "ui/panel" do %>
   <%= render "users/name", user: Current.user %>

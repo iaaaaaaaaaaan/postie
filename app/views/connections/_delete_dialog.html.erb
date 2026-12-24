@@ -4,7 +4,7 @@
       title: "Delete this connection?",
       trigger: delete_button(connection),
       footer: safe_join([
-        ui_button("Cancel", data: { action: "dialog#close" }),
+        ui_button("Cancel", variant: :ghost, data: { action: "dialog#close" }),
         ui_button("Delete connection", href: connection_path(connection), method: :delete, variant: :danger)
       ]) do %>
   <p>This also deletes its deliveries. New events no longer go through it.</p>

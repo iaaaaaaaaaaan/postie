@@ -30,6 +30,15 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".empty-state", /No destinations yet.*receives messages/m
     assert_select ".empty-state a[href=?]", root_path, "See what comes first"
     assert_select "a[href=?]", new_destination_path
+    assert_select ".page-header a", false
+  end
+
+  test "an empty list still leads to what became of its destinations" do
+    Current.set(actor: users(:one)) { Destination.find_each(&:destroy!) }
+
+    get destinations_path
+
+    assert_select ".page-header a[href=?]", changes_path(at: "destination"), "Changes"
   end
 
   test "create adds a destination" do

@@ -1,12 +1,12 @@
-<%# locals: (problem:) -%>
+<%# locals: (problem:, first:) -%>
 <% cause, going = problem.cause, problem.state == :going %>
 <% actions = capture do %>
   <% if problem.checking? %>
-    <%= ui_button "Sending one…", icon: :refresh, disabled: true %>
+    <%= ui_button "Sending one…", disabled: true %>
   <% elsif problem.obstacle == :paused %>
     <%= problem_resume problem %>
   <% elsif problem.obstacle.nil? %>
-    <%= ui_button send_rest_label(problem), href: cause_check_path(cause), method: :post, variant: :primary, icon: :refresh, data: { turbo_submits_with: "Sending one…" } %>
+    <%= ui_button send_rest_label(problem), href: cause_check_path(cause), method: :post, icon: :destinations, variant: first ? :primary : :secondary, data: { turbo_submits_with: "Sending one…" } %>
   <% end %>
   <%= problem_repair problem %>
   <% if problem.failed.positive? %>

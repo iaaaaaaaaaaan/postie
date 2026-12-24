@@ -14,6 +14,13 @@
     }
   }
 
+  .empty-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--gap-item);
+  }
+
   .empty-state-title {
     color: var(--color-text);
     font-size: var(--text-xl);

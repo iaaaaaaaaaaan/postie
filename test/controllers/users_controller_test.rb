@@ -182,7 +182,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   private
     def listed_users
       css_select(".list-item").map do |user|
-        [ user.at_css(".list-title").text, user.at_css(".badge").text, user.css(".button").map(&:text) ]
+        [ user.at_css(".list-title").text, user.at_css(".badge").text, user.css(".menu-item").map(&:text) ]
       end
     end
 end

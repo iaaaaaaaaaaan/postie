@@ -30,6 +30,21 @@ module ComponentsHelper
     "Deliveries started to fail" => [ [ 4, 0, 1 ], [ 6, 0, 0 ], [ 5, 0, 2 ], [ 7, 0, 0 ], [ 3, 2, 0 ], [ 1, 5, 0 ], *[ [ 0, 6, 1 ] ] * 6 ]
   }.transform_values { |bars| bars.map { |bar| Wire::Strip::Bar.new(*bar) } }.freeze
 
+  # When to use which button, with samples in both sizes. The last word on something is never small.
+  BUTTON_USES = {
+    primary: [ "What to do now. A screen has one or none, and an open dialog can have one more.", [ "Save" ], [ "Save" ] ],
+    secondary: [ "What else there is to do here. Alone, it still looks like a button.", [ "Edit" ], [ "All events" ] ],
+    ghost: [ "What a person seldom wants, or the way out. It is always beside another button.", [ "Changes", "Delete" ], [ "Got it" ] ],
+    danger: [ "The last word on what nobody can take back. It is always in a dialog.", [ "Delete connection" ], [] ]
+  }.freeze
+
+  ICON_BUTTON_USES = {
+    ghost: [ "What everybody knows without a word. Its name is in the tooltip and for a screen reader.", { more: "More", close: "Close", plus: "Add" } ],
+    secondary: [ "The same, beside a field or a button with a border.", { download: "Download", copy: "Copy" } ]
+  }.freeze
+
+  BUTTON_ICON_USES = { plus: "New connection", copy: "Copy", download: "Download", destinations: "Send test" }.freeze
+
   EVENT_COLUMNS = [
     { label: "Received", href: "?sort=received_at", sort: :descending },
     { label: "Status", href: "?sort=status" },

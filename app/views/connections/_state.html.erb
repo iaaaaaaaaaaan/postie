@@ -8,5 +8,9 @@
     <%= status ? status[:words] : flow_in_words(connection) %>
     <%= pause_hint unless connection.paused? %>
   </p>
-  <%= render "connections/pause_button", connection:, backlog:, size: :sm, data: { controller: ("focus-on-connect" if turbo_frame_request?) } %>
+  <% if connection.paused? %>
+    <%= render "connections/resume_button", connection:, backlog: %>
+  <% else %>
+    <%= ui_button "Pause", href: connection_pause_path(connection), method: :post, aria: { label: "Pause #{connection.name}", describedby: "pause-hint" }, data: { controller: ("focus-on-connect" if turbo_frame_request?) } %>
+  <% end %>
 <% end %>

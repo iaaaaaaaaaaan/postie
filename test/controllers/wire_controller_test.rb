@@ -366,7 +366,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_select ".wire-note.tone-danger", 3
     assert_select ".wire-note.tone-danger", /postie cannot read the URL of a\. Nothing is at this URL/
-    assert_select ".strips-more", "1 more in Sources"
+    assert_select ".link[href=?]", sources_path, "1 more in Sources"
 
     get sources_path
     assert_select ".shell-place", /4 of 6 unreadable/

@@ -5,5 +5,7 @@
   <% if body %>
     <p class="empty-state-body"><%= body %></p>
   <% end %>
-  <%= action %>
+  <% if action %>
+    <div class="empty-state-actions"><%= action %></div>
+  <% end %>
 </div>
