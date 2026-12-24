@@ -1,14 +1,7 @@
-require "fileutils"
-require "net/http"
-require "pg"
-require "securerandom"
-require "socket"
-require "tmpdir"
-require "uri"
-require_relative "../test/test_helpers/fake_slack"
+require "test_helpers/fake_slack"
 
 # A postie as bin/dev runs it, with databases of its own, the owner that db/seeds.rb creates, and a stand-in for Slack.
-class Postie
+class RunningPostie
   OWNER_EMAIL = "admin@example.com"
   OWNER_PASSWORD = "postie-development"
   DATABASE_SERVER = URI(ENV.fetch("DATABASE_URL", "postgres://postgres:postgres@localhost:5433"))
@@ -46,7 +39,7 @@ class Postie
   private
     # Each command leads a process group, so what it forks, as the job workers, ends with it.
     def start(*command)
-      @process = spawn(environment, "bin/rails", *command, [ :out, :err ] => [ log, "a" ], pgroup: true)
+      @process = spawn(environment, "bin/rails", *command, [ :out, :err ] => [ log, "a" ], pgroup: true, chdir: Rails.root.to_s)
     end
 
     def stop_process
@@ -99,5 +92,7 @@ class Postie
 
     def fail_with(reason)
       raise "#{reason}:\n#{File.readlines(log).grep_v(/\A\s+from /).last(30).join}"
+    ensure
+      stop
     end
 end

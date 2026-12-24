@@ -1,5 +1,5 @@
-# Asks the user before a coding agent changes a user journey that they approved, the command that runs the journeys, or
-# this guard. A file is approved once it is on main, so a new journey can be written and run without a question.
+# Asks the user before a coding agent changes a user journey that they approved, or this guard. A file is approved once it
+# is on main, so a new journey can be written and run without a question.
 #
 # An edit is asked about before it happens. A shell command can change a file in more ways than its text tells, so what
 # one did is asked about before it leaves this computer, with a push or a pull request.
@@ -8,7 +8,7 @@ require "open3"
 
 Encoding.default_external = Encoding.default_internal = Encoding::UTF_8
 
-GUARDED = %w[ e2e bin/e2e .claude/hooks .claude/settings.json ]
+GUARDED = %w[ test/system/journeys .claude/hooks .claude/settings.json ]
 SENDS = /\bgit\b(?![^;&|\n]*\sstash\b)[^;&|\n]*\spush\b|\bgh\s+pr\s+(?:create|merge|ready)\b/
 
 def git(directory, *arguments)
