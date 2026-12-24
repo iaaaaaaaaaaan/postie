@@ -31,6 +31,14 @@ class OpenPagesTest < ActionCable::TestCase
     end
   end
 
+  test "a failure that a person lets go of is a signal to the wire and to the page of its event" do
+    receive_event(sources(:github), { connect(sources(:github)) => :failed })
+
+    assert_broadcasts("wire", 1) do
+      assert_broadcasts(Event.last.to_gid_param, 1) { Delivery.failed.dismiss(by: users(:one)) }
+    end
+  end
+
   test "a field that is gone, and that a person knows of, is a signal to the wire" do
     connection = connect(sources(:github))
 
