@@ -214,7 +214,7 @@ bin/kamal app exec --primary --reuse "bin/rails db:seed"
 
 ## Develop
 
-`compose.dev.yaml` runs PostgreSQL, and a mock SSO provider on request, for development only. Production never uses it. `bin/setup` needs Docker, pnpm, and the Node.js version in `.node-version`. It installs the CSS linter with pnpm.
+`compose.dev.yaml` runs PostgreSQL, and a mock SSO provider on request, for development only. Production never uses it. `bin/setup` needs Docker, and `bin/ci` also needs the Node.js version in `.node-version` for the ERB linter.
 
 ```sh
 bin/setup   # starts PostgreSQL in Docker, prepares the databases, creates a user, and runs postie at http://localhost:3000

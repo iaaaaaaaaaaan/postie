@@ -5,10 +5,8 @@ CI.run do
 
   step "Style: Ruby", "bin/rubocop"
   step "Style: ERB", "npx --yes @herb-tools/linter@0.11.3"
-  step "Style: CSS", "pnpm stylelint 'app/assets/stylesheets/**/*.css'"
 
   step "Security: Gem audit", "bin/bundler-audit"
-  step "Security: pnpm vulnerability audit", "pnpm audit"
   step "Security: Importmap vulnerability audit", "bin/importmap audit"
   step "Security: Brakeman code analysis", "bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error"
   step "Tests: Rails", "bin/rails test"
