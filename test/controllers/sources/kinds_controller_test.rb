@@ -19,6 +19,17 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
     assert_equal before, source.slice(:id, :token, :verify_token)
   end
 
+  test "after an update, the wire says nothing of a check that the service before made" do
+    @source.update!(kind: "dropbox")
+    @source.check_url
+    get root_path
+    assert_select ".beacon .alert", /Dropbox checked this URL/
+
+    change_to "github"
+    get root_path
+    assert_select ".beacon", { text: /checked this URL/, count: 0 }
+  end
+
   test "update keeps a name that a person gave" do
     @source.update!(name: "Shop payments")
 

@@ -131,6 +131,24 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon a", text: "deploys", count: 0
   end
 
+  test "the first event leaves the room of the line that waited for it, whichever name it gives the source" do
+    body = JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
+    Source.destroy_all
+
+    [ { name: Source::FIRST_NAME }, { name: "Shop orders" }, { name: "Stripe", kind: "stripe" } ].each do |attributes|
+      [ ->(source) { source.receive(Webhook.new(body:)) }, ->(source) { source.paste(body, by: users(:one)) } ].each do |arrive|
+        source = Source.create!(attributes)
+        get root_path
+        waited = css_select(".beacon-waits [role=status]").text
+        arrive.call(source)
+        get root_path
+
+        assert_select ".beacon-news [aria-hidden]", waited
+        source.destroy!
+      end
+    end
+  end
+
   test "a first connection offers the event that came before it, and the wire says what becomes of it" do
     connection = connect(@github)
     event = receive_event(@github, name: "push")

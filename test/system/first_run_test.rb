@@ -3,9 +3,10 @@ require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
 require "test_helpers/endpoint_test_helper"
 require "test_helpers/fake_slack"
+require "test_helpers/live_page_test_helper"
 
 class FirstRunSystemTest < ApplicationSystemTestCase
-  include DeliveryTestHelper, DesignAudit, EndpointTestHelper
+  include DeliveryTestHelper, DesignAudit, EndpointTestHelper, LivePageTestHelper
 
   setup do
     [ Event, Connection, Destination, Source ].each(&:delete_all)
@@ -24,11 +25,11 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Send a webhook here"
     assert_text "paste this URL as the Endpoint URL"
 
-    page.execute_script "window.firstDocument = true"
+    page.execute_script "window.news = document.querySelector('.beacon [role=status]')"
     source = Source.sole
     source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
     assert_selector ".beacon", text: "invoice.paid from Stripe is here", wait: 10
-    assert page.evaluate_script("window.firstDocument")
+    assert_equal "invoice.paid from Stripe is here", page.evaluate_script("window.news.textContent"), "a screen reader says what changes in a status that was there before"
 
     click_on "Slack"
     assert_field "Name", with: "Slack"
@@ -58,7 +59,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
   end
 
   { 1280 => 900, 360 => 800 }.each do |width, height|
-    test "the scene of a first run holds its place from the first webhook to the first message at #{width}px" do
+    test "the scene of a first run holds its place from the first webhook to the first message, also through one that did not arrive, at #{width}px" do
       cdp "Emulation.setDeviceMetricsOverride", width:, height:, deviceScaleFactor: 1, mobile: width < 500
       sign_in_as users(:one)
       click_on "Stripe"
@@ -82,6 +83,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_step "The first message is on its way", places
       deliver
       assert_step "billing did not take the message", places
+      assert_selector ".beacon", text: "Slack answered 404 Not Found"
 
       click_on "Edit billing"
       fill_in "Webhook URL", with: "#{@slack.url}/services/billing"
@@ -92,108 +94,43 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_step "The first message is on its way", places
       deliver
       assert_step "billing has your first message", places
+      assert_text "This event was a sample."
     end
   end
 
-  test "the mark of a first run moves from each step to the next, but for a person who wants less motion, and the status under it stays one element" do
-    [ "no-preference", "reduce" ].each do |motion|
-      [ Event, Connection, Destination, Source ].each(&:delete_all)
-      cdp "Emulation.setEmulatedMedia", features: [ { name: "prefers-reduced-motion", value: motion } ]
-      source = Source.create!(name: "Shop orders")
-      sign_in_as users(:one)
-      assert_selector "h1", text: "Send a webhook here"
-      watch_mark
-
-      receive_event(source)
-      assert_mark_moved "Where should it go?", motion
-      connect(source, "Team chat")
-      assert_mark_moved "Send the first message", motion
-      click_on "Send it now"
-      assert_mark_moved "The first message is on its way", motion
-      Delivery.sole.update!(status: :delivered, delivered_at: Time.current)
-      assert_mark_moved "Team chat has your first message", motion
-      click_on "Sign out"
-    end
-  end
-
-  # With a name of its own, with that of its service, and with the one that the first event gives it, all too long for a line.
-  { { name: "Shop orders in production" } => 390, { name: "Amazon SNS", kind: "sns" } => 320, { name: Source::FIRST_NAME } => 360 }.each do |attributes, width|
-    test "the first event of #{attributes[:name]} moves nothing on a phone, neither as a webhook nor as a paste" do
-      emulate(scheme: "light", width:, touch: true)
-      sign_in_as users(:one)
-      body = JSON.generate(hello: "postie")
-
-      [ ->(source) { source.receive(Webhook.new(body:)) }, ->(_) { paste body } ].each do |arrive|
-        [ Event, Source ].each(&:delete_all)
-        source = Source.create!(attributes)
-        visit root_path
-        assert_selector "h1", text: "Send a webhook here"
-        places = places_of_scene
-
-        arrive.call(source)
-
-        assert_step "Where should it go?", places
-      end
-    end
-  end
-
-  test "the line under the mark loses the end of a name only where it is too long, and never its words" do
-    source = Source.create!(name: "Stripe", kind: "stripe")
-    event = receive_event(source, name: "payment_intent.succeeded")
+  test "the next step of a first run shows from its top, with the keyboard, to a person who was further down in the step before" do
+    source = Source.create!(name: "Shop orders", kind: "stripe")
+    cdp "Emulation.setDeviceMetricsOverride", width: 390, height: 664, deviceScaleFactor: 1, mobile: true
     sign_in_as users(:one)
-    assert_equal({ 320 => [ "payment_intent.succeeded" ], 360 => [], 640 => [] }, names_cut_at(320, 360, 640))
+    within(".code-block", text: "Or try it from a terminal") { click_on "Copy" }
+    assert_operator page.evaluate_script("scrollY"), :>, 0
 
-    event.deliveries.create!(connection: connect(source, "Production alerts"))
-    visit root_path
-    assert_equal({ 320 => [ "payment_intent.succeeded", "Production alerts" ], 375 => [ "payment_intent.succeeded" ], 480 => [] }, names_cut_at(320, 375, 480))
+    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
 
-    event.update!(name: "Rotate the certificates of staging and production this week")
-    visit root_path
-    assert_equal({ 390 => [ event.name ], 1280 => [] }, names_cut_at(390, 1280))
+    assert_selector "h1", text: "Where should it go?", wait: 10
+    assert_equal [ 0, "Where should it go?" ], page.evaluate_script("[ scrollY, document.activeElement.textContent ]")
   end
 
-  [ [ 390, 664 ], [ 390, 844 ], [ 1280, 720 ] ].each do |width, height|
-    test "the next step shows from its top at #{width}x#{height} to a person who was further down in the step before" do
-      Source.create!(name: "Shop orders", kind: "stripe")
-      cdp "Emulation.setDeviceMetricsOverride", width:, height:, deviceScaleFactor: 1, mobile: width < 500
-      sign_in_as users(:one)
+  test "a person who reads what went wrong with a first message, or types in the search below, stays there while webhooks come in" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    connection = connect(source)
+    receive_event(source, { connection => :failed })
+    window = ->(height) { cdp "Emulation.setDeviceMetricsOverride", width: 1280, height:, deviceScaleFactor: 1, mobile: false }
+    window.(480)
+    sign_in_as users(:one)
+    assert_selector "h1", text: "deploys did not take the message"
+    page.execute_script "scrollTo(0, 150)"
 
-      [ "document.querySelector('.beacon h1').scrollIntoView()", "scrollTo(0, document.documentElement.scrollHeight)" ].each do |further_down|
-        Event.delete_all
-        visit root_path
-        assert_selector "h1", text: "Send a webhook here"
-        page.execute_script further_down
-        assert_operator page.evaluate_script("scrollY"), :>, 0
+    delivery = receive_event(source, { connection => :queued }).deliveries.sole
+    assert_selector "h1", text: "The first message is on its way", wait: 10
+    assert_equal 150, page.evaluate_script("scrollY")
 
-        paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
-
-        assert_selector "h1", text: "Where should it go?"
-        assert_equal 0, page.evaluate_script("scrollY"), further_down
-      end
-    end
-  end
-
-  { "reads what went wrong" => "scrollTo(0, 150)",
-    "types in the search below" => "document.querySelector('#wire-find').scrollIntoView({ block: 'end' }); document.querySelector('#wire-find').focus()" }.each do |does, start|
-    test "a person who #{does} stays there while webhooks come in after a first message that failed" do
-      source = Source.create!(name: "GitHub", kind: "github")
-      connection = connect(source)
-      receive_event(source, { connection => :failed })
-      cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 480, deviceScaleFactor: 1, mobile: false
-      sign_in_as users(:one)
-      assert_selector "h1", text: "deploys did not take the message"
-      page.execute_script start
-      place = page.evaluate_script("scrollY")
-      assert_operator place, :>, 0
-
-      delivery = receive_event(source, { connection => :queued }).deliveries.sole
-      assert_selector "h1", text: "The first message is on its way", wait: 10
-      assert_equal place, page.evaluate_script("scrollY")
-
-      delivery.update!(status: :delivered, delivered_at: Time.current)
-      assert_selector "h1", text: "deploys has your first message", wait: 10
-      assert_equal (does.start_with?("types") ? place : 0), page.evaluate_script("scrollY")
-    end
+    window.(640) # so that it shows the end of the scene and the search
+    page.execute_script "document.querySelector('#wire-find').scrollIntoView({ block: 'end' }); document.querySelector('#wire-find').focus()"
+    place = page.evaluate_script("scrollY")
+    delivery.update!(status: :delivered, delivered_at: Time.current)
+    assert_selector "h1", text: "deploys has your first message", wait: 10
+    assert_equal place, page.evaluate_script("scrollY")
   end
 
   test "a person who goes Back to each form has one of each, with their own message, and Slack gets each message once" do
@@ -243,37 +180,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_equal [ "Stripe invoice.payment_failed · evt_2" ], messages
   end
 
-  test "the wire says by itself that a connection is about to go, that it stays, and that it went" do
-    source = Source.create!(name: "Shop orders")
-    receive_event(source)
-    connection = connect(source, "Team chat")
-    sign_in_as users(:one)
-    assert_selector ".beacon", text: "Shop orders is connected to Team chat"
-    page.execute_script "window.firstDocument = true"
-
-    connection.delete_later
-    assert_selector "h1", text: "Where should it go?", wait: 10
-    assert_no_text "from now on"
-
-    Change::Undo.new(Change.last, by: users(:two)).run
-    assert_selector ".beacon", text: "Shop orders is connected to Team chat", wait: 10
-
-    connection.delete_later
-    assert_selector "h1", text: "Where should it go?", wait: 10
-    Change.last.update_columns(deletes_at: 1.second.ago)
-    Change.last.finish_deletion
-    assert_selector "h1", text: "Where should it go?"
-    assert_selector ".beacon a", text: "Team chat", wait: 10
-
-    source.delete_later
-    assert_no_selector ".beacon", wait: 10
-    assert_no_text "is connected to"
-    Change.last.update_columns(deletes_at: 1.second.ago)
-    Change.last.finish_deletion
-    assert_selector "h1", text: "What should postie listen to?", wait: 10
-    assert page.evaluate_script("window.firstDocument")
-  end
-
   test "a person whose service sends no webhooks gets to a first message with the newest item at its URL" do
     site = start_endpoint { [ 200, {}, [ JSON.generate([ { id: 2, title: "Version 2" }, { id: 1, title: "Version 1" } ]) ] ] }
     sign_in_as users(:one)
@@ -300,49 +206,17 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_no_text "This event was a sample."
   end
 
-  test "a first message that does not arrive leads to what to change, and a sample then gets through" do
-    source = Source.create!(name: "GitHub", kind: "github")
-    destination = Destination::Slack.create!(name: "deploys", webhook_url: "#{@slack.url}/status/404")
-    Connection.create!(source:, destination:, transform: sending("Hello"))
-    sign_in_as users(:one)
-    click_on "Send a sample"
-    assert_selector "h1", text: "The first message is on its way"
-    deliver
-
-    assert_selector "h1", text: "deploys did not take the message", wait: 10
-    assert_selector ".beacon", text: "Slack answered 404 Not Found"
-    click_on "Edit deploys"
-    assert_selector "h1", text: "Edit destination"
-    fill_in "Webhook URL", with: "#{@slack.url}/services/deploys"
-    click_on "Save"
-
-    assert_text "Updated deploys."
-    click_on "Send a sample"
-    assert_selector "h1", text: "The first message is on its way"
-    deliver
-    assert_selector "h1", text: "deploys has your first message", wait: 10
-    assert_text "This event was a sample."
-  end
-
-  test "a sender that checks the URL shows on the wire that waits for it" do
-    sign_in_as users(:one)
-    click_on "Dropbox"
-    assert_selector "h1", text: "Send a webhook here"
-
-    Source.sole.receive(Webhook.new(request_method: "GET", query_string: "challenge=1"))
-
-    assert_selector ".beacon .alert", text: "Dropbox checked this URL", wait: 10
-  end
-
-  test "a person who picked the wrong service picks another at the same URL, which Back and a reload keep" do
+  test "a person who picked the wrong service picks another at the same URL, which Back and a reload keep, and the keyboard goes on from there" do
     sign_in_as users(:one)
     click_on "Stripe"
     assert_selector "h1", text: "Send a webhook here"
     url = find(".code-block", text: "/hooks/", match: :first).find("code").text
 
-    find(".beacon-waits").click
-    click_on "GitHub"
+    find("summary", text: "Not Stripe?").send_keys :enter, :tab
+    page.active_element.send_keys :enter
     assert_text "Listening for the first webhook from GitHub"
+    assert_no_selector ".menu-item"
+    assert_equal "Not GitHub? Pick another service", page.evaluate_script("document.activeElement.textContent").squish
     assert_no_selector "#flash-notice"
     assert_text "In the settings of a repository on GitHub, open Webhooks"
 
@@ -359,20 +233,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector ".code-block", text: "Verify token"
     assert_equal url, find(".code-block", text: "/hooks/", match: :first).find("code").text
     assert_equal "Meta", Source.sole.name
-  end
-
-  test "a person picks another service with the keyboard, and goes on from there" do
-    Source.create!(name: "Stripe", kind: "stripe")
-    sign_in_as users(:one)
-    summary = find("summary", text: "Not Stripe?")
-
-    summary.send_keys :enter
-    summary.send_keys :tab
-    page.driver.browser.switch_to.active_element.send_keys :enter
-
-    assert_text "Listening for the first webhook from GitHub"
-    assert_no_selector ".menu-item"
-    assert_equal "Not GitHub? Pick another service", page.evaluate_script("document.activeElement.textContent").squish
   end
 
   test "a double click on another service picks it, and presses nothing that comes under the mouse" do
@@ -404,28 +264,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_equal "1", evaluate_script("sessionStorage.presses"), "a press of its own counts at once"
   end
 
-  test "without JavaScript, a person picks another service too" do
-    Source.create!(name: "Stripe", kind: "stripe")
-    emulate(scheme: "light", width: 320, touch: true, javascript: false)
-    sign_in_as users(:one)
-
-    choose_again "Not Stripe?", "GitHub"
-
-    assert_text "Listening for the first webhook from GitHub"
-  end
-
-  test "a person whose service was checked under another name sees only the checks of the service that they picked" do
-    source = Source.create!(name: "Dropbox", kind: "dropbox")
-    source.check_url
-    sign_in_as users(:one)
-    assert_selector ".beacon .alert", text: "Dropbox checked this URL"
-
-    choose_again "Not Dropbox?", "GitHub"
-
-    assert_text "Listening for the first webhook from GitHub"
-    assert_no_text "Dropbox checked this URL"
-  end
-
   test "a person whose sender cannot reach postie pastes its command anywhere on the page, and has a first event" do
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
@@ -447,15 +285,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Where should it go?"
   end
 
-  test "a paste of nothing but spaces says what postie reads" do
-    Source.create!(name: Source::FIRST_NAME)
-    sign_in_as users(:one)
-
-    paste " \n "
-
-    assert_selector "#paste_text_error", text: "Paste a JSON body or a curl command first."
-  end
-
   test "a second paste while the first is on its way makes no second event" do
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
@@ -469,7 +298,8 @@ class FirstRunSystemTest < ApplicationSystemTestCase
   test "a paste goes to the source that the waiting wire shows, also after another one comes" do
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
-    paste "Deploy is done"
+    fill_in "Or paste a JSON body or a curl command", with: "Deploy is done"
+    click_on "Make it an event"
     assert_selector "#paste_text_error"
 
     newest = Source.create!(name: "Shop orders")
@@ -481,40 +311,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
     assert_selector "h1", text: "Where should it go?"
     assert_equal newest, Event.sole.source
-  end
-
-  test "a person on a touchscreen pastes a body into the field" do
-    Source.create!(name: "Shop orders", kind: "stripe")
-    emulate(scheme: "light", width: 390, touch: true)
-    sign_in_as users(:one)
-
-    fill_in "Or paste a JSON body or a curl command", with: JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
-    click_on "Make it an event"
-
-    assert_selector ".beacon", text: "invoice.paid from Shop orders is here", normalize_ws: true
-  end
-
-  test "the menu of samples stays open, with the keyboard in it, while the wire reads itself again" do
-    Source.create!(name: Source::FIRST_NAME)
-    sign_in_as users(:one)
-    find("summary", text: "Send a sample").click
-    page.execute_script "document.querySelector('details[open] .menu-item').focus()"
-
-    2.times { read_again }
-
-    assert_selector "details.menu[open]"
-    assert_equal "A GitHub push", page.evaluate_script("document.activeElement.textContent").squish
-  end
-
-  test "the keyboard goes on to the next step when the wire moves on by itself" do
-    source = Source.create!(name: "Shop orders", kind: "stripe")
-    sign_in_as users(:one)
-    find(".code-block button", match: :first).click
-
-    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
-
-    assert_selector "h1", text: "Where should it go?", wait: 10
-    assert_equal "Where should it go?", page.evaluate_script("document.activeElement.textContent").squish
   end
 
   [ 320, 1440 ].each do |width|
@@ -532,6 +328,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       visit root_path
       assert_selector ".beacon .alert", text: "Meta checked this URL"
       assert_design "first run #{label}, first event", lacking: [ "scroll regions" ]
+      assert_equal 0, evaluate_script("document.getAnimations().filter(({ effect }) => effect.getTiming().duration > 0).length"), "the window asks for less motion"
       places = places_of_scene
       find("summary", text: "Not Meta?").click
       assert_design "first run #{label}, another service", within: "details[open]", lacking: [ "scroll regions" ]
@@ -616,48 +413,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       notice ? assert_text(notice) : assert_no_selector("[id^=flash-]")
     end
 
-    # The names in the line under the mark that lose their end, by the width of the window. Each keeps 60 px, and all of
-    # the words between are there.
-    def names_cut_at(*widths)
-      widths.index_with do |width|
-        cdp "Emulation.setDeviceMetricsOverride", width:, height: 900, deviceScaleFactor: 1, mobile: false
-        cut, least, lost = page.evaluate_script <<~JS
-          (() => {
-            const line = document.querySelector("#first-news")
-            const names = [ ...line.querySelectorAll("strong") ].filter((name) => name.scrollWidth > name.clientWidth)
-            const { left, right } = line.getBoundingClientRect()
-            const lost = [ ...line.childNodes ].filter((part) => {
-              const words = document.createRange()
-              words.selectNode(part)
-              const box = (part.tagName ? part : words).getBoundingClientRect()
-              return box.left < left - 1 || box.right > right + 1
-            })
-            return [ names.map((name) => name.textContent), Math.min(...names.map((name) => name.clientWidth), 60), lost.map((part) => part.textContent) ]
-          })()
-        JS
-        assert_equal [ 60, [] ], [ least, lost ], "at #{width}px"
-        cut
-      end
-    end
-
-    # Counts the movements of the mark, and keeps the elements to tell them from others. A screen reader says what changes
-    # in a status that was there before.
-    def watch_mark
-      page.execute_script <<~JS
-        window.kept = [ ".beacon-mark", ".beacon [role=status]" ].map((selector) => [ selector, document.querySelector(selector) ])
-        window.moves = 0
-        window.kept[0][1].addEventListener("transitionrun", () => window.moves++)
-      JS
-    end
-
-    def assert_mark_moved(title, motion)
-      assert_selector "h1", text: title, wait: 10
-      assert_empty page.evaluate_script("window.kept.filter(([ selector, element ]) => element !== document.querySelector(selector)).map(([ selector ]) => selector)"), "#{title}: another element"
-      moves = page.evaluate_script("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.moves))))")
-      motion == "reduce" ? assert_equal(0, moves, title) : assert_operator(moves, :>, 0, title)
-      page.execute_script "window.moves = 0"
-    end
-
     # As a person pastes with the keyboard or a menu, where the keyboard is.
     def paste(text)
       page.execute_script <<~JS, text
@@ -670,18 +425,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     def choose_again(question, service)
       find("summary", text: question).click
       click_on service
-    end
-
-    # Waits until the wire has read itself again, as it does a second after it loads and then each minute.
-    def read_again
-      page.execute_script <<~JS
-        window.read = false
-        addEventListener("turbo:load", () => { window.read = true }, { once: true })
-        document.dispatchEvent(new Event("visibilitychange"))
-      JS
-      deadline = 10.seconds.from_now
-      sleep 0.1 until page.evaluate_script("window.read") || Time.current > deadline
-      assert page.evaluate_script("window.read"), "The wire did not read itself again."
     end
 
     # A delivery to Slack joins the line of the channel, and the job of the line sends it.

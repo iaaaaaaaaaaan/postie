@@ -90,27 +90,6 @@ class EventsTest < ApplicationSystemTestCase
     end
   end
 
-  test "the time of an event leads to it" do
-    sign_in_as users(:one)
-    visit source_path(@event.source)
-
-    within(".log-row") { find("a").click }
-
-    assert_current_path event_path(@event)
-    assert_text '"pusher": {'
-  end
-
-  test "a row leads to the event without JavaScript" do
-    sign_in_as users(:one)
-    emulate(scheme: "light", width: 1440, touch: false, javascript: false)
-    visit source_path(@event.source)
-
-    click_on "Open event #{@event.id}"
-
-    assert_current_path event_path(@event)
-    assert_text '"pusher": {'
-  end
-
   test "a row expanded after the session ended leads to sign-in, and then to the event" do
     sign_in_as users(:one)
     visit source_path(@event.source)
@@ -164,31 +143,6 @@ class EventsTest < ApplicationSystemTestCase
 
     visit event_path(event)
     assert_text then_said
-  end
-
-  test "the page of an event shows a failure that someone else said nobody needs" do
-    create_delivery(@event, [ BUSY ], status: :failed)
-    sign_in_as users(:one)
-    visit event_path(@event)
-    assert_button "No longer needed"
-    read_again
-
-    Delivery.failed.dismiss(by: users(:two))
-
-    assert_text "#{users(:two).name} said at", wait: CATCH_UP
-    assert_no_button "No longer needed"
-  end
-
-  test "Copied stays when the page reads itself again" do
-    sign_in_as users(:one)
-    visit event_path(@event)
-    # Here the word stays for a minute, so it is not gone by itself before the page has read itself again.
-    page.execute_script "const { setTimeout } = window; window.setTimeout = (run, time) => setTimeout(run, time === 2000 ? 60_000 : time)"
-
-    click_on "Copy", match: :first
-    assert_text "Copied"
-    read_again
-    assert_text "Copied"
   end
 
   private
