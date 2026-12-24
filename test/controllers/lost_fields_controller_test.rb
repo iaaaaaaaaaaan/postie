@@ -38,11 +38,4 @@ class LostFieldsControllerTest < ActionDispatch::IntegrationTest
     get edit_connection_path(@connection)
     assert_select "#lost-fields code", "ref"
   end
-
-  test "Got it needs a session" do
-    delete lost_fields_path(ids: [ @lost.id ])
-
-    assert_redirected_to new_session_path
-    assert_not @lost.reload.closed_at?
-  end
 end

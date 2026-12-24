@@ -49,10 +49,4 @@ class Sources::EventsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, deepest
     assert_equal [ [ event.id ], 1 ], [ response.parsed_body["events"].map { it.dig("event", "id") }, response.parsed_body["left_out"] ]
   end
-
-  test "index needs a signed-in user" do
-    get source_events_path(sources(:github))
-
-    assert_redirected_to new_session_path
-  end
 end

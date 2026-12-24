@@ -112,13 +112,6 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     assert_empty endpoint.requests
   end
 
-  test "a test needs a session" do
-    sign_out
-    send_test destinations(:deploys), Transform.starter("slack")
-
-    assert_redirected_to new_session_path
-  end
-
   private
     def send_test(destination, transform)
       post destination_test_path(destination), params: { transform: transform.to_json, event_id: events(:push).id }

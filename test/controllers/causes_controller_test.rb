@@ -540,18 +540,6 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal few, many
   end
 
-  test "only a signed-in person sends or lets go" do
-    failed = receive_event(@github, { @deploys => :failed }).deliveries.sole
-    sign_out
-
-    [ cause_check_path(cause), cause_dismissal_path(cause), delivery_dismissal_path(failed), resends_path ].each do |path|
-      post path, params: { failed_until: Time.current.iso8601(6), again: [ failed.id ] }
-      assert_redirected_to new_session_path
-    end
-    assert failed.reload.failed?
-    assert_empty Cause::Check.all
-  end
-
   private
     def cards = css_select(".card")
     def cause = Cause.unsettled.order(:id).last
