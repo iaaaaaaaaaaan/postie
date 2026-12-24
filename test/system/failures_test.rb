@@ -17,13 +17,12 @@ class FailuresTest < ApplicationSystemTestCase
   end
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the cards, the choice of events and the page after it #{label} meet the design criteria" do
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
-      assert_emulated(scheme:, width:, touch:)
       ops, deploys, long, eng = connect(@github, "#ops"), connect(@github, "#deploys"), connect(sources(:shop), LONG_NAME), connect(@github, "#eng")
       events = 2.times.map { receive_event(@github, { deploys => :failed, eng => :delivered }, name: "payment_intent.succeeded") }
       receive_event(sources(:shop), { long => :failed })

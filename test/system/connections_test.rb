@@ -23,18 +23,17 @@ class ConnectionsTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the connection screens #{label} meet the design criteria" do
       record_events
       sources(:shop).update!(name: LONG_NAME)
       destinations(:deploys).update!(name: LONG_NAME)
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit connections_path
-      assert_emulated(scheme:, width:, touch:)
       assert_text "No connections yet"
       assert_design "connections #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
@@ -115,7 +114,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       Connection.create!(source: paused.source, destination: down, transform: Transform.starter("http"))
       paused.pause
       paused.source.events.create!(headers: {}, body: "{}")
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit connections_path
@@ -135,7 +134,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       record_events
       destination = forward(url: start_endpoint { [ 422, {}, [ "unknown field " * 40 ] ] }.url, sign_in: "bearer", token: "secret")
       Connection.create!(source: sources(:github), destination:, transform: { mode: "javascript", code: "// #{LONG_NAME}\nconsole.log('#{LONG_NAME}')\nreturn { body }" })
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit connections_path

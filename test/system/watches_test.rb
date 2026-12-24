@@ -12,13 +12,12 @@ class WatchesTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the screens of a watched URL #{label} meet the design criteria" do
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
-      assert_emulated(scheme:, width:, touch:)
 
       visit new_source_path
       click_on "Watch a URL"

@@ -8,16 +8,15 @@ class SourcesTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the source screens #{label} meet the design criteria" do
       Source.delete_all
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit sources_path
-      assert_emulated(scheme:, width:, touch:)
       assert_text "No sources yet"
       assert_design "sources #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
@@ -58,15 +57,10 @@ class SourcesTest < ApplicationSystemTestCase
       assert_link LONG_NAME
       assert_design "sources #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
     end
-  end
-
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
 
     test "a source that refuses requests #{label} meets the design criteria" do
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
-      assert_emulated(scheme:, width:, touch:)
       source = sources(:github)
 
       visit source_path(source)

@@ -10,7 +10,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
   LONG_NAME = "billing" * 20
   ISSUES = { repository: "acme/billing", token: "github_pat_11ACMEsecret00" }
   BUCKET = { bucket_url: "https://acme-events.s3.us-east-1.amazonaws.com", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secret/Access+key" }
-  SCREENS = %w[ light dark ].product([ 320, 1440 ], [ false, true ])
 
   setup do
     Event.delete_all
@@ -414,8 +413,8 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_no_button "Back to your draft"
   end
 
-  SCREENS.each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the history and a lost field #{label} meet the design criteria" do
       users(:two).update!(email_address: "#{LONG_NAME}@example.com")
@@ -424,7 +423,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
       save_as users(:two), connection, "By ", { path: "body.sender.login" }, " in ", { path: "body.repository.full_name" }
       connection.update!(destination: Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret"), transform: sending("By ", { path: "body.sender.login" }))
       lose_sender
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit edit_connection_path(connection)

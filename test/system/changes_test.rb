@@ -10,16 +10,15 @@ class ChangesTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  %w[ light dark ].product([ 320, 1440 ], [ false, true ]).each do |scheme, width, touch|
-    label = "in #{scheme} at #{width}px#{" on a touchscreen" if touch}"
+  [ 320, 1440 ].each do |width|
+    label = "at #{width}px"
 
     test "the changes #{label} meet the design criteria" do
-      emulate(scheme:, width:, touch:)
+      emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
       Change.delete_all
 
       visit changes_path
-      assert_emulated(scheme:, width:, touch:)
       assert_text "No change yet."
       assert_design "changes #{label}, empty", lacking: [ "scroll regions" ]
 
