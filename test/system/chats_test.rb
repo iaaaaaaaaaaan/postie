@@ -1,11 +1,13 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/endpoint_test_helper"
+require "test_helpers/queue_test_helper"
 
 # The kinds of destination that take a message: their setup, the editor with each of them, threads and mentions.
 class ChatsTest < ApplicationSystemTestCase
   include DesignAudit
   include EndpointTestHelper
+  include QueueTestHelper
 
   LONG_NAME = "billing" * 20
   LONG_TITLE = "Fix <!here> @everyone *all* of it " * 8
@@ -142,6 +144,7 @@ class ChatsTest < ApplicationSystemTestCase
     assert_field "JavaScript", with: /googleChat\.person\(body\?\.sender\?\.login\)/
     assert_selector ".output-warnings", text: "GitHub login jun"
 
+    freeze_time # They go a second apart, and the helper of the queue moves the clock on.
     perform_enqueued_jobs { post_pull_requests [ "opened", 47 ], [ "opened", 48 ], [ "closed", 47 ] }
     keys = Array.new(3) { JSON.parse(endpoint.requests.pop(true).body).dig("thread", "threadKey") }
     assert_equal [ true, false ], [ keys.first == keys.last, keys.first == keys.second ]
@@ -284,8 +287,6 @@ class ChatsTest < ApplicationSystemTestCase
       fill_in "Search fields", with: path
       find(".menu-item", text: path, match: :first).click
     end
-
-    def assert_select(label, selected:) = assert_field(label, type: "select") && assert_equal(selected, find_field(label).find("option:checked").text)
 
     def show_pane(name, width)
       find(".editor-tabs button", text: name).click if width < 900

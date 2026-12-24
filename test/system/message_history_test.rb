@@ -225,7 +225,8 @@ class MessageHistoryTest < ApplicationSystemTestCase
       connection.versions.each_with_index do |version, n|
         row = all(".history-version")[n]
         next if row.has_no_button?("Use this version", wait: 0)
-        row.click_on "Use this version"
+        # By keyboard, since the result of the one before can still come and move the button from under the mouse.
+        row.find_button("Use this version").send_keys :enter
         assert_selector ".history-version:nth-child(#{n + 1}) button", visible: :hidden
 
         assert_nil Transform.validate(draft, kind), "#{version.kind} in #{kind}"
