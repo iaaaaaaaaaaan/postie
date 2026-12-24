@@ -10,6 +10,7 @@
   const LINES_APART = 8
   const GRID = 4
   const INSETS = [ 2, 4, 8, 12, 16 ]
+  const BESIDE = 16
   const TOLERANCE = 0.01
 
   const failures = []
@@ -72,13 +73,33 @@
     })
   })
 
-  const near = lines.flatMap((a, i) => lines.slice(i + 1).flatMap(b => {
+  const crowded = lines.flatMap((a, i) => lines.slice(i + 1).flatMap(b => {
     const apart = Math.round(Math.abs(a.at - b.at) * 10) / 10
     const beside = a.level === b.level && Math.min(a.to, b.to) - Math.max(a.from, b.from) > TOLERANCE
     if (apart >= LINES_APART || !beside || a.element === b.element || a.layer !== b.layer || a.region !== b.region) return []
     return `${describe(a.element)} has a line ${apart}px from one of ${describe(b.element)}, nearer than the ${LINES_APART}px of --gap-item`
   }))
-  failures.push(...new Set(near))
+  failures.push(...new Set(crowded))
+
+  // A person tells by its look what a button is for. The gallery shows the looks side by side, so there only the shape counts.
+  const buttons = visible(".button").map(element => ({ element, size: style(element).minBlockSize, box: element.getBoundingClientRect(), region: nearest(element, parent => floats(parent) || scrolls(parent)) }))
+  const used = selector => buttons.filter(({ element }) => element.matches(selector) && !element.closest(".gallery-section"))
+  const between = (a, b) => ({ across: Math.max(a.left, b.left) - Math.min(a.right, b.right), down: Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom) })
+  const near = (a, b) => a !== b && a.region === b.region && Object.values(between(a.box, b.box)).every(gap => gap <= BESIDE)
+
+  buttons.forEach((a, i) => {
+    const uneven = buttons.slice(i + 1).find(b => near(a, b) && between(a.box, b.box).down < 0 && a.size !== b.size)
+    if (uneven) fail(a.element, `is a button of ${a.size} beside one of ${uneven.size}, ${describe(uneven.element)}`)
+  })
+  for (const { element, box } of buttons.filter(({ element }) => element.matches(".button-icon"))) {
+    if (Math.abs(box.width - box.height) > 0.5) fail(element, `is an icon button of ${box.width}x${box.height}px, and not square`)
+    if (!(element.getAttribute("aria-label") ?? element.textContent).trim()) fail(element, "is an icon button without a name")
+  }
+  for (const { element } of used(".button-danger:not(dialog *)")) fail(element, "is red outside a dialog")
+  for (const { element } of used(".button-primary:not(:disabled, dialog *)").slice(1)) fail(element, "is one more filled button on the screen")
+  for (const button of used(".button-ghost:not(.button-icon)")) {
+    if (!buttons.some(other => near(button, other))) fail(button.element, "is a ghost button alone")
+  }
 
   // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.
   const offGrid = length => Math.abs(length - GRID * Math.round(length / GRID)) > 0.1
@@ -114,6 +135,7 @@
       controls: controls.length,
       targets: targets.length,
       lines: lines.length,
+      buttons: buttons.length,
       ...(matchMedia("(width: 320px)").matches && { "scroll regions": scrollable.length })
     }
   }
