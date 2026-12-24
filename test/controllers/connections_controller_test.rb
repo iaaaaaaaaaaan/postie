@@ -95,6 +95,120 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item button", "Pause"
   end
 
+  test "a connection whose deliveries failed says so in the list and on its page, and leads to the card, for as long as the navigation counts it" do
+    beside = Connection.create!(source: sources(:shop), destination: @destination, transform: sending("Hello"))
+    events = 2.times.map { receive_event(@source, { @connection => :failed }) }
+    receive_event(@source, { @connection => :delivered })
+    card = root_path(cause_id: Cause.sole, anchor: "cause_#{Cause.sole.id}")
+
+    { connections_path => "#row_connection_#{@connection.id}", edit_connection_path(@connection) => "turbo-frame" }.each do |path, place|
+      get path
+
+      assert_select "#{place} .badge.tone-danger", "Failing · 2 failed"
+      assert_select "#{place} p", /\A\s*deploys does not take what postie sends\./
+      assert_select "#{place} p a[data-turbo-frame=_top][href=?]", card, "deploys does not take what postie sends"
+      assert_select ".shell-place", /1 of 2 failing/
+    end
+
+    get connections_path
+    assert_select "#row_connection_#{beside.id} .badge", false, "nothing of this one failed, though its destination is the same"
+
+    get card
+    assert_select "#cause_#{Cause.sole.id} button", "Send all 2 again"
+    assert_equal events.reverse.map { event_path(it) }, css_select(".line-link").pluck("href")
+
+    post cause_dismissal_path(Cause.sole), params: { failed_until: Time.current.iso8601(6) }
+    get connections_path
+    assert_select ".list-item .badge, .list-item p", false
+    assert_select ".shell-place", /2 connections, no trouble/
+  end
+
+  {
+    "waits for a person who paused it" => [ -> { pause }, "deploys does not take what postie sends. Paused: 1 delivery waits here, and new events join it, each for up to 90 days." ],
+    "waits for a destination that is down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) },
+      "deploys does not take what postie sends. Retrying: deploys down since 09:00 UTC. Holding 1. Trying the oldest every 5 minutes." ],
+    "waits for another try" => [ -> { }, "deploys does not take what postie sends. Retrying: 1 waiting for another try." ],
+    "failed for another cause" => [ -> { deliveries.pending.sole.tap { it.update!(status: "failed", cause: Cause.behind(:message, self)) } },
+      "deploys does not take what postie sends. github to deploys cannot send some events." ]
+  }.each do |state, (change, words)|
+    test "a connection says that a delivery failed first, and then that another #{state}" do
+      travel_to Time.utc(2026, 12, 19, 14)
+      %i[ failed retrying ].each { |outcome| receive_event(@source, { @connection => outcome }) }
+      @connection.instance_exec(&change)
+
+      { connections_path => ".list-item", edit_connection_path(@connection) => "turbo-frame" }.each do |path, place|
+        get path
+        assert_select "#{place} .badge", "Failing · #{@connection.deliveries.failed.count} failed"
+        assert_select "#{place} p", /\A\s*#{Regexp.escape words}/
+        assert_select ".shell-place", /1 of 1 failing/
+      end
+    end
+  end
+
+  test "a connection to a destination that is still down says so after a person let go of what failed, and so does the navigation" do
+    receive_event(@source, { @connection => :failed })
+    @destination.update!(health: "down", failing_since: 4.days.ago)
+    Delivery.failed.dismiss(by: users(:one))
+
+    get connections_path
+    assert_select ".list-item .badge", "Retrying"
+    assert_select ".shell-place", /1 of 1 retrying/
+
+    @connection.pause
+    get connections_path
+    assert_select ".list-item .badge", "Paused"
+    assert_select ".shell-place", /1 of 1 paused/
+  end
+
+  test "a connection whose message misses a field says so in the list, as the navigation counts it" do
+    lost = { "body.sender" => :missed, "body.sender.login" => :missed, "body.number" => :settled }.map { |path, standing| lose(@connection, path, standing:) }
+
+    get connections_path
+    assert_select ".list-item .badge.tone-warning", "1 field gone"
+    assert_select ".list-item p", "A field is missing from the events of github."
+    assert_select ".list-item p a[data-turbo-frame=_top][href=?]", edit_connection_path(@connection)
+    assert_select ".shell-place", /1 of 1 missing a field/
+
+    @connection.pause
+    get connections_path
+    assert_select ".list-item .badge", "Paused"
+    assert_select ".list-item p", /each for up to 90 days\. A field is missing from the events of github\./
+
+    @connection.resume
+    lost.each(&:settled!)
+    get connections_path
+    assert_select ".list-item .badge, .list-item p", false
+  end
+
+  test "the rows and the navigation tell of the same moment, also when a delivery fails while the page is made" do
+    late = ->(*, payload) { receive_event(@source, { @connection => :failed }) if payload[:identifier].end_with?("_pause_button.html.erb") }
+
+    ActiveSupport::Notifications.subscribed(late, "render_partial.action_view") { get connections_path }
+    assert_equal 1, Delivery.failed.count
+    assert_select ".list-item .badge, .shell-need", false
+    assert_select ".shell-place", /1 connection, no trouble/
+
+    get connections_path
+    assert_select ".list-item .badge", "Failing · 1 failed"
+    assert_select ".shell-need", /deploys\s+1 failed/
+  end
+
+  test "the list reads what failed, and which fields are gone, at once for all connections" do
+    one, five = [ 1, 4 ].map do |count|
+      Array.new(count) { |number| connect(@source, "channel #{number}") }.each do |connection|
+        receive_event(@source, { connection => :failed })
+        lose(connection, "body.number")
+      end
+      get connections_path
+
+      queries_of { get connections_path }
+    end
+
+    assert_select ".list-item .badge", text: "Failing · 1 failed", count: 5
+    assert_select ".list-item p a[href*=cause_id]", count: 5
+    assert_equal one, five
+  end
+
   test "index without connections says what a connection is for" do
     Connection.delete_all
 

@@ -12,8 +12,9 @@ module ShellHelper
     ]
   end
 
+  # Read together with the problems, or a delivery that fails while a page is made would be in one part of it alone.
   def troubles
-    @troubles ||= Wire::Trouble.all
+    @troubles ||= Wire::Trouble.all.tap { problems }
   end
 
   def problems
@@ -50,7 +51,7 @@ module ShellHelper
     end
     watches = failing_watches.first(3).map { |watch| { label: watch.name, href: source_path(watch.source), count: "unreadable", tone: :danger, icon: :x_circle } }
     missing = lost_by_connection.except(*troubles.map(&:connection)).first(3).map do |connection, lost|
-      { label: connection.name, href: edit_connection_path(connection), count: "#{pluralize lost.size, "field"} gone", tone: :warning, icon: :alert }
+      { label: connection.name, href: edit_connection_path(connection), count: gone_count(lost), tone: :warning, icon: :alert }
     end
 
     [ *causes, *watches, *missing ].first(3)
@@ -73,8 +74,8 @@ module ShellHelper
 
       if failing.positive?
         { live: "#{failing} of #{total} failing", tone: :danger }
-      elsif troubles.any?
-        { live: "#{troubles.size} of #{total} retrying", tone: :warning }
+      elsif (retrying = retrying_connections.count).positive?
+        { live: "#{retrying} of #{total} retrying", tone: :warning }
       elsif lost_by_connection.any?
         { live: "#{lost_by_connection.size} of #{total} missing a field", tone: :warning }
       elsif (paused = Connection.paused.count).positive?
@@ -85,7 +86,16 @@ module ShellHelper
     end
 
     def lost_by_connection
-      changed_shapes.flat_map(&:unsettled).group_by(&:connection)
+      @lost_by_connection ||= changed_shapes.flat_map(&:unsettled).group_by(&:connection)
+    end
+
+    def gone_count(lost)
+      "#{pluralize lost.size, "field"} gone"
+    end
+
+    # One whose destination is down is retrying as well, also while nothing of it waits.
+    def retrying_connections
+      Connection.where(id: troubles.map { it.connection.id }).or(Connection.where(paused_at: nil, destination: Destination.down))
     end
 
     def how_many(model)
