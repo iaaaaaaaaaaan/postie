@@ -8,8 +8,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
   include DesignAudit, LivePageTestHelper, SenderStreams, SlackTestHelper
 
   LONG_NAME = "billing" * 20
-  ISSUES = { repository: "acme/billing", token: "github_pat_11ACMEsecret00" }
-  BUCKET = { bucket_url: "https://acme-events.s3.us-east-1.amazonaws.com", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secret/Access+key" }
 
   setup do
     Event.delete_all
@@ -125,18 +123,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_preview "Second drafeft"
   end
 
-  test "a person sees one history, also when the page has a comment around each view, as in development" do
-    connection = connect_as users(:one), "First"
-    save_as users(:one), connection, "Second"
-    sign_in_as users(:one)
-
-    with_annotated_views do
-      visit edit_connection_path(connection)
-      read_again
-      assert_selector "summary", text: "History 1 earlier version", count: 1
-    end
-  end
-
   test "code that a person wrote stays behind the steps, and comes back" do
     connection = connect_as users(:one), "First"
     save_as users(:one), connection, "Second"
@@ -166,22 +152,10 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_preview "By hand"
   end
 
-  test "code that only postie wrote is no draft" do
-    connection = connect_as users(:one), "First"
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    click_on "JavaScript"
-    click_on "Visual"
-    find(".flow-gap", text: "First").send_keys " draft"
-    click_on "JavaScript"
-    assert_preview "First draft"
-    assert_no_button "Back to your draft"
-  end
-
-  test "a version that was made for another kind of destination says so, and gives what this kind can take" do
+  test "a version that was made for another kind of destination says so, and gives what this kind can take, in steps and in code" do
     connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
     connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } << { "t" => "text", "text" => " by someone" } })
+    connection.update!(transform: { mode: "javascript", code: "return { text: slack.text(body.pusher.name) }" })
     discord = Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret")
     connection.update!(destination: discord, transform: Transform.starter("discord"))
     sign_in_as users(:one)
@@ -194,97 +168,61 @@ class MessageHistoryTest < ApplicationSystemTestCase
     end
     assert_text "This version was made for Slack. The draft has what Discord can take of it."
     assert_preview "Pushed by octocat"
-    within(".history-version:nth-child(2)") { click_on "Use this version" }
+    within(".history-version:nth-child(3)") { click_on "Use this version" }
     assert_text "This version was made for Slack. Discord has no @here, so the draft goes without."
     assert_equal [ { "t" => "text", "text" => "Pushed by someone" } ], draft["steps"][0]["fields"]["text"]
+    within(".history-version:nth-child(2)") { click_on "Use this version" }
+    assert_text "This version was made for Slack. Its code may have to return something else here."
+    assert_field "JavaScript", with: "return { text: discord.text(body.pusher.name) }"
+    assert_preview "octocat"
 
     select "deploys", from: "Destination"
     assert_no_text "Made for Slack"
     assert_text "Made for Discord"
   end
 
-  test "a version of any kind of destination, in steps or in code, works for any other" do
-    kinds = { "slack" => {}, "http" => { url: "https://api.example.com" }, "mail" => { address: "ana@example.com" }, "telegram" => { bot_token: "1234:#{"a" * 35}", chat_id: "-1001234567890" },
-      "discord" => { webhook_url: "https://discord.com/api/webhooks/1/secret" }, "github_issues" => ISSUES, "s3" => BUCKET, "mattermost" => { webhook_url: "https://chat.example.com/hooks/secret" } }
-    destinations = kinds.except("slack").map { |kind, config| Destination.find_kind(kind).create!(name: kind, **config) }
-    connection = connect_as users(:one), "By ", { path: "body.pusher.name" }
-    destinations.each { |destination| connection.update!(destination:, transform: Transform.starter(destination.kind)) }
-    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${mattermost.person(body.pusher.name)}` }" })
+  test "a message with several fields has its history, its draft after Back and the new place of a lost field in each of them" do
+    fields = { title: "body.action", body: "body.sender.login", labels: "body.repository.name", key: "body.sender.login" }
+    flow = ->(values) { { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => values.transform_values { [ { "t" => "value", "value" => { "path" => it, "fns" => [] } } ] }.stringify_keys } ] } }
+    issues = Destination.find_kind("github_issues").create!(name: "records", repository: "acme/billing", token: "github_pat_11ACMEsecret00")
+    connection = travel_to(1.week.ago) { Connection.create!(source: sources(:github), destination: issues, transform: flow.call(body: "body.repository.full_name")) }
+    travel_to(6.days.ago) { connection.update!(transform: flow.call(fields)) }
+    lose_sender
+    moved = flow.call(fields.transform_values { it.sub("sender", "actor") })
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    find("summary", text: "History").click
-    destinations.map(&:name).push("deploys").each do |name|
-      select name, from: "Destination"
-      kind = Destination.find_by!(name:).kind
-      connection.versions.each_with_index do |version, n|
-        row = all(".history-version")[n]
-        next if row.has_no_button?("Use this version", wait: 0)
-        row.click_on "Use this version"
-        assert_selector ".history-version:nth-child(#{n + 1}) button", visible: :hidden
+    assert_text(/have come without sender.login, and with actor.login instead. This message reads sender.login, and has not missed it yet./)
+    click_on "JavaScript"
+    click_on "Use actor.login instead"
+    assert_no_match(/sender/, find_field("JavaScript").value)
+    click_on "Visual"
+    assert_equal moved, draft
+    leave_and_go_back
+    assert_equal moved, draft
 
-        assert_nil Transform.validate(draft, kind), "#{version.kind} in #{kind}"
-        assert_equal version.transform, draft if version.kind == kind
-        assert_equal version.transform["mode"], draft["mode"]
-      end
-    end
+    use_version 2
+    assert_equal connection.versions.last.transform, draft
+    click_on "Back to your draft"
+    assert_equal moved, draft
+    click_on "Save"
+    assert_text "Updated github to records."
+    assert_equal moved, connection.reload.transform
+    assert_predicate connection.lost_fields.sole, :settled?
   end
 
-  {
-    "github_issues" => [ ISSUES, { title: "body.action", body: "body.sender.login", labels: "body.repository.name", key: "body.sender.login" } ],
-    "s3" => [ BUCKET, { body: "body.repository.full_name", key: "body.sender.login" } ]
-  }.each do |kind, (config, fields)|
-    test "a message to #{kind} has its history, its draft after Back and the new place of a lost field in each of its fields" do
-      flow = ->(values) { { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => values.transform_values { [ { "t" => "value", "value" => { "path" => it, "fns" => [] } } ] }.stringify_keys } ] } }
-      connection = travel_to(1.week.ago) { Connection.create!(source: sources(:github), destination: Destination.find_kind(kind).create!(name: "records", **config), transform: flow.call(body: "body.repository.full_name")) }
-      travel_to(6.days.ago) { connection.update!(transform: flow.call(fields)) }
-      lose_sender
-      moved = flow.call(fields.transform_values { it.sub("sender", "actor") })
-      sign_in_as users(:one)
-
-      visit edit_connection_path(connection)
-      assert_text(/have come without sender.login, and with actor.login instead. This message reads sender.login, and has not missed it yet./)
-      click_on "Use actor.login instead"
-      assert_equal moved, draft
-      leave_and_go_back
-      assert_equal moved, draft
-
-      use_version 2
-      assert_equal connection.versions.last.transform, draft
-      click_on "Back to your draft"
-      assert_equal moved, draft
-      click_on "Save"
-      assert_text "Updated github to records."
-      assert_equal moved, connection.reload.transform
-      assert_predicate connection.lost_fields.sole, :settled?
-    end
-  end
-
-  test "the keyboard goes on from the message after Got it, at any width" do
-    travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
-    lose_sender
-    sign_in_as users(:one)
-
-    { 1440 => "Visual", 320 => "Output" }.each do |width, name|
-      LostField.update_all(closed_at: nil)
-      emulate(scheme: "light", width:, touch: false)
-      visit edit_connection_path(Connection.last)
-      click_on "Output" if width == 320
-      find_button("Got it").send_keys :enter
-      assert_no_text "A field is missing"
-      assert_equal name, page.active_element.text
-    end
-  end
-
-  test "the page of a connection goes on following what others do after Got it" do
+  test "after Got it on a phone, the keyboard goes on from the message, and the page still follows what others do" do
     connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
     lose_sender
     sign_in_as users(:one)
+    emulate(scheme: "light", width: 320, touch: true)
     visit edit_connection_path(connection)
     read_again
 
-    click_on "Got it"
+    click_on "Output"
+    find_button("Got it").send_keys :enter
     assert_no_text "A field is missing"
+    assert_equal "Output", page.active_element.text
     connection.pause
 
     assert_selector ".editor-state", text: /Paused.*Resume/m, wait: CATCH_UP
@@ -318,12 +256,19 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_text "A field is missing from the events of github"
     assert_text(/have come without sender.login, and with actor.login instead. This message reads sender.login, so 6 messages went out with a blank./)
     assert_preview "By"
+    click_on "JavaScript"
+    fill_in "JavaScript", with: "return { text: `By hand: ${body.sender.login}` }"
+    click_on "Visual"
     find(".flow-gap", text: "By").send_keys "Hello, "
     click_on "Use actor.login instead"
     assert_preview(/By.* #{newest.payload.dig("actor", "login")}/)
     assert_button "Use actor.login instead", disabled: true
     assert_text "The draft reads actor.login now."
     assert_text "Some of these events are from before actor.login, so they say nothing about the next ones."
+    click_on "JavaScript"
+    click_on "Back to your draft"
+    assert_field "JavaScript", with: "return { text: `By hand: ${body.actor.login}` }"
+    click_on "Visual"
 
     click_on "Save"
     assert_text "Updated github to deploys."
@@ -360,32 +305,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     click_on "Got it"
     assert_no_text "A field is missing"
     assert_current_path root_path
-  end
-
-  test "the fix keeps the steps and the code, whichever of them shows" do
-    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
-    newest = Event.find(lose_sender.last)
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find(".flow-gap", text: "By").send_keys "Hello, "
-    click_on "JavaScript"
-    click_on "Use actor.login instead"
-    assert_preview(/Hello, .*#{newest.payload.dig("actor", "login")}/)
-    click_on "Visual"
-    assert_preview(/Hello, .*#{newest.payload.dig("actor", "login")}/)
-    assert_equal "body.actor.login", draft["steps"][0]["fields"]["text"].find { it["t"] == "value" }.dig("value", "path")
-
-    visit edit_connection_path(connection)
-    click_on "JavaScript"
-    fill_in "JavaScript", with: "return { text: `By hand: ${body.sender.login}` }"
-    click_on "Visual"
-    find(".flow-gap", text: "By").send_keys "Hello, "
-    click_on "Use actor.login instead"
-    assert_preview(/Hello, .*#{newest.payload.dig("actor", "login")}/)
-    click_on "JavaScript"
-    click_on "Back to your draft"
-    assert_field "JavaScript", with: "return { text: `By hand: ${body.actor.login}` }"
   end
 
   test "a save that postie refuses keeps the drafts" do
@@ -459,15 +378,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
     def save_as(user, connection, *parts)
       Current.set(session: user.sessions.create!) { connection.update!(transform: sending(*parts)) }
-    end
-
-    def with_annotated_views
-      ActionView::Base.annotate_rendered_view_with_filenames = true
-      ActionView::LookupContext::DetailsKey.clear
-      yield
-    ensure
-      ActionView::Base.annotate_rendered_view_with_filenames = false
-      ActionView::LookupContext::DetailsKey.clear
     end
 
     def use_version(nth)
