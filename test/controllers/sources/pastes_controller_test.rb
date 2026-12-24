@@ -55,6 +55,7 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
 
   test "create says why there is no event, and keeps nothing" do
     {
+      " \n " => "Paste a JSON body or a curl command first.",
       "Deploy is done" => "That is neither JSON nor a curl command.",
       %(curl -X GET #{hook_url(@source.token)} --data-raw '{}') => "Send the webhook with POST.",
       %({"a": 1,}) => "That is not JSON: expected object key, got: '}' at line 1 column 9."
