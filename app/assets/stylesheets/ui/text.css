@@ -1,0 +1,19 @@
+@layer components {
+  .page-title {
+    font-size: var(--text-2xl);
+    line-height: var(--line-2xl);
+  }
+
+  /* Words that step back behind the ones beside them. */
+  .note,
+  .label {
+    color: var(--color-text-muted);
+  }
+
+  /* So small that it only names what is below or beside it, such as "Payload" over a body. */
+  .label {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: var(--line-xs);
+  }
+}

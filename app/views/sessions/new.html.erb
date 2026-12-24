@@ -3,7 +3,7 @@
 <% if sso %>
   <%# Turbo cannot follow the redirect to the identity provider. %>
   <%= ui_button "Sign in with SSO", href: "/auth/oidc", method: :post, variant: :primary, data: { turbo: false } %>
-  <p class="signed-out-divider">or</p>
+  <p class="note signed-out-divider">or</p>
 <% end %>
 <%= form_with url: session_path, data: { controller: "restored", action: "pageshow@window->restored#ask" } do |form| %>
   <%= form.email_field :email_address, required: true, autofocus: !sso, autocomplete: "username", value: params[:email_address] %>

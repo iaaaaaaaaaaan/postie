@@ -70,9 +70,9 @@ module EventsHelper
 
   def attempt_title(attempt)
     safe_join [
-      shown_time(attempt.sent_at, :date_and_second, class: "disclosure-note"),
+      shown_time(attempt.sent_at, :date_and_second, class: "note"),
       tag.span(attempt.error || "#{attempt.delivery.connection.destination.who.upcase_first} answered #{attempt.response_code}"),
-      tag.span(milliseconds(attempt.duration), class: "disclosure-note")
+      tag.span(milliseconds(attempt.duration), class: "note")
     ], " "
   end
 end

@@ -28,9 +28,6 @@
   }
 
   .alert-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--gap-item);
     margin-block-start: var(--space-8);
   }
 }

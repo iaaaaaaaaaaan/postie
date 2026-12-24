@@ -55,13 +55,6 @@
     }
   }
 
-  .change-time,
-  .change-note,
-  .change-aspects,
-  .changes-hint {
-    color: var(--color-text-muted);
-  }
-
   .change-time {
     white-space: nowrap;
   }
@@ -116,7 +109,6 @@
     gap: var(--gap-item);
     min-block-size: var(--target-min);
     vertical-align: top;
-    color: var(--color-text-muted);
     overflow-wrap: anywhere;
 
     .icon {

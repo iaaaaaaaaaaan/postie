@@ -12,7 +12,7 @@
     <% repairs = [ [ "Edit the connection", edit_connection_path(connection) ] ] %>
     <% repairs << [ "Edit #{destination.name}", edit_destination_path(destination) ] unless delivery.state == :skipped %>
     <% repairs.reverse! if delivery.last_attempt %>
-    <div class="beacon-choices">
+    <div class="actions beacon-choices">
       <% repairs.each_with_index do |(words, path), i| %>
         <%= ui_button words, href: path, variant: i.zero? ? :primary : :secondary %>
       <% end %>
@@ -29,10 +29,10 @@
   <%= render layout: "wire/guide", locals: { title: "Send the first message", news:, says: connection, source:, done: 3, here: event ? :taken : :waiting, there: :open } do %>
     <% if event %>
       <p><strong><%= event.summary.title %></strong> came before the connection. Send it too, and watch it arrive. Each new event goes there by itself.</p>
-      <div class="beacon-choices"><%= ui_button "Send it now", href: event_release_path(event), method: :post, icon: :destinations, variant: :primary %></div>
+      <div class="actions beacon-choices"><%= ui_button "Send it now", href: event_release_path(event), method: :post, icon: :destinations, variant: :primary %></div>
     <% else %>
       <p>The next event from <strong><%= source.name %></strong> goes there by itself.</p>
-      <div class="beacon-choices">
+      <div class="actions beacon-choices">
         <%= another_event_control source %>
         <%= ui_button source.watch ? "See its checks" : "See its URL", href: source_path(source) %>
       </div>

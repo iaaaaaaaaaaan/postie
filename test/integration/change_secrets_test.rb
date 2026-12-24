@@ -80,7 +80,7 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     get changes_path
     assert_select "dd", "changed, at example.com"
     assert_select "dd", text: "changed", count: 2
-    assert_select "#change_#{corrected.id} .change-note", /No undo: postie did not keep the old one, because it is long or can have a key in it \(Endpoint URL\)\./
+    assert_select "#change_#{corrected.id} p.note", /No undo: postie did not keep the old one, because it is long or can have a key in it \(Endpoint URL\)\./
 
     post change_undo_path(corrected)
     [ changes_path, changes_path(at: destination.change_place), destinations_path, edit_destination_path(destination) ].each do |page|

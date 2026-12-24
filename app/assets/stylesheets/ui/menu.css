@@ -17,18 +17,19 @@
     }
   }
 
+  /* The box of every menu. One that a button of the page opens hangs from it. */
   .menu-panel {
-    position: absolute;
-    z-index: 10;
-    inset-inline: var(--space-16);
-    margin-block-start: var(--space-4);
     padding: var(--inset-4);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-raised);
     box-shadow: var(--shadow-overlay);
 
-    &:has(.icon) .menu-item > :only-child {
+    .menu > & {
+      position: absolute;
+      z-index: 10;
+      inset-inline: var(--space-16);
+      margin-block-start: var(--space-4);
+    }
+
+    &:has(.menu-item > .icon) .menu-item > :only-child {
       margin-inline-start: var(--space-24);
     }
   }
@@ -54,20 +55,29 @@
     }
   }
 
+  /* The words in it begin where those of the button do that opens it. */
+  .menu-item,
+  .menu-panel > :is(div, label, p) {
+    padding: var(--space-4) var(--space-8);
+  }
+
   .menu-item {
     display: flex;
     align-items: center;
     gap: var(--gap-item);
     inline-size: 100%;
     min-block-size: var(--control-md);
-    padding: var(--space-4) var(--space-12);
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text);
     text-align: start;
     text-decoration: none;
     cursor: pointer;
+
+    .menu-sm & {
+      min-block-size: var(--control-sm);
+    }
 
     &:hover {
       background: var(--color-hover);
@@ -76,6 +86,40 @@
     &:active {
       background: var(--color-selected);
     }
+
+    & > * {
+      min-inline-size: 0;
+    }
+
+    /* What comes of it, or what is so already, at the end of the row. */
+    & > :not(.icon) + :last-child {
+      flex: none;
+      margin-inline-start: auto;
+      white-space: nowrap;
+    }
+
+    &:disabled {
+      background: transparent;
+      cursor: default;
+
+      &,
+      strong {
+        color: var(--color-text-muted);
+      }
+    }
+  }
+
+  .menu-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--gap-item);
+  }
+
+  .menu-panel > hr {
+    margin: var(--space-4) 0 var(--inset-4);
+    border: 0;
+    border-block-start: 1px solid var(--color-border);
   }
 
   @media (width >= 768px) {
@@ -83,7 +127,7 @@
       position: relative;
     }
 
-    .menu-panel {
+    .menu > .menu-panel {
       inset-inline: auto;
       inline-size: max-content;
       min-inline-size: 100%;

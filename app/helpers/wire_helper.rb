@@ -151,11 +151,6 @@ module WireHelper
     "Sent again#{" by #{last.resent_by.name}" if last.resent_by}, #{ago last.resent_at}"
   end
 
-  # A filter with its field, and not a link, which would carry the other filters as they were when the page was made.
-  def wire_chip(label, field, count: nil, icon: nil)
-    tag.label safe_join([ field, (ui_icon(icon) if icon), tag.span(label), (tag.span(count, class: "chip-count") if count) ].compact, " "), class: "chip"
-  end
-
   def ago(time)
     seconds = (Time.current - time).round
 

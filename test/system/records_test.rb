@@ -117,7 +117,7 @@ class RecordsTest < ApplicationSystemTestCase
     def add_field(part, path)
       click_on "Add a field to the #{part}"
       fill_in "Search fields", with: path
-      find(".editor-menu-row", text: path, match: :first).click
+      find(".menu-item", text: path, match: :first).click
     end
 
     def show_pane(name, width)

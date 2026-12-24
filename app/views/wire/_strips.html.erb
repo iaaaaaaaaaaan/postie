@@ -13,7 +13,7 @@
   <%# Nothing connects to what is about to go. -%>
   <% going = Change.leaving.where(subject_type: "Source", subject_id: idle.map(&:id)).pluck(:subject_id) %>
   <% idle.each do |source| %>
-    <div class="wire-note">
+    <div class="note wire-note">
       <p><strong><%= source.name %></strong> sends events that go nowhere yet.</p>
       <%= ui_button "Send it somewhere", href: new_connection_path(source_id: source) unless source.id.in?(going) %>
     </div>

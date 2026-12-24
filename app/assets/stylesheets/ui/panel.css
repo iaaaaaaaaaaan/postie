@@ -1,10 +1,4 @@
 @layer components {
-  .panel {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-raised);
-  }
-
   .panel-header {
     display: flex;
     flex-wrap: wrap;
@@ -18,12 +12,6 @@
     font-family: var(--font-sans);
     font-size: var(--text-lg);
     line-height: var(--line-lg);
-  }
-
-  .panel-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--gap-item);
   }
 
   .panel-body {

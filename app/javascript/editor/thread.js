@@ -12,7 +12,7 @@ export class ThreadSetting {
     const field = selectField({ id: "thread-value", "aria-describedby": "thread-help", onchange: () => { this.editor.state.thread = this.select.value; this.editor.changed() } })
     this.select = field.querySelector("select")
     this.choice = h("div", { class: "flow-thread-choice" }, h("label", { class: "flow-field-label", for: "thread-value", text: "Same thread when" }), field)
-    this.help = h("p", { class: "editor-muted", id: "thread-help" })
+    this.help = h("p", { class: "note", id: "thread-help" })
     this.element = h("div", { class: "flow-thread" }, this.choice, this.help)
   }
 

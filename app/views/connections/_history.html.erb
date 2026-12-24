@@ -9,17 +9,17 @@
     <%= ui_button "Back to your draft", size: :sm, data: { action: "transform-editor#restoreDraft" } %>
   </div>
   <% if versions.many? %>
-    <%= render "ui/disclosure", title: safe_join([ tag.span("History"), tag.span(pluralize(versions.size - 1, "earlier version"), class: "disclosure-note") ], " ") do %>
+    <%= render "ui/disclosure", title: safe_join([ tag.span("History"), tag.span(pluralize(versions.size - 1, "earlier version"), class: "note") ], " ") do %>
       <ol class="history">
         <% versions.each_cons(2).to_a.push([ versions.last, nil ]).each_with_index do |(version, older), n| %>
           <%= tag.li id: dom_id(version), class: "history-version", data: { version: connection_version_path(connection, version), kind: version.kind, title: title_of(version) } do %>
             <div>
               <p><b class="history-who"><%= version.user&.name || "Someone" %></b> <%= what_changed(version, older) %>, <%= shown_time(version.created_at) { "#{time_ago_in_words version.created_at} ago" } %></p>
               <% if fields = fields_changed(version, older) %>
-                <p class="editor-muted"><%= fields %></p>
+                <p class="note"><%= fields %></p>
               <% end %>
             </div>
-            <div class="history-actions">
+            <div class="actions">
               <span data-made-for hidden><%= ui_tag "Made for #{title_of(version)}" %></span>
               <% if n.zero? %>
                 <%= ui_status :saved %>

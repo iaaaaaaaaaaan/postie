@@ -39,8 +39,7 @@
     }
   }
 
-  .disclosure-note {
-    color: var(--color-text-muted);
+  .disclosure-title > .note {
     white-space: nowrap;
   }
 

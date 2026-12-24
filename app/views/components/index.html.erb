@@ -16,7 +16,7 @@
               <p><%= use %></p>
             </div>
             <% UiHelper::BUTTON_SIZES.keys.reverse.zip(samples) do |size, labels| %>
-              <div class="gallery-row">
+              <div class="actions">
                 <% labels.each do |label| %>
                   <%= ui_button label, variant:, size: %>
                 <% end %>
@@ -27,13 +27,13 @@
       </ul>
     <% end %>
     <p>Four icons stand before words, each for one thing: to make, to copy, to download, and to send for real at once. No state has one of them.</p>
-    <div class="gallery-row">
+    <div class="actions">
       <% ComponentsHelper::BUTTON_ICON_USES.each do |icon, label| %>
         <%= ui_button label, icon: %>
       <% end %>
       <%= ui_button long_text, icon: :plus %>
     </div>
-    <div class="gallery-row">
+    <div class="actions">
       <%= ui_button "Disabled", disabled: true %>
       <%= ui_button "Disabled primary", variant: :primary, disabled: true %>
       <%= ui_button "Link", href: components_explorer_path %>
@@ -51,7 +51,7 @@
               <p><%= use %></p>
             </div>
             <% UiHelper::BUTTON_SIZES.keys.reverse.each do |size| %>
-              <div class="gallery-row">
+              <div class="actions">
                 <% samples.each do |icon, label| %>
                   <%= ui_icon_button icon, label, variant:, size: %>
                 <% end %>
@@ -73,12 +73,12 @@
               <p class="list-title"><%= look.to_s.humanize %></p>
               <p><%= ComponentsHelper::STATE_USES.fetch(look) %></p>
             </div>
-            <div class="list-details gallery-row">
+            <div class="list-details actions">
               <% states.uniq { |_, state| state[:label] }.each do |name, _| %>
                 <%= ui_status name %>
               <% end %>
             </div>
-            <div class="list-details gallery-row">
+            <div class="list-details actions">
               <%= ui_status states.first.first, long_text %>
               <%= ui_status states.first.first, long_url %>
             </div>
@@ -87,13 +87,13 @@
       </ul>
     <% end %>
     <p>Where there is only room for the icon of a state, its words are the name of the icon.</p>
-    <div class="gallery-row">
+    <div class="actions">
       <% UiHelper::STATUSES.uniq { |_, state| state.values_at(:tone, :icon) }.each do |name, _| %>
         <%= ui_mark name %>
       <% end %>
     </div>
     <p>A tag says what something is, and not how it does, so it never changes.</p>
-    <div class="gallery-row">
+    <div class="actions">
       <% [ "If", "App", "Made for Slack", long_text ].each do |words| %>
         <%= ui_tag words %>
       <% end %>
@@ -107,12 +107,25 @@
     <%= render "ui/alert", title: long_text, body: long_url, tone: :warning, actions: safe_join([ ui_button("Use the new field instead"), ui_button("Got it", variant: :ghost) ]) %>
   <% end %>
 
+  <%= render "components/section", title: "White boxes, notes and labels" do %>
+    <p>A white box has the same line and the same corners wherever it stands, also in another one. A third one inside is one too many.</p>
+    <div class="surface gallery-box">
+      <p class="label">Payload</p>
+      <p><strong>octocat</strong> pushed 3 commits to main.</p>
+      <p class="note">The values are from event 35. <%= long_text %></p>
+      <div class="surface gallery-box">
+        <p class="label"><%= long_text %></p>
+        <p class="note"><%= long_url %></p>
+      </div>
+      <div class="actions"><%= ui_button "Use this version" %> <%= ui_button "Back to your draft", variant: :ghost %> <span class="note">Nothing changes until you save.</span></div>
+    </div>
+  <% end %>
+
   <%= render "components/section", title: "Cards" do %>
-    <%= render "ui/card", id: "card-failing", title: "#deploys does not take what postie sends", tone: :danger,
+    <%= render "ui/card", id: "card-failing", title: "#deploys does not take what postie sends", tone: :danger, verdict: "One goes first. Once it arrived, the other 11 follow.",
           actions: safe_join([ ui_button("Send all 12 again", icon: :destinations, variant: :primary), ui_button("Edit #deploys"), ui_button("No longer needed", variant: :ghost) ]) do %>
       <p><strong>12 deliveries failed</strong> since 09:12, the newest 4 min ago.</p>
-      <p class="card-muted">Repair it there or in postie.</p>
-      <p class="card-verdict">One goes first. Once it arrived, the other 11 follow.</p>
+      <p class="note">Repair it there or in postie.</p>
     <% end %>
     <%= render "ui/card", id: "card-down", title: long_text, tone: :warning, icon: :refresh, actions: ui_button("Try it now", icon: :destinations) do %>
       <p><%= long_url %></p>
@@ -152,7 +165,7 @@
   <% end %>
 
   <%= render "components/section", title: "Menus, dialog and tooltips" do %>
-    <div class="gallery-row">
+    <div class="actions">
       <%= render "ui/menu", title: "Time range", items: sample_menu_items("Last 24 hours", "Last 7 days", "Last 30 days") %>
       <%= render "ui/menu", title: "Actions", items: [
             { label: "Open the explorer", href: components_explorer_path },
@@ -172,6 +185,8 @@
         <% end %>
       <% end %>
     </div>
+    <p>A menu of the editor has rows as high as the buttons there, and can hold labels, notes, fields and a line.</p>
+    <%= render "components/editor_menu", long_text: %>
   <% end %>
 
   <%= render "components/section", title: "Tabs" do %>
@@ -180,6 +195,16 @@
           { label: "By source", href: "#" },
           { label: "By destination", href: "#" }
         ] %>
+    <p>In the editor they are as small as its buttons. A press there changes what the page shows.</p>
+    <div class="tabs tabs-sm" role="group" aria-label="Transform with">
+      <button type="button" class="tab" aria-pressed="true">Visual</button>
+      <button type="button" class="tab" aria-pressed="false">JavaScript</button>
+    </div>
+    <%= ui_tablist "Panes" do %>
+      <% %w[ Input Transform Output ].each do |pane| %>
+        <%= ui_tab pane, tabindex: pane == "Transform" ? 0 : -1, aria: { selected: pane == "Transform" } %>
+      <% end %>
+    <% end %>
   <% end %>
 
   <%= render "components/section", title: "Progress" do %>
@@ -187,10 +212,10 @@
   <% end %>
 
   <%= render "components/section", title: "Filter chips" do %>
-    <div class="chips" role="group" aria-label="Show events from">
-      <%= wire_chip "All sources", radio_button_tag(:chip, "all", true), count: "1,018" %>
-      <%= wire_chip "github", radio_button_tag(:chip, "github"), count: "912" %>
-      <%= wire_chip "Needs attention", check_box_tag(:attention), icon: :x_circle %>
+    <div class="actions" role="group" aria-label="Show events from">
+      <%= ui_chip "All sources", radio_button_tag(:chip, "all", true), count: "1,018" %>
+      <%= ui_chip "github", radio_button_tag(:chip, "github"), count: "912" %>
+      <%= ui_chip "Needs attention", check_box_tag(:attention), icon: :x_circle %>
     </div>
   <% end %>
 
@@ -207,7 +232,7 @@
   <% end %>
 
   <%= render "components/section", title: "Bars of the last hour" do %>
-    <div class="gallery-row">
+    <div class="actions">
       <% ComponentsHelper::SAMPLE_HOURS.each do |title, bars| %>
         <figure>
           <%= render "ui/hour_bars", bars:, ceiling: 9 %>
@@ -245,7 +270,7 @@
   <% end %>
 
   <%= render "components/section", title: "Icons" do %>
-    <ul class="gallery-row">
+    <ul class="actions">
       <% UiHelper::ICONS.each_key do |name| %>
         <li class="gallery-icon"><%= ui_icon name %> <%= name %></li>
       <% end %>

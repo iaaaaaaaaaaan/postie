@@ -12,6 +12,11 @@ class Stylesheet
   SELECTOR = /\A(?![\w-]+ ?: ).+\{\z/ # "color: red &:hover {" is a declaration without its semicolon.
   NOTHING = /\A[;}]?\z/
 
+  CLASS = /\.([a-z][\w-]*)/i
+  CONDITION = /:has\([^()]*(\([^()]*\)[^()]*)*\)/ # What is asked there of another element is not what the block is about.
+
+  attr_reader :file
+
   def self.all
     folder = Rails.root.join("app/assets/stylesheets")
     folder.glob("**/*.css").sort.map { |path| new(path.relative_path_from(folder).to_s, path.read) }
@@ -24,6 +29,10 @@ class Stylesheet
 
   def declarations
     parts.filter_map { |line, text| Declaration.new(@file, line, $1, $2) if text =~ DECLARATION }
+  end
+
+  def classes
+    parts.select { |_, text| text.end_with?("{") && !text.match?(AT_RULE) }.flat_map { |_, text| text.gsub(CONDITION, "").scan(CLASS).flatten }.uniq
   end
 
   def syntax_errors

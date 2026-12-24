@@ -4,7 +4,7 @@
   <%= render "changes/going", change: %>
 <% elsif change %>
   <%= shows dom_id(change.undoes) if change.undoes %>
-  <%= link_to changes_path(at: thing.change_place), class: "last-change" do %>
+  <%= link_to changes_path(at: thing.change_place), class: "note last-change" do %>
     <%= ui_icon :clock %>
     <span>
       <% if change.deletes_at? %>

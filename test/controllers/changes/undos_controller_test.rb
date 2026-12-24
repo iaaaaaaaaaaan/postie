@@ -17,7 +17,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select ".alert", /Undid “Renamed by one@example\.com” on GitHub main\./
     assert_equal [ "one@example.com undid “Renamed by one@example.com” on github now", "one@example.com renamed GitHub main now" ], css_select(".change-words > p:first-child").map { it.text.squish }
-    assert_equal [ "No undo: Make the change again instead.", "Undone by one@example.com now" ], css_select(".change-note").map { it.text.squish }
+    assert_equal [ "No undo: Make the change again instead.", "Undone by one@example.com now" ], css_select(".change p.note").map { it.text.squish }
     assert_select ".change button", false
   end
 
@@ -120,8 +120,8 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
       end
 
       get changes_path
-      assert_select ".change-note", "It is still there, and goes in 30 s."
-      assert_select ".change-note [data-controller=countdown]"
+      assert_select "p.note", "It is still there, and goes in 30 s."
+      assert_select "p.note [data-controller=countdown]"
     end
   end
 
@@ -151,7 +151,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     Current.set(actor: users(:one)) { users(:two).tap(&:deactivate).reactivate }
     sign_in_as users(:two)
     without_sso { get changes_path }
-    assert_select ".change-note", /No undo: You cannot deactivate yourself\./
+    assert_select "p.note", /No undo: You cannot deactivate yourself\./
 
     without_sso { post change_undo_path(Change.last) }
     assert_equal "You cannot deactivate yourself.", flash[:alert]
@@ -162,7 +162,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     Current.set(actor: users(:one)) { users(:no_password).deactivate }
     sign_in_as users(:two)
     get changes_path
-    assert_select ".change-note", /No undo: Only the owner deactivates or reactivates users while SSO is on\./
+    assert_select "p.note", /No undo: Only the owner deactivates or reactivates users while SSO is on\./
 
     post change_undo_path(Change.last)
     assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]

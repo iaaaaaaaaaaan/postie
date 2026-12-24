@@ -8,7 +8,7 @@
   <% if (made = ("a sample" if event.sample?) || ("pasted" if event.pasted_by_id)) %>
     <p>This event was <%= made %>. For real ones, the sender needs the URL of <strong><%= source.name %></strong>.</p>
   <% end %>
-  <div class="beacon-choices">
+  <div class="actions beacon-choices">
     <%= ui_button "See the URL", href: source_path(source), variant: :primary if made %>
     <%= ui_button "See what was sent", href: event_path(event) %>
     <%= ui_button "Change the message", href: edit_connection_path(connection) %>

@@ -7,7 +7,7 @@
         ui_button("All components", href: components_path)
       ]) %>
 
-  <%= form_with url: components_explorer_path, method: :get, class: "gallery-row" do |form| %>
+  <%= form_with url: components_explorer_path, method: :get, class: "actions" do |form| %>
     <%= sample_filters %>
     <%= form.search_field :find, label: false, placeholder: "Find in events", aria: { label: "Find in events" } %>
   <% end %>

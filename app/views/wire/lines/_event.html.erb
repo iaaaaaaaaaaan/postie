@@ -6,9 +6,9 @@
     </label>
   <% end %>
   <%= link_to event_path(event), class: "line-link" do %>
-    <%= shown_time event.created_at, :second, class: "line-time" %>
+    <%= shown_time event.created_at, :second, class: "note line-time" %>
     <span class="line-bead"><%= ui_mark line_status(event) %></span>
-    <span class="line-words">
+    <span class="note line-words">
       <strong><%= event.source.name %></strong>
       <span><%= event.summary.title %></span>
       <% if event.summary.detail %>

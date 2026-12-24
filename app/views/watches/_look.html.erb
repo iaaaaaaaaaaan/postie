@@ -2,5 +2,5 @@
 <%# In a form that saves, this button only asks for the preview. %>
 <div class="field">
   <div><%= ui_button label, type: "submit", variant: lead ? :primary : :secondary, formaction: watch.persisted? ? watch_preview_path(watch) : watches_preview_path, data: { turbo_frame: "preview", turbo_submits_with: "Looking…" } %></div>
-  <%= tag.p "You can save after you have seen what is there.", class: "field-hint", hidden: saves, data: { preview_target: "hint" } %>
+  <%= tag.p "You can save after you have seen what is there.", class: "note", hidden: saves, data: { preview_target: "hint" } %>
 </div>

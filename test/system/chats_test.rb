@@ -275,14 +275,14 @@ class ChatsTest < ApplicationSystemTestCase
       all(".editor-event", minimum: event + 1)[event].click
       show_pane "Transform", width
       find(".flow-pill", exact_text: login).click
-      find(".editor-menu-row", text: "Mention in chat").click
+      find(".menu-item", text: "Mention in chat").click
       send_keys :escape
     end
 
     def add_field(part, path)
       click_on "Add a field to the #{part}"
       fill_in "Search fields", with: path
-      find(".editor-menu-row", text: path, match: :first).click
+      find(".menu-item", text: path, match: :first).click
     end
 
     def assert_select(label, selected:) = assert_field(label, type: "select") && assert_equal(selected, find_field(label).find("option:checked").text)

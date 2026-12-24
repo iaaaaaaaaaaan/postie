@@ -1,6 +1,6 @@
 <%# locals: (refusal:) -%>
 <% tone = UiHelper::TONES.fetch(refusal.passing.positive? ? :success : :warning) %>
-<div class="<%= token_list "wire-note", tone[:class] %>">
+<div class="<%= token_list "note wire-note", tone[:class] %>">
   <%= ui_icon tone[:icon] %>
   <p>
     <strong><%= refused_count refusal %> refused</strong> at <%= refusal.newest.source.name %>, the newest <%= ago refusal.newest.created_at %>.

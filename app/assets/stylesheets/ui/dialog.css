@@ -8,9 +8,6 @@
     max-inline-size: calc(100% - var(--space-32));
     max-block-size: calc(100dvh - var(--space-32));
     padding: 0;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-raised);
     color: var(--color-text);
     box-shadow: var(--shadow-overlay);
 
@@ -40,10 +37,7 @@
   }
 
   .dialog-footer {
-    display: flex;
-    flex-wrap: wrap;
     justify-content: end;
-    gap: var(--gap-item);
     padding: var(--inset-12) var(--inset-16);
     border-block-start: 1px solid var(--color-border);
   }

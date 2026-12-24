@@ -132,6 +132,20 @@ module UiHelper
     render("ui/tooltip", text: label) { button }
   end
 
+  # The panes of one page. A person sees the one whose tab they press.
+  def ui_tablist(name, **attrs, &)
+    tag.div role: "tablist", aria: { label: name }, **attrs, class: token_list("tabs", "tabs-sm", attrs[:class]), &
+  end
+
+  def ui_tab(label, **attrs)
+    tag.button label, type: "button", role: "tab", class: "tab", **attrs
+  end
+
+  # The box of a menu that a script fills and opens. ui/menu is one that a button of the page opens.
+  def ui_popover(name, **attrs)
+    tag.div popover: "auto", role: "dialog", aria: { label: name }, **attrs, class: token_list("surface", "menu-panel", "menu-sm", attrs[:class])
+  end
+
   # A button, a link, or a form with a button, by what a press does.
   def ui_pressable(content, href: nil, method: nil, **attrs)
     if href.nil?
@@ -158,6 +172,11 @@ module UiHelper
   def ui_mark(name, words = nil)
     STATUSES.fetch(name.to_sym) => { label:, tone:, icon: }
     tag.span ui_icon(icon, label: words || label), class: [ "mark", TONES.dig(tone, :class) ]
+  end
+
+  # A filter with its field, and not a link, which would carry the other filters as they were when the page was made.
+  def ui_chip(label, field, count: nil, icon: nil)
+    tag.label safe_join([ field, (ui_icon(icon) if icon), tag.span(label), (tag.span(count, class: "chip-count") if count) ].compact, " "), class: "chip"
   end
 
   # What something is and not how it does, so it never changes, such as the kind that a message was made for.

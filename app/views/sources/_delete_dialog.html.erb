@@ -3,10 +3,7 @@
       id: "delete-source",
       title: "Delete #{source.name}?",
       trigger: delete_button(source),
-      footer: safe_join([
-        ui_button("Cancel", variant: :ghost, data: { action: "dialog#close" }),
-        ui_button("Delete source", href: source_path(source), method: :delete, variant: :danger)
-      ]) do %>
+      action: ui_button("Delete source", href: source_path(source), method: :delete, variant: :danger) do %>
   <% if source.watch %>
     <p>This also deletes its connections and all of its events. postie does not look at the URL again.</p>
   <% else %>
