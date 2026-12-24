@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/press_test_helper"
 
 class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
+  include PressTestHelper
+
   setup do
     sign_in_as users(:one)
     @source = sources(:github)
@@ -44,14 +47,18 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "create sends a sample with a wrong signature" do
+  test "a person tries a signature check with a sample whose signature is wrong, and with one whose signature is right" do
     @source.update!(signature_check: "github")
+    get source_path(@source)
 
-    post source_samples_path(@source, forged: true)
-
+    press "Send one with a wrong signature"
     assert_equal "Sent one with a wrong signature. postie answered 401 and kept no event.", flash[:notice]
     assert_empty Event.all
     assert_equal "The signature did not match.", @source.refused_requests.sole.reason
+
+    follow_redirect!
+    press "Send a sample"
+    assert_equal "Sent a sample. It is event #{Event.sole.id}.", flash[:notice]
   end
 
   test "create says why postie refused a sample" do

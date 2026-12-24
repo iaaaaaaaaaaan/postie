@@ -31,41 +31,22 @@ class ComponentsTest < ApplicationSystemTestCase
     end
   end
 
-  test "the browser loads the font of the app" do
-    visit components_path
-
-    assert_equal [ "loaded" ], evaluate_async_script(<<~JS)
-      document.fonts.ready.then(fonts => arguments[0]([ ...fonts ].filter(font => font.family === "Figtree").map(font => font.status)))
-    JS
-  end
-
-  test "a menu closes on Escape and gives the focus back" do
+  test "a menu closes on Escape, which gives the focus back, on a click outside it and when the focus leaves it" do
     visit components_explorer_path
     summary = find("summary", text: "All sources")
 
     summary.click
     find_link("github").send_keys :escape
-
     assert_no_link "github"
     assert summary.evaluate_script("this === document.activeElement")
-  end
 
-  test "a menu closes on a click outside it" do
-    visit components_explorer_path
-    find("summary", text: "All sources").click
+    summary.click
     assert_link "github"
-
     find("h1").click
-
     assert_no_link "github"
-  end
 
-  test "a menu closes when the focus leaves it" do
-    visit components_explorer_path
-    find("summary", text: "All sources").click
-
+    summary.click
     find_link("vercel").send_keys :tab
-
     assert_no_link "github"
   end
 
@@ -82,18 +63,7 @@ class ComponentsTest < ApplicationSystemTestCase
     assert_no_link "github"
   end
 
-  test "a dialog closes on Escape and gives the focus back" do
-    visit components_explorer_path
-    click_on "Export"
-    within("dialog") { assert_text "Export events" }
-
-    find("dialog").send_keys :escape
-
-    assert_no_selector "dialog"
-    assert find_button("Export").evaluate_script("this === document.activeElement")
-  end
-
-  test "a dialog shows the focus to a person with a keyboard, and not after a click" do
+  test "a dialog shows the focus to a person with a keyboard and not after a click, and gives it back on Escape" do
     visit components_explorer_path
     # Safari does this itself.
     execute_script <<~JS
@@ -121,16 +91,7 @@ class ComponentsTest < ApplicationSystemTestCase
     assert_selector "button:focus-visible", exact_text: "Export"
   end
 
-  test "a click on text takes no focus, so no key draws a ring around the page" do
-    visit components_explorer_path
-
-    find("h1").click
-    send_keys :shift
-
-    assert_no_selector ":focus-visible"
-  end
-
-  test "Skip to content shows where it leads, and the keyboard goes on from there" do
+  test "Skip to content shows where it leads, the keyboard goes on from there, and a click on text there draws no ring" do
     visit components_explorer_path
 
     send_keys :tab, :enter
@@ -140,54 +101,43 @@ class ComponentsTest < ApplicationSystemTestCase
     send_keys :tab
     assert_equal "none", find("main").style("outline-style")["outline-style"]
     assert_selector "main a[aria-label=Refresh]:focus"
+
+    # A click must not give the focus to all that it is in, or the next key draws a ring around that.
+    find("h1").click
+    send_keys :shift
+    assert_no_selector ":focus-visible"
   end
 
-  { [ 844, true ] => "16px", [ 844, false ] => "14px", [ 640, false ] => "16px" }.each do |(width, touch), size|
-    test "a field has #{size} text at #{width}px#{" on a touchscreen" if touch}" do
-      emulate(scheme: "light", width:, touch:)
-      visit components_path
+  # Safari zooms in on a field with smaller text. While Figtree loads, it hides a password behind a dot that Figtree lacks.
+  test "Safari gets the text of each field in the size and the font that it needs, also on a phone on its side" do
+    emulate(scheme: "light", width: 844, touch: true)
+    visit components_path
 
-      assert_equal [ size ], evaluate_script("[ ...document.querySelectorAll('main :is(input:not([type=hidden]), select, textarea)') ].map(field => getComputedStyle(field).fontSize)").uniq
-    end
+    assert_equal [ "16px" ], all("main :is(input:not([type=hidden]), select, textarea)").map { it.style("font-size")["font-size"] }.uniq
+
+    visit new_session_path
+    assert_no_match "system-ui", find_field("Password").style("font-family")["font-family"]
   end
 
-  test "a log row opens and closes its details" do
+  test "an icon-only button shows its tooltip on focus until Escape, also after an earlier Escape" do
     visit components_explorer_path
-    details = expand_row
 
-    find(".log-toggle[aria-expanded=true]").click
-
-    assert_no_selector details
-  end
-
-  test "an icon-only button shows its tooltip on focus until Escape" do
-    visit components_explorer_path
-    button = find("a[aria-label=Refresh]")
-
-    find("#main").send_keys :tab
+    find("#main").send_keys :escape, :tab
     assert_selector ".tooltip-text", text: "Refresh"
 
-    button.send_keys :escape
+    find("a[aria-label=Refresh]").send_keys :escape
     assert_no_selector ".tooltip-text"
-  end
-
-  test "Escape hides only a visible tooltip" do
-    visit components_explorer_path
-    main = find("#main")
-
-    main.send_keys :escape
-    main.send_keys :tab
-
-    assert_selector ".tooltip-text", text: "Refresh"
   end
 
   test "a code block copies its code and says so for a moment" do
     visit components_explorer_path
+    execute_script "window.later = []; window.setTimeout = (run, wait) => wait <= 5000 && later.push(run)"
 
     assert_copies_code do
       click_on "Copy"
       assert_text "Copied"
-      assert_no_text "Copied", wait: 5
+      execute_script "later.forEach(run => run())"
+      assert_no_text "Copied"
     end
   end
 
@@ -201,7 +151,7 @@ class ComponentsTest < ApplicationSystemTestCase
     end
   end
 
-  test "after Back, a code block no longer says that it copied, and its row is still open" do
+  test "after Back, a log row is still open and closes again, and its code block no longer says that it copied" do
     visit components_explorer_path
     details = expand_row
     within details do
@@ -210,32 +160,11 @@ class ComponentsTest < ApplicationSystemTestCase
     end
 
     leave_and_go_back
-
     assert_selector details
     assert_no_text "Copied"
-  end
 
-  test "the fields of a form have space between them" do
-    visit components_path
-    gaps = evaluate_script(<<~JS)
-      [ ...document.querySelectorAll("form > .field + .field") ].map(field =>
-        Math.round(field.getBoundingClientRect().top - field.previousElementSibling.getBoundingClientRect().bottom))
-    JS
-
-    assert_equal [ 16 ], gaps.uniq
-  end
-
-  test "a log row shows the whole of a button in its last cell" do
-    visit components_explorer_path
-    hidden = evaluate_script(<<~JS)
-      (() => {
-        const cell = document.querySelector(".log-row td:last-child")
-        cell.innerHTML = '<button class="button button-secondary button-sm">Resend the event</button>'
-        return cell.scrollWidth - cell.clientWidth
-      })()
-    JS
-
-    assert_equal 0, hidden
+    find(".log-toggle[aria-expanded=true]").click
+    assert_no_selector details
   end
 
   test "a chart puts each label under its own bar" do

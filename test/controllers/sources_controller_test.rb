@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/press_test_helper"
 
 class SourcesControllerTest < ActionDispatch::IntegrationTest
+  include PressTestHelper
+
   setup do
     sign_in_as users(:one)
     @source = sources(:github)
@@ -241,10 +244,8 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get source_path(@source)
     assert_select ".panel", /None of them can come in now\. The sender must send with POST\./
     assert_select ".alert", /Trello seems to check this URL\./
-    button = css_select("form[action^='#{source_path(@source)}?']").sole
-    assert_equal "Make it a Trello source", button.text.squish
 
-    patch button["action"]
+    press "Make it a Trello source"
     assert_equal "trello", @source.reload.kind
     get source_path(@source)
     assert_select ".alert", text: /seems to check this URL/, count: 0

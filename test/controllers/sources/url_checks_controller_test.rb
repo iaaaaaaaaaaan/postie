@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/press_test_helper"
 
 class Sources::UrlChecksControllerTest < ActionDispatch::IntegrationTest
+  include PressTestHelper
+
   setup do
     sign_in_as users(:one)
     @source = sources(:github)
@@ -9,9 +12,8 @@ class Sources::UrlChecksControllerTest < ActionDispatch::IntegrationTest
   test "create sends the check of the sender" do
     @source.update!(kind: "trello")
     get source_path(@source)
-    assert_select "form[action=?] button", source_url_checks_path(@source), "Send Trello's check"
 
-    post source_url_checks_path(@source)
+    press "Send Trello's check"
 
     assert_redirected_to @source
     assert_equal "Sent Trello's check. postie answered 200.", flash[:notice]

@@ -1,9 +1,8 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
-require "test_helpers/slack_test_helper"
 
 class ArrivalsTest < ApplicationSystemTestCase
-  include DesignAudit, SlackTestHelper
+  include DesignAudit
 
   setup { @source = sources(:github) }
   teardown { stop_emulating }
@@ -30,33 +29,5 @@ class ArrivalsTest < ApplicationSystemTestCase
       assert_button "Send anyway"
       assert_design "event #{label}, a repeat that came as a form", lacking: [ "controls", "scroll regions" ]
     end
-  end
-
-  test "a person sends a repeat anyway" do
-    slack = start_slack
-    connect @source, "#{slack.url}/services/deploys"
-    _, repeat = Array.new(2) { @source.receive(Webhook.new(headers: { "x-github-event" => "push", "x-github-delivery" => "72d3162e" }, body: "{}")) }
-
-    sign_in_as users(:one)
-    visit event_path(repeat)
-    assert_text "No connection sent this event."
-    click_on "Send anyway"
-
-    assert_text "A person sent it anyway at"
-    assert_no_button "Send anyway"
-    assert_no_text "No connection sent this event."
-  end
-
-  test "a person makes a source the one whose check it refused" do
-    @source.receive(Webhook.new(request_method: "HEAD"))
-    sign_in_as users(:one)
-    visit source_path(@source)
-
-    click_on "Make it a Trello source"
-    assert_text "Kind changed by one@example.com"
-    click_on "Send Trello's check"
-
-    assert_text "Sent Trello's check. postie answered 200."
-    assert_text "Trello: HEAD, answered 200"
   end
 end

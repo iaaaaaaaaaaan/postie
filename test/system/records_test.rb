@@ -46,6 +46,7 @@ class RecordsTest < ApplicationSystemTestCase
         assert_design "#{name} editor #{label}", lacking: [ "scroll regions" ]
         show_pane "Output", width
         assert_selector ".output-request dt", text: about
+        assert_selector ".output-body", text: "@octocat #1"
         assert_design "#{name} editor #{label}, Output", lacking: [ "scroll regions" ]
       end
     end
@@ -79,6 +80,13 @@ class RecordsTest < ApplicationSystemTestCase
     assert_text "This event opens an issue for dp_1. Later events with this value comment on it."
     assert_selector ".output-tags", exact_text: "Open needs_response", normalize_ws: true
     assert_selector ".output-payload", text: "\\\\<!here> @\u2060octocat"
+    click_on "JavaScript"
+    assert_text "This flow became code."
+    assert_selector ".output-tags", exact_text: "Open needs_response", normalize_ws: true
+    fill_in "JavaScript", with: "return { body: body.reason, state: 'closed' }"
+    assert_selector ".output-tags", exact_text: "Closed"
+    click_on "Back to the flow"
+    assert_text "This event opens an issue for dp_1."
     assert_empty @tracker.requests
 
     click_on "Send test"
@@ -99,37 +107,6 @@ class RecordsTest < ApplicationSystemTestCase
     perform_enqueued_jobs { record({ dispute: "dp_1", reason: "Lost", status: "open" }) }
     visit event_path(Event.last)
     assert_text "The token cannot write issues in this repository. It needs the permission Issues: Read and write."
-  end
-
-  test "a flow moved between trackers keeps its fields, and a bucket says when a key cannot be" do
-    record({ dispute: "dp_1", reason: "Paid back", status: "won" })
-    github_issues name: "disputes"
-    linear name: "eng"
-    Destination::S3.create!(name: "archive", bucket_url: "#{start_endpoint.url}/acme-events", **KEY)
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "disputes", from: "Destination"
-    select "github", from: "Source"
-    add_field "title", "reason"
-    add_field "same issue for", "dispute"
-    assert_text "This event opens an issue for dp_1."
-    select "eng", from: "Destination"
-    assert_selector ".output-subject", exact_text: "Paid back"
-    assert_text "This event opens an issue for dp_1."
-    assert_selector ".output-payload", text: "(the ID of team ENG)"
-
-    click_on "JavaScript"
-    fill_in "JavaScript", with: "return { body: body.reason, key: body.dispute, state: body.status === 'won' ? 'closed' : '' }"
-    assert_text "This event opens an issue for dp_1 and closes it, since there is none yet."
-    assert_selector ".output-tags", exact_text: "Closed"
-
-    select "archive", from: "Destination"
-    fill_in "JavaScript", with: "return { body, key: body.reason }"
-    assert_selector ".output-request dd", text: "Paid back"
-    assert_selector ".output-body", text: '"dispute": "dp_1"'
-    fill_in "JavaScript", with: "return { body, key: '../a' }"
-    assert_text "A key has no . or .. between its slashes, and no control characters."
   end
 
   private

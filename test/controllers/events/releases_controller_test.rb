@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/press_test_helper"
 
 class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
+  include PressTestHelper
+
   setup do
     sign_in_as users(:one)
     @source = sources(:github)
@@ -13,9 +16,8 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     get event_path(@repeat)
     assert_select ".alert", /A repeat, not sent again\. github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\./
     assert_select "a[href=?]", event_path(@original), "Open event #{@original.id}"
-    assert_select "form[action=?] button", event_release_path(@repeat), "Send anyway"
 
-    post event_release_path(@repeat)
+    press "Send anyway"
     assert_redirected_to @repeat
     assert_equal "Sent event #{@repeat.id} to 2 connections.", flash[:notice]
 
