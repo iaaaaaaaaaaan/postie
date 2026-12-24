@@ -38,6 +38,13 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=hidden][name='event_ids[]'][value='#{events.last.id}']"
   end
 
+  test "past the lines that one page holds, the next page begins with an older event" do
+    Event.insert_all!(Array.new(201) { { source_id: @github.id, headers: {}, body: "1" } })
+    get root_path(choose: 1, limit: 200)
+
+    assert_select "button[formaction='/'][name=before][value='#{Event.order(:id).second.id}']", "Show older events"
+  end
+
   test "the next page says for each connection what did not arrive, what was skipped, what is there already, and what stays" do
     events = [
       receive_event(@github, { @deploys => :failed, @eng => :delivered }), receive_event(@github, { @deploys => :skipped, @eng => :delivered }),
