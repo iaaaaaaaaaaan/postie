@@ -5,11 +5,15 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--gap-group);
     padding: var(--inset-16) var(--inset-16) var(--inset-16) var(--space-12);
-    border: 1px solid var(--tone-border);
+    border: 1px solid var(--color-border);
     border-inline-start-width: var(--space-4);
     border-radius: var(--radius-md);
     background: var(--color-raised);
     scroll-margin-block: var(--space-16);
+
+    &:is(.tone-warning, .tone-danger) {
+      border-color: var(--tone-border);
+    }
 
     & > .icon {
       block-size: var(--line-lg);

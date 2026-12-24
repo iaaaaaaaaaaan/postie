@@ -2,7 +2,7 @@
 // the selected event. On webhook, then Filter ("Only continue if"), Route with its cases and
 // "Everything else", and Send.
 import "transform/core"
-import { h, icon, button, iconButton, textField, selectField, keepFocus } from "editor/dom"
+import { h, icon, badge, mark, tag, button, iconButton, textField, selectField, keepFocus } from "editor/dom"
 import { normText, shownFields, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
 import { passing, taking } from "editor/kinds"
 import { menuHead, menuGroup, menuRow } from "editor/menus"
@@ -81,7 +81,7 @@ export class FlowPane {
     if (!list.some(isEnd)) {
       const key = ownerKey(owner)
       out.push(this.line(list, list.length, owner, "end:" + key))
-      if (owner) out.push(h("div", { class: "flow-skip", "data-skip": key }, h("span", { class: "flow-skip-tag", text: "Skip" })))
+      if (owner) out.push(h("div", { "data-skip": key }, tag("Skip")))
       out.push(h("div", { class: "flow-end", "data-end": "end:" + key }))
     }
     return out
@@ -166,7 +166,7 @@ export class FlowPane {
     const label = textField({ class: "flow-case-name", value: c.label || "", placeholder: `Case ${k + 1}`, "aria-label": "Case name",
       oninput: (e) => { c.label = e.target.value; this.editor.save() } })
     const box = h("div", { class: "flow-node flow-case", "data-step": c.id, "data-drop": "rules" },
-      h("div", { class: "flow-head" }, h("span", { class: "flow-tag", text: k ? "Else if" : "If" }), label, this.matchSelect(c), this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id)), this.headTools(this.addRuleButton(c), remove)),
+      h("div", { class: "flow-head" }, tag(k ? "Else if" : "If"), label, this.matchSelect(c), this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id)), this.headTools(this.addRuleButton(c), remove)),
       c.rules.length ? this.rules(c) : h("p", { class: "flow-hint", text: "No rules yet, so this case takes no event. Add a rule, or drop a field from Input here." }))
     box.rulesOwner = c
     const element = h("div", { class: "flow-branch", "data-branch": c.id }, box, h("div", { class: "flow-branch-steps" }, this.steps(c.steps, c)))
@@ -178,7 +178,7 @@ export class FlowPane {
   otherwiseBranch(route) {
     const element = h("div", { class: "flow-branch flow-otherwise", "data-branch": `${route.id}:otherwise` },
       h("div", { class: "flow-node flow-case", "data-step": `${route.id}:otherwise` },
-        h("div", { class: "flow-head" }, h("span", { class: "flow-tag", text: "Else" }), h("h4", { class: "flow-title", text: "Everything else" }), this.kindsNote(taking, (trace) => trace.cases[route.id] === "otherwise"))),
+        h("div", { class: "flow-head" }, tag("Else"), h("h4", { class: "flow-title", text: "Everything else" }), this.kindsNote(taking, (trace) => trace.cases[route.id] === "otherwise"))),
       h("div", { class: "flow-branch-steps" }, this.steps(route.otherwise, { otherwise: route })))
     this.reg.branches.push({ element, route, index: route.cases.length })
     return element
@@ -595,10 +595,10 @@ export class FlowPane {
       const live = trace.rules[rule.key]
       const seen = live || preview.rules[rule.key]
       const shown = seen ? show(seen.left, this.destination, 24) : null
-      const [ name, label, kind ] = live ? (live.ok ? [ "check", "Matches this event", "ok" ] : [ "close", "Does not match this event", "no" ]) : [ null, "Not checked for this event: the run did not get here", "unchecked" ]
+      const [ name, label, kind ] = live ? (live.ok ? [ "passes", "Matches this event", "ok" ] : [ "skipped", "Does not match this event", "no" ]) : [ null, "Not checked for this event: the run did not get here", "unchecked" ]
       rule.mark.className = `flow-mark flow-mark-${kind}`
       rule.mark.title = label
-      rule.mark.replaceChildren(name ? icon(name, label) : h("span", { class: "flow-dot", role: "img", "aria-label": label }))
+      rule.mark.replaceChildren(name ? mark(name, label) : h("span", { class: "flow-dot", role: "img", "aria-label": label }))
       rule.left.textContent = shown ? shown.text : ""
       rule.leftLabel.hidden = !shown
       rule.left.className = `flow-left ${shown ? `flow-kind-${shown.kind}` : ""}`
@@ -646,34 +646,28 @@ export class FlowPane {
       link.element.classList.toggle("is-on", on)
     }
     for (const element of this.body.querySelectorAll(".flow-chip")) element.remove()
-    for (const element of this.body.querySelectorAll(".flow-skip")) {
-      element.classList.remove("is-hit")
-      element.firstChild.textContent = "Skip"
-    }
+    for (const element of this.body.querySelectorAll("[data-skip]")) element.replaceChildren(tag("Skip"))
     if (!result || !stop) return
     let slot = null
     let chip = null
     if (result.status === "send") {
       slot = stop.step
-      chip = h("span", { class: "badge tone-success flow-chip" }, icon("check"), "Sent")
+      chip = badge("sent")
     } else if (result.status === "error") {
       slot = stop.step
-      chip = h("span", { class: "badge tone-danger flow-chip" }, icon("alert"), `Error: ${result.message}`)
+      chip = badge("failed", `Error: ${result.message}`)
     } else if (stop.at === "filter") {
       slot = stop.step
-      chip = h("span", { class: "badge tone-neutral flow-chip" }, icon("minus_circle"), "Skipped at Only continue if")
+      chip = badge("skipped", "Skipped at Only continue if")
     } else {
       const key = stop.at === "end" ? "top" : stop.at === "otherwise" ? `${stop.step}:otherwise` : stop.step
       const where = stop.at === "end" ? "the end: no Send" : stop.at === "otherwise" ? "Everything else" : `${this.caseName(stop.step)}: no Send`
+      chip = badge("skipped", `Skipped at ${where}`)
       const skip = this.body.querySelector(`[data-skip="${CSS.escape(key)}"]`)
-      if (skip) {
-        skip.classList.add("is-hit")
-        skip.firstChild.textContent = `Skipped at ${where}`
-        return
-      }
+      if (skip) return skip.replaceChildren(chip)
       slot = `end:${key}`
-      chip = h("span", { class: "badge tone-neutral flow-chip" }, icon("minus_circle"), `Skipped at ${where}`)
     }
+    chip.classList.add("flow-chip")
     const host = slot && this.body.querySelector(`[data-end="${CSS.escape(slot)}"]`)
     if (host) host.append(chip)
     else this.body.append(h("div", { class: "flow-end" }, chip))

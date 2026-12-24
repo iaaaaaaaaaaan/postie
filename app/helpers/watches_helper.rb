@@ -9,13 +9,10 @@ module WatchesHelper
     end
   end
 
-  def watch_badge(watch)
-    if watch.failing?
-      ui_badge "Cannot read it", tone: :danger, icon: :x_circle
-    elsif watch.looked_at
-      ui_badge "Works", tone: :success, icon: :check_circle
-    else
-      ui_badge "Not checked yet", tone: :neutral, icon: :clock
+  def watch_status(watch)
+    if watch.failing? then :unreadable
+    elsif watch.looked_at then :works
+    else :not_checked
     end
   end
 

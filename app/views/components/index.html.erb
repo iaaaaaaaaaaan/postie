@@ -26,7 +26,7 @@
         <% end %>
       </ul>
     <% end %>
-    <p>Four icons stand before words, each for one thing: to make, to copy, to download, and to send for real at once. No badge has one of them.</p>
+    <p>Four icons stand before words, each for one thing: to make, to copy, to download, and to send for real at once. No state has one of them.</p>
     <div class="gallery-row">
       <% ComponentsHelper::BUTTON_ICON_USES.each do |icon, label| %>
         <%= ui_button label, icon: %>
@@ -63,18 +63,40 @@
     <% end %>
   <% end %>
 
-  <%= render "components/section", title: "Badges and delivery statuses" do %>
+  <%= render "components/section", title: "States" do %>
+    <p>A state looks the same on every page. Only what is broken, and what waits for a person or for another try, is painted.</p>
+    <%= render "ui/panel" do %>
+      <ul class="list">
+        <% UiHelper::STATUSES.group_by { |_, state| state[:look] }.each do |look, states| %>
+          <li class="list-item">
+            <div>
+              <p class="list-title"><%= look.to_s.humanize %></p>
+              <p><%= ComponentsHelper::STATE_USES.fetch(look) %></p>
+            </div>
+            <div class="list-details gallery-row">
+              <% states.uniq { |_, state| state[:label] }.each do |name, _| %>
+                <%= ui_status name %>
+              <% end %>
+            </div>
+            <div class="list-details gallery-row">
+              <%= ui_status states.first.first, long_text %>
+              <%= ui_status states.first.first, long_url %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+    <p>Where there is only room for the icon of a state, its words are the name of the icon.</p>
     <div class="gallery-row">
-      <% UiHelper::STATUSES.each_key do |status| %>
-        <%= ui_status status %>
+      <% UiHelper::STATUSES.uniq { |_, state| state.values_at(:tone, :icon) }.each do |name, _| %>
+        <%= ui_mark name %>
       <% end %>
     </div>
+    <p>A tag says what something is, and not how it does, so it never changes.</p>
     <div class="gallery-row">
-      <% UiHelper::TONES.each_key do |tone| %>
-        <%= ui_badge tone.to_s.humanize, tone: %>
+      <% [ "If", "App", "Made for Slack", long_text ].each do |words| %>
+        <%= ui_tag words %>
       <% end %>
-      <%= ui_badge long_text, tone: :neutral, icon: :info %>
-      <%= ui_badge long_url, tone: :neutral %>
     </div>
   <% end %>
 
@@ -127,19 +149,6 @@
         <% end %>
       <% end %>
     </div>
-  <% end %>
-
-  <%= render "components/section", title: "Toolbar and filter tokens" do %>
-    <%= render "ui/toolbar",
-          search_href: components_path,
-          search_label: "Search events",
-          tokens: [
-            { key: "status", operator: "is", value: "failed", remove_href: components_path },
-            { key: "source", operator: "is not", value: long_text, remove_href: components_path }
-          ],
-          filters: sample_filters,
-          action: ui_button("Save view", variant: :primary) %>
-    <%= render "ui/toolbar", search_href: components_path, search_label: "Search sources" %>
   <% end %>
 
   <%= render "components/section", title: "Menus, dialog and tooltips" do %>
@@ -210,8 +219,6 @@
 
   <%= render "components/section", title: "Log table" do %>
     <%= render "components/event_table", events: ComponentsHelper::SAMPLE_EVENTS.first(4), expanded: "evt_0002" %>
-    <%= render "ui/pagination", summary: "5 to 8 of 1,018 events", previous_href: "#", next_href: "#" %>
-    <%= render "ui/pagination", previous_href: "#", next_href: nil %>
   <% end %>
 
   <%= render "components/section", title: "Attributes and code block" do %>

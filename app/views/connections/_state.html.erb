@@ -3,7 +3,7 @@
 <% backlog = connection.backlog %>
 <% status = connection_status(connection, backlog) %>
 <%= turbo_frame_tag connection, :state, class: "editor-state" do %>
-  <%= ui_badge status[:label], tone: status[:tone], icon: status[:icon] if status %>
+  <%= ui_status status[:status], status[:label] if status %>
   <p>
     <%= status ? status[:words] : flow_in_words(connection) %>
     <%= pause_hint unless connection.paused? %>

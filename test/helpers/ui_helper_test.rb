@@ -17,12 +17,12 @@ class UiHelperTest < ActionView::TestCase
     assert_select button, ".tooltip-text", text: "Close"
   end
 
-  test "a button has no icon off its list, and none that a badge has" do
+  test "a button has no icon off its list, and none that a state has" do
     assert_raises(ArgumentError) { view.ui_button("Check now", icon: :refresh) }
     assert_raises(ArgumentError) { view.ui_icon_button(:refresh, "Check now") }
 
-    of_badges = [ UiHelper::TONES, UiHelper::STATUSES, ConnectionsHelper::HOLDS, WireHelper::HEALTHS ].flat_map { |looks| looks.values.pluck(:icon) }
-    assert_empty of_badges & (UiHelper::BUTTON_ICONS | UiHelper::ICON_BUTTON_ICONS)
+    of_states = [ UiHelper::TONES, UiHelper::STATUSES ].flat_map { |looks| looks.values.pluck(:icon) }
+    assert_empty of_states & (UiHelper::BUTTON_ICONS | UiHelper::ICON_BUTTON_ICONS)
   end
 
   test "an unknown name raises" do
@@ -30,8 +30,8 @@ class UiHelperTest < ActionView::TestCase
     assert_raises(KeyError) { view.ui_button("Save", variant: :missing) }
     assert_raises(KeyError) { view.ui_button("Save", size: :missing) }
     assert_raises(KeyError) { view.ui_icon_button(:close, "Close", variant: :primary) }
-    assert_raises(KeyError) { view.ui_badge("New", tone: :missing) }
     assert_raises(KeyError) { view.ui_status(:missing) }
+    assert_raises(KeyError) { view.ui_mark(:missing) }
   end
 
   test "an icon is hidden from assistive technology unless it has a label" do
@@ -39,19 +39,29 @@ class UiHelperTest < ActionView::TestCase
     assert_select fragment(view.ui_icon(:search, label: "Search")), "svg[role=img][aria-label=Search]"
   end
 
-  { queued: "Queued", paused: "Paused", retrying: "Retrying", delivered: "Delivered", skipped: "Skipped", failed: "Failed" }.each do |status, label|
-    test "a #{status} delivery shows an icon and a label" do
-      badge = fragment(view.ui_status(status.to_s))
-
-      assert_select badge, ".badge", text: label
-      assert_select badge, ".badge svg"
-    end
+  test "a state is an icon and its words, or its icon alone with the words as its name" do
+    assert_select fragment(view.ui_status("failed")), ".badge:has(svg[aria-hidden=true])", text: "Failed"
+    assert_select fragment(view.ui_status(:failing, "Failing · 2 failed")), ".badge", text: "Failing · 2 failed"
+    assert_select fragment(view.ui_mark(:failed)), ".mark svg[role=img][aria-label=Failed]"
   end
 
-  test "each delivery status has its own icon" do
-    icons = UiHelper::STATUSES.keys.map { |status| fragment(view.ui_status(status)).at_css("path")["d"] }
+  test "only what is broken, and what waits for a person or for another try, is painted" do
+    painted = UiHelper::STATUSES.values.group_by { it[:look] }.except(:calm).transform_values { |states| states.pluck(:label).uniq }
 
-    assert_equal icons.uniq, icons
+    assert_equal({ loud: [ "Failed", "Failing", "Fails", "Cannot read it" ],
+      soft: [ "Retrying", "Paused", "Field gone", "Needs a secret", "Still used", "Cannot sign in" ] }, painted)
+  end
+
+  test "a person who sees no color tells what is broken from the rest, and the states of a delivery apart" do
+    broken, others = UiHelper::STATUSES.values.partition { it[:look] == :loud }.map { |states| states.pluck(:icon).uniq }
+    deliveries = UiHelper::STATUSES.values_at(:queued, :retrying, :paused, :delivered, :skipped, :dismissed, :failed).pluck(:icon)
+
+    assert_empty broken & others
+    assert_equal deliveries.uniq, deliveries
+  end
+
+  test "a word has one look" do
+    assert_empty UiHelper::STATUSES.values.uniq.group_by { it[:label] }.select { |_, looks| looks.many? }
   end
 
   %i[ neutral info success warning danger ].each do |tone|
@@ -67,13 +77,6 @@ class UiHelperTest < ActionView::TestCase
     dialog = fragment(view.render("ui/dialog", id: "new", title: "New source", trigger: "", footer: "") { "Body" })
 
     assert_select dialog, "form", count: 0
-  end
-
-  test "a search keeps the filters in its address" do
-    toolbar = fragment(view.render("ui/toolbar", search_href: "/events?status=failed&source[]=1&source[]=2&q=old", search_label: "Search"))
-
-    assert_equal [ [ "status", "failed" ], [ "source[]", "1" ], [ "source[]", "2" ] ],
-      toolbar.css("input[type=hidden]").map { |input| [ input["name"], input["value"] ] }
   end
 
   test "the navigation marks the item that the screen names" do

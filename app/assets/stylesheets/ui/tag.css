@@ -1,0 +1,11 @@
+@layer components {
+  .tag {
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-neutral-bg);
+    color: var(--color-neutral-text);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: var(--line-xs);
+  }
+}

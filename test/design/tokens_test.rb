@@ -16,6 +16,7 @@ class TokensTest < ActiveSupport::TestCase
     *TONES.map { |tone| [ 4.5, [ "#{tone}-text" ], [ "#{tone}-bg" ] ] },
 
     [ 3, %w[ border-control ], SURFACES ],
+    [ 3, %w[ info-text success-text neutral-text ], SURFACES ], # The icon of a state that has no ground of its own.
     [ 3, %w[ focus ], SURFACES + TONE_SURFACES ],
     [ 3, %w[ chart ], %w[ canvas raised ] ],
     *TONES.map { |tone| [ 3, [ "#{tone}-border" ], SURFACES + [ "#{tone}-bg" ] ] }

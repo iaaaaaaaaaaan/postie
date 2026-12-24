@@ -6,7 +6,7 @@
     <% @users.each do |user| %>
       <li class="list-item">
         <%= render "users/name", user: %>
-        <span><%= user_status user %></span>
+        <span><%= ui_status user_status(user) %></span>
         <div class="list-actions"><%= render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items: user_actions(user) %></div>
         <% if user.handles.any? %>
           <dl class="list-details list-facts">

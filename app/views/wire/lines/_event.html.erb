@@ -1,5 +1,4 @@
 <%# locals: (event:, chosen: nil) -%>
-<% status = line_status(event) %>
 <li class="<%= token_list "line", "line-choice": chosen %>" id="<%= dom_id event, :line %>" data-live-target="line">
   <% if chosen %>
     <label class="line-pick">
@@ -8,7 +7,7 @@
   <% end %>
   <%= link_to event_path(event), class: "line-link" do %>
     <%= shown_time event.created_at, :second, class: "line-time" %>
-    <span class="<%= token_list "line-bead", UiHelper::TONES.fetch(status[:tone])[:class] %>"><%= ui_icon status[:icon], label: status[:label] %></span>
+    <span class="line-bead"><%= ui_mark line_status(event) %></span>
     <span class="line-words">
       <strong><%= event.source.name %></strong>
       <span><%= event.summary.title %></span>
@@ -24,13 +23,13 @@
   <ul class="line-ends">
     <%= render partial: "wire/delivery", collection: event.current_deliveries %>
     <% if event.deliveries.empty? %>
-      <li class="line-end line-end-none">
+      <li class="line-end">
         <% if event.held_back? %>
-          A repeat, not sent again
+          <%= ui_status :repeat, "A repeat, not sent again" %>
         <% elsif event.source.connections.any? %>
-          Arrived before its connection
+          <%= ui_status :not_connected, "Arrived before its connection" %>
         <% else %>
-          Not connected
+          <%= ui_status :not_connected %>
         <% end %>
       </li>
     <% end %>

@@ -1,14 +1,14 @@
 // The Output pane: what the flow does with the selected event, and what the destination would get, in
 // the frame of its kind.
-import { h, icon } from "editor/dom"
+import { h, alert, badge, tag } from "editor/dom"
 import { localTime } from "editor/model"
 
 const { PostieCore: Core } = globalThis
 
 const STATUS = {
-  send: { tone: "tone-success", icon: "check_circle", label: "Send" },
-  skip: { tone: "tone-neutral", icon: "minus_circle", label: "Skip" },
-  error: { tone: "tone-danger", icon: "x_circle", label: "Error" }
+  send: { tone: "success", label: "Send" },
+  skip: { tone: "neutral", label: "Skip" },
+  error: { tone: "danger", label: "Error" }
 }
 
 export class OutputPane {
@@ -70,11 +70,8 @@ export class OutputPane {
     if (state.testing) return [ h("p", { class: "editor-muted", text: `Sending this event to ${destination.title}…` }) ]
     if (!state.test) return []
     const { status, title, text, answer, subject } = state.test
-    return [ h("div", { class: `alert ${STATUS[status].tone}`, "data-test": status }, icon(STATUS[status].icon),
-      h("div", { class: "output-test-text" },
-        h("p", { class: "alert-title", text: title }),
-        h("p", null, text, subject !== this.editor.subject() && h("span", { class: "editor-muted", text: " That was for an earlier version or another event." })),
-        answer && h("pre", { class: "output-answer", tabindex: "0", text: answer }))) ]
+    const old = subject !== this.editor.subject() && h("span", { class: "editor-muted", text: " That was for an earlier version or another event." })
+    return [ h("div", { "data-test": status }, alert(STATUS[status].tone, title, [ text, old ], answer && h("pre", { class: "output-answer", tabindex: "0", text: answer }))) ]
   }
 
   body() {
@@ -91,12 +88,11 @@ export class OutputPane {
     const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? Core.whyNothing(this.editor.state.flow, result) : result.message
     const out = [
       ...this.outdated(),
-      h("div", { class: `alert ${status.tone} output-status`, "data-status": result.status }, icon(status.icon),
-        h("div", null, h("p", { class: "alert-title", text: `${status.label} · ${this.editor.describe(input)} #${input.event.id}` }), h("p", { text: why })))
+      h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, why))
     ]
     const { obstacle } = this.editor.chosen.dataset
     const warnings = [ obstacle, ...(result.status === "send" ? result.missing || [] : []) ].filter(Boolean)
-    if (warnings.length) out.push(h("div", { class: "alert tone-warning output-warnings" }, icon("alert"), h("div", null, warnings.map((text) => h("p", { text })))))
+    if (warnings.length) out.push(h("div", { class: "output-warnings" }, warnings.map((text) => alert("warning", text))))
     if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
     if (result.logs && result.logs.length) out.push(h("h3", { class: "output-title", text: "console.log" }), h("pre", { class: "output-payload", tabindex: "0", text: result.logs.join("\n") }))
     return out
@@ -145,12 +141,12 @@ export class OutputPane {
   }
 
   message(input, { payload, shown }) {
-    const { badge, read } = this.editor.destination
+    const { destination } = this.editor
     return h("div", { class: "output-message" },
       h("span", { class: "output-avatar", "aria-hidden": "true", text: "p" }),
       h("div", null,
-        h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), h("span", { class: "output-app", text: badge }), h("time", { datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
-        h("p", { class: "output-message-body" }, this.preview(shown || read(payload.text)))))
+        h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), tag(destination.tag), h("time", { datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
+        h("p", { class: "output-message-body" }, this.preview(shown || destination.read(payload.text)))))
   }
 
   // The first of the recent events, newest first, that sends a message with the same thread value, unless it is this one.
@@ -186,8 +182,7 @@ export class OutputPane {
       h("div", { class: "output-request" },
         h("dl", { class: "output-headers" }, Object.entries(request.about).map(([ name, value ]) => entry(name, value))),
         request.opens && h("p", { class: "output-subject", text: payload.title }),
-        request.opens && h("p", { class: "output-tags" }, h("span", { class: `badge ${closed ? "tone-neutral" : "tone-success"}`, text: closed ? "Closed" : "Open" }),
-          (payload.labels || []).map((label) => h("span", { class: "badge tone-neutral", text: label }))),
+        request.opens && h("p", { class: "output-tags" }, badge(closed ? "issue_closed" : "issue_open"), (payload.labels || []).map(tag)),
         !shown ? h("pre", { class: "output-body", tabindex: "0", text: pretty(body) }) : (request.opens || !closed) && h("p", { class: "output-message-body" }, this.preview(shown))),
       h("h3", { class: "output-title", text: "Request" }),
       h("p", { class: "output-request-line", text: request.request_line }),

@@ -141,7 +141,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".card", /Its last answer was 503 Service Unavailable\./
     assert_select ".card form button", "Try it now"
     assert_select ".card", { text: /No longer needed/, count: 0 }
-    assert_select ".strip-health", /\A\s*Retrying\s+1 held\s*\z/
+    assert_select ".strip-health", "Retrying · 1 held"
     assert_select ".shell-need", /\A\s*#deploys\s+1 held\s*\z/, "the same word as its connection"
   end
 
@@ -186,7 +186,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     assert_empty cards
     assert_select ".shell-need", false
-    assert_select ".strip-health", /Paused\s+1 held/
+    assert_select ".strip-health", "Paused · 1 held"
   end
 
   test "more than three causes are a list, and their events and card are a click away" do
@@ -275,7 +275,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_empty cards
-    assert_select "#strip_connection_#{@deploys.id} .strip-health", /Paused\s+2 held/
+    assert_select "#strip_connection_#{@deploys.id} .strip-health", "Paused · 2 held"
   end
 
   test "a check whose answer got lost says once that the message may be there, and what a repeat does at its kind" do

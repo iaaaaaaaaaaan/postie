@@ -49,18 +49,14 @@ module SourcesHelper
     source.watch ? ui_button("Send the newest item", href: watch_newest_item_path(source.watch), method: :post) : sample_control(source)
   end
 
-  def refused_request_badge(refused_request)
-    refused_request.passes? ? ui_badge("Passes", tone: :success, icon: :check_circle) : ui_badge("Fails", tone: :danger, icon: :x_circle)
+  def refused_request_status(refused_request)
+    refused_request.passes? ? :passes : :fails
   end
 
-  def url_check_badge(url_check)
-    if url_check.confirm_url
-      ui_badge "Waits", tone: :neutral, icon: :clock
-    elsif url_check.passed?
-      ui_badge "Passed", tone: :success, icon: :check_circle
-    else
-      ui_badge "Failed", tone: :danger, icon: :x_circle
-    end
+  def url_check_status(url_check)
+    return :confirming if url_check.confirm_url
+
+    url_check.passed? ? :passed : :failed
   end
 
   def refusal_advice(refused_request)

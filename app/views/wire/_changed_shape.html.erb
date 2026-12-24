@@ -1,33 +1,24 @@
 <%# locals: (changed_shape:) -%>
 <% source, unsettled = changed_shape.source, changed_shape.unsettled %>
 <% lost = unsettled.presence || changed_shape.lost %>
-<% tone = UiHelper::TONES.fetch(unsettled.any? ? :warning : :success) %>
 <% outcomes = LostField.outcomes(changed_shape.lost.select(&:missed?)) %>
 <% leaving = Change.leaving.to_a %>
-<section class="<%= token_list "alert", tone[:class] %>" aria-labelledby="<%= dom_id source, :changed_shape %>">
-  <%= ui_icon tone[:icon] %>
-  <div>
-    <h2 class="alert-title" id="<%= dom_id source, :changed_shape %>"><%= missing_fields lost, source %></h2>
-    <p class="alert-body"><%= shape_change lost %></p>
-
-    <ul class="wire-readers">
-      <% changed_shape.connections.each do |connection, news| %>
-        <li>
-          <p><%= shape_effect news, who: "The message to #{connection.destination.name}", outcomes: %></p>
-          <% if going = leaving.find { it.takes?(connection) } %>
-            <p><%= going_words going %></p>
-          <% elsif moves_of(news) %>
-            <%= ui_button use_instead(news), href: edit_connection_path(connection, fix: 1) %>
-          <% elsif !news.all?(&:settled?) %>
-            <%= ui_button "Open the message", href: edit_connection_path(connection) %>
-          <% end %>
-        </li>
-      <% end %>
-    </ul>
-
-    <% if unsettled.empty? %>
-      <%# As HTML, so that the wire comes back as it was. %>
-      <%= ui_button "Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, data: { turbo_action: "replace" } %>
+<% readers = capture do %>
+  <ul class="wire-readers">
+    <% changed_shape.connections.each do |connection, news| %>
+      <li>
+        <p><%= shape_effect news, who: "The message to #{connection.destination.name}", outcomes: %></p>
+        <% if going = leaving.find { it.takes?(connection) } %>
+          <p><%= going_words going %></p>
+        <% elsif moves_of(news) %>
+          <%= ui_button use_instead(news), href: edit_connection_path(connection, fix: 1) %>
+        <% elsif !news.all?(&:settled?) %>
+          <%= ui_button "Open the message", href: edit_connection_path(connection) %>
+        <% end %>
+      </li>
     <% end %>
-  </div>
-</section>
+  </ul>
+<% end %>
+<%# As HTML, so that the wire comes back as it was. %>
+<% got_it = ui_button("Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, data: { turbo_action: "replace" }) if unsettled.empty? %>
+<%= render "ui/alert", id: dom_id(source, :changed_shape), title: missing_fields(lost, source), body: shape_change(lost), details: readers, actions: got_it, tone: unsettled.any? ? :warning : :success %>

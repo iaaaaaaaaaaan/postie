@@ -20,11 +20,11 @@
               <% end %>
             </div>
             <div class="history-actions">
-              <span data-made-for hidden><%= ui_badge "Made for #{title_of(version)}", tone: :neutral %></span>
+              <span data-made-for hidden><%= ui_tag "Made for #{title_of(version)}" %></span>
               <% if n.zero? %>
-                <%= ui_badge "Saved", tone: :success %>
+                <%= ui_status :saved %>
               <% else %>
-                <span data-in-draft hidden><%= ui_badge "In the draft", tone: :info %></span>
+                <span data-in-draft hidden><%= ui_status :in_draft %></span>
               <% end %>
               <%= ui_button "Use this version", size: :sm, data: { action: "transform-editor#useVersion" } %>
             </div>

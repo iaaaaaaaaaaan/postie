@@ -47,9 +47,9 @@ module UiHelper
   # A button is md. In the header of a box and in the editor it is sm.
   BUTTON_SIZES = { sm: "button-sm", md: "button-md" }.freeze
 
-  # Before the words of a button: to make, to copy, to download, to send for real at once, and the way that a press leads.
-  # A badge has none of these, so a person tells what to press from what is.
-  BUTTON_ICONS = %i[ plus copy download destinations chevron_left chevron_right ].freeze
+  # Before the words of a button: to make, to copy, to download and to send for real at once. A state has none of these, so
+  # a person tells what to press from what is.
+  BUTTON_ICONS = %i[ plus copy download destinations ].freeze
 
   # What everybody knows without a word.
   ICON_BUTTON_ICONS = %i[ close plus more copy download ].freeze
@@ -60,21 +60,58 @@ module UiHelper
   SORT_ICONS = { ascending: :arrow_up, descending: :arrow_down }.freeze
 
   TONES = {
-    neutral: { class: "tone-neutral", icon: :info },
+    neutral: { class: "tone-neutral", icon: :minus_circle },
     info: { class: "tone-info", icon: :info },
     success: { class: "tone-success", icon: :check_circle },
     warning: { class: "tone-warning", icon: :alert },
     danger: { class: "tone-danger", icon: :x_circle }
   }.freeze
 
+  # Every state that postie shows. What is broken is loud, and what waits for a person or for another try is soft. All else
+  # went well, waits its turn or is simply so, and is calm: an icon with words that step back.
   STATUSES = {
-    queued: { label: "Queued", tone: :info, icon: :clock },
-    retrying: { label: "Retrying", tone: :warning, icon: :refresh },
-    paused: { label: "Paused", tone: :info, icon: :pause },
-    delivered: { label: "Delivered", tone: :success, icon: :check_circle },
-    skipped: { label: "Skipped", tone: :neutral, icon: :minus_circle },
-    dismissed: { label: "Not needed", tone: :neutral, icon: :check },
-    failed: { label: "Failed", tone: :danger, icon: :x_circle }
+    failed: { label: "Failed", look: :loud, tone: :danger, icon: :x_circle },
+    failing: { label: "Failing", look: :loud, tone: :danger, icon: :x_circle },
+    fails: { label: "Fails", look: :loud, tone: :danger, icon: :x_circle },
+    unreadable: { label: "Cannot read it", look: :loud, tone: :danger, icon: :x_circle },
+
+    retrying: { label: "Retrying", look: :soft, tone: :warning, icon: :refresh },
+    down: { label: "Retrying", look: :soft, tone: :warning, icon: :refresh },
+    paused: { label: "Paused", look: :soft, tone: :info, icon: :pause },
+    field_gone: { label: "Field gone", look: :soft, tone: :warning, icon: :alert },
+    needs_secret: { label: "Needs a secret", look: :soft, tone: :warning, icon: :alert },
+    still_used: { label: "Still used", look: :soft, tone: :warning, icon: :clock },
+    locked_out: { label: "Cannot sign in", look: :soft, tone: :warning, icon: :alert },
+
+    delivered: { label: "Delivered", look: :calm, tone: :success, icon: :check_circle },
+    sent: { label: "Sent", look: :calm, tone: :success, icon: :check_circle },
+    healthy: { label: "Healthy", look: :calm, tone: :success, icon: :check_circle },
+    works: { label: "Works", look: :calm, tone: :success, icon: :check_circle },
+    worked: { label: "Worked", look: :calm, tone: :success, icon: :check_circle },
+    passes: { label: "Passes", look: :calm, tone: :success, icon: :check_circle },
+    passed: { label: "Passed", look: :calm, tone: :success, icon: :check_circle },
+    signature_checked: { label: "Signature checked", look: :calm, tone: :success, icon: :check_circle },
+    active: { label: "Active", look: :calm, tone: :success, icon: :check_circle },
+    saved: { label: "Saved", look: :calm, tone: :success, icon: :check_circle },
+
+    queued: { label: "Queued", look: :calm, tone: :info, icon: :clock },
+    throttled: { label: "Waiting", look: :calm, tone: :info, icon: :clock },
+    in_line: { label: "Waiting", look: :calm, tone: :info, icon: :clock },
+    confirming: { label: "Waits", look: :calm, tone: :info, icon: :clock },
+    not_checked: { label: "Not checked yet", look: :calm, tone: :info, icon: :clock },
+    catching_up: { label: "Catching up", look: :calm, tone: :info, icon: :refresh },
+
+    skipped: { label: "Skipped", look: :calm, tone: :neutral, icon: :minus_circle },
+    repeat: { label: "Repeat", look: :calm, tone: :neutral, icon: :minus_circle },
+    not_connected: { label: "Not connected", look: :calm, tone: :neutral, icon: :minus_circle },
+    dismissed: { label: "Not needed", look: :calm, tone: :neutral, icon: :check },
+    quiet: { label: "Quiet", look: :calm, tone: :neutral, icon: :clock },
+    owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
+    no_password: { label: "No password", look: :calm, tone: :neutral, icon: :info },
+    deactivated: { label: "Deactivated", look: :calm, tone: :neutral, icon: :minus_circle },
+    in_draft: { label: "In the draft", look: :calm, tone: :neutral, icon: :info },
+    issue_open: { label: "Open", look: :calm, tone: :info, icon: :clock },
+    issue_closed: { label: "Closed", look: :calm, tone: :neutral, icon: :check }
   }.freeze
 
   def ui_icon(name, label: nil)
@@ -111,13 +148,21 @@ module UiHelper
     link_to safe_join([ ui_icon(:chevron_left), tag.span(label) ]), href, class: "link link-back", **attrs
   end
 
-  def ui_badge(label, tone:, icon: nil)
-    tag.span(safe_join([ (ui_icon(icon) if icon), label ].compact), class: [ "badge", TONES.fetch(tone)[:class] ])
+  # A state looks the same wherever it stands. Its words can say more than its label, such as "Failing · 2 failed".
+  def ui_status(name, words = nil)
+    STATUSES.fetch(name.to_sym) => { label:, look:, tone:, icon: }
+    tag.span safe_join([ ui_icon(icon), words || label ]), class: [ "badge", "badge-#{look}", TONES.dig(tone, :class) ]
   end
 
-  def ui_status(status)
-    STATUSES.fetch(status.to_sym) => { label:, tone:, icon: }
-    ui_badge(label, tone:, icon:)
+  # The same where there is only room for its icon, which has the words as its name.
+  def ui_mark(name, words = nil)
+    STATUSES.fetch(name.to_sym) => { label:, tone:, icon: }
+    tag.span ui_icon(icon, label: words || label), class: [ "mark", TONES.dig(tone, :class) ]
+  end
+
+  # What something is and not how it does, so it never changes, such as the kind that a message was made for.
+  def ui_tag(words)
+    tag.span words, class: "tag"
   end
 
   def ui_chart_ceiling(maximum)

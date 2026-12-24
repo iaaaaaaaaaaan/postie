@@ -13,14 +13,19 @@ export function h(tag, attributes, ...children) {
   return element
 }
 
-// The icons of UiHelper, from a <template> the page renders, so both draw the same paths.
-let icons = null
-export function useIcons(template) {
-  icons = template
+// The icons, states and alerts of UiHelper, from a <template> the page renders, so both draw the same ones.
+let parts = null
+export function useParts(template) {
+  parts = template
 }
 
+const part = (selector) => parts.content.querySelector(selector).cloneNode(true)
+
 export function icon(name, label) {
-  const svg = icons.content.querySelector(`[data-icon="${name}"] > svg`).cloneNode(true)
+  return named(part(`[data-icon="${name}"] > svg`), label)
+}
+
+function named(svg, label) {
   if (label) {
     svg.setAttribute("role", "img")
     svg.setAttribute("aria-label", label)
@@ -29,9 +34,35 @@ export function icon(name, label) {
   return svg
 }
 
+// ui_status, with words of its own or those that the state has.
+export function badge(name, words) {
+  const element = part(`[data-status="${name}"] > .badge`)
+  if (words) element.lastChild.textContent = words
+  return element
+}
+
+// ui_mark, where there is only room for the icon of a state.
+export function mark(name, words) {
+  const element = part(`[data-status="${name}"] > .mark`)
+  named(element.firstChild, words)
+  return element
+}
+
+export function tag(words) {
+  return h("span", { class: "tag", text: words })
+}
+
+// ui/alert, with its body in one paragraph and the details after it.
+export function alert(tone, title, body, ...details) {
+  const element = part(`[data-alert="${tone}"] > .alert`)
+  element.querySelector(".alert-title").textContent = title
+  element.lastElementChild.append(...[ body && h("p", { class: "alert-body" }, body), ...details ].filter(Boolean))
+  return element
+}
+
 // The buttons of UiHelper, in the small size that everything in the editor has. The template has the icons that each may have.
 function iconFor(component, name) {
-  if (!icons.dataset[component].split(" ").includes(name)) throw new Error(`${component} has no icon ${name}`)
+  if (!parts.dataset[component].split(" ").includes(name)) throw new Error(`${component} has no icon ${name}`)
   return icon(name)
 }
 
