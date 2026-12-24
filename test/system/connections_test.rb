@@ -1817,27 +1817,12 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     click_on "Visual"
     find(".flow-rule [aria-label=Value]", match: :first).set("refs/heads/a-branch-with-a-name-that-is-longer-than-the-line")
-    overlaps = "((value, event) => value.getBoundingClientRect().right > event.getBoundingClientRect().left)(...document.querySelectorAll('.flow-rule:first-child :is(.flow-right, .flow-left-box)'))"
-    assert_not evaluate_script(overlaps), "the value covers what the event has"
-  end
-
-  [ [ 24, false ], [ 44, true ] ].each do |height, touch|
-    test "the selects of a flow are #{height}px high #{touch ? "on a touchscreen" : "for a mouse"}, also where they have no least height" do
-      record_events
-      connection = connect_github(JSON.parse(file_fixture("flows/t2.json").read))
-      emulate(scheme: "light", width: 1280, touch:)
-      sign_in_as users(:one)
-
-      visit edit_connection_path(connection)
-      assert_selector ".flow-select"
-      # WebKit takes the least height from a native select.
-      heights = evaluate_script(<<~JS)
-        [ ...document.querySelectorAll(".flow-select") ].filter((select) => select.checkVisibility()).map((select) => {
-          select.style.minBlockSize = "0"
-          return select.offsetHeight
-        })
-      JS
-      assert_equal [ height ], heights.uniq
+    overlaps = <<~JS
+      ((value, event) => value.right > event.left && value.bottom > event.top)(...[ ...document.querySelectorAll(".flow-rule:first-child :is(.flow-right, .flow-left-box)") ].map((part) => part.getBoundingClientRect()))
+    JS
+    { 844 => "above", 880 => "beside" }.each do |width, place|
+      cdp "Emulation.setDeviceMetricsOverride", width:, height: 390, deviceScaleFactor: 1, mobile: true
+      assert_not evaluate_script(overlaps), "the value covers what the event has, #{place} it at #{width}px"
     end
   end
 

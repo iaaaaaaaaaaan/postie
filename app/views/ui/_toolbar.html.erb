@@ -4,7 +4,7 @@
     <div class="toolbar-filters" role="group" aria-label="Filters"><%= filters %></div>
   <% end %>
 
-  <%= form_with url: search_href, method: :get, role: "search", class: "toolbar-search" do %>
+  <%= form_with url: search_href, method: :get, role: "search", class: "input toolbar-search" do %>
     <%= ui_icon :search %>
     <% Rack::Utils.parse_query(URI(search_href).query).except("q").each do |name, values| %>
       <% Array(values).each do |value| %>

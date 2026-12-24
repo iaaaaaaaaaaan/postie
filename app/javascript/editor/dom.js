@@ -43,6 +43,15 @@ export function iconButton(name, label, { variant = "ghost", class: extra = "", 
   return h("button", { type: "button", "aria-label": label, title: label, class: `button button-icon button-${variant} button-sm ${extra}`.trim(), ...rest }, iconFor("iconButton", name))
 }
 
+// The fields of UiFormBuilder, in the small size that a flow and a menu have.
+export function textField({ class: extra = "", ...attributes }) {
+  return h("input", { type: "text", spellcheck: "false", class: `input input-sm ${extra}`.trim(), ...attributes })
+}
+
+export function selectField(attributes, ...options) {
+  return h("span", { class: "select" }, h("select", { class: "input input-sm", ...attributes }, ...options), icon("chevron_down"))
+}
+
 // Draws controls anew. The one that had the focus keeps it, or the next one that is still there takes it.
 export function keepFocus(controls, draw, options) {
   const before = [ ...controls() ]

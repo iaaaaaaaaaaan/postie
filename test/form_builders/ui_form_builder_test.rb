@@ -58,6 +58,21 @@ class UiFormBuilderTest < ActionView::TestCase
     assert_nil form.at_css("#source_name")["aria-describedby"]
   end
 
+  test "a field without a label is its control alone, so a row of filters can place it" do
+    form = render_form(Source.new) { |builder| builder.select(:team, [ "Web" ], { label: false }, aria: { label: "Team" }) }
+
+    assert_select form, "form > .select > select[aria-label=Team]"
+    assert_select form, "label", false
+  end
+
+  test "a field has one of two sizes" do
+    sizes = render_form(Source.new) { |builder| builder.text_field(:name, size: :sm) + builder.select(:team, [ "Web" ], { size: :sm }) + builder.text_field(:team_id) }
+
+    assert_select sizes, ".input-sm", 2
+    assert_select sizes, ".input[size]", false
+    assert_raises(KeyError) { render_form(Source.new) { |builder| builder.text_field(:name, size: :missing) } }
+  end
+
   test "a form without a model has no errors" do
     form = fragment(view.form_with(url: "/", scope: :source, builder: UiFormBuilder) { |builder| builder.text_field :name })
 

@@ -5,20 +5,8 @@
 <%= render "ui/panel" do %>
   <div class="stack">
     <%= form_with url: changes_path, method: :get, class: "change-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>
-      <div class="field">
-        <%= form.label :by, "Who", class: "field-label" %>
-        <div class="select">
-          <%= select_tag :by, options_for_select(@authors, @by), class: "input", include_blank: "Anyone", data: { action: "filter#submit" } %>
-          <%= ui_icon :chevron_down %>
-        </div>
-      </div>
-      <div class="field">
-        <%= form.label :at, "Where", class: "field-label" %>
-        <div class="select">
-          <%= select_tag :at, place_options(@at), class: "input", include_blank: "Anywhere", data: { action: "filter#submit" } %>
-          <%= ui_icon :chevron_down %>
-        </div>
-      </div>
+      <%= form.select :by, options_for_select(@authors, @by), { label: "Who", include_blank: "Anyone" }, data: { action: "filter#submit" } %>
+      <%= form.select :at, place_options(@at), { label: "Where", include_blank: "Anywhere" }, data: { action: "filter#submit" } %>
       <%= ui_button "Show", type: "submit", class: "change-filters-go" %>
     <% end %>
 

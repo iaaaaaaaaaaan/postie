@@ -21,25 +21,15 @@
     }
   }
 
-  .toolbar-search {
+  .input.toolbar-search {
     display: flex;
     flex: 1 1 var(--space-320);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-item);
-    min-block-size: var(--control-md);
-    padding: var(--inset-4) var(--inset-12);
-    border: 1px solid var(--color-border-control);
-    border-radius: var(--radius-md);
-    background: var(--color-raised);
 
     &:has(.filter-token) {
       padding-block: var(--inset-8);
-    }
-
-    &:has(.toolbar-input:focus-visible) {
-      outline: 2px solid var(--color-focus);
-      outline-offset: 2px;
     }
   }
 
@@ -50,10 +40,7 @@
     padding: 0;
     border: 0;
     background: none;
-
-    &:focus-visible {
-      outline: none;
-    }
+    appearance: none;
 
     &::placeholder {
       color: var(--color-text-muted);

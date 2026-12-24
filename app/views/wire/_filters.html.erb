@@ -1,6 +1,6 @@
 <%# locals: (wire:, sources:) -%>
 <% choose = { action: "filter#submit" } %>
-<%= form_with url: root_path, method: :get, class: "wire-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do %>
+<%= form_with url: root_path, method: :get, class: "wire-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>
   <%= hidden_field_tag :choose, 1, id: nil if wire.choosing? %>
   <div class="chips" role="group" aria-label="Show events from">
     <%= wire_chip "All sources", radio_button_tag(:source_id, "", wire.source.nil?, data: choose), count: counted(sources) %>
@@ -14,13 +14,10 @@
   </div>
 
   <div class="wire-find">
-    <%= search_field_tag :find, wire.find, id: "wire-find", class: "input", placeholder: "Find in events", autocapitalize: "off", spellcheck: false,
+    <%= form.search_field :find, value: wire.find, id: "wire-find", label: false, placeholder: "Find in events", autocapitalize: "off", spellcheck: false,
           aria: { label: "Find in events" }, data: { action: "filter#type" } %>
-    <div class="select">
-      <%= select_tag :range, options_for_select(WireHelper::RANGES.invert, wire.range), id: "wire-range", class: "input", include_blank: "Any time",
-            aria: { label: "How far back" }, data: choose %>
-      <%= ui_icon :chevron_down %>
-    </div>
+    <%= form.select :range, options_for_select(WireHelper::RANGES.invert, wire.range), { label: false, include_blank: "Any time" }, id: "wire-range",
+          aria: { label: "How far back" }, data: choose %>
     <%= ui_button "Find", type: "submit", class: "wire-find-go" %>
     <%# A link to the events leads here and not to their list, which can be empty, and which would take the focus at each click on its text. %>
     <h2 id="events" class="wire-events visually-hidden" tabindex="-1">Events</h2>

@@ -45,6 +45,37 @@ module ComponentsHelper
 
   BUTTON_ICON_USES = { plus: "New connection", copy: "Copy", download: "Download", destinations: "Send test" }.freeze
 
+  # Every kind of field in both sizes, with what a filled one has in it.
+  FIELD_KINDS = {
+    md: {
+      "Text" => [ :text_field, "ledger" ],
+      "Number" => [ :number_field, 10, { placeholder: "No limit" } ],
+      "Password" => [ :password_field, "whsec_sample", { autocomplete: "off" } ],
+      "Search" => [ :search_field, "push", { placeholder: "Find in events" } ],
+      "Select" => [ :select, "github" ],
+      "Text of many lines" => [ :textarea, "Restart the worker" ],
+      "Code" => [ :textarea, "return null", { class: "input-code" } ],
+      "Checkbox" => [ :checkbox, true ],
+      "Switch" => [ :switch, true ]
+    },
+    sm: {
+      "Text" => [ :text_field, "Push", { placeholder: "Case 1" } ],
+      "Value" => [ :text_field, "acme/", { placeholder: "value", class: "input-code" } ],
+      "Number" => [ :number_field, 7, { class: "input-code" } ],
+      "Search" => [ :search_field, "name", { placeholder: "Search fields" } ],
+      "Select" => [ :select, "is not" ]
+    }
+  }.freeze
+
+  FIELD_STATES = {
+    "Empty" => { empty: true },
+    "Filled" => {},
+    "Focused" => {},
+    "Wrong" => { aria: { invalid: true } },
+    "Off" => { disabled: true },
+    "Read only" => { readonly: true }
+  }.freeze
+
   EVENT_COLUMNS = [
     { label: "Received", href: "?sort=received_at", sort: :descending },
     { label: "Status", href: "?sort=status" },
@@ -78,6 +109,21 @@ module ComponentsHelper
 
   def sample_menu_items(checked, *others)
     [ { label: checked, href: "#", checked: true }, *others.map { |label| { label:, href: "#" } } ]
+  end
+
+  # A select, a checkbox and a switch have no state to read only.
+  def sample_field(form, control, value, state, empty: false, **options)
+    name = [ control, options[:size], options[:class], state ].compact.join("_").parameterize(separator: "_")
+
+    case control
+    when :select
+      form.select name, [ value ], { label: state, include_blank: "Pick one", selected: (value unless empty) }, options unless options[:readonly]
+    when :checkbox, :switch
+      label = { "Empty" => "Not chosen", "Filled" => "Chosen" }.fetch(state, state)
+      form.public_send control, name, label:, checked: !empty && !options.dig(:aria, :invalid), **options unless options[:readonly]
+    else
+      form.public_send control, name, label: state, value: (value unless empty), **options
+    end
   end
 
   def sample_attributes(event)

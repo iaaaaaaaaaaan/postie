@@ -1,0 +1,15 @@
+<%# The editor makes a message in JavaScript. It is never off or to read only. %>
+<div class="gallery-states" role="group" aria-label="Message">
+  <h3>Message</h3>
+  <% ComponentsHelper::FIELD_STATES.first(4).each do |state, attributes| %>
+    <% text = tag.span((" pushed" unless attributes[:empty]), class: "flow-gap", contenteditable: "plaintext-only", role: "textbox", aria: { label: "#{state} message", multiline: true, **attributes[:aria].to_h }) %>
+    <%= tag.div class: [ "field", "gallery-focused": state == "Focused" ] do %>
+      <span class="field-label"><%= state %></span>
+      <% if attributes[:empty] %>
+        <%= tag.div text, class: "input flow-text", data: { empty: "Write the message." } %>
+      <% else %>
+        <%= tag.div safe_join([ tag.button("mina", type: "button", class: "flow-pill"), text ]), class: "input flow-text" %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

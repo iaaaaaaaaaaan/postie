@@ -3,10 +3,12 @@
   const TEXT_STYLES = [ "24px 600 sans", "20px 600 sans", "16px 600 sans", "14px 400 sans", "14px 500 sans", "14px 600 sans", "13px 400 mono", "12px 500 sans" ]
   const TOUCH_FIELD_STYLES = [ "16px 400 sans", "16px 400 mono" ]
   const CONTROLS = "input:not([type=hidden]), select, textarea"
+  const TOGGLES = "[type=checkbox], [type=radio]"
   const TARGETS = `a[href], button, summary, [tabindex="0"], ${CONTROLS}`
   const TOUCH_TARGETS = `button, summary, .button, nav a[href], ${CONTROLS}`
   const READING = `td, dt, dd, pre, label, a, button, summary, .field-hint, .field-error, .filter-token, ${CONTROLS}`
   const READING_MINIMUM = 13
+  const FIELD_HEIGHTS = { mouse: [ 28, 36 ], touch: [ 44 ] }
   const LINES_APART = 8
   const GRID = 4
   const INSETS = [ 2, 4, 8, 12, 16 ]
@@ -82,7 +84,8 @@
   failures.push(...new Set(crowded))
 
   // A person tells by its look what a button is for. The gallery shows the looks side by side, so there only the shape counts.
-  const buttons = visible(".button").map(element => ({ element, size: style(element).minBlockSize, box: element.getBoundingClientRect(), region: nearest(element, parent => floats(parent) || scrolls(parent)) }))
+  const placed = element => ({ element, box: element.getBoundingClientRect(), region: nearest(element, parent => floats(parent) || scrolls(parent)) })
+  const buttons = visible(".button").map(element => ({ ...placed(element), size: style(element).minBlockSize }))
   const used = selector => buttons.filter(({ element }) => element.matches(selector) && !element.closest(".gallery-section"))
   const between = (a, b) => ({ across: Math.max(a.left, b.left) - Math.min(a.right, b.right), down: Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom) })
   const near = (a, b) => a !== b && a.region === b.region && Object.values(between(a.box, b.box)).every(gap => gap <= BESIDE)
@@ -99,6 +102,55 @@
   for (const { element } of used(".button-primary:not(:disabled, dialog *)").slice(1)) fail(element, "is one more filled button on the screen, so make it secondary")
   for (const button of used(".button-ghost:not(.button-icon)")) {
     if (!buttons.some(other => near(button, other))) fail(button.element, "is a ghost button alone, so make it secondary")
+  }
+
+  // A field is one of a family, in a form, over the wire and in the editor, whichever browser draws it. A message is one field
+  // with its text and its pills, and a chip is none. Of a checkbox or a switch a person sees its ::before.
+  const paint = document.createElement("canvas").getContext("2d")
+  const hex = color => Object.assign(paint, { fillStyle: color }).fillStyle
+  const token = name => hex(style(document.documentElement).getPropertyValue(name))
+  const fieldOf = element => element.parentElement.matches(".input") ? element.parentElement : element
+  const typed = [ ...controls, ...visible("[contenteditable]") ].filter(element => !element.closest(".chip"))
+  const lookOf = element => element.matches(TOGGLES) ? getComputedStyle(element, "::before") : style(element)
+  const heights = FIELD_HEIGHTS[coarse ? "touch" : "mouse"]
+
+  const oneLine = []
+  for (const element of new Set(typed.map(fieldOf))) {
+    if (style(element).appearance !== "none") {
+      fail(element, "is a field that the browser draws, so make it with the form builder, or in the editor with textField or selectField")
+      continue
+    }
+
+    if (element.matches("select") && !element.parentElement.querySelector(":scope > .icon")) fail(element, "is a select without its arrow")
+
+    const look = lookOf(element), toggle = element.matches(TOGGLES)
+    if (!toggle && look.borderTopLeftRadius !== "8px") fail(element, `is a field with corners of ${look.borderTopLeftRadius}, and not of --radius-md`)
+    if (!toggle && element.matches("input, select")) {
+      const field = placed(element), { height } = field.box
+      oneLine.push(field)
+      if (!heights.some(right => Math.abs(height - right) <= 0.5)) fail(element, `is a field ${height}px high, and a field is ${heights.join(" or ")}px`)
+    }
+
+    const off = element.matches(":disabled"), wrong = !off && element.matches("[aria-invalid=true], :has(> [aria-invalid=true])")
+    const line = off ? "--color-border" : wrong ? "--color-danger-border" : "--color-border-control"
+    if (look.borderTopWidth !== "1px" || hex(look.borderTopColor) !== token(line)) fail(element, `is a field with a line of ${look.borderTopWidth} in ${hex(look.borderTopColor)}, and not of 1px in ${line}`)
+    if (wrong && !look.boxShadow.endsWith("0px 0px 0px 1px inset")) fail(element, "is a wrong field without a line of double width, so only a color says it")
+
+    const fixed = off || element.matches("[readonly]"), sunken = hex(look.backgroundColor) === token("--color-sunken")
+    if (fixed && !sunken) fail(element, "is a field that nobody can fill in, and does not look it")
+    if (!fixed && sunken) fail(element, "is a field to fill in that looks as if it were off")
+  }
+
+  for (const element of typed.filter(element => element.matches(":focus-visible"))) {
+    const { outlineStyle, outlineWidth, outlineColor } = lookOf(fieldOf(element))
+    if (outlineStyle !== "solid" || parseFloat(outlineWidth) < 2 || hex(outlineColor) !== token("--color-focus")) fail(element, "is a field with the focus and without its ring")
+  }
+
+  const neighbors = [ ...buttons, ...oneLine, ...visible(".flow-pill:not(.input > *)").map(placed) ]
+  for (const field of oneLine) {
+    const inRow = other => near(field, other) && between(field.box, other.box).down < -0.5 * Math.min(field.box.height, other.box.height)
+    const uneven = neighbors.find(other => inRow(other) && [ "top", "bottom" ].some(side => Math.abs(field.box[side] - other.box[side]) > 0.5))
+    if (uneven) fail(field.element, `is a field ${field.box.height}px high that does not line up with ${describe(uneven.element)} beside it, which is ${uneven.box.height}px high`)
   }
 
   // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.

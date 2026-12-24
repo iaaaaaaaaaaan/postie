@@ -1,6 +1,6 @@
 // "Same thread when": the value that makes a message a follow-up of an earlier one. It is for the whole
 // transform, since each message of a thread can come from another Send.
-import { h } from "editor/dom"
+import { h, selectField } from "editor/dom"
 import { fieldsOf, kindOf, shortPath } from "editor/model"
 
 const ID = /(^|[_-])(number|id|iid|key|ref)$|[a-z]Id$/
@@ -9,8 +9,9 @@ const LONGEST = 80 // characters. A longer value is a text, not a name for a thr
 export class ThreadSetting {
   constructor(editor) {
     this.editor = editor
-    this.select = h("select", { class: "flow-select", id: "thread-value", "aria-describedby": "thread-help", onchange: () => { this.editor.state.thread = this.select.value; this.editor.changed() } })
-    this.choice = h("div", { class: "flow-thread-choice" }, h("label", { class: "flow-field-label", for: "thread-value", text: "Same thread when" }), this.select)
+    const field = selectField({ id: "thread-value", "aria-describedby": "thread-help", onchange: () => { this.editor.state.thread = this.select.value; this.editor.changed() } })
+    this.select = field.querySelector("select")
+    this.choice = h("div", { class: "flow-thread-choice" }, h("label", { class: "flow-field-label", for: "thread-value", text: "Same thread when" }), field)
     this.help = h("p", { class: "editor-muted", id: "thread-help" })
     this.element = h("div", { class: "flow-thread" }, this.choice, this.help)
   }
