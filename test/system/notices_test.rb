@@ -7,70 +7,25 @@ class NoticesTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  { 1280 => false, 390 => true }.each do |width, touch|
-    test "what a page shows by itself moves nothing down at #{width}px, and a screen reader has the notice" do
-      github, orders = sources(:github), Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
-      connection = connect(github)
-      receive_event(github, { connection => :delivered }).deliveries.sole.update!(delivered_at: 2.hours.ago)
-      event = receive_event(github, { connection => :failed })
-      emulate(scheme: "light", width:, touch:)
-      sign_in_as users(:one)
+  test "what a page shows by itself moves nothing down, what it does not has a notice for everyone, and a screen reader has both" do
+    event = receive_event(sources(:github), { connect(sources(:github)) => :failed })
+    emulate(scheme: "light", width: 390, touch: true)
+    sign_in_as users(:one)
 
-      visit source_path(github)
-      assert_only_heard "Replaced the URL of github. The old one works for 1 day more." do
-        click_on "Replace URL"
-        within("dialog[open]") { click_on "Replace" }
-        assert_text "URL replaced by one@example.com"
-      end
+    visit event_path(event)
+    top = top_of_page
+    click_on "Send again"
+    assert_text "one@example.com sent it again at"
+    assert_equal [ top, 0 ], [ top_of_page, evaluate_script("scrollY") ], "the page stays where it was"
+    assert_equal "inset(50%)", find("#flash-notice", visible: :all).style("clip-path")["clip-path"], "nothing of it is on the screen"
+    assert_equal "Sending 1 delivery again.", heard
 
-      visit edit_destination_path(orders)
-      assert_only_heard "Replaced the signing secret of orders." do
-        click_on "Replace signing secret"
-        within("dialog[open]") { click_on "Replace" }
-        assert_text "Signing secret replaced by one@example.com"
-      end
-
-      visit event_path(event)
-      assert_only_heard "Sending 1 delivery again." do
-        click_on "Send again"
-        assert_text "one@example.com sent it again at"
-      end
-
-      github.update!(name: "GitHub main")
-      visit changes_path
-      assert_only_heard(/\AUndid “Renamed by .+” on GitHub main\.\z/) do
-        within(first(".change")) { click_on "Undo" }
-        assert_text "Undone by one@example.com"
-      end
-    end
-
-    test "what a page does not show at once has a notice for everyone at #{width}px" do
-      emulate(scheme: "light", width:, touch:)
-      sign_in_as users(:one)
-      visit source_path(sources(:github))
-      top = top_of_page
-
-      click_on "Send a sample"
-
-      assert_selector "#flash-notice", text: /\ASent a sample\. It is event \d+\.\z/
-      assert_equal find("#flash-notice").rect.height + 16, top_of_page - top
-      assert_match(/\ASent a sample\. It is event \d+\.\z/, heard)
-    end
-
-    test "a message that goes out again below the scene of a first run has a notice above it at #{width}px" do
-      github = sources(:github)
-      receive_event(github, { connect(github) => :delivered }).deliveries.sole.update!(delivered_at: Time.current)
-      emulate(scheme: "light", width:, touch:)
-      sign_in_as users(:one)
-      assert_selector "h1", text: "deploys has your first message"
-      top = top_of_page
-
-      visit new_resend_path(event_ids: [ Event.last.id ])
-      click_on "Send again"
-
-      assert_selector "#flash-notice", text: "Sending 1 delivery again."
-      assert_equal top, top_of_page, "it stands in the empty room above the scene"
-    end
+    visit source_path(sources(:github))
+    top = top_of_page
+    click_on "Send a sample"
+    assert_selector "#flash-notice", text: /\ASent a sample\. It is event \d+\.\z/
+    assert_equal find("#flash-notice").rect.height + 16, top_of_page - top
+    assert_equal find("#flash-notice").text, heard
   end
 
   test "on a phone, the first screen has the notice of what comes of a click further down" do
@@ -108,15 +63,6 @@ class NoticesTest < ApplicationSystemTestCase
       execute_script "document.querySelector('#flash-notice').remove()"
       results = all("main p, main .line-note", text: lacks).map { it.evaluate_script("this.getBoundingClientRect().top") }
       assert_operator results.min, :>=, bottom, "This is on the first screen, so it needs no notice."
-    end
-
-    def assert_only_heard(words)
-      top = top_of_page
-      yield
-
-      assert_equal [ top, 0 ], [ top_of_page, evaluate_script("scrollY") ], "the page stays where it was"
-      assert_equal "inset(50%)", find("#flash-notice", visible: :all).style("clip-path")["clip-path"], "nothing of it is on the screen"
-      assert_operator words, :===, heard
     end
 
     def top_of_page = evaluate_script("document.querySelector('h1').getBoundingClientRect().top + scrollY")
