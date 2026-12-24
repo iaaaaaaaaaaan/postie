@@ -23,8 +23,10 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
   test "Teams gets a card whose runs of text hold no markup" do
     flow = sending text("*"), value("body.title"), text("* "), value("body.title", link("body.url")), text("\n\n`v1`"), title: [ text("Deploy of "), value("body.title") ]
-    payload = send_to("teams", flow, envelope("title" => "**a** [b](https://evil.example)", "url" => "https://example.com")).payload
+    sent = send_to("teams", flow, envelope("title" => "**a** [b](https://evil.example)", "url" => "https://example.com"))
+    payload = sent.payload
 
+    assert_equal({ "t" => "text", "text" => "Deploy of **a** [b](https://evil.example)\n", "bold" => true }, sent.shown.first)
     assert_equal [ "message", "application/vnd.microsoft.card.adaptive" ], [ payload["type"], payload.dig("attachments", 0, "contentType") ]
     assert_equal [
       [ { "type" => "TextRun", "text" => "Deploy of **a** [b](https://evil.example)", "weight" => "Bolder", "size" => "Medium" } ],

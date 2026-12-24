@@ -722,7 +722,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-send .flow-pill", text: "mina", visible: :all
     all(".flow-gap").last.click
     scroll_flow 0
-    execute_script "scrollTo(0, 100)"
+    execute_script "scrollTo(0, 0)"
     find(".flow-rule .flow-pill", match: :first).click
     scrolled = evaluate_script("scrollY")
     assert_operator scrolled, :<, evaluate_script("document.documentElement.scrollHeight - innerHeight")
@@ -787,7 +787,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-status", text: "Send · pull_request · closed ##{newest.id}"
     assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
 
-    # A Route takes the starter's Send into Everything else; without it, other events are skipped.
+    # A Route takes the starter's Send into Everything else, and gives it back when it goes. Without it, other events are skipped.
+    click_on "Add a step here", match: :first
+    click_on "Route"
+    within(".flow-route") { click_on "Delete this step" }
+    assert_no_selector ".flow-route"
+    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
     click_on "Add a step here", match: :first
     click_on "Route"
     within(".flow-otherwise") { click_on "Delete this step" }
@@ -847,9 +852,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     fill_in "Search fields", with: "amount"
     find(".menu-item", text: "amount").click
     within ".flow-rule:last-child" do
+      assert_equal %w[ is 400 ], all("[aria-label=Check], [aria-label=Value]").map(&:value)
       find("[aria-label=Check]").select "greater than"
       find("[aria-label=Value]").set "90000"
     end
+    assert_selector ".flow-kinds", exact_text: "nothing here passes"
+    find("[aria-label=Match]").select "any of"
+    assert_selector ".flow-kinds", exact_text: "charge.succeeded passes"
+    find("[aria-label=Match]").select "all of"
     assert_selector ".flow-kinds", exact_text: "nothing here passes"
     find(".flow-rule:last-child [aria-label=Value]").set "10000"
     assert_selector ".flow-kinds", exact_text: "some charge.succeeded pass"
@@ -1213,8 +1223,10 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_selector ".flow-text[data-all]"
     assert_selector ".flow-send .flow-pill", count: 1
 
-    # In an empty text, a Backspace takes away the field before it.
+    # A Backspace takes away a letter, and in an empty text the field before it.
     all(".flow-gap").last.click
+    send_keys "c", :backspace
+    assert_selector ".flow-send .flow-pill", count: 1
     send_keys [ command_key, "a" ], :escape, :backspace
     assert_no_selector ".flow-send .flow-pill"
     assert_equal [ "Push by a b " ], message_texts
@@ -1337,7 +1349,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
   test "the buttons that show the selected event another way keep the keyboard" do
     Event.delete_all
-    sources(:github).events.create!(headers: {}, body: { "repository" => { "name" => "web" } }.to_json)
+    before, newest = %w[ docs web ].map { |name| sources(:github).events.create!(headers: {}, body: { "repository" => { name: } }.to_json) }
     connection = connect_github(sending("Pushed"))
     sign_in_as users(:one)
     visit edit_connection_path(connection)
@@ -1345,6 +1357,10 @@ class ConnectionsTest < ApplicationSystemTestCase
     find_button("JSON").send_keys :enter
     assert_selector ".editor-json", text: '"name": "web"'
     assert_equal "JSON", page.active_element.text
+    { before => "docs", newest => "web" }.each do |event, name|
+      find("[data-event='#{event.id}']").click
+      assert_selector ".editor-json", text: "\"name\": \"#{name}\""
+    end
     find_button("Tree").send_keys :enter
     assert_selector ".tree-key", exact_text: "repository"
     assert_equal "Tree", page.active_element.text
@@ -1552,6 +1568,10 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :enter
     find(".menu-item", text: "Empty case: write its rules").send_keys :enter
     assert_equal find("[placeholder='Case 5']").ancestor(".flow-case").find("button", text: "+ Rule"), page.active_element
+
+    names = all("[aria-label='Case name']", count: 5).map(&:value)
+    all("button[aria-label='Delete this case']")[1].send_keys :enter
+    assert_equal names.values_at(0, 2, 3, 4), all("[aria-label='Case name']", count: 4).map(&:value)
   end
 
   test "the rules of a flow fit the Transform pane at every width" do
@@ -1740,9 +1760,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     with_events_held do
       visit new_connection_path(source_id: sources(:shop))
       assert_text "Loading the recent events…"
-      all(".flow-gap").last.send_keys("!")
+      all(".flow-gap").last.send_keys("!", :left)
       execute_script "window.release()"
       assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1!"
+      send_keys "?"
+      assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1?!"
     end
   end
 
@@ -1864,7 +1886,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       select "shop", from: "Source"
       select "deploys", from: "Destination"
       find("[aria-label='Message text']", match: :first).send_keys "Mine"
-      click_on "Create connection"
+      find_button("Create connection").double_click
       assert_text "Created shop to deploys."
 
       go_back
@@ -1937,6 +1959,54 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Network.disable"
   end
 
+  test "a message that a person did not save goes with a reload and with a visit to another site, without a question, and Slack gets the saved one" do
+    record_events
+    slack = start_slack
+    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    visit edit_connection_path(connection)
+
+    [ -> { refresh }, -> { visit "about:blank"; go_back } ].each do |leave|
+      change_message
+      # The driver answers a question of the browser by itself, so it would not show here.
+      quiet = evaluate_script(<<~JS)
+        (() => {
+          const leaving = document.createEvent("BeforeUnloadEvent")
+          leaving.initEvent("beforeunload", false, true)
+          return dispatchEvent(leaving) && leaving.returnValue === ""
+        })()
+      JS
+      assert quiet, "the page asks before it goes"
+      leave.call
+      assert_selector ".output-message-body", exact_text: "Saved"
+    end
+    perform_enqueued_jobs { post_hook newest }
+    assert_equal [ "Saved" ], texts_sent_to(slack)
+  end
+
+  test "a person who presses Save twice saves once, and finds their message after Back, a reload and Forward" do
+    record_events
+    connection = connect_github(sending("Saved"))
+    sign_in_as users(:one)
+    click_on "Connections"
+    click_on "github to deploys"
+    change_message
+    find_button("Save").double_click
+    assert_text "Updated github to deploys."
+    assert_equal [ sending("Saved not yet"), sending("Saved") ], connection.reload.versions.map(&:transform)
+
+    go_back
+    assert_selector ".output-message-body", exact_text: "Saved not yet"
+    assert_no_text "Updated github to deploys."
+    refresh
+    assert_selector ".output-message-body", exact_text: "Saved not yet"
+    go_back
+    assert_selector "h1", text: "Connections"
+    go_forward
+    assert_selector ".output-message-body", exact_text: "Saved not yet"
+  end
+
   test "a user changes the source of a connection, and deletes it" do
     connect_github sending("Paid")
     sign_in_as users(:one)
@@ -1989,6 +2059,11 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     def receive_payment
       sources(:shop).receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+    end
+
+    def change_message
+      find(".flow-gap", text: "Saved").send_keys " not yet"
+      assert_selector ".output-message-body", exact_text: "Saved not yet"
     end
 
     # The page gets its events once the test calls window.release.
