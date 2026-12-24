@@ -17,7 +17,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     @slack.stop
   end
 
-  test "a person gets from an empty postie to a first message, and the wire moves on by itself when something arrives" do
+  test "a person gets from an empty postie to a first message, and never has to reload the page" do
     sign_in_as users(:one)
     assert_selector "h1", text: "What should postie listen to?"
     click_on "Stripe"

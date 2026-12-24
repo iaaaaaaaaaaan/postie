@@ -235,17 +235,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_operator queries.last, :<=, queries.first
   end
 
-  test "only a person who is signed in sees the log, or undoes a change" do
-    @source.update!(name: "GitHub main")
-    sign_out
-
-    get changes_path
-    assert_redirected_to new_session_path
-    post change_undo_path(Change.last)
-    assert_redirected_to new_session_path
-    assert_equal "GitHub main", @source.reload.name
-  end
-
   test "Okta, another program that speaks SCIM, a password link and a first sign-in with SSO name who made the change" do
     Rails.configuration.x.scim.token = "scim-token"
     { "Okta SCIM Client 1.0.0" => [ users(:two), false ], "provisioner/2" => [ users(:deactivated), true ] }.each do |agent, (user, active)|

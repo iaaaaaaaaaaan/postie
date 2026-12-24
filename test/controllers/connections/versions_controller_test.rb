@@ -24,12 +24,6 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "a version needs a session" do
-    get connection_version_path(@connection, @connection.versions.last)
-
-    assert_redirected_to new_session_path
-  end
-
   test "the editor lists who changed what and when, newest first" do
     sign_in_as users(:one)
     travel_to(3.hours.from_now) { patch connection_path(@connection), params: { connection: { transform: { mode: "javascript", code: "return null" }.to_json } } }

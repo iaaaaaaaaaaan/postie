@@ -78,13 +78,6 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/\AA transform is /, response.parsed_body["results"].sole["message"])
   end
 
-  test "preview needs a session" do
-    sign_out
-    preview destinations(:deploys), Transform.starter("slack")
-
-    assert_redirected_to new_session_path
-  end
-
   private
     def preview(destination, transform)
       post destination_preview_path(destination), params: { transform: transform.to_json, event_id: @event.id, event_ids: [ @event.id, @other.id ] }

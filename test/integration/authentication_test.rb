@@ -1,37 +1,28 @@
 require "test_helper"
 
 class AuthenticationTest < ActionDispatch::IntegrationTest
-  {
-    "/" => %i[ get ],
-    "/account" => %i[ get ],
-    "/events" => %i[ get ],
-    "/events/1" => %i[ get ],
-    "/events/1/body" => %i[ get ],
-    "/connections" => %i[ get post ],
-    "/connections/new" => %i[ get ],
-    "/connections/1" => %i[ patch put delete ],
-    "/connections/1/edit" => %i[ get ],
-    "/destinations" => %i[ get post ],
-    "/destinations/new" => %i[ get ],
-    "/destinations/1" => %i[ patch put delete ],
-    "/destinations/1/edit" => %i[ get ],
-    "/sources" => %i[ get post ],
-    "/sources/new" => %i[ get ],
-    "/sources/1" => %i[ get patch put delete ],
-    "/sources/1/edit" => %i[ get ],
-    "/sources/1/kind" => %i[ patch put ],
-    "/sources/1/token" => %i[ patch put ],
-    "/users" => %i[ get post ],
-    "/users/new" => %i[ get ],
-    "/users/1/deactivation" => %i[ post delete ],
-    "/session" => %i[ delete ]
-  }.each do |path, verbs|
-    verbs.each do |verb|
-      test "#{verb.upcase} #{path} needs a session" do
-        public_send(verb, path)
-        assert_redirected_to new_session_path
-      end
+  # What a person needs before they have a session, the webhooks, and what shows nothing of this postie.
+  OPEN = [
+    "GET /session/new", "POST /session", "GET /auth/oidc/initiate", "GET /auth/oidc/callback", "GET /auth/failure",
+    "GET /passwords/new", "POST /passwords", "GET /passwords/1/edit", "PATCH /passwords/1", "PUT /passwords/1", "GET /passwords/1",
+    "GET /hooks/1",
+    "GET /up", "GET /components", "POST /components", "DELETE /components", "GET /components/explorer",
+    "GET /recede_historical_location", "GET /resume_historical_location", "GET /refresh_historical_location"
+  ]
+
+  test "every route needs a session, or the token of SCIM, but for the open ones" do
+    requests = Rails.application.routes.routes.reject(&:internal).flat_map do |route|
+      path = route.format(route.required_parts.index_with("1"))
+      (route.verb.presence || "GET").split("|").map { "#{it} #{path}" }
     end
+
+    answered = (requests - OPEN).reject do |request|
+      verb, path = request.split
+      public_send(verb.downcase, path)
+      response.unauthorized? || response.location == new_session_url
+    end
+    assert_empty answered, "Anyone can open these"
+    assert_empty OPEN - requests, "No route leads to these any more"
   end
 
   test "the health check needs no session" do

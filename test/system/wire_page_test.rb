@@ -149,18 +149,29 @@ class WirePageTest < ApplicationSystemTestCase
   test "a page shows a change after a second, or after five times as long as it takes to load" do
     sign_in_as users(:one)
     visit root_path
+    # Counts the reads that answer a signal. One that was on its way already answers none.
     page.execute_script <<~JS
       window.reads = []
-      document.addEventListener("turbo:before-stream-render", () => window.heard = performance.now())
+      document.addEventListener("turbo:before-stream-render", () => window.heard ??= performance.now(), true)
       document.addEventListener("turbo:visit", () => window.asked = performance.now())
-      document.addEventListener("turbo:load", () => reads.push({ waited: asked - window.heard, took: performance.now() - asked }))
+      document.addEventListener("turbo:load", () => {
+        if (!(asked > window.heard)) return
+        reads.push({ waited: Math.ceil(asked - heard), took: performance.now() - asked })
+        window.heard = undefined
+        document.title = `Read ${reads.length}`
+      })
     JS
 
-    [ 0, 600 ].each do |latency|
+    latencies = [ 0, 300, 300 ]
+    latencies.each.with_index(1) do |latency, count|
       slow_down latency
-      2.times { |index| arrives "#{latency} #{index}" }
-      before, after = page.evaluate_script("reads.slice(-2)")
-      assert_operator after["waited"], :<, [ 1000, 5 * before["took"] ].max + 2500 # A busy computer can stop for 2 s.
+      arrives "event #{count}"
+      assert_title "Read #{count}"
+    end
+
+    page.evaluate_script("reads").zip(latencies).each_cons(2) do |(before, latency), (after, _)|
+      longest = [ 1000, 5 * before["took"] ].max + 2500 # A busy computer can stop for 2 s.
+      assert_includes [ 1000, 5 * latency ].max..longest, after["waited"]
     end
   end
 

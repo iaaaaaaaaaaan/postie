@@ -29,12 +29,4 @@ class Changes::DeletionsControllerTest < ActionDispatch::IntegrationTest
     get change_deletion_path(0)
     assert_equal({ "seconds" => nil }, response.parsed_body)
   end
-
-  test "only a person who is signed in can ask" do
-    sources(:shop).delete_later
-    sign_out
-
-    get change_deletion_path(Change.last)
-    assert_redirected_to new_session_path
-  end
 end
