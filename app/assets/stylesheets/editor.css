@@ -602,7 +602,7 @@
   }
 
   /* The fields of all rules stand in columns, where most names have room in theirs. */
-  @container (width >= 500px) {
+  @container (width >= 520px) {
     .flow-rules {
       grid-template-columns: var(--space-16) minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--control-sm), 1fr);
     }
@@ -639,7 +639,7 @@
   }
 
   /* What the event has stands beside them where a name, a value and most of that can be read. */
-  @container (width >= 720px) {
+  @container (width >= 760px) {
     .flow-rules {
       grid-template-columns: var(--space-16) minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--space-224), 1fr) auto;
     }
