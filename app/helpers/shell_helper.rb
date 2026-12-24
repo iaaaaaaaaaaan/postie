@@ -35,9 +35,9 @@ module ShellHelper
     failed, retrying, lost = troubles.sum(&:failed), troubles.sum(&:retrying), changed_shapes.sum { it.unsettled.size }
 
     if failed.positive?
-      { count: failed, word: "failed", href: root_path(attention: 1), tone: :danger, icon: :x_circle }
+      { count: failed, word: "failed", href: root_path(attention: 1, anchor: "events"), tone: :danger, icon: :x_circle }
     elsif retrying.positive?
-      { count: retrying, word: "retrying", href: root_path(attention: 1), tone: :warning, icon: :refresh }
+      { count: retrying, word: "retrying", href: root_path(attention: 1, anchor: "events"), tone: :warning, icon: :refresh }
     elsif lost.positive?
       { count: lost, word: "#{"field".pluralize(lost)} gone", href: root_path, tone: :warning, icon: :alert }
     end

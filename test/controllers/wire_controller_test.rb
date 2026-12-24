@@ -116,7 +116,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_select "[aria-current=step]", /Where it goes/
-    assert_equal [ "Where should it go?", "The wire" ], css_select("h1, h2").map(&:text)
+    assert_equal [ "Where should it go?", "The wire", "Events" ], css_select("h1, h2").map(&:text)
     assert_select ".beacon", /push from github is here.*Where should it go\?/m
     assert_equal Destination.kinds.map { new_destination_path(kind: it.kind) }, css_select(".beacon a").pluck("href")
     assert_select ".wire-note", { text: /go nowhere yet/, count: 0 }, "the guide says it"
@@ -617,6 +617,18 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 56, "line_event_#{last}" ], [ lines.size, lines.last ]
   end
 
+  test "an older page, and the way back from it, lead to their events and not to the top of the wire" do
+    Event.insert_all!(Array.new(260) { { source_id: @github.id, headers: {}, body: "1" } })
+    oldest = Event.order(:id).ids[60]
+
+    get root_path(source_id: @github.id, limit: 200)
+    assert_equal [ root_path(source_id: @github.id, before: oldest, anchor: "events") ], css_select(".wire-footer a").pluck("href")
+
+    get root_path(source_id: @github.id, before: oldest)
+    assert_select "a[href=?]", root_path(source_id: @github.id, anchor: "events"), "Back to the newest"
+    assert_select "#events", 1
+  end
+
   test "the filters keep each other, and start again from the newest" do
     receive_event(@github)
 
@@ -646,6 +658,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
       assert_select ".empty-state-title", title
       assert_equal [ [ action, root_path(others) ] ], css_select(".empty-state a").map { [ it.text, it["href"] ] }
+      assert_select "#events", 1
     end
   end
 
@@ -768,6 +781,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action^='/lost_fields']", false, "One press would hide what two messages still miss."
     [ around, moved, gone, silent ].each(&:settled!)
     get root_path
+    assert_select "form[action^='/lost_fields'] button[data-turbo-action=replace]", "Got it"
     delete css_select("form[action^='/lost_fields']").sole["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
     assert_redirected_to root_path(find: "x")
     assert_not_includes [ around, moved, gone, settled, silent ].map { it.reload.closed_at }, nil
@@ -807,8 +821,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       [ sources_path, "Sources Sources shop goes nowhere yet" ], [ users_path, "Users Users 3 people" ], [ account_path, "Your account Account one@example.com" ]
     ], css_select(".shell-place").map { [ it["href"], it.text.squish ] }
     assert_select ".shell-place[aria-current=page]", count: 1, text: /Users/
-    assert_equal [ [ root_path(attention: 1), "1 failed Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
+    assert_equal [ [ root_path(attention: 1, anchor: "events"), "1 failed Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
     assert_select ".shell-need[href='#{root_path(anchor: "cause_#{Cause.sole.id}")}']", /deploys\s+1 failed/
+
+    Delivery.sole.update_columns(status: "pending")
+    get users_path
+    assert_equal [ [ root_path(attention: 1, anchor: "events"), "1 retrying Show them" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
   end
 
   test "the navigation has no alarm while nothing needs a person" do

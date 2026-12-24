@@ -10,7 +10,7 @@
   <% end %>
   <%= problem_repair problem %>
   <% if problem.failed.positive? %>
-    <%= ui_button problem.failed == 1 ? "See the event" : "See the events", href: problem.failed == 1 ? event_path(problem.newest.event_id) : root_path(cause_id: cause) %>
+    <%= ui_button problem.failed == 1 ? "See the event" : "See the events", href: problem.failed == 1 ? event_path(problem.newest.event_id) : root_path(cause_id: cause, anchor: "events") %>
     <%= render "causes/dismiss_dialog", problem: problem unless problem.checking? %>
   <% end %>
 <% end %>

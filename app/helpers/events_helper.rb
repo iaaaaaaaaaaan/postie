@@ -37,7 +37,7 @@ module EventsHelper
   def back_to_wire_path
     wire, query = request.referer.to_s.split("?", 2)
 
-    wire == root_url && query ? "#{root_path}?#{query}" : root_path
+    wire == root_url && query ? "#{root_path}?#{query}#events" : root_path
   end
 
   def pretty_json(json)

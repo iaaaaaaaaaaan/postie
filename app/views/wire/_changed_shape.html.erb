@@ -27,7 +27,7 @@
 
     <% if unsettled.empty? %>
       <%# As HTML, so that the wire comes back as it was. %>
-      <%= ui_button "Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, size: :sm %>
+      <%= ui_button "Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, size: :sm, data: { turbo_action: "replace" } %>
     <% end %>
   </div>
 </section>

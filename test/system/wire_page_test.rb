@@ -570,6 +570,28 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line", text: "needle"
   end
 
+  test "the count of failed deliveries leads the eye and the keyboard to the failed events, and Back to where a person was" do
+    failed = receive_event(@github, Array.new(6) { |index| connect(@github, "endpoint #{index}") }.index_with(:failed))
+    fill_wire
+    emulate(scheme: "light", width: 1280, touch: false)
+    sign_in_as users(:one)
+    page.execute_script "scrollTo(0, 200)"
+
+    find(".shell-alarm").send_keys :enter
+    assert_selector ".line", count: 1
+    read_again
+
+    line = "document.getElementById('line_event_#{failed.id}')"
+    assert page.evaluate_script("#{line}.getBoundingClientRect().top >= 0 && #{line}.getBoundingClientRect().bottom <= innerHeight")
+    assert_equal "events", page.active_element[:id]
+    page.send_keys :tab
+    assert page.evaluate_script("#{line}.contains(document.activeElement)")
+
+    page.go_back
+    assert_selector ".line", count: 50
+    assert_equal 200, page.evaluate_script("scrollY")
+  end
+
   { 320 => [ 320, 56 ], 1279 => [ 80, nil ], 1280 => [ 240, nil ] }.each do |width, (nav_width, nav_height)|
     test "the navigation has one shape on every page at #{width}px" do
       connection = connect(@github)

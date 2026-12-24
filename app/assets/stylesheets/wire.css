@@ -220,6 +220,11 @@
     }
   }
 
+  /* With it, the search field and the last line of filters stay in view. */
+  .wire-events {
+    scroll-margin-block-start: calc(var(--control-sm) + 2 * var(--gap-item));
+  }
+
   @media (scripting: enabled) {
     .wire-find-go {
       display: none;

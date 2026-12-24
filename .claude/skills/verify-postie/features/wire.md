@@ -19,7 +19,7 @@
 ## How to get to it (user POV)
 
 - Sign in. Or click **The wire** in the navigation, which is **Wire** on a narrow screen.
-- Click the count of trouble above the navigation to see only what needs attention.
+- Click the count of trouble above the navigation to see only what needs attention. The wire opens at those events, below its cards and strips. So it does from **See the events** on a card and **All events** on the page of a source.
 - On an event, click **Back to the wire**, or go back in the browser. Both lead to the place that you left.
 
 ## Driving it with verify
