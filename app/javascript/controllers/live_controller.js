@@ -68,7 +68,7 @@ export default class extends Controller {
   // A visit of the person comes first, and cancels one of this page. Nobody waits for one of this page, so it takes back
   // what Turbo says for each visit, that the page is busy. A screen reader can skip a busy page.
   leave(event) {
-    if (event.type === "turbo:submit-start") this.pressed = this.rowTargets.find((row) => row.contains(event.target))
+    if (event.type === "turbo:submit-start") this.press(event)
     this.leaving = !this.refreshing
     this.extending = this.hasOlderTarget && event.detail.url === this.olderTarget.href
 
@@ -209,6 +209,12 @@ export default class extends Controller {
 
     const staying = lines.filter((line) => newPage.querySelector(`#${line.id}`))
     return staying.find((line) => line === chosen) ?? staying.find((line) => line.getBoundingClientRect().top >= 0) ?? staying[0]
+  }
+
+  // Safari gives no focus to a button that is pressed, so only this tells that a person with a finger is in the row.
+  press({ target }) {
+    this.pressed = this.rowTargets.find((row) => row.contains(target))
+    if (this.pressed) this.point()
   }
 
   // A finger points at nothing any more once the button that it pressed is gone.
