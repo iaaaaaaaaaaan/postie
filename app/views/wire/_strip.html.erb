@@ -43,7 +43,7 @@
       <% unless held %>
         <strong><%= WireHelper::HEALTHS.dig(strip.hold, :label) %>:</strong>
       <% end %>
-      <%= connection_status(connection, strip.backlog)[:words] %>
+      <%= hold_status(connection, strip.backlog)[:words] %>
     </p>
   <% end %>
 </li>

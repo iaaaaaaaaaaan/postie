@@ -39,6 +39,15 @@ module CausesHelper
     end
   end
 
+  # For what the deliveries of a connection failed, each with the way to its card and its events on the wire.
+  def failures_in_words(connection)
+    @failed_for ||= Delivery.failed.distinct.pluck(:connection_id, :cause_id).to_set
+
+    problems.select { @failed_for.include?([ connection.id, it.cause.id ]) }.map do |problem|
+      link_to(problem_title(problem), root_path(cause_id: problem.cause, anchor: dom_id(problem.cause)), data: { turbo_frame: "_top" }) + "."
+    end
+  end
+
   # What happened, since when, and to how many.
   def problem_facts(problem)
     if problem.state == :down

@@ -9,7 +9,7 @@
       <ul class="list">
         <% @connections.each do |connection| %>
           <% backlog = @backlogs[connection.id] %>
-          <% status = connection_status(connection, backlog) %>
+          <% status = list_status(connection, backlog) %>
           <li class="list-item" id="<%= dom_id connection, :row %>">
             <%# A frame, so a click changes this row alone, and the rows above it keep their place under the pointer. %>
             <%= turbo_frame_tag connection do %>

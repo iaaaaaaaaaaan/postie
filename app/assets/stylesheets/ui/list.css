@@ -52,6 +52,11 @@
     grid-column: 1 / -1;
   }
 
+  /* Makes a link in the words large enough to tap, without moving the lines. */
+  .list-status a {
+    padding-block: var(--space-4);
+  }
+
   /* What is known of an item: short names and values that share a line where they fit. */
   .list-facts {
     display: flex;

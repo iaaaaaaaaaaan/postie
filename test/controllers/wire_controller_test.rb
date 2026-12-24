@@ -837,10 +837,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       Watch.for_new_source(name:, url: "https://example.com/feed.xml", **attributes).tap(&:save!)
     end
 
-    def lose(connection, path, **attributes)
-      connection.lost_fields.create!(path:, read_as: [ "text" ], topics: [ "push" ], since: 3.hours.ago, last_had_id: 1, last_event_id: 1, **attributes)
-    end
-
     def notes
       css_select(".wire-note").map { [ it.at_css("p").text.squish, it.at_css("a")["href"] ] }
     end
