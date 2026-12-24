@@ -1,4 +1,5 @@
 require "test_helper"
+require "test_helpers/stylesheet"
 
 class TokensTest < ActiveSupport::TestCase
   SURFACES = %w[ canvas sunken raised hover selected ]
@@ -7,6 +8,7 @@ class TokensTest < ActiveSupport::TestCase
 
   PAIRS = [
     [ 7, %w[ text ], SURFACES + TONE_SURFACES ],
+    [ 2.2, %w[ text ], %w[ text-muted ] ], # So that a person sees at once which text steps back.
     [ 4.5, %w[ text-muted accent-text danger-text ], SURFACES ],
     [ 4.5, %w[ on-accent ], %w[ accent accent-hover accent-active ] ],
     [ 4.5, %w[ on-danger ], %w[ danger-solid danger-solid-hover ] ],
@@ -35,6 +37,24 @@ class TokensTest < ActiveSupport::TestCase
 
       assert_empty failures, "#{scheme} scheme"
     end
+  end
+
+  test "bars beside each other can be told apart without their color" do
+    fills = Stylesheet.all.flat_map(&:declarations).select { it.file == "ui/hour_bars.css" && it.property == "fill" }
+    colors = fills.filter_map { it.value[/\Avar\(--color-([\w-]+)\)\z/, 1] }
+
+    assert_operator colors.size, :>, 1
+    SCHEMES.each do |scheme, tokens|
+      assert_empty colors.combination(2).select { |pair| contrast(*tokens.values_at(*pair)) < 2 }, "#{scheme} scheme: take colors further apart, or draw one of them hollow"
+    end
+  end
+
+  test "neighboring sizes of text can be told apart" do
+    sizes = Rails.root.join("app/assets/stylesheets/ui/tokens.css").read.scan(/--text-([\w-]+): (\d+)px;/).to_h.transform_values(&:to_i)
+    sizes.delete("code") # Its letters look as large as those of the next size.
+
+    assert_operator sizes.size, :>, 1
+    assert_empty sizes.values.sort.each_cons(2).select { |smaller, larger| larger < smaller * 1.125 }
   end
 
   test "dark scheme changes the surfaces" do

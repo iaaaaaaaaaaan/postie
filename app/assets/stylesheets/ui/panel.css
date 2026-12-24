@@ -42,7 +42,5 @@
     padding: var(--inset-8) var(--inset-16);
     border-block-start: 1px solid var(--color-border);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 }

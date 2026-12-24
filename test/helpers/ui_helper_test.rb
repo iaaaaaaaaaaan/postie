@@ -101,7 +101,7 @@ class UiHelperTest < ActionView::TestCase
     assert_equal "Events every 5 minutes, the last hour. Most 8, the last 5 min. 1 failed or retrying.", chart["aria-label"]
     assert_equal [ "60 to 55 min ago: 0 events", "10 to 5 min ago: 4 events, 1 failed or retrying, 1 not sent", "The last 5 min: 8 events" ],
       chart.css("title").map(&:text).values_at(0, 10, 11)
-    assert_equal [ [ "hour-bar-delivered", "19.0", "5.0" ], [ "hour-bar-troubled", "16.5", "2.5" ], [ "hour-bar-unsent", "14.0", "2.5" ], [ "hour-bar-delivered", "4.0", "20.0" ] ],
+    assert_equal [ [ "hour-bar-delivered", "19.0", "5.0" ], [ "hour-bar-troubled", "16.5", "2.5" ], [ "hour-bar-unsent", "14.5", "1.5" ], [ "hour-bar-delivered", "4.0", "20.0" ] ],
       chart.css("rect:not(.hour-bar-hit)").map { it.to_h.values_at("class", "y", "height") }
   end
 

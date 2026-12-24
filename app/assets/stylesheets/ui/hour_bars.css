@@ -21,7 +21,8 @@
   }
 
   .hour-bar-unsent {
-    fill: var(--color-neutral-border);
+    fill: none;
+    stroke: var(--color-neutral-border);
   }
 
   .hour-bars:hover .hour-bar:not(:hover) {

@@ -115,12 +115,11 @@ export class OutputPane {
   request(payload, input) {
     const { state: { request }, destination, chosen } = this.editor
     if (!request || request.id !== input.event.id) return [ h("p", { class: "editor-note", text: "Preparing the request…" }) ]
-    const [ method, ...url ] = request.request_line.split(" ")
     const body = pretty(request.request_body)
     return [
       h("h3", { class: "output-title", text: destination.words.preview }),
       h("div", { class: "output-request" },
-        h("p", { class: "output-request-line" }, h("strong", { text: method }), ` ${url.join(" ")}`),
+        h("p", { class: "output-request-line", text: request.request_line }),
         h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => entry(`${name}:`, value))),
         h("pre", { class: "output-body", tabindex: "0", text: body }),
         h("p", { class: "editor-muted" }, "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), ".",

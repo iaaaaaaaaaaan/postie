@@ -17,7 +17,9 @@
         <% next if count.zero? %>
         <% height = [ 20.0 * count / ceiling, 2 ].max %>
         <% top -= height %>
-        <%= tag.rect class: "hour-bar-#{part}", x: index * 8 + 1, y: top.round(2), width: 6, height: height.round(2) %>
+        <%# The bar of what was not sent is hollow. Its line of 1px stands inside, so it is as large as a filled one. %>
+        <% inset = part == :unsent ? 0.5 : 0 %>
+        <%= tag.rect class: "hour-bar-#{part}", x: index * 8 + 1 + inset, y: (top + inset).round(2), width: 6 - 2 * inset, height: (height - 2 * inset).round(2) %>
       <% end %>
     </g>
   <% end %>

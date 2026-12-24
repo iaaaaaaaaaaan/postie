@@ -33,8 +33,6 @@
   .button-sm {
     min-block-size: var(--control-sm);
     padding: var(--inset-2) var(--inset-8);
-    font-size: var(--text-sm);
-    line-height: var(--line-sm);
   }
 
   .button-icon {
