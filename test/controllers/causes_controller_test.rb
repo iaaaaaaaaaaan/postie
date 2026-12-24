@@ -123,7 +123,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
       get root_path
 
       assert_equal "Ops mail refuses postie's credential", cards.sole.at_css("h2").text
-      assert_select ".card-muted", "Whoever runs this server gives postie one that works, with smtp.user_name and smtp.password in its credentials " \
+      assert_select ".card .note", "Whoever runs this server gives postie one that works, with smtp.user_name and smtp.password in its credentials " \
         "and SMTP_AUTHENTICATION in its variables, and starts postie again. Another try with this one gets the same answer, so postie makes none."
       assert_select ".card-actions a[href='#{edit_destination_path(mail.destination)}']", false
       Delivery.where(connection: mail).delete_all

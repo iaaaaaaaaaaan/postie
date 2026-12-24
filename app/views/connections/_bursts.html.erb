@@ -3,7 +3,7 @@
 <%= tag.fieldset class: "output bursts", disabled: true, aria: { labelledby: "bursts_title" }, data: { transform_editor_target: "bursts" } do %>
   <%= fields :connection, model: connection do |form| %>
     <div class="bursts-header">
-      <h3 class="output-title" id="bursts_title">Bursts</h3>
+      <h3 class="label" id="bursts_title">Bursts</h3>
       <%= form.switch :bundle, label: "Bundle a burst", name: nil, include_hidden: false, checked: connection.bundle_over?,
             aria: { describedby: "bundle_hint" }, data: { transform_editor_target: "bundle", action: "transform-editor#changeBundle" } %>
     </div>
@@ -15,6 +15,6 @@
             form: "connection-form", disabled: !connection.bundle_over?, data: { transform_editor_target: "bundleSize", action: "transform-editor#changeBundle" } %>
     </div>
   <% end %>
-  <p id="bundle_hint" class="field-hint" data-transform-editor-target="bundleHint"></p>
+  <p id="bundle_hint" class="note" data-transform-editor-target="bundleHint"></p>
   <div data-transform-editor-target="bundlePreview"></div>
 <% end %>

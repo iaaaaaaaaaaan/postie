@@ -26,6 +26,21 @@ class StylesheetTest < ActiveSupport::TestCase
       [ 9, "inline-size", "calc(100% - 1px)" ],
       [ 10, "transition", "color 1s, opacity 1s" ]
     ], stylesheet.declarations.map { [ it.line, it.property, it.value ] }
+    assert_equal %w[ note ], stylesheet.classes
+  end
+
+  test "names the classes that it is about, and not those that it only asks for" do
+    stylesheet = Stylesheet.new("row.css", <<~CSS)
+      @media (width >= 768px) {
+        .row:has(+ .other, > :not(.another)):hover > .row-title, a.row-link {
+          top: 0;
+
+          .align-end > & { margin: .5rem; }
+        }
+      }
+    CSS
+
+    assert_equal %w[ row row-title row-link align-end ], stylesheet.classes
   end
 
   test "says where a semicolon, a brace, a parenthesis or a quote is missing" do

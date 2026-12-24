@@ -1,0 +1,22 @@
+<%# locals: (long_text:) -%>
+<%# The editor makes its menus in JavaScript, and opens each one from what it changes. This one opens as any other. %>
+<details class="menu" data-controller="menu" data-action="keydown.esc->menu#closeAndRestoreFocus click@window->menu#closeFromOutside focusout->menu#closeOnFocusOut turbo:before-cache@window->menu#close">
+  <summary class="button button-secondary button-sm" data-menu-target="summary"><span>Menu of the editor</span> <%= ui_icon :chevron_down %></summary>
+  <div class="surface menu-panel menu-sm" tabindex="-1">
+    <div class="menu-head"><strong>Add a case</strong> <span class="note">From your recent events</span></div>
+    <%= text_field_tag :sample_search, nil, type: "search", placeholder: "Search fields", aria: { label: "Search fields" }, class: "input input-sm flow-search" %>
+    <p class="label">Applied, in order</p>
+    <div class="editor-menu-applied">
+      <span class="flow-args">Text after <%= text_field_tag :sample_after, "refs/heads/", aria: { label: "Text to find" }, class: "input input-sm input-code" %></span>
+      <%= ui_icon_button :close, "Remove this format", size: :sm %>
+    </div>
+    <p class="label">Format</p>
+    <button type="button" class="menu-item"><span>First 7 characters</span><span class="note">release</span></button>
+    <button type="button" class="menu-item"><span><%= long_text %></span><span class="note">main</span></button>
+    <button type="button" class="menu-item" disabled><span>ref is <strong>main</strong></span><span class="note">added</span></button>
+    <button type="button" class="menu-item"><span><strong>Route</strong><br><span class="note">Different messages for different events.</span></span></button>
+    <p class="note">No other field matches.</p>
+    <hr>
+    <button type="button" class="menu-item">Remove this pill</button>
+  </div>
+</details>

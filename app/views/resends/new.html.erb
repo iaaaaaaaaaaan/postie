@@ -24,7 +24,7 @@
       </ul>
     <% end %>
     <%= render "resends/left", choice: @choice %>
-    <div class="panel-actions">
+    <div class="actions">
       <%= ui_button "Send again", type: "submit", icon: :destinations, variant: :primary, data: { turbo_submits_with: "Sending…" } %>
       <%= ui_button "Cancel", href: params[:event_id] ? event_path(params[:event_id]) : root_path, variant: :ghost %>
     </div>

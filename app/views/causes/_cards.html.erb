@@ -14,7 +14,7 @@
           <% more.each do |problem| %>
             <li>
               <%= link_to problem_title(problem), root_path(cause_id: problem.cause, anchor: dom_id(problem.cause)) %>
-              <span class="card-muted"><%= problem_count problem %></span>
+              <span class="note"><%= problem_count problem %></span>
             </li>
           <% end %>
         </ul>

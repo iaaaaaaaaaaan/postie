@@ -15,15 +15,12 @@
   <% end %>
 <% end %>
 
-<%= render "ui/card", id: dom_id(cause), title: problem_title(problem), **CausesHelper::LOOKS.fetch(problem.state), actions: (actions unless going) do %>
+<%= render "ui/card", id: dom_id(cause), title: problem_title(problem), **CausesHelper::LOOKS.fetch(problem.state), verdict: (problem_verdict(problem) unless going), actions: (actions unless going) do %>
   <% if going %>
     <p role="status"><%= going_in_words problem %></p>
   <% else %>
     <p><%= problem_facts problem %></p>
     <p><%= problem_answer problem %></p>
-    <p class="card-muted"><%= problem_advice problem %></p>
-    <% if verdict = problem_verdict(problem) %>
-      <p class="card-verdict" role="status"><%= verdict %></p>
-    <% end %>
+    <p class="note"><%= problem_advice problem %></p>
   <% end %>
 <% end %>

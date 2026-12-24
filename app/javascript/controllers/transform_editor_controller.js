@@ -4,7 +4,7 @@ import "transform/rich_text"
 import "transform/edges"
 import "transform/codegen"
 import "transform/reads"
-import { h, button, useParts } from "editor/dom"
+import { h, tabs, useParts } from "editor/dom"
 import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
 import { FlowPane } from "editor/flow"
@@ -500,7 +500,7 @@ export default class extends Controller {
 
   // After a change that takes away what had the focus. A narrow screen can show another pane.
   focusTransform() {
-    const mode = this.flowTarget.querySelector(`[data-mode="${this.state.mode}"]`)
+    const mode = this.flowTarget.querySelector(`[data-tab="${this.state.mode}"]`)
     const target = mode.checkVisibility() ? mode : this.tabTargets.find((tab) => tab.tabIndex === 0)
     target.focus()
   }
@@ -518,13 +518,11 @@ export default class extends Controller {
 
   // The header of the Transform pane, with what is particular to steps at its end.
   transformHeader(...tools) {
-    this.meter = h("span", { class: "editor-pane-note", title: `A transform takes at most ${MAX_KB} KB`, text: this.size() })
+    this.meter = h("span", { class: "note editor-size", title: `A transform takes at most ${MAX_KB} KB`, text: this.size() })
     return h("header", { class: "editor-pane-header" },
       h("h2", { class: "editor-pane-title", text: "Transform" }),
-      h("div", { class: "editor-segmented", role: "group", "aria-label": "Transform with" },
-        [ [ "visual", "Visual" ], [ "javascript", "JavaScript" ] ].map(([ mode, label ]) => button(label, { "data-mode": mode, "aria-pressed": String(this.state.mode === mode), onclick: () => this.useMode(mode) }))),
+      tabs({ "aria-label": "Transform with" }, [ [ "visual", "Visual" ], [ "javascript", "JavaScript" ] ], this.state.mode, (mode) => this.useMode(mode)),
       this.meter,
-      h("span", { class: "flow-spacer" }),
       ...tools)
   }
 

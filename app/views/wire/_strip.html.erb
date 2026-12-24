@@ -1,7 +1,7 @@
 <%# locals: (strip:, ceiling:) -%>
 <% connection, held = strip.connection, strip.health == strip.hold %>
 <% trouble = strip.trouble unless held %>
-<li class="strip" id="<%= dom_id connection, :strip %>">
+<li class="surface strip" id="<%= dom_id connection, :strip %>">
   <%= link_to trouble ? event_path(trouble.event_id) : edit_connection_path(connection), class: "strip-link" do %>
     <span class="strip-health"><%= ui_status strip.health, status_label(strip.health, held ? held_count(strip.backlog) : (trouble_count(trouble) if trouble)) %></span>
     <span class="strip-path">
@@ -11,13 +11,13 @@
     </span>
   <% end %>
 
-  <div class="strip-hour">
+  <div class="note strip-hour">
     <%= render "ui/hour_bars", bars: strip.bars, ceiling: %>
     <span><strong><%= number_with_delimiter strip.total %></strong> in the last hour</span>
   </div>
 
   <% if delivery = trouble&.delivery %>
-    <p class="strip-answer">
+    <p class="note strip-answer">
       <% attempt = delivery.last_attempt %>
       <% if attempt&.response_code %>
         Last answer <strong><%= answer_in_words attempt %></strong> in <%= milliseconds attempt.duration %>, <%= ago attempt.sent_at %>
@@ -30,7 +30,7 @@
   <% end %>
 
   <% if strip.hold %>
-    <p class="strip-answer">
+    <p class="note strip-answer">
       <% unless held %>
         <strong><%= status_label strip.hold %>:</strong>
       <% end %>

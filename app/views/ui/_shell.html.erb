@@ -15,7 +15,7 @@
         <%= render partial: "ui/shell_place", collection: nav.reject { |place| place[:foot] }, as: :place %>
         <% if needs.any? %>
           <li class="shell-needs">
-            <p class="shell-needs-title">Needs you</p>
+            <p class="label shell-needs-title">Needs you</p>
             <ul>
               <% needs.each do |need| %>
                 <li>

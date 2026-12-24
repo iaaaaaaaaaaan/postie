@@ -3,10 +3,7 @@
       id: "delete-connection",
       title: "Delete this connection?",
       trigger: delete_button(connection),
-      footer: safe_join([
-        ui_button("Cancel", variant: :ghost, data: { action: "dialog#close" }),
-        ui_button("Delete connection", href: connection_path(connection), method: :delete, variant: :danger)
-      ]) do %>
+      action: ui_button("Delete connection", href: connection_path(connection), method: :delete, variant: :danger) do %>
   <p>This also deletes its deliveries. New events no longer go through it.</p>
   <p>You have <%= Deletable::TIME_TO_TAKE_BACK.inspect %> to take it back. Until then it works as before.</p>
 <% end %>

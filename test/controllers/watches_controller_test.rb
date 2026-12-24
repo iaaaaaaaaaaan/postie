@@ -18,7 +18,7 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[aria-current=page]", "Watch a URL"
     assert_select "nav.shell-nav [aria-current=page]", /Sources/
     assert_equal [ "See what is there" ], css_select("main form button").map { it.text.squish }
-    assert_select ".field-hint:not([hidden])", "You can save after you have seen what is there."
+    assert_select "p.note:not([hidden])", "You can save after you have seen what is there."
     assert_equal [ "true" ] * 5, css_select("fieldset").map { it["disabled"] && "true" }
   end
 

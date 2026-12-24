@@ -1,5 +1,5 @@
 // The Input pane: examples of each kind of event of the source with the result of each, and the selected event.
-import { h, icon, button, mark, keepFocus } from "editor/dom"
+import { h, icon, button, codeBlock, mark, tabs, keepFocus } from "editor/dom"
 import { kindOf, readableKey } from "editor/model"
 import { tooLarge } from "editor/kinds"
 import { best, rows } from "editor/examples"
@@ -26,7 +26,7 @@ export class InputPane {
 
   // A render makes the buttons anew, so the one that had the keyboard goes by its text.
   render() {
-    const pressed = this.element.querySelector(".editor-segmented")?.contains(document.activeElement) && document.activeElement.textContent
+    const pressed = this.element.querySelector(".tabs")?.contains(document.activeElement) && document.activeElement.textContent
     const { state } = this.editor
     const some = state.events.length > 0
     const scrolled = this.list?.scrollTop
@@ -34,21 +34,20 @@ export class InputPane {
     this.element.replaceChildren(
       h("header", { class: "editor-pane-header" },
         h("h2", { class: "editor-pane-title", text: "Input" }),
-        h("span", { class: "editor-pane-note", text: state.sourceName })),
-      state.loading ? h("p", { class: "editor-note", text: "Loading the recent events…" })
-        : state.failed ? h("p", { class: "editor-note", text: "postie could not load the recent events. Reload the page to try again." })
+        h("span", { class: "note", text: state.sourceName })),
+      state.loading ? h("p", { class: "note editor-note", text: "Loading the recent events…" })
+        : state.failed ? h("p", { class: "note editor-note", text: "postie could not load the recent events. Reload the page to try again." })
         : some ? this.events() : this.empty())
     if (some) {
       this.envelopeBox = h("div", { class: "editor-scroll editor-envelope", tabindex: "0", role: "region", "aria-label": "Selected event" })
       this.element.append(
         h("div", { class: "editor-section-header" },
-          h("h3", { class: "editor-section-title", text: "Selected event" }),
-          h("div", { class: "editor-segmented", role: "group", "aria-label": "Show the event as" },
-            [ [ "tree", "Tree" ], [ "json", "JSON" ] ].map(([ view, label ]) => button(label, { "aria-pressed": String(this.view === view), onclick: () => { this.view = view; this.render() } })))),
+          h("h3", { class: "label", text: "Selected event" }),
+          tabs({ "aria-label": "Show the event as" }, [ [ "tree", "Tree" ], [ "json", "JSON" ] ], this.view, (view) => { this.view = view; this.render() })),
         this.envelopeBox)
       this.paintEnvelope()
       if (scrolled !== undefined) this.list.scrollTop = scrolled
-      if (pressed) [ ...this.element.querySelectorAll(".editor-segmented button") ].find((button) => button.textContent === pressed)?.focus({ preventScroll: true })
+      if (pressed) [ ...this.element.querySelectorAll(".tab") ].find((button) => button.textContent === pressed)?.focus({ preventScroll: true })
     }
   }
 
@@ -67,7 +66,7 @@ export class InputPane {
     const kinds = state.groups.filter(({ topic, events }) => topic && events.length)
     const others = state.groups.find(({ topic }) => !topic)
     keepFocus(() => this.list.querySelectorAll("button"), () => this.list.replaceChildren(
-      ...[ tooLarge(state.groups) ].filter(Boolean).map((text) => h("p", { class: "editor-note", text })),
+      ...[ tooLarge(state.groups) ].filter(Boolean).map((text) => h("p", { class: "note editor-note", text })),
       h("ul", null, kinds.map((group) => h("li", null, this.kind(group), group.open && h("ul", { class: "editor-examples" }, this.examples(group)))), others && this.examples(others))), { preventScroll: true })
     this.paintResults()
   }
@@ -106,7 +105,7 @@ export class InputPane {
       marks,
       h("span", { class: "editor-event-text" },
         h("span", { class: name ? "editor-event-name" : "editor-mono", text: name || `#${id}` }),
-        h("span", { class: "editor-event-meta", title: at.toLocaleString("en-US", { dateStyle: "full", timeStyle: "long" }), text: name ? `#${id} ${shortTime(at)}` : shortTime(at) })))
+        h("span", { class: "note editor-event-meta", title: at.toLocaleString("en-US", { dateStyle: "full", timeStyle: "long" }), text: name ? `#${id} ${shortTime(at)}` : shortTime(at) })))
     this.rows.push({ input, row, marks })
     return row
   }
@@ -141,16 +140,11 @@ export class InputPane {
   empty() {
     const { state } = this.editor
     const missed = tooLarge(state.groups)
-    return h("div", { class: "editor-empty" },
-      h("p", { class: "editor-empty-title", text: missed ? "No events to show" : state.none }),
+    return h("div", { class: "note editor-empty" },
+      h("p", null, h("strong", { text: missed ? "No events to show" : state.none })),
       missed && h("p", { text: missed }),
       h("p", { text: `${this.howToGetOne(missed)} Its events will appear here, and the flow runs on each of them.` }),
-      state.hookUrl && h("figure", { class: "code-block", "data-controller": "clipboard" },
-        h("figcaption", { class: "code-block-header" }, "Webhook URL",
-          h("span", { class: "code-block-copy" },
-            h("span", { role: "status", "data-clipboard-target": "status" }),
-            button("Copy", { icon: "copy", "data-action": "clipboard#copy" }))),
-        h("pre", null, h("code", { "data-clipboard-target": "source", text: state.hookUrl }))))
+      state.hookUrl && codeBlock("Webhook URL", state.hookUrl))
   }
 
   howToGetOne(smaller) {
@@ -248,5 +242,5 @@ function apart(name, topic) {
 // A mark for each of these results that differs from the others, or a dot while there is none.
 function marksOf(results) {
   const marks = Object.keys(MARKS).filter((status) => results.includes(status)).map((status) => mark(...MARKS[status]))
-  return marks.length ? marks : [ h("span", { class: "editor-dot" }, h("span", { class: "flow-dot", role: "img", "aria-label": "Not run yet" })) ]
+  return marks.length ? marks : [ h("span", { class: "note editor-dot" }, h("span", { class: "flow-dot", role: "img", "aria-label": "Not run yet" })) ]
 }

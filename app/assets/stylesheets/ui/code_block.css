@@ -1,14 +1,8 @@
 @layer components {
-  .code-block {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-raised);
-
-    pre {
-      padding: var(--space-12) var(--inset-12) var(--inset-12);
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-    }
+  .code-block pre {
+    padding: var(--space-12) var(--inset-12) var(--inset-12);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
 
   .code-block-header {

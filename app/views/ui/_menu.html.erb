@@ -8,7 +8,7 @@
   <% end %>
 
   <%# Safari gives no focus to a button that is pressed. The list takes it then, or the menu would close before the click. %>
-  <ul class="menu-panel" tabindex="-1">
+  <ul class="surface menu-panel" tabindex="-1">
     <% items.each do |item| %>
       <li>
         <%= ui_pressable safe_join([ (ui_icon(:check) if item[:checked]), tag.span(item[:label]) ].compact), class: "menu-item",

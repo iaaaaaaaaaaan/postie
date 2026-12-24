@@ -1,0 +1,9 @@
+@layer components {
+  /* Buttons or filters in a row, and what is said about them. */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-item);
+  }
+}

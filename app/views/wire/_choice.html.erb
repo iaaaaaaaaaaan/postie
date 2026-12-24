@@ -10,16 +10,16 @@
     <%= hidden_field_tag "event_ids[]", id, id: nil, data: { choice_target: "elsewhere" } %>
   <% end %>
 
-  <div class="choice-bar">
+  <div class="surface choice-bar">
     <label class="choice-all" data-choice-target="all">
       <%= check_box_tag :page, 1, false, id: nil, name: nil, class: "checkbox", data: { action: "choice#toggle" } %>
       All on this page
     </label>
     <p role="status" data-choice-target="words">Tick the events to send again. The next page says what goes where.</p>
-    <div class="choice-actions">
+    <div class="actions">
       <%= ui_button "Go on", type: "submit", variant: :primary, data: { choice_target: "next" } %>
       <% if all > Event::Choice::LIMIT %>
-        <p class="choice-limit">More than <%= number_with_delimiter Event::Choice::LIMIT %> match. Narrow them down to take all.</p>
+        <p class="note">More than <%= number_with_delimiter Event::Choice::LIMIT %> match. Narrow them down to take all.</p>
       <% elsif all > 1 %>
         <%= ui_button "Take all #{number_with_delimiter all}", href: new_resend_path(wire.with(choose: nil, limit: nil, all: 1, newest: wire.lines.first.id)) %>
       <% end %>

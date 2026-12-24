@@ -52,11 +52,11 @@ class ConnectionsTest < ApplicationSystemTestCase
       click_on "Route"
       click_on "+ Case"
       assert_design "new connection #{label}, case menu", within: ".editor-popover", lacking: [ "scroll regions" ]
-      find(".editor-menu-row", text: "push").click
+      find(".menu-item", text: "push").click
       send_keys :escape
       find(".flow-pill", text: "mina", match: :first).click
       assert_design "new connection #{label}, format menu", within: ".editor-popover", lacking: [ "scroll regions" ]
-      find(".editor-menu-row", text: "UPPER CASE").click
+      find(".menu-item", text: "UPPER CASE").click
       assert_selector ".editor-menu-applied"
       assert_design "new connection #{label}, format applied", within: ".editor-popover", lacking: [ "scroll regions" ]
       send_keys :escape
@@ -167,7 +167,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     {
       ".flow-text > .flow-pill { margin-block: 0 }" => /flow-pill.* 0(\.\d)?px from one of .*flow-pill/,
       ".flow-line { padding-block: 0 }" => /flow-node.* 0px from one of .*flow-add/,
-      ".page-header-actions { gap: 4px }" => /button.* 4px from one of .*button/,
+      ".page-header > .actions { gap: 4px }" => /button.* 4px from one of .*button/,
       ".editor-pane-header { min-block-size: 0; padding-block: 4px }" => /editor-pane-header.* 5px from one of .*button/,
       ".flow-node { padding-inline: 8px }" => /flow-node.* has a padding of 8px beside its border at the right and left, use --inset-8/,
       ".flow-text { min-block-size: 130px }" => /flow-text.* is 130px high, not a multiple of 4px/
@@ -663,13 +663,13 @@ class ConnectionsTest < ApplicationSystemTestCase
       send_keys " & on"
     end
     assert_field "JavaScript", with: "return null // <b> & on"
-    size = find(".editor-flow .editor-pane-note").text
+    size = find(".editor-size").text
     assert_equal "#{JSON.generate(mode: "javascript", code: "return null // <b> & on").bytesize} B of 64 KB", size
 
     click_on "Save"
     assert_text "Updated github to deploys."
     visit edit_connection_path(connection)
-    assert_selector ".editor-flow .editor-pane-note", exact_text: size
+    assert_selector ".editor-size", exact_text: size
   end
 
   test "a button above the flow keeps the keyboard when the events arrive, and when it shows the flow anew" do
@@ -726,7 +726,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     find(".flow-rule .flow-pill", match: :first).click
     scrolled = evaluate_script("scrollY")
     assert_operator scrolled, :<, evaluate_script("document.documentElement.scrollHeight - innerHeight")
-    find(".editor-popover .editor-menu-row", text: "UPPER CASE").click
+    find(".editor-popover .menu-item", text: "UPPER CASE").click
     assert_selector ".editor-menu-applied"
     assert_equal scrolled, evaluate_script("scrollY")
     assert_equal all(".flow-gap").last, page.active_element
@@ -793,8 +793,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     within(".flow-otherwise") { click_on "Delete this step" }
     click_on "+ Case"
     within(".editor-popover") do
-      assert_selector ".editor-menu-row", text: "push", count: 1
-      find(".editor-menu-row", text: "push").click
+      assert_selector ".menu-item", text: "push", count: 1
+      find(".menu-item", text: "push").click
     end
     send_keys :escape
     assert_selector ".flow-kinds", exact_text: "takes push"
@@ -805,7 +805,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     within(".flow-branch:not(.flow-otherwise)") { click_on "Add a field to the message" }
     within(".editor-popover") do
       fill_in "Search fields", with: "pusher.name"
-      find(".editor-menu-row", text: "pusher.name").click
+      find(".menu-item", text: "pusher.name").click
     end
     send_keys " pushed to main"
 
@@ -845,7 +845,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-kinds", exact_text: "charge.succeeded passes"
     click_on "+ Rule"
     fill_in "Search fields", with: "amount"
-    find(".editor-menu-row", text: "amount").click
+    find(".menu-item", text: "amount").click
     within ".flow-rule:last-child" do
       find("[aria-label=Check]").select "greater than"
       find("[aria-label=Value]").set "90000"
@@ -876,7 +876,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Route"
     %w[ push star ].each do |event|
       click_on "+ Case"
-      find(".editor-popover .editor-menu-row", text: "x-github-event is #{event}").click
+      find(".editor-popover .menu-item", text: "x-github-event is #{event}").click
       send_keys :escape
     end
     assert_selector ".flow-case", count: 3
@@ -907,11 +907,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_selector ".editor b, .output-message-body b"
 
     find(".flow-pill", text: title).click
-    assert_selector ".editor-popover .editor-menu-row", text: /UPPER CASE\s+R&D PAGE SHOWS <B> TAGS ↗/
+    assert_selector ".editor-popover .menu-item", text: /UPPER CASE\s+R&D PAGE SHOWS <B> TAGS ↗/
     send_keys :escape
     within(all(".flow-case")[1]) { click_on "+ Rule" }
     fill_in "Search fields", with: "issue.title"
-    find(".editor-menu-row", text: "title").click
+    find(".menu-item", text: "title").click
     assert_selector ".flow-rule .flow-left", exact_text: title
   end
 
@@ -946,7 +946,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit edit_connection_path(connection, event_id: push.id)
     find(".flow-pill", text: "refs/heads/design/font").click
-    find(".editor-menu-row", text: 'Text after "refs/heads/"').click
+    find(".menu-item", text: 'Text after "refs/heads/"').click
     assert_selector ".flow-pill", text: "design/font"
     assert_selector ".output-message-body", exact_text: "design/font"
   end
@@ -962,7 +962,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Only continue if"
     click_on "+ Rule"
     fill_in "Search fields", with: "commits"
-    find(".editor-menu-row[data-field='body.commits']").click
+    find(".menu-item[data-field='body.commits']").click
     assert_equal "is empty", find(".flow-rule select").value
     assert_selector ".flow-rule .flow-mark-ok"
   end
@@ -1137,7 +1137,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys [ command_key, "a" ], "No", :backspace, :home, :backspace, "A "
     assert_equal [ "A N" ], message_texts
     click_on "Add a field to the message"
-    find(".editor-popover .editor-menu-row", match: :first).click
+    find(".editor-popover .menu-item", match: :first).click
     assert_equal [ "A ", "N" ], message_texts
     # The new field ended the undo.
     click_on "Back to your draft"
@@ -1368,7 +1368,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :escape
 
     find(".flow-send .flow-pill", match: :first).click
-    find(".editor-popover .editor-menu-row", text: "UPPER CASE").click
+    find(".editor-popover .menu-item", text: "UPPER CASE").click
     assert_selector ".editor-menu-applied"
     assert_menu_at find(".flow-send .flow-pill", match: :first)
   end
@@ -1393,7 +1393,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :escape
 
     find(".flow-send .flow-pill", match: :first).send_keys(:enter)
-    find(".editor-popover .editor-menu-row", text: "UPPER CASE").send_keys(:enter)
+    find(".editor-popover .menu-item", text: "UPPER CASE").send_keys(:enter)
     assert_selector ".editor-menu-applied"
     assert_match(/\Alower case/, page.active_element.text)
   end
@@ -1409,7 +1409,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     find(".flow-case-name[placeholder='Case 1']").ancestor(".flow-branch").find(".flow-gap", match: :first).click
     keep_scrolled do
       all(".flow-pill").last.click
-      find(".editor-popover .editor-menu-row", text: "First 7 characters").click
+      find(".editor-popover .menu-item", text: "First 7 characters").click
       assert_selector ".editor-menu-applied"
       assert_in_view all(".flow-pill").last
       assert_menu_at all(".flow-pill").last
@@ -1446,7 +1446,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_in_view find("[placeholder='Case 6']").ancestor(".flow-case")
     8.times do |added|
       within(find("[placeholder='Case 6']").ancestor(".flow-case")) { click_on "+ Rule" }
-      find(".editor-popover .editor-menu-row", match: :first).click
+      find(".editor-popover .menu-item", match: :first).click
       assert_selector ".flow-branch:nth-of-type(6) .flow-rule", count: added + 1
     end
     assert_in_view all(".flow-branch:nth-of-type(6) .flow-rule").last
@@ -1500,7 +1500,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
     keep_scrolled do
       all(".flow-pill").last.click
-      find(".editor-popover .editor-menu-row", text: "First 7 characters").click
+      find(".editor-popover .menu-item", text: "First 7 characters").click
       assert_selector ".editor-menu-applied"
     end
   end
@@ -1513,14 +1513,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     assert_events
     all(".flow-pill").last.send_keys :enter
-    find(".editor-popover .editor-menu-row", text: "First 7 characters").send_keys :enter
+    find(".editor-popover .menu-item", text: "First 7 characters").send_keys :enter
     assert_selector ".editor-menu-applied"
     send_keys :escape
     assert_no_selector ".editor-popover"
     assert_equal all(".flow-pill").last, page.active_element
 
     find("button[aria-label='Add a step here']", match: :first).send_keys :enter
-    find(".editor-menu-row", text: "Only continue if").send_keys :enter
+    find(".menu-item", text: "Only continue if").send_keys :enter
     assert_selector ".flow-filter"
     assert_equal find("button[aria-label='Add a step here']", match: :first), page.active_element
     send_keys :tab
@@ -1529,7 +1529,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     2.times do |added|
       send_keys :enter
       fill_in "Search fields", with: "x-github-event"
-      find(".editor-menu-row", text: "x-github-event").send_keys :enter
+      find(".menu-item", text: "x-github-event").send_keys :enter
       assert_selector ".flow-filter .flow-rule", count: added + 1
       assert_equal find(".flow-filter button", text: "+ Rule"), page.active_element
     end
@@ -1550,7 +1550,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_selector ".editor-popover"
     assert_equal find_button("+ Case"), page.active_element
     send_keys :enter
-    find(".editor-menu-row", text: "Empty case: write its rules").send_keys :enter
+    find(".menu-item", text: "Empty case: write its rules").send_keys :enter
     assert_equal find("[placeholder='Case 5']").ancestor(".flow-case").find("button", text: "+ Rule"), page.active_element
   end
 

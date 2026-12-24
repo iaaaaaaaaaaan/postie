@@ -83,6 +83,31 @@
   }))
   failures.push(...new Set(crowded))
 
+  // A box holds other things. This leaves out what a person presses or fills in. What floats, and an opened row of a table,
+  // begins anew.
+  const PRESSED = `button, .button, a[href], .input, .chip, ${CONTROLS}`
+  const boxes = new Set(bordered.filter(({ element, sides }) => sides.length === 4 && !element.closest(PRESSED)).map(({ element }) => element))
+  const holder = (element, stops = () => false) => nearest(element.parentElement, parent => boxes.has(parent) || floats(parent) || stops(parent))
+  const depth = element => element ? Number(boxes.has(element)) + (floats(element) ? 0 : depth(holder(element))) : 0
+  for (const element of boxes) {
+    if (depth(element) > 2) fail(element, `is the third box in one another, inside ${describe(holder(element))}, so set it apart with a gap or a line`)
+  }
+
+  const canScroll = element => [ "overflowX", "overflowY" ].some(axis => [ "auto", "scroll" ].includes(style(element)[axis]))
+  for (const element of targets) {
+    const box = holder(element, canScroll)
+    if (!boxes.has(box) || canScroll(box)) continue
+    const inner = element.getBoundingClientRect(), outer = box.getBoundingClientRect()
+    const outside = Math.max(outer.left - inner.left, inner.right - outer.right, outer.top - inner.top, inner.bottom - outer.bottom)
+    if (outside > 0.5) fail(element, `stands ${Math.round(outside)}px outside its box, ${describe(box)}`)
+  }
+
+  // A shadow lifts what floats over the page, such as a menu or a dialog. A ring or a line has neither an offset nor a blur.
+  const lifts = shadow => !shadow.includes("inset") && (shadow.match(/-?[\d.]+px/g) ?? []).slice(0, 3).some(length => parseFloat(length))
+  for (const element of visible("*")) {
+    if (style(element).boxShadow.split(/,(?![^(]*\))/).some(lifts) && !floats(element)) fail(element, "has a shadow, and does not float over the page")
+  }
+
   // A person tells by its look what a button is for. The gallery shows the looks side by side, so there only the shape counts.
   const placed = element => ({ element, box: element.getBoundingClientRect(), region: nearest(element, parent => floats(parent) || scrolls(parent)) })
   const buttons = visible(".button").map(element => ({ ...placed(element), size: style(element).minBlockSize }))

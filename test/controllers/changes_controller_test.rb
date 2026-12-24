@@ -146,8 +146,8 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#at option[selected]", "GitHub main"
     assert_select ".change", 2
     assert_select ".change a", false
-    assert_select ".change-note", /No undo: GitHub main is deleted\./
-    assert_select ".change-note", /No undo: Its events and connections went with it\./
+    assert_select "p.note", /No undo: GitHub main is deleted\./
+    assert_select "p.note", /No undo: Its events and connections went with it\./
   end
 
   test "a row says what was undone there" do

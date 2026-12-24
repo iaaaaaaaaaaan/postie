@@ -1,0 +1,8 @@
+@layer components {
+  /* A white box, wherever it stands. What it is for adds only its padding and its place, and can change its line. */
+  :where(.surface) {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-raised);
+  }
+}

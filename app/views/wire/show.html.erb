@@ -19,8 +19,8 @@
     <%= shows dom_class(Cause) unless guided %>
 
     <header class="wire-header">
-      <%= content_tag guided ? :h2 : :h1, @wire.choosing? ? "Send events again" : "The wire", class: "page-header-title" %>
-      <p class="wire-rate"><%= @wire.choosing? ? "This page holds still while you choose." : wire_rate %></p>
+      <%= content_tag guided ? :h2 : :h1, @wire.choosing? ? "Send events again" : "The wire", class: "page-title" %>
+      <p class="note"><%= @wire.choosing? ? "This page holds still while you choose." : wire_rate %></p>
       <%= ui_button "Send events again…", href: root_path(@wire.with(choose: 1)), class: "wire-choose" unless @wire.choosing? || @wire.lines.empty? %>
     </header>
 
@@ -51,7 +51,7 @@
       <% if !@wire.choosing? && older = @wire.older %>
         <%= ui_button "Show older events", href: root_path(**older, anchor: "events"), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
       <% end %>
-      <%= tag.p utc_note if utc_note %>
+      <%= tag.p utc_note, class: "note" if utc_note %>
     </footer>
   <% end %>
 <% end %>

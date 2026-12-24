@@ -6,7 +6,7 @@
 <%= live_page (@deliveries.any?(&:pending?) ? :wire : @event), class: "stack" do %>
   <div id="back-to-wire" data-turbo-permanent><%= ui_back "Back to the wire", href: back_to_wire_path, data: { controller: "back", action: "turbo:click->back#follow" } %></div>
   <%= render "ui/page_header", title: "Event #{@event.id}" %>
-  <p class="line-words">
+  <p class="note line-words">
     <strong><%= @event.source.name %></strong>
     <span><%= @event.summary.title %></span>
     <% if @event.summary.detail %>

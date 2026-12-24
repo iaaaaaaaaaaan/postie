@@ -2,10 +2,9 @@
 // the selected event. On webhook, then Filter ("Only continue if"), Route with its cases and
 // "Everything else", and Send.
 import "transform/core"
-import { h, icon, badge, mark, tag, button, iconButton, textField, selectField, keepFocus } from "editor/dom"
+import { h, icon, badge, mark, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
 import { normText, shownFields, forSteps, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
 import { passing, taking } from "editor/kinds"
-import { menuHead, menuGroup, menuRow } from "editor/menus"
 
 const { PostieCore: Core } = globalThis
 const ROOTS = [ "body", "headers", "event", "source" ]
@@ -50,18 +49,17 @@ export class FlowPane {
     const { state } = this
     this.reg = { pills: [], rules: [], steps: {}, branches: [], links: [], kinds: [], eachCounts: [], samples: [] }
     this.body = h("div", { class: "editor-scroll flow", tabindex: "0", role: "region", "aria-label": "Flow" },
-      h("div", { class: "flow-node flow-webhook" },
+      h("div", { class: "surface flow-node flow-webhook" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("sources")),
           h("h3", { class: "flow-title", text: state.hookUrl === null ? "On new item" : "On webhook" }),
-          h("span", { class: "flow-note", text: `${state.sourceName} · every event starts here` }))),
+          h("span", { class: "note", text: `${state.sourceName} · every event starts here` }))),
       ...this.steps(this.flow.steps, null),
       this.editor.thread.element, this.editor.history.element)
     this.element.replaceChildren(
       this.editor.transformHeader(
-        h("span", { class: "editor-pane-note", id: "pills-show", text: "Pills show" }),
-        h("div", { class: "editor-segmented", role: "group", "aria-labelledby": "pills-show" },
-          [ [ "values", "Values" ], [ "paths", "Fields" ] ].map(([ mode, label ]) => button(label, { "aria-pressed": String(state.pills === mode), onclick: () => { state.pills = mode; this.editor.hold(() => this.render()) } })))),
+        h("span", { class: "note", id: "pills-show", text: "Pills show" }),
+        tabs({ "aria-labelledby": "pills-show" }, [ [ "values", "Values" ], [ "paths", "Fields" ] ], state.pills, (pills) => { state.pills = pills; this.editor.hold(() => this.render()) })),
       this.body)
     this.paint()
     this.editor.popover.follow(this.element)
@@ -98,27 +96,27 @@ export class FlowPane {
     const remove = iconButton("close", "Delete this step", { onclick: () => this.deleteStep(step, list) })
     let element
     if (step.type === "filter") {
-      element = h("div", { class: "flow-node flow-filter", "data-step": step.id, "data-drop": "rules" },
+      element = h("div", { class: "surface flow-node flow-filter", "data-step": step.id, "data-drop": "rules" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("filter")),
           h("h3", { class: "flow-title", text: "Only continue if" }),
           this.matchSelect(step), this.kindsNote(passing, (trace) => trace.steps[step.id]?.passed), this.headTools(this.addRuleButton(step), remove)),
-        step.rules.length ? this.rules(step) : h("p", { class: "flow-hint", text: "No rules yet, so every event continues. Add a rule, or drop a field from Input here." }))
+        step.rules.length ? this.rules(step) : h("p", { class: "note", text: "No rules yet, so every event continues. Add a rule, or drop a field from Input here." }))
       element.rulesOwner = step
     } else if (step.type === "send") {
-      const sample = h("span", { class: "flow-note" })
+      const sample = h("span", { class: "label" })
       this.reg.samples.push({ element: sample, step: step.id })
       const title = [ h("span", { class: "flow-icon" }, icon("destinations")), h("span", { class: "flow-send-label" }, h("h3", { class: "flow-title", text: `Send to ${this.destination.title}` }), sample) ]
       const fields = shownFields(this.destination)
-      element = h("div", { class: `flow-node flow-send${fields.some(({ label }) => label?.length > 8) ? " flow-send-wide" : ""}`, "data-step": step.id },
+      element = h("div", { class: `surface flow-node flow-send${fields.some(({ label }) => label?.length > 8) ? " flow-send-wide" : ""}`, "data-step": step.id },
         fields.length === 1 ? h("div", { class: "flow-send-row" }, title, this.sendField(step, fields[0], this.destination.words.part, remove))
           : [ h("div", { class: "flow-head" }, title, this.headTools(remove)), ...fields.map((field) => h("div", { class: "flow-send-row" }, h("span", { class: "flow-field-label", text: field.label }), this.sendField(step, field, field.label.toLowerCase()))) ])
     } else {
-      element = h("div", { class: "flow-node flow-route", "data-step": step.id, "data-drop": "case" },
+      element = h("div", { class: "surface flow-node flow-route", "data-step": step.id, "data-drop": "case" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("route")),
           h("h3", { class: "flow-title", text: "Route" }),
-          h("span", { class: "flow-note", text: "the first case that matches runs" }),
+          h("span", { class: "note", text: "the first case that matches runs" }),
           this.headTools(button("+ Case", { "data-menu": menuKey(step), onclick: (e) => this.openCaseMenu(e.currentTarget, step) }), remove)))
       element.route = step
       this.reg.steps[step.id] = element
@@ -134,14 +132,14 @@ export class FlowPane {
     const key = `${step.id}.${name}`
     return h("div", { class: "flow-send-field" },
       this.textRow(step.fields[name], { key, step: step.id, scope: (e) => e, path: "", hint, label }),
-      h("span", { class: "flow-tools" },
+      h("span", { class: "actions flow-tools" },
         iconButton("plus", `Add a field to the ${part}`, { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: `Add a field to the ${part}`, step: step.id, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
         name === this.destination.main && Object.keys(this.destination.tokens).length > 0 && this.mentionButton(step), ...tools))
   }
 
   // The kinds of event that pass a filter or take a case, where `holds` says so for the trace of an event.
   kindsNote(says, holds) {
-    const element = h("span", { class: "flow-kinds" })
+    const element = h("span", { class: "note flow-kinds" })
     this.reg.kinds.push({ element, says, holds })
     return element
   }
@@ -154,7 +152,7 @@ export class FlowPane {
 
   // The buttons at the end of a header wrap together, so a narrow pane keeps them in one row.
   headTools(...children) {
-    return h("span", { class: "flow-tools flow-head-tools" }, children)
+    return h("span", { class: "actions flow-tools flow-head-tools" }, children)
   }
 
   addRuleButton(owner) {
@@ -165,9 +163,9 @@ export class FlowPane {
     const remove = iconButton("close", "Delete this case", { onclick: () => { route.cases.splice(route.cases.indexOf(c), 1); this.editor.changed({ rerender: true }) } })
     const label = textField({ class: "flow-case-name", value: c.label || "", placeholder: `Case ${k + 1}`, "aria-label": "Case name",
       oninput: (e) => { c.label = e.target.value; this.editor.save() } })
-    const box = h("div", { class: "flow-node flow-case", "data-step": c.id, "data-drop": "rules" },
+    const box = h("div", { class: "surface flow-node flow-case", "data-step": c.id, "data-drop": "rules" },
       h("div", { class: "flow-head" }, tag(k ? "Else if" : "If"), label, this.matchSelect(c), this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id)), this.headTools(this.addRuleButton(c), remove)),
-      c.rules.length ? this.rules(c) : h("p", { class: "flow-hint", text: "No rules yet, so this case takes no event. Add a rule, or drop a field from Input here." }))
+      c.rules.length ? this.rules(c) : h("p", { class: "note", text: "No rules yet, so this case takes no event. Add a rule, or drop a field from Input here." }))
     box.rulesOwner = c
     const element = h("div", { class: "flow-branch", "data-branch": c.id }, box, h("div", { class: "flow-branch-steps" }, this.steps(c.steps, c)))
     this.reg.steps[c.id] = box
@@ -177,7 +175,7 @@ export class FlowPane {
 
   otherwiseBranch(route) {
     const element = h("div", { class: "flow-branch flow-otherwise", "data-branch": `${route.id}:otherwise` },
-      h("div", { class: "flow-node flow-case", "data-step": `${route.id}:otherwise` },
+      h("div", { class: "surface flow-node flow-case", "data-step": `${route.id}:otherwise` },
         h("div", { class: "flow-head" }, tag("Else"), h("h4", { class: "flow-title", text: "Everything else" }), this.kindsNote(taking, (trace) => trace.cases[route.id] === "otherwise"))),
       h("div", { class: "flow-branch-steps" }, this.steps(route.otherwise, { otherwise: route })))
     this.reg.branches.push({ element, route, index: route.cases.length })
@@ -197,7 +195,7 @@ export class FlowPane {
     if (!ops.includes(rule.op)) ops.push(rule.op)
     const unary = Core.OPS[rule.op] && Core.OPS[rule.op].unary
     const listId = `seen-${key.replace(/\W/g, "-")}`
-    const mark = h("span", { class: "flow-mark" })
+    const mark = h("span", { class: "note flow-mark" })
     const left = h("span", { class: "flow-left" })
     const leftLabel = h("span", { class: "flow-left-label", text: "this event:" })
     const element = h("li", { class: "flow-rule", "data-rule": menuKey(rule), "data-path": norm(rule.value.path) },
@@ -209,7 +207,7 @@ export class FlowPane {
           placeholder: rule.op === "is one of" ? "a, b, c" : "value",
           oninput: (e) => { rule.right = rule.op === "is one of" ? e.target.value.split(",").map((s) => s.trim()) : e.target.value; this.editor.changed() } }),
         unary ? null : h("datalist", { id: listId }, this.seenValues(rule.value).map((value) => h("option", { value })))),
-      h("span", { class: "flow-left-box" }, leftLabel, left),
+      h("span", { class: "note flow-left-box" }, leftLabel, left),
       iconButton("close", "Delete this rule", { onclick: () => { owner.rules.splice(owner.rules.indexOf(rule), 1); this.editor.changed({ rerender: true }) } }))
     this.reg.rules.push({ key, mark, left, leftLabel })
     return element
@@ -445,7 +443,7 @@ export class FlowPane {
     const info = this.destination.tokens[name]
     return h("button", { type: "button", class: "flow-pill flow-token", title: info.hint, onmousedown: (e) => e.preventDefault(),
       onclick: (e) => this.editor.popover.open(e.currentTarget, info.label, () => [
-        menuHead(info.label, info.hint),
+        menuHead(h("strong", { text: info.label }), h("span", { class: "note", text: info.hint })),
         menuRow({ onclick: () => { this.editor.popover.close(); this.removePart(parts, i, ctx.key) } }, "Remove")
       ]) }, info.label)
   }
@@ -456,9 +454,9 @@ export class FlowPane {
     return button("@", { "aria-label": "Insert a mention", title: "Insert a mention", variant: "ghost", class: "flow-mention", onmousedown: (e) => e.preventDefault(), onclick: (e) => {
       const at = this.lastGapIn(row)
       this.editor.popover.open(e.currentTarget, "Insert a mention", () => [
-        menuHead("Insert a mention"),
-        ...names.map((name) => menuRow({ class: "editor-menu-row-two", "data-token": name, onclick: () => { this.editor.popover.close(); this.insertAt(row, { t: "token", token: name }, at) } },
-          h("strong", { text: this.destination.tokens[name].label }), h("span", { class: "editor-muted", text: this.destination.tokens[name].hint })))
+        menuHead(h("strong", { text: "Insert a mention" })),
+        ...names.map((name) => menuRow({ "data-token": name, onclick: () => { this.editor.popover.close(); this.insertAt(row, { t: "token", token: name }, at) } },
+          twoLines(this.destination.tokens[name].label, this.destination.tokens[name].hint)))
       ])
     } })
   }
@@ -468,13 +466,13 @@ export class FlowPane {
     const listPath = ctx.item ? ctx.path + (part.list.path ? "." + norm(part.list.path) : "") : norm(part.list.path)
     const key = `${ctx.key}.${i}`
     const firstItem = (e) => Core.list(this.valueFor(part.list, ctx.scope(e), e))[0]
-    const n = h("span", { class: "flow-count" })
+    const n = h("span", { class: "note" })
     this.reg.eachCounts.push({ element: n, list: part.list, scope: ctx.scope, step: ctx.step })
     return h("div", { class: "flow-each", "data-each": key },
       h("div", { class: "flow-each-head" },
         h("span", { class: "flow-each-title", text: "For each" }),
         this.pill(part.list, { ...ctx, where: "list", path: listPath, parts, index: i }), n,
-        h("span", { class: "editor-muted", text: "one line, joined by" }),
+        h("span", { class: "note", text: "one line, joined by" }),
         selectField({ "aria-label": "Between lines", onchange: (e) => { part.sep = e.target.value; this.editor.changed() } },
           SEPARATORS.map(([ value, label ]) => h("option", { value, selected: part.sep === value, text: label }))),
         h("span", { class: "flow-spacer" }),
@@ -596,7 +594,7 @@ export class FlowPane {
       const seen = live || preview.rules[rule.key]
       const shown = seen ? show(seen.left, this.destination, 24) : null
       const [ name, label, kind ] = live ? (live.ok ? [ "passes", "Matches this event", "ok" ] : [ "skipped", "Does not match this event", "no" ]) : [ null, "Not checked for this event: the run did not get here", "unchecked" ]
-      rule.mark.className = `flow-mark flow-mark-${kind}`
+      rule.mark.className = `note flow-mark flow-mark-${kind}`
       rule.mark.title = label
       rule.mark.replaceChildren(name ? mark(name, label) : h("span", { class: "flow-dot", role: "img", "aria-label": label }))
       rule.left.textContent = shown ? shown.text : ""
@@ -617,11 +615,11 @@ export class FlowPane {
       const named = state.pills === "paths" || pill.ctx.where === "rule" || pill.ctx.where === "list" || !event
       if (named) {
         pill.element.className = `flow-pill flow-pill-name${pill.ctx.where === "list" ? " flow-pill-list" : ""}`
-        pill.element.replaceChildren(...[ h("span", { class: "flow-pill-text", text: label.name }), label.fns && h("span", { class: "flow-pill-fns", text: label.fns }) ].filter(Boolean))
+        pill.element.replaceChildren(...[ h("span", { class: "flow-pill-text", text: label.name }), label.fns && h("span", { class: "note", text: label.fns }) ].filter(Boolean))
       } else {
         const shown = show(value, this.destination, 40)
         pill.element.className = `flow-pill flow-kind-${shown.kind}`
-        pill.element.replaceChildren(...[ h("span", { class: "flow-pill-text", text: shown.text }), label.fns && h("span", { class: "flow-pill-fx", title: label.fns, text: "ƒ" }) ].filter(Boolean))
+        pill.element.replaceChildren(...[ h("span", { class: "flow-pill-text", text: shown.text }), label.fns && h("span", { class: "note", title: label.fns, text: "ƒ" }) ].filter(Boolean))
       }
       const long = show(value, this.destination, 300)
       pill.element.title = `${pill.ctx.item ? "Each item's " : ""}${label.name}${label.fns ? " · " + label.fns : ""}\n${event && event !== input ? `From #${event.event.id}: ` : ""}${pill.ctx.item ? "first item: " : ""}${event ? long.title : ""}\nClick for formats.`
@@ -682,9 +680,9 @@ export class FlowPane {
     if (owner === null && !list.some((step) => step.type === "route")) options.push([ "route", "Route", endsAfter ? "Different messages for different events. The steps below move to Everything else." : "Different messages for different events." ])
     if (!endsAfter) options.push([ "send", `Send to ${this.destination.title}`, this.destination.words.send ])
     this.editor.popover.open(anchor, "Add a step", () => [
-      menuHead("Add a step"),
-      ...options.map(([ type, title, hint ]) => menuRow({ class: "editor-menu-row-two", "data-add": type, onclick: () => { this.editor.popover.close(); this.addStep(type, list, index, anchor.parentElement) } },
-        h("strong", { text: title }), h("span", { class: "editor-muted", text: hint })))
+      menuHead(h("strong", { text: "Add a step" })),
+      ...options.map(([ type, title, hint ]) => menuRow({ "data-add": type, onclick: () => { this.editor.popover.close(); this.addStep(type, list, index, anchor.parentElement) } },
+        twoLines(title, hint)))
     ], { focus: anchor.matches(":focus-visible") })
   }
 
@@ -725,17 +723,17 @@ export class FlowPane {
         const taken = new Set(route.cases.filter((c) => c.rules.length && c.rules[0].op === "is" && c.rules[0].value.path === path).map((c) => c.rules[0].right))
         for (const value of values) {
           const added = taken.has(value)
-          rows.push(menuRow({ class: "editor-menu-row-split", disabled: added, "data-value": value, onclick: () => { this.addCase(route, [ { value: { path, fns: [] }, op: "is", right: value } ], value); this.editor.popover.refresh() } },
-            h("span", null, h("span", { class: "flow-pill-static", text: shortPath(path) }), " is ", h("strong", { text: value || '""' })),
-            added && h("span", { class: "editor-muted", text: "added" })))
+          rows.push(menuRow({ disabled: added, "data-value": value, onclick: () => { this.addCase(route, [ { value: { path, fns: [] }, op: "is", right: value } ], value); this.editor.popover.refresh() } },
+            h("span", null, h("span", { class: "editor-mono", text: shortPath(path) }), " is ", h("strong", { text: value || '""' })),
+            added && h("span", { class: "note", text: "added" })))
         }
       }
-      if (!rows.length) rows.push(h("p", { class: "editor-menu-empty", text: path ? "No event has a value here." : this.state.events.length ? "Pick a field to see the values your recent events have." : "Cases are suggested from the recent events. This source has none." }))
+      if (!rows.length) rows.push(h("p", { class: "note", text: path ? "No event has a value here." : this.state.events.length ? "Pick a field to see the values your recent events have." : "Cases are suggested from the recent events. This source has none." }))
       return [
-        menuHead("Add a case", "From your recent events"),
+        menuHead(h("strong", { text: "Add a case" }), h("span", { class: "note", text: "From your recent events" })),
         h("label", { class: "editor-menu-field" }, "Values of ", select),
-        h("div", { class: "editor-menu-list" }, rows),
-        h("hr", { class: "editor-menu-sep" }),
+        ...rows,
+        h("hr"),
         menuRow({ onclick: () => { this.editor.popover.close(); this.addCase(route, [], "").querySelector("button").focus() } }, "Empty case: write its rules")
       ]
     }, { focus: anchor.matches(":focus-visible") })
@@ -759,17 +757,10 @@ export class FlowPane {
           this.editor.popover.refresh()
           this.editor.popover.element.querySelector(".flow-search").setSelectionRange(at, at)
         } })
-      return [
-        menuHead(options.title),
-        search,
-        h("div", { class: "editor-menu-list" },
-          rows.slice(0, 120).map((row) => {
-            const shown = show(row.value, this.destination, 28)
-            return menuRow({ class: "editor-menu-row-split", "data-field": row.path, onclick: () => { this.editor.popover.close(); options.pick(row.path) } },
-              h("span", { class: "editor-mono", text: options.item ? row.path || "the item itself" : shortPath(row.path) }), h("span", { class: `editor-muted flow-kind-${shown.kind}`, text: shown.text }))
-          }),
-          rows.length ? null : h("p", { class: "editor-menu-empty", text: input ? "No field matches." : "Fields come from the recent events. This source has none." }))
-      ]
+      const found = rows.slice(0, 120).map(({ path, value }) => menuRow({ "data-field": path, onclick: () => { this.editor.popover.close(); options.pick(path) } },
+        h("span", { class: "editor-mono", text: options.item ? path || "the item itself" : shortPath(path) }), h("span", { class: "note editor-mono", text: show(value, this.destination, 28).text })))
+      if (!rows.length) found.push(h("p", { class: "note", text: input ? "No field matches." : "Fields come from the recent events. This source has none." }))
+      return [ menuHead(h("strong", { text: options.title })), search, ...found ]
     }, { focus: true })
   }
 
@@ -782,10 +773,10 @@ export class FlowPane {
     this.editor.popover.open(anchor, "Formats", () => {
       const current = show(result(value.fns), this.destination, 48)
       const label = this.pillLabel(value, ctx)
-      const out = [ h("div", { class: "editor-menu-head" }, h("span", { class: "editor-mono", text: (ctx.item ? "each item's " : "") + label.name }), h("span", { class: `flow-result flow-kind-${current.kind}`, text: current.text })) ]
-      if (event() && event() !== this.editor.selectedEvent()) out.push(h("p", { class: "editor-menu-note", text: `Results for #${event().event.id}, the first event that reaches this Send.` }))
+      const out = [ menuHead(h("span", { class: "editor-mono", text: (ctx.item ? "each item's " : "") + label.name }), h("span", { class: `flow-result flow-kind-${current.kind}`, text: current.text })) ]
+      if (event() && event() !== this.editor.selectedEvent()) out.push(h("p", { class: "note", text: `Results for #${event().event.id}, the first event that reaches this Send.` }))
       if (value.fns.length) {
-        out.push(menuGroup("Applied, in order"))
+        out.push(h("p", { class: "label", text: "Applied, in order" }))
         value.fns.forEach((f, j) => out.push(this.appliedRow(value, f, j, change, ctx)))
       }
       // Text formats work on the value, so they go before a format of the destination (a link or a local
@@ -804,7 +795,7 @@ export class FlowPane {
         const at = isCore(f.fn) ? k : value.fns.length
         const fns = [ ...value.fns.slice(0, at), f, ...value.fns.slice(at) ]
         const shown = show(result(fns), this.destination, 30)
-        offers.push({ group, row: menuRow({ class: "editor-menu-row-split", "data-fn": f.fn, onclick: () => change(() => value.fns.splice(at, 0, f)) }, h("span", { text: title }), h("span", { class: `flow-result flow-kind-${shown.kind}`, text: shown.text })) })
+        offers.push({ group, row: menuRow({ "data-fn": f.fn, onclick: () => change(() => value.fns.splice(at, 0, f)) }, h("span", { text: title }), h("span", { class: `flow-result flow-kind-${shown.kind}`, text: shown.text })) })
       }
       const type = info.type
       const sample = Core.text(base)
@@ -829,15 +820,15 @@ export class FlowPane {
       }
       let group = null
       for (const offer of offers) {
-        if (offer.group !== group) out.push(menuGroup(group = offer.group))
+        if (offer.group !== group) out.push(h("p", { class: "label", text: group = offer.group }))
         out.push(offer.row)
       }
       if (ctx.where === "text" && type === "list") {
-        out.push(menuGroup("List"))
-        out.push(menuRow({ class: "editor-menu-row-split", "data-fn": "each", onclick: () => { this.editor.popover.close(); this.toEach(ctx) } },
+        out.push(h("p", { class: "label", text: "List" }))
+        out.push(menuRow({ "data-fn": "each", onclick: () => { this.editor.popover.close(); this.toEach(ctx) } },
           h("span", { text: "For each item, one line" }), h("span", { class: "flow-result flow-kind-list", text: `${Core.list(result(value.fns)).length} lines` })))
       }
-      if (ctx.where === "text" || ctx.where === "item") out.push(h("hr", { class: "editor-menu-sep" }), menuRow({ onclick: () => { this.editor.popover.close(); this.removePart(ctx.parts, ctx.index, ctx.key) } }, "Remove this pill"))
+      if (ctx.where === "text" || ctx.where === "item") out.push(h("hr"), menuRow({ onclick: () => { this.editor.popover.close(); this.removePart(ctx.parts, ctx.index, ctx.key) } }, "Remove this pill"))
       return out
     }, { focus: anchor.matches(":focus-visible") })
   }
@@ -991,6 +982,7 @@ export class FlowPane {
 }
 
 const ownerKey = (owner) => (!owner ? "top" : owner.otherwise ? `${owner.otherwise.id}:otherwise` : owner.id)
+const twoLines = (name, what) => h("span", null, h("strong", { text: name }), h("br"), h("span", { class: "note", text: what }))
 const valuePart = (path) => ({ t: "value", value: { path, fns: [] } })
 
 // A part of the flow keeps its key in every drawing of the pane, so a menu finds its opener again.

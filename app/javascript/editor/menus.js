@@ -1,6 +1,6 @@
 // One small menu at a time, next to what opened it. The page's popover element shows it in the top
 // layer, closes it on Escape or a click elsewhere, and CSS anchors it to its opener.
-import { h, keepFocus } from "editor/dom"
+import { keepFocus } from "editor/dom"
 
 export class Popover {
   constructor(element) {
@@ -65,9 +65,3 @@ export class Popover {
     return this.element.matches(":popover-open")
   }
 }
-
-export const menuHead = (title, note) => h("div", { class: "editor-menu-head" }, h("strong", { text: title }), note ? h("span", { class: "editor-muted", text: note }) : null)
-
-export const menuGroup = (title) => h("p", { class: "editor-menu-group", text: title })
-
-export const menuRow = ({ class: extra = "", ...attributes }, ...children) => h("button", { type: "button", class: `editor-menu-row ${extra}`.trim(), ...attributes }, ...children)

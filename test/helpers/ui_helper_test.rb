@@ -74,7 +74,7 @@ class UiHelperTest < ActionView::TestCase
   end
 
   test "a dialog can be inside a form" do
-    dialog = fragment(view.render("ui/dialog", id: "new", title: "New source", trigger: "", footer: "") { "Body" })
+    dialog = fragment(view.render("ui/dialog", id: "new", title: "New source", trigger: "", action: "") { "Body" })
 
     assert_select dialog, "form", count: 0
   end

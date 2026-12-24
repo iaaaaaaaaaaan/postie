@@ -17,11 +17,11 @@ export class CodePane {
     this.element.replaceChildren(
       this.editor.transformHeader(),
       h("div", { class: "editor-scroll code", tabindex: "0", role: "region", "aria-label": "Code" },
-        state.converted && h("p", { class: "code-note" }, "This flow became code. The conversion goes one way. ", button("Back to the flow", { onclick: () => this.editor.useMode("visual") })),
+        state.converted && h("p", { class: "note code-note" }, "This flow became code. The conversion goes one way. ", button("Back to the flow", { onclick: () => this.editor.useMode("visual") })),
         h("label", { class: "visually-hidden", for: "code-input", text: "JavaScript" }),
         this.input,
         this.error,
-        h("p", { class: "code-help", id: "code-help" },
+        h("p", { class: "note", id: "code-help" },
           "A function body. Return an object such as ", word(destination.words.returns), " to send, or ", word("null"), " to skip. You have ",
           [ "body", "headers", "event", "source", ...destination.calls ].flatMap((name, k) => [ k ? ", " : "", word(name) ]),
           ". Drop a field from Input to insert its path. Tab indents, and Escape then Tab leaves the code."),

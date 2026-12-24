@@ -1,10 +1,4 @@
 @layer components {
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--gap-item);
-  }
-
   .chip {
     position: relative;
     display: inline-flex;

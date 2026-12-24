@@ -1,6 +1,6 @@
 <%# locals: (title:, items:) -%>
-<nav class="tabs" aria-label="<%= title %>">
-  <ul>
+<nav aria-label="<%= title %>">
+  <ul class="tabs">
     <% items.each do |item| %>
       <li><%= link_to item[:label], item[:href], class: "tab", aria: { current: ("page" if item[:current]) } %></li>
     <% end %>

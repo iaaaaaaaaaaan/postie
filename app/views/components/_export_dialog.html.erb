@@ -2,10 +2,7 @@
       id: "export",
       title: "Export events",
       trigger: ui_button("Export", icon: :download, data: { action: "dialog#open" }),
-      footer: safe_join([
-        ui_button("Cancel", variant: :ghost, data: { action: "dialog#close" }),
-        ui_button("Export", type: "submit", form: "export-form", variant: :primary)
-      ]) do %>
+      action: ui_button("Export", type: "submit", form: "export-form", variant: :primary) do %>
   <p>The file has the 1,018 events that match the current filters.</p>
   <form id="export-form" method="dialog">
     <%= fields :export do |form| %>

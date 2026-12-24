@@ -13,7 +13,7 @@ export function h(tag, attributes, ...children) {
   return element
 }
 
-// The icons, states and alerts of UiHelper, from a <template> the page renders, so both draw the same ones.
+// The icons, states, alerts and code blocks of the pages, from a <template> the page renders, so both draw the same ones.
 let parts = null
 export function useParts(template) {
   parts = template
@@ -60,6 +60,14 @@ export function alert(tone, title, body, ...details) {
   return element
 }
 
+// ui/code_block.
+export function codeBlock(title, code) {
+  const element = part(".code-block")
+  element.querySelector("figcaption").prepend(title)
+  element.querySelector("code").textContent = code
+  return element
+}
+
 // The buttons of UiHelper, in the small size that everything in the editor has. The template has the icons that each may have.
 function iconFor(component, name) {
   if (!parts.dataset[component].split(" ").includes(name)) throw new Error(`${component} has no icon ${name}`)
@@ -73,6 +81,17 @@ export function button(label, { icon: name, variant = "secondary", class: extra 
 export function iconButton(name, label, { variant = "ghost", class: extra = "", ...rest } = {}) {
   return h("button", { type: "button", "aria-label": label, title: label, class: `button button-icon button-${variant} button-sm ${extra}`.trim(), ...rest }, iconFor("iconButton", name))
 }
+
+// One of a few, as ui/tabs looks, with what each one stands for and its name. A press calls `choose` with the first.
+export function tabs(attributes, options, chosen, choose) {
+  return h("div", { class: "tabs tabs-sm", role: "group", ...attributes }, options.map(([ value, name ]) =>
+    h("button", { type: "button", class: "tab", "data-tab": value, "aria-pressed": String(value === chosen), onclick: () => choose(value), text: name })))
+}
+
+// What stands in the box that ui_popover draws, beside notes, labels, lines and fields.
+export const menuHead = (...parts) => h("div", { class: "menu-head" }, ...parts)
+
+export const menuRow = (attributes, ...parts) => h("button", { type: "button", class: "menu-item", ...attributes }, ...parts)
 
 // The fields of UiFormBuilder, in the small size that a flow and a menu have.
 export function textField({ class: extra = "", ...attributes }) {

@@ -4,14 +4,14 @@
 <%= render layout: "wire/guide", locals: { title: "Where should it go?", news:, says: event, source: event.source, done: 2 } do %>
   <p>Pick a place, and postie makes a message of the event. Nothing goes out before you have seen it.</p>
   <% if (destinations = Destination.staying.order(:name).limit(6).to_a).any? %>
-    <div class="beacon-choices">
+    <div class="actions beacon-choices">
       <% destinations.each do |destination| %>
         <%= ui_button destination.name, href: ends.(destination), variant: destinations.one? ? :primary : :secondary %>
       <% end %>
     </div>
     <p>Or a new place:</p>
   <% end %>
-  <div class="beacon-choices">
+  <div class="actions beacon-choices">
     <% Destination.kinds.reject(&:obstacle).each do |kind| %>
       <%= ui_button kind.title, href: new_destination_path(kind: kind.kind) %>
     <% end %>

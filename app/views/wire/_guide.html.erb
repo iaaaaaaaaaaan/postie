@@ -8,6 +8,6 @@
     <%= tag.p news, role: "status", id: "first-news", class: ("is-short" if strip_tags(news).size <= 50) %>
     <p aria-hidden="true"><%= first_wait source %></p>
   </div>
-  <h1 class="page-header-title" tabindex="-1" data-live-target="landing"><%= title %></h1>
+  <h1 class="page-title" tabindex="-1" data-live-target="landing"><%= title %></h1>
   <%= yield %>
 </section>

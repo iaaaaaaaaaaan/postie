@@ -11,16 +11,16 @@
     max-inline-size: var(--space-480);
   }
 
+  .gallery-box {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-item);
+    padding: var(--inset-12);
+  }
+
   .gallery-title {
     font-size: var(--text-lg);
     line-height: var(--line-lg);
-  }
-
-  .gallery-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
   }
 
   .gallery-columns {
