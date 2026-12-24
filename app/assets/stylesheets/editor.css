@@ -601,10 +601,10 @@
     min-block-size: var(--control-sm);
   }
 
-  /* The fields of all rules stand in columns. */
-  @container (width >= 440px) {
+  /* The fields of all rules stand in columns, where most names have room in theirs. */
+  @container (width >= 500px) {
     .flow-rules {
-      grid-template-columns: var(--space-16) minmax(var(--space-56), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--control-sm), 1fr);
+      grid-template-columns: var(--space-16) minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--control-sm), 1fr);
     }
 
     .flow-rule {
@@ -622,7 +622,6 @@
       & > .flow-pill {
         grid-column: 2;
         justify-self: start;
-        max-inline-size: min(100%, var(--space-224));
       }
 
       & > .select {
@@ -639,9 +638,10 @@
     }
   }
 
-  @container (width >= 600px) {
+  /* What the event has stands beside them where a name, a value and most of that can be read. */
+  @container (width >= 720px) {
     .flow-rules {
-      grid-template-columns: var(--space-16) minmax(var(--space-56), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--space-96), 1fr) auto;
+      grid-template-columns: var(--space-16) minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--space-224), 1fr) auto;
     }
 
     .flow-rule > .flow-left-box {

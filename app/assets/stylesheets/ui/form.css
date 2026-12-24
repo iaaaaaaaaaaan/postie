@@ -307,5 +307,9 @@
         content: none;
       }
     }
+
+    [type="search"]::-webkit-search-cancel-button {
+      appearance: auto;
+    }
   }
 }

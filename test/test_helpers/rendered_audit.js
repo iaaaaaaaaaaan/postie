@@ -121,6 +121,8 @@
       continue
     }
 
+    if (element.matches("select") && !element.parentElement.querySelector(":scope > .icon")) fail(element, "is a select without its arrow")
+
     const look = lookOf(element), toggle = element.matches(TOGGLES)
     if (!toggle && look.borderTopLeftRadius !== "8px") fail(element, `is a field with corners of ${look.borderTopLeftRadius}, and not of --radius-md`)
     if (!toggle && element.matches("input, select")) {
