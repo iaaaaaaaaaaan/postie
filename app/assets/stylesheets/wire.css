@@ -345,21 +345,6 @@
     gap: 0 var(--gap-item);
   }
 
-  /* What can go again, with its box before it. */
-  .resend {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    column-gap: var(--gap-item);
-
-    label {
-      display: flex;
-      align-items: center;
-      min-block-size: var(--target-min);
-      cursor: pointer;
-      overflow-wrap: anywhere;
-    }
-  }
-
   .resend-warning {
     display: flex;
     gap: var(--gap-item);
@@ -367,14 +352,12 @@
 
     .icon {
       flex: none;
-      block-size: var(--target-min);
+      block-size: var(--line-md);
       color: var(--tone-text);
     }
 
-    span,
     a {
-      display: inline-block;
-      min-block-size: var(--target-min);
+      padding-block: var(--space-4);
     }
   }
 

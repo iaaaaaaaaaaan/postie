@@ -15,14 +15,8 @@
     <% if url_checks.any? %>
       <ul class="list">
         <% url_checks.each do |url_check| %>
-          <li class="list-item">
-            <div>
-              <p class="list-title"><%= url_check.sender.title %>: <%= url_check.request_method %>, answered <%= url_check.status %></p>
-              <p><%= url_check.note %></p>
-            </div>
-            <span><%= received_at url_check %></span>
-            <span><%= ui_status url_check_status(url_check) %></span>
-          </li>
+          <%= render "ui/list_item", title: "#{url_check.sender.title}: #{url_check.request_method}, answered #{url_check.status}", subtitle: received_at(url_check),
+                status: ui_status(url_check_status(url_check)), body: url_check.note %>
         <% end %>
       </ul>
     <% else %>

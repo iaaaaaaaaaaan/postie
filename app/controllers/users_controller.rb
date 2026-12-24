@@ -3,7 +3,6 @@ class UsersController < ApplicationController
 
   def index
     @users = User.includes(:handles).order(:full_name, :email_address)
-    @changes = Change.newest_of(@users)
   end
 
   def new

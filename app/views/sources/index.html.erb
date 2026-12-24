@@ -6,18 +6,16 @@
   <% if @sources.any? %>
     <ul class="list">
       <% @sources.each do |source| %>
-        <li class="list-item">
-          <%= link_to source.name, source_path(source), class: "list-title" %>
-          <span><%= source.sender&.title || "Waits for its first webhook" %></span>
-          <% if source.watch&.failing? %>
-            <span><%= ui_status watch_status(source.watch) %></span>
-          <% elsif source.signing_secret %>
-            <span><%= ui_status :signature_checked %></span>
-          <% elsif source.checker %>
-            <span><%= ui_status :needs_secret %></span>
+        <% status =
+             if source.watch&.failing? then watch_status(source.watch)
+             elsif source.signing_secret then :signature_checked
+             elsif source.checker then :needs_secret
+             end %>
+        <%= render "ui/list_item", title: link_to(source.name, source_path(source)), subtitle: source.sender&.title || "Waits for its first webhook", status: (ui_status(status) if status) do %>
+          <% if (deletion = @deletions[source]) %>
+            <%= render "changes/newest", thing: source, change: deletion %>
           <% end %>
-          <div class="list-details"><%= render "changes/newest", thing: source, change: @changes[source] %></div>
-        </li>
+        <% end %>
       <% end %>
     </ul>
   <% else %>

@@ -4,7 +4,7 @@
 <% if listing.items.any? %>
   <ul class="list">
     <% listing.items.first(3).each do |item| %>
-      <li class="list-item"><span class="list-title"><%= item_title item %></span></li>
+      <%= render "ui/list_item", title: item_title(item) %>
     <% end %>
   </ul>
   <%= render "ui/code_block", title: "The newest item as an event", code: listing.sample %>

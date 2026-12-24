@@ -44,10 +44,16 @@ class Change < ApplicationRecord
 
     # What a page says at each of these things, by thing: that it is about to go, or else the last change there.
     def newest_of(things)
-      going = leaving.to_a
-      last = last_at(things.map(&:change_place))
+      going, last = deletions_of(things), last_at(things.map(&:change_place))
 
-      things.index_with { |thing| going.find { it.takes?(thing) } || last[thing.change_place] }
+      things.index_with { |thing| going[thing] || last[thing.change_place] }
+    end
+
+    # The deletion that was announced and takes each of these things, by thing.
+    def deletions_of(things)
+      going = leaving.to_a
+
+      things.index_with { |thing| going.find { it.takes?(thing) } }
     end
 
     # Everyone who made one of them, as [ name, value for `by` ]. A person is called by what they are now, then by every

@@ -58,7 +58,7 @@ module EventsHelper
     if delivery.dismissed?
       return "Its sender sent the event again, and that copy counts instead." unless delivery.dismissed_by
 
-      safe_join [ by[delivery.dismissed_by], " said at ", clock(delivery.dismissed_at), " that nobody needs it." ]
+      safe_join [ by[delivery.dismissed_by], " marked it as not needed at ", clock(delivery.dismissed_at), "." ]
     elsif delivery.resend_of_id
       safe_join [ by[delivery.resent_by], " sent the event a second time at ", clock(delivery.resent_at), ", after it had arrived." ]
     elsif delivery.resent_at

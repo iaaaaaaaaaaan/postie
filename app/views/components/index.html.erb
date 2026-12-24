@@ -10,11 +10,7 @@
     <%= render "ui/panel" do %>
       <ul class="list">
         <% ComponentsHelper::BUTTON_USES.each do |variant, (use, *samples)| %>
-          <li class="list-item">
-            <div>
-              <p class="list-title"><%= variant.to_s.humanize %></p>
-              <p><%= use %></p>
-            </div>
+          <%= render "ui/list_item", title: variant.to_s.humanize, body: use do %>
             <% UiHelper::BUTTON_SIZES.keys.reverse.zip(samples) do |size, labels| %>
               <div class="actions">
                 <% labels.each do |label| %>
@@ -22,7 +18,7 @@
                 <% end %>
               </div>
             <% end %>
-          </li>
+          <% end %>
         <% end %>
       </ul>
     <% end %>
@@ -45,11 +41,7 @@
     <%= render "ui/panel" do %>
       <ul class="list">
         <% ComponentsHelper::ICON_BUTTON_USES.each do |variant, (use, samples)| %>
-          <li class="list-item">
-            <div>
-              <p class="list-title"><%= variant.to_s.humanize %></p>
-              <p><%= use %></p>
-            </div>
+          <%= render "ui/list_item", title: variant.to_s.humanize, body: use do %>
             <% UiHelper::BUTTON_SIZES.keys.reverse.each do |size| %>
               <div class="actions">
                 <% samples.each do |icon, label| %>
@@ -57,7 +49,7 @@
                 <% end %>
               </div>
             <% end %>
-          </li>
+          <% end %>
         <% end %>
       </ul>
     <% end %>
@@ -68,21 +60,17 @@
     <%= render "ui/panel" do %>
       <ul class="list">
         <% UiHelper::STATUSES.group_by { |_, state| state[:look] }.each do |look, states| %>
-          <li class="list-item">
-            <div>
-              <p class="list-title"><%= look.to_s.humanize %></p>
-              <p><%= ComponentsHelper::STATE_USES.fetch(look) %></p>
-            </div>
-            <div class="list-details actions">
+          <%= render "ui/list_item", title: look.to_s.humanize, body: ComponentsHelper::STATE_USES.fetch(look) do %>
+            <div class="actions">
               <% states.uniq { |_, state| state[:label] }.each do |name, _| %>
                 <%= ui_status name %>
               <% end %>
             </div>
-            <div class="list-details actions">
+            <div class="actions">
               <%= ui_status states.first.first, long_text %>
               <%= ui_status states.first.first, long_url %>
             </div>
-          </li>
+          <% end %>
         <% end %>
       </ul>
     <% end %>
@@ -98,6 +86,11 @@
         <%= ui_tag words %>
       <% end %>
     </div>
+  <% end %>
+
+  <%= render "components/section", title: "Rows" do %>
+    <p>A state stands right after the name, whether or not the row has a button. The buttons end the row, and the one that matters most is the last. On a phone they are under the words.</p>
+    <%= render "components/rows", long_text:, long_url: %>
   <% end %>
 
   <%= render "components/section", title: "Alerts" do %>
@@ -123,7 +116,7 @@
 
   <%= render "components/section", title: "Cards" do %>
     <%= render "ui/card", id: "card-failing", title: "#deploys does not take what postie sends", tone: :danger, verdict: "One goes first. Once it arrived, the other 11 follow.",
-          actions: safe_join([ ui_button("Send all 12 again", icon: :destinations, variant: :primary), ui_button("Edit #deploys"), ui_button("No longer needed", variant: :ghost) ]) do %>
+          actions: safe_join([ ui_button("Send all 12 again", icon: :destinations, variant: :primary), ui_button("Edit #deploys"), ui_button("Mark as not needed", variant: :ghost) ]) do %>
       <p><strong>12 deliveries failed</strong> since 09:12, the newest 4 min ago.</p>
       <p class="note">Repair it there or in postie.</p>
     <% end %>

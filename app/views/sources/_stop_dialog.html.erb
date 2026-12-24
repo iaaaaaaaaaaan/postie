@@ -1,0 +1,8 @@
+<%# locals: (old_credential:) -%>
+<%= render "ui/dialog",
+      id: "stop-#{dom_id old_credential}",
+      title: "Stop the old #{old_credential.thing} now?",
+      trigger: ui_button("Stop it now", data: { action: "dialog#open" }),
+      action: ui_button("Stop it", href: source_retired_credential_path(old_credential.source, old_credential), method: :delete, variant: :danger) do %>
+  <p>Whoever still uses it gets a <%= old_credential.token ? "404" : "401" %> error from then on. It cannot work again.</p>
+<% end %>

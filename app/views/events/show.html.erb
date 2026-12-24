@@ -21,7 +21,7 @@
           "Size" => number_to_human_size(@event.size)
         } %>
     <%= render "events/arrival", event: @event %>
-    <%= render "events/deliveries", deliveries: @deliveries %>
+    <%= render "events/deliveries", event: @event, deliveries: @deliveries %>
     <%= render "events/payload", event: @event %>
     <% if @event.headers.any? %>
       <%= render "ui/panel", title: "Headers" do %>

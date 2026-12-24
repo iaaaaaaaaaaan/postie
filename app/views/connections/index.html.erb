@@ -10,21 +10,15 @@
         <% @connections.each do |connection| %>
           <% backlog = @backlogs[connection.id] %>
           <% status = list_status(connection, backlog) %>
-          <li class="list-item" id="<%= dom_id connection, :row %>">
-            <%# A frame, so a click changes this row alone, and the rows above it keep their place under the pointer. %>
-            <%= turbo_frame_tag connection do %>
-              <%= link_to connection.name, edit_connection_path(connection), class: "list-title",
-                    data: { turbo_frame: "_top", controller: ("focus-on-connect" if turbo_frame_request? && !connection.paused?) } %>
-              <span class="list-status"><%= ui_status status[:status], status[:label] if status %></span>
-              <% if connection.paused? %>
-                <div class="list-actions"><%= render "connections/resume_button", connection:, backlog: %></div>
-              <% end %>
-              <% if status %>
-                <p class="list-details list-status"><%= status[:words] %></p>
-              <% end %>
+          <%= render "ui/list_item", id: dom_id(connection, :row), frame: connection,
+                title: link_to(connection.name, edit_connection_path(connection), data: { turbo_frame: "_top", controller: ("focus-on-connect" if turbo_frame_request? && !connection.paused?) }),
+                status: (ui_status(status[:status], status[:label]) if status),
+                body: status&.fetch(:words),
+                actions: (render("connections/resume_button", connection:, backlog:) if connection.paused?) do %>
+            <% if (deletion = @deletions[connection]) %>
+              <%= render "changes/newest", thing: connection, change: deletion %>
             <% end %>
-            <div class="list-details"><%= render "changes/newest", thing: connection, change: @changes[connection] %></div>
-          </li>
+          <% end %>
         <% end %>
       </ul>
     <% else %>

@@ -32,7 +32,7 @@ class NoticesTest < ApplicationSystemTestCase
     github, meta = sources(:github), Source.create!(name: "Company page", kind: "meta")
     connect(sources(:shop), "Shop orders")
     connect(meta, "Page posts")
-    event = receive_event(github, %w[ alerts eng ops ].to_h { [ connect(github, it), :delivered ] })
+    event = receive_event(github, %w[ alerts audit eng ops ].to_h { [ connect(github, it), :delivered ] })
     event.deliveries.update_all(delivered_at: 2.hours.ago)
     cdp "Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true
     sign_in_as users(:one)

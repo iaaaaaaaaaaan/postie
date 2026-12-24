@@ -17,7 +17,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     get destinations_path
 
     assert_equal [ [ "alerts", edit_destination_path(alerts) ], [ "deploys", edit_destination_path(@destination) ] ],
-      css_select(".list-title").map { |link| [ link.text, link["href"] ] }
+      css_select(".list-title a").map { |link| [ link.text, link["href"] ] }
     assert_select ".empty-state", false
     assert_select "nav [aria-current=page]", /Destinations/
   end

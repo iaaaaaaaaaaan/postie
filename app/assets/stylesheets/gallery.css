@@ -23,6 +23,11 @@
     line-height: var(--line-lg);
   }
 
+  /* Under the words of a row. */
+  .gallery-section .list-details > .actions {
+    margin-block-start: var(--space-8);
+  }
+
   .gallery-columns {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--space-320)), 1fr));

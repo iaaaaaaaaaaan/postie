@@ -4,6 +4,20 @@ require "test_helpers/design_audit"
 class ComponentsTest < ApplicationSystemTestCase
   include DesignAudit
 
+  # How many words the rows have, and which of them stand elsewhere on their line without the buttons.
+  MOVED_BY_BUTTONS = <<~JS
+    (() => {
+      const words = [ ...document.querySelectorAll(".list-item :is(.list-title, .list-subtitle, .badge, .list-body)") ]
+      const lefts = words.map(element => element.getBoundingClientRect().left)
+      const without = new CSSStyleSheet()
+      without.replaceSync(".button { display: none }")
+      document.adoptedStyleSheets = [ without ]
+      const moved = words.filter((element, i) => Math.abs(element.getBoundingClientRect().left - lefts[i]) > 0.5)
+      document.adoptedStyleSheets = []
+      return [ words.length, moved.map(element => element.textContent.trim()) ]
+    })()
+  JS
+
   teardown { stop_emulating }
 
   %w[ /components /components/explorer ].product([ 320, 1440 ]).each do |path, width|
@@ -14,6 +28,12 @@ class ComponentsTest < ApplicationSystemTestCase
       visit path
 
       assert_design label
+
+      if path == "/components"
+        words, moved = evaluate_script(MOVED_BY_BUTTONS)
+        assert_operator words, :>, 0
+        assert_empty moved, "a button in a row moves its name, its state or its words"
+      end
 
       all("details.menu > summary", minimum: 1).each do |summary|
         summary.click

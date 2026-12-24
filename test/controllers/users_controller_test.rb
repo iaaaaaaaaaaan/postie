@@ -16,7 +16,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", "Add user"
   end
 
-  test "index shows a person by name, with the email address under it, and by the address alone without a name, names first" do
+  test "index shows a person by name, with the email address after it, and by the address alone without a name, names first" do
     users(:two).update!(full_name: "Grace Hopper")
     users(:no_password).update!(full_name: "no-password@example.com")
 
@@ -31,11 +31,10 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "[aria-label='Deactivate no-password@example.com']"
   end
 
-  test "each button and each line of the last change names its person apart, also two people of one name and one named like the owner's address" do
+  test "each button names its person apart, also two people of one name and one named like the owner's address" do
     users(:two).update!(full_name: "Alex Kim")
     users(:no_password).update!(full_name: "Alex Kim")
     users(:deactivated).update!(full_name: "one@example.com")
-    Current.set(actor: users(:no_password)) { users(:two).update_handles([ { kind: "github", name: "alex" } ]) }
 
     get users_path
 
@@ -46,7 +45,6 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       "Edit handles of one@example.com"
     ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
     assert_select "[aria-label='Edit handles of Alex Kim (two@example.com)'][href=?]", edit_user_handles_path(users(:two))
-    assert_select ".list-item", text: /Alex Kim\s+two@example\.com.*by Alex Kim \(no-password@example\.com\) now/m
   end
 
   test "with SSO on, a user other than the owner adds and deactivates nobody, and sees no button for it" do

@@ -365,15 +365,22 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       visit connections_path
       button = find("button[aria-label='Resume and send 2, github to billing']").rect
-      click = -> { page.driver.browser.action.move_to_location((button.x + button.width - 8).round, (button.y + button.height / 2).round).click.perform }
+      click = -> { page.driver.browser.action.move_to_location((button.x + button.width / 2).round, (button.y + button.height / 2).round).click.perform }
+      rows = all(".list-item").map { it.rect.y }
       click.call
       assert_selector "a:focus", text: "github to billing"
+      assert_equal rows, all(".list-item").map { it.rect.y }, "a click moves no row"
       click.call
 
       sleep 0.3
       assert_equal %w[ alerts deploys ], Connection.paused.map { it.destination.name }.sort
       assert_current_path connections_path
       assert_no_selector ".alert"
+
+      find("button[aria-label='Resume and send 2, github to deploys']").click
+      assert_selector "a:focus", text: "github to deploys"
+      read_again
+      assert_equal rows, all(".list-item").map { it.rect.y }, "a row that was left moves the ones below it"
     end
   end
 

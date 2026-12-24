@@ -1,4 +1,4 @@
-<%# What a list says at a thing: that it is about to go, or the last change there, with the way to the others. -%>
+<%# At a thing: that it is about to go, or the last change there, with the way to the others. A list says only the first. -%>
 <%# locals: (thing:, change:) -%>
 <% if change&.deletes_at? && change.about?(thing) %>
   <%= render "changes/going", change: %>

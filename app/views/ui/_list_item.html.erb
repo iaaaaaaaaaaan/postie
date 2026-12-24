@@ -1,0 +1,25 @@
+<%# locals: (title:, subtitle: nil, status: nil, body: nil, actions: nil, control: nil, id: nil, frame: nil) -%>
+<%# A row of a list: what it is, how it is, why, and what a person can do about it, with the button that matters most last. In
+    the block is what else there is to see. A click in the frame changes this row alone, and it keeps its height then. -%>
+<% row = capture do %>
+  <%= control %>
+  <div class="list-head">
+    <div class="list-title"><%= title %></div>
+    <% if subtitle %>
+      <div class="list-subtitle"><%= subtitle %></div>
+    <% end %>
+    <%= status %>
+  </div>
+  <% Array(body).each do |words| %>
+    <p class="list-body"><%= words %></p>
+  <% end %>
+  <% if actions %>
+    <div class="list-actions"><%= actions %></div>
+  <% end %>
+<% end %>
+<%= tag.li class: "list-item", id:, data: ({ controller: "steady", action: "turbo:before-frame-render->steady#hold turbo:before-morph-attribute->steady#keep" } if frame) do %>
+  <%= frame ? turbo_frame_tag(frame) { row } : row %>
+  <% if (details = yield).present? %>
+    <div class="list-details"><%= details %></div>
+  <% end %>
+<% end %>
