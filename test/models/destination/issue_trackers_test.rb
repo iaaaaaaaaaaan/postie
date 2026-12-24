@@ -272,6 +272,7 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
       preview = destination.preview(a_message(id: "dp_1"))
       assert_match "Dispute", preview[:request_body]
       assert_equal [ true, "opens an issue for dp_1. Later events with this value comment on it." ], [ preview[:opens], preview[:about]["This event"] ]
+      assert_equal "opens an issue for dp_1 and closes it, since there is none yet.", destination.preview(a_message(id: "dp_1", state: "closed"))[:about]["This event"]
 
       receive(id: "dp_1")
       requests_to_tracker
@@ -451,6 +452,12 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
     try_again delivery
 
     assert_equal [ "delivered", [ "Nothing said", [ "Second" ] ] ], [ delivery.status, text_and_comments(@linear.issues.sole) ]
+  end
+
+  test "linear: a preview says in words what only Linear knows" do
+    preview = connect(:linear).destination.preview(a_message(id: "dp_1", state: "closed"))
+
+    assert_equal [ "(the ID of team ENG)", "(the first completed status of ENG)" ], JSON.parse(preview[:request_body]).dig("variables", "input").values_at("teamId", "stateId")
   end
 
   test "linear: a team that the key cannot see fails in words" do
