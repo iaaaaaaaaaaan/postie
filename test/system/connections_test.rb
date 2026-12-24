@@ -1817,8 +1817,13 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     click_on "Visual"
     find(".flow-rule [aria-label=Value]", match: :first).set("refs/heads/a-branch-with-a-name-that-is-longer-than-the-line")
-    overlaps = "((value, event) => value.getBoundingClientRect().right > event.getBoundingClientRect().left)(...document.querySelectorAll('.flow-rule:first-child :is(.flow-right, .flow-left-box)'))"
-    assert_not evaluate_script(overlaps), "the value covers what the event has"
+    overlaps = <<~JS
+      ((value, event) => value.right > event.left && value.bottom > event.top)(...[ ...document.querySelectorAll(".flow-rule:first-child :is(.flow-right, .flow-left-box)") ].map((part) => part.getBoundingClientRect()))
+    JS
+    { 844 => "above", 880 => "beside" }.each do |width, place|
+      cdp "Emulation.setDeviceMetricsOverride", width:, height: 390, deviceScaleFactor: 1, mobile: true
+      assert_not evaluate_script(overlaps), "the value covers what the event has, #{place} it at #{width}px"
+    end
   end
 
   test "the keyboard moves between the panes of a narrow screen as tabs" do
