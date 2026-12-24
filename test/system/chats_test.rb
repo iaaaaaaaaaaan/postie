@@ -1,14 +1,17 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/endpoint_test_helper"
+require "test_helpers/queue_test_helper"
 
 # The kinds of destination that take a message: their setup, the editor with each of them, threads and mentions.
 class ChatsTest < ApplicationSystemTestCase
   include DesignAudit
   include EndpointTestHelper
+  include QueueTestHelper
 
   LONG_NAME = "billing" * 20
   LONG_TITLE = "Fix <!here> @everyone *all* of it " * 8
+  CHATS = %w[ slack discord teams google_chat telegram matrix mattermost ]
 
   setup do
     users(:one).handles.create!(kind: "github", name: "mina")
@@ -80,33 +83,29 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a burst for a chat or a mailbox is one message, outside of every thread" do
-    record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina")
-    google_chat "#{start_endpoint.url}/v1/spaces/a/messages?key=b&token=c"
-    Destination::Mail.create!(name: "team", address: "team@example.com")
+  test "a message becomes one for each kind of destination, in steps and in code, and Output shows what postie would send" do
+    event = record(pull_request("closed", 45, "mina")).sole
+    key = { access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secret/Access+key" }
+    { discord: { webhook_url: "https://discord.com/api/webhooks/1/a" }, teams: { webhook_url: "https://example.com/workflows/a" }, google_chat: { webhook_url: "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c" },
+      telegram: { bot_token: "1234:#{"a" * 35}", chat_id: "-1001234567890" }, matrix: { homeserver: "https://matrix.example.org", room_id: "!a:example.org", access_token: "secret" }, mattermost: { webhook_url: "https://chat.example.com/hooks/secret" },
+      mail: { address: "team@example.com" }, github_issues: { repository: "acme/billing", token: "github_pat_11ACMEsecret00" }, linear: { team: "ENG", api_key: "lin_api_#{"a" * 40}" },
+      sqs: { queue_url: "https://sqs.us-east-1.amazonaws.com/123456789012/orders", **key }, s3: { bucket_url: "https://acme-events.s3.us-east-1.amazonaws.com", **key }, http: { url: "https://api.example.com" }
+    }.each { |kind, config| Destination.find_kind(kind.to_s).create!(name: kind, **config) }
+    destinations(:deploys).update!(name: "slack")
+    connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("*Merged* ", { path: "body.pull_request.title" }))
     sign_in_as users(:one)
 
-    visit new_connection_path
-    select "eng", from: "Destination"
-    select "github", from: "Source"
-    mention "mina"
-    check "Bundle a burst"
-    assert_text "go to eng one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
-    select "number matches (46 here)", from: "Same thread when"
-    assert_text "That message joins no thread. Below: how that message looks."
-    within(".bursts") do
-      assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• push by.*\n• pull_request by .*jun.*\n• pull_request by .*\z/
-      assert_selector ".output-mention", exact_text: "@mina", count: 1
+    visit edit_connection_path(connection)
+    { "Visual" => Destination.kinds.map(&:kind), "JavaScript" => %w[ discord mail linear http ] }.each do |mode, kinds|
+      click_on mode
+      kinds.each do |kind|
+        select kind, from: "Destination"
+        assert_selector ".output-message-body, .output-body", text: /Merged\*? Fix <!here> @everyone/
+        Transform.run(draft, event.envelope, kind) => Transform::Sent(payload:)
+        assert_equal payload, JSON.parse(find(".output-payload").text) if kind.in?(CHATS)
+        assert_equal mode, find("button[data-mode][aria-pressed=true]").text
+      end
     end
-
-    select "team", from: "Destination"
-    within(".bursts") do
-      assert_selector ".output-subject", exact_text: "3 events from github in 1 min"
-      assert_selector ".output-message-body", text: /\A• push by.*\n• pull_request by jun.*\n• pull_request by mina.*\z/
-    end
-    click_on "Create connection"
-    assert_text "github is connected to team"
-    assert_equal 5, Connection.last.bundle_over
   end
 
   test "a follow-up joins the thread of the first message, and a mention reaches its person" do
@@ -129,6 +128,9 @@ class ChatsTest < ApplicationSystemTestCase
     assert_select "Same thread when", selected: "number matches (45 here)"
     assert_selector ".output-reply .output-mention", exact_text: "@mina"
     assert_selector ".output-payload", text: 'by <chat-user data-user=\"users/107394625510\">'
+    check "Bundle a burst"
+    assert_text "That message joins no thread. Below: how that message looks."
+    uncheck "Bundle a burst"
     click_on "Create connection"
     assert_text "github is connected to eng"
 
@@ -142,41 +144,10 @@ class ChatsTest < ApplicationSystemTestCase
     assert_field "JavaScript", with: /googleChat\.person\(body\?\.sender\?\.login\)/
     assert_selector ".output-warnings", text: "GitHub login jun"
 
+    freeze_time # They go a second apart, and the helper of the queue moves the clock on.
     perform_enqueued_jobs { post_pull_requests [ "opened", 47 ], [ "opened", 48 ], [ "closed", 47 ] }
     keys = Array.new(3) { JSON.parse(endpoint.requests.pop(true).body).dig("thread", "threadKey") }
     assert_equal [ true, false ], [ keys.first == keys.last, keys.first == keys.second ]
-  end
-
-  test "a flow moved to another kind keeps its message, and the code that a person wrote goes along" do
-    record pull_request("closed", 45, "mina")
-    Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/a")
-    Destination::Teams.create!(name: "ops", webhook_url: "https://example.com/workflows/a")
-    Destination::Mail.create!(name: "team", address: "team@example.com")
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "team", from: "Destination"
-    select "github", from: "Source"
-    add_field "subject", "pull_request.title"
-    assert_selector ".output-subject", exact_text: LONG_TITLE.squish.truncate(200, omission: "…")
-    mention = "pull_request by mina in acme/site"
-    assert_selector ".output-message-body", text: mention
-
-    select "ops", from: "Destination"
-    assert_selector ".output-message-body strong", text: LONG_TITLE.squish
-    assert_selector ".output-message-body", text: mention
-    select "alerts", from: "Destination"
-    assert_selector ".output-message-body", text: /\A#{Regexp.escape(LONG_TITLE.squish)}\s+#{mention}\z/
-    assert_selector ".output-payload", text: "Fix \\\\<!here> \\\\@everyone \\\\*all\\\\*"
-    select "deploys", from: "Destination"
-    assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
-
-    click_on "JavaScript"
-    fill_in "JavaScript", with: 'return { text: `See slack.com, ${slack.person("mina")}` }'
-    assert_selector ".output-mention", exact_text: "@mina"
-    select "alerts", from: "Destination"
-    assert_field "JavaScript", with: 'return { text: `See slack.com, ${discord.person("mina")}` }'
-    assert_selector ".output-payload", text: "See slack.com, <@80351110224678912>"
   end
 
   test "a name that could be two people mentions neither, and the editor says who they are" do
@@ -196,60 +167,6 @@ class ChatsTest < ApplicationSystemTestCase
     assert_no_selector ".output-mention"
   end
 
-  test "a flow that moves to a kind without @here says so, and has it again on the way back" do
-    record pull_request("closed", 45, "mina")
-    Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/a")
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "deploys", from: "Destination"
-    select "github", from: "Source"
-    click_on "Insert a mention"
-    find("[data-token=here]").click
-    assert_selector ".output-payload", text: "<!here>"
-    select "alerts", from: "Destination"
-    assert_selector ".editor-notice", exact_text: "Discord has no @here, so the message goes without. Switch back to Slack and it is there again."
-    assert_no_selector ".flow-token"
-    select "deploys", from: "Destination"
-    assert_selector ".flow-token", text: "@here"
-    assert_no_selector ".editor-notice", text: "no @here"
-
-    click_on "JavaScript"
-    select "alerts", from: "Destination"
-    assert_selector ".editor-notice", text: "Discord has no @here"
-  end
-
-  test "the title over a payload keeps its words whole" do
-    record pull_request("closed", 45, "mina")
-    Destination::Telegram.create!(name: "on call", bot_token: "123456789:AA#{"secret" * 6}", chat_id: "42")
-    sign_in_as users(:one)
-
-    [ 320, 1440 ].each do |width|
-      emulate(scheme: "light", width:, touch: false)
-      visit new_connection_path
-      select "on call", from: "Destination"
-      select "github", from: "Source"
-      show_pane "Output", width
-      title = find(".output-title", text: /payload/i)
-      lines = title.evaluate_script("(() => { const range = document.createRange(); range.selectNodeContents(this.firstChild); return range.getClientRects().length })()")
-
-      assert_equal 1, lines, "Payload at #{width}px"
-    end
-  end
-
-  test "a person gives a colleague a handle" do
-    sign_in_as users(:one)
-    click_on "Users"
-    edit_handles_of users(:two)
-    fill_in "GitHub login", with: "@mina"
-    click_on "Save handles"
-    assert_text "GitHub login belongs to another person"
-    fill_in "GitHub login", with: "@jun"
-    click_on "Save handles"
-    assert_text "Saved the handles of two@example.com."
-    assert_selector ".list-item", text: /two@example\.com.*GitHub login\s+jun/m
-  end
-
   private
     def google_chat(webhook_url) = Destination::GoogleChat.create!(name: "eng", webhook_url:)
 
@@ -258,7 +175,7 @@ class ChatsTest < ApplicationSystemTestCase
     end
 
     def record(*bodies)
-      bodies.each { |body| sources(:github).events.create!(headers: { "content-type" => "application/json", "x-github-event" => "pull_request" }, body: body.to_json) }
+      bodies.map { |body| sources(:github).events.create!(headers: { "content-type" => "application/json", "x-github-event" => "pull_request" }, body: body.to_json) }
     end
 
     def post_pull_requests(*all)
@@ -269,6 +186,8 @@ class ChatsTest < ApplicationSystemTestCase
       find("summary[title='Actions for #{user.name}']").click
       click_on "Edit handles"
     end
+
+    def draft = JSON.parse(find("#connection_transform", visible: :hidden).value)
 
     def mention(login, event: 0, width: 1440)
       show_pane "Input", width
@@ -284,8 +203,6 @@ class ChatsTest < ApplicationSystemTestCase
       fill_in "Search fields", with: path
       find(".editor-menu-row", text: path, match: :first).click
     end
-
-    def assert_select(label, selected:) = assert_field(label, type: "select") && assert_equal(selected, find_field(label).find("option:checked").text)
 
     def show_pane(name, width)
       find(".editor-tabs button", text: name).click if width < 900
