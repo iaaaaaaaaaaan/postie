@@ -1,12 +1,21 @@
 @layer components {
-  /* One of a few: links to pages, or buttons and tabs that change what this page shows. They share a ground, so each one
-     belongs to the others and not to the words beside them. */
+  /* One of a few: links to pages, or buttons and tabs that change what this page shows. */
   .tabs {
     display: flex;
     flex-wrap: wrap;
     inline-size: fit-content;
+  }
+
+  /* Among other words, these share a box, so each one belongs to the others and not to the words beside them. The chosen
+     one lies over its line. */
+  .tabs-sm {
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    background: var(--color-neutral-bg);
+    background: var(--color-raised);
+
+    & > .tab {
+      margin: -1px;
+    }
   }
 
   .tab {
@@ -22,7 +31,7 @@
     cursor: pointer;
 
     &:hover {
-      background: var(--color-raised);
+      background: var(--color-hover);
     }
 
     &:is([aria-current], [aria-pressed="true"], [aria-selected="true"]) {
