@@ -3,6 +3,7 @@ require "application_system_test_case"
 # The browser says its zone in a cookie, and each page that postie makes after that is in it.
 class TimeZoneTest < ApplicationSystemTestCase
   IN_UTC, IN_SEOUL, IN_NEW_YORK = "15:30 UTC on December 26", "00:30 on December 27", "10:30 on December 26"
+  IS_UTC = "time[title$=UTC]" # The random URL of a source can have these letters too.
 
   setup do
     @source = sources(:github)
@@ -18,16 +19,16 @@ class TimeZoneTest < ApplicationSystemTestCase
     click_on "Sign in", exact: true
 
     assert_text "works until #{IN_SEOUL}"
-    assert_no_text "UTC"
+    assert_no_selector IS_UTC
   end
 
   test "the wire reads itself again when it came in UTC, and when it is open during a trip" do
     sign_in_as users(:one)
     forget_zone
     visit root_path
-    assert_text "UTC"
+    assert_selector IS_UTC
     assert_selector ".line-time[title$=' 3:30:00 AM KST']", text: "03:30:00"
-    assert_no_text "UTC"
+    assert_no_selector IS_UTC
 
     browser_in "America/New_York"
     come_back
