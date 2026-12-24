@@ -383,18 +383,13 @@
     margin-inline-start: auto;
   }
 
-  .flow-line {
+  .flow-between {
     display: flex;
     justify-content: center;
     padding-block: var(--gap-item);
-    background: linear-gradient(var(--color-border-control), var(--color-border-control)) center / 2px 100% no-repeat;
-
-    &.is-on {
-      background-image: linear-gradient(var(--color-accent), var(--color-accent));
-    }
   }
 
-  /* On the line of the flow, a round one looks like a stop. */
+  /* A round one looks like none of the buttons in a step. */
   .button.flow-add {
     border-radius: var(--radius-full);
     color: var(--color-text-muted);
@@ -404,25 +399,30 @@
     }
   }
 
-  .flow-end:empty {
-    display: none;
-  }
-
   .flow-end {
-    padding-block-start: var(--gap-item);
+    display: flex;
+    align-items: center;
+    min-block-size: var(--line-md);
+    margin-block-start: var(--space-4);
+
+    /* The only Send keeps the room for its words while the events load. */
+    &:empty:not(.flow[aria-busy="true"] > .flow-send > *) {
+      display: none;
+    }
   }
 
   .flow-route-wrap {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-item);
   }
 
+  /* The line at its side comes out of the Route and holds the cases together. */
   .flow-cases {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-group);
     margin-inline-start: var(--space-12);
+    padding-block-start: var(--gap-item);
     padding-inline-start: var(--space-12);
     border-inline-start: 2px solid var(--color-border-control);
   }
@@ -441,6 +441,11 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     padding-inline-start: var(--space-16);
+
+    /* As far to the start as the flow itself, so that every + is on one axis. */
+    & > .flow-between {
+      margin-inline-start: calc(-1 * (var(--space-12) + 2px + var(--space-12) + var(--space-16)));
+    }
   }
 
   .input.flow-case-name {
@@ -460,11 +465,11 @@
     gap: var(--gap-item);
   }
 
-  /* In a narrow Transform pane the check of a rule wraps, between its mark and its delete button. */
+  /* In a narrow Transform pane the check of a rule wraps, before its delete button, and so does what the event has. */
   .flow-rule {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: var(--space-16) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
     gap: var(--gap-part) var(--gap-item);
 
@@ -502,32 +507,32 @@
   /* The fields of all rules stand in columns, where most names have room in theirs. */
   @container (width >= 520px) {
     .flow-rules {
-      grid-template-columns: var(--space-16) minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--control-sm), 1fr);
+      grid-template-columns: minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--control-sm), 1fr);
     }
 
     .flow-rule {
       grid-template-columns: subgrid;
       align-items: center;
+    }
 
-      & > .flow-left-box {
-        grid-column: 2 / -1;
-      }
+    .flow-rule > .flow-left-box {
+      flex-wrap: nowrap;
     }
 
     .flow-rule-check {
       display: contents;
 
       & > .flow-pill {
-        grid-column: 2;
+        grid-column: 1;
         justify-self: start;
       }
 
       & > .select {
-        grid-column: 3;
+        grid-column: 2;
       }
 
       & > .flow-right {
-        grid-column: 4;
+        grid-column: 3;
       }
 
       .input {
@@ -539,12 +544,12 @@
   /* What the event has stands beside them where a name, a value and most of that can be read. */
   @container (width >= 760px) {
     .flow-rules {
-      grid-template-columns: var(--space-16) minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--space-224), 1fr) auto;
+      grid-template-columns: minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(calc(var(--space-16) + var(--gap-part) + var(--space-224)), 1fr) auto;
     }
 
     .flow-rule > .flow-left-box {
       grid-row: 1;
-      grid-column: 5;
+      grid-column: 4;
     }
   }
 
@@ -559,9 +564,9 @@
 
   .flow-mark {
     display: inline-flex;
-    align-items: center;
+    flex: none;
     justify-content: center;
-    min-block-size: var(--control-sm);
+    min-inline-size: var(--space-16);
   }
 
   .flow-dot {
@@ -573,10 +578,18 @@
 
   .flow-left-box {
     display: inline-flex;
-    gap: var(--gap-part);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--gap-part);
     min-inline-size: 0;
+    min-block-size: var(--line-md);
     overflow: hidden;
     white-space: nowrap;
+
+    /* No event comes, so no words need the room. */
+    &:empty:not(.flow[aria-busy="true"] *) {
+      display: none;
+    }
   }
 
   .flow-left {
@@ -807,6 +820,18 @@
         display: none;
       }
     }
+
+    /* A message that starts with a field starts where any other does. The caret before it stands in the padding of the box, which
+       is narrow for a finger, so a tap just beside the box lands there too. */
+    &[data-blank]:first-child:has(+ .flow-pill:not([hidden])) {
+      margin-inline-start: calc(-1 * var(--space-8));
+      padding-inline: var(--space-4);
+
+      @media (pointer: coarse) {
+        margin-inline-start: calc(-1 * var(--space-24));
+        padding-inline-start: var(--space-20);
+      }
+    }
   }
 
   /* The empty text after a For each is a slim strip until it has the caret. */
@@ -841,12 +866,6 @@
   }
 
   /* ---------- Output ---------- */
-
-  .output-tags {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: var(--gap-item);
-  }
 
   .output {
     display: grid;
@@ -1035,20 +1054,16 @@
     tab-size: 2;
   }
 
+  /* Its words come a moment after the code changed, so their room is always there. */
   .code-error {
-    display: flex;
-    gap: var(--gap-item);
-    color: var(--color-danger-text);
-    overflow-wrap: anywhere;
+    min-block-size: var(--line-md);
+    margin-block: calc(var(--gap-item) - var(--gap-group));
+  }
 
-    &:empty {
-      display: none;
-    }
-
-    .icon {
-      flex: none;
-      block-size: var(--line-md);
-    }
+  /* Beside the first line. */
+  .editor .field-error > .icon {
+    flex: none;
+    block-size: var(--line-md);
   }
 
   /* ---------- menus ---------- */
@@ -1120,6 +1135,20 @@
     line-height: var(--line-code);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* On a phone a long value gives way to the name of its field. */
+  @media (width <= 640px) {
+    .editor-popover .menu-item > .editor-mono {
+      flex: none;
+      max-inline-size: calc(100% - var(--space-80));
+    }
+
+    .editor-popover .menu-item > .flow-field-value:last-child {
+      flex: initial;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 
   /* ---------- narrow screens: one pane at a time ---------- */

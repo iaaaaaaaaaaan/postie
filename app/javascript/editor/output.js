@@ -182,7 +182,7 @@ export class OutputPane {
       h("div", { class: "surface output-request" },
         h("dl", { class: "output-headers" }, Object.entries(request.about).map(([ name, value ]) => entry(name, value))),
         request.opens && h("p", { class: "output-subject", text: payload.title }),
-        request.opens && h("p", { class: "output-tags" }, badge(closed ? "issue_closed" : "issue_open"), (payload.labels || []).map(tag)),
+        request.opens && h("p", { class: "actions output-tags" }, badge(closed ? "issue_closed" : "issue_open"), (payload.labels || []).map(tag)),
         !shown ? h("pre", { class: "output-body", tabindex: "0", text: pretty(body) }) : (request.opens || !closed) && h("p", { class: "output-message-body" }, this.preview(shown))),
       heading("Request"),
       h("p", { class: "output-request-line", text: request.request_line }),

@@ -48,6 +48,9 @@ export function mark(name, words) {
   return element
 }
 
+// What went wrong, in a sentence, as an error of a form looks. It stands in a .field-error.
+export const fault = (words) => [ icon("x_circle"), h("span", { text: words }) ]
+
 export function tag(words) {
   return h("span", { class: "tag", text: words })
 }
