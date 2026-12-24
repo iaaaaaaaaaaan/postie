@@ -21,11 +21,11 @@
     <header class="wire-header">
       <%= content_tag guided ? :h2 : :h1, @wire.choosing? ? "Send events again" : "The wire", class: "page-header-title" %>
       <p class="wire-rate"><%= @wire.choosing? ? "This page holds still while you choose." : wire_rate %></p>
-      <%= ui_button "Send events again…", href: root_path(@wire.with(choose: 1)), icon: :refresh, size: :sm, class: "wire-choose" unless @wire.choosing? || @wire.lines.empty? %>
+      <%= ui_button "Send events again…", href: root_path(@wire.with(choose: 1)), class: "wire-choose" unless @wire.choosing? || @wire.lines.empty? %>
     </header>
 
     <% unless @wire.choosing? %>
-      <%= render "causes/cards", problems: unguided_problems, chosen: @wire.cause %>
+      <%= render "causes/cards", problems: unguided_problems, chosen: @wire.cause, lead: !guided %>
       <%= render partial: "wire/changed_shape", collection: changed_shapes %>
       <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
       <%= render "wire/failing_watches", watches: failing_watches %>
@@ -34,7 +34,7 @@
     <%= render "wire/filters", wire: @wire, sources: @sources %>
 
     <% if @wire.before %>
-      <div><%= ui_button "Back to the newest", href: root_path(**@wire.with(before: nil, limit: nil), anchor: "events"), icon: :arrow_up %></div>
+      <%= ui_back "Back to the newest", href: root_path(**@wire.with(before: nil, limit: nil), anchor: "events") %>
     <% end %>
 
     <% if @wire.lines.empty? %>

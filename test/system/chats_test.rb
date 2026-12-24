@@ -266,7 +266,8 @@ class ChatsTest < ApplicationSystemTestCase
     end
 
     def edit_handles_of(user)
-      find(".list-item", text: user.email_address).click_on "Edit handles"
+      find("summary[title='Actions for #{user.name}']").click
+      click_on "Edit handles"
     end
 
     def mention(login, event: 0, width: 1440)

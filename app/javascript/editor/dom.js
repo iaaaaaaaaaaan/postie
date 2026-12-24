@@ -29,12 +29,18 @@ export function icon(name, label) {
   return svg
 }
 
-export function button(label, { size = "sm", variant = "secondary", class: extra = "", ...rest } = {}, ...children) {
-  return h("button", { type: "button", class: `button button-${variant} button-${size} ${extra}`.trim(), ...rest }, ...(children.length ? children : [ label ]))
+// The buttons of UiHelper, in the small size that everything in the editor has. The template has the icons that each may have.
+function iconFor(component, name) {
+  if (!icons.dataset[component].split(" ").includes(name)) throw new Error(`${component} has no icon ${name}`)
+  return icon(name)
 }
 
-export function iconButton(name, label, { class: extra = "", ...rest } = {}) {
-  return h("button", { type: "button", "aria-label": label, title: label, class: `button button-ghost button-sm button-icon ${extra}`.trim(), ...rest }, icon(name))
+export function button(label, { icon: name, variant = "secondary", class: extra = "", ...rest } = {}) {
+  return h("button", { type: "button", class: `button button-${variant} button-sm ${extra}`.trim(), ...rest }, name && iconFor("button", name), h("span", { text: label }))
+}
+
+export function iconButton(name, label, { variant = "ghost", class: extra = "", ...rest } = {}) {
+  return h("button", { type: "button", "aria-label": label, title: label, class: `button button-icon button-${variant} button-sm ${extra}`.trim(), ...rest }, iconFor("iconButton", name))
 }
 
 // Draws controls anew. The one that had the focus keeps it, or the next one that is still there takes it.

@@ -10,7 +10,7 @@
             event.preview
           ] do %>
       <%= turbo_frame_tag event, src: event_path(event), loading: :lazy, target: "_top", class: "stack" do %>
-        <div><%= ui_button "Open event #{event.id}", href: event_path(event), size: :sm %></div>
+        <div><%= ui_button "Open event #{event.id}", href: event_path(event) %></div>
       <% end %>
     <% end %>
   <% end %>

@@ -3,9 +3,9 @@
   <div class="wire-note tone-danger">
     <%= ui_icon :x_circle %>
     <p>postie cannot read the URL of <strong><%= watch.name %></strong>. <%= watch.looks.newest_first.first&.note %></p>
-    <%= ui_button "See its checks", href: source_path(watch.source), size: :sm %>
+    <%= ui_button "See its checks", href: source_path(watch.source) %>
   </div>
 <% end %>
 <% if watches.size > 3 %>
-  <%= link_to "#{watches.size - 3} more in Sources", sources_path, class: "strips-more" %>
+  <%= link_to "#{watches.size - 3} more in Sources", sources_path, class: "link" %>
 <% end %>

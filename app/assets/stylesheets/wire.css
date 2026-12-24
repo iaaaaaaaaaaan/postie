@@ -134,13 +134,6 @@
     color: var(--color-text-muted);
   }
 
-  .strips-more {
-    display: inline-flex;
-    align-items: center;
-    justify-self: start;
-    min-block-size: var(--target-min);
-  }
-
   /* What a person can do something about, in a sentence with a button. */
   .wire-note {
     display: flex;

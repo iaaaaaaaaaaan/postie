@@ -149,7 +149,7 @@ export class InputPane {
         h("figcaption", { class: "code-block-header" }, "Webhook URL",
           h("span", { class: "code-block-copy" },
             h("span", { role: "status", "data-clipboard-target": "status" }),
-            button("Copy", { "data-action": "clipboard#copy" }, icon("copy"), h("span", { text: "Copy" })))),
+            button("Copy", { icon: "copy", "data-action": "clipboard#copy" }))),
         h("pre", null, h("code", { "data-clipboard-target": "source", text: state.hookUrl }))))
   }
 

@@ -7,6 +7,10 @@
     border-block-start: 1px solid var(--color-border);
   }
 
+  .gallery-section > p {
+    max-inline-size: var(--space-480);
+  }
+
   .gallery-title {
     font-size: var(--text-lg);
     line-height: var(--line-lg);

@@ -53,7 +53,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
         assert_select "#{place} .badge", label
         assert_select "#{place} p", /\A\s*#{Regexp.escape words}/
-        assert_select "#{place} button", button
+        assert_select "#{place} button", place == ".list-item" && button == "Pause" ? false : button
       end
 
       get root_path
@@ -74,25 +74,22 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame p", /\A\s*Events go out as they come\./
   end
 
-  test "the list and the page of a connection say what Pause does before a person presses it" do
-    [ connections_path, edit_connection_path(@connection) ].each do |path|
-      get path
-      assert_select "#pause-hint", "Pause holds new events here until you resume, each for up to 90 days. None is lost before that."
-      assert_select "button[aria-describedby=pause-hint]", "Pause"
-    end
+  test "the page of a connection says what Pause does before a person presses it" do
+    get edit_connection_path(@connection)
+    assert_select "#pause-hint", "Pause holds new events here until you resume, each for up to 90 days. None is lost before that."
+    assert_select "button[aria-describedby=pause-hint]", "Pause"
 
     @connection.pause
     get edit_connection_path(@connection)
     assert_select "#pause-hint", false
   end
 
-  test "a connection whose events go out as they come needs no words in the list" do
+  test "a connection whose events go out as they come needs no words and no button in the list" do
     2.times { @source.events.create!(headers: {}, body: "{}") }
 
     get connections_path
 
-    assert_select ".list-item .badge, .list-item p", false
-    assert_select ".list-item button", "Pause"
+    assert_select ".list-item .badge, .list-item p, .list-item button", false
   end
 
   test "a connection whose deliveries failed says so in the list and on its page, and leads to the card, for as long as the navigation counts it" do
@@ -181,7 +178,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the rows and the navigation tell of the same moment, also when a delivery fails while the page is made" do
-    late = ->(*, payload) { receive_event(@source, { @connection => :failed }) if payload[:identifier].end_with?("_pause_button.html.erb") }
+    late = ->(*, payload) { receive_event(@source, { @connection => :failed }) if payload[:identifier].end_with?("changes/_newest.html.erb") }
 
     ActiveSupport::Notifications.subscribed(late, "render_partial.action_view") { get connections_path }
     assert_equal 1, Delivery.failed.count
@@ -215,8 +212,11 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get connections_path
 
     assert_select ".empty-state", /No connections yet.*to a destination/m
-    assert_select ".empty-state a[href=?]", root_path, "See what comes first"
-    assert_select "a[href=?]", new_connection_path
+    assert_equal [ [ "New connection", new_connection_path ] ], css_select(".empty-state .button").map { [ it.text, it["href"] ] }
+
+    Destination.delete_all
+    get connections_path
+    assert_equal [ [ "See what comes first", root_path ] ], css_select(".empty-state .button").map { [ it.text, it["href"] ] }
   end
 
   test "new offers every source and destination, and a flow that works" do

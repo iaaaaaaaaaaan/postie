@@ -17,9 +17,9 @@
           <% if going = leaving.find { it.takes?(connection) } %>
             <p><%= going_words going %></p>
           <% elsif moves_of(news) %>
-            <%= ui_button use_instead(news), href: edit_connection_path(connection, fix: 1), size: :sm %>
+            <%= ui_button use_instead(news), href: edit_connection_path(connection, fix: 1) %>
           <% elsif !news.all?(&:settled?) %>
-            <%= ui_button "Open the message", href: edit_connection_path(connection), size: :sm %>
+            <%= ui_button "Open the message", href: edit_connection_path(connection) %>
           <% end %>
         </li>
       <% end %>
@@ -27,7 +27,7 @@
 
     <% if unsettled.empty? %>
       <%# As HTML, so that the wire comes back as it was. %>
-      <%= ui_button "Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, size: :sm, data: { turbo_action: "replace" } %>
+      <%= ui_button "Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, data: { turbo_action: "replace" } %>
     <% end %>
   </div>
 </section>

@@ -100,7 +100,7 @@ class ComponentsTest < ApplicationSystemTestCase
 
     send_keys :tab
     assert_equal "none", find("main").style("outline-style")["outline-style"]
-    assert_selector "main a[aria-label=Refresh]:focus"
+    assert_selector "main button[aria-label='Add a view']:focus"
 
     # A click must not give the focus to all that it is in, or the next key draws a ring around that.
     find("h1").click
@@ -123,9 +123,9 @@ class ComponentsTest < ApplicationSystemTestCase
     visit components_explorer_path
 
     find("#main").send_keys :escape, :tab
-    assert_selector ".tooltip-text", text: "Refresh"
+    assert_selector ".tooltip-text", text: "Add a view"
 
-    find("a[aria-label=Refresh]").send_keys :escape
+    find("button[aria-label='Add a view']").send_keys :escape
     assert_no_selector ".tooltip-text"
   end
 

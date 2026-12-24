@@ -87,6 +87,11 @@
     cursor: not-allowed;
   }
 
+  .button-ghost:disabled {
+    border-color: transparent;
+    background: transparent;
+  }
+
   .button-form {
     display: contents;
   }

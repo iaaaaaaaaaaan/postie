@@ -3,19 +3,19 @@ module ChangesHelper
   MOST_COUNTED = 10_000
 
   # To the log, with the changes of one kind of thing. Each page of the setup has it.
-  def changes_button(kind)
-    ui_button "Changes", href: changes_path(at: kind), icon: :clock
+  def changes_button(kind, variant: :ghost)
+    ui_button "Changes", href: changes_path(at: kind), variant:
   end
 
   def undo_button(change)
-    ui_button "Undo", href: change_undo_path(change), method: :post, size: :sm, aria: { label: "Undo: #{change.actor_name} #{change.did} #{change.subject_name}" }
+    ui_button "Undo", href: change_undo_path(change), method: :post, aria: { label: "Undo: #{change.actor_name} #{change.did} #{change.subject_name}" }
   end
 
   # Opens the dialog. What is about to go has a way back instead, and its time is not given twice. The countdown gives the
   # button back once the deletion is taken back.
-  def delete_button(thing)
+  def delete_button(thing, variant: :ghost)
     going = Change.leaving.find_by(subject: thing)
-    ui_button "Delete", disabled: going.present?, title: ("It is about to be deleted" if going),
+    ui_button "Delete", variant:, disabled: going.present?, title: ("It is about to be deleted" if going),
       data: { action: "dialog#open", countdown_held: (change_deletion_path(going) if going) }
   end
 

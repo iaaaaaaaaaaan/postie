@@ -88,7 +88,7 @@ export class FlowPane {
   }
 
   line(list, index, owner, next) {
-    const add = iconButton("plus", "Add a step here", { class: "flow-add", onclick: (e) => this.openAddMenu(e.currentTarget, list, index, owner) })
+    const add = iconButton("plus", "Add a step here", { variant: "secondary", class: "flow-add", onclick: (e) => this.openAddMenu(e.currentTarget, list, index, owner) })
     const element = h("div", { class: "flow-line", "data-next": next }, add)
     this.reg.links.push({ element, next })
     return element
@@ -132,12 +132,11 @@ export class FlowPane {
   // One text of a Send with its tools.
   sendField(step, { name, hint, label }, part, ...tools) {
     const key = `${step.id}.${name}`
-    return [
+    return h("div", { class: "flow-send-field" },
       this.textRow(step.fields[name], { key, step: step.id, scope: (e) => e, path: "", hint, label }),
       h("span", { class: "flow-tools" },
         iconButton("plus", `Add a field to the ${part}`, { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: `Add a field to the ${part}`, step: step.id, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
-        name === this.destination.main && Object.keys(this.destination.tokens).length > 0 && this.mentionButton(step), ...tools)
-    ]
+        name === this.destination.main && Object.keys(this.destination.tokens).length > 0 && this.mentionButton(step), ...tools))
   }
 
   // The kinds of event that pass a filter or take a case, where `holds` says so for the trace of an event.
