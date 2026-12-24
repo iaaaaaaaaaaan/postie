@@ -222,7 +222,7 @@
   const apart = (a, b) => Math.hypot(...Object.values(between(a, b)).map(gap => Math.max(gap, 0)))
 
   for (const row of visible(".list-item")) {
-    const box = row.getBoundingClientRect(), name = wordsBox([ ...row.querySelectorAll(".list-title, .list-subtitle") ].at(-1))
+    const box = row.getBoundingClientRect(), title = wordsBox(row.querySelector(".list-title")), name = wordsBox([ ...row.querySelectorAll(".list-title, .list-subtitle") ].at(-1))
     const actions = buttons.filter(({ element }) => row.contains(element) && !element.closest(".list-details, dialog"))
 
     for (const element of row.querySelectorAll(".badge")) {
@@ -231,13 +231,12 @@
       const state = element.getBoundingClientRect(), after = state.left - name.right, under = between(name, state).down
       const room = element.parentElement.getBoundingClientRect().right - name.right
       const fits = name.lines === 1 && state.width + LINES_APART <= room
-      const first = wordsBox(row.querySelector(".list-title")).left
-      const placed = under < 0 ? Math.abs(after - LINES_APART) <= 0.5 : !fits && under <= LINES_APART && Math.abs(state.left - first) <= 0.5
+      const placed = under < 0 ? Math.abs(after - LINES_APART) <= 0.5 : !fits && under <= LINES_APART && Math.abs(state.left - title.left) <= 0.5
       if (!placed) fail(element, `is a state ${under < 0 ? `${Math.round(after)}px after` : "under"} the name of its row, so give it to ui/list_item, which puts it ${LINES_APART}px after the name`)
 
       if (under < 0 && name.lines === 1 && Math.abs(middle(state) - middle(name)) > 2) fail(element, "is a state that is not on the line of the name of its row")
 
-      const nearer = actions.find(button => apart(button.box, state) <= apart(name, state))
+      const nearer = actions.find(button => apart(button.box, state) <= Math.min(apart(title, state), apart(name, state)))
       if (nearer) fail(element, `is a state that is nearer to ${describe(nearer.element)} than to the name of its row`)
     }
 
@@ -249,7 +248,7 @@
     if (looks.size > 2) fail(row, `is a row with buttons that look ${[ ...looks ].join(", ")}, so give them two looks at most`)
 
     const under = narrow && !row.querySelector(".list-actions > .menu")
-    if (!under && name.lines === 1 && Math.abs(middle(actions[0].box) - middle(name)) > 2) fail(row, "is a row with buttons that are not on the line of its name")
+    if (!under && title.lines === 1 && Math.abs(middle(actions[0].box) - middle(title)) > 2) fail(row, "is a row with buttons that are not on the line of its name")
     const off = under ? Math.min(...actions.map(({ box }) => box.left)) - box.left : box.right - Math.max(...actions.map(({ box }) => box.right))
     if (Math.abs(off) > 1) fail(row, `is a row with buttons that ${under ? "start" : "end"} ${Math.round(off)}px from where it ${under ? "starts" : "ends"}`)
   }
