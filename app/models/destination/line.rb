@@ -65,6 +65,11 @@ module Destination::Line
     rate.present? || next_turn_at.present? || !up?
   end
 
+  # Whether its turn is due or taken. A turn that is taken is over later than any pause between two, see TURN.
+  def turn_now?
+    next_turn_at.present? && (next_turn_at.past? || next_turn_at > gap.seconds.from_now)
+  end
+
   # Starts the line, unless it moves already. Its caller asks at the time when its own job was due.
   def line_up(asked_at = Time.current)
     change_line { next_turn Time.current if next_turn_at.nil? }

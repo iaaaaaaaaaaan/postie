@@ -590,13 +590,15 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     {
       -> { } => [ "eng Queued", "eng Retrying again in 5 min" ],
-      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued", "eng Retrying trying now" ],
+      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng On its way", "eng Retrying trying now" ],
       -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { destination.update_columns(next_turn_at: 1.second.ago) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { destination.update_columns(next_turn_at: Destination::TURN.from_now) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
       -> { Delivery.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 3), bundle_at: Time.utc(2026, 12, 19, 14, 3)) } =>
         [ "eng Queued goes out at 14:03 UTC with its burst", "eng Retrying goes out at 14:03 UTC with its burst" ],
       -> { destination.update_columns(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 17)) } => [ "eng Queued asked postie to wait until 14:17 UTC", "eng Retrying asked postie to wait until 14:17 UTC" ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) } => [ "eng Queued down since 09:00 UTC", "eng Retrying down since 09:00 UTC" ],
-      -> { destination.update_columns(health: "catching_up") && Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { destination.update_columns(health: "catching_up", next_turn_at: 1.second.from_now) && Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
       -> { eng.pause } => [ "eng Paused", "eng Paused" ],
       -> { Delivery.update_all(status: "delivered") } => [ "eng Delivered in one message with others", "eng Delivered in one message with others" ]
     }.each do |change, words|
@@ -604,6 +606,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       get root_path
 
       assert_equal({ event_path(queued) => words.first, event_path(retrying) => words.last }, lines.to_h { |href, *, ends| [ href, ends.sole ] })
+      assert_equal css_select(".line-end .badge").map { it.text.squish }, css_select(".line-bead svg").map { it["aria-label"] }
     end
   end
 

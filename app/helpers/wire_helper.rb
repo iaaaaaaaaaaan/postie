@@ -225,7 +225,15 @@ module WireHelper
   end
 
   def line_status(event)
-    event.state || event.undelivered_state
+    case event.state
+    when nil then event.undelivered_state
+    when :queued then event.current_deliveries.select { it.state == :queued }.all? { on_its_way?(it) } ? :on_its_way : :queued
+    else event.state
+    end
+  end
+
+  def delivery_status(delivery)
+    delivery.state == :queued && on_its_way?(delivery) ? :on_its_way : delivery.state
   end
 
   # What sets an event apart from its neighbors.
@@ -295,6 +303,8 @@ module WireHelper
   end
 
   def wait_reason(delivery)
+    return ("trying now" if delivery.state == :retrying) if on_its_way?(delivery)
+
     destination = delivery.destination
 
     case delivery.wait
@@ -303,6 +313,14 @@ module WireHelper
     when :turn then "waits its turn, #{pace(destination)}"
     when :burst then safe_join [ "goes out at ", clock(delivery.next_attempt_at), (" with its burst" if delivery.connection.bundles?) ]
     else next_try(delivery) if delivery.last_attempt
+    end
+  end
+
+  # Nothing holds it, or it has the turn of its line.
+  def on_its_way?(delivery)
+    case delivery.wait
+    when nil then delivery.pending?
+    when :turn then delivery.destination.turn_now? && first_in_line?(delivery)
     end
   end
 
@@ -347,6 +365,12 @@ module WireHelper
   end
 
   private
+    # The next turn takes the oldest that is due. Read once for the page, since a line can be long.
+    def first_in_line?(delivery)
+      @first_in_line ||= Delivery.waiting.due.joins(:connection).group("connections.destination_id").minimum(:id)
+      @first_in_line[delivery.destination.id] == delivery.id
+    end
+
     # What there is to say where a person is, once nothing there needs somebody.
     def what_is_over(id, name, healths)
       kind, number = id.scan(/\A(\w+)_(\d+)\z/).first
