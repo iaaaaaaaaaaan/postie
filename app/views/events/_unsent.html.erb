@@ -1,5 +1,5 @@
 <%# locals: (event:) -%>
-<%# Why no connection took the event, and what a person can do about it, if anything. -%>
+<%# Why no connection took the event, and what a person can do about it. -%>
 <% source = event.source %>
 <% if event.held_back?
      status = ui_status(:repeat)
@@ -8,6 +8,7 @@
    elsif source.connections.any?
      status = ui_status(:not_connected, "Arrived before its connection")
      words = "A connection sends what comes after it was made."
+     actions = ui_button("Send it now", href: event_release_path(event), method: :post, icon: :destinations)
    else
      status = ui_status(:not_connected)
      words = "Nothing takes the events of #{source.name} yet."

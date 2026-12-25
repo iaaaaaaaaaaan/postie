@@ -30,7 +30,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, @repeat.deliveries.count
   end
 
-  test "a person sends an event that came before its connection, from the wire, and its page says so" do
+  test "a person sends an event that came before its connection, from the wire and from its page" do
     post event_release_path(@original), headers: { "Referer" => "http://#{host}/" }
     assert_redirected_to root_path
     assert_equal "github has no connection that can send it.", flash[:alert]
@@ -38,7 +38,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
     get event_path(@original)
     assert_select ".list-item", /Not sent\s+Arrived before its connection/
-    post event_release_path(@original)
+    press "Send it now"
     assert_redirected_to @original
     assert_equal "Sent event #{@original.id} to 1 connection.", flash[:notice]
 
