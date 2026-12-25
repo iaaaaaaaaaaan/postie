@@ -1,0 +1,6 @@
+<%# What holds for every line, and what to do about one that has no Undo. -%>
+<footer class="note changes-foot">
+  <p><%= utc_note %> postie keeps changes for a year, up to the last <%= number_with_delimiter Change::KEPT %>, and never a secret or an event. Of a text that can have a key in it, it says only that it changed.</p>
+  <p>A change without <strong>Undo</strong> cannot be taken back: postie did not keep what was there before, or it changed again since. What was deleted is gone, with all that belonged to it.<%= " While SSO is on, only the owner deactivates or reactivates users." if Current.user.under_sso? %></p>
+  <p>Instead, delete what was added on its page, deactivate a user, take an earlier message from History on the page of its connection, change an email address at your identity provider, or make the change again.</p>
+</footer>

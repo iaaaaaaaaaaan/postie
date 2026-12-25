@@ -6,7 +6,14 @@
 <% waiting = @sources.sum(&:events_count).zero? && (staying.empty? || !first_run.over?) %>
 <%# What is about to be deleted can put the first run back before the wire had events. The wire says nothing of it then. %>
 <% guided = !waiting && !@wire.choosing? && first_run.step.in?(%i[ place message done ]) %>
-<% header = render("wire/header", wire: @wire, level: guided ? :h2 : :h1) unless waiting %>
+<% unless waiting || @wire.choosing? %>
+  <% healths = Wire::Health.all(troubles) %>
+  <% in_need = wire_needs(@wire, healths) %>
+<% end %>
+<%# Without an event there is nothing to filter, and without a connection or a need the page has nothing else to say. %>
+<% quiet = !waiting && first_run.over? && @wire.with.empty? && @wire.lines.empty? %>
+<% bare = quiet && in_need.rows.none? && healths.none? %>
+<% header = render("wire/header", wire: @wire, level: guided ? :h2 : :h1) unless waiting || bare %>
 
 <%# The title of a page stands above all of it. The one of a scene does, and the wire begins below that. %>
 <%= header unless guided %>
@@ -19,10 +26,6 @@
     <%= render source.watch ? "wire/first_item" : "wire/first_event", source: %>
     <%= render "wire/needs", needs: needs(refusals: Wire::Refusal.all) %>
   <% else %>
-    <% unless @wire.choosing? %>
-      <% healths = Wire::Health.all(troubles) %>
-      <% in_need = wire_needs(@wire, healths) %>
-    <% end %>
     <%# The guide speaks for its message, so the count in the navigation leads to it when nothing else failed. %>
     <%= render "wire/needs_place" if guided && in_need.rows.none? && alarm %>
     <%= render "wire/first_#{first_run.step}" if guided %>
@@ -34,16 +37,14 @@
       <%= render "wire/needs", needs: in_need, lead: !guided %>
       <%= render "wire/healthy", healths:, idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
     <% end %>
-    <%= render "wire/filters", wire: @wire, sources: @sources %>
+    <%= render "wire/filters", wire: @wire, sources: @sources unless quiet %>
 
     <% if @wire.before %>
       <%= ui_back "Back to the newest", href: root_path(**@wire.with(before: nil, limit: nil), anchor: "events") %>
     <% end %>
 
     <% if @wire.lines.empty? %>
-      <%= render "ui/panel" do %>
-        <%= render "ui/empty_state", **empty_wire(@wire) %>
-      <% end %>
+      <%= render "ui/empty_state", level: bare ? :h1 : :h2, **empty_wire(@wire, bare:) %>
     <% elsif @wire.choosing? %>
       <%= render "wire/choice", wire: @wire, chosen: Array(params[:event_ids]).map(&:to_i) %>
     <% else %>
@@ -54,7 +55,7 @@
       <% if !@wire.choosing? && older = @wire.older %>
         <%= ui_button "Show older events", href: root_path(**older, anchor: "events"), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
       <% end %>
-      <%= tag.p utc_note, class: "note" if utc_note %>
+      <%= tag.p utc_note, class: "note" if utc_note && @wire.lines.any? %>
     </footer>
   <% end %>
 <% end %>

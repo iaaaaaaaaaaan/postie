@@ -758,7 +758,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
       get root_path(filters)
 
-      assert_select ".empty-state-title", title
+      assert_select ".empty-state h2", title
       assert_equal [ [ action, root_path(others) ] ], css_select(".empty-state a").map { [ it.text, it["href"] ] }
       assert_select "#events", 1
     end
@@ -771,7 +771,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       @shop.update_columns(created_at:)
       get root_path(source_id: @shop.id)
 
-      assert_select ".empty-state-title", title
+      assert_select ".empty-state h2", title
       assert_select ".empty-state a[href='#{source_path(@shop)}']", "See its URL"
     end
   end
@@ -792,8 +792,27 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", "The wire"
     assert_select ".beacon", false
     assert_equal [ "Quiet in the last hour", "github to deploys" ], css_select(".healthy-title, .healthy-name").map { it.text.squish }
-    assert_select ".empty-state-title", "No event in the last 90 days."
+    assert_select ".empty-state h2", "No event in the last 90 days"
     assert_select ".empty-state a[href='#{sources_path}']", "See the sources"
+    assert_select ".wire-filters", false, "There is nothing to filter."
+  end
+
+  test "a wire without an event, a connection or anything that needs a person says only that" do
+    @github.update_columns(created_at: 91.days.ago)
+    get root_path
+
+    assert_select "h1", "No event in the last 90 days"
+    assert_equal [ [ "See the sources", sources_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
+    assert_select ".wire-filters, .page-header", false
+
+    get root_path(choose: 1)
+    assert_select "h1", "Send events again"
+    assert_select ".empty-state h2", "No event in the last 90 days"
+
+    @github.receive(Webhook.new(body: "{"))
+    get root_path
+    assert_select "h1", "The wire"
+    assert_select ".empty-state h2", "No event in the last 90 days"
   end
 
   test "the wire filters only by a source that exists" do
@@ -1025,6 +1044,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       ActiveRecord::Base.transaction(requires_new: true) do
         before_query(number, -> { Current.set(actor: users(:one)) { Source.find(@github.id).destroy! } }) { get root_path }
         assert_response :success, "before query #{number}"
+        assert_select "h1", 1, "before query #{number}"
         raise ActiveRecord::Rollback
       end
     end

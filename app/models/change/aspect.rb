@@ -33,4 +33,15 @@ class Change::Aspect < Data.define(:name, :label, :was, :is)
   def group = self.class.group(name)
   def set? = was.nothing?
   def cleared? = is.nothing?
+
+  # What the thing is, such as a Slack channel, and what its name is made of: its own name, the address of a person, or the
+  # two ends of a connection.
+  def kind? = name.in?(%w[ kind type ])
+  def in_name? = name.in?(%w[ name email_address source_id destination_id ])
+
+  # A yes or a no, such as paused, which has a word for each.
+  def switch? = was.value == true || is.value == true
+
+  # Whether there is no more to say of it than that it came, went or changed, at a thing of this name.
+  def plain?(name) = [ was, is ].all? { it.nothing? || it.mere? || it.text == name }
 end

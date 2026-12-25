@@ -90,8 +90,9 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     get event_path(event)
 
     assert_response :not_found
-    assert_select "h1", "Event #{event.id}"
-    assert_select ".empty-state", /postie does not have this event\..*It keeps an event for 90 days, or until its source is deleted\./m
+    assert_select "title", "Event #{event.id} · Postie"
+    assert_select "h1", "postie does not have this event"
+    assert_select ".empty-state", /It keeps an event for 90 days, or until its source is deleted\./
     assert_select ".empty-state a[href=?]", root_path, "Back to the wire"
 
     get event_path(event, format: :json)

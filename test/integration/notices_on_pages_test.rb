@@ -106,8 +106,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
   test "the log shows what came back at the change, and the page of a connection has no such line" do
     patch source_path(@github, source: { name: "GitHub main", kind: "github" })
     renamed = Change.last
-    assert_shown("Undid “Renamed by one@example.com” on GitHub main.", /Undone by one@example\.com now/) { post change_undo_path(renamed), headers: from(changes_path) }
-    assert_undo_shown @github, changes_path, /Undone by one@example\.com now/
+    assert_shown("Undid “Renamed by one@example.com” on GitHub main.", /renamed GitHub main Undone/) { post change_undo_path(renamed), headers: from(changes_path) }
+    assert_undo_shown @github, changes_path, /Undone/
 
     @connection.delete_later
     assert_notice("github to deploys stays, and lost nothing.") { post change_undo_path(Change.last), headers: from(edit_connection_path(@connection)) }

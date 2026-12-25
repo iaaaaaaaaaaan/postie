@@ -435,7 +435,7 @@ class WirePageTest < ApplicationSystemTestCase
     emulate(scheme: "light", width: 320, touch: true)
     sign_in_as users(:one)
 
-    { "Connect" => "Connections", "Targets" => "Destinations", "Sources" => "Sources", "Users" => "Users", "Account" => "Your account", "Wire" => "The wire" }.each do |place, title|
+    { "Connect" => "Connect a source to a destination", "Targets" => "Destinations", "Sources" => "Sources", "Users" => "Users", "Account" => "Your account", "Wire" => "The wire" }.each do |place, title|
       within(".shell-nav") { click_on place }
       assert_selector "h1, h2", text: title
     end

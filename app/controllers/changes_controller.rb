@@ -11,6 +11,7 @@ class ChangesController < ApplicationController
 
     @changes = changes.limit(Change::PAGE).to_a
     @older = changes.offset(Change::PAGE).exists?
+    @names = Change::Names.new(@changes)
     load_parts
   end
 

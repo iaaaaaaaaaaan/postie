@@ -241,7 +241,7 @@
   // The title of a page stands at one place, whatever is beside or below it, and lower by one line where the way back is above
   // it. The pages that are not listed here have a title of another kind so far: a scene stands in the middle.
   const main = document.querySelector(".shell-main")
-  for (const element of visible(".shell-main h1.page-title:not(.beacon *)")) {
+  for (const element of visible(".shell-main h1.page-title:not(.beacon *, .empty-state *)")) {
     const { left, top } = main.getBoundingClientRect(), { paddingLeft, paddingTop } = style(main)
     const header = element.closest(".page-header"), back = header.querySelector(".link-back")
     const line = (back ? element : header).getBoundingClientRect(), edge = left + parseFloat(paddingLeft), start = top + parseFloat(paddingTop) + (back ? WAY_BACK : 0)
@@ -318,7 +318,7 @@
 
   // Only what keeps a row under the pointer of a person sets one, see live_controller.js and steady_controller.js, and what
   // measures where the list of events in the editor ends, see editor/input.js.
-  const HOLDS = { ".list-item[data-controller~=steady]": [ "min-block-size" ], "[data-controller~=live]": [ "min-block-size", "margin-block-start" ], ".editor-input": [ "--events" ] }
+  const HOLDS = { ":is(.list-item, .change)[data-controller~=steady]": [ "min-block-size" ], "[data-controller~=live]": [ "min-block-size", "margin-block-start" ], ".editor-input": [ "--events" ] }
   for (const element of visible("[style]")) {
     const holds = Object.entries(HOLDS).flatMap(([ selector, names ]) => element.matches(selector) ? names : [])
     const names = [...element.style].filter(name => !holds.includes(name))

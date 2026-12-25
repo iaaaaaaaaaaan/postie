@@ -36,7 +36,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit connections_path
-      assert_text "No connections yet"
+      assert_selector "h1", text: "Connect a source to a destination"
       assert_design "connections #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
       click_on "New connection"
@@ -97,16 +97,6 @@ class ConnectionsTest < ApplicationSystemTestCase
       press_in_head "Delete", width
       assert_selector "dialog"
       assert_design "edit connection #{label}, Delete dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
-
-      Destination.destroy_all
-      visit new_connection_path
-      assert_text "No destinations yet"
-      assert_design "new connection #{label}, without a destination", lacking: [ "controls", "scroll regions" ]
-
-      Source.destroy_all
-      visit new_connection_path
-      assert_text "No sources yet"
-      assert_design "new connection #{label}, without a source", lacking: [ "controls", "scroll regions" ]
     end
 
     test "connections that hold their deliveries #{label} meet the design criteria" do
@@ -2139,7 +2129,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     travel 31.seconds
     perform_enqueued_jobs only: DeletionJob
     refresh
-    assert_text "No connections yet"
+    assert_selector "h1", text: "Connect a source to a destination"
   end
 
   private

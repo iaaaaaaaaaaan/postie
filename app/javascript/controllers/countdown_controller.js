@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
+import { swallowPressesOnWhatComes } from "second_press"
 
 const ASK_EVERY = 1000
 const ASK_LATE_EVERY = 5000 // once postie is late for a while, as when its worker is down
@@ -77,6 +78,8 @@ export default class extends Controller {
   readAgain() {
     const now = performance.now()
     if (now - this.refreshed < READ_AGAIN_AFTER) return
+
+    swallowPressesOnWhatComes()
     if (this.frame) {
       this.refreshed = now
       if (this.frame.src) this.frame.reload()

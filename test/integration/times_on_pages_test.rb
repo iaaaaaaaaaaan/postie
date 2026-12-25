@@ -41,7 +41,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
       Array(paths).each do |path|
         get path
         clocks = Nokogiri::HTML5(response.body).css("time").select { it.text.match?(/\d:\d\d/) }
-        clocks.each { |time| assert time.ancestors("dl, section, table, turbo-frame, .wire, main:has(.facts)").any? { it.text.include?("UTC") }, "#{name}: #{time.parent}" }
+        clocks.each { |time| assert time.ancestors("dl, section, table, turbo-frame, .wire, main:has(.facts, .changes)").any? { it.text.include?("UTC") }, "#{name}: #{time.parent}" }
       end
     end
   end

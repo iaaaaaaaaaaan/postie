@@ -6,12 +6,14 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     @source, @destination = sources(:github), destinations(:deploys)
   end
 
-  test "a change of a message says where the old one is, and it is there" do
+  test "a change of a message has no undo, and the page says where the old one is" do
     connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
     patch connection_path(connection), params: { connection: { transform: sending("Another push").to_json } }
 
     get changes_path
-    assert_select ".change", /changed the message of github to deploys.*No undo: the log keeps no message, because its code can have a key in it\. The page of the connection has the last 20 under History\./m
+    assert_equal "one@example.com changed the message of github to deploys", lines.first
+    assert_select ".change button", text: "Undo", count: 0
+    assert_select ".changes-foot", /take an earlier message from History on the page of its connection/
 
     get edit_connection_path(connection)
     assert_select ".editor-history summary", /History\s+1 earlier version/
@@ -22,26 +24,108 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     get changes_path
 
     assert_response :ok
-    assert_select "h1", "Changes"
-    assert_select ".empty-state", /No change yet/
-    assert_select ".change", false
+    assert_select "h1", "No change yet"
+    assert_equal [ [ "See the wire", root_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
+    assert_select "form.change-filters", false
   end
 
   test "a change on a page is in the log, with who, what, when and what it was before" do
+    travel_to Time.utc(2026, 12, 19, 9, 30)
     patch source_path(@source), params: { source: { name: "GitHub main" } }
-    travel 3.hours
     get changes_path
 
-    assert_select ".change", 1 do
-      assert_select "p", /\Aone@example\.com renamed GitHub main\s+3 h ago\z/
+    assert_select ".change[data-controller=steady][data-action='turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep']", 1 do
+      assert_select "time[title*='2026']", "Today, 09:30"
+      assert_equal "one@example.com renamed GitHub main github GitHub main", lines.sole
       assert_select "a[href=?]", source_path(@source), "GitHub main"
-      assert_select "dl", /Name github GitHub main/ do
-        assert_select "del", "github"
-        assert_select "svg[aria-label=to]"
-        assert_select "ins", "GitHub main"
-      end
-      assert_select "button[aria-label=?]", "Undo: one@example.com renamed GitHub main"
+      assert_select ".change-rest svg[aria-label=to]"
+      assert_select "button.button-secondary[aria-label=?]", "Undo: one@example.com renamed GitHub main", "Undo"
     end
+    assert_select ".changes-foot", /\ATimes are UTC\./
+    assert_equal [ "Who", "Where" ], css_select(".change-filters select").pluck("aria-label")
+  end
+
+  test "the days that are near have words, in the zone of the person" do
+    travel_to Time.utc(2026, 12, 19, 18, 45) # In Seoul it is the next day already.
+    [ 0, 5, 20, 40 ].each { |hours| @source.update!(name: "name #{hours}") && Change.last.update_columns(created_at: hours.hours.ago) }
+    cookies["time_zone"] = "Asia/Seoul"
+    get changes_path
+
+    assert_equal [ "Dec 18, 11:45", "Yesterday, 07:45", "Yesterday, 22:45", "Today, 03:45" ], css_select(".change > time").map(&:text)
+  end
+
+  test "a second line says what the sentence does not, and nothing where that is all" do
+    http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary")
+    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
+    connection, mail = connect(@source, @destination), Destination::Mail.create!(name: "On call", address: "ops@example.com")
+    mina = User.create!(email_address: "mina@example.com", full_name: "Mina Park")
+
+    {
+      -> { } => "added the user Mina Park Email address mina@example.com",
+      -> { Destination::Http.create!(name: "ledger", url: "https://api.example.com/in", sign_in: "none") } => "added the destination ledger HTTP endpoint at example.com",
+      -> { Source.create!(name: "Stripe", kind: "stripe") } => "added the source Stripe",
+      -> { @source.update!(kind: "stripe") } => "changed the kind of github GitHub Stripe",
+      -> { @source.update!(kind: "github", name: "GitHub main") } => "changed the kind of GitHub main Name github GitHub main Kind Stripe GitHub",
+      -> { connect(@source, @destination) } => "connected GitHub main to deploys",
+      -> { sources(:shop).update!(signature_check: "stripe") } => "turned on signature checks for shop Stripe",
+      -> { sources(:shop).paste_signing_secret("whsec_1") } => "saved the signing secret of shop",
+      -> { sources(:shop).update!(signature_check: nil) } => "turned off signature checks for shop Signature check Stripe none Signing secret removed",
+      -> { http.update!(token: "canary-2") } => "changed the setup of orders Token",
+      -> { mail.update!(address: "dev@example.com") } => "changed the setup of On call To changed, at example.com",
+      -> { http.update!(sign_in: "none", url: "https://api.example.com/in") } => "changed the setup of orders Endpoint URL changed, at example.com Sign in Bearer token No sign-in Token removed",
+      -> { watch.change(every: 60) } => "changed how often postie checks Releases Minutes between checks 15 60",
+      -> { connection.update!(source: sources(:shop)) } => "moved shop to deploys Source GitHub main shop",
+      -> { connection.pause } => "paused shop to deploys",
+      -> { connection.resume } => "resumed shop to deploys",
+      -> { mina.update_handles([ { kind: "github", name: "mina" } ]) } => "changed the handles of Mina Park GitHub login mina",
+      -> { mina.deactivate } => "deactivated Mina Park",
+      -> { sources(:shop).destroy! } => "deleted the source shop Generic webhook Went with it shop to deploys"
+    }.each do |change, line|
+      change.call
+      get changes_path
+
+      assert_equal "one@example.com #{line}", lines.first
+    end
+  end
+
+  test "a URL that is replaced, and one that stops, say how long the old one has" do
+    travel_to Time.utc(2026, 12, 19, 9, 30)
+    @source.replace_token(keep: 1.day)
+    @source.retired_credentials.sole.destroy!
+    get changes_path
+
+    assert_equal [ "one@example.com stopped the old URL of github Old URL had until 09:30 UTC on December 20",
+      "one@example.com replaced the URL of github Old URL works until 09:30 UTC on December 20" ], lines
+  end
+
+  test "an undo says of what, and the change that it took back says that it is undone" do
+    @source.update!(name: "GitHub main")
+    Change::Undo.new(Change.last, by: users(:one)).run
+    get changes_path
+
+    assert_equal [ "one@example.com undid “Renamed by one@example.com” on github", "one@example.com renamed GitHub main Undone github GitHub main" ], lines
+    assert_select ".change button", false
+
+    Change.first.delete
+    get changes_path
+    assert_equal [ "one@example.com undid a change of github Name GitHub main github" ], lines
+  end
+
+  test "what is about to go says so, and the one that goes first has the button to press now" do
+    connect(@source, @destination)
+    Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
+    [ @source, @destination, Source.find_by!(name: "Releases") ].each(&:delete_later)
+    get changes_path
+
+    assert_equal [ "one@example.com deleted the source Releases Watched URL at example.com Goes in n s It is still there, and works as before.",
+      "one@example.com deleted the destination deploys Slack Goes in n s It is still there, and works as before. Goes with it github to deploys",
+      "one@example.com deleted the source github GitHub Goes in n s It is still there, and works as before. Goes with it github to deploys" ],
+      lines.first(3).map { it.sub(/\d+ s/, "n s") }
+    assert_equal [ "button-secondary", "button-secondary", "button-primary" ], css_select(".change button").map { it["class"][/button-(primary|secondary)/] }
+
+    Change::Undo.new(Change.leaving.find_by!(subject: @destination), by: users(:one)).run
+    get changes_path
+    assert_includes lines, "one@example.com deleted the destination deploys Slack Undone", "Nothing went with it."
   end
 
   test "every list of the setup leads to the log, and the page of a source or a destination says who changed it last" do
@@ -89,7 +173,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Anyone", "one@example.com", "postie", "two@example.com" ], css_select("#by option").map(&:text)
   end
 
-  test "the log names a person by the name they had then, and its filters by the name they have now" do
+  test "the log names a person by the full name they had then, and its filters by the name and the address they have now" do
     Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
     users(:two).update!(full_name: "Grace Hopper")
     Current.set(actor: users(:two)) { @source.update!(name: "GitHub main") }
@@ -98,11 +182,15 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
     get changes_path
 
-    assert_equal [ "no-password@example.com", "Grace Hopper (two@example.com)", "two@example.com" ], css_select(".change strong").map(&:text)
+    assert_equal [ "no-password@example.com renamed", "Grace Hopper renamed", "two@example.com renamed" ], lines.map { it[/.* renamed/] }
     assert_equal [ "Anyone", "Ada Lovelace (no-password@example.com), earlier no-password@example.com", "Grace Hopper (two@example.com), earlier two@example.com" ],
       css_select("#by option").map(&:text)
     assert_equal [ "Ada Lovelace (no-password@example.com)", "Grace Hopper (two@example.com)", "deactivated@example.com", "one@example.com" ],
       css_select("#at optgroup[label=Users] option").map(&:text)
+
+    users(:deactivated).update!(full_name: "Grace\u00A0 hopper\u200B ")
+    get changes_path
+    assert_match(/\AGrace Hopper \(two@example\.com\) renamed/, lines.second, "The other one changed nothing, and reads the same.")
   end
 
   test "the Who filter gives a person by the name they have now, then by every other name of theirs in the log, newest first" do
@@ -118,7 +206,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       css_select("#by option").map(&:text)
   end
 
-  test "two people of one name, and a person named like the owner's address, are told apart by their own addresses" do
+  test "two people of one name, a person named like the owner's address and one named like a program are told apart by their own addresses" do
     users(:two).update!(full_name: "Alex Kim")
     users(:no_password).update!(full_name: "Alex Kim")
     users(:deactivated).update!(full_name: "one@example.com")
@@ -128,11 +216,17 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
     get changes_path
 
-    assert_equal [ "one@example.com reactivated one@example.com (deactivated@example.com) now", "Alex Kim (no-password@example.com) renamed GitHub main now",
-      "Alex Kim (two@example.com) renamed releases now" ], css_select(".change-words > p:first-child").map { it.text.squish }
+    assert_equal [ "one@example.com reactivated one@example.com (deactivated@example.com)", "Alex Kim (no-password@example.com) renamed GitHub main github GitHub main",
+      "Alex Kim (two@example.com) renamed releases deploys releases" ], lines
+    assert_select "button[aria-label=?]", "Undo: Alex Kim (two@example.com) renamed releases"
     assert_equal [ "Anyone", "Alex Kim (no-password@example.com)", "Alex Kim (two@example.com)", "one@example.com" ], css_select("#by option").map(&:text)
     assert_equal [ "Alex Kim (no-password@example.com)", "Alex Kim (two@example.com)", "one@example.com (deactivated@example.com)", "one@example.com" ],
       css_select("#at optgroup[label=Users] option").map(&:text)
+
+    users(:two).update!(full_name: "postie")
+    Current.set(actor: users(:two)) { Change::Undo.new(Change.find_by!(subject: @source), by: users(:two)).run }
+    get changes_path
+    assert_match(/\Apostie \(two@example\.com\) undid/, lines.first)
   end
 
   test "a thing that is gone keeps its line and its filter" do
@@ -143,20 +237,21 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "#at option[selected]", "GitHub main"
     assert_select ".change", 2
-    assert_select ".change a", false
-    assert_select "p.note", /No undo: GitHub main is deleted\./
-    assert_select "p.note", /No undo: Its events and connections went with it\./
+    assert_select ".change a, .change button", false
   end
 
-  test "the page of a thing says what was undone there" do
-    @source.update!(name: "GitHub main")
+  test "the page of a thing says what was undone there, and names the people as the log does" do
+    users(:one).update!(full_name: "Ada Lovelace")
+    users(:two).update!(full_name: "Grace Hopper")
+    Current.set(actor: users(:one)) { @source.update!(name: "GitHub main") }
     Current.set(actor: users(:two)) { Change::Undo.new(Change.last, by: users(:two)).run }
 
     get source_path(@source)
-    assert_select ".facts-aside a", "“Renamed by one@example.com” undone just now by two@example.com"
+    assert_select ".facts-aside a", "“Renamed by Ada Lovelace” undone just now by Grace Hopper"
+    users(:deactivated).update!(full_name: "Grace Hopper")
     Change.first.delete
     get source_path(@source)
-    assert_select ".facts-aside a", "A change undone just now by two@example.com"
+    assert_select ".facts-aside a", "A change undone just now by Grace Hopper (two@example.com)"
   end
 
   test "the pages of something that is gone lead to who deleted it" do
@@ -197,14 +292,15 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     stub_const(Change, :PAGE, 2) do
       3.times { |i| @source.update!(name: "name #{i}") }
       get changes_path(at: "source")
-      assert_equal [ "name 2", "name 1" ], css_select(".change ins").map(&:text)
+      assert_equal [ "name 2", "name 1" ], css_select(".change a").map(&:text)
 
       get css_select("a").find { it.text == "Show older changes" }["href"]
-      assert_equal [ "name 0" ], css_select(".change ins").map(&:text)
+      assert_equal [ "name 0" ], css_select(".change a").map(&:text)
       assert_select "a", text: "Show older changes", count: 0
 
       get changes_path(before: Change.minimum(:id))
       assert_select ".empty-state", /There is no older change/
+      assert_select ".empty-state a[href=?]", changes_path, "Show the newest changes"
       get changes_path(before: "x" * 10)
       assert_response :ok
       get changes_path(before: "9" * 30)
@@ -263,6 +359,11 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # What each line says after its time, and without its button.
+    def lines
+      css_select(".change-words").map { it.text.squish }
+    end
+
     def connect(source, destination)
       Connection.create!(source:, destination:, transform: sending("A push"))
     end

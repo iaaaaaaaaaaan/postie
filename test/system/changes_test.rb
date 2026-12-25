@@ -19,8 +19,8 @@ class ChangesTest < ApplicationSystemTestCase
       Change.delete_all
 
       visit changes_path
-      assert_text "No change yet."
-      assert_design "changes #{label}, empty", lacking: [ "scroll regions" ]
+      assert_selector "h1", text: "No change yet"
+      assert_design "changes #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
       source, destination = sources(:github), Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
       connection = Connection.create!(source:, destination:, transform: { "mode" => "javascript", "code" => "return {}" })
@@ -54,20 +54,19 @@ class ChangesTest < ApplicationSystemTestCase
     click_on "GitHub main"
     find("a", text: /\ARenamed .+ by two@example\.com\z/).click
     assert_selector "h1", text: "Changes"
-    assert_equal "GitHub main", find_field("Where").find("option:checked").text
+    assert_equal "GitHub main", find("#at").find("option:checked").text
     assert_selector ".change", count: 1
 
-    select "Anywhere", from: "Where"
+    find("#at").select "Anywhere"
     assert_selector ".change", count: 2
-    assert_equal "Where", page.evaluate_script("document.activeElement.labels[0].textContent")
-    select "two@example.com", from: "Who"
+    assert_equal "at", page.evaluate_script("document.activeElement.id")
+    find("#by").select "two@example.com"
     assert_selector ".change", count: 1
-    assert_selector "button[aria-label='Undo: two@example.com renamed GitHub main']"
-    click_on "Undo"
-    assert_text "Undone by one@example.com"
+    find("button[aria-label='Undo: two@example.com renamed GitHub main']").click
+    assert_selector ".change", text: "two@example.com renamed GitHub main\nUndone"
 
     refresh
-    assert_text "Undone by one@example.com"
+    assert_selector ".change", text: "Undone"
     click_on "Sources"
     assert_link "github"
     assert_no_link "GitHub main"
@@ -98,14 +97,17 @@ class ChangesTest < ApplicationSystemTestCase
       assert_field "Name", with: "typed while it counts down"
     end
 
+    height = -> { page.evaluate_script("document.querySelector('.changes').getBoundingClientRect().height") }
+    before = within_window(windows[changes_path], &height)
     Change.finish_deletions
     perform_enqueued_jobs only: DeletionJob
     windows.each do |path, window|
       within_window window do
         across_a_swap do
           assert_no_text COUNTDOWN, wait: 10
-          assert_text({ sources_path => "shop", connections_path => "No connections yet" }.fetch(path, "No undo: Its events and connections went with it."))
+          assert_text({ sources_path => "shop", connections_path => "Connect a source to a destination" }.fetch(path, "Went with it github to deploys"))
         end
+        assert_equal before, height.call, "The Undo of the next line does not come up under the pointer." if path == changes_path
       end
     end
   end

@@ -59,7 +59,7 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
 
         RetiredCredential.last.destroy!
         get changes_path
-        assert_select ".change-aspects", /works until #{works_until}/
+        assert_select ".change-rest", /had until #{works_until}/
       end
     end
   end

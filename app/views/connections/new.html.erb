@@ -12,17 +12,5 @@
         ui_button("Create connection", type: "submit", form: "connection-form", variant: :primary)
       ])) %>
 <% else %>
-  <%= render "ui/page_header", title: "New connection" %>
-<% end %>
-
-<% if @sources.none? %>
-  <%= render "ui/panel" do %>
-    <%= render "ui/empty_state", icon: :sources, title: "No sources yet", body: "A connection needs a source.",
-          action: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
-  <% end %>
-<% elsif @destinations.none? %>
-  <%= render "ui/panel" do %>
-    <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A connection needs a destination that receives messages.",
-          action: ui_button("New destination", href: new_destination_path, icon: :plus, variant: :primary) %>
-  <% end %>
+  <%= render "connections/first" %>
 <% end %>

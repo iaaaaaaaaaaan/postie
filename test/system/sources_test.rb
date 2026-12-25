@@ -18,10 +18,10 @@ class SourcesTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit sources_path
-      assert_text "No sources yet"
+      assert_selector "h1", text: "What should postie listen to?"
       assert_design "sources #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
-      click_on "New source"
+      visit new_source_path
       assert_selector "h1", text: "New source"
       assert_design "new source #{label}", lacking: [ "scroll regions" ]
 

@@ -1,9 +1,11 @@
-<%# locals: (title:, body: nil, icon: :search, action: nil) -%>
-<div class="empty-state">
-  <%= ui_icon icon %>
-  <p class="empty-state-title"><%= title %></p>
+<%# locals: (title:, level: :h2, body: nil, action: nil) -%>
+<%# That nothing is here, and what to press now. With h1 it is all that its page has, as a scene of a first run is. In the block
+    is what else there is to pick or to know. -%>
+<section class="empty-state">
+  <%= content_tag level, title, class: ("page-title" if level == :h1) %>
   <% if body %>
     <p class="empty-state-body"><%= body %></p>
   <% end %>
   <%= action %>
-</div>
+  <%= yield %>
+</section>

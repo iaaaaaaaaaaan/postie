@@ -1,6 +1,7 @@
 const DOUBLE_CLICK = 500
 const ANSWER = 3000
 const NEAR = 24
+const GLANCE = 1000
 
 let last
 
@@ -15,7 +16,8 @@ addEventListener("click", ({ target, detail, clientX: x, clientY: y, timeStamp: 
   last = detail ? { deed: deed(target), x, y, at } : null
 }, true)
 
-// Until the time is over, or whoever called this ends it.
+// Until the time is over, or whoever called this ends it. Whoever scrolls chooses from what is there now. The browser cancels the
+// pointer of a finger that begins to.
 function swallow(unmeant, milliseconds) {
   const over = new AbortController()
 
@@ -25,6 +27,7 @@ function swallow(unmeant, milliseconds) {
     event.preventDefault()
     event.stopPropagation()
   }, { capture: true, signal: over.signal })
+  for (const name of [ "wheel", "pointercancel" ]) addEventListener(name, () => over.abort(), { capture: true, passive: true, signal: over.signal })
   setTimeout(() => over.abort(), milliseconds)
 
   return over
@@ -36,8 +39,8 @@ export function swallowSecondPress() {
 }
 
 // Somebody who presses again at the same place means what they pressed first, and not another button that came there by itself.
-// Safari also takes a finger beside a button that is off for one on the next button. Whoever pointed elsewhere or scrolled in
-// between chose what is there now, and so did whoever presses the same button again, unless that is a double click.
+// Safari also takes a finger beside a button that is off for one on the next button. Whoever pointed elsewhere in between chose
+// what is there now, and so did whoever presses the same button again, unless that is a double click.
 export function swallowPressesHere() {
   if (!last) return
 
@@ -47,8 +50,30 @@ export function swallowPressesHere() {
     const { target, detail, timeStamp } = event
     return detail && here(event) && !target.closest("dialog") && (timeStamp - at < DOUBLE_CLICK || deed(target) !== first)
   }, ANSWER)
-  const listen = (names, act) => names.forEach((name) => addEventListener(name, act, { capture: true, passive: true, signal: over.signal }))
 
-  listen([ "pointermove", "pointerdown" ], (event) => here(event) || over.abort())
-  listen([ "wheel", "pointercancel" ], () => over.abort()) // The browser cancels the pointer of a finger that begins to scroll.
+  for (const name of [ "pointermove", "pointerdown" ]) addEventListener(name, (event) => here(event) || over.abort(), { capture: true, passive: true, signal: over.signal })
+}
+
+// What a press at each place of the window leads to.
+function pressesNow() {
+  return [ ...document.querySelectorAll("a[href], button") ].map((element) => ({ box: element.getBoundingClientRect(), deed: deed(element) }))
+}
+
+// A page that reads itself again can bring another button to the place of the one that a person is about to press, such as an
+// Undo whose time is over. Until they had time to see that, or pressed something else, a press is for what was there before.
+export function swallowPressesOnWhatComes() {
+  const came = new AbortController()
+  const guard = () => {
+    came.abort()
+
+    const before = pressesNow()
+    const over = swallow(({ target, detail, clientX: x, clientY: y }) => {
+      const was = detail && before.find(({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)
+      if (was && deed(target) !== was.deed) return true
+
+      over.abort()
+    }, GLANCE)
+  }
+
+  for (const name of [ "turbo:before-render", "turbo:before-frame-render" ]) addEventListener(name, guard, { signal: came.signal })
 }

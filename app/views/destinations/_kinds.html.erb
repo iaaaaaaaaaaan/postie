@@ -1,0 +1,5 @@
+<div class="actions beacon-choices">
+  <% Destination.kinds.reject(&:obstacle).each do |kind| %>
+    <%= ui_button kind.title, href: new_destination_path(kind: kind.kind) %>
+  <% end %>
+</div>

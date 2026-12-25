@@ -30,13 +30,22 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
       css_select(".list-item").map { it.text.squish }
   end
 
-  test "index without sources says what a source is for" do
+  test "index without sources asks what the first page of postie asks, and an answer makes the source" do
     Source.delete_all
+    get root_path
+    asked = css_select(".beacon-choices .button").map(&:text)
 
     get sources_path
+    assert_select "h1", "What should postie listen to?"
+    assert_equal asked, css_select(".beacon-choices .button").map(&:text)
+    assert_select "main a[href=?]", new_watch_path, "Watch a URL"
 
-    assert_select ".empty-state", /No sources yet.*receives webhooks/m
-    assert_select "a[href=?]", new_source_path
+    press "Stripe"
+    assert_equal [ "Stripe", "stripe" ], Source.sole.then { [ it.name, it.kind ] }
+
+    Source.sole.destroy!
+    get sources_path
+    assert_select ".empty-state a[href=?]", changes_path(at: "source"), "Changes"
   end
 
   test "create adds a source and leads to it" do

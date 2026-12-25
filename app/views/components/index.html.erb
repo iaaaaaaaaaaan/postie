@@ -267,12 +267,9 @@
   <% end %>
 
   <%= render "components/section", title: "Empty state" do %>
-    <%= render "ui/panel" do %>
-      <%= render "ui/empty_state",
-            title: "No events found",
-            body: "Change the filters, or connect a source to receive events.",
-            action: ui_button("Connect a source", icon: :plus, variant: :primary) %>
-    <% end %>
+    <p>It stands in the middle, without a box. When a page has nothing else, its title is the title of the page.</p>
+    <%= render "ui/empty_state", level: :h3, title: "Connect a source to a destination", body: "You have a source. Next comes a destination, such as a Slack channel.", action: ui_button("New destination", icon: :plus, variant: :primary) %>
+    <%= render "ui/empty_state", level: :h3, title: "No event here has “#{long_text}”.", body: long_url, action: ui_button("Clear the search") %>
   <% end %>
 
   <%= render "components/section", title: "Icons" do %>
