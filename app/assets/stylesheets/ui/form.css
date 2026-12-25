@@ -122,6 +122,13 @@
     resize: vertical;
   }
 
+  /* As high as a field of one line, and higher as what is in it wraps. */
+  textarea.input-sm {
+    min-block-size: var(--control-sm);
+    padding-block: calc((var(--control-sm) - var(--line-code)) / 2 - 1px);
+    resize: none;
+  }
+
   /* A box with its text among other things, such as a message with its pills, has the ring of that text. */
   .input:where(:has(> :is(input, [contenteditable]):focus-visible)) {
     outline: 2px solid var(--color-focus);

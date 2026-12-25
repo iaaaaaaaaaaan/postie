@@ -2,8 +2,8 @@
 // and, where the run of that event ended, how. On webhook, then Filter ("Only continue if"), Route with
 // its cases and "Everything else", and Send.
 import "transform/core"
-import { h, icon, badge, mark, fault, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
-import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, fieldsOf, readableKey } from "editor/model"
+import { h, icon, badge, mark, fault, warning, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
+import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey } from "editor/model"
 import { passing, taking } from "editor/kinds"
 
 const { PostieCore: Core } = globalThis
@@ -218,10 +218,10 @@ export class FlowPane {
       h("span", { class: "flow-rule-check" },
         this.pill(rule.value, { where: "rule", scope: (e) => e, path: norm(rule.value.path) }),
         selectField({ "aria-label": "Check", onchange: (e) => this.setOp(rule, e.target.value) }, ops.map((op) => h("option", { value: op, selected: op === rule.op, text: op }))),
-        unary ? null : textField({ class: "input-code flow-right", value: Array.isArray(rule.right) ? rule.right.join(", ") : rule.right ?? "", "aria-label": "Value", list: listId,
-          placeholder: rule.op === "is one of" ? "a, b, c" : "value",
-          oninput: (e) => { rule.right = rule.op === "is one of" ? e.target.value.split(",").map((s) => s.trim()) : e.target.value; this.editor.changed() } }),
-        unary ? null : h("datalist", { id: listId }, this.seenValues(rule.value).map((value) => h("option", { value })))),
+        unary ? null : rule.op === "is one of" ? h("textarea", { class: "input input-sm input-code flow-right", rows: "1", spellcheck: "false", "aria-label": "Value", placeholder: "a, b, c",
+          text: Array.isArray(rule.right) ? listed(rule.right) : rule.right, oninput: (e) => { rule.right = valuesIn(e.target.value); this.editor.changed() } })
+          : [ textField({ class: "input-code flow-right", value: rule.right ?? "", "aria-label": "Value", list: listId, placeholder: "value", oninput: (e) => { rule.right = e.target.value; this.editor.changed() } }),
+            h("datalist", { id: listId }, this.seenValues(rule.value).map((value) => h("option", { value }))) ]),
       left,
       iconButton("close", "Delete this rule", { onclick: () => { owner.rules.splice(owner.rules.indexOf(rule), 1); this.editor.changed({ rerender: true }) } }))
     this.reg.rules.push({ key, left })
@@ -229,15 +229,14 @@ export class FlowPane {
   }
 
   // A check without a value keeps the one there was, for a person who only tries it. It stays in the rule, so it goes where the
-  // draft goes, such as to another destination, or away and Back.
+  // draft goes, such as to another destination, or away and Back. So does a list, which another check reads as one text.
   setOp(rule, op) {
-    const was = rule.right ?? rule.was
-    rule.was = was
+    const now = rule.right ?? rule.was, isList = Array.isArray(rule.was) && rule.was.join(", ") === now
+    const was = rule.was = isList ? rule.was : now
     rule.op = op
     if (Core.OPS[op].unary) delete rule.right
-    else if (op === "is one of" && !Array.isArray(was)) rule.right = was == null || was === "" ? [] : [ String(was) ]
-    else if (op !== "is one of" && Array.isArray(was)) rule.right = was.join(", ")
-    else rule.right = was ?? ""
+    else if (Array.isArray(was)) rule.right = op === "is one of" ? was : was.join(", ")
+    else rule.right = op !== "is one of" ? was ?? "" : was ? [ String(was) ] : []
     this.editor.changed({ rerender: true })
   }
 
@@ -263,9 +262,23 @@ export class FlowPane {
   }
 
   addRule(owner, path) {
-    owner.rules.push(this.ruleFor(path))
+    const rule = this.ruleFor(path), same = rule.op === "is" && owner.rules.find((other) => other.value.path === path && takesValues(other))
+    if (same) return this.addValue(same)
+    owner.rules.push(rule)
     this.editor.changed({ rerender: true })
     this.reveal(this.reg.steps[owner.id].querySelector(".flow-rule:last-child"))
+  }
+
+  // No field has two values at once, so a second one joins the first. The browser writes it, so an undo takes it away, and it is
+  // selected, so the next key replaces it. One that is there already leaves room for another.
+  addValue(rule) {
+    if (rule.op === "is") this.setOp(rule, "is one of")
+    const field = this.element.querySelector(`[data-rule="${menuKey(rule)}"] .flow-right`)
+    const own = Core.text(this.valueFor(rule.value, this.editor.selectedEvent())), value = valuesIn(field.value).includes(own) ? "" : listed([ own ])
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
+    document.execCommand("insertText", false, `${field.value && ", "}${value}`)
+    field.setSelectionRange(field.value.length - value.length, field.value.length)
   }
 
   // ---------- values ----------
@@ -600,8 +613,10 @@ export class FlowPane {
     }
     const ran = new Map(state.events.map((event, i) => [ event, all[i]?.trace ]))
     for (const { element, says, holds } of this.reg.kinds) {
-      const { text, title } = all.length ? says(state.groups, (event) => ran.get(event) && holds(ran.get(event))) : { text: "", title: "" }
-      Object.assign(element, { textContent: text, title })
+      const held = (event) => ran.get(event) && holds(ran.get(event)) // not false for one that did not get here
+      const { text, title, warns } = all.length ? says(state.groups, held, () => this.editor.going.filter((event) => held(event) === false)) : { text: "", title: "" }
+      element.title = title
+      element.replaceChildren(warns ? warning(text) : text)
     }
     for (const rule of this.reg.rules) {
       const live = trace.rules[rule.key]
@@ -709,7 +724,7 @@ export class FlowPane {
       const rows = []
       if (path) {
         const values = new Set(this.state.events.map((input) => Core.read(input, path)).filter((v) => v !== undefined && !(v && typeof v === "object")).map(Core.text))
-        const taken = new Set(route.cases.filter((c) => c.rules.length && c.rules[0].op === "is" && c.rules[0].value.path === path).map((c) => c.rules[0].right))
+        const taken = new Set(route.cases.filter((c) => c.rules.length && takesValues(c.rules[0]) && c.rules[0].value.path === path).flatMap((c) => c.rules[0].right))
         for (const value of values) {
           const added = taken.has(value)
           rows.push(menuRow({ disabled: added, "data-value": value, onclick: () => { this.addCase(route, [ { value: { path, fns: [] }, op: "is", right: value } ], value); this.editor.popover.refresh() } },
@@ -972,6 +987,7 @@ export class FlowPane {
 
 const ownerKey = (owner) => (!owner ? "top" : owner.otherwise ? `${owner.otherwise.id}:otherwise` : owner.id)
 const twoLines = (name, what) => h("span", null, h("strong", { text: name }), h("br"), h("span", { class: "note", text: what }))
+const takesValues = ({ op }) => op === "is" || op === "is one of"
 const valuePart = (path) => ({ t: "value", value: { path, fns: [] } })
 
 // A part of the flow keeps its key in every drawing of the pane, so a menu finds its opener again.

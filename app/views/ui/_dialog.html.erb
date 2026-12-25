@@ -1,4 +1,4 @@
-<%# locals: (id:, title:, trigger:, action:) -%>
+<%# locals: (id:, title:, trigger:, action:, other: ui_button("Cancel", variant: :ghost, data: { action: "dialog#close" })) -%>
 <div class="dialog-host" data-controller="dialog" data-action="turbo:before-cache@window->dialog#close">
   <%= trigger %>
 
@@ -11,7 +11,7 @@
     <div class="dialog-body"><%= yield %></div>
 
     <footer class="actions dialog-footer">
-      <%= ui_button "Cancel", variant: :ghost, data: { action: "dialog#close" } %>
+      <%= other %>
       <%= action %>
     </footer>
   </dialog>

@@ -16,6 +16,7 @@ import { Popover } from "editor/menus"
 import { ask } from "editor/server"
 import { swallowPressesHere } from "second_press"
 import { begin, all, best, show, add, untried } from "editor/examples"
+import { goes } from "editor/kinds"
 
 const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen, PostieReads: Reads } = globalThis
 
@@ -35,7 +36,7 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
+  static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview", "going" ]
   static values = { new: Boolean, starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
@@ -49,6 +50,7 @@ export default class extends Controller {
     this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? structuredClone(stored) : null // a copy, since the editor changes the flow in place
     this.left = {} // by kind of destination, what the user made for it
+    this.sent = [] // the ids of the events that the saved code sends, as far as the server ran it
     if (work) {
       this.resume(work)
       Object.assign(this, rest)
@@ -104,7 +106,7 @@ export default class extends Controller {
 
   belongings() {
     const { kept, known } = this.history
-    return { work: this.work(), starter: this.starter, left: this.left, event: this.selectedEvent()?.event.id, past: { kept, known } }
+    return { work: this.work(), starter: this.starter, left: this.left, sent: this.sent, event: this.selectedEvent()?.event.id, past: { kept, known } }
   }
 
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
@@ -397,6 +399,16 @@ export default class extends Controller {
     return Boolean(event) && this.passes(event)
   }
 
+  // The events that go through the connection as it is saved, as far as the page knows. It runs saved steps itself. What saved code
+  // does, the server said before the person changed it.
+  get going() {
+    const { saved } = this.history, { outdated } = this
+    if (saved?.source !== Number(this.sourceTarget.value)) return []
+    const sends = saved.transform.mode === "javascript" ? ({ event }) => this.sent.includes(event.id)
+      : (input) => Edges.deliver(saved.kind, saved.transform, input, NONCE, { people: this.people }).status === "send"
+    return this.state.events.filter((input) => sends(input) && !outdated.includes(input))
+  }
+
   // ---------- running ----------
 
   // Code says nothing about the events, so its box `stays` when they arrive, with the focus of whoever types in it.
@@ -543,6 +555,7 @@ export default class extends Controller {
             const at = state.events.findIndex(({ event }) => event.id === result.id)
             if (this.isCode || result.status === "error") state.results[at] = { trace: state.results[at]?.trace, ...result, ranWith: version }
           }
+          if (this.history.isSaved) this.sent.push(...results.filter(({ status }) => status === "send").map(({ id }) => id))
           events = this.isCode && results.length ? untried(state.events, state.results, version) : []
           state.asking = events.length > 0
           if (this.choosing && (this.choose() || !events.length)) {
@@ -723,6 +736,18 @@ export default class extends Controller {
     event.target.querySelector("#connection_transform_error")?.remove()
     this.refused = this.refusalTarget.content.firstElementChild.cloneNode(true)
     event.target.append(this.refused)
+  }
+
+  // Save asks before it stops all that goes now. What code does, the page may not know yet, and then it does not ask.
+  askFirst(event) {
+    const { state } = this
+    if (event.defaultPrevented || event.submitter.closest("dialog") || state.results.some((result) => result?.status === "send")) return
+    if (this.isCode && untried(state.events, state.results, this.version()).length) return
+    const { going } = this
+    if (!going.length) return
+    event.preventDefault()
+    this.goingTarget.textContent = goes(state.groups, (input) => going.includes(input))
+    this.dispatch("stop", { target: this.goingTarget })
   }
 
   changeBundle() {

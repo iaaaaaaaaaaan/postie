@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { swallowSecondPress } from "second_press"
 
 export default class extends Controller {
   static targets = [ "dialog" ]
@@ -17,5 +18,6 @@ export default class extends Controller {
 
   close() {
     this.dialogTarget.close()
+    swallowSecondPress()
   }
 }

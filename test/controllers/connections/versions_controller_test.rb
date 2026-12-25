@@ -64,11 +64,12 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a form that comes back with an error does not take the draft for the saved version" do
+    source = @connection.source_id
     sign_in_as users(:one)
 
-    patch connection_path(@connection), params: { connection: { transform: "{}" } }
+    patch connection_path(@connection), params: { connection: { transform: "{}", source_id: Source.where.not(id: source).first.id } }
 
     assert_response :unprocessable_content
-    assert_equal({ "kind" => "slack", "transform" => sending("Two") }, JSON.parse(css_select(".editor-history").sole["data-saved"]))
+    assert_equal({ "kind" => "slack", "transform" => sending("Two"), "source" => source }, JSON.parse(css_select(".editor-history").sole["data-saved"]))
   end
 end

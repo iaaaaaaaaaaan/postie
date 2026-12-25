@@ -4,5 +4,5 @@
 <%= render "changes/here", thing: saved %>
 
 <%= live_page :wire do %>
-  <%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, head: render("connections/head", connection: saved) %>
+  <%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, head: render("connections/head", connection: saved) + render("connections/save_dialog", connection: saved) %>
 <% end %>

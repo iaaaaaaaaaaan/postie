@@ -175,6 +175,12 @@ export function show(value, destination, max) {
   return { text: String(value), kind: typeof value === "boolean" ? "bool" : "number", title: String(value) }
 }
 
+// The values of "is one of" as a person writes them, with a comma or a line for each. One that would not read back as it is, such
+// as "Doe, Jane", stands in quotes, and a quote in it stands there twice.
+const PLAIN = /^[^\s,"]([^,\n]*[^\s,])?$/
+export const listed = (values) => values.map((value) => (PLAIN.test(value) ? value : `"${value.replaceAll('"', '""')}"`)).join(", ")
+export const valuesIn = (text) => [ ...text.matchAll(/"((?:[^"]|"")*)"\s*(?=[,\n]|$)|[^\s,][^,\n]*/g) ].map(([ value, quoted ]) => quoted?.replaceAll('""', '"') ?? value.trimEnd())
+
 // A path joins its keys with dots, so a flow cannot read a key that has a dot or no name, nor any
 // field under it. The editor offers none of them.
 export const readableKey = (key) => key !== "" && !key.includes(".")

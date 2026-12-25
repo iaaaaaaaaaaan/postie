@@ -277,6 +277,13 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "That was for an earlier version", count: 0
     click_on "JavaScript"
     assert_field "JavaScript", with: /\Areturn headers/
+
+    fill_in "JavaScript", with: "return null"
+    assert_marks "push" => "Skips"
+    click_on "Save"
+    assert_selector "dialog", text: "Now push goes to billing."
+    click_on "Save anyway"
+    assert_text "Updated github to billing."
   end
 
   test "Slack gets a test of a flow that is not saved, and the result says when it is about something else" do
@@ -935,6 +942,21 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal "invoice.paid", find("[aria-label=Value]").value
     find("[aria-label=Value]").set "charge.succeeded"
     assert_selector ".flow-kinds", exact_text: "charge.succeeded passes"
+    find(".editor-event[data-event='#{invoice.id}']").click
+    click_on "+ Rule"
+    find(".menu-item", text: /\Atype\b/).click
+    assert_equal "charge.succeeded, invoice.paid", find("[aria-label=Value]").value
+    assert_selector ".flow-kinds", exact_text: "everything here passes"
+    send_keys "x"
+    assert_equal "charge.succeeded, x", find("[aria-label=Value]").value
+    2.times { send_keys [ command_key, "z" ] }
+    assert_equal "charge.succeeded", find("[aria-label=Value]").value
+    send_keys ", refund.created"
+    find("[aria-label=Check]").select "contains"
+    assert_selector ".flow-kinds", exact_text: "nothing here passes any more"
+    find("[aria-label=Check]").select "is one of"
+    assert_selector ".flow-kinds", exact_text: "charge.succeeded passes"
+    find(".editor-event[data-event='#{charge.id}']").click
     click_on "+ Rule"
     fill_in "Search fields", with: "amount"
     find(".menu-item", text: "amount").click
@@ -943,18 +965,21 @@ class ConnectionsTest < ApplicationSystemTestCase
       find("[aria-label=Check]").select "greater than"
       find("[aria-label=Value]").set "90000"
     end
-    assert_selector ".flow-kinds", exact_text: "nothing here passes"
+    click_on "Save"
+    assert_selector "dialog", text: "Now invoice.paid goes to deploys. After this change, no event in Input would."
+    click_on "Keep editing"
+    assert_selector ".flow-kinds", exact_text: "nothing here passes any more"
     find("[aria-label=Match]").select "any of"
     assert_selector ".flow-kinds", exact_text: "charge.succeeded passes"
     find("[aria-label=Match]").select "all of"
-    assert_selector ".flow-kinds", exact_text: "nothing here passes"
+    assert_selector ".flow-kinds", exact_text: "nothing here passes any more"
     find(".flow-rule:last-child [aria-label=Value]").set "10000"
     assert_selector ".flow-kinds", exact_text: "some charge.succeeded pass"
     assert_selector ".output-status", text: "Skip · charge.succeeded ##{charge.id}"
     click_on "Save", exact: true
     assert_text "Updated shop to deploys."
 
-    assert_equal %w[ charge.succeeded 10000 ], connection.reload.transform.dig("steps", 0, "rules").pluck("right")
+    assert_equal [ %w[ charge.succeeded refund.created ], "10000" ], connection.reload.transform.dig("steps", 0, "rules").pluck("right")
     visit edit_connection_path(connection)
     assert_selector ".output-status", text: "Send · charge.succeeded ##{large.id}"
     assert_selector ".editor-event[aria-current=true][data-event='#{large.id}']"
@@ -1550,7 +1575,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_in_view find("[placeholder='Case 6']").ancestor(".flow-case")
     8.times do |added|
       within(find("[placeholder='Case 6']").ancestor(".flow-case")) { click_on "+ Rule" }
-      find(".editor-popover .menu-item", match: :first).click
+      all(".editor-popover .menu-item", minimum: 8)[added].click
       assert_selector ".flow-branch:nth-of-type(6) .flow-rule", count: added + 1
     end
     assert_in_view all(".flow-branch:nth-of-type(6) .flow-rule").last
@@ -1630,10 +1655,10 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :tab
     assert_equal find(".flow-filter button", text: "+ Rule"), page.active_element
 
-    2.times do |added|
+    %w[ x-github-event x-github-delivery ].each_with_index do |field, added|
       send_keys :enter
-      fill_in "Search fields", with: "x-github-event"
-      find(".menu-item", text: "x-github-event").send_keys :enter
+      fill_in "Search fields", with: field
+      find(".menu-item", text: field).send_keys :enter
       assert_selector ".flow-filter .flow-rule", count: added + 1
       assert_equal find(".flow-filter button", text: "+ Rule"), page.active_element
     end

@@ -403,6 +403,15 @@
     white-space: nowrap;
   }
 
+  /* A warning keeps all its words. */
+  .flow-kinds > .warning {
+    display: inline-flex;
+    margin: 0;
+    text-align: start;
+    vertical-align: top;
+    white-space: normal;
+  }
+
   .flow-head-tools,
   .flow-send-row > .flow-stacked {
     margin-inline-start: auto;
@@ -572,7 +581,6 @@
 
     .flow-rule {
       grid-template-columns: subgrid;
-      align-items: center;
     }
 
     .flow-rule > .flow-left-box {
@@ -610,6 +618,7 @@
     .flow-rule > .flow-left-box {
       grid-row: 1;
       grid-column: 4;
+      min-block-size: var(--control-sm);
     }
   }
 

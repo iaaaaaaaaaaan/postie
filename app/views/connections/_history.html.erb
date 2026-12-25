@@ -2,7 +2,7 @@
 <% versions = connection.versions.includes(:user).to_a %>
 <%# A frame, so the versions that others save meanwhile show up here too. The editor puts it into the Transform pane. %>
 <%= turbo_frame_tag connection, :history, class: "editor-history", data: {
-      transform_editor_target: "history", version: (connection_version_path(connection, versions.first) if versions.any?), saved: versions.first&.slice(:kind, :transform)&.to_json
+      transform_editor_target: "history", version: (connection_version_path(connection, versions.first) if versions.any?), saved: versions.first&.slice(:kind, :transform)&.merge(source: connection.source_id_in_database)&.to_json
     } do %>
   <div class="history-back" data-back hidden>
     <p id="history-back"></p>
