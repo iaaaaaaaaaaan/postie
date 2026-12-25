@@ -117,7 +117,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_shown("Sent event #{held.id} to 1 connection.", /A person sent it anyway at .*Queued/) { post event_release_path(held), headers: from(event_path(held)) }
     ops = connect(@github, "ops")
     held = repeat
-    assert_shown("Sent event #{held.id} to 2 connections.", /A person sent it anyway at .*Queued.*Queued/) { post event_release_path(held), headers: from(event_path(held)) }
+    assert_shown("Sent event #{held.id} to 2 connections.", /A person sent it anyway at .*deploys Queued.*ops On its way/) { post event_release_path(held), headers: from(event_path(held)) }
 
     failed, arrived = receive_event(@github, { @connection => :failed, ops => :delivered }).deliveries.order(:id)
     again = ->(**chosen) { post resends_path, params: { event_id: failed.event_id, **chosen } }

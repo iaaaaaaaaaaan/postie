@@ -13,7 +13,7 @@
       <%= render("events/unsent", event:) if deliveries.empty? %>
       <% deliveries.each do |delivery| %>
         <%= shows dom_id(delivery) %>
-        <%= render "ui/list_item", id: dom_id(delivery), title: delivery.destination.name, status: ui_status(delivery.state), data: WireHelper::STEADY_ROW,
+        <%= render "ui/list_item", id: dom_id(delivery), title: delivery.destination.name, status: ui_status(delivery_status(delivery)), data: WireHelper::STEADY_ROW,
               body: delivery_story(delivery),
               actions: (render("events/decision", delivery:, press: (press if delivery == lead)) if decidable.include?(delivery) || delivery.going_again?) do %>
           <% tries_by_answer(delivery).each do |(*earlier, last), note| %>

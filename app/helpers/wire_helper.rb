@@ -316,12 +316,11 @@ module WireHelper
     end
   end
 
-  # Nothing holds it, or it has the turn of its line.
+  # Nothing holds it, and it has the turn if there is a line.
   def on_its_way?(delivery)
-    case delivery.wait
-    when nil then delivery.pending?
-    when :turn then delivery.destination.turn_now? && first_in_line?(delivery)
-    end
+    return false unless delivery.pending? && delivery.wait.in?([ nil, :turn ])
+
+    !delivery.destination.line? || (delivery.destination.turn_now? && first_in_line?(delivery))
   end
 
   def next_try(delivery)

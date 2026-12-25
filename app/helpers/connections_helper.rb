@@ -107,7 +107,7 @@ module ConnectionsHelper
 
     # Words about a delivery, and the way to the flow behind it, which can show what it does with an event.
     def with_connection(delivery, words, event_id: nil)
-      safe_join [ words, " See ", link_to(delivery.connection.name, edit_connection_path(delivery.connection, event_id:)), "." ]
+      safe_join [ words.presence, safe_join([ "See ", link_to(delivery.connection.name, edit_connection_path(delivery.connection, event_id:)), "." ]) ].compact, " "
     end
 
     def wait_in_words(delivery)
@@ -117,11 +117,13 @@ module ConnectionsHelper
       when :paused then "Its connection is paused, so it waits until someone resumes it, or until the event is #{Event::KEPT_FOR.inspect} old."
       when :throttled then safe_join [ destination.name, " asked postie to wait until ", clock(destination.next_turn_at), "." ]
       when :down then safe_join [ destination.name, " has been down since ", clock(destination.failing_since), ". postie tries the oldest delivery every #{Destination::TRY_EVERY.inspect}, and sends the others once one gets through." ]
-      else safe_join [ ("#{destination.name} answers again. " if destination.catching_up?), wait.in?(%i[ burst retry ]) ? next_try_in_words(delivery, wait) : turn_in_words(delivery) ]
+      else safe_join [ ("#{destination.name} answers again." if destination.catching_up?), wait.in?(%i[ burst retry ]) ? next_try_in_words(delivery, wait) : turn_in_words(delivery) ].compact, " "
       end
     end
 
+    # Nil when its state says it.
     def turn_in_words(delivery)
+      return if delivery_status(delivery) == :on_its_way
       return "It is on its way." unless delivery.destination.line?
 
       ahead = delivery.ahead

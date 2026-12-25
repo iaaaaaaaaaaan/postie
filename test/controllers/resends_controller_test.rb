@@ -214,7 +214,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     post resends_path, params: { second: [ delivered.id ], event_id: event.id }
     follow_redirect!
 
-    assert_select ".list-item", /#deploys\s+Queued.*Sending…/m
+    assert_select ".list-item", /#deploys\s+On its way.*Sending…/m
     assert_equal 3, css_select(".list-item").size
     assert_select ".list-item", /Avery Stone \(one@example\.com\) sent the event once more at 14:03 UTC, after it had arrived\./
 
