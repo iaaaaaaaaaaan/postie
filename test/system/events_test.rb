@@ -28,10 +28,11 @@ class EventsTest < ApplicationSystemTestCase
       sources(:github).update!(name: LONG_NAME)
       event = sources(:github).events.create!(body: LONG_PAYLOAD, headers: { "x-signature" => "sha256=#{"ab" * 100}" })
       Delivery.statuses.each_key { |status| create_delivery event, ATTEMPTS.fetch(status, []), status:, last_error: ("Slack answered 404 #{LONG_NAME}" if status == "failed"), skip_reason: ("The #{LONG_NAME} case took this event and had no Send, so postie sent nothing." if status == "skipped") }
-      sources(:shop).events.create!(body: { list: [ "a" * 300 ] * 1000 }.to_json, headers: {})
+      event.deliveries.failed.each { it.update!(cause: Cause.behind(:setup, it.destination)) }
+      sources(:shop).events.create!(name: LONG_NAME, body: { list: [ "a" * 300 ] * 1000 }.to_json, headers: {})
 
       visit event_path(event)
-      assert_selector "h1", text: "Event #{event.id}"
+      assert_text "Event #{event.id}"
       assert_attempts_open
       assert_design "event #{label}", lacking: [ "controls", "scroll regions" ]
       find("summary", text: "3 earlier tries").click
@@ -39,7 +40,7 @@ class EventsTest < ApplicationSystemTestCase
       assert_design "event #{label}, earlier tries open", lacking: [ "controls", "scroll regions" ]
 
       visit event_path(sources(:shop).events.last)
-      assert_text "No connection sent this event."
+      assert_text "Nothing takes the events of shop yet."
       assert_text "Here are the first 128 KB of its 296 KB."
       assert_design "event #{label}, large and without deliveries", lacking: [ "controls", "scroll regions" ]
 
@@ -105,8 +106,9 @@ class EventsTest < ApplicationSystemTestCase
     assert_text '"pusher": {'
   end
 
-  test "the page of an event follows its deliveries, and leaves closed what a person closed" do
+  test "the page of an event follows its deliveries, and leaves closed what a person closed and open what they may read" do
     delivery = create_delivery(@event, [ BUSY ], status: :pending, next_attempt_at: 5.minutes.from_now)
+    failed = create_delivery(@event, [ { response_code: 404, response_body: "no_service" } ], status: :failed)
     sign_in_as users(:one)
     visit event_path(@event)
     assert_text "Next try: again in"
@@ -118,10 +120,11 @@ class EventsTest < ApplicationSystemTestCase
     assert_no_text "busy"
 
     delivery.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 200, response_body: "ok")
-    delivery.update!(status: :delivered)
+    [ delivery, failed ].each { it.update!(status: :delivered) }
 
     assert_selector "summary", text: "Slack answered 200", wait: CATCH_UP
     assert_no_text "Next try"
+    assert_text "no_service"
   end
 
   test "a person reads why an event did not go out, changes the rule, and the event still says why it did not" do
@@ -156,8 +159,8 @@ class EventsTest < ApplicationSystemTestCase
     end
 
     def assert_attempts_open
-      assert_text "There was no answer."
-      assert_text "Response 404"
+      assert_text "Slack did not answer in time."
+      assert_text "Response 404 Not Found"
       assert_text "[postie kept only the first 16 KB.]"
     end
 

@@ -22,16 +22,9 @@
 
   <ul class="line-ends">
     <%= render partial: "wire/delivery", collection: event.current_deliveries %>
-    <% if event.deliveries.empty? %>
-      <li class="line-end">
-        <% if event.held_back? %>
-          <%= ui_status :repeat, "A repeat, not sent again" %>
-        <% elsif event.source.connections.any? %>
-          <%= ui_status :not_connected, "Arrived before its connection" %>
-        <% else %>
-          <%= ui_status :not_connected %>
-        <% end %>
-      </li>
+    <% if event.current_deliveries.empty? %>
+      <% state = event.undelivered_state %>
+      <li class="line-end"><%= ui_status state, ("A repeat, not sent again" if state == :repeat) %></li>
     <% end %>
   </ul>
 </li>

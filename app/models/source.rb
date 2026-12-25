@@ -68,6 +68,26 @@ class Source < ApplicationRecord
     "Its next webhook would say again what sends to it." if name == "kind" && side.value.nil?
   end
 
+  # When a connection was last deleted that had been at this source, or nil. The deliveries of its events went with it, and only
+  # the change log still knows, also of a connection that somebody moved to another source before.
+  def lost_connection_at
+    Source.find_lost_connections [ self ] unless defined? @lost_connection_at
+    @lost_connection_at
+  end
+
+  # Reads that for all of these at once.
+  def self.find_lost_connections(sources)
+    return if sources.empty?
+
+    places = sources.map(&:change_place).uniq
+    connections = Change.at_each(places).where(subject_type: "Connection").distinct.pluck("place", :subject_id).group_by(&:first).transform_values { |rows| rows.map { "connection:#{it.last}" } }
+    last = Change.gone.at_each(places + connections.values.flatten).group("place").maximum(:updated_at)
+
+    sources.each { it.lost_connection_at = last.values_at(it.change_place, *connections[it.change_place]).compact.max }
+  end
+
+  attr_writer :lost_connection_at
+
   # What sends to the source, or nil until its first webhook says so.
   def sender
     Kind.find(kind)

@@ -1,7 +1,11 @@
-<%# locals: (title:, level: :h1, note: nil, middle: nil, actions: nil) -%>
-<%# The note is a few words that change beside the title, such as when the last event came. -%>
+<%# locals: (title:, level: :h1, detail: nil, back: nil, note: nil, facts: nil, middle: nil, actions: nil) -%>
+<%# The detail tells a thing apart from others of its name. The way back stands above the title, and what else is known in a
+    line below it. The note is a few words that change beside the title, such as when the last event came. -%>
 <header class="page-header">
-  <% heading = content_tag level, title, class: "page-title" %>
+  <% if back %>
+    <div class="page-header-back"><%= back %></div>
+  <% end %>
+  <% heading = content_tag level, detail ? safe_join([ tag.span(title), tag.span(detail, class: "page-title-detail") ], " ") : title, class: "page-title" %>
   <% if note %>
     <div class="page-header-name">
       <%= heading %>
@@ -10,6 +14,7 @@
   <% else %>
     <%= heading %>
   <% end %>
+  <%= render("ui/facts", facts:) if facts %>
   <%= middle %>
   <% if actions %>
     <div class="actions"><%= actions %></div>

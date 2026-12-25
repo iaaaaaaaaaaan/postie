@@ -1,0 +1,22 @@
+<%# locals: (event:) -%>
+<%# Why no delivery of the event is there, and what a person can do about it, if anything. A press sends it to each connection
+    of its source, so the words name them when there are more than one. What may have arrived goes again only after a question. -%>
+<% source, state = event.source, event.undelivered_state %>
+<% places = source.connections.with_ends.sort_by(&:id).map { it.destination.name } %>
+<% case state
+   when :repeat
+     words = [ "#{source.name} got the same id, #{event.sender_id}, within 7 days. This repeats ", original_of(event), "." ]
+     actions = ui_button("Send anyway", href: event_release_path(event), method: :post, icon: :destinations)
+   when :before_connection
+     words = "A connection sends what comes after it was made."
+     actions = ui_button("Send it now", href: event_release_path(event), method: :post, icon: :destinations)
+   when :connection_deleted
+     words = "A connection of #{source.name} was deleted after this event came, and its deliveries with it."
+     words += " Once there is another, you can send this event from here." if places.empty?
+     actions = render("events/release_dialog", event:, places:) if places.any?
+   else
+     words = "Nothing takes the events of #{source.name} yet. Once something does, you can send this event from here."
+   end
+   actions ||= ui_button("Send it somewhere", href: new_connection_path(source_id: source)) unless source.going? %>
+<%= render "ui/list_item", id: dom_id(event, :unsent), title: state == :connection_deleted ? "May have arrived" : "Not sent", status: ui_status(state),
+      body: safe_join([ *words, *(" This event would go to #{few_names places}." if places.many?) ]), actions:, data: WireHelper::STEADY_ROW %>

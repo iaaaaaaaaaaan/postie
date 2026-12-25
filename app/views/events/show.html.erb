@@ -1,32 +1,16 @@
-<% content_for :title, "Event #{@event.id}" %>
+<% content_for :title, [ event_title(@event), @event.summary.detail ].compact.join(" ") %>
 <%= shows dom_id(@event), dom_id(@event, :deliveries) %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
+<%= render "ui/page_header", title: event_title(@event), detail: @event.summary.detail, facts: event_facts(@event),
+      back: ui_back("Back to the wire", id: "back-to-wire", href: back_to_wire_path, data: { turbo_permanent: true, controller: "back", action: "turbo:click->back#follow" }) %>
 <%# Why a delivery waits is up to its destination and its connection, and the wire hears of those. %>
-<%= live_page (@event.ordered_deliveries.any?(&:pending?) ? :wire : @event), class: "stack" do %>
-  <div id="back-to-wire" data-turbo-permanent><%= ui_back "Back to the wire", href: back_to_wire_path, data: { controller: "back", action: "turbo:click->back#follow" } %></div>
-  <%= render "ui/page_header", title: "Event #{@event.id}" %>
-  <p class="note line-words">
-    <strong><%= @event.source.name %></strong>
-    <span><%= @event.summary.title %></span>
-    <% if @event.summary.detail %>
-      <span class="line-detail"><%= @event.summary.detail %></span>
-    <% end %>
-  </p>
-
+<%= live_page (@event.ordered_deliveries.any?(&:pending?) ? :wire : @event), id: dom_id(@event, :live), class: "stack event" do %>
   <%= turbo_frame_tag @event, target: "_top", class: "stack" do %>
-    <%= render "ui/attributes", items: {
-          time_label("Received") => received_at(@event),
-          "Source" => link_to(@event.source.name, source_path(@event.source)),
-          "Size" => number_to_human_size(@event.size)
-        } %>
-    <%= render "events/arrival", event: @event %>
-    <%= render "events/deliveries", event: @event, deliveries: @event.ordered_deliveries %>
+    <%# In a row of a table, where the page has no header. %>
+    <%= render "ui/facts", facts: event_facts(@event) if turbo_frame_request? %>
+    <%= render "events/deliveries", event: @event %>
     <%= render "events/payload", event: @event %>
-    <% if @event.headers.any? %>
-      <%= render "ui/panel", title: "Headers" do %>
-        <%= render "ui/attributes", items: @event.headers.sort %>
-      <% end %>
-    <% end %>
+    <%= render "events/headers", event: @event %>
   <% end %>
 <% end %>

@@ -14,8 +14,8 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     2.times { |number| Connection.create!(source: @source, destination: Destination::Slack.create!(name: number, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
 
     get event_path(@repeat)
-    assert_select ".alert", /A repeat, not sent again\. github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\./
-    assert_select "a[href=?]", event_path(@original), "Open event #{@original.id}"
+    assert_select ".list-item", /Not sent\s+Repeat\s+github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\. This event would go to 0 and 1\./
+    assert_select "a[href=?]", event_path(@original), "event #{@original.id}"
 
     press "Send anyway"
     assert_redirected_to @repeat
@@ -30,19 +30,76 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, @repeat.deliveries.count
   end
 
-  test "a person sends an event that came before its connection, from the wire" do
+  test "a person sends an event that came before its connection, from the wire and from its page" do
     post event_release_path(@original), headers: { "Referer" => "http://#{host}/" }
     assert_redirected_to root_path
     assert_equal "github has no connection that can send it.", flash[:alert]
 
     Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
-    post event_release_path(@original)
+    get event_path(@original)
+    assert_select ".list-item", /Not sent\s+Arrived before its connection/
+    press "Send it now"
     assert_redirected_to @original
     assert_equal "Sent event #{@original.id} to 1 connection.", flash[:notice]
 
     post event_release_path(@original)
     assert_equal "postie sent this event already.", flash[:alert]
     assert_equal [ @original ], Delivery.all.map(&:event)
+  end
+
+  test "an event that lost its connection may have arrived, so it goes again only after a question" do
+    slack = ->(name) { Connection.create!(source: @source, destination: Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
+    {
+      "the connection" => ->(old) { old.destroy! },
+      "its destination" => ->(old) { old.destination.destroy! },
+      "the connection, at another source by then" => ->(old) { old.update!(source: sources(:shop)) && old.destroy! }
+    }.each do |what, delete|
+      old = slack["old"]
+      event = @source.receive(Webhook.new(body: "{}"))
+      Current.set(actor: users(:one)) { delete[old] }
+      get event_path(event)
+      assert_select ".list-item", /May have arrived\s+Connection deleted\s+A connection of github was deleted after this event came, and its deliveries with it\. Once there is another, you can send this event from here\.\s+Send it somewhere\z/, what
+
+      new = slack["new"]
+      get event_path(event)
+      assert_equal [ "Send it now…" ], css_select(".list-actions button").reject { it.ancestors("dialog").any? }.map { it.text.squish }, what
+      assert_select "dialog", /Send it to new\?.*If new has it already, it gets it twice\./m, what
+      press "Send it now"
+      assert_equal "Sent event #{event.id} to 1 connection.", flash[:notice], what
+      assert_equal [ new ], event.deliveries.map(&:connection), what
+
+      Current.set(actor: users(:one)) { new.destroy! }
+    end
+  end
+
+  test "only a deletion that happened after an event came speaks of its deliveries" do
+    connect = -> { Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello")) }
+    Current.set(actor: users(:one)) { connect.call.destroy! }
+    event = travel(1.minute) { @source.receive(Webhook.new(body: "{}")) }
+    taken_back = connect.call
+    Current.set(actor: users(:one)) { taken_back.delete_later }
+    Change::Undo.new(Change.last, by: users(:one)).run
+
+    travel 2.minutes
+    get event_path(event)
+
+    assert_select ".list-item", /Not sent\s+Arrived before its connection\s+A connection sends what comes after it was made\.\s+Send it now\z/
+  end
+
+  test "a repeat that a person sent anyway goes again once its connection was deleted" do
+    connect = -> { Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello")) }
+    old = connect.call
+    post event_release_path(@repeat)
+    Current.set(actor: users(:one)) { old.destroy! }
+    connect.call
+
+    get event_path(@repeat)
+    assert_select ".list-item", /May have arrived\s+Connection deleted/
+    press "Send it now"
+
+    assert_equal "Sent event #{@repeat.id} to 1 connection.", flash[:notice]
+    post event_release_path(@repeat)
+    assert_equal [ "postie sent this event already.", 1 ], [ flash[:alert], @repeat.deliveries.count ]
   end
 
   test "a repeat without a connection stays held back" do
@@ -58,7 +115,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(@repeat)
 
-    assert_select ".alert", /This repeats event #{@original.id}, which is gone\./
+    assert_select ".list-item", /This repeats event #{@original.id}, which is gone\./
     assert_select "a[href=?]", event_path(@original.id), count: 0
   end
 end

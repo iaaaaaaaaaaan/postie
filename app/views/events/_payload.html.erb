@@ -1,9 +1,16 @@
 <%# locals: (event:) -%>
-<% if event.shown_whole? %>
-  <%= render "ui/code_block", title: "Payload", code: pretty_payload(event) %>
-<% else %>
-  <%= render "ui/alert", tone: :info, title: "This payload is large",
-        body: "Here are the first #{number_to_human_size Event::Wired::SHOWN} of its #{number_to_human_size event.body_size}. The download has all of it." %>
-  <%= render "ui/code_block", title: "Start of the payload", code: pretty_payload(event) %>
+<% download = ui_button("Download", href: event_body_path(event), icon: :download, size: :sm, aria: { label: "Download the raw payload" }, data: { turbo: false }) %>
+<%= render "ui/panel", title: "Payload", id: dom_id(event, :payload), actions: render("ui/copy", of: "the payload") { download },
+      data: { live_target: "line", controller: "clipboard", action: "turbo:before-cache@window->clipboard#clear" } do %>
+  <div class="stack">
+    <% reading = SourcesHelper::READINGS[event.read_as] %>
+    <% cut = "Here are the first #{number_to_human_size Event::Wired::SHOWN} of its #{number_to_human_size event.body_size}. The download has all of it." unless event.shown_whole? %>
+    <%= tag.p [ reading, cut ].compact.join(" "), class: "note" if reading || cut %>
+    <pre><code data-clipboard-target="source"><%= pretty_payload(event) %></code></pre>
+    <% if reading %>
+      <%= render "ui/disclosure", title: "The body as it came", id: dom_id(event, :raw) do %>
+        <%= render "ui/code_block", title: event.raw_start.size > Event::Wired::RAW_SHOWN ? "Its first 10,000 characters" : "Body", code: event.raw_start.first(Event::Wired::RAW_SHOWN) %>
+      <% end %>
+    <% end %>
+  </div>
 <% end %>
-<div><%= ui_button "Download the raw payload", href: event_body_path(event), icon: :download, data: { turbo: false } %></div>

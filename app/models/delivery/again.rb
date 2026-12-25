@@ -101,6 +101,18 @@ module Delivery::Again
       end
   end
 
+  # A person sent it again, and nothing holds it up.
+  def going_again?
+    return @going_again if defined? @going_again
+
+    @going_again = pending? && resent_at? && resend_of_id.nil? && !tried? && (wait.nil? || (wait == :turn && before_in_line.none?))
+  end
+
+  # Of what a person sent again, the first try since then.
+  def first_try_again
+    attempts.find { it.sent_at >= resent_at } if resent_at? && resend_of_id.nil?
+  end
+
   # A try went out and no answer came, so its message can be there all the same. It goes again under its own ID for that.
   def answer_lost?
     attempts.any?(&:answer_lost?)

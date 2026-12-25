@@ -63,9 +63,10 @@ class Event < ApplicationRecord
     headers["user-agent"] == Source::Intake::SAMPLED_BY
   end
 
-  # Sends an event that came before its source had a connection, once. Returns how many connections took it.
+  # Sends an event that has no delivery, because it came before its source had a connection or lost the one that it had. Not
+  # one that is there already, or on its way. Returns how many connections took it.
   def send_late
-    with_lock { repeat? || deliveries.exists? ? 0 : deliver_later }
+    with_lock { held_back? || deliveries.exists? ? 0 : deliver_later }
   end
 
   # What a transform reads. The editor gets the same JSON as the server.

@@ -134,10 +134,12 @@ module WireHelper
     end
   end
 
-  # A row stays under the pointer while the page reads itself again, and as high as it was after a press in it. The page says its
-  # name when it asks what became of it, for what it is about can be gone by then.
+  # A row stays under the pointer while the page reads itself again, and as high as it was after a press in it.
+  STEADY_ROW = { live_target: "row", controller: "steady", action: "turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep" }.freeze
+
+  # The page says its name when it asks what became of it, for what it is about can be gone by then.
   def need_row(need, title:, **options, &)
-    data = { live_target: "row", name: need_name(need), controller: "steady", action: "turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep" }
+    data = { **STEADY_ROW, name: need_name(need) }
 
     render "ui/list_item", id: need_id(need), title: tag.h3(title), status: need_status(need), data:, **options, &
   end
@@ -223,7 +225,7 @@ module WireHelper
   end
 
   def line_status(event)
-    event.state || (event.held_back? ? :repeat : :not_connected)
+    event.state || event.undelivered_state
   end
 
   # What sets an event apart from its neighbors.

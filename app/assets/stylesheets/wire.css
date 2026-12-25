@@ -1,7 +1,8 @@
 @layer components {
-  /* As wide as a line of an event is easy to follow. Wider windows stay empty at the right, and the title at its place. */
+  /* As wide as a line of an event is easy to follow, on the wire and on the page of the event. Wider windows stay empty at the
+     right, and the title at its place. */
   .wire,
-  .shell-main:has(> .page-header + .wire) {
+  .shell-main:has(> .page-header + :is(.wire, .event)) {
     grid-template-columns: minmax(0, calc(var(--space-768) + var(--space-224) + var(--space-160)));
   }
 

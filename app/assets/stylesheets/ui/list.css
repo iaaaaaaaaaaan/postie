@@ -101,7 +101,7 @@
 
     /* The row says the whole name that such a button has in it. */
     .button {
-      max-inline-size: var(--space-240);
+      max-inline-size: min(var(--space-240), 100%);
 
       & > span {
         overflow: hidden;
@@ -116,17 +116,15 @@
     }
   }
 
-  /* In a row that is news of its own, the buttons have one order at every width. */
-  .list-item:has(h3) {
-    .list-body {
-      max-inline-size: var(--space-768);
-    }
+  .list-item:has(h3) .list-body {
+    max-inline-size: var(--space-768);
+  }
 
-    .list-actions {
-      flex-flow: row wrap;
-      align-items: start;
-      justify-content: start;
-    }
+  /* In a row that is news of its own, and in one with buttons and dots, the buttons have one order at every width. */
+  .list-item:is(:has(h3), :has(.list-actions > .menu:not(:only-child))) .list-actions {
+    flex-flow: row wrap;
+    align-items: start;
+    justify-content: start;
   }
 
   /* What is known of an item: short names and values that share a line where they fit. */
@@ -177,6 +175,10 @@
       flex-flow: row wrap;
       grid-area: 1 / 2;
       margin-block-start: 0;
+
+      .button {
+        max-inline-size: var(--space-240);
+      }
     }
 
     /* Words that end a row are as far from its line as the name is. So is all that ends a row that is news of its own. */

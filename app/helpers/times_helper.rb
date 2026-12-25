@@ -6,6 +6,7 @@ module TimesHelper
     second: "%T",
     millisecond: "%T.%L",
     date_and_minute: "%d %b %H:%M",
+    day_and_second: "%d %b %T",
     date_and_second: "%Y-%m-%d %T",
     day: "%b %-d",
     long_day: "%B %-d",
@@ -19,6 +20,11 @@ module TimesHelper
 
   def words_of_time(time, format)
     local_time(time).strftime(FORMATS.fetch(format))
+  end
+
+  # A time without a label, with its date.
+  def dated(time)
+    shown_time(time) { "#{words_of_time(time, :date_and_second)}#{" UTC" if shows_utc?}" }
   end
 
   # A time in a sentence. It has no date when it is today.

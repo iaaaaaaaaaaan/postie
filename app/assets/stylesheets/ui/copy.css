@@ -1,0 +1,30 @@
+@layer components {
+  .copy {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--gap-item);
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+
+  /* On a phone the head of a panel has no room for the words beside two buttons. They stand below, and move neither. */
+  @media (width < 768px) {
+    .panel-header > .actions > .copy {
+      position: relative;
+
+      [role="status"] {
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline-end: 0;
+        background: var(--color-raised);
+      }
+    }
+  }
+
+  @media (scripting: none) {
+    .copy-button {
+      display: none;
+    }
+  }
+}

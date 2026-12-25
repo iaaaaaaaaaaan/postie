@@ -1,0 +1,7 @@
+<%# locals: (facts:) -%>
+<%# What a person knows without a label, such as a time and a size, in one line. -%>
+<p class="facts">
+  <% facts.each do |fact| %>
+    <span><%= fact %></span>
+  <% end %>
+</p>

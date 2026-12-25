@@ -137,6 +137,15 @@ class WireTest < ActiveSupport::TestCase
     assert_equal one, count.call
   end
 
+  test "lines ask the database as often why nothing went out for the events of many sources as for one" do
+    count = -> { queries_of { Wire.new.lines.each(&:undelivered_state) } }
+    receive_event(@github)
+    one = count.call
+    3.times { receive_event(Source.create!(name: "source #{it}")) }
+
+    assert_equal one, count.call
+  end
+
   test "sources have the number of their events, up to a limit, and whether they are connected" do
     connect(@shop)
     3.times { receive_event(@github) }

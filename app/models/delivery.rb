@@ -56,7 +56,7 @@ class Delivery < ApplicationRecord
 
   # How many due deliveries the destination gets before this one, in its line.
   def ahead
-    Delivery.waiting.due.where(connection: destination.connections, id: ...id).count
+    before_in_line.count
   end
 
   # How many others went out in the same message. They were delivered at the same moment.
@@ -95,6 +95,10 @@ class Delivery < ApplicationRecord
   end
 
   protected
+    def before_in_line
+      Delivery.waiting.due.where(connection: destination.connections, id: ...id)
+    end
+
     def run
       return fail_for(:outage, GAVE_UP) if give_up_at.past?
       return run_bundle if bundle_at && connection.bundles?

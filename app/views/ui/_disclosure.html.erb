@@ -1,5 +1,6 @@
-<%# locals: (title:, open: false) -%>
-<%= tag.details class: "disclosure", open: do %>
+<%# locals: (title:, open: false, id: nil) -%>
+<%# With an id it is the same one when the page reads itself again, and stays as a person left it, whatever changes around it. -%>
+<%= tag.details class: "disclosure", id:, open: do %>
   <summary>
     <%= ui_icon :chevron_right %>
     <span class="disclosure-title"><%= title %></span>

@@ -1,6 +1,6 @@
 (() => {
-  // Title, title of an empty page, section, words, button, strong words, code, state, tag or small title.
-  const TEXT_STYLES = [ "24px 600 sans", "20px 600 sans", "16px 600 sans", "14px 400 sans", "14px 500 sans", "14px 600 sans", "13px 400 mono", "12px 500 sans" ]
+  // Title, what tells its thing apart, title of an empty page, section, words, button, strong words, code, state, tag or small title.
+  const TEXT_STYLES = [ "24px 600 sans", "16px 400 mono", "20px 600 sans", "16px 600 sans", "14px 400 sans", "14px 500 sans", "14px 600 sans", "13px 400 mono", "12px 500 sans" ]
   const TOUCH_FIELD_STYLES = [ "16px 400 sans", "16px 400 mono" ]
   const CONTROLS = "input:not([type=hidden]), select, textarea"
   const TOGGLES = "[type=checkbox], [type=radio]"
@@ -10,6 +10,7 @@
   const READING_MINIMUM = 13
   const FIELD_HEIGHTS = { mouse: [ 28, 36 ], touch: [ 44 ] }
   const LINES_APART = 8
+  const WAY_BACK = 28
   const GRID = 4
   const INSETS = [ 2, 4, 8, 12, 16 ]
   const BESIDE = 16
@@ -229,14 +230,16 @@
     if (width <= around.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)) fail(element, `breaks its words into lines of ${Math.round(box.width)}px, and has room for all of its ${Math.round(width)}px, so give the button that room`)
   }
 
-  // The title of a page stands at one place, whatever is beside or below it. The pages that are not listed here have a title of
-  // another kind so far: a scene stands in the middle, the editor fills the window, and an event has the way back above it.
+  // The title of a page stands at one place, whatever is beside or below it, and lower by one line where the way back is above
+  // it. The pages that are not listed here have a title of another kind so far: a scene stands in the middle, and the editor
+  // fills the window.
   const main = document.querySelector(".shell-main")
-  for (const element of visible(".shell-main h1.page-title:not(.beacon *, .editor *, :has(.link-back) ~ * *)")) {
+  for (const element of visible(".shell-main h1.page-title:not(.beacon *, .editor *)")) {
     const { left, top } = main.getBoundingClientRect(), { paddingLeft, paddingTop } = style(main)
-    const line = element.closest(".page-header").getBoundingClientRect(), edge = left + parseFloat(paddingLeft), start = top + parseFloat(paddingTop)
+    const header = element.closest(".page-header"), back = header.querySelector(".link-back")
+    const line = (back ? element : header).getBoundingClientRect(), edge = left + parseFloat(paddingLeft), start = top + parseFloat(paddingTop) + (back ? WAY_BACK : 0)
     if (Math.abs(element.getBoundingClientRect().left - edge) > 0.5) fail(element, `is a title that starts ${Math.round(element.getBoundingClientRect().left - edge)}px from the edge that all pages share`)
-    if (Math.abs(line.top - start) > 0.5 || line.height < heights.at(-1) - 0.5) fail(element, `is a title in a line ${Math.round(line.height)}px high that starts ${Math.round(line.top - start)}px below the top of the page, and all titles stand in the first ${heights.at(-1)}px`)
+    if (Math.abs(line.top - start) > 0.5 || line.height < heights.at(-1) - 0.5) fail(element, `is a title in a line ${Math.round(line.height)}px high that starts ${Math.round(line.top - start)}px from the place that all titles have, which is ${heights.at(-1)}px high`)
   }
   const apart = (a, b) => Math.hypot(...Object.values(between(a, b)).map(gap => Math.max(gap, 0)))
 

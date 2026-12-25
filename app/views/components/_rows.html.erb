@@ -20,6 +20,13 @@
         <%= render "ui/code_block", title: "Response 503", code: "busy" %>
       <% end %>
     <% end %>
+    <%= render "ui/list_item", title: "#deploys", status: ui_status(:failed),
+          actions: safe_join([ ui_button("Edit #deploys", variant: :primary), ui_button("Send again", icon: :destinations),
+            render("ui/menu", title: "More for #deploys", more: true, align: :end, items: [ { label: "Mark as not needed" } ]) ]) do %>
+      <%= render "ui/disclosure", title: "Slack answered 404" do %>
+        <%= render "ui/code_block", title: "Response 404", code: "no_service" %>
+      <% end %>
+    <% end %>
     <%= render "ui/list_item", title: "Jun Park", status: ui_status(:active),
           actions: render("ui/menu", title: "Actions for Jun Park", more: true, align: :end, items: [ { label: "Edit handles", href: components_explorer_path } ]) %>
     <%= render "ui/list_item", title: link_to(long_text, "#"), subtitle: "Generic webhook", status: ui_status(:failing, "Failing · 3 failed"), body: long_url, actions: ui_button("Send all 3 again") %>

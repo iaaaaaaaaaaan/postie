@@ -74,6 +74,10 @@
     line-height: var(--line-code);
   }
 
+  pre {
+    white-space: pre-wrap;
+  }
+
   a {
     color: var(--color-accent-text);
   }

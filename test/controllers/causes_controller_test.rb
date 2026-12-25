@@ -601,6 +601,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the wire asks the database as often for 300 failures of a cause as for 3" do
+    Event.delete_all # An event without a delivery takes two queries more, for as long as it is among the lines.
     few = queries { 3.times { receive_event(@github, { @deploys => :failed }) } }
     many = queries { 97.times { receive_event(@github, { @deploys => :failed }) } }
 

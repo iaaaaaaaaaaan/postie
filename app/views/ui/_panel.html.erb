@@ -1,5 +1,5 @@
-<%# locals: (title: nil, actions: nil, footer: nil) -%>
-<section class="surface panel">
+<%# locals: (title: nil, actions: nil, footer: nil, id: nil, data: {}) -%>
+<%= tag.section class: "surface panel", id:, data: do %>
   <% if title || actions %>
     <header class="panel-header">
       <% if title %>
@@ -16,4 +16,4 @@
   <% if footer %>
     <footer class="panel-footer"><%= footer %></footer>
   <% end %>
-</section>
+<% end %>

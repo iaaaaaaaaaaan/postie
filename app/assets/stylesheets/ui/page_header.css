@@ -13,7 +13,7 @@
     }
 
     /* The line under a title belongs to the title. */
-    &:has(+ .newest-change > .last-change, + .line-words) {
+    &:has(+ .newest-change > .last-change) {
       margin-block-end: calc(var(--gap-item) - var(--gap-group));
     }
 
@@ -24,6 +24,28 @@
 
     &:has(> .page-header-name) {
       align-items: start;
+    }
+
+    /* The next box is further from them than they are from each other. */
+    &:has(> .facts) {
+      margin-block-end: calc(var(--gap-section) - var(--gap-group));
+    }
+
+    & > .facts {
+      flex: 0 0 100%;
+    }
+  }
+
+  /* A line of words however large the link is to tap, so a title below one is lower by the same on every page. The arrow, and
+     not the room around it, begins where the title does. */
+  .page-header-back {
+    display: grid;
+    flex: 0 0 100%;
+    margin-block: calc((var(--line-md) - var(--target-min)) / 2);
+    margin-inline-start: calc(var(--space-4) * -1);
+
+    & ~ .page-title {
+      padding-block: calc((var(--control-md) - var(--line-2xl)) / 2);
     }
   }
 

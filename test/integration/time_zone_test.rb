@@ -31,11 +31,11 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "Asia/Seoul" => [ "Received", "2026-12-20 03:30:00", "Sunday, December 20, 2026 at 3:30:00 AM KST", "03:31", "18 Dec 21:00", "00:00 on December 27" ],
-    "America/New_York" => [ "Received", "2026-12-19 13:30:00", "Saturday, December 19, 2026 at 1:30:00 PM EST", "13:31", "18 Dec 07:00", "10:00 on December 26" ],
-    "Asia/Calcutta" => [ "Received", "2026-12-20 00:00:00", "Sunday, December 20, 2026 at 12:00:00 AM IST", "00:01", "18 Dec 17:30", "20:30 on December 26" ],
-    nil => [ "Received (UTC)", "2026-12-19 18:30:00", "Saturday, December 19, 2026 at 6:30:00 PM UTC", "18:31 UTC", "18 Dec 12:00 UTC", "15:00 UTC on December 26" ]
-  }.each do |zone, (label, received, full, today, earlier, works_until)|
+    "Asia/Seoul" => [ "2026-12-20 03:30:00", "Sunday, December 20, 2026 at 3:30:00 AM KST", "03:31", "18 Dec 21:00", "00:00 on December 27" ],
+    "America/New_York" => [ "2026-12-19 13:30:00", "Saturday, December 19, 2026 at 1:30:00 PM EST", "13:31", "18 Dec 07:00", "10:00 on December 26" ],
+    "Asia/Calcutta" => [ "2026-12-20 00:00:00", "Sunday, December 20, 2026 at 12:00:00 AM IST", "00:01", "18 Dec 17:30", "20:30 on December 26" ],
+    nil => [ "2026-12-19 18:30:00 UTC", "Saturday, December 19, 2026 at 6:30:00 PM UTC", "18:31 UTC", "18 Dec 12:00 UTC", "15:00 UTC on December 26" ]
+  }.each do |zone, (received, full, today, earlier, works_until)|
     test "sentences and tables have the times of #{zone || "UTC, and say so, without a zone"}, and the full time on hover" do
       connection = connect(@github, "#deploys")
       event, = 2.times.map { receive_event(@github, { connection => :failed }, at: Time.utc(2026, 12, 19, 18, 30)) }
@@ -50,8 +50,7 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
         assert_select ".list-item input[name=failed_until][value='2026-12-19T18:45:00.000000Z']"
 
         get event_path(event)
-        assert_equal [ label, received ], css_select("dl > div").first.css("dt, dd").map(&:text)
-        assert_equal [ full, "2026-12-19T18:30:00Z" ], css_select("dl time").first.then { [ it["title"], it["datetime"] ] }
+        assert_equal [ received, full, "2026-12-19T18:30:00Z" ], css_select(".facts time").sole.then { [ it.text, it["title"], it["datetime"] ] }
         assert_select ".list-item", /sent it again at #{today}\./
         assert_equal zone.nil?, css_select(".panel-footer").text.include?("Times are UTC.")
 
@@ -93,7 +92,7 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
     event = receive_event(@github)
 
     { "Asia/Calcutta" => "Asia/Kolkata", "Asia/Saigon" => "Asia/Ho_Chi_Minh", "Europe/Kiev" => "Europe/Kyiv", "America/Buenos_Aires" => "America/Argentina/Buenos_Aires" }.each do |names|
-      older, newer = names.map { |name| from(name) { get event_path(event) } && css_select("dl time").first.to_h }
+      older, newer = names.map { |name| from(name) { get event_path(event) } && css_select(".facts time").first.to_h }
       assert_equal newer, older
       assert_not_includes older["title"], "UTC", "#{names.first} is no zone here."
     end
