@@ -217,7 +217,15 @@ class Watch::RequestTest < ActiveSupport::TestCase
     closed = TCPServer.new("127.0.0.1", 0).then { |server| server.addr[1].tap { server.close } }
 
     assert_equal "postie could not connect to the server.", assert_raises(Watch::Unreadable) { answer_of("http://127.0.0.1:#{closed}") }.message
+  end
+
+  # The system says so itself here, since a real look-up can take longer than postie waits.
+  test "nobody has the name" do
+    TCPSocket.define_singleton_method(:open) { |*| raise Socket::ResolutionError, "getaddrinfo(3): Name or service not known" }
+
     assert_equal "postie found no server with this name.", assert_raises(Watch::Unreadable) { answer_of("http://nobody.invalid") }.message
+  ensure
+    TCPSocket.singleton_class.remove_method(:open)
   end
 
   private
