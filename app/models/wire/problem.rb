@@ -1,25 +1,32 @@
 # An unsettled cause on the wire, with how many deliveries failed for it and how many of them are on their way again. What
 # waits for a paused connection is not on its way, and the row of that connection says so.
 class Wire::Problem
-  attr_reader :cause, :failed, :going
+  attr_reader :cause, :failed, :going, :newest
   delegate :target, to: :cause
 
   # How many sources a row names.
   NAMED = 3
 
-  # Oldest first, which no new failure changes: a row that moves takes its button from under the pointer.
+  # Oldest first, which no new failure changes: a row that moves takes its button from under the pointer. The failures can leave
+  # while a page is made of them, such as after a press on Send, so the first and the last one are read here too, by their IDs,
+  # whatever became of them. Without the last one, somebody deleted them all.
   def self.all
     causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).to_a
-    counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status, :connection_id).count
-      .group_by { |(cause_id, status, _), _| [ cause_id, status ] }.transform_values { |some| some.to_h { |(*, connection_id), count| [ connection_id, count ] } }
+    counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status, :connection_id)
+      .pluck(:cause_id, :status, :connection_id, Arel.sql("count(*)"), Arel.sql("min(deliveries.id)"), Arel.sql("max(deliveries.id)"))
+    ends = Delivery.where(id: counts.select { it.second == "failed" }.flat_map { it.last(2) }).index_by(&:id)
 
-    causes.map { new(cause: it, failed: counts.fetch([ it.id, "failed" ], {}), going: counts.fetch([ it.id, "pending" ], {})) }
-      .select(&:state).sort_by { it.cause.id }
+    causes.map { |cause|
+      failed, going = %w[ failed pending ].map { |status| counts.select { it.first(2) == [ cause.id, status ] } }
+      oldest, newest = ends.values_at(failed.map(&:fifth).min, failed.map(&:last).max)
+
+      new(cause:, failed: newest ? failed.sum(&:fourth) : 0, failing: failed.map(&:third), oldest:, newest:, going: going.sum(&:fourth))
+    }.select(&:state).sort_by { it.cause.id }
   end
 
-  # Both by the ID of the connection.
-  def initialize(cause:, failed:, going:)
-    @cause, @failed, @going, @failing = cause, failed.values.sum, going.values.sum, failed.keys
+  # The IDs in `failing` are those of the connections.
+  def initialize(cause:, failed:, failing:, oldest:, newest:, going:)
+    @cause, @failed, @failing, @oldest, @newest, @going = cause, failed, failing, oldest, newest, going
   end
 
   # Nil when it is over, and the next look for such causes will settle it, or when the rest waits for a paused connection.
@@ -63,18 +70,12 @@ class Wire::Problem
     @out_of_memory ||= cause.deliveries.failed.where(last_error: Transform::OUT_OF_MEMORY).count
   end
 
-  # The newest failure says best what is wrong now.
-  def newest
-    return @newest if defined? @newest
-
-    @newest = cause.deliveries.failed.order(id: :desc).first
-  end
-
   # When the first of those that failed came in.
   def oldest_at
-    cause.deliveries.failed.order(:id).pick(:created_at)
+    (@oldest || newest).created_at
   end
 
+  # The newest failure says best what is wrong now.
   def newest_attempt
     return @newest_attempt if defined? @newest_attempt
 

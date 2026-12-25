@@ -482,6 +482,10 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     again = receive_event(@github, { @deploys => :retrying })
     get root_path
     assert_equal [ [ "github to #deploys", "Retrying · 1 held" ] ], rows.map { [ it.at_css("h3").text, it.at_css(".badge").text ] }, "it does not deliver any more"
+    @deploys.destination.update_columns(health: "throttled", next_turn_at: 1.minute.from_now)
+    get root_path
+    assert_empty rows, "it takes nothing for a while"
+    @deploys.destination.update_columns(health: "up", next_turn_at: nil)
     again.deliveries.destroy_all
     get root_path
     assert_equal [ "#deploys delivers again" ], rows.map { it.at_css("h3").text }

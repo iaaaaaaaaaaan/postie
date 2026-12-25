@@ -104,7 +104,7 @@ module CausesHelper
     when :large then "Another try gets the same result, so postie makes none."
     when :over then "Nothing of it is left to send."
     when :checking then "A check runs already."
-    when :paused then "#{cause.failing_connections.one? ? "#{cause.failing_connections.sole.name} is" : "Every connection of these is"} paused, and nothing goes out until someone resumes it."
+    when :paused then "#{cause.failing_connections.to_a.then { it.one? ? "#{it.sole.name} is" : "Every connection of these is" }} paused, and nothing goes out until someone resumes it."
     when :throttled then safe_join [ cause.target.name, " asked postie to wait until ", clock(cause.target.next_turn_at), ". Send #{cause.deliveries.failed.one? ? "it" : "them"} after that." ]
     end
   end

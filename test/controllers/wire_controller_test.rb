@@ -902,6 +902,20 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "<Status>", nil, [ "Nothing here needs you any more." ], [] ], rows_in(gone).last
   end
 
+  test "failures that leave while the wire is read, as after a press on Send, are no error" do
+    connection = connect(@github, "eng")
+    receive_event(@github, { connection => :delivered }) # past the first message
+    2.times { receive_event(@github, { connection => :failed }) }
+
+    { sent: -> { Delivery.failed.update_all(status: "pending") }, deleted: -> { Delivery.delete_all } }.each do |what, leave|
+      as_partial_starts("wire/_needs.", leave) { get root_path }
+
+      assert_response :success, what
+      assert_equal [ [ "eng does not take what postie sends", "2 failed" ] ], rows.map { it.first(2) }
+      Delivery.where.not(cause: nil).update_all(status: "failed")
+    end
+  end
+
   test "a row that a person is in stays one of the five, however many come before it" do
     deploys, watches = connect(@github, "deploys"), 6.times.map { watching("Feed #{it}", failures: 1) }
     receive_event(@github, { deploys => :delivered }) # past the first message
