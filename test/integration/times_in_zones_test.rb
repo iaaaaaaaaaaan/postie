@@ -3,7 +3,7 @@ require "test_helpers/delivery_test_helper"
 require "test_helpers/endpoint_test_helper"
 
 # A person reads each time in the zone that their browser says, and what is data is in UTC in every zone.
-class TimeZoneTest < ActionDispatch::IntegrationTest
+class TimesInZonesTest < ActionDispatch::IntegrationTest
   include DeliveryTestHelper, EndpointTestHelper
 
   ZONES = [ "Asia/Seoul", "America/New_York", "Asia/Calcutta" ]
