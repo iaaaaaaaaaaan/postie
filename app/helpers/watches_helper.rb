@@ -24,6 +24,10 @@ module WatchesHelper
     watch.next_look_at.past? ? "Now" : shown_time(watch.next_look_at, :date_and_second)
   end
 
+  def next_look_in_words(watch)
+    "postie checks the URL again #{watch.next_look_at.past? ? "now" : "in #{span watch.next_look_at - Time.current}"}."
+  end
+
   # After failures, or because the other side asked for it.
   def waits_longer?(watch, last_look)
     watch.failing? && watch.next_look_at - last_look.created_at > watch.every.minutes + 1.minute

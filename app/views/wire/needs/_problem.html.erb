@@ -1,0 +1,19 @@
+<%# locals: (problem:, lead:) -%>
+<% cause, name = problem.cause, problem.target.name %>
+<% actions = capture do %>
+  <% if place = cause.editable %>
+    <%= ui_button cause.destination ? "Edit #{name}" : "Edit the connection", href: edit_polymorphic_path(place), variant: lead && problem.first_press == :repair ? :primary : :secondary %>
+  <% end %>
+  <% if problem.checking? %>
+    <%= ui_button sending_label(problem), icon: :destinations, disabled: true %>
+  <% elsif problem.obstacle == :paused %>
+    <%= problem_resume problem %>
+  <% elsif problem.obstacle.nil? %>
+    <%= ui_button send_rest_label(problem), href: cause_check_path(cause), method: :post, icon: :destinations, variant: lead && problem.first_press == :send ? :primary : :secondary,
+          data: { turbo_submits_with: ui_icon(:destinations) + tag.span(sending_label(problem)), turbo_action: "replace" } %>
+  <% end %>
+  <%= render "causes/more", problem: problem if problem.failed.positive? %>
+<% end %>
+
+<%= need_row problem, title: problem_title(problem),
+      **(problem.state == :going ? { body: tag.span(going_in_words(problem), role: "status") } : { body: problem_answer(problem), note: problem_note(problem), actions: }) %>

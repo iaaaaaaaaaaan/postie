@@ -1,0 +1,4 @@
+<%# locals: (resumed:) -%>
+<% connection, backlog = resumed.connection, resumed.health.backlog %>
+<%= need_row resumed, title: link_to(connection.name, edit_connection_path(connection)),
+      body: tag.span(safe_join([ "Resumed #{ago resumed.at}.", hold_status(connection, backlog)&.fetch(:words) || flow_in_words(connection) ], " "), role: "status") %>

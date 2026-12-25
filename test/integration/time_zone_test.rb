@@ -40,14 +40,14 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
       connection = connect(@github, "#deploys")
       event, = 2.times.map { receive_event(@github, { connection => :failed }, at: Time.utc(2026, 12, 19, 18, 30)) }
       event.deliveries.sole.update!(resent_at: Time.utc(2026, 12, 19, 18, 31), resent_by: users(:one))
-      Cause.update_all(since: Time.utc(2026, 12, 18, 12))
+      Delivery.order(:id).first.update!(created_at: Time.utc(2026, 12, 18, 12))
       @github.replace_token(keep: 7.days)
       RetiredCredential.last.update_columns(works_until: Time.utc(2026, 12, 26, 15))
 
       from zone do
         get root_path
-        assert_select ".card", /2 deliveries failed since #{earlier}, the newest/
-        assert_select ".card input[name=failed_until][value='2026-12-19T18:45:00.000000Z']"
+        assert_select ".list-item", /They came from github since #{earlier}, the newest/
+        assert_select ".list-item input[name=failed_until][value='2026-12-19T18:45:00.000000Z']"
 
         get event_path(event)
         assert_equal [ label, received ], css_select("dl > div").first.css("dt, dd").map(&:text)

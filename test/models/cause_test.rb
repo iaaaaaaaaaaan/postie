@@ -304,6 +304,47 @@ class CauseTest < ActiveSupport::TestCase
     assert_equal 4, slack.messages.size, "three one by one, and the others together"
   end
 
+  test "to repair comes before to send again while the next try gets the same answer" do
+    [ 401, 404, 422 ].each { fail_with it, 1 }
+    causes = Cause.order(:id).to_a
+    repair_first = -> { causes.map(&:repair_first?) }
+    assert_equal [ [ "credential", @destination ], [ "setup", @destination ], [ "message", @connection ] ], causes.map { [ it.reason, it.editable ] }
+
+    travel 1.minute
+    @destination.update!(name: "warehouse")
+    @connection.pause
+    @connection.resume
+    connection_to(@destination, source: sources(:shop)).update!(transform: code("return { body: 1 }"))
+    assert_equal [ true, true, true ], repair_first.call, "none of this repairs anything"
+
+    @destination.update!(url: "#{@endpoint.url}/new")
+    assert_equal [ false, false, true ], repair_first.call
+    @connection.update!(transform: code("return { body: 1 }"))
+    assert_equal [ false, false, false ], repair_first.call
+
+    travel 1.minute
+    @answer = 404
+    check causes.second
+    assert_equal [ false, true, false ], repair_first.call, "the check got the same answer after the change"
+  end
+
+  test "what was down, what moved and what the server had no memory for can arrive with the next try" do
+    fail_with 404, 1
+    assert Cause.sole.repair_first?
+    @connection.update!(destination: forward(url: @endpoint.url))
+    assert_equal [ "moved", false, nil ], Cause.unsettled.sole.then { [ it.reason, it.repair_first?, it.editable ] }
+
+    outage = Cause.behind(:outage, @destination)
+    assert_equal [ false, @destination ], [ outage.repair_first?, outage.editable ]
+
+    memory = Cause.behind(:message, @connection)
+    delivery = @connection.source.events.create!(headers: {}, body: "{}").deliveries.sole
+    delivery.update!(status: "failed", last_error: Transform::OUT_OF_MEMORY, cause: memory)
+    assert_not memory.repair_first?
+    delivery.update!(last_error: nil)
+    assert memory.repair_first?
+  end
+
   test "a person who lets go of them ends the cause, but not for what failed since the page was made" do
     fail_with 401, 1..2
     seen = Time.current

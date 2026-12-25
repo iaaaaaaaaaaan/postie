@@ -16,6 +16,13 @@ class Cause < ApplicationRecord
 
   enum :reason, %w[ credential setup outage message large moved ].index_by(&:itself)
 
+  # Another try gets the same answer for these, for as long as nobody repairs the place. An outage can end by itself, and what
+  # moved has another destination now.
+  LASTING = %w[ credential setup message large ]
+
+  # What a person can change at a place without repairing anything.
+  NO_REPAIR = %w[ name source_id paused_at bundle_over bundle_within ]
+
   scope :unsettled, -> { where(settled_at: nil) }
   scope :settled, -> { where.not(settled_at: nil) }
   scope :over, -> {
@@ -72,6 +79,26 @@ class Cause < ApplicationRecord
     destination || connection
   end
 
+  # What a person edits to repair it, or nil: no transform takes an event that is too large, what moved is repaired, and
+  # postie's sign-in at a mail server is in no destination.
+  def editable
+    place unless large? || moved? || (credential? && destination.class.sign_in)
+  end
+
+  # Whether to repair comes before to send again: the next try would get the same answer. What the server had no memory for needs
+  # no other message.
+  def repair_first?
+    reason.in?(LASTING) && !repaired? && !out_of_memory?
+  end
+
+  # Whoever changed the place after the last failure repaired it, as far as postie can tell. Most were not, and then nothing
+  # looks at the deliveries, of which there can be many.
+  def repaired?
+    changed_at = Change.updated.where(subject: place, created_at: since..).newest_first.find { |change| (change.aspects.map(&:name) - NO_REPAIR).any? }&.created_at
+
+    changed_at.present? && !failed_since?(changed_at)
+  end
+
   # Where its deliveries go.
   def target
     destination || connection.destination
@@ -125,4 +152,14 @@ class Cause < ApplicationRecord
   def dismiss(by:, failed_until:)
     deliveries.failed.where(updated_at: ..failed_until).dismiss(by:)
   end
+
+  private
+    # A delivery, or a check, which leaves its delivery as it was.
+    def failed_since?(time)
+      checks.where.not(error: nil).exists?(ended_at: time..) || deliveries.failed.exists?(updated_at: time..)
+    end
+
+    def out_of_memory?
+      message? && deliveries.failed.where("last_error IS DISTINCT FROM ?", Transform::OUT_OF_MEMORY).none?
+    end
 end

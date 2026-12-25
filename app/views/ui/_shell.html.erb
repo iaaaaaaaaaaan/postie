@@ -1,4 +1,4 @@
-<%# locals: (nav:, alarm: nil, needs: [], foot: nil) -%>
+<%# locals: (nav:, alarm: nil, foot: nil) -%>
 <div class="shell">
   <%= ui_button "Skip to content", href: "#main", class: "shell-skip" %>
 
@@ -13,22 +13,6 @@
     <nav class="shell-nav" aria-label="Main">
       <ul class="shell-places">
         <%= render partial: "ui/shell_place", collection: nav.reject { |place| place[:foot] }, as: :place %>
-        <% if needs.any? %>
-          <li class="shell-needs">
-            <p class="label shell-needs-title">Needs you</p>
-            <ul>
-              <% needs.each do |need| %>
-                <li>
-                  <%= link_to need[:href], class: token_list("shell-need", UiHelper::TONES.fetch(need[:tone])[:class]) do %>
-                    <%= ui_icon need[:icon] %>
-                    <span class="shell-need-name"><%= need[:label] %></span>
-                    <span class="shell-need-count"><%= need[:count] %></span>
-                  <% end %>
-                </li>
-              <% end %>
-            </ul>
-          </li>
-        <% end %>
       </ul>
 
       <ul class="shell-places shell-foot">

@@ -1,0 +1,6 @@
+<%# locals: (wire:, level:) -%>
+<% if wire.choosing? %>
+  <%= render "ui/page_header", title: "Send events again", level:, note: "This page holds still while you choose." %>
+<% else %>
+  <%= render "ui/page_header", title: "The wire", level:, note: wire_rate, actions: (ui_button("Send events again…", href: root_path(wire.with(choose: 1))) if wire.lines.any?) %>
+<% end %>

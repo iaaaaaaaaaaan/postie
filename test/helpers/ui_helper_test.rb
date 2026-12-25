@@ -49,7 +49,7 @@ class UiHelperTest < ActionView::TestCase
     painted = UiHelper::STATUSES.values.group_by { it[:look] }.except(:calm).transform_values { |states| states.pluck(:label).uniq }
 
     assert_equal({ loud: [ "Failed", "Failing", "Fails", "Cannot read it" ],
-      soft: [ "Retrying", "Paused", "Field gone", "Needs a secret", "Still used", "Cannot sign in" ] }, painted)
+      soft: [ "Retrying", "Paused", "Field gone", "Refused", "Needs a secret", "Still used", "Cannot sign in" ] }, painted)
   end
 
   test "a person who sees no color tells what is broken from the rest, and the states of a delivery apart" do
@@ -91,25 +91,24 @@ class UiHelperTest < ActionView::TestCase
   test "a place of the navigation says what is happening there, and the places at the foot come last" do
     shell = fragment(view.render("ui/shell", nav: [
       { label: "Your account", short: "Account", href: "/account", icon: :person, foot: true },
-      { label: "Connections", short: "Connect", href: "/connections", icon: :connections, live: "1 of 2 failing", tone: :danger }
+      { label: "Connections", short: "Connect", href: "/connections", icon: :connections, live: "2 connections" }
     ], foot: "Sign out") { "Body" })
 
-    assert_equal [ [ "Connections", "Connect", "1 of 2 failing" ], [ "Your account", "Account" ] ],
-      shell.css(".shell-place").map { |place| place.css("> span:not(.shell-place-icon)").map(&:text) }
-    assert_select shell, ".shell-place:has(.shell-place-dot)", text: /Connections/, count: 1
+    assert_equal [ [ "Connections", "Connect", "2 connections" ], [ "Your account", "Account" ] ],
+      shell.css(".shell-place").map { |place| place.css("> span").map(&:text) }
     assert_select shell, ".shell-foot", text: /Your account.*Sign out/m
   end
 
   test "the bars of an hour have the height of their count, and a title in words" do
-    bars = Array.new(12) { Wire::Strip::Bar.new(delivered: 0, troubled: 0, unsent: 0) }
-    bars[10] = Wire::Strip::Bar.new(delivered: 2, troubled: 1, unsent: 1)
-    bars[11] = Wire::Strip::Bar.new(delivered: 8, troubled: 0, unsent: 0)
+    bars = Array.new(12) { Wire::Health::Bar.new(delivered: 0, unsent: 0) }
+    bars[10] = Wire::Health::Bar.new(delivered: 2, unsent: 1)
+    bars[11] = Wire::Health::Bar.new(delivered: 8, unsent: 0)
     chart = fragment(view.render("ui/hour_bars", bars:, ceiling: 8)).at_css("svg")
 
-    assert_equal "Events every 5 minutes, the last hour. Most 8, the last 5 min. 1 failed or retrying.", chart["aria-label"]
-    assert_equal [ "60 to 55 min ago: 0 events", "10 to 5 min ago: 4 events, 1 failed or retrying, 1 not sent", "The last 5 min: 8 events" ],
+    assert_equal "Events every 5 minutes, the last hour. Most 8, the last 5 min. 1 not sent.", chart["aria-label"]
+    assert_equal [ "60 to 55 min ago: 0 events", "10 to 5 min ago: 3 events, 1 not sent", "The last 5 min: 8 events" ],
       chart.css("title").map(&:text).values_at(0, 10, 11)
-    assert_equal [ [ "hour-bar-delivered", "19.0", "5.0" ], [ "hour-bar-troubled", "16.5", "2.5" ], [ "hour-bar-unsent", "14.5", "1.5" ], [ "hour-bar-delivered", "4.0", "20.0" ] ],
+    assert_equal [ [ "hour-bar-delivered", "19.0", "5.0" ], [ "hour-bar-unsent", "16.5", "2.5" ], [ "hour-bar-delivered", "4.0", "20.0" ] ],
       chart.css("rect:not(.hour-bar-hit)").map { it.to_h.values_at("class", "y", "height") }
   end
 

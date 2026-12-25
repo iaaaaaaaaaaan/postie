@@ -1,0 +1,3 @@
+<%# locals: (watch:) -%>
+<%= need_row watch, title: link_to(watch.name, source_path(watch.source)),
+      body: watch.looks.newest_first.first&.note, note: next_look_in_words(watch), actions: ui_button("See its checks", href: source_path(watch.source)) %>

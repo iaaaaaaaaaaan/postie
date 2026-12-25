@@ -3,5 +3,5 @@
   <%= ui_icon icon %>
   <strong><%= number_with_delimiter count %></strong>
   <span class="shell-alarm-word"><%= word %></span>
-  <span class="shell-alarm-go">Show them</span>
+  <span class="shell-alarm-go">Show <%= count == 1 ? "it" : "them" %></span>
 <% end %>

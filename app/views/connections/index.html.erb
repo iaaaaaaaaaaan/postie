@@ -1,9 +1,9 @@
 <% content_for :title, "Connections" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
-<%= live_page :wire, class: "stack" do %>
-  <%= render "ui/page_header", title: "Connections", actions: list_actions("connection", @connections, new_connection_path) %>
+<%= render "ui/page_header", title: "Connections", actions: list_actions("connection", @connections, new_connection_path) %>
 
+<%= live_page :wire do %>
   <%= render "ui/panel" do %>
     <% if @connections.any? %>
       <ul class="list">

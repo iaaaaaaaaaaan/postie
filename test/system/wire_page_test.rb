@@ -59,7 +59,7 @@ class WirePageTest < ApplicationSystemTestCase
 
   test "an event, and then what became of it, appear without a reload" do
     sign_in_as users(:one)
-    assert_no_selector ".strip"
+    assert_no_selector ".healthy, .list-item"
     page.execute_script "window.firstDocument = true"
 
     eng = connect(@github, "eng")
@@ -68,7 +68,7 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line-end", text: /eng\s+Queued/, wait: CATCH_UP
 
     eng.pause
-    assert_selector ".strip", text: /Paused · 1 held.*1 delivery waits here, and new events join it, each for up to 90 days\./m, wait: CATCH_UP
+    assert_selector ".list-item", text: /Paused · 1 held.*1 delivery waits here, and new events join it, each for up to 90 days\./m, wait: CATCH_UP
     assert_selector ".line-end", text: /eng\s+Paused/, wait: CATCH_UP
     eng.resume
     assert_selector ".line-end", text: /eng\s+Queued/, wait: CATCH_UP
@@ -254,22 +254,53 @@ class WirePageTest < ApplicationSystemTestCase
 
   test "a line stays under the mouse of a person at the top, and opens, while what is above it goes and comes, and after postie settled it" do
     eng = connect(@github, "eng")
-    receive_event(@github, { eng => :delivered }, at: 1.day.ago) # past the first message, whose guide would speak for the card
+    receive_event(@github, { eng => :delivered }, at: 1.day.ago) # past the first message, whose guide would speak for the row
     event, *, failed = [ :retrying, :retrying, :failed ].map { receive_event(@github, { eng => it }) }
     sign_in_as users(:one)
     visit root_path(attention: 1)
-    assert_selector ".card.tone-danger"
+    assert_selector ".list-item", text: "1 failed"
     point_at line = "line_event_#{event.id}"
 
     assert_stays line do
       failed.deliveries.sole.update!(status: :delivered)
-      assert_no_selector ".card.tone-danger", wait: CATCH_UP
+      assert_no_selector ".list-item", text: "1 failed", wait: CATCH_UP
       event.deliveries.sole.update!(status: :delivered)
       2.times { |index| arrives "push #{index}", { eng => :retrying } }
     end
     page.driver.browser.action.click.perform
 
     assert_current_path event_path(event)
+  end
+
+  test "a row of what needs a person stays under their mouse, also one that rests, and says there what became of it" do
+    eng, deploys, ops = %w[ eng deploys ops ].map { connect(@github, it) }
+    receive_event(@github, { eng => :delivered }) # past the first message, whose guide would speak for the row
+    waiting = receive_event(@github, { eng => :retrying })
+    receive_event(@github, { ops => :queued }).then { ops.pause }
+    sign_in_as users(:one)
+    row = "wire_connection_#{eng.id}"
+    page.driver.browser.action.move_to(find("##{row} .button").native).perform
+    rest_mouse
+
+    assert_stays "wire_connection_#{ops.id}" do
+      waiting.deliveries.sole.update!(status: :delivered)
+      assert_selector "##{row}", text: /Healthy\s+Events go out as they come\./, wait: CATCH_UP
+    end
+
+    page.driver.browser.action.move_by(1, 1).perform
+    failure = assert_stays row do
+      receive_event(@github, { deploys => :failed }).deliveries.sole.tap { assert_selector ".list-item", text: "1 failed", wait: CATCH_UP }
+    end
+
+    page.driver.browser.action.move_to(find_link("Edit deploys").native).perform
+    read_again
+    assert_no_selector "##{row}"
+    page.execute_script "scrollTo(0, 0)"
+    page.driver.browser.action.move_to(find_link("Edit deploys").native).perform
+    assert_stays "wire_connection_#{ops.id}" do
+      failure.reload.cause.dismiss(by: users(:two), failed_until: Time.current)
+      assert_selector ".list-item", text: /deploys\s+Marked as not needed\./, wait: CATCH_UP
+    end
   end
 
   test "a person goes back from an event to the place on the wire that they left" do
@@ -334,32 +365,33 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line", count: 50
   end
 
-  test "the count of failed deliveries leads the eye and the keyboard to the failed events, and Back to where a person was" do
-    failed = receive_event(@github, Array.new(6) { |index| connect(@github, "endpoint #{index}") }.index_with(:failed))
+  test "the count of failed deliveries leads the eye and the keyboard to the first row that says what to do, and Back to where a person was" do
+    receive_event(@github, { connect(@github) => :delivered }) # past the first message, whose guide would stand above
+    receive_event(@github, Array.new(6) { |index| connect(@github, "endpoint #{index}") }.index_with(:failed))
     fill_wire
     emulate(scheme: "light", width: 1280, touch: false)
     sign_in_as users(:one)
-    page.execute_script "scrollTo(0, 200)"
+    page.execute_script "scrollTo(0, 900)"
 
     find(".shell-alarm").send_keys :enter
-    assert_selector ".line", count: 1
+    assert_selector "#needs:focus", visible: :all
     read_again
 
-    line = "document.getElementById('line_event_#{failed.id}')"
-    assert page.evaluate_script("#{line}.getBoundingClientRect().top >= 0 && #{line}.getBoundingClientRect().bottom <= innerHeight")
-    assert_equal "events", page.active_element[:id]
+    assert_equal [ 0, "needs" ], [ page.evaluate_script("scrollY"), page.active_element[:id] ]
     page.send_keys :tab
-    assert page.evaluate_script("#{line}.contains(document.activeElement)")
+    assert_equal "Edit endpoint 0", page.active_element.text
 
+    page.execute_script "document.addEventListener('turbo:load', () => document.title = 'Back', { once: true })"
     page.go_back
-    assert_selector ".line", count: 50
-    assert_equal 200, page.evaluate_script("scrollY")
+    assert_title "Back"
+    assert_equal 900, page.evaluate_script("scrollY")
   end
 
   test "the navigation has one shape on every page, and room for its counts of trouble" do
     connection = connect(@github, "a connection with a long name")
     fill_wire 1280
-    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current } })
+    cause = Cause.behind(:setup, connection.destination)
+    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current, cause_id: cause.id } })
     12.times { |index| lose connection, "body.field#{index}" }
     sign_in_as users(:one)
 
@@ -417,7 +449,7 @@ class WirePageTest < ApplicationSystemTestCase
     # The counts of trouble in the navigation that take a second line, and the words with them.
     def broken_counts
       page.evaluate_script(<<~JS)
-        [...document.querySelectorAll(".shell-alarm > *, .shell-need-count")].filter((element) => {
+        [...document.querySelectorAll(".shell-alarm > *")].filter((element) => {
           const words = document.createRange()
           words.selectNodeContents(element)
           return new Set([...words.getClientRects()].map((rect) => Math.round(rect.top))).size > 1
@@ -452,9 +484,8 @@ class WirePageTest < ApplicationSystemTestCase
     def assert_stays(line)
       top = -> { page.evaluate_script("document.getElementById(arguments[0]).getBoundingClientRect().top", line) }
       before = top.call
-      yield
 
-      assert_in_delta before, top.call, 1
+      yield.tap { assert_in_delta before, top.call, 1 }
     end
 
     def slow_down(milliseconds)

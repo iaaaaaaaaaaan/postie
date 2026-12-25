@@ -1,9 +1,0 @@
-<%# locals: (problem:) -%>
-<% id = dom_id(problem.cause, :dismiss) %>
-<%= render "ui/dialog",
-      id:,
-      title: "Mark #{problem.failed == 1 ? "this one" : "these #{number_with_delimiter problem.failed}"} as not needed?",
-      trigger: ui_button("Mark as not needed", variant: :ghost, data: { action: "dialog#open" }),
-      action: ui_button("Mark as not needed", href: cause_dismissal_path(problem.cause), method: :post, variant: :primary, params: { failed_until: Time.current.iso8601(6) }) do %>
-  <p><%= problem.failed == 1 ? "It counts" : "They count" %> as failed no longer, and <%= problem.target.name %> never gets <%= problem.failed == 1 ? "it" : "them" %>. postie keeps <%= problem.failed == 1 ? "the event until it is #{Event::KEPT_FOR.inspect} old, and you can still send it" : "the events until they are #{Event::KEPT_FOR.inspect} old, and you can still send each one" %> again from its page.</p>
-<% end %>

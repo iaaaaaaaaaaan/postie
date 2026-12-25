@@ -1,35 +1,38 @@
 <% content_for :title, "The wire" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
+<%# A source that is about to be deleted is no first source any more, unless it has the events of the wire. %>
+<% staying = Source.staying.ids.then { |ids| @sources.select { it.id.in?(ids) } } %>
+<% waiting = @sources.sum(&:events_count).zero? && (staying.empty? || !first_run.over?) %>
+<%# What is about to be deleted can put the first run back before the wire had events. The wire says nothing of it then. %>
+<% guided = !waiting && !@wire.choosing? && first_run.step.in?(%i[ place message done ]) %>
+<% header = render("wire/header", wire: @wire, level: guided ? :h2 : :h1) unless waiting %>
+
+<%# The title of a page stands above all of it. The one of a scene does, and the wire begins below that. %>
+<%= header unless guided %>
 <%= wire_page @wire do %>
-  <%# A source that is about to be deleted is no first source any more, unless it has the events of the wire. %>
-  <% staying = Source.staying.ids.then { |ids| @sources.select { it.id.in?(ids) } } %>
-  <% if staying.empty? && @sources.sum(&:events_count).zero? %>
+  <% if waiting && staying.empty? %>
     <%= render "wire/first_source" %>
-  <% elsif @sources.sum(&:events_count).zero? && !first_run.over? %>
+    <%= render "wire/needs", needs: %>
+  <% elsif waiting %>
     <% source = staying.find { it == @wire.source } || staying.max_by(&:id) %>
     <%= render source.watch ? "wire/first_item" : "wire/first_event", source: %>
-    <%= render "wire/failing_watches", watches: failing_watches %>
-    <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
+    <%= render "wire/needs", needs: needs(refusals: Wire::Refusal.all) %>
   <% else %>
-    <%# What is about to be deleted can put the first run back before the wire had events. The wire says nothing of it then. %>
-    <% guided = !@wire.choosing? && first_run.step.in?(%i[ place message done ]) %>
+    <% unless @wire.choosing? %>
+      <% healths = Wire::Health.all(troubles) %>
+      <% in_need = wire_needs(@wire, healths) %>
+    <% end %>
+    <%# The guide speaks for its message, so the count in the navigation leads to it when nothing else failed. %>
+    <%= render "wire/needs_place" if guided && in_need.rows.none? && alarm %>
     <%= render "wire/first_#{first_run.step}" if guided %>
-    <%# Its cards say what needs somebody. Below a scene, they are not at once in view. %>
-    <%= shows dom_class(Cause) unless guided %>
-
-    <header class="wire-header">
-      <%= content_tag guided ? :h2 : :h1, @wire.choosing? ? "Send events again" : "The wire", class: "page-title" %>
-      <p class="note"><%= @wire.choosing? ? "This page holds still while you choose." : wire_rate %></p>
-      <%= ui_button "Send events again…", href: root_path(@wire.with(choose: 1)), class: "wire-choose" unless @wire.choosing? || @wire.lines.empty? %>
-    </header>
+    <%= header if guided %>
 
     <% unless @wire.choosing? %>
-      <%= render "causes/cards", problems: unguided_problems, chosen: @wire.cause, lead: !guided %>
-      <%= render partial: "wire/changed_shape", collection: changed_shapes %>
-      <%= render "wire/strips", strips: Wire::Strip.all(troubles), idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
-      <%= render "wire/failing_watches", watches: failing_watches %>
-      <%= render partial: "wire/refusal", collection: Wire::Refusal.all %>
+      <%# What needs somebody is at once in view, but not below a scene. %>
+      <%= shows dom_class(Cause) unless guided %>
+      <%= render "wire/needs", needs: in_need, lead: !guided %>
+      <%= render "wire/healthy", healths:, idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
     <% end %>
     <%= render "wire/filters", wire: @wire, sources: @sources %>
 

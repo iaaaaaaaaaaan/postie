@@ -1,6 +1,15 @@
 <%# locals: (long_text:, long_url:) -%>
 <%= render "ui/panel" do %>
   <ul class="list">
+    <%= render "ui/list_item", title: tag.h3("#ops does not take what postie sends"), status: ui_status(:failed, "3 failed"), body: "Slack answered 404 Not Found. Repair it there or in postie.", note: "They came from Monitoring since 09:12, the newest 4 min ago.",
+          actions: safe_join([ ui_button("Edit #ops", variant: :primary), ui_button("Send all 3 again", icon: :destinations),
+            render("ui/menu", title: "More for #ops", more: true, align: :end, items: [ { label: "See the events", href: components_explorer_path }, { label: "Mark as not needed" } ]) ]) %>
+    <%= render "ui/list_item", title: tag.h3("#eng is down"), status: ui_status(:retrying, "Retrying · 1 held"), body: long_url, actions: safe_join([ ui_button("Edit #{long_text}"), ui_button("Try it now", icon: :destinations) ]) %>
+    <%= render "ui/list_item", title: tag.h3("#deploys delivers again"), status: ui_status(:healthy), body: "12 deliveries that had failed arrived." %>
+  </ul>
+<% end %>
+<%= render "ui/panel" do %>
+  <ul class="list">
     <%= render "ui/list_item", title: link_to("GitHub to #deploys", "#") %>
     <%= render "ui/list_item", title: link_to("GitHub to #eng", "#"), status: ui_status(:retrying, "Retrying · 1 held"), body: "#eng is down. Holding 1. Trying the oldest every 5 minutes." %>
     <%= render "ui/list_item", title: link_to("GitHub to #releases", "#"), status: ui_status(:paused, "Paused · 1 held"), body: "1 delivery waits here, and new events join it, each for up to 90 days.",

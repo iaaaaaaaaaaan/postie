@@ -100,12 +100,106 @@ module WireHelper
     [ tag.strong(answer), meaning ]
   end
 
-  # The guide of a first run speaks for its message. A card for the same failure would say it again, but one for more of
-  # them can send them all.
-  def unguided_problems
-    guided = first_run.delivery.cause_id if first_run.stuck?
+  # The cause that a person chose has a row, and so has what they are at, as the page says: it tells them there what became of
+  # it, and no other row comes under their pointer.
+  def wire_needs(wire, healths)
+    id, name, at = Rack::Utils.parse_query(request.headers["X-Wire-Row"]).values_at("id", "name", "at")
 
-    problems.reject { it.cause.id == guided && it.failed == 1 }
+    needs(healths:, recoveries: Wire::Recovery.all(problems, healths), resumed: Wire::Resumed.all(healths), refusals: Wire::Refusal.all, guided: (first_run.delivery if first_run.stuck?)).tap do |needs|
+      needs.keep { need_id(it) == dom_id(wire.cause) } if wire.cause
+      needs.put(what_is_over(id, name, healths), at: at.to_i) if id.present? && needs.keep { need_id(it) == id }.empty?
+    end
+  end
+
+  # One row for all that becomes of a thing.
+  def need_id(need)
+    case need
+    in Wire::Problem | Wire::Recovery then dom_id(need.cause)
+    in Watch then dom_id(need)
+    in Wire::Health | Wire::Resumed then dom_id(need.connection, :wire)
+    in Wire::ChangedShape then dom_id(need.source, :changed_shape)
+    in Wire::Refusal then dom_id(need.newest.source, :refusal)
+    in Wire::Over then need.id
+    end
+  end
+
+  # What a need is about.
+  def need_name(need)
+    case need
+    in Wire::Problem | Wire::Recovery then need.cause.place.name
+    in Watch | Wire::Over then need.name
+    in Wire::Health | Wire::Resumed then need.connection.name
+    in Wire::ChangedShape then need.source.name
+    in Wire::Refusal then need.newest.source.name
+    end
+  end
+
+  # A row stays under the pointer while the page reads itself again, and as high as it was after a press in it. The page says its
+  # name when it asks what became of it, for what it is about can be gone by then.
+  def need_row(need, title:, **options, &)
+    data = { live_target: "row", name: need_name(need), controller: "steady", action: "turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep" }
+
+    render "ui/list_item", id: need_id(need), title: tag.h3(title), status: need_status(need), data:, **options, &
+  end
+
+  # Each kind of row draws itself with its own partial.
+  def render_need(need, **options)
+    kind = need.class.name.demodulize.underscore
+
+    render "wire/needs/#{kind}", kind.to_sym => need, **options
+  end
+
+  def need_status(need)
+    case need
+    in Wire::Problem then problem_status(need)
+    in Wire::Recovery then ui_status(:healthy)
+    in Wire::Over then (ui_status(need.status) if need.status)
+    in Watch then ui_status(:unreadable)
+    in Wire::Health then hold_status(need.connection, need.backlog)&.then { ui_status(it[:status], it[:label]) } || ui_status(need.state)
+    in Wire::Resumed then need_status(need.health)
+    in Wire::ChangedShape then need.gone.any? ? ui_status(:field_gone, gone_count(need.gone)) : ui_status(:healthy)
+    in Wire::Refusal then ui_status(:refused, "#{refused_count need} refused")
+    end
+  end
+
+  # Where a row is that has no room on the wire: a cause gets one there, and all others have a page.
+  def need_link(need)
+    name, path = case need
+    in Wire::Problem then [ problem_title(need), root_path(cause_id: need.cause, anchor: dom_id(need.cause)) ]
+    in Watch then [ need.name, source_path(need.source) ]
+    in Wire::Health then [ need.connection.name, edit_connection_path(need.connection) ]
+    in Wire::ChangedShape then [ need.source.name, edit_connection_path(need.lost.first.connection) ]
+    in Wire::Refusal then [ need.newest.source.name, source_path(need.newest.source) ]
+    end
+
+    link_to name, path, class: "link"
+  end
+
+  # What the last try of a delivery got, and when.
+  def last_try_in_words(delivery)
+    if (attempt = delivery.last_attempt).nil? then delivery.last_error
+    elsif attempt.response_code then "Last answer #{answer_in_words attempt} in #{milliseconds attempt.duration}, #{ago attempt.sent_at}."
+    else "#{attempt.error} Tried #{ago attempt.sent_at}."
+    end
+  end
+
+  # What a connection that does well waits for, after its state, in the few words that fit under its name.
+  def brief_hold(health)
+    destination, backlog = health.connection.destination, health.backlog
+
+    case health.hold
+    when :throttled then "sends again in #{span destination.next_turn_at - Time.current}"
+    when :catching_up then pace(destination)
+    when :in_line then backlog.burst_at ? safe_join([ ("in one message " if health.connection.bundles?), "at ", clock(backlog.burst_at) ]) : pace(destination)
+    end
+  end
+
+  # What does well, with room for a few of them. One that holds something comes before the others when not all fit, and all
+  # stay in one order, so that none changes its place when it starts or ends to hold.
+  HEALTHY = 6
+
+  def healthy_in_view(healths)
+    healths.first(HEALTHY).sort_by { [ it.connection.name.downcase, it.connection.id ] }
   end
 
   # One that a person chooses from holds still, or a line could move from under the pointer.
@@ -170,13 +264,9 @@ module WireHelper
     duration < 1000 ? "#{duration} ms" : "#{(duration / 1000.0).round(1)} s"
   end
 
-  def trouble_count(trouble)
-    "#{number_with_delimiter trouble.count} #{trouble.failed.positive? ? "failed" : "retrying"}"
-  end
-
   # A source keeps only so many of them.
   def refused_count(refusal)
-    refusal.count < RefusedRequest::KEPT ? pluralize(refusal.count, "request") : "#{RefusedRequest::KEPT}+ requests"
+    refusal.count < RefusedRequest::KEPT ? refusal.count : "#{RefusedRequest::KEPT}+"
   end
 
   # An answer is worth repeating when it is a few words, such as no_service, and not a page or a JSON document.
@@ -225,17 +315,13 @@ module WireHelper
   end
 
   def bar_time(index)
-    from = (Wire::Strip::BARS - index) * 5
+    from = (Wire::Health::BARS - index) * 5
 
     from == 5 ? "The last 5 min" : "#{from} to #{from - 5} min ago"
   end
 
   def bar_words(bar)
-    [
-      pluralize(bar.total, "event"),
-      ("#{bar.troubled} failed or retrying" if bar.troubled.positive?),
-      ("#{bar.unsent} not sent" if bar.unsent.positive?)
-    ].compact.join(", ")
+    [ pluralize(bar.total, "event"), ("#{bar.unsent} not sent" if bar.unsent.positive?) ].compact.join(", ")
   end
 
   def empty_wire(wire)
@@ -257,4 +343,31 @@ module WireHelper
       { title: "No event in the last #{Event::KEPT_FOR.inspect}.", body: "postie keeps none for longer. The next one shows up here by itself.", action: ui_button("See the sources", href: sources_path) }
     end
   end
+
+  private
+    # What there is to say where a person is, once nothing there needs somebody.
+    def what_is_over(id, name, healths)
+      kind, number = id.scan(/\A(\w+)_(\d+)\z/).first
+      over = Wire::Over.new(id:, name:, words: "Nothing here needs you any more.")
+
+      case kind
+      when "cause"
+        cause = Cause.find_by(id: number) or return over
+        cause.deliveries.dismissed.where.not(dismissed_by_id: nil).exists? ? over.with(words: "Marked as not needed.") : elsewhere(over, cause.target, healths)
+      when "wire_connection"
+        health = healths.find { it.connection.id == number.to_i } or return over
+        health.needy? ? elsewhere(over, health.connection.destination, healths) : health
+      when "changed_shape_source"
+        closed = LostField.where(connection: Connection.where(source_id: number)).exists?(closed_at: Wire::Recovery::NEWS_FOR.ago..)
+        closed ? over.with(words: "Closed. postie tells you when another field is gone.", status: :healthy) : over
+      else over
+      end
+    end
+
+    # When something at this destination needs somebody in another row: what failed there, or else what is tried again.
+    def elsewhere(over, destination, healths)
+      needs = problems.select { it.target == destination }.presence || healths.select { it.needy? && !it.connection.paused? && it.connection.destination == destination }
+
+      needs.any? ? over.with(words: safe_join([ "Another row says more: ", safe_join(needs.map { need_link(it) }, ", "), "." ])) : over
+    end
 end

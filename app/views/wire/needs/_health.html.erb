@@ -1,0 +1,10 @@
+<%# locals: (health:) -%>
+<% connection, backlog = health.connection, health.backlog %>
+<% if connection.paused?
+     actions = render("connections/resume_button", connection:, backlog:)
+   elsif health.trouble
+     actions = ui_button("See the event", href: event_path(health.trouble.event_id))
+     last_try = last_try_in_words(health.trouble.delivery)
+   end %>
+<%= need_row health, title: link_to(connection.name, edit_connection_path(connection)), actions:,
+      body: [ *last_try, hold_status(connection, backlog)&.fetch(:words) || flow_in_words(connection) ] %>

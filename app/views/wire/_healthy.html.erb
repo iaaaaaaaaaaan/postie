@@ -1,0 +1,41 @@
+<%# locals: (healths:, idle:) -%>
+<% well = healths.reject(&:needy?) %>
+<% shown = healthy_in_view(well) %>
+<% ceiling = shown.flat_map(&:bars).map(&:total).max.to_i.clamp(1..) %>
+<% if well.any? %>
+  <section class="healthy" aria-label="Connections, the last hour">
+    <% look = well.all? { it.state == :quiet } ? :quiet : :healthy %>
+    <p class="healthy-title note"><%= ui_mark look %> <%= UiHelper::STATUSES.dig(look, :label) %> in the last hour</p>
+    <ul class="healthy-list">
+      <% shown.each do |health| %>
+        <% connection = health.connection %>
+        <li id="<%= dom_id connection, :healthy %>">
+          <%= link_to connection.name, edit_connection_path(connection), class: "healthy-name" %>
+          <span class="healthy-hour">
+            <%= render "ui/hour_bars", bars: health.bars, ceiling: %>
+            <span><%= number_with_delimiter health.total %> <span class="visually-hidden">in the last hour</span></span>
+          </span>
+          <% if words = brief_hold(health) %>
+            <p class="note healthy-hold"><%= ui_status health.hold, status_label(health.hold, held_count(health.backlog)) %> <span><%= words %></span></p>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+    <% if well.size > shown.size %>
+      <%= link_to "#{well.size - shown.size} more in Connections", connections_path, class: "link" %>
+    <% end %>
+  </section>
+<% end %>
+
+<% if idle.any? %>
+  <%# Nothing connects to what is about to go. -%>
+  <% going = Change.leaving.where(subject_type: "Source", subject_id: idle.map(&:id)).pluck(:subject_id) %>
+  <ul class="wire-idle" aria-label="Sources that lead nowhere yet">
+    <% idle.each do |source| %>
+      <li>
+        <span><%= source.name %></span> <%= ui_status :not_connected %>
+        <%= link_to "Send it somewhere", new_connection_path(source_id: source), class: "link", aria: { label: "Send it somewhere, #{source.name}" } unless source.id.in?(going) %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

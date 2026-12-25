@@ -1,7 +1,7 @@
 <% foot = ui_pressable(safe_join([ ui_icon(:sign_out), tag.span("Sign out") ]), href: session_path, method: :delete, class: "shell-sign-out") %>
 
 <% content_for :content do %>
-  <%= render "ui/shell", nav: places, alarm: (render("layouts/alarm", **alarm) if alarm), needs:, foot: do %>
+  <%= render "ui/shell", nav: places, alarm: (render("layouts/alarm", **alarm) if alarm), foot: do %>
     <%= render "application/flash" %>
     <%= yield %>
   <% end %>

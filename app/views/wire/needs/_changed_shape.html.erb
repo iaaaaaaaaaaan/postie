@@ -1,0 +1,21 @@
+<%# locals: (changed_shape:) -%>
+<% source, unsettled = changed_shape.source, changed_shape.unsettled %>
+<% outcomes, leaving = LostField.outcomes(changed_shape.lost.select(&:missed?)), Change.leaving.to_a %>
+<% readers = changed_shape.connections.map do |connection, news| %>
+  <% going = leaving.find { it.takes?(connection) } %>
+  <% [ safe_join([ shape_effect(news, who: "The message to #{connection.destination.name}", outcomes:), *(going_words(going) if going) ], " "), (repair_shape(connection, news) unless going) ] %>
+<% end %>
+<%# As HTML, so that the wire comes back as it was. %>
+<% got_it = ui_button("Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, data: { turbo_action: "replace" }) if unsettled.empty? %>
+<%# The one message that reads them has its button where every row has it, and several have each their own. %>
+<% (note, repair), *others = readers %>
+<%= need_row changed_shape, title: link_to(source.name, source_path(source)),
+      body: shape_change(unsettled.presence || changed_shape.lost), note: (note if others.empty?), actions: got_it || (repair if others.empty?) do %>
+  <% if others.any? %>
+    <ul class="wire-readers">
+      <% readers.each do |words, button| %>
+        <li><p class="note"><%= words %></p> <%= button %></li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>

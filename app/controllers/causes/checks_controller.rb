@@ -1,12 +1,12 @@
 class Causes::ChecksController < ApplicationController
-  # The card says what becomes of it, so only a check that cannot start needs a word. Until when a destination has to wait
-  # is on the card too, because a flash takes only text.
+  # The row says what becomes of it, so only a check that cannot start needs a word. Until when a destination has to wait
+  # is in the row too, because a flash takes only text.
   def create
     cause = Cause.find(params[:cause_id])
     obstacle = cause.check(by: Current.user)
 
     alert = obstacle == :throttled ? "#{cause.target.name} asked postie to wait." : (helpers.obstacle_in_words(cause, obstacle) if obstacle)
 
-    redirect_to root_path, status: :see_other, alert:
+    redirect_back_or_to root_path, status: :see_other, alert:
   end
 end

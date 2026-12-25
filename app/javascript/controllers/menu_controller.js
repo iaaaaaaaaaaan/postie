@@ -1,14 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-
-const DOUBLE_CLICK = 500
-
-// The second press of a double click falls on what was under the menu, or on the next page. Nobody meant that.
-function swallowSecondPress(event) {
-  if (event.detail < 2) return
-
-  event.preventDefault()
-  event.stopPropagation()
-}
+import { swallowSecondPress } from "second_press"
 
 export default class extends Controller {
   static targets = [ "summary" ]
@@ -26,9 +17,7 @@ export default class extends Controller {
 
   pick() {
     this.closeAndRestoreFocus()
-
-    addEventListener("click", swallowSecondPress, true)
-    setTimeout(() => removeEventListener("click", swallowSecondPress, true), DOUBLE_CLICK)
+    swallowSecondPress()
   }
 
   closeFromOutside({ target }) {

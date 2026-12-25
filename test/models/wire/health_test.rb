@@ -1,7 +1,7 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
 
-class Wire::StripTest < ActiveSupport::TestCase
+class Wire::HealthTest < ActiveSupport::TestCase
   include DeliveryTestHelper
 
   setup do
@@ -9,17 +9,17 @@ class Wire::StripTest < ActiveSupport::TestCase
     @github = sources(:github)
   end
 
-  test "a strip has the last hour in twelve bars of five minutes" do
+  test "a connection has its last hour in twelve bars of five minutes, with what was sent and what was not" do
     eng = connect(@github)
     { 1.minute => :delivered, 4.minutes => :failed, 6.minutes => :retrying, 7.minutes => :queued, 58.minutes => :skipped, 61.minutes => :delivered }
       .each { |ago, outcome| receive_event(@github, { eng => outcome }, at: ago.ago) }
 
-    strip = strips.sole
+    health = healths.sole
 
-    assert_equal 12, strip.bars.size
-    assert_equal [ [ 0, [ 0, 0, 1 ] ], [ 10, [ 0, 1, 1 ] ], [ 11, [ 1, 1, 0 ] ] ],
-      strip.bars.each_with_index.filter_map { |bar, index| [ index, bar.deconstruct_keys(nil).values ] if bar.total.positive? }
-    assert_equal 5, strip.total
+    assert_equal 12, health.bars.size
+    assert_equal [ [ 0, [ 0, 1 ] ], [ 10, [ 0, 2 ] ], [ 11, [ 1, 1 ] ] ],
+      health.bars.each_with_index.filter_map { |bar, index| [ index, bar.deconstruct_keys(nil).values ] if bar.total.positive? }
+    assert_equal 5, health.total
   end
 
   test "the connections that need a person come first, then those that hold what came" do
@@ -37,22 +37,22 @@ class Wire::StripTest < ActiveSupport::TestCase
     assert_equal [
       [ failing, :failing, :paused ], [ down, :down, :down ], [ retrying, :retrying, nil ], [ paused, :paused, :paused ], [ throttled, :throttled, :throttled ],
       [ catching_up, :catching_up, :catching_up ], [ gathering, :in_line, :in_line ], [ in_line, :in_line, :in_line ], [ healthy, :healthy, nil ], [ one_on_its_way, :healthy, nil ], [ quiet, :quiet, nil ]
-    ], strips.map { [ it.connection, it.health, it.hold ] }
+    ], healths.map { [ it.connection, it.state, it.hold ] }
   end
 
-  test "what a paused connection holds is not tried again, so its bar does not say so" do
+  test "what a paused connection holds is not tried again" do
     eng = connect(@github)
     receive_event(@github, { eng => :retrying })
-    assert_equal [ 1, 0 ], strips.sole.bars.last.then { [ it.troubled, it.unsent ] }
+    assert_equal :retrying, healths.sole.state
 
     eng.pause
-    assert_equal [ 0, 1 ], strips.sole.bars.last.then { [ it.troubled, it.unsent ] }
+    assert_equal :paused, healths.sole.state
     assert_empty Wire::Trouble.all
     assert_empty Delivery.in_trouble
   end
 
   private
-    def strips
-      Wire::Strip.all(Wire::Trouble.all)
+    def healths
+      Wire::Health.all(Wire::Trouble.all)
     end
 end

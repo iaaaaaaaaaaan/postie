@@ -79,6 +79,7 @@ module UiHelper
     down: { label: "Retrying", look: :soft, tone: :warning, icon: :refresh },
     paused: { label: "Paused", look: :soft, tone: :info, icon: :pause },
     field_gone: { label: "Field gone", look: :soft, tone: :warning, icon: :alert },
+    refused: { label: "Refused", look: :soft, tone: :warning, icon: :alert },
     needs_secret: { label: "Needs a secret", look: :soft, tone: :warning, icon: :alert },
     still_used: { label: "Still used", look: :soft, tone: :warning, icon: :clock },
     locked_out: { label: "Cannot sign in", look: :soft, tone: :warning, icon: :alert },
@@ -124,6 +125,12 @@ module UiHelper
   def ui_button(label, icon: nil, variant: :secondary, size: :md, **attrs)
     ui_pressable safe_join([ (icon_among(BUTTON_ICONS, icon) if icon), tag.span(label) ].compact), **attrs,
       class: token_list("button", BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), attrs[:class])
+  end
+
+  # The words of a button while what it started runs. Those from before keep their room, so that nothing beside it moves under
+  # a second press.
+  def ui_meanwhile(words, instead_of:)
+    tag.span safe_join([ tag.span(words), tag.span(instead_of, aria: { hidden: true }) ]), class: "button-meanwhile"
   end
 
   def ui_icon_button(icon, label, variant: :ghost, size: :md, **attrs)

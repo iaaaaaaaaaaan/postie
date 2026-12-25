@@ -2,7 +2,7 @@
 <% long_text = "Payment webhooks from the European billing account to #billing-alerts-emea-escalations" %>
 <% long_url = "https://postie.example/webhooks/#{"0f7c1b9a4d2e" * 10}" %>
 
-<%= render "ui/shell", nav: sample_nav, needs: sample_needs do %>
+<%= render "ui/shell", nav: sample_nav do %>
   <%= render "ui/page_header", title: "Components", actions: ui_button("Open the event explorer", href: components_explorer_path) %>
 
   <%= render "components/section", title: "Buttons" do %>
@@ -89,7 +89,7 @@
   <% end %>
 
   <%= render "components/section", title: "Rows" do %>
-    <p>A state stands right after the name, whether or not the row has a button. The buttons end the row, and the one that matters most is the last. On a phone they are under the words.</p>
+    <p>A state stands right after the name, whether or not the row has a button. The buttons end the row, and the one that matters most is the last. On a phone they are under the words. What needs a person has a larger name and one order of buttons at every width: to repair, to send, and dots for the rest.</p>
     <%= render "components/rows", long_text:, long_url: %>
   <% end %>
 
@@ -112,20 +112,6 @@
       </div>
       <div class="actions"><%= ui_button "Use this version" %> <%= ui_button "Back to your draft", variant: :ghost %> <span class="note">Nothing changes until you save.</span></div>
     </div>
-  <% end %>
-
-  <%= render "components/section", title: "Cards" do %>
-    <%= render "ui/card", id: "card-failing", title: "#deploys does not take what postie sends", tone: :danger, verdict: "One goes first. Once it arrived, the other 11 follow.",
-          actions: safe_join([ ui_button("Send all 12 again", icon: :destinations, variant: :primary), ui_button("Edit #deploys"), ui_button("Mark as not needed", variant: :ghost) ]) do %>
-      <p><strong>12 deliveries failed</strong> since 09:12, the newest 4 min ago.</p>
-      <p class="note">Repair it there or in postie.</p>
-    <% end %>
-    <%= render "ui/card", id: "card-down", title: long_text, tone: :warning, icon: :refresh, actions: ui_button("Try it now", icon: :destinations) do %>
-      <p><%= long_url %></p>
-    <% end %>
-    <%= render "ui/card", id: "card-recovered", title: "#deploys delivers again", tone: :success do %>
-      <p>12 deliveries that had failed arrived.</p>
-    <% end %>
   <% end %>
 
   <%= render "components/section", title: "Fields" do %>

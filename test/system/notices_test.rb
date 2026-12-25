@@ -7,7 +7,7 @@ class NoticesTest < ApplicationSystemTestCase
 
   teardown { stop_emulating }
 
-  test "what a page shows by itself moves nothing down, what it does not has a notice for everyone, and a screen reader has both" do
+  test "what a page shows by itself moves nothing down, what it does not has a notice for everyone, below the title, and a screen reader has both" do
     event = receive_event(sources(:github), { connect(sources(:github)) => :failed })
     emulate(scheme: "light", width: 390, touch: true)
     sign_in_as users(:one)
@@ -24,7 +24,7 @@ class NoticesTest < ApplicationSystemTestCase
     top = top_of_page
     click_on "Send a sample"
     assert_selector "#flash-notice", text: /\ASent a sample\. It is event \d+\.\z/
-    assert_equal find("#flash-notice").rect.height + 16, top_of_page - top
+    assert_equal top, top_of_page, "it comes below the title"
     assert_equal find("#flash-notice").text, heard
   end
 
@@ -32,6 +32,7 @@ class NoticesTest < ApplicationSystemTestCase
     github, meta = sources(:github), Source.create!(name: "Company page", kind: "meta")
     connect(sources(:shop), "Shop orders")
     connect(meta, "Page posts")
+    %w[ a b c d e ].each { connect(meta, it).pause } # So the events begin below what needs a person.
     event = receive_event(github, %w[ alerts audit eng ops ].to_h { [ connect(github, it), :delivered ] })
     event.deliveries.update_all(delivered_at: 2.hours.ago)
     cdp "Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true

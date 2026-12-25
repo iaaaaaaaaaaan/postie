@@ -51,6 +51,13 @@ module LostFieldsHelper
 
   def use_instead(lost) = "Use #{new_places lost} instead"
 
+  # Where a person repairs a message on the wire, or nothing once it misses none of them.
+  def repair_shape(connection, lost)
+    if moves_of(lost) then ui_button use_instead(lost), href: edit_connection_path(connection, fix: 1)
+    elsif !lost.all?(&:settled?) then ui_button "Open the message", href: edit_connection_path(connection)
+    end
+  end
+
   private
     def standing_of(lost, who)
       it_or_them = LostField.innermost(lost).many? ? "them" : "it"

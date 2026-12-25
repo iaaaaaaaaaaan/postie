@@ -12,7 +12,7 @@ class ApplicationController < ActionController::Base
   add_flash_types :about
 
   private
-    # A change of a destination or connection that has something to repair leads to the wire, where its card shows whether it worked.
+    # A change of a destination or connection that has something to repair leads to the wire, where its row shows whether it worked.
     def repairing?(place)
       place.causes.unsettled.any?
     end

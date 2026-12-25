@@ -95,4 +95,17 @@
   .button-form {
     display: contents;
   }
+
+  .button-meanwhile {
+    display: grid;
+    justify-items: start;
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+
+    & > [aria-hidden] {
+      visibility: hidden;
+    }
+  }
 }

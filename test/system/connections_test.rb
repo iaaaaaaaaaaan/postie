@@ -2019,6 +2019,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     connection = connect_github(sending("Saved"))
     sign_in_as users(:one)
     click_on "Connections"
+    assert_selector "h1", text: "Connections" # The wire has a link of the same name.
     click_on "github to deploys"
     change_message
     find_button("Save").double_click
@@ -2041,6 +2042,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     click_on "Connections"
+    assert_selector "h1", text: "Connections" # The wire has a link of the same name.
     click_on "github to deploys"
     select "shop", from: "Source"
     click_on "Save"
@@ -2048,6 +2050,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal sending("Paid"), Connection.sole.transform
 
     click_on "Connections"
+    assert_selector "h1", text: "Connections" # The wire has a link of the same name.
     click_on "shop to deploys"
     click_on "Delete"
     click_on "Cancel"

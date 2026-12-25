@@ -5,7 +5,7 @@ module ConnectionsHelper
     trouble = troubles.find { it.connection == connection && it.failed.positive? } or return hold
 
     waiting = [ tag.strong("#{status_label hold[:status]}:"), hold[:words] ] if hold
-    { status: :failing, label: status_label(:failing, trouble_count(trouble)), words: safe_join([ *failures_in_words(connection), *waiting ], " ") }
+    { status: :failing, label: status_label(:failing, "#{number_with_delimiter trouble.failed} failed"), words: safe_join([ *failures_in_words(connection), *waiting ], " ") }
   end
 
   # Why the deliveries of a connection wait, with how many wait, or nil when none has to.
