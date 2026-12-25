@@ -27,7 +27,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     "paused" => [ -> { pause }, 0, "Paused", "New events wait here until you resume, each for up to 90 days.", "Resume" ],
     "paused with deliveries" => [ -> { pause }, 3, "Paused · 3 held", "3 deliveries wait here, and new events join them, each for up to 90 days.", "Resume and send 3" ],
     "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") }, 36, "Retrying · 36 held",
-      "deploys down since 09:00 UTC. Holding 36. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", "Pause" ],
+      "deploys down since 09:00 UTC. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", "Pause" ],
     "down since the day before" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 18, 21), last_answer: "Slack did not answer in time.") }, 0, "Retrying",
       "deploys down since 18 Dec 21:00 UTC. The next event tries it. Last answer Slack did not answer in time.", "Pause" ],
     "throttled" => [ -> { destination.update!(health: "throttled", next_turn_at: 2.minutes.from_now) }, 2, "Waiting · 2 held", "deploys asked postie to wait. 2 waiting, sending again in 2 minutes.", "Pause" ],
@@ -62,27 +62,44 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a connection that bundles bursts says so on its page, when its destination takes bundles" do
-    { [ nil, 60 ] => "Events go out as they come.", [ 3, 60 ] => "The first 3 events in a minute go out one by one, and those after them as one message.",
-      [ 20, 900 ] => "The first 20 events in 15 minutes go out one by one, and those after them as one message." }.each do |(bundle_over, bundle_within), words|
-      @connection.update!(bundle_over:, bundle_within:)
-      get edit_connection_path(@connection)
-      assert_select "turbo-frame p", /\A\s*#{words}/
-    end
-
-    @connection.update!(destination: Destination::Http.create!(name: "billing", url: "https://api.example.com/hooks"), transform: Transform.starter("http"))
+  test "the page of a connection has its name, and says how it is only when something is wrong" do
     get edit_connection_path(@connection)
-    assert_select "turbo-frame p", /\A\s*Events go out as they come\./
+    assert_select "title", "github to deploys · Postie"
+    assert_select "h1", "github to deploys"
+    assert_select ".page-header .badge, .page-header-words", false
+
+    @connection.pause
+    patch connection_path(@connection), params: { connection: { source_id: sources(:shop).id, transform: "{}" } }
+    assert_response :unprocessable_content
+    assert_select "title", "github to deploys · Postie"
+    assert_select "h1", "github to deploys", "what postie refused is not its name"
+    assert_select ".page-header .badge", "Paused"
   end
 
-  test "the page of a connection says what Pause does before a person presses it" do
+  test "the page of a connection says what Pause does before a person presses it, over a button and in the menu of a phone" do
+    hint = "Pause holds new events here until you resume, each for up to 90 days. None is lost before that."
     get edit_connection_path(@connection)
-    assert_select "#pause-hint", "Pause holds new events here until you resume, each for up to 90 days. None is lost before that."
-    assert_select "button[aria-describedby=pause-hint]", "Pause"
+    assert_select "#pause-hint, .menu-hint", text: hint, count: 2
+    assert_select "button[aria-describedby=pause-hint]", text: "Pause", count: 2
 
     @connection.pause
     get edit_connection_path(@connection)
-    assert_select "#pause-hint", false
+    assert_select "#pause-hint, .menu-hint", false
+  end
+
+  test "a phone opens a connection at its message, a new one at its source, and a refused one at what is wrong" do
+    pane = -> { css_select(".editor").sole["data-pane"].tap { |shown| assert_select "[role=tab][aria-selected=true]", text: { "input" => "Input", "flow" => "Transform", "output" => "Output" }[shown], count: 1 } }
+
+    get edit_connection_path(@connection)
+    assert_equal "flow", pane.call
+    get new_connection_path
+    assert_equal "input", pane.call
+
+    { { source_id: 0 } => "input", { destination_id: 0 } => "output", { transform: "{}" } => "flow" }.each do |wrong, shown|
+      post connections_path, params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Hello").to_json, **wrong } }
+      assert_response :unprocessable_content
+      assert_equal shown, pane.call
+    end
   end
 
   test "a connection whose events go out as they come needs no words and no button in the list" do
@@ -413,11 +430,31 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal transform, transform_in_form
   end
 
-  test "create with a destination that another user deleted" do
-    post connections_path, params: { connection: { source_id: @source.id, destination_id: 0, transform: sending("Hello").to_json } }
+  # Any other in its place would be one that nobody chose, and the next press would save it.
+  test "a source or a destination that went while a person chose it leaves its list without a choice, and says what became of it" do
+    source = Source.create!(name: "orders", kind: "generic")
+    destination = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/b")
+    forms = [ [ :post, connections_path ], [ :patch, connection_path(@connection) ] ]
+    refused = lambda do |name, id, words|
+      forms.each do |method, path|
+        public_send method, path, params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Hello").to_json, "#{name}_id": id } }
 
-    assert_response :unprocessable_content
-    assert_select "#connection_destination_id_error", "Destination must exist"
+        assert_response :unprocessable_content
+        assert_equal [ "Choose a #{name}", "" ], options_of("#connection_#{name}_id").first
+        assert_select "#connection_#{name}_id option[selected]", false
+        assert_select "#connection_#{name}_id_error", words
+        assert_select ".page-header .note", "Choose a #{name}" if method == :post
+      end
+    end
+
+    [ source, destination ].each(&:delete_later)
+    refused.call "source", source.id, "orders is about to be deleted. Choose another source, or take that back first."
+    refused.call "destination", destination.id, "alerts is about to be deleted. Choose another destination, or take that back first."
+    [ source, destination ].each(&:destroy!)
+    refused.call "source", source.id, "orders was deleted. Choose another source."
+    refused.call "destination", destination.id, "alerts was deleted. Choose another destination."
+    refused.call "source", 0, "This source was deleted. Choose another source."
+    refused.call "destination", "", "Choose a destination."
   end
 
   test "update changes a connection" do
@@ -455,13 +492,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get edit_connection_path(@connection)
     assert_select "input[role=switch][checked]", false
     assert_select "#connection_bundle_over[disabled] [selected]", "5"
-  end
-
-  test "update with a destination that another user deleted" do
-    patch connection_path(@connection), params: { connection: { source_id: @source.id, destination_id: 0, transform: sending("Hello").to_json } }
-
-    assert_response :unprocessable_content
-    assert_select "#connection_destination_id_error", "Destination must exist"
   end
 
   test "destroy deletes one connection, and neither of its ends" do

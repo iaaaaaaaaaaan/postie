@@ -13,14 +13,13 @@ export class CodePane {
     this.input = h("textarea", { class: "input input-code code-input", id: "code-input", "aria-describedby": "code-help", spellcheck: "false", autocapitalize: "off", autocomplete: "off",
       oninput: () => this.typed(), onkeydown: (e) => this.indent(e), onblur: () => { this.leaving = false } })
     this.input.value = state.code
-    this.error = h("p", { class: "field-error code-error", role: "status" })
+    this.error = h("p", { class: "field-error field-error-over code-error", role: "status" })
     this.element.replaceChildren(
       this.editor.transformHeader(),
       h("div", { class: "editor-scroll code", tabindex: "0", role: "region", "aria-label": "Code" },
         state.converted && h("p", { class: "note code-note" }, "This flow became code. The conversion goes one way. ", button("Back to the flow", { onclick: () => this.editor.useMode("visual") })),
         h("label", { class: "visually-hidden", for: "code-input", text: "JavaScript" }),
-        this.input,
-        this.error,
+        h("div", { class: "code-field" }, this.input, this.error),
         h("p", { class: "note", id: "code-help" },
           "A function body. Return an object such as ", word(destination.words.returns), " to send, or ", word("null"), " to skip. You have ",
           [ "body", "headers", "event", "source", ...destination.calls ].flatMap((name, k) => [ k ? ", " : "", word(name) ]),
@@ -34,10 +33,14 @@ export class CodePane {
   paint() {
     const result = this.editor.state.results[this.editor.state.selected]
     const message = result && result.status === "error" ? result.message : ""
-    if (this.error.textContent !== message) this.error.replaceChildren(...(message ? fault(message) : []))
+    if (this.error.textContent === message) return
+    this.error.replaceChildren(...(message ? fault(message) : []))
+    this.error.title = message
   }
 
+  // A notice floats over the first lines, and whoever types there has read it.
   typed() {
+    this.editor.notice("")
     this.editor.state.code = this.input.value
     this.editor.changed()
   }

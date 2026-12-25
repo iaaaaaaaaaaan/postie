@@ -17,7 +17,6 @@ export class FlowPane {
     this.editor = editor
     this.element = element
     this.lastCaret = null
-    this.rights = new WeakMap()
     this.onSelection = () => {
       const selection = getSelection()
       const node = selection.rangeCount && selection.anchorNode
@@ -53,15 +52,16 @@ export class FlowPane {
       h("div", { class: "surface flow-node flow-webhook" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("sources")),
-          h("h3", { class: "flow-title", text: state.hookUrl === null ? "On new item" : "On webhook" }),
+          h("h3", { text: state.hookUrl === null ? "On new item" : "On webhook" }),
           h("span", { class: "note", text: `${state.sourceName} · every event starts here` })),
         this.end("webhook")),
       ...this.steps(this.flow.steps, null),
       this.editor.thread.element, this.editor.history.element)
     this.element.replaceChildren(
       this.editor.transformHeader(
-        h("span", { class: "note", id: "pills-show", text: "Pills show" }),
-        tabs({ "aria-labelledby": "pills-show" }, [ [ "values", "Values" ], [ "paths", "Fields" ] ], state.pills, (pills) => { state.pills = pills; this.editor.hold(() => this.render()) })),
+        h("span", { class: "actions editor-pane-tools" },
+          h("span", { class: "note", id: "pills-show", text: "Pills show" }),
+          tabs({ "aria-labelledby": "pills-show" }, [ [ "values", "Values" ], [ "paths", "Fields" ] ], state.pills, (pills) => { state.pills = pills; this.editor.hold(() => this.render()) }))),
       this.body)
     this.paint()
     this.editor.popover.follow(this.element)
@@ -84,8 +84,7 @@ export class FlowPane {
       iconButton("plus", "Add a step here", { variant: "secondary", class: "flow-add", onclick: (e) => this.openAddMenu(e.currentTarget, list, index, owner) }))
   }
 
-  // The last line of a step, for how the run of the event ended there. A branch without a Send says where it ends that it
-  // skips every event.
+  // The last line of a step, for how the run of the event ended there. A branch without a Send says so where it ends.
   end(key, skips = false) {
     const element = h("div", { class: "flow-end" })
     this.reg.ends[key] = { element, skips }
@@ -93,33 +92,35 @@ export class FlowPane {
   }
 
   node(step, list, skips) {
-    const remove = iconButton("close", "Delete this step", { onclick: () => this.deleteStep(step, list) })
+    const remove = (extra) => iconButton("close", "Delete this step", { class: extra, onclick: () => this.deleteStep(step, list) })
     let element
     if (step.type === "filter") {
+      const kinds = (extra) => this.kindsNote(passing, (trace) => trace.steps[step.id]?.passed, extra)
       element = h("div", { class: "surface flow-node flow-filter", "data-step": step.id, "data-drop": "rules" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("filter")),
-          h("h3", { class: "flow-title", text: "Only continue if" }),
-          this.matchSelect(step), this.kindsNote(passing, (trace) => trace.steps[step.id]?.passed), this.headTools(this.addRuleButton(step), remove)),
+          h("h3", { text: "Only continue if" }),
+          this.matchSelect(step), kinds("flow-beside"), this.headTools(this.addRuleButton(step, "flow-beside"), remove())),
         step.rules.length ? this.rules(step) : h("p", { class: "note", text: "No rules yet, so every event continues. Add a rule, or drop a field from Input here." }),
+        this.more(step, kinds()),
         this.end(step.id, skips))
       element.rulesOwner = step
     } else if (step.type === "send") {
       const sample = h("span", { class: "label" })
       this.reg.samples.push({ element: sample, step: step.id })
-      const title = [ h("span", { class: "flow-icon" }, icon("destinations")), h("span", { class: "flow-send-label" }, h("h3", { class: "flow-title", text: `Send to ${this.destination.title}` }), sample) ]
+      const title = [ h("span", { class: "flow-icon" }, icon("destinations")), h("span", { class: "flow-send-label" }, h("h3", { text: `Send to ${this.destination.title}` }), sample) ]
       const fields = shownFields(this.destination)
       element = h("div", { class: `surface flow-node flow-send${fields.some(({ label }) => label?.length > 8) ? " flow-send-wide" : ""}`, "data-step": step.id },
-        fields.length === 1 ? h("div", { class: "flow-send-row" }, title, this.sendField(step, fields[0], this.destination.words.part, remove))
-          : [ h("div", { class: "flow-head" }, title, this.headTools(remove)), ...fields.map((field) => h("div", { class: "flow-send-row" }, h("span", { class: "flow-field-label", text: field.label }), this.sendField(step, field, field.label.toLowerCase()))) ],
+        fields.length === 1 ? h("div", { class: "flow-send-row" }, title, remove("flow-stacked"), this.sendField(step, fields[0], this.destination.words.part, remove("flow-beside")))
+          : [ h("div", { class: "flow-head" }, title, this.headTools(remove())), ...fields.map((field) => h("div", { class: "flow-send-row" }, h("span", { class: "flow-field-label", text: field.label }), this.sendField(step, field, field.label.toLowerCase()))) ],
         this.end(step.id))
     } else {
       element = h("div", { class: "surface flow-node flow-route", "data-step": step.id, "data-drop": "case" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("route")),
-          h("h3", { class: "flow-title", text: "Route" }),
+          h("h3", { text: "Route" }),
           h("span", { class: "note", text: "the first case that matches runs" }),
-          this.headTools(button("+ Case", { "data-menu": menuKey(step), onclick: (e) => this.openCaseMenu(e.currentTarget, step) }), remove)),
+          this.headTools(button("+ Case", { "data-menu": menuKey(step), onclick: (e) => this.openCaseMenu(e.currentTarget, step) }), remove())),
         this.end(step.id))
       element.route = step
       this.reg.steps[step.id] = element
@@ -141,8 +142,8 @@ export class FlowPane {
   }
 
   // The kinds of event that pass a filter or take a case, where `holds` says so for the trace of an event.
-  kindsNote(says, holds) {
-    const element = h("span", { class: "note flow-kinds" })
+  kindsNote(says, holds, extra = "") {
+    const element = h("span", { class: `note flow-kinds ${extra}`.trim() })
     this.reg.kinds.push({ element, says, holds })
     return element
   }
@@ -158,17 +159,28 @@ export class FlowPane {
     return h("span", { class: "actions flow-tools flow-head-tools" }, children)
   }
 
-  addRuleButton(owner) {
-    return button("+ Rule", { title: "Add a rule. You can also drop a field from Input here.", onclick: (e) => this.openFieldPicker(e.currentTarget, { title: "Add a rule on…", pick: (path) => this.addRule(owner, path) }) })
+  // Where the rules wrap, what adds one goes after the last of them, and so does what they let through.
+  more(owner, kinds) {
+    return h("div", { class: "flow-more flow-stacked" }, this.addRuleButton(owner), kinds)
+  }
+
+  addRuleButton(owner, extra) {
+    return button("+ Rule", { class: extra, "data-add-rule": true, title: "Add a rule. You can also drop a field from Input here.", onclick: (e) => this.openFieldPicker(e.currentTarget, { title: "Add a rule on…", pick: (path) => this.addRule(owner, path) }) })
+  }
+
+  focusRuleButton(step) {
+    [ ...step.querySelectorAll("[data-add-rule]") ].find((button) => button.checkVisibility()).focus()
   }
 
   caseBranch(route, c, k) {
+    const kinds = (extra) => this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id), extra)
     const remove = iconButton("close", "Delete this case", { onclick: () => { route.cases.splice(route.cases.indexOf(c), 1); this.editor.changed({ rerender: true }) } })
     const label = textField({ class: "flow-case-name", value: c.label || "", placeholder: `Case ${k + 1}`, "aria-label": "Case name",
       oninput: (e) => { c.label = e.target.value; this.editor.save() } })
     const box = h("div", { class: "surface flow-node flow-case", "data-step": c.id, "data-drop": "rules" },
-      h("div", { class: "flow-head" }, tag(k ? "Else if" : "If"), label, this.matchSelect(c), this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id)), this.headTools(this.addRuleButton(c), remove)),
+      h("div", { class: "flow-head" }, tag(k ? "Else if" : "If"), label, this.matchSelect(c), kinds("flow-beside"), this.headTools(this.addRuleButton(c, "flow-beside"), remove)),
       c.rules.length ? this.rules(c) : h("p", { class: "note", text: "No rules yet, so this case takes no event. Add a rule, or drop a field from Input here." }),
+      this.more(c, kinds()),
       this.end(c.id, !c.steps.length))
     box.rulesOwner = c
     const element = h("div", { class: "flow-branch", "data-branch": c.id }, box, h("div", { class: "flow-branch-steps" }, this.steps(c.steps, c)))
@@ -181,7 +193,7 @@ export class FlowPane {
     const key = ownerKey({ otherwise: route })
     const element = h("div", { class: "flow-branch flow-otherwise", "data-branch": key },
       h("div", { class: "surface flow-node flow-case", "data-step": key },
-        h("div", { class: "flow-head" }, tag("Else"), h("h4", { class: "flow-title", text: "Everything else" }), this.kindsNote(taking, (trace) => trace.cases[route.id] === "otherwise")),
+        h("div", { class: "flow-head" }, tag("Else"), h("h4", { text: "Everything else" }), this.kindsNote(taking, (trace) => trace.cases[route.id] === "otherwise")),
         this.end(key, !route.otherwise.length)),
       h("div", { class: "flow-branch-steps" }, this.steps(route.otherwise, { otherwise: route })))
     this.reg.branches.push({ element, route, index: route.cases.length })
@@ -216,10 +228,11 @@ export class FlowPane {
     return element
   }
 
-  // A check without a value keeps the one there was, for a person who only tries it.
+  // A check without a value keeps the one there was, for a person who only tries it. It stays in the rule, so it goes where the
+  // draft goes, such as to another destination, or away and Back.
   setOp(rule, op) {
-    const was = rule.right ?? this.rights.get(rule)
-    this.rights.set(rule, was)
+    const was = rule.right ?? rule.was
+    rule.was = was
     rule.op = op
     if (Core.OPS[op].unary) delete rule.right
     else if (op === "is one of" && !Array.isArray(was)) rule.right = was == null || was === "" ? [] : [ String(was) ]
@@ -634,7 +647,7 @@ export class FlowPane {
   // How the run of the event ended, in the step where it did.
   paintEnd(result, trace) {
     const { ends } = this.reg
-    for (const { element, skips } of Object.values(ends)) element.replaceChildren(...(skips ? [ tag("Skip") ] : []))
+    for (const { element, skips } of Object.values(ends)) element.replaceChildren(...(skips ? [ h("p", { class: "note", text: "No Send comes after this, so postie sends nothing." }) ] : []))
     if (!result) return
     const { step = Object.keys(trace.steps).at(-1), at } = trace.stop ?? {}
     const route = this.flow.steps.find(({ type }) => type === "route")
@@ -710,7 +723,7 @@ export class FlowPane {
         h("label", { class: "editor-menu-field" }, "Values of ", select),
         ...rows,
         h("hr"),
-        menuRow({ onclick: () => { this.editor.popover.close(); this.addCase(route, [], "").querySelector("button").focus() } }, "Empty case: write its rules")
+        menuRow({ onclick: () => { this.editor.popover.close(); this.focusRuleButton(this.addCase(route, [], "")) } }, "Empty case: write its rules")
       ]
     }, { focus: anchor.matches(":focus-visible") })
   }

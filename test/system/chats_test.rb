@@ -1,11 +1,13 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
+require "test_helpers/editor_test_helper"
 require "test_helpers/endpoint_test_helper"
 require "test_helpers/queue_test_helper"
 
 # The kinds of destination that take a message: their setup, the editor with each of them, threads and mentions.
 class ChatsTest < ApplicationSystemTestCase
   include DesignAudit
+  include EditorTestHelper
   include EndpointTestHelper
   include QueueTestHelper
 
@@ -53,8 +55,7 @@ class ChatsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit new_connection_path
-      select "eng", from: "Destination"
-      select "github", from: "Source"
+      join_ends width, source: "github", destination: "eng"
       mention "jun", event: 1, width: width
       select "number matches (45 here)", from: "Same thread when"
       assert_design "chat editor #{label}", lacking: [ "scroll regions" ]
@@ -64,15 +65,13 @@ class ChatsTest < ApplicationSystemTestCase
       assert_text "This event replies in its thread"
       assert_design "chat editor #{label}, Output with a thread", lacking: [ "scroll regions" ]
 
-      show_pane "Transform", width
-      select teams.name, from: "Destination"
+      join_ends width, destination: teams.name
       assert_text "a follow-up has nothing to reply to"
       add_field "title", "pull_request.title"
-      assert_design "Teams editor #{label}", lacking: [ "scroll regions" ]
+      assert_design "Teams editor #{label}", lacking: [ *("controls" if width < 900), "scroll regions" ]
 
       without_mail { visit new_connection_path }
-      select mail.name, from: "Destination"
-      select "github", from: "Source"
+      join_ends width, source: "github", destination: mail.name
       show_pane "Output", width
       assert_text "postie cannot send mail yet."
       assert_selector ".output-subject"
@@ -230,8 +229,7 @@ class ChatsTest < ApplicationSystemTestCase
     [ 320, 1440 ].each do |width|
       emulate(scheme: "light", width:, touch: false)
       visit new_connection_path
-      select "on call", from: "Destination"
-      select "github", from: "Source"
+      join_ends width, source: "github", destination: "on call"
       show_pane "Output", width
       title = find(".output-title", text: /payload/i)
       lines = title.evaluate_script("(() => { const range = document.createRange(); range.selectNodeContents(this.firstChild); return range.getClientRects().length })()")
@@ -286,9 +284,5 @@ class ChatsTest < ApplicationSystemTestCase
       click_on "Add a field to the #{part}"
       fill_in "Search fields", with: path
       find(".menu-item", text: path, match: :first).click
-    end
-
-    def show_pane(name, width)
-      find(".editor-tabs button", text: name).click if width < 900
     end
 end

@@ -69,6 +69,14 @@ class Transform::ModelTest < ActiveSupport::TestCase
     end
   end
 
+  test "the value that a rule had before its check took none goes with the draft, and is not saved" do
+    flow = { mode: "visual", steps: [ { id: "s1", type: "route", cases: [ { id: "c1", match: "all", rules: [ { value: { path: "body.ref", fns: [] }, op: "is empty", was: "main" } ], steps: [] } ], otherwise: [] } ] }
+    kept = ->(expression) { js("(#{expression}).steps[0].cases[0].rules[0].was ?? null") }
+
+    assert_equal "main", kept.call("convert(#{flow.to_json}, destinations.slack, destinations.http).flow")
+    assert_nil kept.call("compact(#{flow.to_json})")
+  end
+
   test "a new step or case gets an id that no other has" do
     message = ->(id) { { id:, type: "send", fields: {} } }
     in_a_case = { steps: [ { id: "s1", type: "route", cases: [ { id: "c12", steps: [ message.("s4") ] } ], otherwise: [] } ] }

@@ -132,16 +132,21 @@ module UiHelper
       class: token_list("button", BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), attrs[:class])
   end
 
-  # The words of a button while what it started runs. Those from before keep their room, so that nothing beside it moves under
-  # a second press.
+  # Words for while something runs, such as those of a button that started it. Those from before keep their room, so that nothing
+  # beside it moves under a second press.
   def ui_meanwhile(words, instead_of:)
-    tag.span safe_join([ tag.span(words), tag.span(instead_of, aria: { hidden: true }) ]), class: "button-meanwhile"
+    tag.span safe_join([ tag.span(words), tag.span(instead_of, aria: { hidden: true }) ]), class: "meanwhile"
   end
 
   def ui_icon_button(icon, label, variant: :ghost, size: :md, **attrs)
     button = ui_pressable icon_among(ICON_BUTTON_ICONS, icon), **attrs, aria: { label:, **attrs.fetch(:aria, {}) },
       class: token_list("button", "button-icon", ICON_BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), attrs[:class])
     render("ui/tooltip", text: label) { button }
+  end
+
+  # What a row of a menu does in the page. The menu closes first, so a dialog gives the focus back to its button.
+  def menu_action(action, in_menu: true)
+    in_menu ? "menu#closeAndRestoreFocus #{action}" : action
   end
 
   # The panes of one page. A person sees the one whose tab they press.

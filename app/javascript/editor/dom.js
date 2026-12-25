@@ -48,6 +48,9 @@ export function mark(name, words) {
   return element
 }
 
+// Words for while something runs. Those from before keep their room, so that nothing below moves.
+export const meanwhile = (words, insteadOf) => h("span", { class: "meanwhile" }, h("span", { text: words }), h("span", { "aria-hidden": "true", text: insteadOf }))
+
 // What went wrong, in a sentence, as an error of a form looks. It stands in a .field-error.
 export const fault = (words) => [ icon("x_circle"), h("span", { text: words }) ]
 
@@ -105,15 +108,22 @@ export function selectField(attributes, ...options) {
   return h("span", { class: "select" }, h("select", { class: "input input-sm", ...attributes }, ...options), icon("chevron_down"))
 }
 
+// Puts these after an element in place of all that is there, so the element keeps its focus and an open list.
+export function after(element, ...children) {
+  while (element.nextSibling) element.nextSibling.remove()
+  element.after(...children)
+}
+
 // Draws controls anew. The one that had the focus keeps it, or the next one that is still there takes it.
 export function keepFocus(controls, draw, options) {
-  const before = [ ...controls() ]
-  const at = before.indexOf(document.activeElement)
+  const shown = () => [ ...controls() ].filter((control) => control.checkVisibility()).map((control) => [ nameOf(control), control ])
+  const before = shown()
+  const at = before.findIndex(([ , control ]) => control === document.activeElement)
   draw()
   if (at < 0) return
-  const after = [ ...controls() ], names = after.map(nameOf)
-  const same = (control) => after[names.indexOf(nameOf(control))]
-  ;(before.slice(at).map(same).find(Boolean) || after.at(-1))?.focus(options)
+  const now = shown(), names = now.map(([ name ]) => name)
+  const same = ([ name ]) => now[names.indexOf(name)]
+  ;(before.slice(at).map(same).find(Boolean) || now.at(-1))?.[1].focus(options)
 }
 
 // A control goes by the part of the flow that it is in, if any, and by its label and its data, or else by its words.

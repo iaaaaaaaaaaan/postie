@@ -1,0 +1,30 @@
+<%# locals: (connection:) -%>
+<%# A frame, so to pause or resume here keeps what a person changed in the editor and did not save. On a phone, what they
+    seldom do is behind the dots, but not what a paused connection waits for. %>
+<% backlog = connection.backlog %>
+<% status = connection_status(connection, backlog) %>
+<% pause = { href: connection_pause_path(connection), method: :post, aria: { label: "Pause #{connection.name}", describedby: "pause-hint" } } unless connection.paused? %>
+<% takes_focus = turbo_frame_request? %>
+<%= turbo_frame_tag connection, :head, class: "editor-head", data: { action: "turbo:frame-missing->transform-editor#keepHead" } do %>
+  <% actions = capture do %>
+    <%= render "connections/delete_dialog", connection:, trigger: safe_join([
+          render("ui/menu", title: "More for #{connection.name}", more: true, align: :end, class: "narrow-only", takes_focus: takes_focus && !connection.paused?, items: [
+            { label: "Send test", **send_test(in_menu: true) },
+            ({ label: "Pause", hint: pause_hint, **pause } if pause),
+            { label: "Delete", **to_delete(connection, in_menu: true) }
+          ].compact),
+          delete_button(connection, class: "wide-only")
+        ]) %>
+    <% if pause %>
+      <%= render "ui/tooltip", text: pause_hint, id: "pause-hint", align: :end, class: "wide-only" do %>
+        <%= ui_button "Pause", **pause, data: { controller: ("focus-on-connect" if takes_focus) } %>
+      <% end %>
+    <% else %>
+      <%= render "connections/resume_button", connection:, backlog:, class: "wide-only" %>
+    <% end %>
+    <%= ui_button "Send test", icon: :destinations, class: "wide-only", **send_test %>
+    <%= ui_button "Save", type: "submit", form: "connection-form", variant: :primary %>
+  <% end %>
+  <%= render "ui/page_header", title: connection.name, status: (ui_status(status[:status], status[:label]) if status), actions:,
+        words: (safe_join([ tag.p(status[:words]), (render("connections/resume_button", connection:, backlog:, class: "narrow-only") if connection.paused?) ].compact) if status) %>
+<% end %>

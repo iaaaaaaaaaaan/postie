@@ -32,10 +32,9 @@ export class History {
 
   render() {
     const version = this.used?.version
+    this.element.toggleAttribute("data-tried", this.known.length > 1)
     for (const row of this.rows) {
-      const used = row.dataset.version === version
-      row.querySelector("[data-in-draft]")?.toggleAttribute("hidden", !used) // the saved one does not say it
-      row.querySelector("button").hidden = used
+      row.toggleAttribute("data-used", row.dataset.version === version)
       row.querySelector("[data-made-for]").hidden = row.dataset.kind === this.editor.kind
     }
     this.back.hidden = !this.kept.length
@@ -55,9 +54,16 @@ export class History {
     if (this.unsaved) this.keep()
     const lost = editor.use(version)
     this.remember(row)
-    editor.changed({ rerender: true })
+    this.changed(row)
     editor.focusTransform()
     editor.notice(this.words(version, row.dataset.title, lost))
+  }
+
+  // The message above can be longer or shorter now. What was pressed stays where it is, as far as the pane scrolls.
+  changed(pressed) {
+    const place = () => pressed.getBoundingClientRect().top, before = place()
+    this.editor.changed({ rerender: true })
+    this.element.closest(".editor-scroll").scrollTop += place() - before
   }
 
   words({ kind, transform }, title, lost) {
@@ -87,7 +93,7 @@ export class History {
     const { editor } = this, work = this.kept.pop()
     if (this.unsaved) this.kept.unshift(editor.work())
     editor.resume(work)
-    editor.changed({ rerender: true })
+    this.changed(this.element)
     editor.focusTransform()
     editor.notice("Your draft is back.", { shows: true })
   }

@@ -1,6 +1,6 @@
 // The Output pane: what the flow does with the selected event, and what the destination would get, in
 // the frame of its kind.
-import { h, alert, badge, tag } from "editor/dom"
+import { h, alert, badge, tag, meanwhile, after } from "editor/dom"
 import { localTime } from "editor/model"
 
 const { PostieCore: Core } = globalThis
@@ -15,19 +15,14 @@ export class OutputPane {
   // The parts stay in the page, so a drawing keeps the place in a long output, and a screen reader hears a test's result.
   constructor(editor, element) {
     this.editor = editor
-    this.header = h("header", { class: "editor-pane-header" })
     this.output = h("div", { class: "output" })
     this.test = h("div", { class: "output-test", role: "status" })
-    element.replaceChildren(this.header,
+    after(element.querySelector(".editor-pane-header"),
       h("div", { class: "editor-scroll", tabindex: "0", role: "region", "aria-label": "Output of the selected event" }, this.output, editor.burstsTarget), this.test)
   }
 
   render() {
-    const { state, destination } = this.editor
-    this.header.replaceChildren(
-      h("h2", { class: "editor-pane-title", text: "Output" }),
-      h("span", { class: "note", text: state.asking ? "Updating…" : destination.title }))
-    this.output.setAttribute("aria-busy", String(state.asking))
+    this.output.setAttribute("aria-busy", String(this.editor.state.asking))
     this.output.replaceChildren(...this.body())
     this.bursts()
     this.tell()
@@ -36,6 +31,7 @@ export class OutputPane {
   // What a burst becomes: the recent events that the flow sends, bundled. Or why this destination takes no bundles.
   bursts() {
     const { state, destination, chosen, burstsTarget, bundleTarget, bundleHintTarget, bundlePreviewTarget, bundleSizeTargets: [ over, within ] } = this.editor
+    burstsTarget.hidden = !this.editor.hasDestination
     const { cannot } = destination.bundle
     burstsTarget.disabled = Boolean(cannot)
     if (cannot) {
@@ -78,6 +74,7 @@ export class OutputPane {
     const { state, destination } = this.editor
     if (state.loading) return [ h("p", { class: "note editor-note", text: "Loading the recent events…" }) ]
     if (state.failed) return [ h("p", { class: "note editor-note", text: "postie could not load the recent events. Reload the page to try again." }) ]
+    if (!this.editor.hasDestination) return [ h("p", { class: "note editor-note", text: "Choose a destination, and this shows what it gets." }) ]
     const input = this.editor.selectedEvent()
     if (!input) return [ h("p", { class: "note editor-note", text: `When ${state.sourceName} receives an event, this shows what the flow does with it and ${destination.words.gets}.` }) ]
 
@@ -88,7 +85,7 @@ export class OutputPane {
     const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? Core.whyNothing(this.editor.state.flow, result) : result.message
     const out = [
       ...this.outdated(),
-      h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, why))
+      h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, state.asking ? meanwhile("Updating…", why) : why))
     ]
     const { obstacle } = this.editor.chosen.dataset
     const warnings = [ obstacle, ...(result.status === "send" ? result.missing || [] : []) ].filter(Boolean)

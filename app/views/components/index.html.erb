@@ -61,6 +61,19 @@
     <% end %>
   <% end %>
 
+  <%= render "components/section", title: "Page header" do %>
+    <p>A thing that can be in trouble says so right after its name, and why below it. Its buttons stay on the line of its name. On a phone, what a person seldom does is behind the dots.</p>
+    <%= render "ui/page_header", level: :h3, title: "The wire", note: "Last event 3 min ago" %>
+    <%= render "ui/page_header", level: :h3, title: "github to billing", status: ui_status(:retrying), note: "Last event 3 min ago" %>
+    <% { "github to deploys" => nil, "github to alerts" => [ :paused, "Paused · 3 held", "3 deliveries wait here, and new events join them, each for up to 90 days." ],
+         long_text => [ :failing, "Failing · 2 failed", "It does not take what postie sends." ] }.each do |name, (status, label, words)| %>
+      <%= render "ui/page_header", level: :h3, title: name, status: (ui_status(status, label) if status), words: (tag.p(words) if words), actions: safe_join([
+            render("ui/menu", title: "More for #{name}", more: true, align: :end, class: "narrow-only", items: [ { label: "Send test" }, { label: "Pause", hint: "New events wait here until you resume." }, { label: "Delete" } ]),
+            ui_button("Delete", variant: :ghost, class: "wide-only"), ui_button("Pause", class: "wide-only"), ui_button("Send test", icon: :destinations, class: "wide-only"), ui_button("Save")
+          ]) %>
+    <% end %>
+  <% end %>
+
   <%= render "components/section", title: "States" do %>
     <p>A state looks the same on every page. Only what is broken, and what waits for a person or for another try, is painted.</p>
     <%= render "ui/panel" do %>
@@ -121,10 +134,10 @@
   <% end %>
 
   <%= render "components/section", title: "Fields" do %>
-    <p>A field is 36px high in a form, over the wire and in the header of the editor. On a touchscreen it is 44px, and its text is 16px.</p>
+    <p>A field is 36px high in a form and over the wire. On a touchscreen it is 44px, and its text is 16px.</p>
     <%= render "components/fields", size: :md %>
     <%= render "components/messages" %>
-    <p>In the flow of the editor and in its menus a field is 28px high, as the buttons there are. On a touchscreen it is as large as any other.</p>
+    <p>In the editor and in its menus a field is 28px high, as the buttons there are. On a touchscreen it is as large as any other.</p>
     <%= render "components/fields", size: :sm %>
   <% end %>
 
@@ -161,7 +174,7 @@
           ] %>
       <%= render "ui/menu", title: "Actions for deploys", more: true, items: [
             { label: "Edit handles", href: components_explorer_path },
-            { label: "Deactivate", href: components_path, method: :post }
+            { label: "Deactivate", href: components_path, method: :post, hint: "They can no longer sign in." }
           ] %>
       <%= render "components/export_dialog" %>
       <% UiHelper::ALIGNMENTS.each_key do |align| %>

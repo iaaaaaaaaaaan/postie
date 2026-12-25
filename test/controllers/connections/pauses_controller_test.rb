@@ -27,7 +27,7 @@ class Connections::PausesControllerTest < ActionDispatch::IntegrationTest
 
     {
       { health: "up" } => [ "Resume and send 2", "2 waiting, sending up to 1 a second." ],
-      { health: "down", failing_since: Time.utc(2026, 12, 19, 9) } => [ "Resume", /down since .* Holding 2\. Trying the oldest every 5 minutes/ ],
+      { health: "down", failing_since: Time.utc(2026, 12, 19, 9) } => [ "Resume", /down since .* UTC\. Trying the oldest every 5 minutes/ ],
       { health: "throttled", next_turn_at: 1.hour.from_now } => [ "Resume", "deploys asked postie to wait. 2 waiting, sending again in about 1 hour." ]
     }.each do |state, (button, words)|
       destinations(:deploys).update_columns(failing_since: nil, next_turn_at: nil, **state)

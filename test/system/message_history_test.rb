@@ -31,18 +31,18 @@ class MessageHistoryTest < ApplicationSystemTestCase
     find(".flow-gap", text: "Someone pushed").send_keys " a commit"
     assert_preview "Someone pushed a commit"
     top = -> { evaluate_script("document.querySelector('.editor-panes').getBoundingClientRect().top + scrollY") }
-    without_notice = top.call
+    places = -> { [ top.call, all(".history-version").map { it.rect.height } ] }
+    before = places.call
     within(".history-version:last-child") { click_on "Use this version" }
     assert_preview "Pushed by octocat"
     assert_text "The connection changes when you save."
-    assert_operator top.call, :>, without_notice
+    assert_equal before, places.call, "words that come and go by themselves move what a person presses next"
     assert_equal sending("Someone pushed"), connection.reload.transform
 
     click_on "Back to your draft"
     assert_preview "Someone pushed a commit"
     assert_no_button "Back to your draft"
-    assert_selector ".editor-notice[role=status]", text: "Your draft is back.", visible: :all
-    assert_equal without_notice, top.call, "only a screen reader needs to be told"
+    assert_selector ".editor-notice.visually-hidden[role=status]", text: "Your draft is back.", visible: :all
 
     within(".history-version:last-child") { click_on "Use this version" }
     assert_preview "Pushed by octocat"
@@ -293,7 +293,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_no_text "A field is missing"
     connection.pause
 
-    assert_selector ".editor-state", text: /Paused.*Resume/m, wait: CATCH_UP
+    assert_selector ".page-header", text: /Paused.*Resume/m, wait: CATCH_UP
   end
 
   test "a field that goes missing while the editor is open shows up above the message, until someone knows of it" do
@@ -438,7 +438,8 @@ class MessageHistoryTest < ApplicationSystemTestCase
       assert_selector ".history-version:first-child", obscured: false
       within(".history-version:last-child") { click_on "Use this version" }
       assert_button "Back to your draft"
-      assert_design "history and lost field #{label}", lacking: [ "scroll regions" ]
+      assert_no_selector ".editor-notice", wait: 10 # It goes by itself, and axe cannot read what is under it.
+      assert_design "history and lost field #{label}", lacking: [ *("controls" if width < 900), "scroll regions" ]
 
       connect_as users(:one), "About ", { path: "body.repository.full_name" }
       connection.source.connections.last.lost_fields.create!(connection.lost_fields.sole.attributes.slice("read_as", "since", "last_had_id", "last_event_id", "topics").merge(path: "body.#{LONG_NAME}"))
@@ -492,7 +493,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
     def draft = JSON.parse(find("#connection_transform", visible: :hidden).value)
 
     def versions_shown
-      all(".history-version").map { [ it.find("p", match: :first).text.sub(/, .*/, ""), it.all(".badge, button").map(&:text).join(", ") ] }
+      all(".history-version").map { [ it.find("p", match: :first).text.sub(/, .*/m, ""), it.all(".badge, button").map(&:text).join(", ") ] }
     end
 
     def assert_preview(text)

@@ -1,0 +1,9 @@
+<%# locals: (connection:, title:, name:, options:, data:) -%>
+<%# The head of a pane, with the end of the connection that the pane is about. On a narrow screen the tab says the title already. %>
+<% error = why_choose_again(connection, name) %>
+<header class="editor-pane-header">
+  <h2 class="editor-pane-title"><%= title %></h2>
+  <%= fields :connection, model: connection do |form| %>
+    <%= form.select :"#{name}_id", options, { size: :sm, include_blank: ("Choose a #{name}" if error) }, form: "connection-form", error:, data: %>
+  <% end %>
+</header>

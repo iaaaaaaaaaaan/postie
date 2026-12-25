@@ -36,6 +36,9 @@ export function forSteps(flow, fn) {
   visit(flow.steps)
 }
 
+// The rules of a filter, or of the cases of a Route.
+const rulesOf = (step) => [ step, ...(step.cases || []) ].flatMap(({ rules }) => rules || [])
+
 // The fields of a Send that the editor shows. The others are for JavaScript.
 export const shownFields = (destination) => destination.fields.filter((field) => !field.code)
 
@@ -46,11 +49,13 @@ export function normalize(flow, destination) {
   return flow
 }
 
-// The flow as postie stores it: the same, without the empty text parts and the empty titles the editor keeps.
+// The flow as postie stores it: the same, without what only the editor keeps: the empty text parts, the empty titles, and the
+// value that a rule had before its check took none.
 export function compact(flow) {
   const copy = JSON.parse(JSON.stringify(flow))
   const strip = (parts) => parts.filter((part) => part.t !== "text" || part.text !== "").map((part) => (part.t === "each" ? { ...part, parts: strip(part.parts) } : part))
   forSteps(copy, (step) => {
+    for (const rule of rulesOf(step)) delete rule.was
     if (step.type !== "send") return
     for (const name of Object.keys(step.fields)) {
       step.fields[name] = strip(step.fields[name])
@@ -81,7 +86,7 @@ export function convert(flow, from, to) {
       const kept = ({ name, label }) => from.fields.some((field) => field.name === name && field.label === label) && step.fields[name]
       step.fields = { ...Object.fromEntries(shownFields(to).map((field) => [ field.name, parts(kept(field) || []) ])), [to.main]: over ? normText([ ...heading, { t: "text", text: "\n" }, ...main ]) : main, ...(to.heading && { [to.heading]: heading }) }
     }
-    for (const owner of [ step, ...(step.cases || []) ]) for (const rule of owner.rules || []) rule.value = value(rule.value)
+    for (const rule of rulesOf(step)) rule.value = value(rule.value)
   })
   return { flow, lost: [ ...lost ] }
 }

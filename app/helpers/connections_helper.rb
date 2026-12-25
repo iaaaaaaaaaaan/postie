@@ -1,18 +1,19 @@
 module ConnectionsHelper
   # How a connection does: what failed there, and then why its other deliveries wait. Nil when they go out as they come.
   def connection_status(connection, backlog)
-    hold = hold_status(connection, backlog)
-    trouble = troubles.find { it.connection == connection && it.failed.positive? } or return hold
+    trouble = troubles.find { it.connection == connection && it.failed.positive? } or return hold_status(connection, backlog)
 
+    hold = hold_status(connection, backlog, counted: false)
     waiting = [ tag.strong("#{status_label hold[:status]}:"), hold[:words] ] if hold
     { status: :failing, label: status_label(:failing, "#{number_with_delimiter trouble.failed} failed"), words: safe_join([ *failures_in_words(connection), *waiting ], " ") }
   end
 
-  # Why the deliveries of a connection wait, with how many wait, or nil when none has to.
-  def hold_status(connection, backlog)
+  # Why the deliveries of a connection wait, with how many wait, or nil when none has to. The words leave out what its label has
+  # counted beside them.
+  def hold_status(connection, backlog, counted: true)
     hold = connection.wait(backlog, retrying: retries(connection)) or return
 
-    { status: hold, label: status_label(hold, held_count(backlog)), words: hold_in_words(hold, connection, backlog) }
+    { status: hold, label: status_label(hold, held_count(backlog)), words: hold_in_words(hold, connection, backlog, counted:) }
   end
 
   # The list also says which connection reads a field that is gone. The page of a connection has an alert for that.
@@ -42,7 +43,41 @@ module ConnectionsHelper
 
   # What a person wants to know before they press Pause.
   def pause_hint
-    tag.span "Pause holds new events here until you resume, each for up to #{Event::KEPT_FOR.inspect}. None is lost before that.", id: "pause-hint"
+    "Pause holds new events here until you resume, each for up to #{Event::KEPT_FOR.inspect}. None is lost before that."
+  end
+
+  # A button of the editor, which is off until the editor has an event to send.
+  def send_test(in_menu: false)
+    { disabled: true, title: "Sends the selected event for real, through the transform as it is here", data: { transform_editor_target: "test", action: menu_action("transform-editor#sendTest", in_menu:) } }
+  end
+
+  # A narrow screen shows one pane of the editor at a time. At first that is the one with what is wrong, or for a new connection
+  # the one where a person says which events it is about.
+  def first_pane(connection)
+    if end_refused?(connection, :source) then :input
+    elsif end_refused?(connection, :destination) then :output
+    elsif connection.new_record? && connection.errors.none? then :input
+    else :flow
+    end
+  end
+
+  # What postie says when it refuses the source or the destination that a person chose, which went while they worked. Its list
+  # shows none then, because any other there would be one that nobody chose, and the next Save would take it.
+  def why_choose_again(connection, name)
+    return unless end_refused?(connection, name)
+
+    chosen, id = connection.public_send(name), connection["#{name}_id"]
+    if chosen then "#{chosen.name} is about to be deleted. Choose another #{name}, or take that back first."
+    elsif id then "#{Change.newest_first.find_by(subject_type: name.to_s.classify, subject_id: id)&.subject_name || "This #{name}"} was deleted. Choose another #{name}."
+    else "Choose a #{name}."
+    end
+  end
+
+  # What a new connection joins, for where its panes are behind tabs, which show one end at a time. The editor says so again for
+  # each choice.
+  def ends_in_words(connection)
+    open = %i[ source destination ].find { end_refused?(connection, it) }
+    open ? "Choose a #{open}" : connection.name
   end
 
   def resume_label(connection, backlog)
@@ -61,6 +96,10 @@ module ConnectionsHelper
   end
 
   private
+    def end_refused?(connection, name)
+      connection.errors.include?(name) || connection.errors.include?(:"#{name}_id")
+    end
+
     # How many of its deliveries wait for another try.
     def retries(connection)
       troubles.find { it.connection == connection }&.retrying.to_i
@@ -96,7 +135,7 @@ module ConnectionsHelper
       safe_join [ *time, (", in one message with the rest of its burst" if delivery.bundle_at && delivery.connection.bundles?), "." ]
     end
 
-    def hold_in_words(hold, connection, backlog)
+    def hold_in_words(hold, connection, backlog, counted:)
       destination, count = connection.destination, number_with_delimiter(backlog.count)
       last_answer = "Last answer #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
 
@@ -113,8 +152,9 @@ module ConnectionsHelper
       when :throttled
         "#{destination.name} asked postie to wait. #{count} waiting, sending again in #{distance_of_time_in_words Time.current, destination.next_turn_at, include_seconds: true}."
       when :down
-        next_try = backlog.any? ? "Holding #{count}. Trying the oldest every #{Destination::TRY_EVERY.inspect}." : "The next event tries it."
-        safe_join [ destination.name, " down since ", clock(destination.failing_since), ". ", [ next_try, last_answer ].compact.join(" ") ]
+        holding = "Holding #{count}." if backlog.any? && !counted
+        next_try = backlog.any? ? "Trying the oldest every #{Destination::TRY_EVERY.inspect}." : "The next event tries it."
+        safe_join [ destination.name, " down since ", clock(destination.failing_since), ". ", [ holding, next_try, last_answer ].compact.join(" ") ]
       when :catching_up
         "#{destination.name} answers again.#{" Sending the #{count} held, oldest first, #{pace(destination)}." if backlog.any?}"
       when :retrying, :in_line

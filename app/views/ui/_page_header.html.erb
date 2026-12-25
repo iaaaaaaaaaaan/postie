@@ -1,22 +1,29 @@
-<%# locals: (title:, level: :h1, detail: nil, back: nil, note: nil, facts: nil, middle: nil, actions: nil) -%>
+<%# locals: (title:, level: :h1, detail: nil, back: nil, note: nil, status: false, facts: nil, words: nil, actions: nil) -%>
 <%# The detail tells a thing apart from others of its name. The way back stands above the title, and what else is known in a
-    line below it. The note is a few words that change beside the title, such as when the last event came. -%>
+    line below it. The note is a few words that change beside the title, such as when the last event came. The status is for a
+    thing that can be in trouble, and nil while it is not. Its buttons stay on the line of its name, however long that is, and
+    the words about its trouble go below. -%>
 <header class="page-header">
   <% if back %>
     <div class="page-header-back"><%= back %></div>
   <% end %>
   <% heading = content_tag level, detail ? safe_join([ tag.span(title), tag.span(detail, class: "page-title-detail") ], " ") : title, class: "page-title" %>
-  <% if note %>
+  <% if note || status != false %>
     <div class="page-header-name">
       <%= heading %>
-      <p class="note"><%= note %></p>
+      <%= status if status %>
+      <% if note %>
+        <p class="note"><%= note %></p>
+      <% end %>
     </div>
   <% else %>
     <%= heading %>
   <% end %>
   <%= render("ui/facts", facts:) if facts %>
-  <%= middle %>
   <% if actions %>
     <div class="actions"><%= actions %></div>
+  <% end %>
+  <% if words %>
+    <div class="page-header-words"><%= words %></div>
   <% end %>
 </header>

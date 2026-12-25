@@ -191,6 +191,14 @@
     if (!element.matches(PAINTED) && !element.closest(OWN_COLORS)) fail(element, "is painted in a color, and is not broken, waiting or an alert, so give the color to its icon alone")
   }
 
+  // A template that prints a value where it has no words shows a bare "false". What a webhook had, such as true, is in the font
+  // of code, on a pill or in a message.
+  const BARE = /^(false|true|nil|null|undefined|NaN|\[object Object\])$/
+  for (const element of texts.filter(element => !style(element).fontFamily.includes("mono") && !element.closest(OWN_COLORS))) {
+    const bare = [ ...element.childNodes ].find(node => node.nodeType === Node.TEXT_NODE && BARE.test(node.data.trim()))
+    if (bare) fail(element, `shows the bare word ${bare.data.trim()}, which is a value and no text for a person`)
+  }
+
   // A state has no outline, or it looks like a button. This also finds one that a page draws by hand.
   const STATE = /^(Failed|Failing|Retrying|Paused|Queued|Waiting|Delivered|Skipped|Not needed|Healthy|Quiet)( · .+)?$/
   const ownText = element => [ ...element.childNodes ].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.data).join("").trim()
@@ -231,10 +239,9 @@
   }
 
   // The title of a page stands at one place, whatever is beside or below it, and lower by one line where the way back is above
-  // it. The pages that are not listed here have a title of another kind so far: a scene stands in the middle, and the editor
-  // fills the window.
+  // it. The pages that are not listed here have a title of another kind so far: a scene stands in the middle.
   const main = document.querySelector(".shell-main")
-  for (const element of visible(".shell-main h1.page-title:not(.beacon *, .editor *)")) {
+  for (const element of visible(".shell-main h1.page-title:not(.beacon *)")) {
     const { left, top } = main.getBoundingClientRect(), { paddingLeft, paddingTop } = style(main)
     const header = element.closest(".page-header"), back = header.querySelector(".link-back")
     const line = (back ? element : header).getBoundingClientRect(), edge = left + parseFloat(paddingLeft), start = top + parseFloat(paddingTop) + (back ? WAY_BACK : 0)
@@ -307,8 +314,9 @@
     if (element.tabIndex < 0) fail(element, "scrolls but cannot take focus")
   }
 
-  // Only what keeps a row under the pointer of a person sets one, see live_controller.js and steady_controller.js.
-  const HOLDS = { ".list-item[data-controller~=steady]": [ "min-block-size" ], "[data-controller~=live]": [ "min-block-size", "margin-block-start" ] }
+  // Only what keeps a row under the pointer of a person sets one, see live_controller.js and steady_controller.js, and what
+  // measures where the list of events in the editor ends, see editor/input.js.
+  const HOLDS = { ".list-item[data-controller~=steady]": [ "min-block-size" ], "[data-controller~=live]": [ "min-block-size", "margin-block-start" ], ".editor-input": [ "--events" ] }
   for (const element of visible("[style]")) {
     const holds = Object.entries(HOLDS).flatMap(([ selector, names ]) => element.matches(selector) ? names : [])
     const names = [...element.style].filter(name => !holds.includes(name))

@@ -17,7 +17,7 @@ An HTTP endpoint is a kind of [destination](./destinations.md): any URL that tak
 
 - Click **HTTP endpoint** on **New destination**.
 - Click the name of an endpoint on **Destinations** for its signing secret.
-- Choose an endpoint under **Destination** in the editor of a connection, then click **Send test** or **JavaScript**.
+- Choose an endpoint in **Output** in the editor of a connection, then click **Send test** or **JavaScript**.
 
 ## Driving it with verify
 
