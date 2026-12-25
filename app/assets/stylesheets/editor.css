@@ -1305,8 +1305,10 @@
 
   /* ---------- narrow screens: one pane at a time ---------- */
 
+  /* The tabs show one end of a connection at a time, so with them the head of a new one says what it joins. */
   @media (width >= 900px) {
-    .editor > .editor-tabs {
+    .editor > .editor-tabs,
+    .editor > .page-header .note {
       display: none;
     }
   }

@@ -1908,6 +1908,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Input"
     select "shop", from: "Source"
     assert_selector ".page-header", text: "shop to deploys"
+    emulate(scheme: "light", width: 820, touch: true) # an upright tablet
+    assert_selector ".page-header", text: "shop to deploys"
   end
 
   test "a phone shows the result of a test, wherever the user is" do

@@ -73,7 +73,8 @@ module ConnectionsHelper
     end
   end
 
-  # What a new connection joins, for a narrow screen, which shows one end at a time. The editor says so again for each choice.
+  # What a new connection joins, for where its panes are behind tabs, which show one end at a time. The editor says so again for
+  # each choice.
   def ends_in_words(connection)
     open = %i[ source destination ].find { end_refused?(connection, it) }
     open ? "Choose a #{open}" : connection.name

@@ -7,7 +7,7 @@
     <p class="editor-lead">Transform has the message that the event becomes. Change what you like, click <strong>Send test</strong> to see it arrive, and then <strong>Create connection</strong>.</p>
   <% end %>
   <%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, head: render("ui/page_header", title: "New connection",
-        note: tag.span(ends_in_words(@connection), class: "narrow-only", data: { transform_editor_target: "ends" }), actions: safe_join([
+        note: tag.span(ends_in_words(@connection), data: { transform_editor_target: "ends" }), actions: safe_join([
         ui_button("Send test", icon: :destinations, **send_test),
         ui_button("Create connection", type: "submit", form: "connection-form", variant: :primary)
       ])) %>
