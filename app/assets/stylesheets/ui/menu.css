@@ -99,7 +99,7 @@
       white-space: nowrap;
     }
 
-    &:disabled {
+    &:is(:disabled, [aria-disabled=true]) {
       background: transparent;
       cursor: default;
 

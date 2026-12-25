@@ -302,8 +302,9 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert evaluate_script("document.querySelector('[data-test]').heard"), "a screen reader hears the same result again"
 
     destinations(:deploys).update!(webhook_url: "#{slack.url}/status/404")
-    click_on "Send test"
+    find_button("Send test").send_keys :enter
     assert_selector "[data-test=error]", text: "The test was refused\nSlack answered 404 Not Found. Nothing is at this URL."
+    assert_equal find_button("Send test"), page.active_element
   end
 
   test "a user pauses a connection on its page, and resumes it in the list" do
@@ -1781,7 +1782,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal earlier.created_at.in_time_zone(zone).strftime("%A, %B %-d, %Y at %-I:%M:%S %p %Z"), find(".editor-event-meta", text: "##{earlier.id}")[:title]
   end
 
-  test "a source without events shows its webhook URL and the starter" do
+  test "a source without events shows its webhook URL and the starter, and then its first event by itself, which leaves what a person writes as it is" do
     sign_in_as users(:one)
 
     visit new_connection_path
@@ -1791,6 +1792,24 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Fields"
     assert_selector ".flow-pill", text: "source.name"
     assert_text "When shop receives an event"
+
+    click_on "Copy"
+    receive_payment
+    assert_events wait: CATCH_UP
+    assert_equal find(".editor-event[aria-current=true]", match: :first), page.active_element
+    assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1"
+
+    Event.delete_all
+    refresh
+    select "shop", from: "Source"
+    assert_text "No events yet"
+    text = all(".flow-gap").last
+    text.send_keys "ab", :left
+    receive_payment
+    assert_events wait: CATCH_UP
+    text.send_keys "!"
+    assert_equal text, page.active_element
+    assert_selector ".output-message-body", text: /a!b\z/
   end
 
   test "the first message is about its event, however early the person creates the connection" do
@@ -2142,8 +2161,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
 
     # The events are here, and one of them is selected.
-    def assert_events
-      assert_selector ".editor-event[aria-current=true]", visible: :all
+    def assert_events(**)
+      assert_selector ".editor-event[aria-current=true]", visible: :all, **
     end
 
     # What the flow does with these kinds of event, as Input marks them.
