@@ -1,22 +1,24 @@
 <%# locals: (delivery:, press: nil) -%>
 <%# What another try cannot cure is repaired first, and to let go of it is in the dots. That stays so once it is repaired, and
-    only the color moves to the button that sends. While it goes, all of them keep their places. -%>
-<% cause, name, going = delivery.cause, delivery.destination.name, delivery.pending? %>
+    only the color moves to the button that sends. While it goes, all of them keep their places. What went to another place than
+    the one that its connection leads to now goes to that one. -%>
+<% cause, name, going = delivery.cause, delivery.place.name, delivery.pending? %>
+<% again = delivery.moved? ? "Send to #{delivery.target.name}" : "Send again" %>
 <% repairable = (delivery.failed? || going) && cause&.lasting? && cause.editable %>
 <% let_go = { href: delivery_dismissal_path(delivery), method: :post, aria: { label: "Mark as not needed at #{name}" } } if delivery.failed? %>
 <% if repairable %>
-  <%= ui_button cause.destination ? "Edit #{name}" : "Edit the connection", variant: press == :repair ? :primary : :secondary,
+  <%= ui_button cause.destination ? "Edit #{cause.destination.name}" : "Edit the connection", variant: press == :repair ? :primary : :secondary,
         href: cause.destination ? edit_destination_path(cause.destination) : edit_connection_path(cause.connection, event_id: delivery.event_id) %>
 <% elsif let_go %>
   <%= ui_button "Mark as not needed", **let_go %>
 <% end %>
 <% if going %>
-  <%= ui_button ui_meanwhile("Sending…", instead_of: "Send again"), icon: :destinations, disabled: true %>
+  <%= ui_button ui_meanwhile("Sending…", instead_of: again), icon: :destinations, disabled: true %>
 <% elsif delivery.delivered? %>
-  <%= ui_button "Send again…", href: new_resend_path(event_id: delivery.event_id, delivery_id: delivery.id), aria: { label: "Send again to #{name}…" } %>
+  <%= ui_button "#{again}…", href: new_resend_path(event_id: delivery.event_id, delivery_id: delivery.id), aria: { label: ("Send again to #{name}…" unless delivery.moved?) } %>
 <% else %>
-  <%= ui_button "Send again", href: resends_path, method: :post, params: { again: [ delivery.id ], event_id: delivery.event_id }, icon: :destinations, variant: press == :send ? :primary : :secondary,
-        aria: { label: "Send again to #{name}" }, data: { turbo_submits_with: ui_icon(:destinations) + tag.span(ui_meanwhile("Sending…", instead_of: "Send again")) } %>
+  <%= ui_button again, href: resends_path, method: :post, params: { again: [ delivery.id ], event_id: delivery.event_id }, icon: :destinations, variant: press == :send ? :primary : :secondary,
+        aria: { label: ("Send again to #{name}" unless delivery.moved?) }, data: { turbo_submits_with: ui_icon(:destinations) + tag.span(ui_meanwhile("Sending…", instead_of: again)) } %>
 <% end %>
 <%= render "ui/menu", title: "More for #{name}", more: true, align: :end, items: [ let_go ? { label: "Mark as not needed", **let_go } :
       { label: "See #{delivery.connection.name}", href: edit_connection_path(delivery.connection) } ] if repairable %>

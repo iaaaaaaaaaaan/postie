@@ -407,6 +407,38 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", "The wire"
   end
 
+  test "once its connection moved, the first message is still at the place that has it, and each new one goes to the new place" do
+    connection = connect(@github, "#ops")
+    receive_event(@github, { connection => :delivered }).deliveries.sole.update!(delivered_at: Time.current)
+    connection.update!(destination: destinations(:deploys))
+
+    get root_path
+    assert_select ".beacon", /#ops has your first message.*Each new event from github goes to deploys by itself from now on\./m
+    assert_select ".line-end", /#ops\s+Delivered/
+  end
+
+  test "once its connection moved, a first message that was not taken can go to the new place" do
+    connection = connect(@github, "#ops")
+    delivery = receive_event(@github, { connection => :failed }).deliveries.sole
+    connection.update!(destination: destinations(:deploys))
+
+    get root_path
+    assert_select ".beacon", /Slack answered 404 Not Found.*#ops did not take the message.*The route moved or is gone\.\s+The connection goes to deploys now\.\s+Edit the connection\s+Send to deploys\s*\z/m
+    assert_equal [ [ "Send to deploys" ], [] ], [ css_select(".beacon .button-primary").map { it.text.squish }, rows ]
+
+    connection.pause
+    get root_path
+    assert_equal [ "Edit the connection", "Send a sample" ], css_select(".beacon-choices .button").map { it.text.squish }, "nothing goes out through what is paused"
+    connection.resume
+
+    get root_path
+    press "Send to deploys"
+    follow_redirect!
+    assert_select ".beacon", /postie sends event to deploys/
+    assert_select ".line-end", /deploys\s+On its way/
+    assert_equal [ delivery ], Delivery.pending
+  end
+
   test "without an event, the wire says when a watched URL brings one, and sends the newest item" do
     watch = watching "A feed"
 
@@ -640,6 +672,23 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal({ event_path(queued) => words.first, event_path(retrying) => words.last }, lines.to_h { |href, *, ends| [ href, ends.sole ] })
       assert_equal css_select(".line-end .badge").map { it.text.squish }, css_select(".line-bead svg").map { it["aria-label"] }
+    end
+  end
+
+  test "a line of an event that waits while its connection moved says how it goes at the new place" do
+    connection = Connection.create!(source: @github, destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
+    receive_event(@github, { connection => :retrying })
+    connection.update!(destination: destinations(:deploys), transform: sending("Paid"))
+
+    {
+      { next_turn_at: 1.second.ago } => "On its way",
+      { next_turn_at: 1.second.from_now } => "Queued waits its turn, up to 1 a second",
+      { health: "throttled", next_turn_at: Time.utc(2030, 1, 1, 14, 2) } => "Queued asked postie to wait until 01 Jan 14:02 UTC",
+      { health: "down", failing_since: Time.utc(2030, 1, 1, 9) } => "Queued down since 01 Jan 09:00 UTC"
+    }.each do |change, words|
+      connection.destination.update_columns(change)
+      get root_path
+      assert_equal [ "deploys #{words}" ], lines.sole.last
     end
   end
 

@@ -7,7 +7,10 @@ class Event::Choice
   # lost     did not arrive, and goes as it is
   # skipped  the connection sent nothing, and gets to decide again
   # arrived  is there, and goes a second time
-  Part = Data.define(:connection, :kind, :ids)
+  # Each at the place `from` that it went to, and what goes again goes where its connection leads now.
+  Part = Data.define(:connection, :from, :kind, :ids) do
+    def moved? = from != connection.destination
+  end
   KINDS = { "failed" => :lost, "dismissed" => :lost, "skipped" => :skipped, "delivered" => :arrived }
 
   attr_reader :events
@@ -20,9 +23,9 @@ class Event::Choice
 
   # Grouped by what a person decides about one by one.
   def parts
-    @parts ||= sendable.group_by { |connection_id, status, _| [ connection_id, KINDS.fetch(status) ] }.map { |(connection_id, kind), rows|
-      Part.new(connection: connections.fetch(connection_id), kind:, ids: rows.map(&:last))
-    }.sort_by { [ KINDS.values.uniq.index(it.kind), it.connection.name.downcase, it.connection.id ] }
+    @parts ||= sendable.group_by { |connection_id, status, _, destination_id| [ connection_id, destination_id, KINDS.fetch(status) ] }.map { |(connection_id, destination_id, kind), rows|
+      Part.new(connection: connections.fetch(connection_id), from: destinations[destination_id], kind:, ids: rows.map(&:third))
+    }.sort_by { [ KINDS.values.uniq.index(it.kind), it.connection.name.downcase, it.connection.id, it.from.id ] }
   end
 
   # What did not arrive is why a person is here. All else is for the person to pick, unless there is only one thing to pick.
@@ -59,10 +62,14 @@ class Event::Choice
     end
 
     def current
-      @current ||= Delivery.newest.where(event_id: events).order(:id).pluck(:connection_id, :status, :id)
+      @current ||= Delivery.newest.where(event_id: events).order(:id).pluck(:connection_id, :status, :id, :destination_id)
     end
 
     def connections
       @connections ||= Connection.includes(:source, :destination).find(current.map(&:first).uniq).index_by(&:id)
+    end
+
+    def destinations
+      @destinations ||= Destination.where(id: current.map(&:last)).index_by(&:id).tap { |there| there.default_proc = ->(_, id) { Destination.gone(id) } }
     end
 end

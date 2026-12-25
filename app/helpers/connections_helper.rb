@@ -111,7 +111,7 @@ module ConnectionsHelper
     end
 
     def wait_in_words(delivery)
-      destination = delivery.destination
+      destination = delivery.target
 
       case wait = delivery.wait
       when :paused then "Its connection is paused, so it waits until someone resumes it, or until the event is #{Event::KEPT_FOR.inspect} old."
@@ -124,11 +124,11 @@ module ConnectionsHelper
     # Nil when its state says it.
     def turn_in_words(delivery)
       return if delivery_status(delivery) == :on_its_way
-      return "It is on its way." unless delivery.destination.line?
+      return "It is on its way." unless delivery.target.line?
 
       ahead = delivery.ahead
 
-      ahead.zero? ? "It goes out next." : "#{pluralize(number_with_delimiter(ahead), "older delivery")} #{ahead == 1 ? "goes" : "go"} out before this one, #{pace(delivery.destination)}."
+      ahead.zero? ? "It goes out next." : "#{pluralize(number_with_delimiter(ahead), "older delivery")} #{ahead == 1 ? "goes" : "go"} out before this one, #{pace(delivery.target)}."
     end
 
     def next_try_in_words(delivery, wait)

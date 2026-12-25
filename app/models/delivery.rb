@@ -7,13 +7,15 @@ class Delivery < ApplicationRecord
 
   belongs_to :event
   belongs_to :connection
+  belongs_to :destination, optional: true # of its last try, or the one that it was made for
   has_many :attempts, -> { order(:id) }, inverse_of: :delivery
-  delegate :destination, to: :connection
 
   # One that failed waits for a person, who sends it again or dismisses it: nobody needs it any more.
   enum :status, %w[ pending delivered skipped failed dismissed ].index_by(&:itself)
 
   include Wired, Again
+
+  before_create -> { self.destination_id ||= connection.destination_id }
 
   attribute :next_attempt_at, default: -> { Time.current }
   attribute :give_up_at, default: -> { GIVE_UP_AFTER.from_now }
@@ -38,6 +40,27 @@ class Delivery < ApplicationRecord
     end
   end
 
+  # Where its connection leads now, and so its next try: what waits goes along when somebody moves the connection, and so does
+  # what a person sends again.
+  def target
+    connection.destination
+  end
+
+  # Where it went, also when its connection leads elsewhere by now, or when that place is deleted.
+  def destination
+    super || Destination.gone(destination_id)
+  end
+
+  # What a page calls it: where it went, or where it goes while it waits.
+  def place
+    pending? ? target : destination
+  end
+
+  # Whether its next try goes to another place than the last.
+  def moved?
+    destination_id != connection.destination_id
+  end
+
   # The bytes of the body of the event, told without loading it. None are left when the event expired a moment ago.
   def event_bytes
     @event_bytes ||= Event.where(id: event_id).pick(Arel.sql("octet_length(body)")).to_i
@@ -50,7 +73,7 @@ class Delivery < ApplicationRecord
 
     if (hold = connection.hold).in?(%i[ paused throttled down ]) then hold
     elsif next_attempt_at.future? then bundle_at&.future? ? :burst : :retry
-    elsif destination.next_turn_at? then :turn
+    elsif target.next_turn_at? then :turn
     end
   end
 
@@ -67,15 +90,15 @@ class Delivery < ApplicationRecord
   # Sends it now, or lets it wait for its turn. Only the first of a bundle has a job, so it brings the others along.
   def deliver_or_line_up
     if lines_up?
-      destination.line_up(next_attempt_at)
+      target.line_up(next_attempt_at)
     else
       outcome, sent_at = deliver
-      destination.hear(self, outcome, sent_at) if outcome
+      target.hear(self, outcome, sent_at) if outcome
     end
   end
 
   def lines_up?
-    destination.line? || connection.bundles? || bundle_at?
+    target.line? || connection.bundles? || bundle_at?
   end
 
   # Sends it, and gives the outcome and when it went out, or nil when there was no request. The lock on its row
@@ -96,7 +119,7 @@ class Delivery < ApplicationRecord
 
   protected
     def before_in_line
-      Delivery.waiting.due.where(connection: destination.connections, id: ...id)
+      Delivery.waiting.due.where(connection: target.connections, id: ...id)
     end
 
     def run
@@ -110,7 +133,7 @@ class Delivery < ApplicationRecord
     def transformed(**)
       Transform.too_large(event_bytes) || begin
         take_large_turn if Transform.large?(event_bytes)
-        Transform.run_events(connection.transform, [ event ], destination.kind, **).sole
+        Transform.run_events(connection.transform, [ event ], target.kind, **).sole
       end
     end
 
@@ -147,28 +170,40 @@ class Delivery < ApplicationRecord
       message = Destination::Message.new(id: message_id(deliveries), payload: sent.payload, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = Conversation.join(connection, sent.thread) { |conversation| Deadline.within { destination.deliver(message.with(conversation:)) } }
+      outcome = Conversation.join(connection, sent.thread) { |conversation| Deadline.within { target.deliver(message.with(conversation:)) } }
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
 
-      deliveries.each { it.record(sent_at:, duration:, **outcome.exchange.to_h) }
+      deliveries.each do |delivery|
+        delivery.went_to target
+        delivery.record(sent_at:, duration:, **outcome.exchange.to_h)
+      end
       [ outcome, sent_at ]
+    end
+
+    # Its tries until now keep the place that they went to.
+    def went_to(place)
+      return if destination_id == place.id
+
+      attempts.where(destination_id: nil).update_all(destination_id:)
+      self.destination = place
     end
 
     def keep(outcome, answered_at:, again_at:)
       case outcome
       in Destination::Delivered then update!(status: :delivered, delivered_at: answered_at, last_error: nil)
-      in Destination::Rejected(exchange:) then fail_for destination.down? ? :outage : destination.fault_in(exchange)
+      in Destination::Rejected(exchange:) then fail_for target.down? ? :outage : target.fault_in(exchange)
       in Destination::Retry then again_at > give_up_at ? fail_for(:outage, GAVE_UP) : update!(next_attempt_at: again_at, last_error: nil)
       end
     end
 
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.
     def fail_for(reason, error = nil)
-      self.cause = Cause.behind(reason, reason.in?(%i[ message large ]) ? connection : destination)
+      self.cause = Cause.behind(reason, reason.in?(%i[ message large ]) ? connection : target)
       end_as :failed, last_error: error
     end
 
     def end_as(status, last_error: nil, skip_reason: nil)
+      went_to target
       update!(status:, last_error:, skip_reason:)
       nil
     end
@@ -221,7 +256,7 @@ class Delivery < ApplicationRecord
 
     # Its events can belong to many threads, so it joins none. The next message of each goes on as if it had not been.
     def one_for_all(all_sent, deliveries)
-      Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:line), destination.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
+      Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:line), target.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
     end
 
     # A minute first, then as long as it waited so far, up to 30 minutes.

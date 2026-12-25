@@ -55,8 +55,8 @@ module Delivery::Again
     # Sends these events once more on purpose. Of two people who ask for the same one, the first gets it. Returns how many go.
     def send_second_time(by:)
       now = Time.current
-      rows = delivered.order(:event_id, :id).pluck(:id, :event_id, :connection_id).map do |id, event_id, connection_id|
-        { resend_of_id: id, event_id:, connection_id:, resent_at: now, resent_by_id: by.id, next_attempt_at: now }
+      rows = delivered.joins(:connection).order(:event_id, :id).pluck(:id, :event_id, :connection_id, "connections.destination_id").map do |id, event_id, connection_id, destination_id|
+        { resend_of_id: id, event_id:, connection_id:, destination_id:, resent_at: now, resent_by_id: by.id, next_attempt_at: now }
       end
       return 0 if rows.empty?
 
@@ -113,14 +113,15 @@ module Delivery::Again
     attempts.find { it.sent_at >= resent_at } if resent_at? && resend_of_id.nil?
   end
 
-  # A try went out and no answer came, so its message can be there all the same. It goes again under its own ID for that.
-  def answer_lost?
-    attempts.any?(&:answer_lost?)
+  # Where a try went out and no answer came, so its message can be there all the same, or nil. It goes again under its own ID
+  # for that.
+  def answer_lost_at
+    attempts.reverse.find(&:answer_lost?)&.destination
   end
 
   # Sends one that failed or waits, for a check of its cause. Gives the outcome with the time, or the result of the transform when
-  # there is no message, or nil when another job has it. Only a message that arrived changes it. The block gets the first two
-  # in the same transaction.
+  # there is no message, or nil when another job has it. Only a message that arrived changes more of it than where it went. The
+  # block gets the first two in the same transaction.
   def check(by:, &)
     transaction { Delivery.unsettled.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.run_check(by, &) }
   end
@@ -132,7 +133,9 @@ module Delivery::Again
       return result unless result.is_a?(Transform::Sent)
 
       outcome, sent_at = send_out(result)
-      update!(status: :delivered, delivered_at: Time.current, last_error: nil, bundle_at: nil, resent_at: sent_at, resent_by: user) if outcome.is_a?(Destination::Delivered)
+      if outcome.is_a?(Destination::Delivered) then update!(status: :delivered, delivered_at: Time.current, last_error: nil, bundle_at: nil, resent_at: sent_at, resent_by: user)
+      else update_columns(destination_id:)
+      end
       yield outcome, sent_at
       [ outcome, sent_at ]
     rescue Destination::Unsendable => error

@@ -409,6 +409,27 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item [role=status]", /\AOne message arrived in the check that Avery Stone \(one@example\.com\) started at \d\d:\d\d UTC, but 2 of the others failed again\.\z/
   end
 
+  test "what failed before its connection moved has a row that names both places, on its own and among the events" do
+    delivery = receive_event(@github, { @deploys => :failed }).deliveries.sole
+    @deploys.update!(destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
+    get root_path(cause_id: cause)
+
+    assert_equal "github to ledger has not sent what failed before it came here", rows.sole.at_css("h3").text
+    assert_equal "Slack answered 404 Not Found. Nothing is at this URL. The route moved or is gone. It goes to ledger now. What failed at #deploys can go there too.", words(rows.sole).first
+    assert_select ".chip", "Failed before ledger"
+    post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
+    assert_equal "1 delivery of github to ledger no longer counts as failed.", flash[:notice]
+
+    delivery.reload.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_equal [ "github to ledger delivers again" ], rows.map { it.at_css("h3").text }
+
+    ledger = receive_event(@github, { @deploys => :failed }).deliveries.sole.destination
+    [ Destination::Http.create!(name: "billing", url: "http://127.0.0.1:9/b"), ledger ].each { @deploys.update!(destination: it) }
+    get root_path(cause_id: cause)
+    assert_select ".chip", "Failed at ledger"
+  end
+
   test "nothing to press for what is paused or asked to wait" do
     receive_event(@github, { @deploys => :failed })
     @deploys.pause

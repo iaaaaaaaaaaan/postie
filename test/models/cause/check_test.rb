@@ -36,8 +36,8 @@ class Cause::CheckTest < ActiveSupport::TestCase
     @check.stop("None of its events makes a message now, so nothing went out.")
 
     assert_not @check.may_have_arrived?
-    assert @delivery.answer_lost?
-    assert_not receive_event(sources(:github), { @delivery.connection => :failed }).deliveries.sole.answer_lost?, "Slack answered it"
+    assert_equal @delivery.connection.destination, @delivery.answer_lost_at
+    assert_nil receive_event(sources(:github), { @delivery.connection => :failed }).deliveries.sole.answer_lost_at, "Slack answered it"
   end
 
   private

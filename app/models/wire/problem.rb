@@ -11,7 +11,7 @@ class Wire::Problem
     causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).select { it.destination || it.connection&.ends? }
     counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status, :connection_id)
       .pluck(:cause_id, :status, :connection_id, Arel.sql("count(*)"), Arel.sql("min(deliveries.id)"), Arel.sql("max(deliveries.id)"))
-    ends = Delivery.where(id: counts.select { it.second == "failed" }.flat_map { it.last(2) }).index_by(&:id)
+    ends = Delivery.includes(:destination).where(id: counts.select { it.second == "failed" }.flat_map { it.last(2) }).index_by(&:id)
 
     causes.map { |cause|
       failed, going = %w[ failed pending ].map { |status| counts.select { it.first(2) == [ cause.id, status ] } }
