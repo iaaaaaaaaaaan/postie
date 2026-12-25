@@ -1,0 +1,5 @@
+<%# locals: (watch:, lists:) -%>
+<%= render "ui/alert",
+      title: "postie found #{lists.one? ? "a list" : "lists"} inside the answer.",
+      body: [ ("There is none at #{watch.items_path}." if watch.items_path), ("Pick the one to watch." if lists.many?) ].compact.join(" ").presence,
+      actions: safe_join(lists.map { |path| look_button(watch, "Use #{path}", variant: lists.one? ? :primary : :secondary, name: "watch[items_path]", value: path) }) %>

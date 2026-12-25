@@ -20,7 +20,7 @@ class Watch::Listing < Data.define(:items, :repeats, :sample, :asks_for_paths)
 
     case read
     in { items:, **rest } then new(items: items.map { |id, body| Watch::Item.new(id, body) }, **rest)
-    in { problem:, asks_for_paths: } then unreadable problem, asks_for_paths:
+    in { problem:, **rest } then unreadable problem, **rest
     in { error: }
       Rails.logger.error "postie could not read an answer: #{error}"
       unreadable "postie could not read the answer, because of a fault of its own. The log of postie says which."
