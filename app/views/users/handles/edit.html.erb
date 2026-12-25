@@ -1,11 +1,16 @@
-<% content_for :title, "Edit handles" %>
-<%= render "ui/page_header", title: "Edit handles" %>
+<% name = @user.full_name || @user.email_address %>
+<% content_for :title, "Handles of #{name}" %>
+<%= render "ui/page_header", title: "Handles of #{name}", back: ui_back("Back to the users", href: users_path), facts: ([ @user.email_address ] if @user.name != @user.email_address) %>
 
-<%= render "ui/panel" do %>
+<%= render "ui/panel", narrow: true do %>
   <div class="stack">
-    <%= render "users/name", user: @user %>
-    <%= form_with model: @user, url: user_handles_path(@user), class: "form-narrow" do |form| %>
-      <p>A message mentions this person when a value of the event is one of these, or their email address. In an event from GitHub, only the GitHub login and the address count. When a value could be two people, neither is mentioned. Leave out what they do not have.</p>
+    <div>
+      <p>A message mentions this person when a value of the event is one of these, or their email address. Leave out what they do not have.</p>
+      <%= render "ui/disclosure", title: "When it mentions nobody" do %>
+        <p>In an event from GitHub, only the GitHub login and the address count. When a value could be two people, neither is mentioned.</p>
+      <% end %>
+    </div>
+    <%= form_with model: @user, url: user_handles_path(@user) do |form| %>
       <%= form.fields_for :handles, @user.handle_of_each_kind, include_id: false do |handle_form| %>
         <% definition = handle_form.object.definition %>
         <%= handle_form.hidden_field :kind %>

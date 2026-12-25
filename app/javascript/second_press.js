@@ -16,8 +16,8 @@ addEventListener("click", ({ target, detail, clientX: x, clientY: y, timeStamp: 
   last = detail ? { deed: deed(target), x, y, at } : null
 }, true)
 
-// Until the time is over, or whoever called this ends it. Whoever scrolls chooses from what is there now. The browser cancels the
-// pointer of a finger that begins to.
+// Until the time is over, or whoever called this ends it. Whoever scrolls or types chooses from what is there now. The browser
+// cancels the pointer of a finger that begins to scroll.
 function swallow(unmeant, milliseconds) {
   const over = new AbortController()
 
@@ -27,7 +27,7 @@ function swallow(unmeant, milliseconds) {
     event.preventDefault()
     event.stopPropagation()
   }, { capture: true, signal: over.signal })
-  for (const name of [ "wheel", "pointercancel" ]) addEventListener(name, () => over.abort(), { capture: true, passive: true, signal: over.signal })
+  for (const name of [ "wheel", "pointercancel", "input" ]) addEventListener(name, () => over.abort(), { capture: true, passive: true, signal: over.signal })
   setTimeout(() => over.abort(), milliseconds)
 
   return over

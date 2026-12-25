@@ -76,7 +76,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice("Created orders.") { post destinations_path(kind: "http", destination: { name: "orders", url: "https://api.example.com/orders" }) }
     assert_equal edit_destination_path(Destination.last), path
 
-    assert_shown("Replaced the signing secret of orders.", /Signing secret replaced by one@example\.com now/) { patch destination_signing_secret_path(Destination.last) }
+    assert_shown("Replaced the signing secret of orders.", /Signing secret replaced just now by one@example\.com/) { patch destination_signing_secret_path(Destination.last) }
     assert_undo_shown @deploys, edit_destination_path(@deploys)
   end
 
@@ -118,7 +118,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_shown("Sent event #{held.id} to 1 connection.", /A person sent it anyway at .*Queued/) { post event_release_path(held), headers: from(event_path(held)) }
     ops = connect(@github, "ops")
     held = repeat
-    assert_shown("Sent event #{held.id} to 2 connections.", /A person sent it anyway at .*deploys Queued.*ops On its way/) { post event_release_path(held), headers: from(event_path(held)) }
+    assert_shown("Sent event #{held.id} to 2 connections.", /A person sent it anyway at (?=.*deploys Queued)(?=.*ops On its way)/) { post event_release_path(held), headers: from(event_path(held)) }
 
     failed, arrived = receive_event(@github, { @connection => :failed, ops => :delivered }).deliveries.order(:id)
     again = ->(**chosen) { post resends_path, params: { event_id: failed.event_id, **chosen } }
@@ -244,7 +244,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
       assert_select "[id^=flash-]:not(.visually-hidden)", false
     end
 
-    def assert_undo_shown(thing, page, expected = /“Deleted by .+” undone (by one@example\.com now|just now by one@example\.com)/)
+    def assert_undo_shown(thing, page, expected = /“Deleted by .+” undone just now by one@example\.com/)
       thing.delete_later
       assert_shown("#{thing.name} stays, and lost nothing.", expected) { post change_undo_path(Change.last), headers: from(page) }
       assert_equal page, path

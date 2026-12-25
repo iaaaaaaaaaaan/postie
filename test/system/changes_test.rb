@@ -127,7 +127,7 @@ class ChangesTest < ApplicationSystemTestCase
     assert_field "Name", with: "releases"
     click_on "Save"
     click_on "releases"
-    assert_text "Renamed by one@example.com"
+    assert_text(/Renamed .+ by one@example\.com/)
   end
 
   test "a page that comes back says what is true now, not what it said when it went, and sees by itself when the thing goes" do

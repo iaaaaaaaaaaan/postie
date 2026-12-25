@@ -39,7 +39,7 @@ class DestinationsTest < ApplicationSystemTestCase
       assert_design "destinations #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
 
       find(".list").click_on LONG_NAME
-      assert_selector "h1", text: "Edit destination"
+      assert_selector "h1", text: LONG_NAME
       assert_design "edit destination #{label}", lacking: [ "scroll regions" ]
 
       click_on "Delete"
@@ -52,7 +52,7 @@ class DestinationsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit new_destination_path
-      click_on "HTTP endpoint"
+      select "HTTP endpoint", from: "Where it sends"
       assert_field "Endpoint URL"
       select "A header of its own", from: "Sign in"
       fill_in "Name", with: LONG_NAME
@@ -71,25 +71,51 @@ class DestinationsTest < ApplicationSystemTestCase
       assert_text "a retry keeps its id"
       assert_design "edit endpoint #{label}", lacking: [ "scroll regions" ]
 
-      click_on "Replace signing secret"
+      find("[aria-label='Replace the signing secret']").click
       assert_selector "dialog[open]"
       assert_design "edit endpoint #{label}, Replace dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
     end
   end
 
   test "a user creates an endpoint, changes how postie signs in, and replaces its signing secret" do
+    Destination.delete_all
     sign_in_as users(:one)
     visit new_destination_path
 
-    click_on "HTTP endpoint"
-    assert_field "Endpoint URL"
-    assert_no_field "Token"
+    assert_field "Name", with: "Slack"
+    select "S3 bucket", from: "Where it sends"
+    assert_field "Bucket URL"
+    assert_field "Name", with: "S3 bucket"
     fill_in "Name", with: "billing"
+
+    execute_script "addEventListener('turbo:before-fetch-request', ({ detail }) => { detail.url.pathname = '/500.html' }, { once: true })"
+    select "HTTP endpoint", from: "Where it sends"
+    assert_text "postie did not answer. Try again."
+    assert_select "Where it sends", selected: "S3 bucket"
+    assert_field "Bucket URL"
+
+    select "HTTP endpoint", from: "Where it sends"
+    assert_field "Endpoint URL"
+    assert_no_text "postie did not answer."
+    assert_no_field "Token"
+    assert_field "Name", with: "billing"
+    assert_equal "kind", evaluate_script("document.activeElement.id")
     fill_in "Endpoint URL", with: "https://api.example.com/hooks"
+    execute_script "arguments[0].value = 's3'", find_field("Where it sends") # as one that a person picked, and left before its fields came
+    click_on "Users"
+    assert_selector "h1", text: "Users"
+    page.go_back
+    assert_select "Where it sends", selected: "HTTP endpoint"
+    assert_field "Endpoint URL", with: "https://api.example.com/hooks"
+    assert_field "Name", with: "billing"
+    assert_current_path new_destination_path(kind: "http")
+
     select "Bearer token", from: "Sign in"
     fill_in "Token", with: "a-secret"
-    click_on "Create destination"
+    page.driver.browser.action.move_to(find_button("Create destination").native).click.perform
     assert_text "Created billing."
+    page.driver.browser.action.click.perform
+    assert_no_selector "dialog[open]"
 
     destination = Destination::Http.find_by!(name: "billing")
     secret = destination.signing_secret
@@ -106,12 +132,12 @@ class DestinationsTest < ApplicationSystemTestCase
     assert_equal secret, destination.signing_secret
 
     click_on "billing"
-    click_on "Replace signing secret"
+    find("[aria-label='Replace the signing secret']").click
     click_on "Cancel"
     assert_selector "code", text: secret
-    click_on "Replace signing secret"
+    find("[aria-label='Replace the signing secret']").click
     within("dialog") { click_on "Replace" }
-    assert_text "Signing secret replaced by one@example.com"
+    assert_text(/Signing secret replaced .+ by one@example\.com/)
     assert_no_selector "code", text: secret
     assert_selector "code", text: destination.reload.signing_secret
   end

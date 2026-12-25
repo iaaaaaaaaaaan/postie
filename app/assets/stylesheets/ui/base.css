@@ -100,6 +100,12 @@
     white-space: nowrap;
   }
 
+  @media (scripting: enabled) {
+    .without-script {
+      display: none !important;
+    }
+  }
+
   /* For what has another form on a phone. */
   @media (width < 768px) {
     .wide-only {

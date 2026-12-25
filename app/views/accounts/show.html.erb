@@ -1,7 +1,12 @@
 <% content_for :title, "Your account" %>
-<%= render "ui/page_header", title: "Your account", actions: ui_button("Sign out", href: session_path, method: :delete) %>
+<%= render "ui/page_header", title: "Your account" %>
 
-<%= render "ui/panel" do %>
-  <%= render "users/name", user: Current.user %>
-  <p><%= sign_in_words Current.user %></p>
+<%= render "ui/panel", narrow: true do %>
+  <div class="stack">
+    <ul class="list">
+      <%= render "ui/list_item", title: Current.user.full_name || Current.user.email_address, subtitle: (Current.user.email_address if Current.user.name != Current.user.email_address),
+            status: (ui_status(:owner) if Current.user.owner?), body: sign_in_words(Current.user) %>
+    </ul>
+    <div><%= ui_button "Sign out", href: session_path, method: :delete %></div>
+  </div>
 <% end %>

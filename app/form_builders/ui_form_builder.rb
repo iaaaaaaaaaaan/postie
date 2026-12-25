@@ -10,8 +10,8 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
   alias_method :text_area, :textarea
 
   def select(method, choices = nil, options = {}, html_options = {}, &block)
-    field(method, { **html_options, **options.slice(:label, :hint, :size) }) do |attributes|
-      control = super(method, choices, options.except(:label, :hint, :size), attributes, &block)
+    field(method, { **html_options, **options.slice(:label, :hint, :more, :size) }) do |attributes|
+      control = super(method, choices, options.except(:label, :hint, :more, :size), attributes, &block)
       @template.tag.div(@template.safe_join([ control, @template.ui_icon(:chevron_down) ]), class: "select")
     end
   end
@@ -36,7 +36,8 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
   end
 
   private
-    # An error can come in the options, for a form without a model. A field in a row of filters has label: false, and its name
+    # What there is to know beyond the hint opens below it: the words to press, and what they open. An error can come in the
+    # options, for a form without a model. A field in a row of filters has label: false, and its name
     # in aria-label.
     def field(method, options, field_class: "field", control_class: SIZES.fetch(options.fetch(:size, :md)))
       hint = options[:hint]
@@ -44,7 +45,7 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
       error = options[:error] || error_for(method)
       error_id = field_id(method, :error) if error
 
-      control = yield options.except(:label, :hint, :error, :size).merge(
+      control = yield options.except(:label, :hint, :more, :error, :size).merge(
         autofocus: refused? || options[:error] ? first_error?(error) : options[:autofocus],
         class: @template.token_list(control_class, options[:class]),
         aria: {
@@ -57,6 +58,7 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
         (label(method, options[:label], class: "field-label") unless options[:label] == false),
         control,
         (@template.tag.p(hint, id: hint_id, class: "field-hint") if hint),
+        (@template.render("ui/disclosure", title: options[:more].first) { options[:more].last } if options[:more]),
         (@template.tag.p(@template.safe_join([ @template.ui_icon(:alert), error ]), id: error_id, class: "field-error") if error)
       ].compact
 

@@ -1,5 +1,9 @@
 <%# locals: (watch:, label:, saves:, lead: !saves) -%>
+<%# In the block is what can be pressed before a look. -%>
 <div class="field">
-  <div><%= look_button watch, label, variant: lead ? :primary : :secondary %></div>
+  <div class="actions">
+    <%= yield %>
+    <%= look_button watch, label, variant: lead ? :primary : :secondary %>
+  </div>
   <%= tag.p "You can save after you have seen what is there.", class: "note", hidden: saves, data: { preview_target: "hint" } %>
 </div>

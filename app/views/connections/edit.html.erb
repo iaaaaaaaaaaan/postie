@@ -1,7 +1,7 @@
 <%# What postie has, also after it refused other ends for it. %>
 <% saved = @connection.changed? ? Connection.find(@connection.id) : @connection %>
 <% content_for :title, saved.name %>
-<%= render "changes/here", thing: saved, only_going: true %>
+<%= render "changes/here", thing: saved %>
 
 <%= live_page :wire do %>
   <%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, head: render("connections/head", connection: saved) %>

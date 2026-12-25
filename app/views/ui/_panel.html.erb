@@ -1,5 +1,6 @@
-<%# locals: (title: nil, actions: nil, footer: nil, id: nil, data: {}) -%>
-<%= tag.section class: "surface panel", id:, data: do %>
+<%# locals: (title: nil, actions: nil, footer: nil, id: nil, data: {}, narrow: false) -%>
+<%# A narrow one is a form, or says as little, and its page is as wide as it is. -%>
+<%= tag.section class: token_list("surface panel", "panel-narrow": narrow), id:, data: do %>
   <% if title || actions %>
     <header class="panel-header">
       <% if title %>

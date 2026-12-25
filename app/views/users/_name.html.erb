@@ -1,7 +1,0 @@
-<%# locals: (user:) -%>
-<div>
-  <div class="list-title"><%= user.full_name || user.email_address %></div>
-  <% if user.name != user.email_address %>
-    <div class="list-subtitle"><%= user.email_address %></div>
-  <% end %>
-</div>

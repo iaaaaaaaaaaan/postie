@@ -12,11 +12,6 @@
       min-block-size: var(--control-md);
     }
 
-    /* The line under a title belongs to the title. */
-    &:has(+ .newest-change > .last-change) {
-      margin-block-end: calc(var(--gap-item) - var(--gap-group));
-    }
-
     /* A notice comes between the two. */
     [id^="flash-"]:not(.visually-hidden) ~ & {
       margin-block-end: 0;
@@ -62,6 +57,18 @@
 
     & ~ .page-title {
       padding-block: calc((var(--control-md) - var(--line-2xl)) / 2);
+    }
+
+    /* A long name in it loses its end. */
+    .link-back {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 

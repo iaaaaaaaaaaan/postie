@@ -105,8 +105,40 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     Destination.delete_all
     get new_destination_path(kind: "discord")
-    assert_select "#destination_name[value=Discord]"
+    assert_select "#destination_name[value=Discord][data-given=Discord]"
     assert_equal [ "destination[webhook_url]" ], css_select("[autofocus]").pluck("name")
+  end
+
+  test "another kind brings its fields alone, and takes no focus from the list of kinds" do
+    get new_destination_path(kind: "http"), headers: { "Turbo-Frame" => "destination-setup" }
+
+    assert_select "turbo-frame#destination-setup input[name=kind][value=http]"
+    assert_select "turbo-frame#destination-setup label", "Endpoint URL"
+    assert_select "turbo-frame #kind, turbo-frame #destination_name, turbo-frame [autofocus]", false
+    assert_select "head [data-turbo-track]", { minimum: 1 }, "Without the same head, Turbo files the page under its old URL, and Back loses what was typed."
+
+    get new_destination_path
+    assert_select "#kind[form=destination-kind]"
+    assert_select "form#destination-kind[method=get] [name]", false, "what a person types goes into no URL"
+  end
+
+  test "what a hint has no room for opens below it" do
+    get new_destination_path(kind: "s3")
+
+    assert_select "#destination_access_key_id_hint", "Of a user that may do s3:PutObject in this bucket."
+    assert_select ".field .disclosure", /When it needs more permissions\s+When a flow sets its own keys, s3:GetObject too/
+  end
+
+  test "edit has the name of the destination as its title, with its kind and its last change, also after a refusal" do
+    @destination.update!(name: "releases")
+
+    [ -> { get edit_destination_path(@destination) }, -> { patch destination_path(@destination), params: { destination: { name: "" } } } ].each do |request|
+      request.call
+
+      assert_select "h1", "releases"
+      assert_equal [ "Slack", "Renamed just now by one@example.com" ], css_select(".facts > span").map { it.text.squish }
+      assert_equal [ "Save", "Delete" ], css_select("form.edit_destination button, main form .actions button").map { it.text.squish }.first(2)
+    end
   end
 
   test "edit leads on to a connection until there is one" do
@@ -175,7 +207,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     }.each do |kind, labels|
       get new_destination_path(kind:)
 
-      assert_equal labels, css_select(".field-label").map(&:text), kind
+      assert_equal [ "Where it sends", *labels ], css_select(".field-label").map(&:text), kind
       assert_select ".alert", false
     end
     assert_select "input[type=email]#destination_address[required]"
@@ -279,8 +311,8 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
       stub_const(Destination, :KINDS, %w[ Slack Pager ]) { get new_destination_path(kind: "pager") }
     end
 
-    assert_select ".tab[aria-current=page]", "Pager"
-    assert_select ".tab", "Slack"
+    assert_equal [ "Slack", "Pager" ], css_select("label:contains('Where it sends') + .select option").map(&:text)
+    assert_select "#kind option[selected][value=pager]", "Pager"
     assert_select "input[name=kind][value=pager]"
     assert_select "label[for=destination_number]", "Number"
     assert_select "#destination_number_hint", "Where it rings."
@@ -335,9 +367,12 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Nothing was saved", response.body
   end
 
-  test "after a refusal the focus is on the first field with a mistake, and on the name before that" do
-    get edit_destination_path(@destination)
+  test "the focus is on the name of a new destination, on nothing to edit, and after a refusal on the first field with a mistake" do
+    get new_destination_path
     assert_equal [ "destination_name" ], css_select("[autofocus]").map { it["id"] }
+
+    get edit_destination_path(@destination)
+    assert_empty css_select("[autofocus]")
 
     patch destination_path(@destination), params: { destination: { name: "deploys", webhook_url: "https://example.com/" } }
     assert_equal [ "destination_webhook_url" ], css_select("[autofocus]").map { it["id"] }

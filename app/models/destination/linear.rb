@@ -27,7 +27,8 @@ class Destination::Linear < Destination
   setup :team, as: :text, label: "Team key", placeholder: "ENG",
     hint: "The letters before the number of its issues, as in ENG-123."
   setup :api_key, as: :password, label: "API key", secret: true, placeholder: "lin_api_…",
-    hint: "From Settings, Security & access. It needs #{PERMISSIONS}, for this team and for each team that its issues may move to. Where the key cannot see an issue, postie opens a new one."
+    hint: "From Settings, Security & access. It needs #{PERMISSIONS}.",
+    more: [ "Which teams it has to see", "This team, and each team that its issues may move to. Where the key cannot see an issue, postie opens a new one." ]
 
   validates :team, format: { with: /\A[A-Z][A-Z0-9]{0,6}\z/, message: "must be a few capital letters, like ENG" }
   validates :api_key, format: { with: /\Alin_api_\w{20,}\z/, message: "must start with lin_api_" }

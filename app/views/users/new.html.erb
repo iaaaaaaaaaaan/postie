@@ -2,8 +2,8 @@
 <%= render "ui/page_header", title: "Add user" %>
 <%= render "application/mail_off" unless @user.under_sso? || ActionMailer::Base.perform_deliveries %>
 
-<%= render "ui/panel" do %>
-  <%= form_with model: @user, class: "form-narrow" do |form| %>
+<%= render "ui/panel", narrow: true do %>
+  <%= form_with model: @user do |form| %>
     <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "off",
           hint: (@user.under_sso? ? "They sign in with SSO, with this address at your identity provider." : ("Postie mails a password link to this address." if ActionMailer::Base.perform_deliveries)) %>
     <%= form.submit "Add user" %>

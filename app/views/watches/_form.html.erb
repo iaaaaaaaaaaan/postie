@@ -1,7 +1,7 @@
 <%# locals: (watch:) -%>
-<%= render "ui/panel" do %>
-  <%= form_with model: watch, class: "form-narrow", data: { controller: "setup preview", action: "turbo:submit-start->preview#start" } do |form| %>
-    <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off" %>
+<%= render "ui/panel", narrow: true do %>
+  <%= form_with model: watch, data: { controller: "setup preview", action: "turbo:submit-start->preview#start" } do |form| %>
+    <%= form.text_field :name, required: true, autofocus: watch.new_record?, autocomplete: "off" %>
     <%= form.url_field :url, required: true, autocomplete: "off", spellcheck: "false", placeholder: "https://example.com/feed.xml",
           hint: "A feed (RSS, Atom or JSON Feed), or JSON from an API that lists items.", data: { action: "preview#clear" } %>
     <%= form.select :sign_in, Watch::SignIn::KINDS.invert, {}, data: { setup_target: "choice", action: "setup#choose preview#clear" } %>
@@ -15,9 +15,8 @@
     <%= form.number_field :every, required: true, in: Watch::EVERY, hint: "postie checks a URL every #{Watch::EVERY.min} minutes at most, and once a day at least." %>
     <%= turbo_frame_tag "preview", class: "stack" do %>
       <%= render "watches/paths", watch: watch if watch.paths? %>
-      <%= render "watches/look", watch:, label: "See what is there", saves: watch.persisted? %>
-      <% if watch.persisted? %>
-        <div data-preview-target="result"><%= save_button watch %></div>
+      <%= render "watches/look", watch:, label: "See what is there", saves: watch.persisted? do %>
+        <%= tag.span save_button(watch), data: { preview_target: "result" } if watch.persisted? %>
       <% end %>
     <% end %>
   <% end %>

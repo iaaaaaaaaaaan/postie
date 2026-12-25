@@ -10,6 +10,8 @@ class DestinationsController < ApplicationController
 
   def new
     @destination = kind.new(name: (kind.title if Destination.none?))
+    # Also for the frame, whose page has another URL. Turbo learns that URL only from a page with the same head.
+    render layout: "application"
   end
 
   def create

@@ -12,9 +12,11 @@ class Destination::Sqs < Destination
   GROUP = /\A[!-~]{1,128}\z/
 
   setup :queue_url, as: :url, label: "Queue URL", placeholder: "https://sqs.us-east-1.amazonaws.com/123456789012/orders.fifo",
-    hint: "After a lost answer postie sends again, so a message can arrive twice. Its attribute postie-delivery stays the same, so your consumer can skip the repeat. A FIFO queue skips one that comes within five minutes."
+    hint: "After a lost answer postie sends again, so a message can arrive twice.",
+    more: [ "How to skip the second one", "Its attribute postie-delivery stays the same, so your consumer can skip the repeat. A FIFO queue skips one that comes within five minutes." ]
   takes_access_key(/\AA[A-Z0-9]{19}\z/, rule: "must start with AKIA and have 20 characters",
-    hint: "Of a user that may do sqs:SendMessage on this queue, and nothing else. A queue with a KMS key also needs kms:GenerateDataKey and kms:Decrypt on that key.")
+    hint: "Of a user that may do sqs:SendMessage on this queue, and nothing else.",
+    more: [ "When the queue has a KMS key", "It also needs kms:GenerateDataKey and kms:Decrypt on that key." ])
 
   validates :queue_url, format: { with: /\A(?:#{Regexp.union([ QUEUE_URL, Rails.configuration.x.destinations.stand_in ].compact)})\z/, message: "must look like https://sqs.us-east-1.amazonaws.com/123456789012/orders" }
 

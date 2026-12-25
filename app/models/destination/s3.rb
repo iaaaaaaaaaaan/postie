@@ -8,11 +8,12 @@ class Destination::S3 < Destination
   REGION = /[a-z]{2}(?:-[a-z]+)+-\d+/ # in the name of a host
 
   setup :bucket_url, as: :url, label: "Bucket URL", placeholder: "https://acme-events.s3.us-east-1.amazonaws.com",
-    hint: "With the name of the bucket in its host or in its path, such as https://storage.example.com/events. Use http:// only inside your own network, where nobody can read the event on its way."
+    hint: "With the bucket in its host, or in its path as in https://storage.example.com/events. Use http:// only in your network."
   setup :region, as: :text, label: "Region", optional: true, placeholder: "us-east-1",
-    hint: "Only for a store of your own that wants a region. postie reads the region of Amazon S3 from the URL."
+    hint: "Only for a store of your own. postie reads that of Amazon S3 from the URL."
   takes_access_key(/\A[\w.-]{3,128}\z/, rule: "must be letters, digits, dots and dashes",
-    hint: "Of a user that may do s3:PutObject in this bucket. When a flow sets its own keys, s3:GetObject too, so that a retry can tell its own object from another one. A bucket with a KMS key also needs kms:GenerateDataKey and kms:Decrypt on that key.")
+    hint: "Of a user that may do s3:PutObject in this bucket.",
+    more: [ "When it needs more permissions", "When a flow sets its own keys, s3:GetObject too, so that a retry can tell its own object from another one. A bucket with a KMS key also needs kms:GenerateDataKey and kms:Decrypt on that key." ])
 
   validates :bucket_url, web_url: true, format: { without: /\?|\s/, message: "must not have a part after ?" }
   validates :bucket_url, format: { without: %r{\Ahttps?://s3(?:[.-][^/]+)?\.amazonaws\.com(?:\.cn)?/*\z}i, message: "must have the name of the bucket in it" }
