@@ -1,0 +1,13 @@
+<%# The fields of one kind. A person who picks a kind stays at that. -%>
+<%# locals: (form:, first: false) -%>
+<% destination = form.object %>
+<%= render "ui/alert", title: "#{destination.title} is off", body: destination.class.obstacle, tone: :warning if destination.class.obstacle %>
+<% destination.fields.each do |field| %>
+  <% if field.only.any? %>
+    <%= tag.fieldset class: "field-only", disabled: !field.for?(destination), data: { setup_target: "only", setup_only: destination.model_name.param_key.then { |key| field.only.transform_keys { "#{key}[#{it}]" } } } do %>
+      <%= setup_field form, field %>
+    <% end %>
+  <% else %>
+    <%= setup_field form, field, autofocus: first && field == destination.fields.first %>
+  <% end %>
+<% end %>

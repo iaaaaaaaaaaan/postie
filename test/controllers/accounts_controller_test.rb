@@ -6,7 +6,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     get account_path
 
-    assert_select "main", /one@example\.com\s+This is the owner account\. It signs in with its password and never with SSO, and each sign-in sends a mail to one@example\.com\./
+    assert_select "main", /one@example\.com\s+Owner\s+The owner signs in with a password and never with SSO\. Each sign-in sends a mail to this address\./
     assert_select "main form[action='#{session_path}'] button", text: "Sign out"
   end
 

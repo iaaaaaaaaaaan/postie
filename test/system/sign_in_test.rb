@@ -53,7 +53,7 @@ class SignInTest < ApplicationSystemTestCase
       assert_design "users #{label}", lacking: [ "controls", "scroll regions" ]
 
       visit account_path
-      assert_text "This is the owner account."
+      assert_text "The owner signs in with a password and never with SSO."
       assert_design "account #{label}", lacking: [ "controls", "scroll regions" ]
       visit users_path
 

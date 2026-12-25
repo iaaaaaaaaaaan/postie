@@ -19,10 +19,10 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
     users(:deactivated).update!(full_name: "one@example.com")
 
     get edit_user_handles_path(users(:two))
-    assert_select "main", /Grace Hopper\s+two@example\.com\s+A message mentions this person/
+    assert_select "main", /Handles of Grace Hopper\s+two@example\.com\s+A message mentions this person/
 
     get edit_user_handles_path(users(:no_password))
-    assert_select "main", /Edit handles\s+no-password@example\.com\s+A message mentions this person/
+    assert_select "main", /Handles of no-password@example\.com\s+A message mentions this person/
 
     patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { kind: "github", name: "grace" } } } }
     assert_equal "Saved the handles of Grace Hopper (two@example.com).", flash[:notice]
@@ -76,7 +76,7 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
   test "a form that stayed open while another tab saved changes what is there now" do
     users(:two).handles.create!(kind: "github", name: "jun")
     get edit_user_handles_path(users(:two))
-    open_form = css_select("form.form-narrow input[name^='user[']").to_h { [ it["name"], it["value"].to_s ] }
+    open_form = css_select(".panel-narrow form input[name^='user[']").to_h { [ it["name"], it["value"].to_s ] }
     save = ->(**names) { patch user_handles_path(users(:two)), params: Rack::Utils.parse_nested_query({ **open_form, **names.to_h { |kind, name| [ open_form.key(kind.to_s).sub("[kind]", "[name]"), name ] } }.to_query) }
 
     save.(github: "", slack: "U111AAA")

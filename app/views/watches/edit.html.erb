@@ -1,4 +1,4 @@
 <% content_for :title, "Edit source" %>
-<%= render "ui/page_header", title: "Edit source" %>
-<%= render "changes/here", thing: @watch.source, only_going: true %>
+<%= render "ui/page_header", title: "Edit source", back: ui_back("Back to #{@watch.source.name_was}", href: source_path(@watch.source)) %>
+<%= render "changes/here", thing: @watch.source %>
 <%= render "watches/form", watch: @watch %>

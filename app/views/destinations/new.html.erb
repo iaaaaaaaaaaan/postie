@@ -1,6 +1,4 @@
 <% content_for :title, "New destination" %>
 <%= render "ui/page_header", title: "New destination" %>
-<% if Destination.kinds.many? %>
-  <%= render "ui/tabs", title: "Where it sends", items: Destination.kinds.map { |kind| { label: kind.title, href: new_destination_path(kind: kind.kind), current: @destination.instance_of?(kind) } } %>
-<% end %>
+<%= form_with url: new_destination_path, method: :get, id: "destination-kind", html: { hidden: true } do %><% end %>
 <%= render "destinations/form", destination: @destination, submit: "Create destination" %>

@@ -31,4 +31,9 @@
     border-block-start: 1px solid var(--color-border);
     color: var(--color-text-muted);
   }
+
+  /* A form, or what says as little, stands in a box as wide as its fields, and so does all of its page. */
+  .shell-main:has(> .panel-narrow, > .dialog-host > .panel-narrow) {
+    grid-template-columns: minmax(0, calc(var(--space-480) + var(--space-32)));
+  }
 }

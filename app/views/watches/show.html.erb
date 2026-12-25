@@ -3,7 +3,7 @@
 <% content_for :title, @source.name %>
 <%= shows dom_id(@source) %>
 <%= render "sources/header", source: @source, last_event: @events.first, failing: watch.failing? %>
-<%= render "changes/here", thing: @source, only_going: true %>
+<%= render "changes/here", thing: @source %>
 
 <%= live_page :wire, class: "stack source" do %>
   <%= render "ui/panel" do %>

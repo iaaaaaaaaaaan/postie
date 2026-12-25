@@ -115,7 +115,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   test "new" do
     without_sso { get new_user_path }
 
-    assert_select "form.form-narrow .field-hint", "Postie mails a password link to this address."
+    assert_select ".panel-narrow form .field-hint", "Postie mails a password link to this address."
     assert_select ".alert", false
   end
 
@@ -123,7 +123,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     without_sso { without_mail { get new_user_path } }
 
     assert_select ".alert", /Postie cannot send mail.*bin\/rails users:password_link/m
-    assert_select "form.form-narrow"
+    assert_select ".panel-narrow form"
     assert_select ".field-hint", false
   end
 
@@ -131,7 +131,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     [ -> { get new_user_path }, -> { without_mail { get new_user_path } } ].each do |visit|
       visit.call
 
-      assert_select "form.form-narrow .field-hint", "They sign in with SSO, with this address at your identity provider."
+      assert_select ".panel-narrow form .field-hint", "They sign in with SSO, with this address at your identity provider."
       assert_select ".alert", false
     end
   end

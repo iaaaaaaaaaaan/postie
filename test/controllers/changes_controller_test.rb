@@ -140,10 +140,10 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       assert_select ".last-change", false
     end
 
-    { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(@destination) => "Message changed by one@example.com now · GitHub main to deploys" }.each do |path, words|
+    { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(@destination) => "Last change just now by one@example.com" }.each do |path, words|
       get path
 
-      link = css_select(".facts-aside a, .last-change").sole
+      link = css_select(".facts-aside a").sole
       assert_equal words, link.text.squish
       get link["href"]
       assert_select ".change", minimum: 1

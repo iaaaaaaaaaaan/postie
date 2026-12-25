@@ -59,7 +59,7 @@ class RecordsTest < ApplicationSystemTestCase
 
     visit destinations_path
     click_on "New destination"
-    click_on "GitHub Issues"
+    select "GitHub Issues", from: "Where it sends"
     assert_text "with the repository permission Issues set to Read and write"
     fill_in "Name", with: "disputes"
     fill_in "Repository", with: "billing"

@@ -1,11 +1,11 @@
-<% content_for :title, "Edit destination" %>
+<%# What postie has, also after it refused another name. %>
+<% name = @destination.name_was %>
+<% content_for :title, name %>
 <%# One that nothing goes to yet needs a connection next, unless postie just refused what the form says. %>
 <% idle = Connection.where(destination: @destination).none? && !@destination.going? %>
 <% lead = !idle || @destination.errors.any? %>
-<%= render "ui/page_header", title: "Edit destination", actions: safe_join([
-      (ui_button("Connect it", href: new_connection_path(destination_id: @destination), variant: lead ? :secondary : :primary) if idle),
-      render("destinations/delete_dialog", destination: @destination, variant: idle ? :ghost : :secondary)
-    ].compact) %>
+<%= render "ui/page_header", title: name, facts: [ @destination.title ], aside: last_change_link(@destination),
+      actions: (ui_button("Connect it", href: new_connection_path(destination_id: @destination), variant: lead ? :secondary : :primary) if idle) %>
 <%= render "changes/here", thing: @destination %>
-<%= render "destinations/form", destination: @destination, submit: "Save", lead: %>
+<%= render "destinations/delete_dialog", destination: @destination, trigger: render("destinations/form", destination: @destination, submit: "Save", lead:) %>
 <%= render "destinations/signing_secret", destination: @destination if @destination.signed? %>

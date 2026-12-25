@@ -1,19 +1,32 @@
 <%# locals: (destination:, submit:, lead: true) -%>
-<% named = destination.new_record? && destination.name? %>
-<%= render "ui/alert", title: "#{destination.title} is off", body: destination.class.obstacle, tone: :warning if destination.class.obstacle %>
-<%= render "ui/panel" do %>
-  <%= form_with model: destination, class: "form-narrow", data: { controller: "setup" } do |form| %>
-    <%= hidden_field_tag :kind, destination.kind, id: nil if destination.new_record? %>
-    <%= form.text_field :name, required: true, autofocus: !named, autocomplete: "off" %>
-    <% destination.fields.each do |field| %>
-      <% if field.only.any? %>
-        <%= tag.fieldset class: "field-only", disabled: !field.for?(destination), data: { setup_target: "only", setup_only: destination.model_name.param_key.then { |key| field.only.transform_keys { "#{key}[#{it}]" } } } do %>
-          <%= setup_field form, field %>
+<%= render "ui/panel", narrow: true do %>
+  <%# What a new destination leads to can have Delete at the place of the button that made it. %>
+  <%= form_with model: destination, data: { controller: "setup steady", action: "turbo:before-frame-render->setup#follow turbo:frame-missing->setup#keep:prevent turbo:fetch-request-error->setup#keep turbo:submit-start->steady#press" } do |form| %>
+    <% if destination.new_record? %>
+      <%# It belongs to a form of its own, so that nothing else that is typed here goes into a URL. %>
+      <div class="field">
+        <%= fields do |choice| %>
+          <%= choice.select :kind, Destination.kinds.map { [ it.title, it.kind ] }, { label: "Where it sends", selected: destination.kind },
+                form: "destination-kind", data: { setup_target: "kind", action: "setup#ask" } %>
         <% end %>
-      <% else %>
-        <%= setup_field form, field, autofocus: named && field == destination.fields.first %>
+        <p class="field-error" role="alert" data-setup-target="silence" hidden><%= ui_icon :alert %> postie did not answer. Try again.</p>
+      </div>
+      <%= ui_button "Show its fields", type: "submit", form: "destination-kind", class: "without-script" %>
+      <%# Outside of what comes with another kind, so that nothing that a person types into it meanwhile is lost. %>
+      <% given = destination.name if destination.errors.none? %>
+      <%= form.text_field :name, required: true, autofocus: given.nil?, autocomplete: "off", data: { setup_target: "name", given: } %>
+      <%= turbo_frame_tag "destination-setup", class: "stack", target: "_top" do %>
+        <%= hidden_field_tag :kind, destination.kind, id: nil %>
+        <%= render "destinations/setup", form:, first: given.present? && !turbo_frame_request? %>
       <% end %>
+      <%= form.submit submit %>
+    <% else %>
+      <%= form.text_field :name, required: true, autocomplete: "off" %>
+      <%= render "destinations/setup", form: %>
+      <div class="actions">
+        <%= form.submit submit, variant: lead ? :primary : :secondary %>
+        <%= delete_button destination %>
+      </div>
     <% end %>
-    <%= form.submit submit, variant: lead ? :primary : :secondary %>
   <% end %>
 <% end %>

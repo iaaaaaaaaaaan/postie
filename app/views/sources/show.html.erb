@@ -2,7 +2,7 @@
 <%= shows dom_id(@source) %>
 <% lead = source_lead(@source, last_event: @events.first, refusal: @refusal) %>
 <%= render "sources/header", source: @source, last_event: @events.first %>
-<%= render "changes/here", thing: @source, only_going: true %>
+<%= render "changes/here", thing: @source %>
 
 <%= live_page :wire, class: "stack source" do %>
   <%= render "sources/address", source: @source, waits: @events.none?, url_checks: @url_checks, lead: %>

@@ -20,8 +20,8 @@ module Destination::OverAws
   REFUSALS.freeze
 
   class_methods do
-    def takes_access_key(id, rule:, hint:)
-      setup :access_key_id, as: :text, label: "Access key ID", placeholder: "AKIA…", hint: hint
+    def takes_access_key(id, rule:, hint:, more:)
+      setup(:access_key_id, as: :text, label: "Access key ID", placeholder: "AKIA…", hint:, more:)
       setup :secret_access_key, as: :password, label: "Secret access key", secret: true, hint: "AWS shows it once, when someone makes the key."
 
       validates :access_key_id, format: { with: id, message: rule }

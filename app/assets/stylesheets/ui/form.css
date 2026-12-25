@@ -45,6 +45,10 @@
     display: flex;
     gap: var(--gap-item);
     color: var(--color-danger-text);
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   /* One that comes while a person types stands over the end of its field, which keeps the room for it, so nothing moves. */

@@ -1,8 +1,8 @@
-<%# locals: (destination:, variant:) -%>
+<%# locals: (destination:, trigger:) -%>
 <%= render "ui/dialog",
       id: "delete-destination",
       title: "Delete #{destination.name_was}?",
-      trigger: delete_button(destination, variant:),
+      trigger:,
       action: ui_button("Delete destination", href: destination_path(destination), method: :delete, variant: :danger) do %>
   <p>This also deletes its connections, so Postie no longer sends messages to it.</p>
   <p>You have <%= Deletable::TIME_TO_TAKE_BACK.inspect %> to take it back. Until then it works as before.</p>

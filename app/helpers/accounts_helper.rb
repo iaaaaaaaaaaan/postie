@@ -1,7 +1,7 @@
 module AccountsHelper
   def sign_in_words(user)
     if user.owner?
-      "This is the owner account. It signs in with its password and never with SSO, and each sign-in sends a mail to #{user.email_address}."
+      "The owner signs in with a password and never with SSO. Each sign-in sends a mail to this address."
     else
       case user.sign_in_way
       when :sso then "You sign in with SSO."

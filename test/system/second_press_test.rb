@@ -41,6 +41,7 @@ class SecondPressTest < ApplicationSystemTestCase
           "after a tap elsewhere": then(() => { point("pointerdown", 40); return press(resume) }),
           "after the wheel": then(() => { dispatchEvent(new WheelEvent("wheel")); return press(resume) }),
           "after a finger that scrolls": then(() => { point("pointercancel", 0); return press(resume) }),
+          "after typing": then(() => { dispatchEvent(new InputEvent("input")); return press(resume) }),
           "in a dialog": then(() => press(dialog.querySelector("button")))
         }
         then(() => setTimeout(() => {
@@ -77,6 +78,6 @@ class SecondPressTest < ApplicationSystemTestCase
     assert_title "Over"
 
     assert_equal [ "after a small move", "another button", "the same button at once", "what came where a button was" ], page.evaluate_script("came").reject { |_, came| came }.keys.sort
-    assert_equal 16, page.evaluate_script("Object.keys(came).length")
+    assert_equal 17, page.evaluate_script("Object.keys(came).length")
   end
 end

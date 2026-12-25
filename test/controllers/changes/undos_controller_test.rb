@@ -26,9 +26,9 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     delete destination_path(destination)
     post change_undo_path(Change.last)
 
-    { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(destination) => "“Deleted by one@example.com” undone by one@example.com now" }.each do |page, words|
+    { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(destination) => "“Deleted by one@example.com” undone just now by one@example.com" }.each do |page, words|
       get page
-      assert_equal [ words ], css_select(".facts-aside a, .last-change").map { it.text.squish }, page
+      assert_equal [ words ], css_select(".facts-aside a").map { it.text.squish }, page
     end
 
     [ connections_path, destinations_path, edit_connection_path(connection) ].each do |page|
@@ -103,6 +103,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#newest-change *", false
 
     freeze_time do
+      users(:one).update!(full_name: "Ada Lovelace")
       @source.delete_later
       words = "github is deleted in 30 s, with 1 connection and 1 event."
 
@@ -110,11 +111,11 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
         get page
         assert_select "turbo-frame#newest-change .going" do
           assert_select ".alert-title", expected
-          assert_select "button[aria-label='Undo: one@example.com deleted the source github']"
+          assert_select "button[aria-label^='Undo: Ada Lovelace'][aria-label$=' deleted the source github']"
         end
       end
 
-      { connections_path => [ "github is deleted in 30 s by one@example.com, and this with it" ], destinations_path => [] }.each do |page, expected|
+      { connections_path => [ "github is deleted in 30 s by Ada Lovelace, and this with it" ], destinations_path => [] }.each do |page, expected|
         get page
         assert_equal expected, css_select(".last-change").map { it.text.squish }
       end

@@ -1,12 +1,6 @@
-<%# The same on the page of one thing. It is a frame, so it keeps itself true and leaves alone what a person types there. -%>
-<%# locals: (thing:, only_going: false) -%>
-<% change = Change.newest_of([ thing ])[thing] %>
-<% going = change&.takes?(thing) %>
+<%# On the page of one thing: that it is about to go. It is a frame, so it keeps itself true and leaves alone what a person types there. -%>
+<%# locals: (thing:) -%>
+<% going = Change.deletions_of([ thing ])[thing] %>
 <%= turbo_frame_tag "newest-change", class: "newest-change", target: "_top", refresh: :morph do %>
-  <% if going %>
-    <%= render "changes/going", change: %>
-  <% elsif !only_going %>
-    <%= shows dom_id(thing, :change) if change %>
-    <%= render "changes/newest", thing:, change: %>
-  <% end %>
+  <%= render "changes/going", change: going if going %>
 <% end %>
