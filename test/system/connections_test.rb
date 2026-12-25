@@ -428,9 +428,9 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Saved not yet"
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
 
-    # An error page, such as that of a server that restarts, leaves the head as it is.
-    execute_script "Object.assign(arguments[0].form, { method: 'get', action: '/500.html' })", find_button("Resume")
-    find_button("Resume").send_keys :enter
+    # An error page, such as that of a server that restarts, leaves the head as it is. In one step, since a page that reads itself
+    # again gives the form its own address back.
+    execute_script "Object.assign(arguments[0].form, { method: 'get', action: '/500.html' }); arguments[0].click()", find_button("Resume")
     assert_text "postie did not answer. Try again."
     assert_button "Save", wait: 0
 
@@ -743,7 +743,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".editor-size", exact_text: size
 
     click_on "Save"
-    assert_text "Updated github to deploys."
+    assert_text "Updated github to deploys.", wait: CATCH_UP
     visit edit_connection_path(connection)
     assert_selector ".editor-size", exact_text: size
   end
