@@ -104,6 +104,14 @@ class Destination < ApplicationRecord
     self.class.staying.where(name:).where.not(id:).find { |other| fields.all? { other.public_send(it.name).presence == public_send(it.name).presence } }
   end
 
+  # One that is deleted, as the change log has it: with its kind and its name, for what went there before.
+  def self.gone(id)
+    change = Change.deleted.newest_first.find_by(subject_type: polymorphic_name, subject_id: id)
+    type = change&.aspects&.find { it.name == "type" }&.was&.value
+
+    (kinds.find { it.name == type } || Destination::Http).new(id:, name: change&.subject_name || "A deleted destination").tap(&:readonly!)
+  end
+
   def goes_along
     Connection.where(destination: self).includes(:source, :destination)
   end

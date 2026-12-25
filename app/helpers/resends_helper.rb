@@ -3,16 +3,17 @@ module ResendsHelper
     count = number_with_delimiter(part.ids.size)
     what = { lost: "did not arrive", skipped: part.ids.one? ? "was skipped" : "were skipped", arrived: "arrived already" }.fetch(part.kind)
 
-    safe_join [ "#{count} #{what}: ", part.connection.source.name, " to ", part.connection.destination.name ]
+    safe_join [ "#{count} #{what}: ", part.connection.source.name, " to ", part.from.name ]
   end
 
   def part_in_words(part)
-    one, name = part.ids.one?, part.connection.destination.name
+    one, target = part.ids.one?, part.connection.destination
+    goes = "#{one ? "It goes" : "They go"}#{" to #{target.name} now," if part.moved?}"
 
-    case part.kind
-    when :lost then part.connection.destination.class.ids? ? "#{one ? "It goes" : "They go"} with the same ID as before." : "#{one ? "It goes" : "They go"} as #{one ? "a new message" : "new messages"}."
-    when :skipped then "The connection looks at #{one ? "it" : "them"} again, and can skip #{one ? "it" : "them"} again."
-    when :arrived then "#{one ? "It goes" : "They go"} a second time#{" with a new ID" if part.connection.destination.class.ids?}, so #{name} gets #{one ? "it" : "each of them"} twice."
+    if part.kind == :skipped then "The connection looks at #{one ? "it" : "them"} again, and can skip #{one ? "it" : "them"} again.#{" What it sends goes to #{target.name} now." if part.moved?}"
+    elsif part.kind == :arrived && !part.moved? then "#{goes} a second time#{" with a new ID" if target.class.ids?}, so #{target.name} gets #{one ? "it" : "each of them"} twice."
+    elsif target.class.ids? then "#{goes} with #{part.kind == :lost ? "the same ID as before" : one ? "a new ID" : "new IDs"}."
+    else "#{goes} as #{one ? "a new message" : "new messages"}."
     end
   end
 

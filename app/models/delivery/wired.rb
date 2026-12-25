@@ -11,7 +11,10 @@ module Delivery::Wired
         .order(:delivery_id, id: :desc)
     }, class_name: "Attempt"
 
-    scope :retrying, -> { waiting.where(Attempt.where("attempts.delivery_id = deliveries.id AND (deliveries.resent_at IS NULL OR attempts.sent_at >= deliveries.resent_at)").arel.exists) }
+    scope :retrying, -> {
+      waiting.where(Attempt.where("attempts.delivery_id = deliveries.id AND (deliveries.resent_at IS NULL OR attempts.sent_at >= deliveries.resent_at)").arel.exists)
+        .where(Connection.where("connections.id = deliveries.connection_id AND connections.destination_id = deliveries.destination_id").arel.exists)
+    }
     scope :in_trouble, -> { failed.or(retrying) }
 
     # Only the ID of the event says which page this is. A burst has many events, and each can be large.
@@ -28,8 +31,9 @@ module Delivery::Wired
     end
   end
 
-  # Since it waits. The tries before a person sent it again are over.
+  # Since it waits, at the place that it goes to. The tries before a person sent it again are over, and so are those before
+  # somebody moved its connection.
   def tried?
-    last_attempt.present? && (resent_at.nil? || last_attempt.sent_at >= resent_at)
+    last_attempt.present? && !moved? && (resent_at.nil? || last_attempt.sent_at >= resent_at)
   end
 end

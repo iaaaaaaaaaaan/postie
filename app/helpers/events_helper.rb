@@ -95,13 +95,13 @@ module EventsHelper
     !delivery.dismissed? && delivery.cause&.refusal? && (delivery.going_again? || delivery.first_try_again.present?)
   end
 
-  # The tries of a delivery, with those that got the same answer one after the other together, and who sent it again with the
-  # first of the tries since then.
+  # The tries of a delivery, with those that got the same answer from one place one after the other together, and who sent it
+  # again with the first of the tries since then.
   def tries_by_answer(delivery)
     again = delivery.first_try_again if told_in_tries?(delivery)
     since = false
 
-    delivery.attempts.chunk { |attempt| [ attempt.answer, since ||= attempt == again ] }.map do |_, tries|
+    delivery.attempts.chunk { |attempt| [ attempt.answer, attempt.destination_id, since ||= attempt == again ] }.map do |_, tries|
       [ tries, (sent_again_by(delivery, again) if tries.first == again) ]
     end
   end
@@ -114,13 +114,13 @@ module EventsHelper
       safe_join [ who_did(delivery.dismissed_by), " marked it as not needed at ", clock(delivery.dismissed_at), "." ]
     elsif delivery.going_again?
       # In as many lines as the failure had, also on a phone, or the tries below would move. Who did it comes after the next one.
-      safe_join [ "Sent again at ", clock(delivery.resent_at), ".", *(" #{lost_answer_in_words(delivery.destination)}" if delivery.answer_lost?) ]
+      safe_join [ "Sent again at ", clock(delivery.resent_at), ".", *(" #{lost_answer_in_words(delivery.answer_lost_at, delivery.target)}" if delivery.answer_lost_at) ]
     elsif delivery.resend_of_id
       safe_join [ who_did(delivery.resent_by), " sent the event once more at ", clock(delivery.resent_at), ", after it had arrived." ]
     elsif delivery.resent_at
       safe_join [ who_did(delivery.resent_by), " sent it again at ", clock(delivery.resent_at), "." ]
-    elsif delivery.failed? && delivery.answer_lost?
-      lost_answer_in_words(delivery.destination)
+    elsif delivery.failed? && delivery.answer_lost_at
+      lost_answer_in_words(delivery.answer_lost_at, delivery.target)
     end
   end
 
@@ -129,15 +129,21 @@ module EventsHelper
   def attempt_title(attempt, event, note: nil)
     safe_join [
       shown_time(attempt.sent_at, same_day?(attempt.sent_at, came_at(event)) ? :second : :day_and_second, class: "note"),
-      tag.span(attempt.error || "#{attempt.delivery.connection.destination.who.upcase_first} answered #{attempt.response_code}"),
+      tag.span(attempt.error || "#{attempt.destination.who.upcase_first} answered #{attempt.response_code}"),
       tag.span(milliseconds(attempt.duration), class: "note"),
+      *where_else(attempt),
       *(tag.span(note) if note)
     ], " "
   end
 
+  # Where a try went before somebody moved the connection, or nil when that is where the row of its delivery says.
+  def where_else(attempt)
+    tag.span "at\u00A0#{attempt.destination.name}" if attempt.destination != attempt.delivery.place
+  end
+
   # The answer in full, such as 404 Not Found, and what it means, or nil. A destination says both, after who answered.
   def answer_and_meaning(attempt)
-    answer, _, meaning = attempt.delivery.destination.explain(attempt.response_code, attempt.response_body).partition(/\.(?:\s|\z)/)
+    answer, _, meaning = attempt.destination.explain(attempt.response_code, attempt.response_body).partition(/\.(?:\s|\z)/)
 
     [ answer[/ answered (.+)/, 1], (meaning.presence unless attempt.error) ]
   end

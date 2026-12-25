@@ -32,7 +32,7 @@ class FirstRun
     step == :message && delivery.present? && delivery.state.in?(%i[ failed retrying skipped ])
   end
 
-  # Whether new events go on to where the first one went, which may be about to be deleted.
+  # Whether new events go on, for the connection of the first one may be about to be deleted.
   def goes_on?
     connections.exists?(connection.id)
   end
@@ -67,7 +67,7 @@ class FirstRun
       (connection && !connection.ends?) || (event && !event.source) || (delivery && !(connection && event))
     end
 
-    def deliveries = Delivery.includes(:last_attempt, connection: %i[ source destination ])
+    def deliveries = Delivery.includes(:last_attempt, :destination, connection: %i[ source destination ])
 
     # What is about to be deleted is gone already for the first run: nothing should count on it.
     def sources = Source.staying

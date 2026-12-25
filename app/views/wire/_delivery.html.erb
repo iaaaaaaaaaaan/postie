@@ -1,6 +1,6 @@
 <%# locals: (delivery:) -%>
 <li class="line-end">
-  <strong><%= delivery.connection.destination.name %></strong>
+  <strong><%= delivery.place.name %></strong>
   <%= ui_status delivery_status(delivery) %>
   <% if reason = delivery_reason(delivery) %>
     <span class="note line-end-why"><%= reason %></span>

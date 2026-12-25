@@ -18,7 +18,7 @@ When messages did not get through, the wire has one row for each cause: a destin
 - On **Connections**, click what the row of a failing connection says. The page of that connection says the same.
 - For a choice of events, click **Send events again…** on the wire.
 - **See the events** and **Mark as not needed** are in the dots of a row.
-- On an event, click **Edit**, **Send again** or **Mark as not needed** at one of its deliveries. Where another try gets the same answer, **Edit** is filled, and **Mark as not needed** is in the dots.
+- On an event, click **Edit**, **Send again** or **Mark as not needed** at one of its deliveries. **Send again** has the name of the new destination, such as **Send to eng**, when the connection has another one since. Where another try gets the same answer, **Edit** is filled, and **Mark as not needed** is in the dots.
 
 ## Driving it with verify
 

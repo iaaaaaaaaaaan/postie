@@ -125,6 +125,20 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     deletion.join
   end
 
+  test "a message that is on its way while a person moves its connection says where it really went" do
+    old, eng = destination, connect(sources(:shop), "#{@slack.url}/services/eng").destination
+    old.line_up
+    job = Thread.new { LineJob.perform_now(old.id) }
+    assert @slack.messages.pop(timeout: 5), "the job sends no message"
+
+    Connection.find(@delivery.connection_id).update!(destination: eng)
+    @gate.close
+    job.value
+
+    assert_equal [ "delivered", old, eng ], @delivery.reload.then { [ it.status, it.place, it.target ] }
+    assert_empty @slack.messages
+  end
+
   test "a job whose connection a person deletes at that moment has nothing to do" do
     waiting = Delivery.method(:waiting)
     Delivery.define_singleton_method(:waiting) { waiting.call.extending { def find_by(...) = super.tap { it&.then { Connection.destroy_all } } } }

@@ -304,6 +304,53 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item > .list-body", /\Aone@example\.com sent it again at 14:03 UTC\. ops asked postie to wait until 14:20 UTC\. See /
   end
 
+  test "what went out before its connection moved says where it went, and that it would go to the new place" do
+    ops, eng = connect(@source, "#ops"), connect(@source, "#eng")
+    event = receive_event(@source, { ops => :failed, eng => :delivered })
+    failed, arrived = event.deliveries.order(:id).to_a
+    failed.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", error: "Slack did not answer in time.")
+    [ ops, eng ].each { it.update!(destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) }
+
+    get event_path(event)
+    assert_equal [ [ "#ops", "Failed", [ "It may have arrived at #ops all the same." ] ], [ "#eng", "Delivered", [] ] ], deliveries
+    assert_equal [ [ "Mark as not needed", "Send to ledger" ], [ "Send to ledger…" ] ], [ failed, arrived ].map { pressed(it) }
+    assert_select ".list-actions [aria-label^='Send again']", { count: 0 }, "a screen reader hears where it would go too"
+    assert_equal [ "Slack answered 404 81 ms", "Slack did not answer in time. 10.0 s", "Slack answered 200 81 ms" ], tries
+
+    Delivery.where(id: failed).send_again(by: users(:one))
+    get event_path(event)
+    assert_equal [ "ledger", "On its way" ], deliveries.first.first(2)
+    assert_equal [ "Sending…Send to ledger" ], pressed(failed)
+    assert_equal [ "Slack answered 404 81 ms at #ops", "Slack did not answer in time. 10.0 s at #ops" ], tries.first(2)
+
+    perform_enqueued_jobs
+    get event_path(event)
+    assert_equal [ "ledger", "Retrying" ], deliveries.first.first(2)
+    assert_match(/\AThe request to the endpoint failed\. .+ ms\z/, tries.third)
+  end
+
+  test "what waits while its connection moved says what holds it at the new place, and still leads to what failed at the old one" do
+    travel_to Time.utc(2026, 12, 19, 14)
+    connection = Connection.create!(source: @source, destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
+    older, delivery = 2.times.map { receive_event(@source, { connection => :failed }).deliveries.sole }
+    Delivery.where(id: [ older, delivery ]).send_again(by: users(:one))
+    connection.update!(destination: destinations(:deploys), transform: sending("Hello"))
+    Destination::Http.update_all(next_turn_at: nil) # nothing is left in the line of the old place
+    get event_path(older.event)
+    assert_equal [ "Edit ledger", "Sending…Send to deploys" ], pressed(older).first(2)
+
+    {
+      {} => "1 older delivery goes out before this one, up to 1 a second.",
+      { health: "catching_up" } => "deploys answers again. 1 older delivery goes out before this one, up to 1 a second.",
+      { health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 2) } => "deploys asked postie to wait until 14:02 UTC.",
+      { health: "down", failing_since: Time.utc(2026, 12, 19, 9) } => "deploys has been down since 09:00 UTC."
+    }.each do |change, words|
+      connection.destination.update_columns(change) if change.any?
+      get event_path(delivery.event)
+      assert_includes css_select(".list-item > .list-body").text, words
+    end
+  end
+
   test "show has the time of the next try" do
     event = create_event
     create_delivery event, :pending, [ { response_code: 503, response_body: "busy" } ], next_attempt_at: 5.minutes.from_now
@@ -321,7 +368,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       [ busy ] * 8 => [ [ "7 earlier tries, the same answer", 7 ], "503" ],
       [ busy ] * 2 => [ "503", "503" ],
       [ *[ busy ] * 3, { **busy, response_body: "down" }, *[ busy ] * 2, { **busy, response_code: 500 } ] => [ [ "2 earlier tries, the same answer", 2 ], "503", "503", "503", "503", "500" ],
-      [ *[ { error: "Slack did not answer in time." } ] * 3, { error: "The request to Slack failed." } ] => [ [ "2 earlier tries, the same error", 2 ], "time.", "failed." ]
+      [ *[ { error: "Slack did not answer in time." } ] * 3, { error: "The request to Slack failed." } ] => [ [ "2 earlier tries, the same error", 2 ], "time.", "failed." ],
+      [ *[ { **busy, destination: destinations(:deploys) } ] * 3, busy ] => [ [ "2 earlier tries, the same answer at deploys", 2 ], "503", "503" ]
     }.each do |attempts, shown|
       event.deliveries.destroy_all
       create_delivery event, :pending, attempts
@@ -461,6 +509,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   private
     def pressed(delivery) = css_select("#delivery_#{delivery.id} .list-actions").css("button, a").map { it.text.squish }
     def filled = css_select(".button-primary").map { it.text.squish }
+    def deliveries = css_select(".list-item").map { |row| [ *row.css(".list-title, .badge").map(&:text), row.css("> .list-body").map { it.text.squish } ] }
+    def tries = css_select(".list-item summary").map { it.text.squish.sub(/\A\S+ /, "") }
     def facts = css_select(".page-header .facts > span").map(&:text)
     def payload = css_select("[id^=payload] code").first.text
 

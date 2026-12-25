@@ -35,7 +35,7 @@ module CausesHelper
     return safe_join([ last_answer_of(problem.target), "Once one message gets through, the others follow by themselves." ].compact, " ") if problem.state == :down
 
     delivery, attempt = problem.newest, problem.newest_attempt
-    [ delivery.last_error, (problem_complaint(problem, attempt) if attempt), problem_advice(problem) ].compact.join(" ")
+    [ delivery.last_error, (problem_complaint(attempt) if attempt), problem_advice(problem) ].compact.join(" ")
   end
 
   # What a check finds or found, or why none can go out now, which a screen reader hears when it changes. Then since when, but
@@ -91,7 +91,7 @@ module CausesHelper
     if check.running?
       "postie is sending one message to #{problem.target.name}.#{" The others follow once it arrived." if problem.cause.followers.many?}"
     elsif check.error
-      again = problem.newest_attempt && check.error == problem_complaint(problem, problem.newest_attempt)
+      again = problem.newest_attempt && check.error == problem_complaint(problem.newest_attempt)
 
       safe_join [ tag.strong("The check failed"), (" in the same way" if again), " at ", clock(check.ended_at), ". ", (sentence(check.error) unless again), " ", lost_answer(problem, check:), ("Nothing else went out." if problem.failed > 1) ]
     elsif (failed = problem.failed_since_check).positive?
@@ -109,9 +109,11 @@ module CausesHelper
     end
   end
 
-  # After an answer that never came, whether the message is there is open.
-  def lost_answer_in_words(destination)
-    if destination.class.ids?
+  # After an answer that never came, whether the message is there is open. One that goes to another place now comes there once.
+  def lost_answer_in_words(destination, target)
+    if destination != target
+      "It may have arrived at #{destination.name} all the same."
+    elsif destination.class.ids?
       "It may have arrived all the same. It goes again with the same ID, which marks it as a repeat."
     else
       "It may have arrived all the same, and then #{destination.who} shows it twice once it goes again."
@@ -164,7 +166,7 @@ module CausesHelper
       when "setup" then "Repair it there or in postie."
       when "message" then message_advice(problem)
       when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."
-      when "moved" then "It goes to #{problem.target.name} now. What failed at the old destination can go there too."
+      when "moved" then "It goes to #{problem.target.name} now. What failed at #{old_place(problem)} can go there too."
       when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless problem.check&.may_have_arrived?)
       end
     end
@@ -181,12 +183,17 @@ module CausesHelper
       end
     end
 
+    # After a check that failed, the last try was at the new one.
+    def old_place(problem)
+      problem.newest.destination.then { it == problem.target ? "the old destination" : it.name }
+    end
+
     def count_of(count, name)
       pluralize(number_with_delimiter(count), name)
     end
 
-    def problem_complaint(problem, attempt)
-      attempt.error.presence&.then { sentence(it) } || problem.target.explain(attempt.response_code, attempt.response_body)
+    def problem_complaint(attempt)
+      attempt.error.presence&.then { sentence(it) } || attempt.destination.explain(attempt.response_code, attempt.response_body)
     end
 
     # An error of a transform or a destination can end without a full stop.
@@ -201,6 +208,8 @@ module CausesHelper
     # Of any try of the newest failure, or of the message of a check. A row says it once: after a check failed, for its
     # message, if that may have arrived, and else for the newest failure.
     def lost_answer(problem, check: nil)
-      "#{lost_answer_in_words(problem.target)} " if check ? check.answer_lost? : problem.newest&.answer_lost?
+      destination = check ? (problem.target if check.answer_lost?) : problem.newest&.answer_lost_at
+
+      "#{lost_answer_in_words(destination, problem.target)} " if destination
     end
 end

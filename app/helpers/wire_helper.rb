@@ -73,9 +73,9 @@ module WireHelper
     first.present? && Change.updated.at(source.change_place).exists?(created_at: 1.second.before(first)..first)
   end
 
-  def stuck_title(destination, delivery)
-    if delivery.state == :skipped then "Nothing went to #{destination.name}"
-    elsif delivery.last_attempt then "#{destination.name} did not take the message"
+  def stuck_title(delivery)
+    if delivery.state == :skipped then "Nothing went to #{delivery.destination.name}"
+    elsif delivery.last_attempt then "#{delivery.destination.name} did not take the message"
     else "postie could not send the message"
     end
   end
@@ -87,7 +87,7 @@ module WireHelper
     [
       delivery.last_error,
       attempt&.error,
-      (delivery.connection.destination.explain(attempt.response_code, attempt.response_body) if attempt&.response_code && attempt.error.nil?)
+      (delivery.destination.explain(attempt.response_code, attempt.response_body) if attempt&.response_code && attempt.error.nil?)
     ].compact_blank.join(" ")
   end
 
@@ -308,7 +308,7 @@ module WireHelper
   def wait_reason(delivery)
     return ("trying now" if delivery.state == :retrying) if on_its_way?(delivery)
 
-    destination = delivery.destination
+    destination = delivery.target
 
     case delivery.wait
     when :down then safe_join [ "down since ", clock(destination.failing_since) ]
@@ -323,7 +323,7 @@ module WireHelper
   def on_its_way?(delivery)
     return false unless delivery.pending? && delivery.wait.in?([ nil, :turn ])
 
-    !delivery.destination.line? || (delivery.destination.turn_now? && first_in_line?(delivery))
+    !delivery.target.line? || (delivery.target.turn_now? && first_in_line?(delivery))
   end
 
   def next_try(delivery)
@@ -346,6 +346,14 @@ module WireHelper
     [ pluralize(bar.total, "event"), ("#{bar.unsent} not sent" if bar.unsent.positive?) ].compact.join(", ")
   end
 
+  # Where the events of a cause failed. Those of a connection that moved failed at other places than the one that it has now, unless
+  # it moved back.
+  def failed_where(cause)
+    return "Failed at #{cause.place.name}" unless cause.moved?
+
+    "Failed #{cause.deliveries.failed.distinct.pluck(:destination_id) == [ cause.target.id ] ? "at" : "before"} #{cause.target.name}"
+  end
+
   def empty_wire(wire, bare: false)
     if wire.find
       { title: "No event here has “#{wire.find}”#{" in this time" if wire.range}.", body: ("postie looked through the newest #{number_with_delimiter Wire::SEARCHED} events." if wire.last_searched),
@@ -358,7 +366,7 @@ module WireHelper
     elsif wire.before
       { title: "There is no older event.", body: "postie keeps an event for #{Event::KEPT_FOR.inspect}." }
     elsif wire.cause # such as an outage, whose deliveries wait and do not fail
-      { title: "No event failed at #{wire.cause.target.name}.", action: ui_button("Show every event", href: root_path(wire.with(cause_id: nil)), data: { turbo_action: "replace" }) }
+      { title: "No event #{failed_where(wire.cause).downcase_first}.", action: ui_button("Show every event", href: root_path(wire.with(cause_id: nil)), data: { turbo_action: "replace" }) }
     elsif wire.source
       { title: "No event from this source #{so_far wire.source}.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
     else
@@ -371,7 +379,7 @@ module WireHelper
     # The next turn takes the oldest that is due. Read once for the page, since a line can be long.
     def first_in_line?(delivery)
       @first_in_line ||= Delivery.waiting.due.joins(:connection).group("connections.destination_id").minimum(:id)
-      @first_in_line[delivery.destination.id] == delivery.id
+      @first_in_line[delivery.target.id] == delivery.id
     end
 
     # What there is to say where a person is, once nothing there needs somebody.

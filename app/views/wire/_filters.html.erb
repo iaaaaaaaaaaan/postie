@@ -9,7 +9,7 @@
     <% end %>
     <%= ui_chip "Needs attention", check_box_tag(:attention, 1, wire.attention?, data: choose), icon: :x_circle %>
     <% if wire.cause %>
-      <%= ui_chip "Failed at #{wire.cause.target.name}", check_box_tag(:cause_id, wire.cause.id, true, data: choose), icon: :filter %>
+      <%= ui_chip failed_where(wire.cause), check_box_tag(:cause_id, wire.cause.id, true, data: choose), icon: :filter %>
     <% end %>
   </div>
 

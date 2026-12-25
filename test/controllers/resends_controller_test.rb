@@ -74,6 +74,24 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     ], parts
   end
 
+  test "what went to another place than its connection leads to now says where it went, and that it goes to the new one" do
+    events = %i[ failed skipped delivered ].map { receive_event(@github, { @deploys => it }) }
+    @deploys.update!(destination: @eng.destination)
+    events << receive_event(@github, { @deploys => :delivered })
+    get new_resend_path(event_ids: events)
+
+    assert_equal [
+      [ "again[]", true, "1 did not arrive: github to #deploys", "It goes to #eng now, as a new message." ],
+      [ "again[]", false, "1 was skipped: github to #deploys", "The connection looks at it again, and can skip it again. What it sends goes to #eng now." ],
+      [ "second[]", false, "1 arrived already: github to #deploys", "It goes to #eng now, as a new message." ],
+      [ "second[]", false, "1 arrived already: github to #eng", "It goes a second time, so #eng gets it twice." ]
+    ], parts
+
+    @deploys.update!(destination: Destination::Http.create!(name: "Billing API", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
+    get new_resend_path(event_ids: events)
+    assert_equal [ "It goes to Billing API now, with the same ID as before.", "It goes to Billing API now, with a new ID." ], parts.map(&:last).values_at(0, 2)
+  end
+
   test "what a paused connection gets waits there, and the page says until when" do
     @deploys.pause
     events = 2.times.map { receive_event(@github, { @deploys => :skipped }) }

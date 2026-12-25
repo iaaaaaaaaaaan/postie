@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_231744) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_071900) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -26,6 +26,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_231744) do
     t.datetime "updated_at", null: false
     t.string "request_line"
     t.jsonb "request_headers"
+    t.bigint "destination_id"
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
   end
 
@@ -130,6 +131,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_231744) do
     t.datetime "dismissed_at"
     t.bigint "dismissed_by_id"
     t.text "skip_reason"
+    t.bigint "destination_id"
     t.index ["cause_id", "status", "id"], name: "index_deliveries_on_cause_id_and_status_and_id", where: "(cause_id IS NOT NULL)"
     t.index ["connection_id", "delivered_at"], name: "index_deliveries_on_connection_id_and_delivered_at"
     t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "((status)::text = 'pending'::text)"

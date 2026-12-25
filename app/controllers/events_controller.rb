@@ -8,7 +8,7 @@ class EventsController < ApplicationController
   end
 
   def show
-    @event = Event.shown.includes(:source, deliveries: [ :attempts, :last_attempt, :resent_by, :dismissed_by, cause: %i[ destination connection ], connection: %i[ source destination ] ]).find(params[:id])
+    @event = Event.shown.includes(:source, deliveries: [ :last_attempt, :resent_by, :dismissed_by, :destination, attempts: :destination, cause: %i[ destination connection ], connection: %i[ source destination ] ]).find(params[:id])
     raise ActiveRecord::RecordNotFound unless @event.source # deleted since, and its events with it
   end
 end
