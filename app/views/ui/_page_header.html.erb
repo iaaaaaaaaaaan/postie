@@ -11,7 +11,7 @@
   <% if note || status != false %>
     <div class="page-header-name">
       <%= heading %>
-      <%= status %>
+      <%= status if status %>
       <% if note %>
         <p class="note"><%= note %></p>
       <% end %>

@@ -191,6 +191,14 @@
     if (!element.matches(PAINTED) && !element.closest(OWN_COLORS)) fail(element, "is painted in a color, and is not broken, waiting or an alert, so give the color to its icon alone")
   }
 
+  // A template that prints a value where it has no words shows a bare "false". What a webhook had, such as true, is in the font
+  // of code, on a pill or in a message.
+  const BARE = /^(false|true|nil|null|undefined|NaN|\[object Object\])$/
+  for (const element of texts.filter(element => !style(element).fontFamily.includes("mono") && !element.closest(OWN_COLORS))) {
+    const bare = [ ...element.childNodes ].find(node => node.nodeType === Node.TEXT_NODE && BARE.test(node.data.trim()))
+    if (bare) fail(element, `shows the bare word ${bare.data.trim()}, which is a value and no text for a person`)
+  }
+
   // A state has no outline, or it looks like a button. This also finds one that a page draws by hand.
   const STATE = /^(Failed|Failing|Retrying|Paused|Queued|Waiting|Delivered|Skipped|Not needed|Healthy|Quiet)( · .+)?$/
   const ownText = element => [ ...element.childNodes ].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.data).join("").trim()

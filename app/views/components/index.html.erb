@@ -63,6 +63,8 @@
 
   <%= render "components/section", title: "Page header" do %>
     <p>A thing that can be in trouble says so right after its name, and why below it. Its buttons stay on the line of its name. On a phone, what a person seldom does is behind the dots.</p>
+    <%= render "ui/page_header", level: :h3, title: "The wire", note: "Last event 3 min ago" %>
+    <%= render "ui/page_header", level: :h3, title: "github to billing", status: ui_status(:retrying), note: "Last event 3 min ago" %>
     <% { "github to deploys" => nil, "github to alerts" => [ :paused, "Paused · 3 held", "3 deliveries wait here, and new events join them, each for up to 90 days." ],
          long_text => [ :failing, "Failing · 2 failed", "It does not take what postie sends." ] }.each do |name, (status, label, words)| %>
       <%= render "ui/page_header", level: :h3, title: name, status: (ui_status(status, label) if status), words: (tag.p(words) if words), actions: safe_join([
