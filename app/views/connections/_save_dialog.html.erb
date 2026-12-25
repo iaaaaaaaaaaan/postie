@@ -1,0 +1,10 @@
+<%# locals: (connection:) -%>
+<%# The editor knows when to ask this, and which events go now. %>
+<%= render "ui/dialog",
+      id: "save-connection",
+      title: "Save a change that stops every message?",
+      trigger: nil,
+      other: ui_button("Save anyway", type: "submit", form: "connection-form", variant: :ghost),
+      action: ui_button("Keep editing", variant: :primary, data: { action: "dialog#close" }) do %>
+  <p data-action="transform-editor:stop->dialog#open">Now <span data-transform-editor-target="going"></span> to <%= connection.destination.name %>. After this change, no event in Input would.</p>
+<% end %>

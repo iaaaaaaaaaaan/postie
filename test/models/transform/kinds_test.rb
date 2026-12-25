@@ -24,6 +24,13 @@ class Transform::KindsTest < ActiveSupport::TestCase
     test "the editor says that #{words} of #{examples}" do
       assert_equal words, says("passing", examples)["text"]
       assert_equal "takes #{words.sub(/ pass(es)?\z/, "")}", says("taking", examples)["text"]
+      assert_equal words.sub(/pass(?=(es)?\z)/, "go"), says("goes", examples)
+    end
+  end
+
+  test "a filter that nothing passes is a warning once it stops what goes now" do
+    [ [ [ false ], [ 1 ], "nothing here passes any more", true ], [ [ false ], [], "nothing here passes", false ], [ [ true, false ], [ 1 ], "some push pass", false ] ].each do |events, stopped, text, warns|
+      assert_equal [ text, warns ], says("passing", { "push" => events }, stopped:).values_at("text", "warns")
     end
   end
 
@@ -41,14 +48,14 @@ class Transform::KindsTest < ActiveSupport::TestCase
   end
 
   private
-    def says(function, examples)
+    def says(function, examples, stopped: [])
       groups = examples.map { |topic, events| { topic: topic.presence, events: } }
-      call("#{function}(#{groups.to_json}, (event) => event)")
+      call("#{function}(#{groups.to_json}, (event) => event, () => #{stopped.to_json})")
     end
 
     def call(code)
       vm = Quickjs::VM.new
-      vm.import(%w[ passing taking tooLarge ], from: Rails.root.join("app/javascript/editor/kinds.js").read)
+      vm.import(%w[ passing taking goes tooLarge ], from: Rails.root.join("app/javascript/editor/kinds.js").read)
       JSON.parse(vm.eval_code("JSON.stringify(#{code})"))
     end
 end

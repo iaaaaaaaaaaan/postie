@@ -13,7 +13,7 @@
     } do %>
   <%= head %>
 
-  <%= form_with model: connection, id: "connection-form", class: "editor-form", data: { action: "transform-editor#keepLarge" } do |form| %>
+  <%= form_with model: connection, id: "connection-form", class: "editor-form", data: { action: "transform-editor#keepLarge transform-editor#askFirst" } do |form| %>
     <%= form.hidden_field :transform, value: JSON.generate(transform), data: { transform_editor_target: "field" } %>
     <% if (error = connection.errors.full_messages_for(:transform).to_sentence.presence) %>
       <div id="connection_transform_error" role="alert"><%= render "ui/alert", title: "postie cannot save this flow", body: error, tone: :danger %></div>
@@ -49,7 +49,7 @@
   <%= render "connections/history", connection: %>
   <%= ui_popover "Menu", class: "editor-popover", data: { transform_editor_target: "popover" } %>
   <%= tag.template data: { transform_editor_target: "parts", button: UiHelper::BUTTON_ICONS.join(" "), icon_button: UiHelper::ICON_BUTTON_ICONS.join(" ") } do %>
-    <% %i[ chevron_down chevron_right close copy destinations filter plus route sources x_circle ].each do |name| %>
+    <% %i[ alert chevron_down chevron_right close copy destinations filter plus route sources x_circle ].each do |name| %>
       <%= tag.span ui_icon(name), data: { icon: name } %>
     <% end %>
     <% %i[ sends skipped failed passes issue_open issue_closed ].each do |name| %>

@@ -43,6 +43,7 @@
   .warning {
     display: flex;
     gap: var(--gap-item);
+    color: var(--color-text);
     margin-block-start: var(--space-4);
 
     .icon {

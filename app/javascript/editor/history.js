@@ -10,8 +10,12 @@ export class History {
     this.known = known // the draft that each version made here, the last one first
     // The pane scrolls by itself, so the versions would open below its edge. The first of them can come later.
     element.addEventListener("toggle", ({ target }) => target.open && target.scrollIntoView({ block: "nearest" }), { capture: true })
-    const { saved } = element.dataset
-    if (saved && !known.length) this.remember(element, editor.draftOf(JSON.parse(saved)))
+    if (this.saved && !known.length) this.remember(element, editor.draftOf(this.saved))
+  }
+
+  // What the connection is now, with the source that it listens to. A new one is nothing yet.
+  get saved() {
+    return JSON.parse(this.element.dataset.saved ?? "null")
   }
 
   // The page brings the versions that others save meanwhile.
@@ -71,6 +75,11 @@ export class History {
     const changes = transform.mode === "javascript" ? "Its code may have to return something else here."
       : lost.length ? `${editor.destination.title} has no ${lost.join(" and no ")}, so the draft goes without.` : `The draft has what ${editor.destination.title} can take of it.`
     return `${kind === editor.kind ? "This version is now the draft." : `This version was made for ${title}. ${changes}`} The connection changes when you save.`
+  }
+
+  // Whether the draft is what the connection has now.
+  get isSaved() {
+    return this.used?.version === this.element.dataset.version
   }
 
   // Whether the editor has anything that no version has.

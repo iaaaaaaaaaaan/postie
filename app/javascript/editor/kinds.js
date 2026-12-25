@@ -2,14 +2,21 @@
 // test/models/transform/kinds_test.rb runs it. A group has the `topic` of its `events`, or none, and `missed` when the
 // newest event is too large to be here. `holds` says whether an event passes a filter or takes a case.
 
-export function passing(groups, holds) {
-  const { words, one, all } = kindsWhere(groups, holds)
-  return { text: `${words} ${one ? "passes" : "pass"}`, title: `Of the events that Input has, this lets through: ${all}` }
+// `stopped` gives the events that go through the connection now and no longer get past this filter.
+export function passing(groups, holds, stopped) {
+  const { words, one, all, none } = kindsWhere(groups, holds)
+  const warns = none && stopped().length > 0
+  return { text: `${words} ${one ? "passes" : "pass"}${warns ? " any more" : ""}`, title: `Of the events that Input has, this lets through: ${all}`, warns }
 }
 
 export function taking(groups, holds) {
   const { words, all } = kindsWhere(groups, holds)
   return { text: `takes ${words}`, title: `Of the events that Input has, this takes: ${all}` }
+}
+
+export function goes(groups, holds) {
+  const { words, one } = kindsWhere(groups, holds)
+  return `${words} ${one ? "goes" : "go"}`
 }
 
 // Which of the newest events are not here, or nothing.
@@ -24,7 +31,7 @@ function kindsWhere(groups, holds) {
   const inside = kinds.filter(({ hits }) => hits), outside = kinds.filter(({ hits }) => !hits)
   const whole = inside.every(({ hits, of }) => hits === of)
   const names = inside.map(({ topic, hits, of }) => `${hits < of ? "some " : ""}${topic || (kinds.length > 1 ? "other events" : "events")}`)
-  const said = (words, one) => ({ words, one, all: names.join(", ") || "nothing" })
+  const said = (words, one) => ({ words, one, all: names.join(", ") || "nothing", none: !inside.length })
   const complete = kinds.length === groups.length
 
   if (!inside.length) return said("nothing here", true)

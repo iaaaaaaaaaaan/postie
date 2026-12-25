@@ -8,7 +8,7 @@ class Transform::ModelTest < ActiveSupport::TestCase
   setup do
     @vm = Quickjs::VM.new(features: [ Quickjs::POLYFILL_CRYPTO ], timeout_msec: 10_000)
     @vm.eval_code(Transform::SOURCE)
-    @vm.import(%w[ NONCE normalize compact convert nextId ], from: Rails.root.join("app/javascript/editor/model.js").read)
+    @vm.import(%w[ NONCE normalize compact convert nextId listed valuesIn ], from: Rails.root.join("app/javascript/editor/model.js").read)
     @vm.eval_code("const { destinations, deliver } = PostieEdges")
   end
 
@@ -75,6 +75,13 @@ class Transform::ModelTest < ActiveSupport::TestCase
 
     assert_equal "main", kept.call("convert(#{flow.to_json}, destinations.slack, destinations.http).flow")
     assert_nil kept.call("compact(#{flow.to_json})")
+  end
+
+  test "the values of a rule read back as they are, whatever is in them" do
+    { %w[ a b ] => "a, b", [ "Doe, Jane", "Smith" ] => '"Doe, Jane", Smith', [ '5" pipe', '"a, b" or c' ] => %(5" pipe, """a, b"" or c"), [ "", " a", "b\nc" ] => %("", " a", "b\nc") }.each do |values, text|
+      assert_equal [ text, values ], [ js("listed(#{values.to_json})"), js("valuesIn(#{text.to_json})") ]
+    end
+    assert_equal %w[ a b c "d ], js("valuesIn(#{"a,\n b\n\nc , , \"d,".to_json})"), "a person can write one on each line, and stop in the middle"
   end
 
   test "a new step or case gets an id that no other has" do
