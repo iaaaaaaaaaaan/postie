@@ -105,7 +105,7 @@ module WireHelper
   def wire_needs(wire, healths)
     id, name, at = Rack::Utils.parse_query(request.headers["X-Wire-Row"]).values_at("id", "name", "at")
 
-    needs(healths:, recoveries: Wire::Recovery.all(problems, healths), resumed: Wire::Resumed.all(healths), refusals: Wire::Refusal.all, guided: (first_run.delivery if first_run.stuck?)).tap do |needs|
+    needs(healths:, recoveries: Wire::Recovery.all(problems, healths), resumed: Wire::Resumed.all(healths), refusals: Wire::Refusal.all, guided: (first_run.delivery if first_run.step.in?(%i[ message done ]))).tap do |needs|
       needs.keep { need_id(it) == dom_id(wire.cause) } if wire.cause
       needs.put(what_is_over(id, name, healths), at: at.to_i) if id.present? && needs.keep { need_id(it) == id }.empty?
     end

@@ -88,13 +88,13 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       click_on "Edit billing"
       fill_in "Webhook URL", with: "#{@slack.url}/services/billing"
       click_on "Save"
-      assert_step "billing did not take the message", places, notice: "Updated billing."
+      assert_step "billing did not take the message", places
+      assert_text "billing changed since then. Send it again."
 
-      click_on "Send a sample"
+      click_on "Send it again"
       assert_step "The first message is on its way", places
       deliver
       assert_step "billing has your first message", places
-      assert_text "This event was a sample."
     end
   end
 
@@ -407,10 +407,10 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       JS
     end
 
-    def assert_step(title, places, notice: nil)
+    def assert_step(title, places)
       assert_selector "[data-live-target=landing]", text: title, wait: 10
       assert_equal places, places_of_scene, title
-      notice ? assert_text(notice) : assert_no_selector("[id^=flash-]")
+      assert_no_selector "[id^=flash-]"
     end
 
     # As a person pastes with the keyboard or a menu, where the keyboard is.

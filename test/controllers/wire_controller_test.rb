@@ -1,8 +1,9 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
+require "test_helpers/press_test_helper"
 
 class WireControllerTest < ActionDispatch::IntegrationTest
-  include DeliveryTestHelper
+  include DeliveryTestHelper, PressTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -176,10 +177,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon a[href=?]", edit_connection_path(connection)
 
     delivery.update!(status: :failed, last_error: "The transform stopped: no text.")
+    find_cause delivery
     get root_path
     assert_select ".beacon", /postie could not send the message.*The transform stopped: no text\./m
-    assert_select ".beacon a[href=?]", edit_connection_path(connection)
-    assert_select ".beacon a[href=?]", edit_destination_path(connection.destination)
+    assert_equal [ [ "Edit the connection", edit_connection_path(connection) ] ], css_select(".beacon-choices a").map { [ it.text.squish, it["href"] ] }
   end
 
   test "a first message that was not taken says why, and leads to the destination and to another try" do
@@ -191,8 +192,39 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
       assert_select ".beacon", /#{reason}/m
       assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), "Edit deploys"
-      assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
+      assert_select ".beacon form[action=?]", *(outcome == :failed ? [ resends_path, "Send it again" ] : [ source_samples_path(@github), "Send a sample" ])
     end
+  end
+
+  test "a first message that failed has the place to repair and goes again itself, which leads once somebody changed that place" do
+    connection = connect(@github)
+    delivery = receive_event(@github, { connection => :failed }).deliveries.sole
+    choices = -> { css_select(".beacon-choices .button").map { "#{it.text.squish}#{" *" if it.matches?(".button-primary")}" } }
+    get root_path
+    assert_select ".beacon", /Change what is wrong, and then send it again\./
+    assert_equal [ "Edit deploys *", "Send it again" ], choices.call
+
+    patch destination_path(connection.destination), params: { destination: { webhook_url: "http://127.0.0.1:9/b" } }
+    follow_redirect!
+    assert_select ".beacon [role=status]", /deploys changed since then\. Send it again\./
+    assert_select "[id^=flash-]", 0
+    assert_equal [ "Edit deploys", "Send it again *" ], choices.call
+
+    press "Send it again"
+    assert_equal [ delivery ], Delivery.pending
+    assert_no_notice "The first message is on its way"
+    assert_empty rows, "the scene says it"
+
+    delivery.reload.update!(status: :failed)
+    connection.pause
+    get root_path
+    assert_equal [ "Edit deploys *", "Edit the connection", "Send a sample" ], choices.call, "nothing goes out through what is paused"
+    connection.update_columns(paused_at: nil)
+
+    delivery.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_select "h1", "deploys has your first message"
+    assert_empty rows, "the scene says it"
   end
 
   test "a connection whose source has sent nothing waits for the next event" do
@@ -366,7 +398,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
     assert_select ".beacon a[href=?]", source_path(watch.source), "See its checks"
 
-    receive_event(watch.source, { connection => :failed })
+    receive_event(watch.source, { connection => :retrying })
     get root_path
     assert_select ".beacon", /deploys did not take the message/
     assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"

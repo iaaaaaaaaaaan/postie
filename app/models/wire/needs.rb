@@ -5,8 +5,8 @@ class Wire::Needs
   # More of them would push the events off the first screen, so the others are links.
   ROWS = 5
 
-  # The guide of a first run speaks for the delivery `guided`: a row for the same failure would say it again, but one for more of
-  # them can send them all.
+  # The guide of a first run speaks for the delivery `guided`, from its failure until it arrived: a row for that one alone would say
+  # it again, but one for more of them can send them all.
   def initialize(problems: [], recoveries: [], watches: [], healths: [], resumed: [], shapes: [], refusals: [], guided: nil)
     @problems, @recoveries, @watches, @healths, @resumed, @shapes, @refusals, @guided = problems, recoveries, watches, healths, resumed, shapes, refusals, guided
     @staying = []
@@ -57,13 +57,16 @@ class Wire::Needs
     # Oldest first within each, which nothing new changes: a row that moves takes its button from under the pointer.
     def all
       @all ||= begin
-        problems = @problems.reject { it.cause.id == @guided&.cause_id && it.failed == 1 }
-        down, failed = [ *problems, *@recoveries ].sort_by { it.cause.id }.partition { it.is_a?(Wire::Recovery) ? it.back : it.state == :down }
+        problems = @problems.reject { told?(it.cause, { failing: it.failed, going: it.going }[it.state]) }
+        recoveries = @recoveries.reject { told?(it.cause, it.arrived) }
+        down, failed = [ *problems, *recoveries ].sort_by { it.cause.id }.partition { it.is_a?(Wire::Recovery) ? it.back : it.state == :down }
         paused, waiting = @healths.select(&:needy?).partition { it.connection.paused? }
 
         [ *failed, *@watches, *down, *uncovered(waiting), *@shapes, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
       end
     end
+
+    def told?(cause, count) = cause.id == @guided&.cause_id && count == 1
 
     # The connections whose deliveries wait for another try. The row of a cause can speak for them, see #uncovered.
     def held
@@ -80,7 +83,7 @@ class Wire::Needs
         case health.state
         when :failing then true
         when :down then health.connection.destination.in?(down)
-        when :retrying then health.trouble.retrying.in?([ again[health.connection.id], (1 if health.connection.id == @guided&.connection_id) ])
+        when :retrying then health.trouble.retrying.in?([ again[health.connection.id], (1 if @guided&.state == :retrying && health.connection.id == @guided.connection_id) ])
         end
       end
     end
