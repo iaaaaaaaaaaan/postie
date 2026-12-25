@@ -1,10 +1,8 @@
 module WireHelper
   RANGES = { "hour" => "Last hour", "6_hours" => "Last 6 hours", "day" => "Last day", "week" => "Last 7 days" }.freeze
 
-  # A page that reads itself again on each signal of the stream. Turbo shows no preview of it after a link: that old copy
-  # would listen and read itself again too, and cancel the visit of the person.
+  # A page that reads itself again on each signal of the stream.
   def live_page(stream, **options, &)
-    turbo_exempts_page_from_preview
     content = safe_join([ turbo_stream_from(stream, data: { live_target: "stream" }), capture(&) ])
 
     tag.div(content, **options, data: { controller: "live", action: <<~ACTIONS.squish })

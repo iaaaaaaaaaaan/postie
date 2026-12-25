@@ -33,7 +33,7 @@ module Authentication
     end
 
     def request_authentication
-      session[:return_to_after_authenticating] = request.url if request.get? || request.head?
+      session[:return_to_after_authenticating] = request.url if (request.get? || request.head?) && request.format.html?
       redirect_to new_session_path
     end
 

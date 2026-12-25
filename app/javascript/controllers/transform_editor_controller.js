@@ -26,6 +26,7 @@ const NEAR_KB = 48 // from here on a person sees how much room is left
 const TOO_LARGE = `The transform is larger than ${MAX_KB} KB.`
 const PAUSE = 300 // milliseconds without typing, before the server runs the code
 const OLDER = 10 // events, as in Sources::EventsController
+const LOOK_AGAIN = 2000 // milliseconds, while the source has no events
 
 let submitted = null // what the editor had when the user saved. The page comes back without it when the server refuses that.
 
@@ -242,13 +243,43 @@ export default class extends Controller {
       if (request.signal.aborted) return
       Object.assign(this.state, { loading: false, failed: true })
     }
+    this.start({ asked })
+  }
+
+  // A flow in which a person `works` stays as they have it, and only shows what it does with the events.
+  start({ asked, works = false } = {}) {
     this.gather()
     const found = this.state.events.findIndex(({ event }) => event.id === asked)
     this.choosing = found < 0
     this.state.selected = Math.max(0, found)
-    this.offerStarter()
-    this.render({ loaded: true })
+    if (!works) this.offerStarter()
+    this.render({ loaded: true, stays: works || this.isCode })
     if (!this.isCode || !this.choosing) this.settle()
+    if (!this.state.events.length && !this.state.failed) this.lookAgain()
+  }
+
+  // The first events of a source show by themselves. A button of the flow keeps its focus when that is drawn anew, so nobody on
+  // one works there.
+  lookAgain() {
+    const { signal } = this.request
+    setTimeout(async () => {
+      if (signal.aborted) return
+      if (document.hidden) return this.lookAgain()
+      const { groups, status } = await this.fetchEvents().catch(({ cause }) => ({ groups: [], status: cause }))
+      if (signal.aborted) return
+      if (status < 500) { // The source or the session is gone. Any other failure can pass, such as that of a server that restarts.
+        this.state.failed = true
+        return this.render({ stays: true })
+      }
+      if (!groups.some(({ events }) => events.length)) return this.lookAgain()
+
+      const { activeElement } = document
+      this.state.groups = begin(groups)
+      this.start({ works: this.popover.isOpen || (this.flowTarget.contains(activeElement) && !activeElement.matches("button")) })
+      this.notice("The first event is here.", { shows: true })
+      if (document.activeElement === document.body && activeElement !== document.body) this.inputPane.reveal().focus({ preventScroll: true })
+      if (!activeElement.value) this.popover.refresh() // with the fields of the event. A search that began has them with its next letter.
+    }, LOOK_AGAIN)
   }
 
   // The selected event is the one to start with.
@@ -261,7 +292,7 @@ export default class extends Controller {
   async fetchEvents(query) {
     const { eventsUrl } = this.sourceTarget.selectedOptions[0].dataset
     const response = await fetch(query ? `${eventsUrl}?${new URLSearchParams(query)}` : eventsUrl, { headers: { accept: "application/json" }, signal: this.request.signal })
-    if (!response.ok) throw new Error(response.statusText)
+    if (!response.ok) throw new Error(response.statusText, { cause: response.status })
     return response.json()
   }
 
@@ -368,12 +399,12 @@ export default class extends Controller {
 
   // ---------- running ----------
 
-  // Code says nothing about the events, so its box stays when they arrive, with the focus of whoever types in it.
-  render({ loaded = false } = {}) {
+  // Code says nothing about the events, so its box `stays` when they arrive, with the focus of whoever types in it.
+  render({ loaded = false, stays = false } = {}) {
     this.hold(() => {
       this.run(loaded ? 0 : PAUSE)
       this.inputPane.render()
-      if (loaded && this.isCode) this.pane.paint()
+      if (stays) this.pane.paint()
       else this.pane.render()
       this.thread.render()
       this.renderDraft()
@@ -396,8 +427,12 @@ export default class extends Controller {
     this.endsTarget.textContent = (open ? [ open ] : ends).map((end) => end.selectedOptions[0].textContent).join(" to ")
   }
 
+  // While a test runs, its button is off and yet keeps the keyboard, which a disabled one loses.
   renderTest() {
-    for (const button of this.testTargets) button.disabled = !this.selectedEvent() || !this.hasDestination || this.state.testing
+    for (const button of this.testTargets) {
+      button.disabled = !this.selectedEvent() || !this.hasDestination
+      button.ariaDisabled = this.state.testing ? "true" : null
+    }
   }
 
   // postie can say by itself how the connection is while a person works below. Its state has room beside the name. The words
@@ -606,6 +641,8 @@ export default class extends Controller {
   // Sends the selected event for real, through the transform as it is here, and shows the answer in Output.
   async sendTest() {
     const { state } = this
+    if (state.testing) return
+
     const subject = this.subject()
     Object.assign(state, { testing: true, test: null })
     this.renderTest()
@@ -698,9 +735,10 @@ export default class extends Controller {
     return Edges.bundle(this.kind, results.map((result) => Edges.line(this.kind, result)), { source: this.state.sourceName, seconds })
   }
 
-  // Enter in a field of the editor does not submit the form.
+  // Enter in a field of the editor does not submit the form. One that is held down on Send test sends no other message.
   keepForm(event) {
-    if (event.key === "Enter" && event.target.matches("input") && event.target.closest(".editor-panes, .editor-popover")) event.preventDefault()
+    const { key, repeat, target } = event
+    if (key === "Enter" && ((target.matches("input") && target.closest(".editor-panes, .editor-popover")) || (repeat && this.testTargets.includes(target)))) event.preventDefault()
   }
 
   showPane({ currentTarget }) {
