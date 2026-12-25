@@ -652,7 +652,7 @@ export class FlowPane {
     const { step = Object.keys(trace.steps).at(-1), at } = trace.stop ?? {}
     const route = this.flow.steps.find(({ type }) => type === "route")
     const unsent = { end: this.flow.steps, otherwise: route?.otherwise, case: route?.cases.find(({ id }) => id === step)?.steps }[at]
-    const [ key, state ] = result.status === "send" ? [ step, badge("sent") ]
+    const [ key, state ] = result.status === "send" ? [ step, badge("sends") ]
       : result.status === "error" ? [ step, h("p", { class: "field-error" }, ...fault(`Error: ${result.message}`)) ]
       : at === "filter" ? [ step, badge("skipped", "Skipped here") ]
       : at === "end" || unsent.length ? [ unsent.at(-1)?.id, badge("skipped", "Skipped at the end: no Send") ]

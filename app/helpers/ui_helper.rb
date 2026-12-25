@@ -89,7 +89,7 @@ module UiHelper
     going: { label: "Goes soon", look: :soft, tone: :warning, icon: :clock },
 
     delivered: { label: "Delivered", look: :calm, tone: :success, icon: :check_circle },
-    sent: { label: "Sent", look: :calm, tone: :success, icon: :check_circle },
+    sends: { label: "Sends this event", look: :calm, tone: :success, icon: :check_circle },
     healthy: { label: "Healthy", look: :calm, tone: :success, icon: :check_circle },
     works: { label: "Works", look: :calm, tone: :success, icon: :check_circle },
     worked: { label: "Worked", look: :calm, tone: :success, icon: :check_circle },

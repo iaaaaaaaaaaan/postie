@@ -530,10 +530,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".wire-idle li a[href=?]", new_connection_path(source_id: @github)
     assert_empty rows, "nobody has to do anything about it"
 
+    receive_event(@shop)
     Current.set(actor: users(:one)) { @shop.connections.destroy_all }
     2.times { connect(@shop) }
     get root_path
-    assert_equal [ [ "Connection deleted" ], [ "Not connected" ] ], lines.map(&:last)
+    assert_equal [ [ "Connection deleted" ], [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
 
     @github.delete_later
     get root_path
@@ -633,11 +634,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a connection that is tried again has a row with the last answer, and leads to the event" do
+  test "a connection that is tried again has a row with the last answer, once, and leads to the event" do
     freeze_time
     connection = connect(@github, "eng")
     receive_event(@github, { connection => :delivered }) # past the first message, whose guide would speak for this one
     event = receive_event(@github, { connection => :retrying })
+    connection.destination.update_columns(last_answer: "503 Service Unavailable")
     get root_path
     assert_equal [ [ "github to eng", "Retrying · 1 held", [ "Last answer 503 busy in 81 ms, now.", "1 waiting for another try." ], [ [ "See the event", event_path(event) ] ] ] ], rows
 
@@ -800,7 +802,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     { find: "<b>" } => [ "No event here has “<b>”.", "Clear the search", {} ],
     { find: "x", range: "hour" } => [ "No event here has “x” in this time.", "Clear the search", { range: "hour" } ],
     { range: "hour" } => [ "No event in this time.", "Any time", {} ],
-    { attention: 1 } => [ "Nothing needs you.", "Show every event", {} ]
+    { attention: 1 } => [ "No event here is in trouble.", "Show every event", {} ]
   }.each do |filters, (title, action, others)|
     test "an empty wire with #{filters.keys.to_sentence} says why, and leads out" do
       receive_event(@github, at: 2.days.ago)

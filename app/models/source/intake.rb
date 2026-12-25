@@ -1,7 +1,12 @@
 # What a source does with a webhook: it makes an event of it, or refuses it and keeps the request.
 module Source::Intake
-  # What the sender gets instead of an event.
-  Refusal = Data.define(:status, :reason)
+  # What the sender gets instead of an event. postie keeps the reason with the request, so it has to stay true. The advice is what a
+  # person can do about it now.
+  Refusal = Data.define(:status, :reason, :advice) do
+    def initialize(advice: nil, **) = super
+
+    def words = [ reason, advice ].compact.join(" ")
+  end
 
   # The user agent of a webhook that postie sends to itself.
   SAMPLED_BY = "postie"
@@ -94,7 +99,7 @@ module Source::Intake
       elsif webhook.reading in Webhook::Unreadable(status:, reason:)
         Refusal.new(status, reason)
       elsif fault = signature_fault(webhook, at:)
-        Refusal.new(401, fault)
+        Refusal.new(401, fault, (checker.secret_advice if signing_secret.nil?))
       end
     end
 
@@ -109,7 +114,7 @@ module Source::Intake
       signature = checker.signature
 
       if signing_secret.nil?
-        "postie has no secret to check #{signature.header} with yet. #{checker.secret_advice}"
+        "postie had no secret to check #{signature.header} with."
       elsif webhook.headers[signature.header].blank?
         "The #{signature.header} header is missing."
       else
@@ -148,7 +153,7 @@ module Source::Intake
     def keep(webhook, refusal)
       with_lock("FOR NO KEY UPDATE", requires_new: true) do
         refused_requests.create!(
-          **refusal.to_h, request_method: webhook.request_method, url: webhook.url, old_url_id: webhook.old_url_id,
+          status: refusal.status, reason: refusal.reason, request_method: webhook.request_method, url: webhook.url, old_url_id: webhook.old_url_id,
           query_string: webhook.query_string, headers: webhook.headers_to_keep, size: webhook.size, body: webhook.body,
           passes: refusal_of(webhook).nil?, check_of: Source::Kind.checking(webhook)&.key
         )

@@ -39,6 +39,33 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".badge", "Passes"
   end
 
+  test "a request that came before the secret says what to do until the secret is saved, and then only what was true" do
+    @source.update!(signature_check: "stripe")
+    @source.receive(Webhook.new(headers: { "stripe-signature" => "t=1,v1=00" }, body: "{}"))
+    request = @source.refused_requests.sole
+    reasons = lambda do
+      get root_path
+      wire = css_select("##{dom_id(@source, :refusal)} .list-body").first.text
+      get source_refused_requests_path(@source)
+      list = css_select(".log-row td").last.text
+      get source_refused_request_path(@source, request)
+      [ wire, list, css_select(".attributes-item").find { it.at_css("dt").text == "Reason" }.at_css("dd").text ].map(&:squish).uniq
+    end
+
+    assert_equal [ "postie had no secret to check stripe-signature with. Paste the endpoint's signing secret in the signature check of this source." ], reasons.call
+
+    @source.paste_signing_secret("whsec_test")
+    assert_equal [ "postie had no secret to check stripe-signature with." ], reasons.call
+  end
+
+  test "show leads back to the refused requests of its source" do
+    @source.receive(Webhook.new(body: "hello"))
+
+    get source_refused_request_path(@source, @source.refused_requests.sole)
+
+    assert_select ".page-header a[href=?]", source_refused_requests_path(@source), "Back to the refused requests"
+  end
+
   test "a body that is too deep is on the pages of the source and of the request" do
     body = "[" * 5_000 + "]" * 5_000
     @source.receive(Webhook.new(headers: { "content-type" => "application/json" }, body:))

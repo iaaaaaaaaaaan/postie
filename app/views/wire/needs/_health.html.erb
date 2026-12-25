@@ -7,4 +7,4 @@
      last_try = last_try_in_words(delivery)
    end %>
 <%= need_row health, title: link_to(connection.name, edit_connection_path(connection)), actions:,
-      body: [ *last_try, hold_status(connection, backlog)&.fetch(:words) || flow_in_words(connection) ] %>
+      body: [ *last_try, hold_status(connection, backlog, answered: delivery&.last_attempt.present?)&.fetch(:words) || flow_in_words(connection) ] %>

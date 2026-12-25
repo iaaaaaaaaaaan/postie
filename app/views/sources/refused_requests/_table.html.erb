@@ -9,7 +9,7 @@
             link_to(received_at(refused_request), source_refused_request_path(source, refused_request)),
             refused_request.status,
             number_to_human_size(refused_request.size),
-            refused_request.reason
+            refusal_in_words(refused_request)
           ] do %>
       <%= turbo_frame_tag refused_request, src: source_refused_request_path(source, refused_request), loading: :lazy, target: "_top", class: "stack" do %>
         <div><%= ui_button "Open refused request #{refused_request.id}", href: source_refused_request_path(source, refused_request) %></div>

@@ -52,7 +52,7 @@
     <% %i[ chevron_down chevron_right close copy destinations filter plus route sources x_circle ].each do |name| %>
       <%= tag.span ui_icon(name), data: { icon: name } %>
     <% end %>
-    <% %i[ sent skipped failed passes issue_open issue_closed ].each do |name| %>
+    <% %i[ sends skipped failed passes issue_open issue_closed ].each do |name| %>
       <%= tag.span ui_status(name) + ui_mark(name), data: { status: name } %>
     <% end %>
     <% %i[ success neutral warning danger ].each do |tone| %>
