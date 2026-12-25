@@ -42,6 +42,7 @@ class FailuresTest < ApplicationSystemTestCase
       assert_design "what needs a person #{label}", lacking: [ "scroll regions" ]
 
       open_more "#deploys"
+      read_again # so that the page holds the row that a person is in
       assert_design "the dots of a row #{label}", within: "details[open].menu", lacking: [ "scroll regions" ]
       click_on "Mark as not needed"
       assert_selector "dialog[open]", text: "Mark these 2 as not needed?"

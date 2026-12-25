@@ -304,7 +304,13 @@
     if (element.tabIndex < 0) fail(element, "scrolls but cannot take focus")
   }
 
-  for (const element of visible("[style]")) fail(element, "has an inline style")
+  // Only what keeps a row under the pointer of a person sets one, see live_controller.js and steady_controller.js.
+  const HOLDS = { ".list-item[data-controller~=steady]": [ "min-block-size" ], "[data-controller~=live]": [ "min-block-size", "margin-block-start" ] }
+  for (const element of visible("[style]")) {
+    const holds = Object.entries(HOLDS).flatMap(([ selector, names ]) => element.matches(selector) ? names : [])
+    const names = [...element.style].filter(name => !holds.includes(name))
+    if (names.length) fail(element, `has an inline style of ${names.join(", ")}`)
+  }
 
   return {
     failures,

@@ -23,7 +23,7 @@ module ShellHelper
 
   # The watches whose URL postie cannot read.
   def failing_watches
-    @failing_watches ||= Watch.failing.includes(:source).order(:id).to_a
+    @failing_watches ||= Watch.failing.includes(:source).order(:id).select(&:source)
   end
 
   def changed_shapes

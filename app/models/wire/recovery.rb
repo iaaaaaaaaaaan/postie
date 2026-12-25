@@ -11,7 +11,7 @@ class Wire::Recovery < Data.define(:cause, :arrived, :back)
     lately = (NEWS_FOR.ago..)
     arrival = Delivery.delivered.where("deliveries.cause_id = causes.id").where(delivered_at: lately)
     causes = Cause.settled.where(settled_at: lately).and(Cause.where(answered_at: lately).or(Cause.where(arrival.arel.exists)))
-      .order(settled_at: :desc).includes(:destination, connection: %i[ source destination ]).limit(20)
+      .order(settled_at: :desc).includes(:destination, connection: %i[ source destination ]).limit(20).select { it.destination || it.connection&.ends? }
     causes = causes.reject { it.target.in?(failing) }.uniq(&:target)
     counts = Delivery.where(cause: causes).group(:cause_id, :status).count
 

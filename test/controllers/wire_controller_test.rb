@@ -916,6 +916,24 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a source that is deleted while the wire is read, with all that is its own, is no error at any moment" do
+    receive_event(@shop, { connect(@shop) => :delivered }) # past the first message
+    eng, deploys, ops = %w[ eng deploys ops ].map { connect(@github, it) }
+    receive_event(@github, { eng => :retrying, deploys => :failed, ops => :queued })
+    lose(ops, "body.number")
+    @github.receive(Webhook.new(body: "note=1"))
+    get root_path
+    assert_equal 4, rows.size
+
+    queries_of { get root_path }.times do |number|
+      ActiveRecord::Base.transaction(requires_new: true) do
+        before_query(number, -> { Current.set(actor: users(:one)) { Source.find(@github.id).destroy! } }) { get root_path }
+        assert_response :success, "before query #{number}"
+        raise ActiveRecord::Rollback
+      end
+    end
+  end
+
   test "a row that a person is in stays one of the five, however many come before it" do
     deploys, watches = connect(@github, "deploys"), 6.times.map { watching("Feed #{it}", failures: 1) }
     receive_event(@github, { deploys => :delivered }) # past the first message
@@ -988,11 +1006,20 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
 
     # The page has chosen what it shows by then.
-    def as_partial_starts(partial, action)
+    def as_partial_starts(partial, action, &)
+      as_starts("render_partial.action_view", ->(payload) { action.call if payload[:identifier].include?(partial) }, &)
+    end
+
+    # The first query has the number 0.
+    def before_query(number, action, &)
+      as_starts("sql.active_record", ->(payload) { action.call if payload[:name] != "SCHEMA" && (number -= 1) == -1 }, &)
+    end
+
+    def as_starts(event, action)
       listener = Object.new
-      listener.define_singleton_method(:start) { |_name, _id, payload| action.call if payload[:identifier].include?(partial) }
+      listener.define_singleton_method(:start) { |_name, _id, payload| action.call(payload) }
       listener.define_singleton_method(:finish) { |*| }
-      subscriber = ActiveSupport::Notifications.subscribe("render_partial.action_view", listener)
+      subscriber = ActiveSupport::Notifications.subscribe(event, listener)
       yield
     ensure
       ActiveSupport::Notifications.unsubscribe(subscriber)

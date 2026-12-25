@@ -11,7 +11,7 @@ class Wire::Problem
   # while a page is made of them, such as after a press on Send, so the first and the last one are read here too, by their IDs,
   # whatever became of them. Without the last one, somebody deleted them all.
   def self.all
-    causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).to_a
+    causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).select { it.destination || it.connection&.ends? }
     counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status, :connection_id)
       .pluck(:cause_id, :status, :connection_id, Arel.sql("count(*)"), Arel.sql("min(deliveries.id)"), Arel.sql("max(deliveries.id)"))
     ends = Delivery.where(id: counts.select { it.second == "failed" }.flat_map { it.last(2) }).index_by(&:id)
@@ -88,6 +88,6 @@ class Wire::Problem
   end
 
   def connections
-    @connections ||= Connection.where(id: @failing).includes(:source, :destination).order(:id).to_a
+    @connections ||= Connection.where(id: @failing).order(:id).with_ends
   end
 end

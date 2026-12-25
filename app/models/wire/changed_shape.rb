@@ -1,7 +1,7 @@
 # A source that stopped sending fields which the messages of its connections read, until a person closes it.
 class Wire::ChangedShape < Data.define(:source, :lost)
   def self.all
-    LostField.open.includes(connection: %i[ source destination ]).order(:id).group_by { it.connection.source }.map { |source, lost| new(source, lost) }
+    LostField.open.includes(connection: %i[ source destination ]).order(:id).select { it.connection&.ends? }.group_by { it.connection.source }.map { |source, lost| new(source, lost) }
   end
 
   # What there is to tell of the message of each connection.

@@ -14,7 +14,7 @@ class Wire::Health
   def self.needy(troubles)
     troubles = troubles.index_by { it.connection.id }
 
-    Connection.where(id: troubles.keys).or(Connection.where(destination: Destination.down)).includes(:source, :destination)
+    Connection.where(id: troubles.keys).or(Connection.where(destination: Destination.down)).with_ends
       .map { new(it, [], troubles[it.id], Connection::Backlog::NONE) }.select { it.needy? && !it.connection.paused? }
   end
 
@@ -26,7 +26,7 @@ class Wire::Health
     backlogs = Connection::Backlog.all
     troubles = troubles.index_by { it.connection.id }
 
-    healths = Connection.includes(:source, :destination).map do |connection|
+    healths = Connection.with_ends.map do |connection|
       bars = BARS.times.map do |index|
         Bar.new(delivered: counts.fetch([ connection.id, index, true ], 0), unsent: counts.fetch([ connection.id, index, false ], 0))
       end
