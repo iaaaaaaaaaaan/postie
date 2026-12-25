@@ -26,6 +26,11 @@
       align-items: start;
     }
 
+    /* A button without a line begins with its words, and where the buttons go under the title, those begin where it does. */
+    & > .actions > .button-ghost:first-child {
+      margin-inline-start: calc(var(--space-12) * -1);
+    }
+
     /* The next box is further from them than they are from each other, and the buttons stay on the first line of a long name. */
     &:has(> .facts) {
       align-items: start;

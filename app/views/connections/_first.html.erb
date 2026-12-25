@@ -1,0 +1,12 @@
+<%# While postie has no connection to show or to make: what it has, and a button for the one thing that comes next. -%>
+<% says, missing =
+     case [ Source.staying.exists?, Destination.staying.exists? ]
+     in [ false, false ] then [ "First comes a source: what postie listens to.", :source ]
+     in [ false, true ] then [ "You have a destination. Next comes a source: what postie listens to.", :source ]
+     in [ true, false ] then [ "You have a source. Next comes a destination, such as a Slack channel.", :destination ]
+     in [ true, true ] then [ "You have both. You write the message, and postie sends it for each event.", :connection ]
+     end %>
+<%= render "ui/empty_state", level: :h1, title: "Connect a source to a destination", body: says,
+      action: ui_button("New #{missing}", href: new_polymorphic_path(missing), icon: :plus, variant: :primary) do %>
+  <%= earlier_ones "connection" %>
+<% end %>

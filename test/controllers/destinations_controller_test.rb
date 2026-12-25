@@ -22,17 +22,16 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "nav [aria-current=page]", /Destinations/
   end
 
-  test "index without destinations says what a destination is" do
+  test "index without destinations asks for one, and each answer is a form that postie can send with" do
     Destination.delete_all
-
     get destinations_path
 
-    assert_select ".empty-state", /No destinations yet.*receives messages/m
-    assert_equal [ [ "New destination", new_destination_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
+    assert_select "h1", "Where should postie send?"
+    assert_equal Destination.kinds.map { [ it.title, new_destination_path(kind: it.kind) ] }, css_select("main .button").map { [ it.text, it["href"] ] }
+    assert_select "main a", text: "Changes", count: 0
 
-    Source.destroy_all
-    get destinations_path
-    assert_equal [ [ "See what comes first", root_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
+    without_mail { get destinations_path }
+    assert_select "main .button", text: "Mail", count: 0
   end
 
   test "an empty list still leads to what became of its destinations" do
@@ -40,7 +39,8 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     get destinations_path
 
-    assert_select ".page-header a[href=?]", changes_path(at: "destination"), "Changes"
+    assert_select ".empty-state p", "Earlier ones are in Changes."
+    assert_select ".empty-state a[href=?]", changes_path(at: "destination"), "Changes"
   end
 
   test "create adds a destination" do
@@ -70,14 +70,23 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "create leads to the wire without an event, and to the other destinations once there is a connection" do
+  test "create leads to the wire without an event, to a first connection past the first run, and to the other destinations once there is one" do
     create = -> { post destinations_path, params: { destination: { name: "alerts", webhook_url: URL } } }
 
-    connect(sources(:github), "eng")
+    connection = connect(sources(:github), "eng")
     create.call
     assert_redirected_to destinations_path
 
     Event.delete_all
+    create.call
+    assert_redirected_to root_path
+
+    connection.destroy!
+    Source.update_all(created_at: 91.days.ago)
+    create.call
+    assert_redirected_to new_connection_path(destination_id: Destination.find_by!(name: "alerts"))
+
+    Source.find_each(&:delete_later)
     create.call
     assert_redirected_to root_path
   end

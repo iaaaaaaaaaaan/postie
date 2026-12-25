@@ -29,4 +29,8 @@ class Change::Side < Data.define(:kept, :text, :value)
   def secret? = kept == "secret"
   def until? = kept == "until"
   def nothing? = whole? && value.nil?
+  def place? = kept == "word" && text.start_with?("at ")
+
+  # Only that there is something, such as a secret or a text that a person typed.
+  def mere? = secret? || (kept == "word" && text.in?(%w[ saved linked ]))
 end

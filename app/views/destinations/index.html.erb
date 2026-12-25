@@ -1,9 +1,10 @@
 <% content_for :title, "Destinations" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
-<%= render "ui/page_header", title: "Destinations", actions: list_actions("destination", @destinations, new_destination_path) %>
 
-<%= render "ui/panel" do %>
-  <% if @destinations.any? %>
+<% if @destinations.any? %>
+  <%= render "ui/page_header", title: "Destinations", actions: list_actions("destination") %>
+
+  <%= render "ui/panel" do %>
     <ul class="list">
       <% @destinations.each do |destination| %>
         <%= render "ui/list_item", title: link_to(destination.name, edit_destination_path(destination)), subtitle: destination.title do %>
@@ -13,8 +14,10 @@
         <% end %>
       <% end %>
     </ul>
-  <% else %>
-    <%= render "ui/empty_state", icon: :destinations, title: "No destinations yet", body: "A destination is where postie sends: a Slack channel that receives messages, for example.",
-          action: first_of_list("destination", new_destination_path, needs: [ Source ]) %>
+  <% end %>
+<% else %>
+  <%= render "ui/empty_state", level: :h1, title: "Where should postie send?", body: "Pick a place. Nothing goes there before you connect a source to it." do %>
+    <%= render "destinations/kinds" %>
+    <%= earlier_ones "destination" %>
   <% end %>
 <% end %>

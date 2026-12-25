@@ -348,14 +348,14 @@ module WireHelper
     [ pluralize(bar.total, "event"), ("#{bar.unsent} not sent" if bar.unsent.positive?) ].compact.join(", ")
   end
 
-  def empty_wire(wire)
+  def empty_wire(wire, bare: false)
     if wire.find
       { title: "No event here has “#{wire.find}”#{" in this time" if wire.range}.", body: ("postie looked through the newest #{number_with_delimiter Wire::SEARCHED} events." if wire.last_searched),
         action: ui_button("Clear the search", href: root_path(wire.with(find: nil)), data: { turbo_action: "replace" }) }
     elsif wire.range
       { title: "No event in this time.", action: ui_button("Any time", href: root_path(wire.with(range: nil)), data: { turbo_action: "replace" }) }
     elsif wire.attention?
-      { title: "Nothing needs you.", body: "Every delivery here was delivered or skipped.", icon: :check_circle,
+      { title: "Nothing needs you.", body: "Every delivery here was delivered or skipped.",
         action: ui_button("Show every event", href: root_path(wire.with(attention: nil)), data: { turbo_action: "replace" }) }
     elsif wire.before
       { title: "There is no older event.", body: "postie keeps an event for #{Event::KEPT_FOR.inspect}." }
@@ -364,7 +364,8 @@ module WireHelper
     elsif wire.source
       { title: "No event from this source #{so_far wire.source}.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
     else
-      { title: "No event in the last #{Event::KEPT_FOR.inspect}.", body: "postie keeps none for longer. The next one shows up here by itself.", action: ui_button("See the sources", href: sources_path) }
+      { title: "No event in the last #{Event::KEPT_FOR.inspect}", body: "The next one shows up here by itself. The page of a source has its URL and can send a sample.",
+        action: ui_button("See the sources", href: sources_path, variant: bare ? :primary : :secondary) }
     end
   end
 

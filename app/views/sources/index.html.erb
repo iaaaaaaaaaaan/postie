@@ -1,9 +1,10 @@
 <% content_for :title, "Sources" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
-<%= render "ui/page_header", title: "Sources", actions: list_actions("source", @sources, new_source_path) %>
 
-<%= render "ui/panel" do %>
-  <% if @sources.any? %>
+<% if @sources.any? %>
+  <%= render "ui/page_header", title: "Sources", actions: list_actions("source") %>
+
+  <%= render "ui/panel" do %>
     <ul class="list">
       <% @sources.each do |source| %>
         <% status =
@@ -18,8 +19,10 @@
         <% end %>
       <% end %>
     </ul>
-  <% else %>
-    <%= render "ui/empty_state", icon: :sources, title: "No sources yet", body: "A source gives you a URL that receives webhooks, or watches a URL for you.",
-          action: ui_button("New source", href: new_source_path, icon: :plus, variant: :primary) %>
+  <% end %>
+<% else %>
+  <%= render "ui/empty_state", level: :h1, title: "What should postie listen to?" do %>
+    <%= render "sources/first" %>
+    <%= earlier_ones "source" %>
   <% end %>
 <% end %>

@@ -222,17 +222,35 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal one, five
   end
 
-  test "index without connections says what a connection is for" do
+  test "without a connection, the list and the form say what is there, and lead to the one thing that is missing" do
     Connection.delete_all
+    { [ true, true ] => [ "You have both.", "New connection", new_connection_path ],
+      [ true, false ] => [ "You have a source.", "New destination", new_destination_path ],
+      [ false, true ] => [ "You have a destination.", "New source", new_source_path ],
+      [ false, false ] => [ "First comes a source", "New source", new_source_path ] }.each do |(source, destination), (says, label, path)|
+      with_only(source:, destination:) do
+        [ connections_path, *(new_connection_path unless source && destination) ].each do |page|
+          get page
 
+          assert_select "h1", "Connect a source to a destination"
+          assert_select ".empty-state-body", /\A#{says}/
+          assert_equal [ [ label, path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
+        end
+      end
+    end
+  end
+
+  test "a source or a destination that is about to go is nothing to connect" do
+    Connection.find_each(&:destroy!)
+    @destination.delete_later
     get connections_path
 
-    assert_select ".empty-state", /No connections yet.*to a destination/m
-    assert_equal [ [ "New connection", new_connection_path ] ], css_select(".empty-state .button").map { [ it.text, it["href"] ] }
+    assert_select "main .button", "New destination"
+    assert_select ".empty-state a[href=?]", changes_path(at: "connection"), "Changes"
 
-    Destination.delete_all
+    Source.find_each(&:delete_later)
     get connections_path
-    assert_equal [ [ "See what comes first", root_path ] ], css_select(".empty-state .button").map { [ it.text, it["href"] ] }
+    assert_select "main .button", "New source"
   end
 
   test "new offers every source and destination, and a flow that works" do
@@ -277,24 +295,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".alert", /shop is about to be deleted, so nothing new connects to it\./
     assert_equal [ [ "github", @source.id.to_s ] ], options_of("#connection_source_id")
-  end
-
-  test "new without a source leads to a new source" do
-    Source.destroy_all
-
-    get new_connection_path
-
-    assert_select ".empty-state a[href=?]", new_source_path
-    assert_select "form.form-narrow", false
-  end
-
-  test "new without a destination leads to a new destination" do
-    Destination.destroy_all
-
-    get new_connection_path
-
-    assert_select ".empty-state a[href=?]", new_destination_path
-    assert_select "form.form-narrow", false
   end
 
   test "create adds a connection" do
@@ -509,6 +509,15 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def with_only(source:, destination:)
+      ActiveRecord::Base.transaction(requires_new: true) do
+        Source.delete_all unless source
+        Destination.delete_all unless destination
+        yield
+        raise ActiveRecord::Rollback
+      end
+    end
+
     def transform_in_form
       JSON.parse(css_select("#connection_transform").sole["value"])
     end

@@ -86,6 +86,7 @@ module UiHelper
     needs_secret: { label: "Needs a secret", look: :soft, tone: :warning, icon: :alert },
     still_used: { label: "Still used", look: :soft, tone: :warning, icon: :clock },
     locked_out: { label: "Cannot sign in", look: :soft, tone: :warning, icon: :alert },
+    going: { label: "Goes soon", look: :soft, tone: :warning, icon: :clock },
 
     delivered: { label: "Delivered", look: :calm, tone: :success, icon: :check_circle },
     sent: { label: "Sent", look: :calm, tone: :success, icon: :check_circle },
@@ -114,6 +115,7 @@ module UiHelper
     connection_deleted: { label: "Connection deleted", look: :calm, tone: :neutral, icon: :minus_circle },
     off: { label: "Off", look: :calm, tone: :neutral, icon: :minus_circle },
     dismissed: { label: "Not needed", look: :calm, tone: :neutral, icon: :check },
+    undone: { label: "Undone", look: :calm, tone: :neutral, icon: :minus_circle },
     quiet: { label: "Quiet", look: :calm, tone: :neutral, icon: :clock },
     owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
     no_password: { label: "No password", look: :calm, tone: :neutral, icon: :info },

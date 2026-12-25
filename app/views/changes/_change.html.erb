@@ -1,26 +1,30 @@
-<%# locals: (change:) -%>
-<li class="change" id="<%= dom_id change %>">
+<%# locals: (change:, names:, lead:) -%>
+<%# The lead is the one that goes first, so its Undo is what to press now. A second press after an Undo is not for the line that
+    came to its place. A line that goes keeps its height once its time is over, or the next Undo would come up under the pointer. -%>
+<% who, did, name = names.author(change), change.did(by: change.undoes && names.author(change.undoes)), names.subject(change) %>
+<% kind, rest = kind_of_thing(change, name), rest_of_change(change, name) %>
+<li class="change" id="<%= dom_id change %>" data-controller="steady" data-action="<%= "turbo:before-render@document->steady#hold " if change.deletes_at? %>turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep">
+  <%= day_and_minute change.created_at, class: "note" %>
   <div class="change-words">
-    <p>
-      <strong><%= change.actor_name %></strong> <%= change.did %> <%= changed_thing change %>
-      <%= shown_time(change.created_at, class: "note change-time") { ago change.created_at } %>
-    </p>
-    <% if change.aspects.any? %>
-      <dl class="note change-aspects">
-        <% change.aspects.each do |aspect| %>
-          <div><dt><%= aspect.label %></dt> <dd><%= aspect_words change, aspect %></dd></div>
-        <% end %>
-      </dl>
+    <div class="change-sentence">
+      <p><%= who %> <span class="note"><%= did %></span> <strong><%= changed_thing change, name %></strong> <%= tag.span kind, class: "note" if kind %></p>
+      <% if change.undone_by %>
+        <%= shows dom_id(change) %>
+        <%= ui_status :undone %>
+      <% elsif change.deletes_at? %>
+        <%= ui_status :going, tag.span(safe_join([ "Goes ", countdown_to(change) ])) %>
+      <% end %>
+    </div>
+    <% if change.deletes_at? %>
+      <p>It is still there, and works as before.</p>
     <% end %>
-    <% obstacle = Change::Undo.new(change, by: Current.user).obstacle %>
-    <% if change.undone_by %>
-      <%= shows dom_id(change) %>
-      <p class="note">Undone by <%= change.undone_by.actor_name %> <%= ago change.undone_by.created_at %></p>
-    <% elsif obstacle %>
-      <p class="note">No undo: <%= obstacle %></p>
-    <% elsif change.deletes_at? %>
-      <p class="note">It is still there, and goes <%= countdown_to change %>.</p>
+    <% if rest.any? %>
+      <div class="change-rest">
+        <% rest.each do |label, words| %>
+          <p><%= tag.span label, class: "note" if label %> <%= words %></p>
+        <% end %>
+      </div>
     <% end %>
   </div>
-  <%= undo_button change unless obstacle %>
+  <%= undo_button change, says: [ who, did, name ].join(" "), variant: lead ? :primary : :secondary unless Change::Undo.new(change, by: Current.user).obstacle %>
 </li>

@@ -137,19 +137,25 @@ class Change < ApplicationRecord
     ActiveRecord.after_all_transactions_commit { OpenPages.refresh(:wire) }
   end
 
-  # What it did, as in "mina@example.com renamed github", and as in "Renamed by mina@example.com". An undo says of what.
-  def did
-    if undoes then "undid “#{undoes.done} by #{undoes.actor_name}” on"
+  # What it did, as in "mina@example.com renamed github", and as in "Renamed by mina@example.com". An undo says of what, and a
+  # page can have another name for whoever did that.
+  def did(by: undoes&.actor_name)
+    if undoes then "undid “#{undoes.done} by #{by}” on"
     elsif undoes_id then "undid a change of"
     else words.fetch(:did)
     end
   end
 
-  def done
-    if undoes then "“#{undoes.done} by #{undoes.actor_name}” undone"
+  def done(by: undoes&.actor_name)
+    if undoes then "“#{undoes.done} by #{by}” undone"
     elsif undoes_id then "A change undone"
     else words.fetch(:done)
     end
+  end
+
+  # Whether the words say which part of the thing changed, as "renamed" and "replaced the URL of" do.
+  def mentions?(aspect)
+    did.downcase.include?(aspect.label.downcase)
   end
 
   # Words about one thing: those for handle.slack, or else those for any handle.

@@ -26,8 +26,6 @@
     </div>
   <% end %>
 <% else %>
-  <%= render "ui/panel" do %>
-    <%= render "ui/empty_state", title: "Nothing of this can go again now.", action: ui_back("Back to the wire", href: root_path) %>
-  <% end %>
+  <%= render "ui/empty_state", title: "Nothing of this can go again now.", action: ui_back("Back to the wire", href: root_path) %>
   <%= render "resends/left", choice: @choice %>
 <% end %>

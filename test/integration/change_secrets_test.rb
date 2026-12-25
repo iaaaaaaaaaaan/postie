@@ -78,9 +78,10 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "Endpoint URL", "at example.com", "at example.com" ], [ "Header name", "saved", "saved" ], [ "Header value", "saved", "saved" ] ],
       corrected.aspects.map { [ it.label, it.was.text, it.is.text ] }
     get changes_path
-    assert_select "dd", "changed, at example.com"
-    assert_select "dd", text: "changed", count: 2
-    assert_select "#change_#{corrected.id} p.note", /No undo: postie did not keep the old one, because it is long or can have a key in it \(Endpoint URL\)\./
+    assert_select "#change_#{corrected.id}" do
+      assert_equal "Endpoint URL changed, at example.com Header name changed Header value changed", css_select(".change-rest").first.text.squish
+      assert_select "button", false
+    end
 
     post change_undo_path(corrected)
     [ changes_path, changes_path(at: destination.change_place), destinations_path, edit_destination_path(destination) ].each do |page|

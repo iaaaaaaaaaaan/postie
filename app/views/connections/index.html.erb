@@ -1,11 +1,11 @@
 <% content_for :title, "Connections" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
-<%= render "ui/page_header", title: "Connections", actions: list_actions("connection", @connections, new_connection_path) %>
+<%= render "ui/page_header", title: "Connections", actions: list_actions("connection") if @connections.any? %>
 
 <%= live_page :wire do %>
-  <%= render "ui/panel" do %>
-    <% if @connections.any? %>
+  <% if @connections.any? %>
+    <%= render "ui/panel" do %>
       <ul class="list">
         <% @connections.each do |connection| %>
           <% backlog = @backlogs[connection.id] %>
@@ -21,9 +21,8 @@
           <% end %>
         <% end %>
       </ul>
-    <% else %>
-      <%= render "ui/empty_state", icon: :connections, title: "No connections yet", body: "A connection sends the events of a source to a destination.",
-            action: first_of_list("connection", new_connection_path, needs: [ Source, Destination ]) %>
     <% end %>
+  <% else %>
+    <%= render "connections/first" %>
   <% end %>
 <% end %>

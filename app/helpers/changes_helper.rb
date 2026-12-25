@@ -7,8 +7,8 @@ module ChangesHelper
     ui_button "Changes", href: changes_path(at: kind), variant:
   end
 
-  def undo_button(change)
-    ui_button "Undo", href: change_undo_path(change), method: :post, aria: { label: "Undo: #{change.actor_name} #{change.did} #{change.subject_name}" }
+  def undo_button(change, says: "#{change.actor_name} #{change.did} #{change.subject_name}", **)
+    ui_button "Undo", href: change_undo_path(change), method: :post, aria: { label: "Undo: #{says}" }, **
   end
 
   # Opens the dialog. What is about to go has a way back instead, and its time is not given twice. The countdown gives the
@@ -31,7 +31,9 @@ module ChangesHelper
 
     own = change.about?(thing)
     shows dom_id(thing, :change), *(dom_id(change.undoes) if change.undoes) if own
-    link_to safe_join([ own ? change.done : "Last change", " ", time_ago(change.created_at), " by ", change.actor_name ]), changes_path(at: thing.change_place)
+    names = Change::Names.new([ change ])
+    done = change.done(by: change.undoes && names.author(change.undoes)) if own
+    link_to safe_join([ done || "Last change", " ", time_ago(change.created_at), " by ", names.author(change) ]), changes_path(at: thing.change_place)
   end
 
   # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.
@@ -47,24 +49,33 @@ module ChangesHelper
     grouped_options_for_select(groups, chosen)
   end
 
-  # Where a person sees the thing, unless it is gone.
-  def changed_thing(change)
+  # The name leads to where a person sees the thing, unless it is gone.
+  def changed_thing(change, name)
     case change.subject
-    in nil then change.subject_name
-    in Source => source then link_to change.subject_name, source_path(source)
-    in Destination => destination then link_to change.subject_name, edit_destination_path(destination)
-    in Connection => connection then link_to change.subject_name, edit_connection_path(connection)
-    in User then link_to change.subject_name, users_path
+    in nil then name
+    in Source => source then link_to name, source_path(source)
+    in Destination => destination then link_to name, edit_destination_path(destination)
+    in Connection => connection then link_to name, edit_connection_path(connection)
+    in User then link_to name, users_path
     end
   end
 
-  # What was, and what is since. Where the log has only a word, that can be the same for both.
-  def aspect_words(change, aspect)
-    if change.created? then side_words(aspect.is)
-    elsif change.deleted? then side_words(aspect.was)
-    elsif aspect.was.text == aspect.is.text then aspect.is.text == Change::Side::TYPED.text ? "changed" : "changed, #{aspect.is.text}"
-    else safe_join([ tag.del(side_words(aspect.was)), ui_icon(:arrow_right, label: "to"), tag.ins(side_words(aspect.is)) ], " ")
-    end
+  # What came or went, after its name: its kind, unless that is its name, and the domain that it is at.
+  def kind_of_thing(change, name)
+    whole_thing(change).filter_map { |aspect, side| side.text if aspect.kind? || side.place? }.excluding(name).join(" ").presence
+  end
+
+  # What the sentence of a change leaves open, each as a label and words. One alone needs no label where the sentence names it,
+  # and no words where it only changed. An undo has none, because the change that it took back has its own line.
+  def rest_of_change(change, name)
+    return [] if change.undoes
+    return rest_of_thing(change, name) unless change.updated?
+
+    aspects = change.aspects.reject { it.switch? || (change.mentions?(it) && it.plain?(name)) }
+    return aspects.map { [ it.label, change_in_words(it) || "changed" ] } unless aspects.one?
+
+    aspect = aspects.sole
+    [ [ (aspect.label unless change.mentions?(aspect) && !aspect.was.until?), change_in_words(aspect) ] ]
   end
 
   # As "Stripe is deleted in 30 s, with 2 connections and 14 events."
@@ -82,6 +93,35 @@ module ChangesHelper
   end
 
   private
+    # All that a new thing is, or all that a deleted one was.
+    def whole_thing(change)
+      change.updated? ? [] : change.aspects.map { [ it, change.created? ? it.is : it.was ] }
+    end
+
+    # What is about to go still has its own page, so of that one only what goes along. What was taken back lost nothing.
+    def rest_of_thing(change, name)
+      return [] if change.undone_by
+
+      along, own = whole_thing(change).partition { |aspect, _| aspect.name == "connections" }
+      own = own.reject { |aspect, side| aspect.kind? || side.place? || side.mere? || side.value == "none" || (aspect.in_name? && name.include?(side.text)) }
+
+      [ *(own.map { |aspect, side| [ aspect.label, side.text ] } unless change.deletes_at?), *along.map { |_, side| [ change.deletes_at? ? "Goes with it" : "Went with it", side.text ] } ]
+    end
+
+    # Nil for a text that changed, because the log has neither the old one nor the new one. Of an address it has a part, which
+    # can be the same for both.
+    def change_in_words(aspect)
+      was, is = aspect.was, aspect.is
+
+      if aspect.set? then is.mere? ? "added" : side_words(is)
+      elsif aspect.cleared? && was.mere? then "removed"
+      elsif aspect.cleared? && was.until? then safe_join([ "had until ", until_time(Time.iso8601(was.text)) ])
+      elsif was.mere? && is.mere? then nil
+      elsif was.text == is.text then "changed, #{is.text}"
+      else safe_join([ side_words(was), ui_icon(:arrow_right, label: "to"), side_words(is) ], " ")
+      end
+    end
+
     def side_words(side)
       side.until? ? safe_join([ "works until ", until_time(Time.iso8601(side.text)) ]) : side.text
     end

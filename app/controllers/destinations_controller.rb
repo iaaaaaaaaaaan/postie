@@ -43,13 +43,11 @@ class DestinationsController < ApplicationController
       @destination = Destination.find(params[:id])
     end
 
-    # A signed destination shows its secret first. In a first run, the way goes on to what is still missing.
+    # A signed destination shows its secret first. While nothing is connected, the way goes on to what is still missing.
     def after_create(destination)
-      return edit_destination_path(destination) if destination.signed?
-
-      case FirstRun.new.step
-      when :source, :event then root_path
-      when :place then new_connection_path(destination_id: destination)
+      if destination.signed? then edit_destination_path(destination)
+      elsif FirstRun.new.step.in?(%i[ source event ]) then root_path
+      elsif Source.staying.exists? && Connection.staying.none? then new_connection_path(destination_id: destination)
       else destinations_path
       end
     end

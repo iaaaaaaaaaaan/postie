@@ -32,6 +32,14 @@ module TimesHelper
     shown_time(time) { "#{words_of_time(time, today?(time) ? :minute : :date_and_minute)}#{" UTC" if shows_utc?}" }
   end
 
+  # In a column of times, with the day in words while it is near.
+  def day_and_minute(time, **)
+    days = (local_time(Time.current).to_date - local_time(time).to_date).to_i
+    day = { 0 => "Today", 1 => "Yesterday" }.fetch(days) { words_of_time(time, :day) }
+
+    shown_time(time, **) { "#{day}, #{words_of_time(time, :minute)}" }
+  end
+
   def until_time(time)
     shown_time(time) { "#{words_of_time(time, :minute)}#{" UTC" if shows_utc?} on #{words_of_time(time, :long_day)}" }
   end

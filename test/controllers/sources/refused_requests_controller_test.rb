@@ -16,10 +16,12 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @source.refused_requests.newest_first.map { source_refused_request_path(@source, it) }, css_select(".log-row a").pluck("href")
   end
 
-  test "index without refused requests says so" do
+  test "index without refused requests says so, and leads back to the source" do
     get source_refused_requests_path(@source)
 
-    assert_select ".empty-state", /No refused requests/
+    assert_select "h1", "No refused requests"
+    assert_select ".empty-state", /postie refused no request to github in the last 7 days\./
+    assert_select ".empty-state a[href=?]", source_path(@source), "Open source"
   end
 
   test "show has the request and why postie refused it" do

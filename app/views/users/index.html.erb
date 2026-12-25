@@ -1,5 +1,7 @@
 <% content_for :title, "Users" %>
-<%= render "ui/page_header", title: "Users", actions: Current.user.under_sso? ? changes_button("user", variant: :secondary) : safe_join([ changes_button("user"), ui_button("Add user", href: new_user_path, icon: :plus) ]) %>
+<% alone = @users.one? && @users.first.owner? %>
+<% add = ->(**look) { ui_button "Add user", href: new_user_path, icon: :plus, **look } unless Current.user.under_sso? %>
+<%= render "ui/page_header", title: "Users", actions: add && !alone ? safe_join([ changes_button("user"), add.() ]) : changes_button("user", variant: :secondary) %>
 
 <%= render "ui/panel" do %>
   <ul class="list">
@@ -19,4 +21,8 @@
       <% end %>
     <% end %>
   </ul>
+<% end %>
+
+<% if alone %>
+  <%= render "ui/empty_state", title: "Only the owner is here", body: "The people you add sign in with their own address.", action: add.(variant: :primary) %>
 <% end %>

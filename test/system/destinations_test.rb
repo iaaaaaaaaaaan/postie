@@ -18,10 +18,10 @@ class DestinationsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit destinations_path
-      assert_text "No destinations yet"
+      assert_selector "h1", text: "Where should postie send?"
       assert_design "destinations #{label}, empty", lacking: [ "controls", "scroll regions" ]
 
-      click_on "New destination"
+      click_on "Slack"
       assert_selector "h1", text: "New destination"
       assert_design "new destination #{label}", lacking: [ "scroll regions" ]
 

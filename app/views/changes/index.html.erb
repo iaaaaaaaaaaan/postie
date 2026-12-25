@@ -1,31 +1,32 @@
 <% content_for :title, "Changes" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
-<%= render "ui/page_header", title: "Changes" %>
 
-<%= render "ui/panel" do %>
-  <div class="stack">
-    <%= form_with url: changes_path, method: :get, class: "change-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>
-      <%= form.select :by, options_for_select(@authors, @by), { label: "Who", include_blank: "Anyone" }, data: { action: "filter#submit" } %>
-      <%= form.select :at, place_options(@at), { label: "Where", include_blank: "Anywhere" }, data: { action: "filter#submit" } %>
-      <%= ui_button "Show", type: "submit", class: "change-filters-go" %>
-    <% end %>
+<% if @changes.none? && @at.nil? && @by.nil? && params[:before].nil? %>
+  <%= render "ui/empty_state", level: :h1, title: "No change yet", body: "From now on postie writes down who changed what, and when.", action: ui_button("See the wire", href: root_path, variant: :primary) %>
+<% else %>
+  <%= render "ui/page_header", title: "Changes" %>
+  <%= form_with url: changes_path, method: :get, class: "change-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>
+    <%= form.select :by, options_for_select(@authors, @by), { label: false, include_blank: "Anyone" }, aria: { label: "Who" }, data: { action: "filter#submit" } %>
+    <%= form.select :at, place_options(@at), { label: false, include_blank: "Anywhere" }, aria: { label: "Where" }, data: { action: "filter#submit" } %>
+    <%= ui_button "Show", type: "submit", class: "change-filters-go" %>
+  <% end %>
 
-    <% if @changes.any? %>
+  <% if @changes.any? %>
+    <%= render "ui/panel" do %>
       <ol class="changes" role="list">
-        <%= render partial: "changes/change", collection: @changes %>
+        <% first_to_go = @changes.select(&:deletes_at?).min_by(&:deletes_at) %>
+        <% @changes.each do |change| %>
+          <%= render "changes/change", change:, names: @names, lead: change == first_to_go %>
+        <% end %>
       </ol>
-    <% elsif params[:before] %>
-      <%= render "ui/empty_state", icon: :clock, title: "There is no older change." %>
-    <% elsif @at || @by %>
-      <%= render "ui/empty_state", icon: :clock, title: "No change here matches.", action: ui_button("Show every change", href: changes_path) %>
-    <% else %>
-      <%= render "ui/empty_state", icon: :clock, title: "No change yet.", body: "postie writes down each change of a connection, a destination, a source or a user from now on." %>
     <% end %>
-
     <% if @older %>
       <div><%= ui_button "Show older changes", href: changes_path({ at: @at, by: @by, before: @changes.last.id }.compact) %></div>
     <% end %>
-  </div>
+    <%= render "changes/foot" %>
+  <% elsif params[:before] %>
+    <%= render "ui/empty_state", title: "There is no older change.", action: ui_button("Show the newest changes", href: changes_path({ at: @at, by: @by }.compact)) %>
+  <% else %>
+    <%= render "ui/empty_state", title: "No change here matches.", action: ui_button("Show every change", href: changes_path) %>
+  <% end %>
 <% end %>
-
-<p class="note">postie keeps the changes of the setup for a year, up to the last <%= number_with_delimiter Change::KEPT %>: who made each one, when, and what it was before. Of a text that can have a key in it, it says only that it changed. It has no secret and no event.</p>

@@ -16,6 +16,14 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", "Add user"
   end
 
+  test "index of an owner alone asks for the others in the middle, and still leads to the log" do
+    User.where.not(id: users(:one)).destroy_all
+    get users_path
+
+    assert_select ".empty-state h2", "Only the owner is here"
+    assert_equal [ [ "Changes", changes_path(at: "user") ], [ "Add user", new_user_path ] ], css_select("main a.button").map { [ it.text, it["href"] ] }
+  end
+
   test "index shows a person by name, with the email address after it, and by the address alone without a name, names first" do
     users(:two).update!(full_name: "Grace Hopper")
     users(:no_password).update!(full_name: "no-password@example.com")
