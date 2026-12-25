@@ -352,6 +352,30 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal one, three
   end
 
+  test "what is deleted while the page of an event is read, with all that is its own, is no error at any moment" do
+    setup, credential, message, skipped, queued, arrived = %w[ setup credential message skipped queued arrived ].map { connect(@source, it) }
+    event = receive_event(@source, { setup => :failed, skipped => :skipped, queued => :queued, arrived => :delivered })
+    { credential => { response_code: 401 }, message => nil }.each do |connection, answer|
+      delivery = event.deliveries.create!(connection:, status: :failed)
+      delivery.attempts.create!(sent_at: Time.current, duration: 1, request_body: "{}", response_body: "", **answer) if answer
+      find_cause delivery
+    end
+    event.deliveries.find_by!(connection: arrived).then { event.deliveries.create!(connection: arrived, resend_of: it, resent_at: Time.current) }
+
+    queries = queries_of { get event_path(event) }
+    assert_select "[id^=delivery_].list-item", 7
+
+    [ Source.where(id: @source), Destination.where(id: event.deliveries.map { it.connection.destination_id }), Connection.where(source: @source) ].each do |gone|
+      queries.times do |number|
+        ActiveRecord::Base.transaction(requires_new: true) do
+          before_query(number, -> { Current.set(actor: users(:one)) { gone.destroy_all } }) { get event_path(event) }
+          assert_includes [ 200, 404 ], response.status, "#{gone.klass} before query #{number}"
+          raise ActiveRecord::Rollback
+        end
+      end
+    end
+  end
+
   test "show in its Turbo Frame has the frame without the nav" do
     event = create_event
     frame = ActionView::RecordIdentifier.dom_id(event)
