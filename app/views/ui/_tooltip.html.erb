@@ -1,5 +1,5 @@
-<%# locals: (text:, id: nil, align: :center) -%>
-<span class="<%= token_list("tooltip", UiHelper::ALIGNMENTS.fetch(align)) %>" data-controller="tooltip" data-action="keydown.esc@window->tooltip#dismiss mouseleave->tooltip#restore focusout->tooltip#restore">
+<%# locals: (text:, id: nil, align: :center, **options) -%>
+<span class="<%= token_list("tooltip", UiHelper::ALIGNMENTS.fetch(align), options[:class]) %>" data-controller="tooltip" data-action="keydown.esc@window->tooltip#dismiss mouseleave->tooltip#restore focusout->tooltip#restore">
   <%= yield %>
   <%= tag.span text, id:, class: "tooltip-text", role: ("tooltip" if id), aria: { hidden: (true unless id) } %>
 </span>

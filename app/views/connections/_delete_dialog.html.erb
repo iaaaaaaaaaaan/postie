@@ -1,9 +1,9 @@
-<%# locals: (connection:) -%>
+<%# locals: (connection:, trigger:) -%>
 <%= render "ui/dialog",
       id: "delete-connection",
       title: "Delete this connection?",
-      trigger: delete_button(connection),
-      action: ui_button("Delete connection", href: connection_path(connection), method: :delete, variant: :danger) do %>
+      trigger:,
+      action: ui_button("Delete connection", href: connection_path(connection), method: :delete, variant: :danger, data: { turbo_frame: "_top" }) do %>
   <p>This also deletes its deliveries. New events no longer go through it.</p>
   <p>You have <%= Deletable::TIME_TO_TAKE_BACK.inspect %> to take it back. Until then it works as before.</p>
 <% end %>

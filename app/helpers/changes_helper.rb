@@ -13,10 +13,14 @@ module ChangesHelper
 
   # Opens the dialog. What is about to go has a way back instead, and its time is not given twice. The countdown gives the
   # button back once the deletion is taken back.
-  def delete_button(thing, variant: :ghost)
+  def delete_button(thing, variant: :ghost, **options)
+    ui_button "Delete", variant:, **options, **to_delete(thing)
+  end
+
+  def to_delete(thing, in_menu: false)
     going = Change.leaving.find_by(subject: thing)
-    ui_button "Delete", variant:, disabled: going.present?, title: ("It is about to be deleted" if going),
-      data: { action: "dialog#open", countdown_held: (change_deletion_path(going) if going) }
+
+    { disabled: going.present?, title: ("It is about to be deleted" if going), data: { action: menu_action("dialog#open", in_menu:), countdown_held: (change_deletion_path(going) if going) } }
   end
 
   # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.

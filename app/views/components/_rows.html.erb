@@ -11,7 +11,7 @@
 <%= render "ui/panel" do %>
   <ul class="list">
     <%= render "ui/list_item", title: link_to("GitHub to #deploys", "#") %>
-    <%= render "ui/list_item", title: link_to("GitHub to #eng", "#"), status: ui_status(:retrying, "Retrying · 1 held"), body: "#eng is down. Holding 1. Trying the oldest every 5 minutes." %>
+    <%= render "ui/list_item", title: link_to("GitHub to #eng", "#"), status: ui_status(:retrying, "Retrying · 1 held"), body: "#eng is down. Trying the oldest every 5 minutes." %>
     <%= render "ui/list_item", title: link_to("GitHub to #releases", "#"), status: ui_status(:paused, "Paused · 1 held"), body: "1 delivery waits here, and new events join it, each for up to 90 days.",
           actions: ui_button("Resume and send 1") %>
     <%= render "ui/list_item", title: "#ops", status: ui_status(:failed), body: "Slack did not answer in time.",

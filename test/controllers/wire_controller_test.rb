@@ -521,7 +521,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ nil, "Waiting · 2 held up to 1 a second" ],
       -> { eng.update!(bundle_over: 3) && eng.deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) } => [ nil, "Waiting · 2 held in one message at 14:03 UTC" ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") } =>
-        [ "Retrying · 2 held eng down since 09:00 UTC. Holding 2. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", nil ],
+        [ "Retrying · 2 held eng down since 09:00 UTC. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", nil ],
       -> { destination.update_columns(health: "catching_up") } => [ nil, "Catching up · 2 held up to 1 a second" ],
       -> { eng.pause } => [ "Paused · 2 held 2 deliveries wait here, and new events join them, each for up to 90 days.", nil ],
       -> { Delivery.where(connection: eng).delete_all } => [ "Paused New events wait here until you resume, each for up to 90 days.", nil ]

@@ -3,7 +3,7 @@
     While a check runs, it decides about them. -%>
 <% one, count, name = problem.failed == 1, number_with_delimiter(problem.failed), problem.target.name %>
 <% see = { label: one ? "See the event" : "See the events", href: one ? event_path(problem.newest.event_id) : root_path(cause_id: problem.cause, anchor: "events") } %>
-<% let_go = { label: "Mark as not needed", data: { action: "menu#closeAndRestoreFocus dialog#open" } } unless problem.checking? %>
+<% let_go = { label: "Mark as not needed", data: { action: menu_action("dialog#open") } } unless problem.checking? %>
 <%= render "ui/dialog",
       id: dom_id(problem.cause, :dismiss),
       title: "Mark #{one ? "this one" : "these #{count}"} as not needed?",

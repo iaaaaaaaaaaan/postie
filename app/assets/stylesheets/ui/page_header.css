@@ -60,5 +60,47 @@
     .page-title {
       padding-block: calc((var(--control-md) - var(--line-2xl)) / 2);
     }
+
+    /* Under a long name its state is nearer to it than to the words below. */
+    &:has(> .badge) {
+      align-items: center;
+      gap: var(--gap-part) var(--gap-item);
+      padding-block: calc((var(--control-md) - var(--line-2xl)) / 2);
+
+      .page-title {
+        padding-block: 0;
+      }
+    }
+  }
+
+  .page-header-words {
+    display: grid;
+    flex: 0 0 100%;
+    justify-items: start;
+    gap: var(--gap-item);
+
+    &[hidden] {
+      display: none;
+    }
+
+    /* Words that are over leave their room until the next visit. */
+    &[data-over] {
+      visibility: hidden;
+    }
+
+    /* Large enough to tap, without moving the lines. */
+    a {
+      padding-block: var(--space-4);
+    }
+  }
+
+  /* A menu here hangs from the end of its button on a phone too, as wide as its words. */
+  .page-header .menu {
+    position: relative;
+
+    & > .menu-panel {
+      inset-inline: auto 0;
+      inline-size: var(--space-240);
+    }
   }
 }

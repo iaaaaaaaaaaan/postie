@@ -150,7 +150,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
     assert_selector ".beacon", text: "Stripe is connected to billing"
     page.go_back
-    assert_selector "h1", text: "Edit connection"
+    assert_selector "h1", text: "Stripe to billing"
     assert_selector ".output-message-body", text: "Stripe says invoice.paid"
     click_on "Save"
     assert_selector ".beacon", text: "Stripe is connected to billing"

@@ -8,7 +8,7 @@
             aria: { describedby: "bundle_hint" }, data: { transform_editor_target: "bundle", action: "transform-editor#changeBundle" } %>
     </div>
     <%= hidden_field_tag "connection[bundle_over]", "", id: nil, form: "connection-form" %>
-    <div class="editor-ends">
+    <div class="bursts-size">
       <%= form.select :bundle_over, Connection::BUNDLE_OVER, { label: "More than", selected: connection.bundle_over || 5 },
             form: "connection-form", disabled: !connection.bundle_over?, data: { transform_editor_target: "bundleSize", action: "transform-editor#changeBundle" } %>
       <%= form.select :bundle_within, Connection::BUNDLE_WITHIN.invert, { label: "events within" },

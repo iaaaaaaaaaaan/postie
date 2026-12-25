@@ -1,5 +1,5 @@
 // The Input pane: examples of each kind of event of the source with the result of each, and the selected event.
-import { h, icon, button, codeBlock, mark, tabs, keepFocus } from "editor/dom"
+import { h, icon, button, codeBlock, mark, tabs, keepFocus, after } from "editor/dom"
 import { kindOf, readableKey } from "editor/model"
 import { tooLarge } from "editor/kinds"
 import { best, rows } from "editor/examples"
@@ -15,6 +15,7 @@ export class InputPane {
   constructor(editor, element) {
     this.editor = editor
     this.element = element
+    this.header = element.querySelector(".editor-pane-header") // with the source, which stays where it is
     this.view = "tree"
     this.expanded = new Set([ "body", "headers" ])
     element.addEventListener("pointerover", (e) => {
@@ -22,6 +23,12 @@ export class InputPane {
       if (row) editor.linkFromTree(row.dataset.path)
     })
     element.addEventListener("pointerleave", () => editor.unlink())
+    this.sizes = new ResizeObserver(() => this.cut())
+    this.sizes.observe(element)
+  }
+
+  destroy() {
+    this.sizes.disconnect()
   }
 
   // A render makes the buttons anew, so the one that had the keyboard goes by its text.
@@ -31,12 +38,10 @@ export class InputPane {
     const some = state.events.length > 0
     const scrolled = this.list?.scrollTop
     this.list = null
-    this.element.replaceChildren(
-      h("header", { class: "editor-pane-header" },
-        h("h2", { class: "editor-pane-title", text: "Input" }),
-        h("span", { class: "note", text: state.sourceName })),
+    after(this.header,
       state.loading ? h("p", { class: "note editor-note", text: "Loading the recent events…" })
         : state.failed ? h("p", { class: "note editor-note", text: "postie could not load the recent events. Reload the page to try again." })
+        : !this.editor.hasSource ? h("p", { class: "note editor-note", text: "Choose a source, and its events appear here." })
         : some ? this.events() : this.empty())
     if (some) {
       this.envelopeBox = h("div", { class: "editor-scroll editor-envelope", tabindex: "0", role: "region", "aria-label": "Selected event" })
@@ -124,6 +129,19 @@ export class InputPane {
       marks.replaceChildren(...marksOf(group.events.map((input) => results.get(input))))
       row.setAttribute("aria-current", String(!group.open && group.events.includes(selected)))
     }
+  }
+
+  // The list ends in the middle of a row, so a person sees that there is more. That is up to the height of the pane and to the
+  // events that came first, and not to what a person opens later, or a press in the list would move what is below it.
+  cut() {
+    const { element, list } = this
+    element.style.removeProperty("--events")
+    if (!list || list.scrollHeight <= list.clientHeight) return
+    const { top, bottom } = list.getBoundingClientRect()
+    const rows = [ ...list.querySelectorAll(".editor-event, .editor-older") ].map((row) => row.getBoundingClientRect())
+    const half = Math.min(...rows.map(({ height }) => height)) / 2 // of one with a single line
+    const end = rows.map((row) => row.top + half).reduce((a, b) => (Math.abs(b - bottom) < Math.abs(a - bottom) ? b : a))
+    element.style.setProperty("--events", `${Math.round(end - top)}px`)
   }
 
   // Scrolls the list alone, by as little as shows the selected event with the others of its kind. Returns its row.

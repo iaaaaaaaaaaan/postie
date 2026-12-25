@@ -1,63 +1,25 @@
 /* The editor of a connection: Input, Transform and Output side by side, or as tabs on a narrow screen. */
 @layer components {
-  /* The editor fills the window below its header, so the flow has all the height there is. */
+  /* The editor fills the window below the title and what postie says there, so the flow has all the height there is. Its parts
+     are those of the page, as on any other, so the title is first and a notice comes below it. */
   .shell-main:has(.editor) {
-    padding: var(--space-16);
-  }
-
-  .editor {
     display: flex;
     flex-direction: column;
-    gap: var(--gap-item);
-    block-size: calc(100dvh - var(--space-32));
+    align-items: stretch;
+    padding-block-end: var(--space-24);
 
-    & > .editor-tabs,
-    & > .editor-panes {
-      margin-block-start: calc(var(--gap-group) - var(--gap-item));
+    & > :has(> .editor),
+    .editor {
+      display: contents;
     }
   }
 
-  .editor > .page-header > .page-title {
-    margin-inline-end: auto;
+  .editor > :is(.page-header, .editor-head) {
+    order: -1;
   }
 
-  .editor-state {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item) var(--gap-group);
-
-    p {
-      flex: 1 1 var(--space-224);
-      overflow-wrap: anywhere;
-    }
-
-    /* Large enough to tap, without moving the lines. */
-    a {
-      padding-block: var(--space-4);
-    }
-  }
-
-  .editor-ends {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-
-    .field {
-      display: flex;
-      align-items: center;
-      gap: var(--gap-item);
-      min-inline-size: 0;
-    }
-
-    .field-label {
-      flex: none;
-    }
-
-    .select {
-      min-inline-size: var(--space-160);
-    }
+  .editor-head {
+    display: block;
   }
 
   .editor-form,
@@ -65,21 +27,43 @@
     display: contents;
   }
 
-  .editor-notice:empty {
-    display: none;
-  }
-
   .editor-panes {
+    position: relative;
     display: grid;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     grid-template-columns: minmax(var(--space-224), 1fr) minmax(0, 2.5fr) minmax(var(--space-224), 1.1fr);
     min-block-size: var(--space-480);
     overflow: hidden;
   }
 
+  /* It floats over the first card of a pane, which has nothing to press, so that nothing moves when it comes or goes. */
+  .editor-notice {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: var(--space-44);
+    inset-inline: 0;
+    margin: var(--space-8);
+    padding: var(--inset-12);
+    pointer-events: none;
+
+    &:empty {
+      display: none;
+    }
+
+    @supports (inset: anchor(end)) {
+      position-anchor: --editor-pane;
+      inset-block-start: anchor(end);
+      inset-inline: anchor(start) anchor(end);
+    }
+  }
+
+  .editor-flow > .editor-pane-header {
+    anchor-name: --editor-pane;
+  }
+
   .editor-pane {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
     min-inline-size: 0;
     min-block-size: 0;
 
@@ -88,8 +72,9 @@
     }
   }
 
+  /* The script gives the events a height that ends in the middle of a row. */
   .editor-input {
-    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: auto var(--events, minmax(0, 1fr)) auto minmax(0, 1fr);
 
     /* Without events, the note takes every row below the header. */
     > .editor-empty,
@@ -120,12 +105,55 @@
     border-block-start: 1px solid var(--color-border);
   }
 
-  /* What follows it goes to the end of its line. */
-  .editor-size {
-    margin-inline-end: auto;
+  .editor-pane-tools {
+    margin-inline-start: auto;
+
+    /* Two choices stand in one line also on a small phone, and the second one is without its words there. */
+    @container (width < 352px) {
+      & > .note {
+        display: none;
+      }
+    }
   }
 
+  /* The end of the connection that a pane is about. Its label is for a narrow screen, where the tab says the title. */
+  .editor-pane-header > .field {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-item);
+    min-inline-size: 0;
+
+    .select {
+      flex: 1;
+    }
+
+    .input {
+      inline-size: 100%;
+      text-overflow: ellipsis;
+    }
+
+    .field-error {
+      flex: 0 0 100%;
+    }
+  }
+
+  @media (width >= 900px) {
+    .editor-pane-header > .field > .field-label {
+      position: absolute;
+      inline-size: var(--space-4);
+      block-size: var(--space-4);
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  /* As high as a field, so it stays on the line of one that has an error below it. */
   .editor-pane-title {
+    align-self: start;
+    padding-block: calc((var(--control-sm) - var(--line-lg)) / 2);
     font-size: var(--text-lg);
     line-height: var(--line-lg);
   }
@@ -357,10 +385,6 @@
     color: var(--color-accent-text);
   }
 
-  .flow-title {
-    font-weight: 600;
-  }
-
   .flow-spacer {
     flex: 1;
   }
@@ -379,8 +403,42 @@
     white-space: nowrap;
   }
 
-  .flow-head-tools {
+  .flow-head-tools,
+  .flow-send-row > .flow-stacked {
     margin-inline-start: auto;
+  }
+
+  /* Where the parts of a rule wrap, a step has only its x beside its name, and another rule goes after the last one. */
+  .flow-more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-group);
+
+    & > .button {
+      flex: none;
+    }
+  }
+
+  @container (width < 520px) {
+    .flow .flow-beside {
+      display: none;
+    }
+
+    .flow-send-row > .flow-send-label {
+      flex: 1;
+      min-inline-size: 0;
+    }
+
+    .flow-stacked + .flow-send-field > .flow-text {
+      flex-basis: 100%;
+    }
+  }
+
+  @container (width >= 520px) {
+    .flow .flow-stacked {
+      display: none;
+    }
   }
 
   .flow-between {
@@ -459,10 +517,11 @@
     margin: var(--space-4);
   }
 
+  /* What the event has stands under its rule, so the next rule keeps away. */
   .flow-rules {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-item);
+    gap: var(--gap-group);
   }
 
   /* In a narrow Transform pane the check of a rule wraps, before its delete button, and so does what the event has. */
@@ -508,6 +567,7 @@
   @container (width >= 520px) {
     .flow-rules {
       grid-template-columns: minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--control-sm), 1fr);
+      gap: var(--gap-item);
     }
 
     .flow-rule {
@@ -682,7 +742,7 @@
     min-inline-size: 0;
 
     /* The only text of a step has three tools, which leave it the 212px of .flow-text. */
-    .flow-send-label + & {
+    .flow-stacked + & {
       flex-basis: var(--space-320);
     }
   }
@@ -712,8 +772,13 @@
   }
 
   .editor-history {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin-block-start: var(--space-16);
+
+    & > * {
+      grid-area: 1 / 1;
+    }
 
     [hidden] {
       display: none;
@@ -725,7 +790,62 @@
     list-style: none;
   }
 
-  .history-back,
+  /* It comes with a press in the list, so it stands on the line above that, and moves nothing there. */
+  .history-back {
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    align-self: start;
+    justify-self: end;
+    gap: var(--gap-item);
+
+    @container (width < 520px) {
+      & > p {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+    }
+
+    @container (width < 352px) {
+      &:not([hidden]) ~ .disclosure .note {
+        display: none;
+      }
+    }
+  }
+
+  /* The version that is in the draft says so in the place of its button, or the list would move under a press. */
+  .history-choice {
+    display: grid;
+    align-items: center;
+    justify-items: end;
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+
+    [data-used] & > .button,
+    :not([data-used]) > .actions > & > .badge {
+      visibility: hidden;
+    }
+
+    @container (width < 520px) {
+      justify-items: start;
+    }
+  }
+
+  /* The saved one says so beside its time. Until a person tries another, it needs no room for its button under the words. */
+  .history-version {
+    p > .badge {
+      margin-inline-start: var(--space-4);
+    }
+
+    @container (width < 520px) {
+      .editor-history:not([data-tried]) &[data-used] > .actions:not(:has(.badge)) {
+        display: none;
+      }
+    }
+  }
+
   .history-version {
     display: flex;
     flex-wrap: wrap;
@@ -892,12 +1012,27 @@
     border: 0;
     border-block-start: 1px solid var(--color-border);
 
-    &:disabled :is(.field, .editor-ends) {
+    &[hidden],
+    &:disabled :is(.field, .bursts-size) {
       display: none;
     }
+  }
 
-    .select {
+  .bursts-size {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-item);
+
+    .field {
+      display: flex;
+      align-items: center;
+      gap: var(--gap-item);
       min-inline-size: 0;
+    }
+
+    .field-label {
+      flex: none;
     }
   }
 
@@ -952,11 +1087,12 @@
 
   .output-message-body {
     white-space: pre-wrap;
+  }
 
-    /* Makes a link in the text large enough to tap, without moving the lines. */
-    a {
-      padding-block: var(--space-4);
-    }
+  /* Makes a link in the text large enough to tap, without moving the lines. */
+  .output-message-body a,
+  .output-request a {
+    padding-block: var(--space-4);
   }
 
   .output-mention {
@@ -1009,10 +1145,6 @@
   .editor-output {
     grid-template-rows: auto minmax(0, 1fr) auto;
 
-    /* The counts are the second line of the title. */
-    & > .editor-pane-header {
-      row-gap: var(--gap-part);
-    }
   }
 
   .output-test:not(:empty) {
@@ -1047,17 +1179,37 @@
     background: var(--color-sunken);
   }
 
+  .code-field {
+    display: grid;
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  /* What is wrong comes a moment after the code changed, so its room is always there, below the last line of the code. */
   .input.code-input {
-    min-block-size: var(--space-224);
-    padding: var(--inset-12);
+    min-block-size: var(--space-240);
+    padding: var(--inset-12) var(--inset-12) calc(3 * var(--line-md) + var(--inset-16));
     field-sizing: content;
     tab-size: 2;
   }
 
-  /* Its words come a moment after the code changed, so their room is always there. */
+  /* Output has all of it. The corner beside it is for the size of the field. */
   .code-error {
-    min-block-size: var(--line-md);
-    margin-block: calc(var(--gap-item) - var(--gap-group));
+    align-self: end;
+    margin: 1px var(--space-16) 1px 1px;
+
+    &:not(:empty) {
+      padding: var(--inset-8) var(--inset-12);
+    }
+
+    & > span {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+    }
   }
 
   /* Beside the first line. */
@@ -1160,31 +1312,56 @@
   }
 
   @media (width < 900px) {
-    .editor {
-      block-size: auto;
+    .editor > .editor-tabs {
+      inline-size: 100%;
+      margin-block-end: calc(var(--gap-item) - var(--gap-group));
+
+      .tab {
+        flex: 1;
+        justify-content: center;
+      }
     }
 
     .editor-panes {
-      block-size: calc(100dvh - var(--space-128));
-    }
-
-    .editor-panes {
+      flex: none;
       grid-template-columns: minmax(0, 1fr);
+      block-size: calc(100dvh - var(--space-128));
     }
 
     .editor-pane + .editor-pane {
       border-inline-start: 0;
     }
 
+    .editor-pane-title {
+      display: none;
+    }
+
+    .editor-pane-header {
+      anchor-name: --editor-pane;
+    }
+
     /* The kinds of event fill what a phone shows of the page at first. */
     .editor-input {
-      grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 2fr);
+      grid-template-rows: auto var(--events, minmax(0, 3fr)) auto minmax(0, 2fr);
     }
 
     .editor:not([data-pane="input"]) .editor-input,
     .editor:not([data-pane="flow"]) .editor-flow,
     .editor:not([data-pane="output"]) .editor-output {
       display: none;
+    }
+  }
+
+  /* The button of a new connection is too long for the line of the title, so it is first in the next one. */
+  @media (width < 768px) {
+    .editor > .page-header {
+      & > .page-title {
+        padding-block: calc((var(--control-md) - var(--line-2xl)) / 2);
+      }
+
+      .button-primary {
+        order: -1;
+      }
     }
   }
 }

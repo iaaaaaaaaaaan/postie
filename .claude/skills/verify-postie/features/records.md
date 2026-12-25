@@ -17,7 +17,7 @@ A [destination](./destinations.md) can be a repository in GitHub Issues, a team 
 ## How to get to it (user POV)
 
 - Click **New destination** on **Destinations**, and pick a kind.
-- Pick the destination on **New connection**, or open a connection.
+- Pick the destination in **Output** on **New connection**, or open a connection.
 - Open an event on **Events** to read what each platform answered.
 
 ## Driving it with verify

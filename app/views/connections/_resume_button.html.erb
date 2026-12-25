@@ -1,3 +1,3 @@
-<%# locals: (connection:, backlog:) -%>
+<%# locals: (connection:, backlog:, **options) -%>
 <% text = resume_label(connection, backlog) %>
-<%= ui_button text, href: connection_pause_path(connection), method: :delete, aria: { label: "#{text}, #{connection.name}" }, data: { controller: ("focus-on-connect" if turbo_frame_request?), turbo_action: ("replace" if controller_name == "wire") } %>
+<%= ui_button text, **options, href: connection_pause_path(connection), method: :delete, aria: { label: "#{text}, #{connection.name}" }, data: { controller: ("focus-on-connect" if turbo_frame_request?), turbo_action: ("replace" if controller_name == "wire") } %>

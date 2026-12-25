@@ -47,6 +47,12 @@
     color: var(--color-danger-text);
   }
 
+  /* One that comes while a person types stands over the end of its field, which keeps the room for it, so nothing moves. */
+  .field-error-over {
+    border-radius: var(--radius-md);
+    background: var(--color-raised);
+  }
+
   /* A field: what a person types into, picks from, or writes a message in. */
   .input {
     inline-size: 100%;

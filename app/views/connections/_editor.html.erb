@@ -1,31 +1,17 @@
-<%# locals: (connection:, sources:, destinations:, title:, submit:) -%>
+<%# locals: (connection:, sources:, destinations:, head:) -%>
 <%# The form shows the first source when it does not offer that of the connection. %>
 <% source = sources.find { it == connection.source } || sources.first %>
 <% source_kind = source.recent_kind if connection.new_record? %>
 <% starter = Transform.starter((connection.destination || destinations.first).kind, source_kind) %>
 <% transform = connection.transform.is_a?(Hash) ? connection.transform : starter %>
 <% lost = connection.lost_fields.select { it.closed_at.nil? } %>
+<% shown = first_pane(connection) %>
 <%= tag.div class: "editor", data: {
-      controller: "transform-editor", pane: "flow", live_target: "own", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit turbo:submit-end->transform-editor#submitEnd turbo:morph@document->transform-editor#renderDraft",
+      controller: "transform-editor", pane: shown, live_target: "own", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit turbo:submit-end->transform-editor#submitEnd turbo:morph@document->transform-editor#renderDraft turbo:before-morph-element->transform-editor#holdWords",
       transform_editor_new_value: connection.new_record?, transform_editor_starter_value: connection.new_record? && transform == starter, transform_editor_people_value: Handle.directory, transform_editor_refused_value: connection.errors.any?,
       transform_editor_lost_value: lost.reject(&:settled?).map(&:last_event_id).max, transform_editor_moved_value: LostField.innermost(lost).filter_map { [ it.path, it.moved_to ] if it.moved_to }.to_h
     } do %>
-  <% ends = fields :connection, model: connection do |form| %>
-    <div class="editor-ends">
-      <%= form.select :source_id, sources.map { [ it.name, it.id, { data: { events_url: source_events_path(it), kind: (source_kind if it == source) } } ] }, {},
-            form: "connection-form", data: { transform_editor_target: "source", action: "transform-editor#changeSource" } %>
-      <%= ui_icon :chevron_right %>
-      <%= form.select :destination_id, destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it), obstacle: it.class.obstacle } } ] }, {},
-            form: "connection-form", data: { transform_editor_target: "destination", action: "transform-editor#changeDestination" } %>
-    </div>
-  <% end %>
-  <%= render "ui/page_header", title:, middle: ends, actions: safe_join([
-        ui_button("Send test", icon: :destinations, disabled: true, title: "Sends the selected event for real, through the transform as it is here",
-          data: { transform_editor_target: "test", action: "transform-editor#sendTest" }),
-        ui_button(submit, type: "submit", form: "connection-form", variant: :primary),
-        (render("connections/delete_dialog", connection:) if connection.persisted?)
-      ].compact) %>
-  <%= render("connections/state", connection: connection.changed? ? Connection.find(connection.id) : connection) if connection.persisted? %>
+  <%= head %>
 
   <%= form_with model: connection, id: "connection-form", class: "editor-form", data: { action: "transform-editor#keepLarge" } do |form| %>
     <%= form.hidden_field :transform, value: JSON.generate(transform), data: { transform_editor_target: "field" } %>
@@ -39,20 +25,25 @@
   </template>
   <%# A frame, so a field that goes missing meanwhile shows up here too. %>
   <%= turbo_frame_tag(connection, :lost_fields, class: "editor-alarm", target: "_top") { render("connections/lost_fields", connection:) } if connection.persisted? %>
-  <p class="editor-notice" role="status" data-transform-editor-target="notice"></p>
 
   <%= ui_tablist "Panes", class: "editor-tabs", data: { action: "keydown->transform-editor#moveTab" } do %>
     <% { input: "Input", flow: "Transform", output: "Output" }.each do |pane, name| %>
-      <%= ui_tab name, id: "editor-tab-#{pane}", tabindex: pane == :flow ? 0 : -1, aria: { selected: pane == :flow, controls: "editor-#{pane}" },
+      <%= ui_tab name, id: "editor-tab-#{pane}", tabindex: pane == shown ? 0 : -1, aria: { selected: pane == shown, controls: "editor-#{pane}" },
             data: { pane:, transform_editor_target: "tab", action: "transform-editor#showPane" } %>
     <% end %>
   <% end %>
   <div class="surface editor-panes">
-    <% %i[ input flow output ].each do |pane| %>
-      <%= tag.section id: "editor-#{pane}", class: [ "editor-pane", "editor-#{pane}" ], role: "tabpanel", aria: { labelledby: "editor-tab-#{pane}" }, data: { transform_editor_target: pane } do %>
-        <%= render("connections/bursts", connection:) if pane == :output %>
-      <% end %>
+    <%= tag.section id: "editor-input", class: "editor-pane editor-input", role: "tabpanel", aria: { labelledby: "editor-tab-input" }, data: { transform_editor_target: "input" } do %>
+      <%= render "connections/chooser", connection:, title: "Input", name: :source, options: sources.map { [ it.name, it.id, { data: { events_url: source_events_path(it), kind: (source_kind if it == source) } } ] },
+            data: { transform_editor_target: "source", action: "transform-editor#changeSource" } %>
     <% end %>
+    <%= tag.section id: "editor-flow", class: "editor-pane editor-flow", role: "tabpanel", aria: { labelledby: "editor-tab-flow" }, data: { transform_editor_target: "flow" } %>
+    <%= tag.section id: "editor-output", class: "editor-pane editor-output", role: "tabpanel", aria: { labelledby: "editor-tab-output" }, data: { transform_editor_target: "output" } do %>
+      <%= render "connections/chooser", connection:, title: "Output", name: :destination, options: destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it), obstacle: it.class.obstacle } } ] },
+            data: { transform_editor_target: "destination", action: "transform-editor#changeDestination" } %>
+      <%= render "connections/bursts", connection: %>
+    <% end %>
+    <p class="surface surface-over editor-notice" role="status" data-transform-editor-target="notice"></p>
   </div>
 
   <%= render "connections/history", connection: %>

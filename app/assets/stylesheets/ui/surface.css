@@ -5,4 +5,9 @@
     border-radius: var(--radius-md);
     background: var(--color-raised);
   }
+
+  /* One that floats over the page for a while. */
+  .surface-over {
+    box-shadow: var(--shadow-overlay);
+  }
 }

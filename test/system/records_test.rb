@@ -1,10 +1,12 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
+require "test_helpers/editor_test_helper"
 require "test_helpers/tracker_test_helper"
 
 # The kinds of destination that keep what an event becomes: issues, a queue and a bucket.
 class RecordsTest < ApplicationSystemTestCase
   include DesignAudit
+  include EditorTestHelper
   include TrackerTestHelper
 
   KEY = { access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secret/Access+key" }
@@ -30,20 +32,19 @@ class RecordsTest < ApplicationSystemTestCase
       end
 
       visit new_connection_path
-      select "disputes" * 12, from: "Destination"
-      select "github", from: "Source"
+      join_ends width, source: "github", destination: "disputes" * 12
       add_field "body", "reason"
       add_field "labels", "reason"
-      assert_design "issue editor #{label}", lacking: [ "scroll regions" ]
+      only_message = width < 900 ? [ "controls", "scroll regions" ] : [ "scroll regions" ]
+      assert_design "issue editor #{label}", lacking: only_message
       show_pane "Output", width
       assert_text "This event opens an issue."
       assert_design "issue editor #{label}, Output", lacking: [ "scroll regions" ]
 
       %w[ orders archive ].zip([ "Deduplication ID", "Type" ]).each do |name, about|
-        show_pane "Transform", width
-        select name, from: "Destination"
+        join_ends width, destination: name
         assert_selector ".flow-send", text: /queue|bucket/
-        assert_design "#{name} editor #{label}", lacking: [ "scroll regions" ]
+        assert_design "#{name} editor #{label}", lacking: only_message
         show_pane "Output", width
         assert_selector ".output-request dt", text: about
         assert_selector ".output-body", text: "@octocat #1"
@@ -118,9 +119,5 @@ class RecordsTest < ApplicationSystemTestCase
       click_on "Add a field to the #{part}"
       fill_in "Search fields", with: path
       find(".menu-item", text: path, match: :first).click
-    end
-
-    def show_pane(name, width)
-      find(".editor-tabs button", text: name).click if width < 900
     end
 end

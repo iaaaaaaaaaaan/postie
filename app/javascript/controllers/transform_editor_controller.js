@@ -14,12 +14,14 @@ import { ThreadSetting } from "editor/thread"
 import { History } from "editor/history"
 import { Popover } from "editor/menus"
 import { ask } from "editor/server"
+import { swallowPressesHere } from "second_press"
 import { begin, all, best, show, add, untried } from "editor/examples"
 
 const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen, PostieReads: Reads } = globalThis
 
 const FIELD_TYPE = "application/x-postie-field"
 const MAX_KB = 64
+const NEAR_KB = 48 // from here on a person sees how much room is left
 // The server says so too, but it reads no request that is far larger, and the page would have no answer.
 const TOO_LARGE = `The transform is larger than ${MAX_KB} KB.`
 const PAUSE = 300 // milliseconds without typing, before the server runs the code
@@ -38,14 +40,14 @@ export default class extends Controller {
   connect() {
     useParts(this.partsTarget)
     this.people = this.peopleValue // read from the page once, since every pill asks for them
-    this.useDestination()
+    const { work, past, event, ...rest } = (this.refusedValue && submitted) || this.awayValue
+    submitted = null
+    this.useDestination(work?.kind)
     const stored = JSON.parse(this.fieldTarget.value) || {}
     this.state = { groups: [], events: [], results: [], selected: 0, loading: true, pills: "values" }
     this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? structuredClone(stored) : null // a copy, since the editor changes the flow in place
     this.left = {} // by kind of destination, what the user made for it
-    const { work, past, event, ...rest } = (this.refusedValue && submitted) || this.awayValue
-    submitted = null
     if (work) {
       this.resume(work)
       Object.assign(this, rest)
@@ -70,6 +72,7 @@ export default class extends Controller {
     this.request?.abort()
     this.question?.abort()
     clearTimeout(this.pause)
+    this.inputPane.destroy()
     this.flowPane.destroy()
     clearTimeout(this.noticeTimer)
   }
@@ -82,8 +85,9 @@ export default class extends Controller {
 
   // Turbo keeps no copy of a page whose form went out. So its address says from now on which event was selected, and what a
   // new connection joins, and Back and a reload lead to that event in the connection that was made.
+  // Any other form here leaves another button at the place of its own, or brings what is below up to it.
   submit({ target }) {
-    if (target.id !== "connection-form") return
+    if (target.id !== "connection-form") return swallowPressesHere()
 
     submitted = this.belongings()
     const { event } = submitted
@@ -104,8 +108,9 @@ export default class extends Controller {
 
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
   // finalize turns it into markup or escapes it.
-  useDestination() {
-    this.kind = this.chosen.dataset.kind
+  // While none is chosen, the draft stays one for the kind that it was made for.
+  useDestination(made = this.kind) {
+    this.kind = this.chosen.dataset.kind || made || this.destinationTarget.options[1].dataset.kind
     this.edge = Edges.edge(this.kind, NONCE, this.people)
     const destination = Edges.destinations[this.kind]
     this.destination = { ...destination, read: (markup) => destination.read?.(markup).map((piece) => this.named(piece)) }
@@ -122,7 +127,10 @@ export default class extends Controller {
     return person ? { ...piece, text: `@${person.github || person.email.split("@")[0]}` } : piece
   }
 
+  // The first in the list is none, when the one that a person had chosen is gone.
   get chosen() { return this.destinationTarget.selectedOptions[0] }
+  get hasDestination() { return this.destinationTarget.value !== "" }
+  get hasSource() { return this.sourceTarget.value !== "" }
   get isCode() { return this.state.mode === "javascript" }
   get pane() { return this.isCode ? this.codePane : this.flowPane }
 
@@ -223,9 +231,10 @@ export default class extends Controller {
   async load(asked) {
     this.request?.abort()
     const request = this.request = new AbortController()
-    const option = this.sourceTarget.selectedOptions[0]
-    Object.assign(this.state, { loading: true, failed: false, sourceName: option.textContent, groups: [], events: [], results: [], selected: 0 })
+    const option = this.sourceTarget.selectedOptions[0], { hasSource } = this
+    Object.assign(this.state, { loading: hasSource, failed: false, sourceName: hasSource ? option.textContent : "the source", groups: [], events: [], results: [], selected: 0 })
     this.render()
+    if (!hasSource) return
     try {
       const { hook_url: hookUrl, none, groups } = await this.fetchEvents(asked && { event_id: asked })
       Object.assign(this.state, { loading: false, hookUrl, none, groups: begin(groups) })
@@ -243,9 +252,10 @@ export default class extends Controller {
   }
 
   // The selected event is the one to start with.
-  settle() {
+  async settle() {
     this.choosing = false
-    this.open(this.groupOf(this.selectedEvent()))
+    await this.open(this.groupOf(this.selectedEvent()))
+    this.inputPane.cut()
   }
 
   async fetchEvents(query) {
@@ -371,10 +381,36 @@ export default class extends Controller {
     })
   }
 
-  // What the page says about the draft: which version it is, and whether it still reads a field that is gone.
+  // What the page says about the draft: which version it is, whether it still reads a field that is gone, and whether there is an
+  // event to send with it.
   renderDraft() {
     this.history.render()
+    this.renderTest()
     if (this.hasFixTarget) this.fixTarget.disabled = this.reads(JSON.parse(this.fixTarget.dataset.moves))
+  }
+
+  renderTest() {
+    for (const button of this.testTargets) button.disabled = !this.selectedEvent() || !this.hasDestination || this.state.testing
+  }
+
+  // postie can say by itself how the connection is while a person works below. Its state has room beside the name. The words
+  // under that come and go with the next visit, so the panes stay where they are. On a phone the state is under the name too, and
+  // the words have the button that a paused connection waits for.
+  holdWords({ target, detail: { newElement } }) {
+    if (!target.matches(".page-header") || matchMedia("(width < 768px)").matches) return
+    const [ now, next ] = [ target, newElement ].map((header) => header.querySelector(".page-header-words"))
+    if (next && (!now || now.hidden)) {
+      next.hidden = true
+      newElement.querySelector(".badge").title = next.querySelector("p").textContent
+    } else if (now && !now.hidden && !next) {
+      newElement.append(now.cloneNode(true))
+      newElement.lastElementChild.toggleAttribute("data-over", true)
+    }
+  }
+
+  // To pause or resume draws the head of the page anew.
+  testTargetConnected() {
+    if (this.state) this.renderTest()
   }
 
   paint() {
@@ -414,7 +450,7 @@ export default class extends Controller {
     if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, { ...state.flow, ...this.threading }, input, NONCE, { people: this.people, preview: true }))
     if (this.choosing && !this.isCode) this.choose()
     this.askServer(wait)
-    this.testTarget.disabled = !this.selectedEvent() || state.testing
+    this.renderTest()
   }
 
   // The value that keeps one thread, for a destination that has threads.
@@ -428,7 +464,7 @@ export default class extends Controller {
 
   save() {
     this.fieldTarget.value = this.draft()
-    if (this.meter) this.meter.textContent = this.size()
+    this.renderSize()
     if (this.refused && !this.tooLarge()) {
       this.refused.remove()
       this.refused = null
@@ -442,7 +478,7 @@ export default class extends Controller {
     clearTimeout(this.pause)
     const { state } = this
     const selected = this.selectedEvent()
-    Object.assign(state, { asking: Boolean(selected) && (this.isCode || this.destination.frame !== "chat"), unanswered: false })
+    Object.assign(state, { asking: Boolean(selected) && this.hasDestination && (this.isCode || this.destination.frame !== "chat"), unanswered: false })
     if (!state.asking) return
     const question = this.question = new AbortController()
     const version = this.version()
@@ -519,7 +555,8 @@ export default class extends Controller {
 
   // The header of the Transform pane, with what is particular to steps at its end.
   transformHeader(...tools) {
-    this.meter = h("span", { class: "note editor-size", title: `A transform takes at most ${MAX_KB} KB`, text: this.size() })
+    this.meter = h("span", { class: "note editor-size", title: `A transform takes at most ${MAX_KB} KB` })
+    this.renderSize()
     return h("header", { class: "editor-pane-header" },
       h("h2", { class: "editor-pane-title", text: "Transform" }),
       tabs({ "aria-label": "Transform with" }, [ [ "visual", "Visual" ], [ "javascript", "JavaScript" ] ], this.state.mode, (mode) => this.useMode(mode)),
@@ -527,9 +564,11 @@ export default class extends Controller {
       ...tools)
   }
 
-  size() {
-    const bytes = this.bytes()
-    return `${bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`} of ${MAX_KB} KB`
+  // Only near its limit does it matter how large a transform is.
+  renderSize() {
+    if (!this.meter) return
+    const size = this.bytes() / 1024
+    this.meter.textContent = size < NEAR_KB ? "" : `${size.toFixed(1)} KB of ${MAX_KB} KB`
   }
 
   bytes() {
@@ -556,7 +595,7 @@ export default class extends Controller {
     const { state } = this
     const subject = this.subject()
     Object.assign(state, { testing: true, test: null })
-    this.testTarget.disabled = true
+    this.renderTest()
     this.showPane({ currentTarget: this.tabTargets.find((tab) => tab.dataset.pane === "output") })
     this.outputPane.render()
     try {
@@ -568,7 +607,7 @@ export default class extends Controller {
       state.test = { subject, status: "error", title: "The test failed", text: "postie did not answer. Reload the page and try again." }
     }
     state.testing = false
-    this.testTarget.disabled = !this.selectedEvent()
+    this.renderTest()
     this.askServer(0) // since a test can open the issue that this event comments on from now on
     this.outputPane.render()
     this.outputPane.test.scrollIntoView({ block: "nearest" })
@@ -576,8 +615,15 @@ export default class extends Controller {
 
   // ---------- the form ----------
 
+  // What postie said of the one that was refused is no longer true of this one.
+  forgive(select) {
+    select.removeAttribute("aria-invalid")
+    select.closest(".field").querySelector(".field-error")?.remove()
+  }
+
   // The first message for the source before can say nothing about the events of this one.
   changeSource() {
+    this.forgive(this.sourceTarget)
     this.state.events = []
     this.offerStarter()
     this.load()
@@ -586,6 +632,7 @@ export default class extends Controller {
   // A flow for another kind of destination keeps what the new one can send. The first flow gives way to its starter.
   // What the user made for a kind comes back with that kind, since a flow does not survive the way there and back.
   changeDestination() {
+    this.forgive(this.destinationTarget)
     const { state, destination: from, kind, edge } = this
     const written = state.converted && sameFlow(state.flow, state.writtenFrom)
     const asWritten = written && state.code === Codegen.generate(state.writtenFrom, edge)

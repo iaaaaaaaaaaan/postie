@@ -594,6 +594,9 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "#deploys delivers again", "Healthy" ], [ "#eng does not take what postie sends", "1 failed" ], [ "#ops does not take what postie sends", "1 failed" ],
       [ "github to #a", "Quiet" ], [ "github to #b", "Paused" ] ], rows.map { [ it.at_css("h3").text, it.at_css(".badge").text ] }
     assert_equal [ "Resumed now. Events go out as they come." ], words(rows[3])
+    paused.first.update!(bundle_over: 20, bundle_within: 900)
+    get root_path
+    assert_equal [ "Resumed now. The first 20 events in 15 minutes go out one by one, and those after them as one message." ], words(rows[3])
 
     travel 11.minutes
     get root_path

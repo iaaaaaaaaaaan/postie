@@ -100,6 +100,19 @@
     white-space: nowrap;
   }
 
+  /* For what has another form on a phone. */
+  @media (width < 768px) {
+    .wide-only {
+      display: none !important;
+    }
+  }
+
+  @media (width >= 768px) {
+    .narrow-only {
+      display: none !important;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after {
       scroll-behavior: auto !important;

@@ -5,8 +5,8 @@
       transform_editor_target: "history", version: (connection_version_path(connection, versions.first) if versions.any?), saved: versions.first&.slice(:kind, :transform)&.to_json
     } do %>
   <div class="history-back" data-back hidden>
-    <p></p>
-    <%= ui_button "Back to your draft", size: :sm, data: { action: "transform-editor#restoreDraft" } %>
+    <p id="history-back"></p>
+    <%= ui_button "Back to your draft", size: :sm, aria: { describedby: "history-back" }, data: { action: "transform-editor#restoreDraft" } %>
   </div>
   <% if versions.many? %>
     <%= render "ui/disclosure", title: safe_join([ tag.span("History"), tag.span(pluralize(versions.size - 1, "earlier version"), class: "note") ], " ") do %>
@@ -14,19 +14,17 @@
         <% versions.each_cons(2).to_a.push([ versions.last, nil ]).each_with_index do |(version, older), n| %>
           <%= tag.li id: dom_id(version), class: "history-version", data: { version: connection_version_path(connection, version), kind: version.kind, title: title_of(version) } do %>
             <div>
-              <p><b class="history-who"><%= version.user&.name || "Someone" %></b> <%= what_changed(version, older) %>, <%= shown_time(version.created_at) { "#{time_ago_in_words version.created_at} ago" } %></p>
+              <p><b class="history-who"><%= version.user&.name || "Someone" %></b> <%= what_changed(version, older) %>, <%= shown_time(version.created_at) { "#{time_ago_in_words version.created_at} ago" } %> <%= ui_status :saved if n.zero? %></p>
               <% if fields = fields_changed(version, older) %>
                 <p class="note"><%= fields %></p>
               <% end %>
             </div>
             <div class="actions">
               <span data-made-for hidden><%= ui_tag "Made for #{title_of(version)}" %></span>
-              <% if n.zero? %>
-                <%= ui_status :saved %>
-              <% else %>
-                <span data-in-draft hidden><%= ui_status :in_draft %></span>
-              <% end %>
-              <%= ui_button "Use this version", size: :sm, data: { action: "transform-editor#useVersion" } %>
+              <span class="history-choice">
+                <%= ui_button "Use this version", size: :sm, data: { action: "transform-editor#useVersion" } %>
+                <%= ui_status :in_draft unless n.zero? %>
+              </span>
             </div>
           <% end %>
         <% end %>

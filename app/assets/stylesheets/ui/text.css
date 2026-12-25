@@ -19,6 +19,20 @@
     line-height: var(--line-lg);
   }
 
+  /* Words for while something runs, over those from before, which keep their room. */
+  .meanwhile {
+    display: grid;
+    justify-items: start;
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+
+    & > [aria-hidden] {
+      visibility: hidden;
+    }
+  }
+
   /* Words that step back behind the ones beside them. */
   .note,
   .label {
