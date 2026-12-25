@@ -9,6 +9,13 @@ module Source::Checks
     sender.handshake.sample(self).then { |webhook| answer_check webhook, sender, note: "Sent from this page." }
   end
 
+  # The last check of the URL by its sender, while what came of it holds. A secret that came with one goes with the signature
+  # check, and does not come back when a person picks the same sender again.
+  def standing_url_check
+    last = url_checks.where({ kind: }.compact).newest_first.first
+    last unless last&.sender&.brings_secret? && signing_secret.nil?
+  end
+
   # What a person gives the sender besides the URL. It goes with the URL, and nobody can work it out from the URL.
   def verify_token
     key = Rails.application.key_generator.generate_key("verify token of a source")
