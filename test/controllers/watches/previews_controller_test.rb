@@ -26,8 +26,9 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "JSON asks where the items are, and a feed does not" do
+    @answer = { message: "hello" }
     post watches_preview_path, params: { watch: attributes }
-    assert_select ".alert", /postie cannot read this URL.\s+200 OK. The answer has no list at its top. There is one at data.deploys./
+    assert_select ".alert", /postie cannot read this URL.\s+200 OK. The answer has no list at its top./
     assert_select "#watch_items_path"
     assert_select "button", "Watch it anyway"
 
@@ -35,6 +36,18 @@ class Watches::PreviewsControllerTest < ActionDispatch::IntegrationTest
     post watches_preview_path, params: { watch: attributes }
     assert_select ".alert", /postie found 0 items./
     assert_select "#watch_items_path", false
+  end
+
+  test "a list inside the answer is a find, which one press takes over" do
+    post watches_preview_path, params: { watch: attributes }
+    assert_select ".alert.tone-info", /postie found a list inside the answer.\s+Use data.deploys/
+    assert_select "button[type=submit][name='watch[items_path]'][value='data.deploys'][formaction=?]", watches_preview_path, "Use data.deploys"
+    assert_select "button", { text: /Watch it/, count: 0 }
+
+    @answer[:builds] = [ { id: 1 } ]
+    post watches_preview_path, params: { watch: attributes(items_path: "data.builds") }
+    assert_select ".alert", /postie found lists inside the answer.\s+There is none at data.builds. Pick the one to watch.\s+Use data.deploys\s*Use builds/
+    assert_select "button", "Watch it anyway"
   end
 
   test "a URL at the metadata service of a cloud is not read, and postie says why" do

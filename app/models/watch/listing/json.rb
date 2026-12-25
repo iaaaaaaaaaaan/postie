@@ -23,7 +23,7 @@ class Watch::Listing::Json < Watch::Listing::Reader
       parse
       path = feed? ? "items" : @items_path
       list = dig(@json, path)
-      unreadable "The answer has no list at #{path || "its top"}.#{lists_found}" unless list.is_a?(Array)
+      no_list_at path unless list.is_a?(Array)
       limit list.size
       unreadable "The list has items that are not objects with fields, so postie cannot tell them apart." unless list.all?(Hash)
 
@@ -76,15 +76,17 @@ class Watch::Listing::Json < Watch::Listing::Reader
     end
 
     # For a person who did not say where the list is, or said it wrong.
-    def lists_found
-      paths = paths_to_lists(@json).first(3)
-      " There is one at #{paths.join(" and at ")}." if paths.any?
+    def no_list_at(path)
+      lists = paths_to_lists(@json).first(3)
+      unreadable "The answer has no list at #{path || "its top"}.#{" There is one at #{lists.join(" and at ")}." if lists.any?}", lists:
     end
 
     def paths_to_lists(json, path = [])
       return [] unless json.is_a?(Hash) && path.size < DEEPEST_LIST
 
       json.flat_map do |key, value|
+        next [] if key.include?(".") # because a path is names with dots between them
+
         here = [ *path, key ]
         value.is_a?(Array) && value.any?(Hash) ? [ here.join(".") ].select { it.size <= LONGEST_PATH && it.match?(PATH) } : paths_to_lists(value, here)
       end

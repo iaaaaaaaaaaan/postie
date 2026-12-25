@@ -6,6 +6,6 @@ module SecretsHelper
     kept = record.keeps?(secret)
     again = "Nothing was saved, so paste it again." if record.pasted?(secret)
 
-    { value: nil, required: required && !kept, placeholder: kept ? SAVED : placeholder, hint: [ again, hint ].compact.join(" ").presence }
+    { value: nil, required: required && !kept, placeholder: kept ? SAVED : placeholder, hint: safe_join([ again, hint ].compact, " ").presence }
   end
 end

@@ -30,6 +30,19 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", { text: /checked this URL/, count: 0 }
   end
 
+  test "a secret that went with an update is not said to be taken, also when the service comes back" do
+    @source.update!(kind: "asana")
+    source.receive(Webhook.new(headers: { "x-hook-secret" => "s3cret-of-asana" }))
+    get root_path
+    assert_select ".beacon .alert", /Asana checked this URL.*postie took the secret/m
+
+    [ "github", "asana", "" ].each do |kind|
+      change_to kind
+      get root_path
+      assert_select ".beacon .alert", { text: /took the secret/, count: 0 }, "after #{kind.presence || "Something else"}"
+    end
+  end
+
   test "update keeps a name that a person gave" do
     @source.update!(name: "Shop payments")
 

@@ -3,14 +3,14 @@
 #   setup :webhook_url, as: :url, label: "Webhook URL", secret: true
 #
 # The form draws them in this order. A field with `only` belongs to one choice of another field, and is
-# forgotten with that choice. An `optional` one can stay empty. A URL that is no secret itself says where the
-# secrets go.
+# forgotten with that choice. An `optional` one can stay empty. The `guide` is the page where the service shows how
+# to get the value. A URL that is no secret itself says where the secrets go.
 module Destination::Setup
   extend ActiveSupport::Concern
   include SavedSecrets
 
-  Field = Data.define(:name, :as, :label, :hint, :placeholder, :choices, :secret, :only, :optional) do
-    def initialize(hint: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **) = super
+  Field = Data.define(:name, :as, :label, :hint, :guide, :placeholder, :choices, :secret, :only, :optional) do
+    def initialize(hint: nil, guide: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **) = super
 
     def for?(destination)
       only.all? { |other, choice| destination.public_send(other) == choice }

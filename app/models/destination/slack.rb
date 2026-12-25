@@ -3,7 +3,8 @@ class Destination::Slack < Destination
   include IncomingWebhook
 
   takes_webhook_url %r{https://hooks\.slack\.com/[\w/-]+},
-    hint: "In Slack, add an incoming webhook to a channel and copy its URL.",
+    hint: "In Slack, make an app, add an incoming webhook to a channel and copy its URL.",
+    guide: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks",
     message: "must start with https://hooks.slack.com/"
 
   def self.title = "Slack"

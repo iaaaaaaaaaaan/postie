@@ -8,6 +8,7 @@ class Destination::Teams < Destination
 
   takes_webhook_url %r{https://[^\s/?#@]+/[^\s#]+}, placeholder: "https://…/workflows/…",
     hint: "In Teams, make a workflow that posts to a channel when a webhook request comes in, and copy its URL.",
+    guide: "https://support.microsoft.com/workflows/send-messages-in-teams-using-incoming-webhooks",
     message: "must be the https:// URL that the workflow shows"
 
   def self.title = "Microsoft Teams"

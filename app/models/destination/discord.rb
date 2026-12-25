@@ -9,6 +9,7 @@ class Destination::Discord < Destination
   takes_webhook_url %r{https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/[\w-]+(?:\?thread_id=\d+)?},
     placeholder: "https://discord.com/api/webhooks/…",
     hint: "In Discord, open a channel's Integrations, make a webhook and copy its URL.",
+    guide: "https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks",
     message: "must start with https://discord.com/api/webhooks/"
 
   def self.title = "Discord"

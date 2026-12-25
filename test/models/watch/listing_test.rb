@@ -125,6 +125,7 @@ class Watch::ListingTest < ActiveSupport::TestCase
   {
     "no list at the path" => [ '{"data":{"deploys":[{"id":1}]}}', { items_path: "data.builds" }, "The answer has no list at data.builds. There is one at data.deploys." ],
     "no list at the top" => [ '{"a":[{"id":1}],"b":{"c":[{"id":1}]}}', {}, "The answer has no list at its top. There is one at a and at b.c." ],
+    "a list that no path leads to, for a dot in a name" => [ '{"example.com":[{"id":1}],"b.c":{"d":[{"id":1}]}}', {}, "The answer has no list at its top." ],
     "no list anywhere" => [ '{"message":"hello"}', {}, "The answer has no list at its top." ],
     "items that are no objects" => [ "[1,2]", {}, "The list has items that are not objects with fields, so postie cannot tell them apart." ],
     "items without an id" => [ '[{"id":1},{"id":null},{"id":" "},{"id":[]}]', {}, "3 of 4 items have nothing in the field id, so postie cannot tell them apart. Give the path to a field that every item has." ],

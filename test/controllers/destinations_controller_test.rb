@@ -129,6 +129,14 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "label", "Webhook URL"
   end
 
+  test "the URL of a webhook comes with a link to where its service shows how to make one" do
+    { "slack" => "https://docs.slack.dev/", "discord" => "https://support.discord.com/", "teams" => "https://support.microsoft.com/" }.each do |kind, site|
+      get new_destination_path(kind:)
+
+      assert_select "#destination_webhook_url_hint a[target=_blank][href^=?]", site, /\AHow to make a webhook in (Slack|Discord|Teams)\z/
+    end
+  end
+
   test "edit shows the name, and only that the URL is saved" do
     get edit_destination_path(@destination)
 

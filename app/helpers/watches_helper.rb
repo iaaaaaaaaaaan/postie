@@ -9,6 +9,11 @@ module WatchesHelper
     end
   end
 
+  # What the field of each secret says after a look, by its id.
+  def secret_placeholders(watch)
+    Watch::SignIn::SECRETS.values.flatten.to_h { [ field_id(:watch, it), secret_options(watch, it)[:placeholder].to_s ] }
+  end
+
   def watch_status(watch)
     if watch.failing? then :unreadable
     elsif watch.looked_at then :works
@@ -47,6 +52,11 @@ module WatchesHelper
 
   def item_title(item)
     Source::Kind::WATCHED.event_name(Webhook.new(body: item.body)) || "Item #{item.id.truncate(255)}"
+  end
+
+  # Asks for the preview, and saves nothing.
+  def look_button(watch, label, **)
+    ui_button label, type: "submit", formaction: watch.persisted? ? watch_preview_path(watch) : watches_preview_path, data: { turbo_frame: "preview", turbo_submits_with: "Looking…" }, **
   end
 
   def save_button(watch, anyway: false)

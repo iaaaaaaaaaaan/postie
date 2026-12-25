@@ -6,7 +6,15 @@ class Watch::Listing::Reader
   Entry = Watch::Listing::Entry
   JSON_BEGINS = /\A(\xEF\xBB\xBF)?\s*[\[{"]/n
 
-  class Unreadable < StandardError; end
+  # Has the paths of the lists that the answer has at another place than the one to read.
+  class Unreadable < StandardError
+    attr_reader :lists
+
+    def initialize(reason, lists: [])
+      super(reason)
+      @lists = lists
+    end
+  end
 
   class << self
     # The other end of Watch::Listing: a line of JSON with the paths, the answer after it, and a line of JSON with what is in it.
@@ -24,7 +32,7 @@ class Watch::Listing::Reader
   def to_h
     { **listed, asks_for_paths: paths? }
   rescue Unreadable => problem
-    { problem: problem.message, asks_for_paths: paths? }
+    { problem: problem.message, lists: problem.lists, asks_for_paths: paths? }
   end
 
   private
@@ -43,8 +51,8 @@ class Watch::Listing::Reader
       JSON.pretty_generate(JSON.parse(item.body, decimal_class: JSON::Fragment)).truncate(SAMPLE)
     end
 
-    def unreadable(reason)
-      raise Unreadable, reason
+    def unreadable(reason, **)
+      raise Unreadable.new(reason, **)
     end
 
     # Comes before anything is made of them.

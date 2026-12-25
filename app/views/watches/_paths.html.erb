@@ -1,7 +1,7 @@
 <%# locals: (watch:) -%>
 <%= fields model: watch do |form| %>
-  <%= form.text_field :items_path, autocomplete: "off", spellcheck: "false", placeholder: "data.deploys",
-        hint: "Where the list is in the JSON. Leave it empty when the whole answer is the list.", data: { action: "preview#clear" } %>
+  <%= form.text_field :items_path, autocomplete: "off", spellcheck: "false",
+        hint: "Where the list is in the JSON, like data.deploys. Leave it empty when the whole answer is the list.", data: { action: "preview#clear" } %>
   <%= form.text_field :id_path, autocomplete: "off", spellcheck: "false", placeholder: "id",
         hint: "What tells one item from another. postie never makes a second event of the same id.", data: { action: "preview#clear" } %>
 <% end %>
