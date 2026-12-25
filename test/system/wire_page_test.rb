@@ -163,6 +163,7 @@ class WirePageTest < ApplicationSystemTestCase
     slow_down 2500
 
     find("[aria-label='How far back']").select "Last hour"
+    page.execute_script "Turbo.session.pageBecameInteractive()" # as Turbo does once the last font of the first page is here
     receive_event(@github)
 
     assert_filters range: "hour"

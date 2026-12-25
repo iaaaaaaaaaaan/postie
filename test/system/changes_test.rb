@@ -130,6 +130,19 @@ class ChangesTest < ApplicationSystemTestCase
     assert_text(/Renamed .+ by one@example\.com/)
   end
 
+  test "a page whose countdown is over leaves a person alone who is on the way to another one" do
+    sign_in_as users(:one)
+    destinations(:deploys).delete_later
+    visit destinations_path
+    assert_text COUNTDOWN
+
+    as_starts "process_action.action_controller", ->(payload) { sleep 2.5 if payload[:controller] == "UsersController" } do
+      click_on "Users"
+      Change::Undo.new(Change.last, by: users(:two)).run
+      assert_selector "h1", text: "Users", wait: 10
+    end
+  end
+
   test "a page that comes back says what is true now, not what it said when it went, and sees by itself when the thing goes" do
     sign_in_as users(:one)
     destinations(:deploys).delete_later

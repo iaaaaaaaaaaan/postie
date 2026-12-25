@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 import { swallowPressesOnWhatComes } from "second_press"
+import { underWay } from "under_way"
 
 const ASK_EVERY = 1000
 const ASK_LATE_EVERY = 5000 // once postie is late for a while, as when its worker is down
@@ -77,7 +78,7 @@ export default class extends Controller {
   // Until the page or the frame is new, the countdown goes on asking, and reads it again after a while.
   readAgain() {
     const now = performance.now()
-    if (now - this.refreshed < READ_AGAIN_AFTER) return
+    if (now - this.refreshed < READ_AGAIN_AFTER || (!this.frame && underWay())) return
 
     swallowPressesOnWhatComes()
     if (this.frame) {

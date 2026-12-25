@@ -3,6 +3,7 @@
 pin "application"
 pin "second_press"
 pin "time_zone"
+pin "under_way"
 pin "@hotwired/turbo-rails", to: "turbo.min.js"
 pin "@hotwired/stimulus", to: "stimulus.min.js"
 pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"

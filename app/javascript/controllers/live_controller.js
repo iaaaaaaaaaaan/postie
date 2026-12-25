@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
+import { underWay } from "under_way"
 
 const SHORTEST = 1000
 const LONGEST = 30_000
@@ -19,7 +20,6 @@ export default class extends Controller {
   // Moving the element connects this again, with what it knew before. A timer that was cleared then would stop it for good.
   connect() {
     this.timer = this.started = null
-    this.leaving = false
     this.pause = SHORTEST
     this.top = 0
     this.clock = setInterval(() => this.ask(), MINUTE)
@@ -58,7 +58,7 @@ export default class extends Controller {
   refresh() {
     this.timer = null
     if (document.hidden) return
-    if (this.leaving || this.started || document.querySelector("dialog[open]")) return this.ask()
+    if (underWay() || document.querySelector("dialog[open]")) return this.ask()
 
     // As with a refresh of Turbo's own, the page as it was is no snapshot to keep: what is open on it stays open. Only this
     // visit morphs the page. Any other answer, such as one to a form that failed, replaces it, so it shows all.
@@ -72,30 +72,19 @@ export default class extends Controller {
   // what Turbo says for each visit, that the page is busy. A screen reader can skip a busy page.
   leave(event) {
     if (event.type === "turbo:submit-start") this.press(event)
-    this.leaving = !this.refreshing
     this.extending = this.hasOlderTarget && event.detail.url === this.olderTarget.href
 
-    if (this.leaving) {
-      this.started = null
-    } else {
+    if (this.refreshing) {
       document.documentElement.removeAttribute("aria-busy")
+    } else {
+      this.started = null
     }
-  }
-
-  // A form is on its way before Turbo says so with a visit. Only an answer that is a page leads on: to a visit, or to a
-  // refusal that Turbo shows once all of it is here, and as a morph that keeps the refusal out of the editor if this page
-  // asked for itself meanwhile. That page connects this again. After a stream, which is read at once, no answer, or one
-  // for a frame alone, the person is still here.
-  stay({ target, detail: { fetchResponse } }) {
-    const page = fetchResponse?.isHTML && !fetchResponse.contentType.startsWith("text/vnd.turbo-stream.html")
-    if (!page || target.closest("turbo-frame:not([target=_top])")) this.leaving = false
   }
 
   // Turbo forgets the place of a page with each visit, also with one of this page, and saves it only when the page
   // scrolls. Without this, Back leads to the top.
   // A page that takes long to make is asked for less often.
   arrive() {
-    this.leaving = false
     dispatchEvent(new Event("scroll"))
     if (!this.started) return
 
@@ -116,6 +105,7 @@ export default class extends Controller {
 
   wait(event) {
     event.preventDefault()
+    Turbo.navigator.stop() // or this visit would be on its way for ever
     this.started = null
     this.pause = 5 * SHORTEST
     this.ask()

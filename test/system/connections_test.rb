@@ -439,6 +439,23 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal [ sending("Saved not yet"), true ], connection.reload.then { [ it.transform, it.paused? ] }
   end
 
+  { "first" => { pause: 0.5, save: 3 }, "last" => { pause: 5, save: 0 } }.each do |place, seconds|
+    test "a save goes on when a pause that the user pressed just before it is answered #{place}, and so does the page that it leads to" do
+      connection = connect_github(sending("Saved"))
+      sign_in_as users(:one)
+      visit edit_connection_path(connection)
+      slow = { "Connections::PausesController#create" => seconds[:pause], "ConnectionsController#update" => seconds[:save] }
+
+      as_starts "process_action.action_controller", ->(payload) { sleep slow.fetch(payload.values_at(:controller, :action).join("#"), 0) } do
+        click_on "Pause"
+        click_on "Save"
+        assert_text "Updated github to deploys.", wait: CATCH_UP
+        read_again
+        assert_equal place == "first", connection.reload.paused?, "the next page does not wait for the pause"
+      end
+    end
+  end
+
   test "the list follows what others and destinations do, after a click in it too, and keeps the focus" do
     github = connect_github(sending("Hello"))
     shop = Connection.create!(source: sources(:shop), destination: github.destination, transform: sending("Hello"))
@@ -528,7 +545,8 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     connection.destroy!
 
-    Timeout.timeout(CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").any? { it.include?(changes_path) } }
+    # The page goes on to ask, for all that it knows is that this answer was not its own.
+    Timeout.timeout(2 * CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").many? { it.include?(changes_path) } }
     assert_current_path edit_connection_path(connection)
     assert_selector ".output-message-body", text: "Saved not yet"
   end
