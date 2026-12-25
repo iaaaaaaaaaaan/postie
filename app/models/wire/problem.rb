@@ -4,9 +4,6 @@ class Wire::Problem
   attr_reader :cause, :failed, :going, :newest
   delegate :target, to: :cause
 
-  # How many sources a row names.
-  NAMED = 3
-
   # Oldest first, which no new failure changes: a row that moves takes its button from under the pointer. The failures can leave
   # while a page is made of them, such as after a press on Send, so the first and the last one are read here too, by their IDs,
   # whatever became of them. Without the last one, somebody deleted them all.

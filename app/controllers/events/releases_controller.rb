@@ -1,7 +1,7 @@
 class Events::ReleasesController < ApplicationController
   def create
     event = Event.find(params[:event_id])
-    sent = event.repeat? ? event.send_anyway : event.send_late
+    sent = event.held_back? ? event.send_anyway : event.send_late
 
     if sent.positive?
       # The scene of a first run speaks of one message, so a notice of several is not about its event.

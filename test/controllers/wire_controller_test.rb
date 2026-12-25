@@ -158,6 +158,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", /github is connected to deploys.*Send the first message.*push came before the connection/m
     assert_select ".beacon form[action=?]", event_release_path(event), "Send it now"
 
+    Current.set(actor: users(:one)) { connection.destroy! }
+    connection = connect(@github)
+    get root_path
+    assert_select ".beacon", /The next event from github goes there by itself\./, "that one may have arrived"
+    assert_select ".beacon form[action=?]", event_release_path(event), count: 0
+
     delivery = event.deliveries.create!(connection:)
     get root_path
     assert_select ".beacon", /postie sends push to deploys.*The first message is on its way/m
@@ -426,6 +432,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "github Not connected Send it somewhere" ], css_select(".wire-idle li").map { it.text.squish }
     assert_select ".wire-idle li a[href=?]", new_connection_path(source_id: @github)
     assert_empty rows, "nobody has to do anything about it"
+
+    Current.set(actor: users(:one)) { @shop.connections.destroy_all }
+    2.times { connect(@shop) }
+    get root_path
+    assert_equal [ [ "Connection deleted" ], [ "Not connected" ] ], lines.map(&:last)
 
     @github.delete_later
     get root_path

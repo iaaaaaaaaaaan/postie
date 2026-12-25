@@ -1,7 +1,7 @@
 <%# locals: (event:) -%>
 <% download = ui_button("Download", href: event_body_path(event), icon: :download, size: :sm, aria: { label: "Download the raw payload" }, data: { turbo: false }) %>
 <%= render "ui/panel", title: "Payload", id: dom_id(event, :payload), actions: render("ui/copy", of: "the payload") { download },
-      data: { live_target: "row", controller: "clipboard", action: "turbo:before-cache@window->clipboard#clear" } do %>
+      data: { live_target: "line", controller: "clipboard", action: "turbo:before-cache@window->clipboard#clear" } do %>
   <div class="stack">
     <% reading = SourcesHelper::READINGS[event.read_as] %>
     <% cut = "Here are the first #{number_to_human_size Event::Wired::SHOWN} of its #{number_to_human_size event.body_size}. The download has all of it." unless event.shown_whole? %>

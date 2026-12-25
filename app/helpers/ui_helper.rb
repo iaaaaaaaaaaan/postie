@@ -67,6 +67,9 @@ module UiHelper
     danger: { class: "tone-danger", icon: :x_circle }
   }.freeze
 
+  # How many names a sentence has at most.
+  NAMED = 3
+
   # Every state that postie shows. What is broken is loud, and what waits for a person or for another try is soft. All else
   # went well, waits its turn or is simply so, and is calm: an icon with words that step back.
   STATUSES = {
@@ -105,6 +108,8 @@ module UiHelper
     skipped: { label: "Skipped", look: :calm, tone: :neutral, icon: :minus_circle },
     repeat: { label: "Repeat", look: :calm, tone: :neutral, icon: :minus_circle },
     not_connected: { label: "Not connected", look: :calm, tone: :neutral, icon: :minus_circle },
+    before_connection: { label: "Arrived before its connection", look: :calm, tone: :neutral, icon: :minus_circle },
+    connection_deleted: { label: "Connection deleted", look: :calm, tone: :neutral, icon: :minus_circle },
     dismissed: { label: "Not needed", look: :calm, tone: :neutral, icon: :check },
     quiet: { label: "Quiet", look: :calm, tone: :neutral, icon: :clock },
     owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
@@ -167,6 +172,13 @@ module UiHelper
   # The way back is a link, because it changes nothing.
   def ui_back(label, href:, **attrs)
     link_to safe_join([ ui_icon(:chevron_left), tag.span(label) ]), href, class: "link link-back", **attrs
+  end
+
+  # Such as "#ops, #eng, #data, and 2 more".
+  def few_names(names)
+    more = names.size - NAMED
+
+    [ *names.first(NAMED), *("#{more} more" if more.positive?) ].to_sentence
   end
 
   # A state looks the same wherever it stands. Its words can say more than its label, such as "Failing · 2 failed".

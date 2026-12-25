@@ -54,6 +54,16 @@ module Event::Wired
     ordered_deliveries.reject { resent.include?(it.id) }
   end
 
+  # Why no delivery of it is there, as the name of a state. Nobody can tell whether an event arrived after its connection was
+  # deleted, also when that happened while this event was read.
+  def undelivered_state
+    if held_back? then :repeat
+    elsif deliveries.any? || source.lost_connection_at&.after?(created_at) then :connection_deleted
+    elsif source.connections.any? then :before_connection
+    else :not_connected
+    end
+  end
+
   # The worst thing that happened to it, or nil when no connection took it.
   def state
     Delivery::STATES.find { |state| current_deliveries.any? { it.state == state } }

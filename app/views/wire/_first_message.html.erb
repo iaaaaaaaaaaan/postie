@@ -26,6 +26,8 @@
   <% end %>
 <% else %>
   <% news = safe_join([ tag.strong(source.name), " is connected to ", tag.strong(destination.name) ]) %>
+  <%# One that lost its connection may have arrived, and only its own page asks before it goes again. %>
+  <% event = nil if event&.undelivered_state == :connection_deleted %>
   <%= render layout: "wire/guide", locals: { title: "Send the first message", news:, says: connection, source:, done: 3, here: event ? :taken : :waiting, there: :open } do %>
     <% if event %>
       <p><strong><%= event.summary.title %></strong> came before the connection. Send it too, and watch it arrive. Each new event goes there by itself.</p>

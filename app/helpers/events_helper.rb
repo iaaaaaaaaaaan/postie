@@ -112,6 +112,9 @@ module EventsHelper
       return "Its sender sent the event again, and that copy counts instead." unless delivery.dismissed_by
 
       safe_join [ who_did(delivery.dismissed_by), " marked it as not needed at ", clock(delivery.dismissed_at), "." ]
+    elsif delivery.going_again?
+      # In as many lines as the failure had, also on a phone, or the tries below would move. Who did it comes after the next one.
+      safe_join [ "Sent again at ", clock(delivery.resent_at), ".", *(" #{lost_answer_in_words(delivery.destination)}" if delivery.answer_lost?) ]
     elsif delivery.resend_of_id
       safe_join [ who_did(delivery.resent_by), " sent the event once more at ", clock(delivery.resent_at), ", after it had arrived." ]
     elsif delivery.resent_at

@@ -106,8 +106,9 @@ class EventsTest < ApplicationSystemTestCase
     assert_text '"pusher": {'
   end
 
-  test "the page of an event follows its deliveries, and leaves closed what a person closed" do
+  test "the page of an event follows its deliveries, and leaves closed what a person closed and open what they may read" do
     delivery = create_delivery(@event, [ BUSY ], status: :pending, next_attempt_at: 5.minutes.from_now)
+    failed = create_delivery(@event, [ { response_code: 404, response_body: "no_service" } ], status: :failed)
     sign_in_as users(:one)
     visit event_path(@event)
     assert_text "Next try: again in"
@@ -119,10 +120,11 @@ class EventsTest < ApplicationSystemTestCase
     assert_no_text "busy"
 
     delivery.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 200, response_body: "ok")
-    delivery.update!(status: :delivered)
+    [ delivery, failed ].each { it.update!(status: :delivered) }
 
     assert_selector "summary", text: "Slack answered 200", wait: CATCH_UP
     assert_no_text "Next try"
+    assert_text "no_service"
   end
 
   test "a person reads why an event did not go out, changes the rule, and the event still says why it did not" do

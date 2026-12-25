@@ -2,7 +2,7 @@
 <%# An event from before postie kept how it came has only its headers, and one of a watched URL came with none. -%>
 <% found = event.source.sender == Source::Kind::WATCHED %>
 <% if event.headers.any? || event.request_method || found %>
-  <%= render "ui/panel", title: event.headers.any? ? "Headers" : "How it came", id: dom_id(event, :headers), data: { live_target: "row" } do %>
+  <%= render "ui/panel", title: event.headers.any? ? "Headers" : "How it came", id: dom_id(event, :headers), data: { live_target: "line" } do %>
     <div class="stack">
       <% if event.request_method %>
         <p class="note">

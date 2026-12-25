@@ -250,7 +250,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     create_delivery event, :delivered, [
       { sent_at: "2026-12-11 12:00:01 UTC", duration: 10_020, request_line: "POST ••••••••", request_headers: { "content-type" => "application/json" }, request_body: '{"text":"\u003cb\u003e"}', error: "Slack did not answer <in time>." },
       { sent_at: "2026-12-11 12:01:01 UTC", duration: 999, request_body: "{\"text\":\"a\n[postie kept only the first 16 KB.]", response_code: 503, response_body: "<b>busy</b>\n later" },
-      { sent_at: "2026-12-12 12:02:01 UTC", duration: 1000, response_code: 200, response_body: "" }
+      { sent_at: "2026-12-12 12:02:01 UTC", duration: 1000, response_code: 200, response_body: "" },
+      { sent_at: "2026-12-12 12:03:01 UTC", duration: 5, error: "The host does not exist." }
     ]
 
     get event_path(event)
@@ -258,13 +259,15 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [
       "12:00:01 Slack did not answer <in time>. 10.0 s",
       "12:01:01 Slack answered 503 999 ms",
-      "12 Dec 12:02:01 Slack answered 200 1.0 s"
+      "12 Dec 12:02:01 Slack answered 200 1.0 s",
+      "12 Dec 12:03:01 The host does not exist. 5 ms"
     ], css_select("summary").map { |summary| summary.text.squish }
-    assert_equal [ "2026-12-11T12:00:01Z", "2026-12-11T12:01:01Z", "2026-12-12T12:02:01Z" ], css_select("summary time").pluck("datetime")
+    assert_equal [ "2026-12-11T12:00:01Z", "2026-12-11T12:01:01Z", "2026-12-12T12:02:01Z", "2026-12-12T12:03:01Z" ], css_select("summary time").pluck("datetime")
     assert_equal [
       [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], [ "Request headers", "POST ••••••••\ncontent-type: application/json" ] ],
       [ "It failed on its side.", [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503 Service Unavailable", "<b>busy</b>\n later" ] ],
-      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer was 200 OK, without a body." ]
+      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer was 200 OK, without a body." ],
+      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "There was no answer." ]
     ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
     assert_select ".panel-footer", "Times are UTC. postie keeps the last 12 tries of each delivery."
   end
@@ -289,7 +292,11 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "13:03:00 Slack answered 404 81 ms", "14:03:01 Slack answered 200 88 ms sent again by one@example.com" ], css_select(".list-item summary").map { it.text.squish }
     assert_select ".list-item > .list-body", false
 
-    delivery.update!(status: "pending", resent_at: Time.current + 1, next_attempt_at: Time.current)
+    delivery.update!(status: "pending", resent_at: Time.current - 1)
+    get event_path(event)
+    assert_equal [ [], 1 ], [ pressed(delivery), css_select(".list-item .badge").size ], "that try got an answer, and postie tries again by itself"
+
+    delivery.update!(resent_at: Time.current + 1, next_attempt_at: Time.current)
     delivery.destination.update!(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 20))
     get event_path(event)
     assert_select ".list-item > .list-body", /\Aone@example\.com sent it again at 14:03 UTC\. ops asked postie to wait until 14:20 UTC\. See /
@@ -370,6 +377,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
         ActiveRecord::Base.transaction(requires_new: true) do
           before_query(number, -> { Current.set(actor: users(:one)) { gone.destroy_all } }) { get event_path(event) }
           assert_includes [ 200, 404 ], response.status, "#{gone.klass} before query #{number}"
+          assert_select ".list-title", { text: "Not sent", count: 0 }, "#{gone.klass} before query #{number}"
           raise ActiveRecord::Rollback
         end
       end

@@ -151,10 +151,7 @@ module CausesHelper
     end
 
     def problem_sources(problem)
-      names = problem.connections.map { it.source.name }.uniq
-      more = names.size - Wire::Problem::NAMED
-
-      [ *names.first(Wire::Problem::NAMED), *("#{more} more" if more.positive?) ].to_sentence
+      few_names problem.connections.map { it.source.name }.uniq
     end
 
     # What to do about it, or nil when postie does all that can be done.

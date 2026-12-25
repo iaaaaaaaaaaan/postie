@@ -37,7 +37,7 @@ module ResendsHelper
     [
       ("#{pluralize number_with_delimiter(choice.waiting), "delivery"} #{choice.waiting == 1 ? "is" : "are"} on the way already." if choice.waiting.positive?),
       ("#{pluralize number_with_delimiter(choice.copies), "delivery"} did not arrive, but the sender sent the event again, and that copy did or is on its way." if choice.copies.positive?),
-      ("#{pluralize number_with_delimiter(choice.nowhere), "event"} went to no connection: #{choice.nowhere == 1 ? "it is a repeat" : "they are repeats"}, or came before one was there." if choice.nowhere.positive?)
+      ("#{pluralize number_with_delimiter(choice.nowhere), "event"} #{choice.nowhere == 1 ? "is" : "are"} at no connection: #{choice.nowhere == 1 ? "it is a repeat" : "they are repeats"}, came before one was there, or lost the one that was there." if choice.nowhere.positive?)
     ].compact
   end
 end

@@ -79,6 +79,7 @@ class Wire
     def found
       @found ||= events.described.newest_first.limit(limit + 1)
         .includes(source: :connections, deliveries: [ :last_attempt, :resent_by, connection: :destination ]).select(&:source)
+        .tap { |events| Source.find_lost_connections events.select { it.current_deliveries.empty? }.map(&:source) }
     end
 
     def matching

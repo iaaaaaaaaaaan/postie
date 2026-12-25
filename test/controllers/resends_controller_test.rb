@@ -58,7 +58,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       [ "second[]", false, "2 arrived already: github to #eng", "They go a second time, so #eng gets each of them twice." ]
     ], parts
     assert_select "li", "2 deliveries are on the way already."
-    assert_select "li", "1 event went to no connection: it is a repeat, or came before one was there."
+    assert_select "li", "1 event is at no connection: it is a repeat, came before one was there, or lost the one that was there."
     assert_select ".resend-warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
   end
 

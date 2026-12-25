@@ -225,7 +225,7 @@ module WireHelper
   end
 
   def line_status(event)
-    event.state || (event.held_back? ? :repeat : :not_connected)
+    event.state || event.undelivered_state
   end
 
   # What sets an event apart from its neighbors.
