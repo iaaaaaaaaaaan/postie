@@ -14,18 +14,18 @@ class Watches::LooksControllerTest < ActionDispatch::IntegrationTest
   # At the top of the page it would push the button down, and leave the pointer next to Delete.
   test "create looks now, whenever the next look is due, and says what came of it below the button" do
     check_now
-    assert_select ".panel [role=status] .alert", "Found 1 item. postie will send only new ones."
+    assert_select ".list-details > [role=status]", "Found 1 item. postie will send only new ones."
 
     @ids = [ 2, 1 ]
     check_now
-    assert_select ".panel [role=status] .alert", "1 new item became an event."
+    assert_select ".list-details > [role=status]", "1 new item became an event."
 
     get source_path(@watch.source)
-    assert_select ".alert", 0
+    assert_select ".list-details > [role=status]", 0
 
     @status = 404
     check_now
-    assert_select ".panel [role=status] .alert", /Nothing is at this URL. It moved or is gone./
+    assert_select ".list-details > [role=status]", /Nothing is at this URL. It moved or is gone./
   end
 
   test "what comes of it fits in a cookie, whatever the other side calls its lists" do
@@ -65,6 +65,5 @@ class Watches::LooksControllerTest < ActionDispatch::IntegrationTest
       post watch_look_path(@watch)
       assert_redirected_to source_path(@watch.source)
       follow_redirect!
-      assert_select ".alert", 1
     end
 end

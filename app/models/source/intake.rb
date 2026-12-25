@@ -59,6 +59,12 @@ module Source::Intake
     refused_requests.kept.passing.order(:id).ids.count { |id| let_in id }
   end
 
+  # The newest event that its sender sent, and not postie for a person with a sample or a paste. What it came with, not its body.
+  def last_from_sender
+    events.where(pasted_by_id: nil).where("events.headers ->> 'user-agent' IS DISTINCT FROM ?", SAMPLED_BY)
+      .select(:id, :created_at, :signature_check, :old_secret_id).newest_first.first
+  end
+
   # Only a signature can turn out to be right later, or wrong.
   def recheck_refused_requests
     refused_requests.unsigned.find_each(batch_size: 10) do |request|

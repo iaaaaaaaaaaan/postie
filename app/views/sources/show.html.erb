@@ -1,37 +1,16 @@
 <% content_for :title, @source.name %>
 <%= shows dom_id(@source) %>
-<%= render "ui/page_header", title: @source.name, actions: safe_join([
-      sample_control(@source),
-      ui_button("Edit", href: edit_source_path(@source)),
-      render("sources/delete_dialog", source: @source)
-    ]) %>
-<%= render "changes/here", thing: @source %>
+<% lead = source_lead(@source, last_event: @events.first, refusal: @refusal) %>
+<%= render "sources/header", source: @source, last_event: @events.first %>
+<%= render "changes/here", thing: @source, only_going: true %>
 
-<%= render "ui/panel", title: "Webhook URL", actions: render("sources/replace_url_dialog", source: @source) do %>
-  <div class="stack">
-    <%= render "ui/code_block", title: "URL", code: hook_url(@source.token) %>
-    <p>
-      Send JSON, form fields or plain text to this URL with POST.
-      <%= @source.checker ? "The signature check refuses a webhook that the sender did not sign." : "Keep the URL secret, because anyone who has it can send events." %>
-    </p>
-    <% if @source.sender.nil? %>
-      <p>The first webhook that postie accepts tells it what sends to this source.</p>
-    <% elsif @source.sender.setup %>
-      <p><%= @source.sender.setup %></p>
-    <% end %>
-    <%= render "sources/old_credentials", old_credentials: @source.retired_credentials.working.urls %>
-    <p>A sample is an event like any other, so the connections of this source send it on.</p>
-  </div>
+<%= live_page :wire, class: "stack source" do %>
+  <%= render "sources/address", source: @source, waits: @events.none?, url_checks: @url_checks, lead: %>
+  <%# What needs a person comes before what came. %>
+  <% settings = render("sources/settings", source: @source, refusal: @refusal, lead:) %>
+  <% urgent = lead.in?(%i[ save_secret let_in change_kind copy_secret ]) || @source.admits == :nothing %>
+  <%= settings if urgent %>
+  <%= render "sources/events", source: @source, events: @events %>
+  <%= settings unless urgent %>
+  <%= tag.p utc_note, class: "note" if utc_note %>
 <% end %>
-
-<% if @source.sender&.handshake || @url_checks.any? %>
-  <%= render "sources/url_checks", source: @source, url_checks: @url_checks %>
-<% end %>
-
-<%= render "sources/signature_check", source: @source %>
-
-<% if @refused_requests.any? %>
-  <%= render "sources/refused_requests", source: @source, refused_requests: @refused_requests %>
-<% end %>
-
-<%= render "sources/events", source: @source, events: @events, hint: "Send a webhook to the URL, then reload this page." %>

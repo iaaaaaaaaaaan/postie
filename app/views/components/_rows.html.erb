@@ -40,3 +40,15 @@
     <%= render "ui/list_item", title: link_to("Web shop", "#"), subtitle: "Generic webhook" %>
   </ul>
 <% end %>
+<%= render "ui/panel" do %>
+  <ul class="list">
+    <%= render "ui/value", title: "Webhook URL", value: long_url, note: "Send JSON, form fields or plain text to this URL with POST.", lead: true, other: ui_button("Replace URL", variant: :ghost) %>
+    <%= render "ui/value", title: "Verify token", value: "8ae0682a9a5008c8dc4a0455514145eb" %>
+    <%= render "ui/list_item", title: tag.h2("Signature check"), status: ui_status(:off), body: "Anyone who has the URL can send events, so keep it secret." do %>
+      <%= render "ui/disclosure", title: "Change", button: true do %>
+        <p><%= long_text %></p>
+      <% end %>
+    <% end %>
+    <%= render "ui/list_item", title: tag.h2("Refused requests"), body: [ "2 of 2 can come in now.", ui_warning("postie cannot tell which ones are forged.") ], actions: ui_button("See all 2") %>
+  </ul>
+<% end %>

@@ -20,9 +20,9 @@ module WireHelper
       turbo:before-render@document->live#hold
       turbo:before-render@document->live#follow
       turbo:before-morph-element@document->live#keepNotice
-      turbo:before-morph-element->live#spareElement
-      turbo:before-morph-attribute->live#spareAttribute
-      click->live#touch
+      turbo:before-morph-element@document->live#spareElement
+      turbo:before-morph-attribute@document->live#spareAttribute
+      click@document->live#touch
       pointermove->live#move
       focusin->live#point
     ACTIONS
@@ -218,10 +218,10 @@ module WireHelper
   end
 
   # Each kind of line draws itself with its own partial.
-  def wire_line(line, chosen)
+  def wire_line(line, chosen, **options)
     kind = line.model_name.element
 
-    render "wire/lines/#{kind}", kind.to_sym => line, chosen:
+    render "wire/lines/#{kind}", kind.to_sym => line, chosen:, **options
   end
 
   def line_status(event)
@@ -259,6 +259,11 @@ module WireHelper
     seconds = (Time.current - time).round
 
     seconds < 5 ? "now" : "#{span(seconds)} ago"
+  end
+
+  # The same in a sentence, with the full time on hover.
+  def time_ago(time)
+    shown_time(time) { ago(time).sub(/\Anow\z/, "just now") }
   end
 
   def span(seconds)

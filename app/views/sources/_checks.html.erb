@@ -1,0 +1,7 @@
+<%# locals: (checks:) -%>
+<%# Checks of a URL, newest first, a line each: when, how it went, and what came of it. -%>
+<ul class="checks">
+  <% checks.each do |at, status, words| %>
+    <li><%= shown_time at, today?(at) ? :second : :day_and_second, class: "note line-time" %> <%= ui_mark status %> <span><%= words %></span></li>
+  <% end %>
+</ul>

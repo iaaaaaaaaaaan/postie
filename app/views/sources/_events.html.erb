@@ -1,8 +1,13 @@
-<%# locals: (source:, events:, hint:) -%>
-<%= render "ui/panel", title: "Latest events", actions: (ui_button("All events", href: root_path(source_id: source, anchor: "events"), size: :sm) if events.any?) do %>
-  <% if events.any? %>
-    <%= render "events/table", events: events %>
-  <% else %>
-    <%= render "ui/empty_state", icon: :events, title: "No events #{so_far source}", body: hint %>
-  <% end %>
+<%# locals: (source:, events:) -%>
+<%# As the wire has them. Where nothing takes any of them, the title says so once. -%>
+<% idle = source.connections.none? %>
+<% nowhere = idle && events.any? && events.all? { line_status(it) == :not_connected } %>
+<%= render "ui/panel" do %>
+  <ul class="list">
+    <%= render "ui/list_item", id: dom_id(source, :events), title: tag.h2("Latest events"), status: (ui_status(:not_connected) if nowhere), data: { live_target: "row" },
+          body: ("None #{so_far source}. #{what_comes_next_at source}" if events.none?),
+          actions: (safe_join([ (ui_button("Connect it", href: new_connection_path(source_id: source)) if idle && !source.going?), ui_button("All events", href: root_path(source_id: source, anchor: "events")) ].compact) if events.any?) do %>
+      <%= render "wire/lines", lines: events, at_source: true, ends: !nowhere if events.any? %>
+    <% end %>
+  </ul>
 <% end %>

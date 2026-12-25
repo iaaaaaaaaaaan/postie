@@ -52,7 +52,7 @@ class ChangesTest < ApplicationSystemTestCase
     click_on "Sources"
     assert_selector "h1", text: "Sources"
     click_on "GitHub main"
-    click_on "Renamed by two@example.com"
+    find("a", text: /\ARenamed .+ by two@example\.com\z/).click
     assert_selector "h1", text: "Changes"
     assert_equal "GitHub main", find_field("Where").find("option:checked").text
     assert_selector ".change", count: 1

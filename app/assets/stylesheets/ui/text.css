@@ -39,6 +39,23 @@
     color: var(--color-text-muted);
   }
 
+  /* With its icon before it, on its first line. */
+  .warning {
+    display: flex;
+    gap: var(--gap-item);
+    margin-block-start: var(--space-4);
+
+    .icon {
+      flex: none;
+      block-size: var(--line-md);
+      color: var(--tone-text);
+    }
+
+    a {
+      padding-block: var(--space-4);
+    }
+  }
+
   /* So small that it only names what is below or beside it, such as "Payload" over a body. */
   .label {
     font-size: var(--text-xs);

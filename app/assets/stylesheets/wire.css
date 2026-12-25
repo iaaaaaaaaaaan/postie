@@ -178,6 +178,10 @@
 
   /* The stream: a time, a bead on the wire, what it was, and what became of it. */
   .lines {
+    --time: var(--space-80);
+    --ground: var(--color-canvas);
+    --lifted: var(--color-raised);
+
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -188,7 +192,7 @@
     &::before {
       position: absolute;
       inset-block: var(--space-28);
-      inset-inline-start: calc(var(--space-80) + var(--gap-item) + var(--space-12));
+      inset-inline-start: calc(var(--time) + var(--gap-item) + var(--space-12));
       border-inline-start: 2px solid var(--color-border);
       translate: -50%;
       content: "";
@@ -210,7 +214,7 @@
   .line-link {
     position: relative;
     display: grid;
-    grid-template-columns: var(--space-80) var(--space-24) minmax(0, 1fr);
+    grid-template-columns: var(--time) var(--space-24) minmax(0, 1fr);
     align-content: start;
     align-items: baseline;
     gap: 0 var(--gap-item);
@@ -222,11 +226,9 @@
     text-decoration: none;
 
     &:hover {
-      background: var(--color-raised);
+      --ground: var(--lifted);
 
-      .line-bead {
-        background: var(--color-raised);
-      }
+      background: var(--ground);
     }
   }
 
@@ -303,7 +305,7 @@
     inline-size: var(--space-24);
     block-size: var(--space-24);
     border-radius: var(--radius-full);
-    background: var(--color-canvas);
+    background: var(--ground);
   }
 
   .line-words {
@@ -320,6 +322,19 @@
     line-height: var(--line-code);
   }
 
+  /* In a box, on the page of their source, which needs no name there. */
+  .list-details > .lines {
+    --time: calc(var(--space-56) + var(--space-16));
+    --ground: var(--color-raised);
+    --lifted: var(--color-hover);
+
+    margin-block-end: calc(var(--space-8) * -1);
+
+    .line {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+  }
+
   /* Where it went, in columns that begin at the same place in every line. */
   .line-ends {
     display: grid;
@@ -327,6 +342,12 @@
     align-items: start;
     gap: var(--gap-part) var(--gap-group);
     padding-block-start: var(--space-12); /* On the first line of the words. */
+  }
+
+  /* What it was, on the page of its source, and where it went. */
+  .list-details .line-words strong,
+  .line-end strong {
+    font-weight: 500;
   }
 
   .line-end {
@@ -339,29 +360,9 @@
       grid-column: 1 / -1;
     }
 
-    strong {
-      font-weight: 500;
-    }
-
     /* The name of what failed or waits is as loud as its state. */
     &:has(.badge-loud, .badge-soft) strong {
       font-weight: 600;
-    }
-  }
-
-  .resend-warning {
-    display: flex;
-    gap: var(--gap-item);
-    margin-block-start: var(--space-4);
-
-    .icon {
-      flex: none;
-      block-size: var(--line-md);
-      color: var(--tone-text);
-    }
-
-    a {
-      padding-block: var(--space-4);
     }
   }
 
@@ -645,6 +646,10 @@
     }
   }
 
+  .list-details > .lines .line:not(:has(> .line-ends)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   @media (width < 768px) {
     .healthy-list > li {
       max-inline-size: none;
@@ -663,7 +668,8 @@
       padding-inline-start: calc(var(--space-24) + var(--gap-item));
     }
 
-    .line {
+    .line,
+    .list-details > .lines .line {
       grid-template-columns: minmax(0, 1fr);
       padding-block: var(--space-8);
     }
@@ -674,7 +680,7 @@
       margin-inline-start: 0;
     }
 
-    .line-time {
+    .line-link > .line-time {
       order: 3;
     }
 

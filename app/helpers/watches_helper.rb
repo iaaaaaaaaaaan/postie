@@ -25,10 +25,6 @@ module WatchesHelper
     look.status ? [ look.status, Rack::Utils::HTTP_STATUS_CODES[look.status] ].compact.join(" ") : "No answer"
   end
 
-  def next_look(watch)
-    watch.next_look_at.past? ? "Now" : shown_time(watch.next_look_at, :date_and_second)
-  end
-
   def next_look_in_words(watch)
     "postie checks the URL again #{watch.next_look_at.past? ? "now" : "in #{span watch.next_look_at - Time.current}"}."
   end
@@ -38,12 +34,18 @@ module WatchesHelper
     watch.failing? && watch.next_look_at - last_look.created_at > watch.every.minutes + 1.minute
   end
 
-  def how_often(watch, last_look)
-    "every #{minutes watch.every}#{" while it works" if waits_longer?(watch, last_look)}"
+  # How often postie checks, when it did, and when it does again.
+  def checks_in_words(watch, last_look)
+    often = "postie checks it every #{minutes watch.every}#{" while it works" if waits_longer?(watch, last_look)}"
+    going = watch.next_look_at.past? ? "now" : shown_time(watch.next_look_at) { "in #{span watch.next_look_at - Time.current}" }
+    return safe_join([ often, ", the first time ", going, "." ]) unless last_look
+
+    safe_join [ often, ", the last time ", time_ago(last_look.created_at), " and next ", going, "." ]
   end
 
-  def what_comes_after_failure(watch, last_look)
-    waits_longer?(watch, last_look) ? "postie waits longer than usual before the next check." : "postie tries again with the next check."
+  # What a check found. The page says the reason of the last failure in full already.
+  def look_in_words(look, last_look)
+    look.passed? || look.status == 200 || look.note != last_look.note ? look.note : look_title(look)
   end
 
   def minutes(number)

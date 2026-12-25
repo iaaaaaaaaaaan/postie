@@ -58,7 +58,7 @@ export default class extends Controller {
   refresh() {
     this.timer = null
     if (document.hidden) return
-    if (this.leaving || this.started || this.element.querySelector("dialog[open]")) return this.ask()
+    if (this.leaving || this.started || document.querySelector("dialog[open]")) return this.ask()
 
     // As with a refresh of Turbo's own, the page as it was is no snapshot to keep: what is open on it stays open. Only this
     // visit morphs the page. Any other answer, such as one to a form that failed, replaces it, so it shows all.
@@ -141,7 +141,7 @@ export default class extends Controller {
 
     detail.render = (page, newPage) => {
       // A question that a person opened while this page was on its way stays as they saw it, and the page asks again.
-      if (this.started && this.element.querySelector("dialog[open]")) return this.ask()
+      if (this.started && document.querySelector("dialog[open]")) return this.ask()
 
       const { atTop } = this
       const row = this.row = this.ownRow
@@ -290,7 +290,7 @@ export default class extends Controller {
     const { target: element, detail: { newElement } } = event
     const own = this.ownTargets.includes(element)
     const focused = element === document.activeElement && element.matches("input, select")
-    const typed = this.started && element.matches("input") && element.value !== element.defaultValue
+    const typed = this.started && changed(element)
     const held = this.started && !newElement && this.line !== this.row && element.contains(this.line)
 
     if (own || focused || typed || held) event.preventDefault()
@@ -319,4 +319,11 @@ export default class extends Controller {
     const details = event.target.closest("summary")?.parentElement
     if (details) this.touched.add(details)
   }
+}
+
+// What a person typed or picked, and did not send yet.
+function changed(element) {
+  if (element.matches("select")) return element.selectedIndex !== Math.max([ ...element.options ].findIndex((option) => option.defaultSelected), 0)
+
+  return element.matches("input") && element.value !== element.defaultValue
 }

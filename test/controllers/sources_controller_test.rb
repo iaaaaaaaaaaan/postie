@@ -1,8 +1,9 @@
 require "test_helper"
+require "test_helpers/delivery_test_helper"
 require "test_helpers/press_test_helper"
 
 class SourcesControllerTest < ActionDispatch::IntegrationTest
-  include PressTestHelper
+  include DeliveryTestHelper, PressTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -85,80 +86,107 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "GitHub", "Stripe", "Shopify", "Trello", "Dropbox", "Meta", "Asana", "Amazon SNS", "Twilio", "Uptime check", "Generic webhook" ], css_select("#source_kind option").drop(1).map(&:text)
   end
 
-  test "show" do
-    get source_path(@source)
-
-    assert_select "h1", "github"
-    assert_select "a[href=?]", edit_source_path(@source)
-    assert_select ".code-block code", hook_url(@source.token)
-  end
-
   test "show has the URL at the host that the user sees" do
     host! "postie.test:8080"
     post session_path, params: { email_address: users(:one).email_address, password: "password" }
 
     get source_path(@source)
 
-    assert_select ".code-block code", "http://postie.test:8080/hooks/#{@source.token}"
+    assert_select "h1", "github"
+    assert_select "[data-controller=live] .line", 1, "The page follows what comes in."
+    assert_equal [ [ "Webhook URL", "http://postie.test:8080/hooks/#{@source.token}", "Copy the webhook URL" ] ], values
   end
 
-  test "show has the 10 latest events, and leads to all of them" do
-    11.times { |number| @source.events.create!(body: number.to_s, headers: {}) }
-    sources(:shop).events.create!(body: '"shop"', headers: {})
+  test "show has the 5 latest events as the wire has them, and leads to all of them" do
+    connect(@source, "deploys")
+    6.times { |number| @source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: { ref: "refs/heads/#{number}" }.to_json)) }
+    sources(:shop).receive(Webhook.new(body: '"shop"'))
 
     get source_path(@source)
 
-    assert_equal 10.downto(1).map(&:to_s), css_select(".log-row td:last-child").map(&:text)
-    assert_equal [ event_path(@source.events.last) ] * 2, css_select(".log-row a, .log-details a").first(2).pluck("href")
+    assert_equal 5.downto(1).map { "push refs/heads/#{it} deploys Queued" }, css_select(".line").map { it.css("strong, .line-detail, .badge").map(&:text).join(" ") }
+    assert_equal @source.events.newest_first.first(5).map { event_path(it) }, css_select(".line-link").pluck("href")
     assert_select "a[href=?]", root_path(source_id: @source, anchor: "events"), "All events"
+    assert_select ".facts", /Last event just now/
+    assert_select "a", text: "Connect it", count: 0
   end
 
-  test "show without events says how to get one" do
+  test "show says once that nothing takes the events, and leads to a connection, unless the source is about to go" do
+    @source.receive(Webhook.new(body: "{}"))
+
+    get source_path(@source)
+    assert_select ".list-item", /Latest events\s+Not connected/
+    assert_select ".line .badge", false
+    assert_select "a[href=?]", new_connection_path(source_id: @source), "Connect it"
+
+    connect(@source, "deploys").destroy!
+    get source_path(@source)
+    assert_equal [ "Connection deleted" ], css_select(".line .badge").map(&:text).uniq
+    assert_select "a", "Connect it"
+
+    @source.delete_later
+    get source_path(@source)
+    assert_select "a", text: "Connect it", count: 0
+  end
+
+  test "show without events says how to get one, and has the URL to copy as what to do now" do
     Event.delete_all
 
     get source_path(@source)
 
-    assert_select ".empty-state", /No events yet.*Send a webhook/m
+    assert_select ".list-item", /Latest events\s+None yet\. The next webhook shows up here by itself\./
+    assert_select ".facts", /No event yet/
     assert_select "a", text: "All events", count: 0
+    assert_equal [ "Copy the webhook URL" ], leads
 
     @source.update_columns(created_at: 91.days.ago)
     get source_path(@source)
-    assert_select ".empty-state-title", "No events in the last 90 days"
+    assert_select ".list-item", /Latest events\s+None in the last 90 days\./
   end
 
-  test "show says how to set up the sender, and offers the sample of its kind" do
+  test "show says how to set up the sender, also after its first event, and offers the sample of its kind" do
     sources(:shop).update!(kind: "twilio")
     get source_path(sources(:shop))
-    assert_select ".panel p", /In the Twilio Console, set this URL/
+    assert_select ".list-body", /In the Twilio Console, set this URL/
 
     get source_path(@source)
+    assert_select ".disclosure", /How to send to it.*In the settings of a repository on GitHub.*A sample is an event like any other/m
     assert_select "form[action=?] button", source_samples_path(@source), "Send a sample"
 
     @source.update_columns(kind: nil)
     get source_path(@source)
-    assert_select ".panel p", /The first webhook that postie accepts tells it/
+    assert_select ".disclosure", /The first webhook that postie accepts tells it/
     assert_select ".menu form button", Source::Kind::ALL.size
   end
 
-  test "show has the secret that postie made, and where to paste it" do
+  test "show has the secret that postie made, and it is what to copy now until the sender signs with it" do
     @source.update!(signature_check: "github")
 
     get source_path(@source)
-
-    assert_select ".code-block code", @source.signing_secret
-    assert_select "p", "In GitHub, paste it as the Secret of the webhook."
+    assert_equal [ "Signing secret", @source.signing_secret, "Copy the signing secret" ], values.last
+    assert_select ".list-body", "In GitHub, paste it as the Secret of the webhook."
     assert_select "#source_signature_check option[selected]", "GitHub"
+    assert_equal [ "Copy the signing secret" ], leads
+    assert_equal [ "Webhook URL", "Signature check", "Signing secret", "Latest events" ], rows
+
+    @source.receive(@source.sample(@source.sender).then { |sample| Webhook.new(headers: sample.headers.except("user-agent"), body: sample.body) })
+    get source_path(@source)
+    assert_empty leads
+    assert_equal [ "Webhook URL", "Latest events", "Signature check", "Signing secret" ], rows
   end
 
   test "show asks for the secret that the sender made, and never has it back" do
     @source.update!(signature_check: "stripe")
     get source_path(@source)
-    assert_select ".alert", /postie has no secret yet.*Paste the endpoint's signing secret/m
+    assert_select ".list-item", /Signature check\s+Needs a secret\s+postie answers 401 to every webhook until it has the secret, and keeps the request\..*The endpoint's signing secret/m
+    assert_equal [ "Webhook URL", "Signature check", "Latest events" ], rows
+    assert_equal [ "Save secret" ], leads
     assert_select "button", text: "Send one with a wrong signature", count: 0
 
     @source.paste_signing_secret("whsec_readable")
     get source_path(@source)
-    assert_select ".alert", false
+    assert_select ".list-item", /Signature check\s+On/
+    assert_equal [ "Webhook URL", "Latest events", "Signature check" ], rows
     assert_select ".field-hint", /postie has one, and does not show it again/
     assert_no_match "whsec_readable", response.body
     assert_select "button", "Send one with a wrong signature"
@@ -166,12 +194,11 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
   test "show says what keeps strangers out: the URL, or the signature check" do
     get source_path(@source)
-    assert_select ".panel p", /Keep the URL secret, because anyone who has it can send events\./
+    assert_select ".list-item", /Signature check\s+Off\s+Anyone who has the URL can send events, so keep it secret\./
 
     @source.update!(signature_check: "github")
     get source_path(@source)
-    assert_select ".panel p", text: /anyone who has it can send events/, count: 0
-    assert_select ".panel p", /The signature check refuses a webhook that the sender did not sign\./
+    assert_select ".list-item", /Signature check\s+On\s+postie answers 401 to a webhook whose x-hub-signature-256 does not match\. It makes no event, and keeps the request for 7 days\./
   end
 
   test "show warns of what another signature check drops, and of what it lets in" do
@@ -184,35 +211,35 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     @source.paste_signing_secret("whsec_test")
     get source_path(@source)
-    assert_select "#source_signature_check_hint", "Another choice drops the secret for good, and so does turning the check off and on again."
+    assert_select "#source_signature_check_hint", "Another choice, also Off, drops the secret for good."
 
     2.times { @source.receive(Webhook.new(body: "{}")) }
     @source.receive(Webhook.new(body: "hello"))
     get source_path(@source)
     assert_select "#source_signature_check_hint", /Off lets in all 2 requests that the check refused, even when forged\./
-    assert_select ".alert", text: /forged/, count: 0
+    assert_select ".warning", false
 
     @source.update!(signature_check: nil)
     get source_path(@source)
-    assert_select ".alert", /postie cannot tell which ones are forged\. They pass only because the signature check is off\./
+    assert_select ".warning", "postie cannot tell which ones are forged. They pass only because the signature check is off."
   end
 
   test "show has what the sender checks the URL with, and how postie answered" do
     get source_path(@source)
-    assert_select ".panel-title", text: "URL check", count: 0
+    assert_not_includes rows, "URL check"
 
     @source.update!(kind: "meta")
     get source_path(@source)
-    assert_select ".panel", /URL check.*Meta checks this URL with a GET request.*No check has come yet\./m
-    assert_select ".code-block code", @source.verify_token
+    assert_select ".list-item", /URL check\s+No check has come yet\. Meta checks this URL with a GET request/
+    assert_includes values, [ "Verify token", @source.verify_token, "Copy the verify token" ]
 
     @source.check_url
     @source.receive(Webhook.new(request_method: "GET", query_string: "hub.mode=subscribe&hub.verify_token=another"))
     get source_path(@source)
-    assert_equal [
-      "Meta: GET, answered 403 Failed The verify token was not the one of this source. Paste the one above into Meta, and verify again.",
-      "Meta: GET, answered 200 Passed Sent from this page. The verify token was right, so postie sent the challenge back."
-    ], css_select(".list-item").map { |item| item.css(".list-title, .badge, .list-body").map { it.text.squish }.join(" ") }
+    assert_select ".list-item", /URL check\s+Failed\s+The verify token was not the one of this source\. Paste the one above into Meta, and verify again\. The check came just now, and postie answered 403\./
+    assert_select ".disclosure", /How Meta checks it, and 1 earlier check\s+Meta checks this URL with a GET request/
+    assert_equal [ "Meta: GET, answered 200. Sent from this page. The verify token was right, so postie sent the challenge back." ], css_select(".checks li > span:last-child").map(&:text)
+    assert_select ".checks svg[aria-label=Passed]"
   end
 
   test "show says when postie has not confirmed a subscription yet" do
@@ -221,7 +248,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get source_path(@source)
 
-    assert_select ".list-item", /Waits\s+It asked postie to confirm a subscription to deploys at AWS\./
+    assert_select ".list-item", /URL check\s+Waits\s+It asked postie to confirm a subscription to deploys at AWS\./
     assert_select "button", text: /'s check/, count: 0
     assert_no_match "2336412f", response.body
   end
@@ -232,18 +259,26 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get source_path(@source)
 
-    assert_select ".panel", /None of them can come in now\. Make the webhook in Asana again, and postie takes its secret\./
+    assert_select ".list-item", /Refused requests.*It cannot come in now\. Make the webhook in Asana again, and postie takes its secret\./m
   end
 
-  test "show offers to make it the source whose check it refused" do
+  test "show offers to make it the source whose check it refused, and first of all while its own sender sent nothing" do
     @source.receive(Webhook.new(request_method: "HEAD"))
     get source_path(@source)
-    assert_select ".panel", /None of them can come in now\. It was a check of the URL, not a webhook\./
+    assert_select ".list-item", /Refused requests\s+1 in the last 7 days, just now\..*It cannot come in now\. It was a check of the URL, not a webhook\./m
 
     @source.receive(Webhook.new(request_method: "GET"))
     get source_path(@source)
-    assert_select ".panel", /None of them can come in now\. The sender must send with POST\./
-    assert_select ".alert", /Trello seems to check this URL\./
+    assert_select ".list-item", /2 in the last 7 days, the newest just now\. Send the webhook with POST\.\s+None of them can come in now\./
+    assert_select ".alert", /Trello seems to check this URL\..*Make it a Trello source/m
+    assert_equal [ "Webhook URL", "Latest events", "Signature check", "Refused requests" ], rows
+    assert_empty leads
+
+    Event.delete_all
+    @source.receive(@source.sample(@source.sender))
+    get source_path(@source)
+    assert_equal [ "Webhook URL", "Refused requests", "Signature check", "Latest events" ], rows
+    assert_equal [ "Make it a Trello source" ], leads
 
     press "Make it a Trello source"
     assert_equal "trello", @source.reload.kind
@@ -258,32 +293,33 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     @source.update!(kind: "asana", signature_check: "asana")
     get source_path(@source)
     assert_select "#source_signature_check option[selected]", "Asana"
-    assert_select ".alert", /postie has no secret yet\. Make the webhook in Asana again, and postie takes its secret\./
+    assert_select ".list-item", /Needs a secret\s+postie answers 401 to every webhook until it has the secret, and keeps the request\. Make the webhook in Asana again, and postie takes its secret\./
     assert_select "input[type=password]", false
 
     @source.receive(Webhook.new(headers: { "x-hook-secret" => "b537207f" }, body: ""))
     get source_path(@source)
-    assert_select ".panel p", /postie has the secret from the check of the URL, and takes no other one\./
+    assert_select ".disclosure-of-row", /postie has the secret from the check of the URL, and takes no other one\./
     assert_no_match "b537207f", response.body
   end
 
   test "show has no refused requests until there is one" do
     get source_path(@source)
-    assert_select ".panel-title", text: "Refused requests", count: 0
+    assert_not_includes rows, "Refused requests"
 
     @source.receive(Webhook.new(body: "hello"))
     get source_path(@source)
-    assert_select ".panel", /1 request refused in the last 7 days\. .*The body is not JSON in UTF-8\..*None of them can come in now\. The body is not one that postie can read\./m
+    assert_select ".list-item", /1 in the last 7 days, just now\. The body is not JSON in UTF-8\.\s+It cannot come in now\./
+    assert_select "a[href=?]", source_refused_request_path(@source, @source.refused_requests.sole), "See it"
     assert_select "button", text: /Let \d+ in/, count: 0
 
     travel(7.days + 1.minute) do
       sign_in_as users(:one)
       get source_path(@source)
     end
-    assert_select ".panel-title", text: "Refused requests", count: 0
+    assert_not_includes rows, "Refused requests"
   end
 
-  test "show has the 5 newest refused requests, and how many pass now" do
+  test "show says how many refused requests pass now, before the latest events" do
     @source.update!(signature_check: "github")
     6.times { |number| @source.receive(Webhook.new(body: number.to_s)) }
     @source.receive(Webhook.new(body: "hello"))
@@ -291,11 +327,11 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get source_path(@source)
 
-    assert_select ".alert", /6 of 7 can come in now\./
+    assert_select ".list-item", /6 of 7 can come in now\. They become events, oldest first\. The ones that still fail stay here\./
     assert_select "form[action=?] button", source_admission_path(@source), "Let 6 in"
-    assert_equal [ "Fails 400 5 Bytes The body is not JSON in UTF-8.", *[ "Passes 401 1 Byte The x-hub-signature-256 header is missing." ] * 4 ],
-      css_select("[aria-label='Refused requests'] .log-row").map { |row| row.css("td").to_a.values_at(1, 3, 4, 5).map { it.text.strip }.join(" ") }
-    assert_select "a[href=?]", source_refused_requests_path(@source), "All refused requests"
+    assert_select "a[href=?]", source_refused_requests_path(@source), "See all 7"
+    assert_equal [ "Webhook URL", "Refused requests", "Signature check", "Latest events" ], rows
+    assert_equal [ "Let 6 in" ], leads
   end
 
   test "update renames a source and keeps its token" do
@@ -336,4 +372,18 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     perform_enqueued_jobs
     assert_equal [ sources(:shop) ], Source.all
   end
+
+  private
+    # The parts of the page, in their order.
+    def rows = css_select(".list-title h2").map(&:text)
+
+    # What a person takes elsewhere: its name, the value, and what the button beside it says.
+    def values
+      css_select(".list-item[data-controller=clipboard]").map { |row| [ row.at_css("h2").text, row.at_css("code[data-clipboard-target=source]").text, row.at_css(".copy-button")["aria-label"] ] }
+    end
+
+    # What the page says to press now. A dialog has its own.
+    def leads
+      css_select(".button-primary").reject { it.ancestors("dialog").any? }.map { it["aria-label"] || it.text.squish }
+    end
 end

@@ -13,7 +13,7 @@
           <%= render "ui/list_item", title: label_tag(id, part_title(part)), body: tag.span(part_in_words(part), id: "#{id}-words"),
                 control: check_box_tag(part.kind == :arrived ? "second[]" : "again[]", part.ids.join(" "), @choice.picked?(part), id:, class: "checkbox", aria: { describedby: "#{id}-words" }) do %>
             <% part_warnings(part).each do |warning| %>
-              <p class="resend-warning tone-warning"><%= ui_icon :alert %> <span><%= warning %></span></p>
+              <p><%= ui_warning warning %></p>
             <% end %>
           <% end %>
         <% end %>

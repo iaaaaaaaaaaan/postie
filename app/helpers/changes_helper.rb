@@ -23,6 +23,17 @@ module ChangesHelper
     { disabled: going.present?, title: ("It is about to be deleted" if going), data: { action: menu_action("dialog#open", in_menu:), countdown_held: (change_deletion_path(going) if going) } }
   end
 
+  # In the line below the title of a thing: its last change, with the way to the others. Nil without one, and where the page says
+  # that the thing is about to go. A change of something else, such as a connection of the thing, is said there and not here.
+  def last_change_link(thing)
+    change = Change.newest_of([ thing ])[thing]
+    return if change.nil? || change.takes?(thing)
+
+    own = change.about?(thing)
+    shows dom_id(thing, :change), *(dom_id(change.undoes) if change.undoes) if own
+    link_to safe_join([ own ? change.done : "Last change", " ", time_ago(change.created_at), " by ", change.actor_name ]), changes_path(at: thing.change_place)
+  end
+
   # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.
   def place_options(chosen)
     things = { "Sources" => Source.order(:name), "Destinations" => Destination.order(:name), "Connections" => Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id), "Users" => User.order(:full_name, :email_address) }

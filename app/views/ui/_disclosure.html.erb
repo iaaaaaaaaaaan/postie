@@ -1,9 +1,10 @@
-<%# locals: (title:, open: false, id: nil) -%>
-<%# With an id it is the same one when the page reads itself again, and stays as a person left it, whatever changes around it. -%>
-<%= tag.details class: "disclosure", id:, open: do %>
-  <summary>
-    <%= ui_icon :chevron_right %>
+<%# locals: (title:, open: false, id: nil, button: false) -%>
+<%# With an id it is the same one when the page reads itself again, and stays as a person left it, whatever changes around it. As a
+    button it stands where the buttons of a row are that is news of its own. -%>
+<%= tag.details class: button ? "disclosure-of-row" : "disclosure", id:, open: do %>
+  <%= tag.summary class: ("button button-secondary button-md" if button) do %>
+    <%= ui_icon :chevron_right unless button %>
     <span class="disclosure-title"><%= title %></span>
-  </summary>
+  <% end %>
   <div class="disclosure-body"><%= yield %></div>
 <% end %>

@@ -1,7 +1,7 @@
-<%# locals: (of: nil) -%>
+<%# locals: (of: nil, size: :sm, variant: :secondary) -%>
 <%# In the element of a clipboard controller. What it says comes first, so neither its button nor one from the block moves. -%>
 <span class="copy">
   <span role="status" data-clipboard-target="status" data-action="turbo:before-morph-element->clipboard#keep"></span>
   <%= yield %>
-  <%= ui_button "Copy", size: :sm, icon: :copy, class: "copy-button", aria: { label: ("Copy #{of}" if of) }, data: { action: "clipboard#copy" } %>
+  <%= ui_button "Copy", size:, variant:, icon: :copy, class: "copy-button", aria: { label: ("Copy #{of}" if of) }, data: { action: "clipboard#copy" } %>
 </span>

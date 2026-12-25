@@ -13,6 +13,7 @@ class Wire::RefusalTest < ActiveSupport::TestCase
 
     assert_equal [ [ @github.refused_requests.maximum(:id), 3, 1 ], [ @shop.refused_requests.sole.id, 1, 0 ] ],
       Wire::Refusal.all.map { [ it.newest.id, it.count, it.passing ] }
+    assert_equal [ @shop.refused_requests.sole, 1 ], Wire::Refusal.of(@shop).then { [ it.newest, it.count ] }
   end
 
   test "a request that is let in while the wire counts is not on it" do

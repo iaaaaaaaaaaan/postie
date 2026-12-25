@@ -61,7 +61,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", root_path(anchor: "events"), "Cancel"
     assert_select "li", "2 deliveries are on the way already."
     assert_select "li", "1 event is at no connection: it is a repeat, came before one was there, or lost the one that was there."
-    assert_select ".resend-warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
+    assert_select ".warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
   end
 
   test "a message to an endpoint goes again with its ID, which a chat message does not have" do
@@ -81,7 +81,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     { events.first(1) => "it waits until someone resumes it, or until the event is 90 days old.",
       events => "they wait until someone resumes it, or until the events are 90 days old." }.each do |chosen, words|
       get new_resend_path(event_ids: chosen)
-      assert_select ".resend-warning", "github to #deploys is paused, so #{words}"
+      assert_select ".warning", "github to #deploys is paused, so #{words}"
     end
   end
 
@@ -92,7 +92,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(event_ids: [ event ])
 
     assert_equal [ "github to #deploys cannot send events this large. Another try gets the same result.",
-      "github to #eng cannot send events this large. Another try gets the same result." ], css_select(".resend-warning").map { it.text.squish }
+      "github to #eng cannot send events this large. Another try gets the same result." ], css_select(".warning").map { it.text.squish }
   end
 
   test "a smaller event of the same connections goes again without a word about the size of another one" do
@@ -102,7 +102,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(event_ids: [ receive_event(@github, { @deploys => :failed, @eng => :delivered }) ])
 
     assert_equal [ "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived." ],
-      css_select(".resend-warning").map { it.text.squish }
+      css_select(".warning").map { it.text.squish }
   end
 
   test "events of one connection that failed for two causes get a word for each" do
@@ -115,7 +115,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       [ "github to #deploys cannot send events this large. Another try gets the same result.",
         "#deploys does not take what postie sends. Send again here sends them without a check. The wire sends one first, and the others only once it arrived." ],
       [ "github to #eng cannot send events this large. Another try gets the same result." ]
-    ], css_select(".list-item").map { |part| part.css(".resend-warning").map { it.text.squish } }
+    ], css_select(".list-item").map { |part| part.css(".warning").map { it.text.squish } }
   end
 
   test "what arrived at a single connection is ticked, since that is all there is to send" do
@@ -251,6 +251,6 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
 
   private
     def parts
-      css_select(".list-item").map { |part| [ part.at_css("input")["name"], part.at_css("input")["checked"].present?, *part.css("label, p:not(.resend-warning)").map { it.text.squish } ] }
+      css_select(".list-item").map { |part| [ part.at_css("input")["name"], part.at_css("input")["checked"].present?, *part.css("label, p:not(:has(.warning))").map { it.text.squish } ] }
     end
 end

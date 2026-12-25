@@ -1,0 +1,21 @@
+<%# locals: (source:, waits:, url_checks:, lead:) -%>
+<%# Where events come in, and what the sender needs besides that. Once they come, how to set that up is a press away. -%>
+<% kind = source.sender %>
+<%= render "ui/panel" do %>
+  <ul class="list">
+    <%= render "ui/value", title: "Webhook URL", value: hook_url(source.token), lead: lead == :copy_url, note: (how_to_send(source) if waits), other: render("sources/replace_url_dialog", source:) do %>
+      <% unless waits %>
+        <%= render "ui/disclosure", title: "How to send to it", id: dom_id(source, :how_to_send) do %>
+          <div class="stack">
+            <p><%= how_to_send source %></p>
+            <p>A sample is an event like any other, so the connections of this source send it on.</p>
+          </div>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% if kind&.handshake&.verify_token? %>
+      <%= render "ui/value", title: "Verify token", value: source.verify_token, note: "Paste it into #{kind.title} as the Verify token, beside this URL. A new URL has a new one." %>
+    <% end %>
+    <%= render "sources/url_check", source:, url_checks: url_checks if kind&.handshake || url_checks.any? %>
+  </ul>
+<% end %>

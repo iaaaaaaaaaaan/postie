@@ -19,5 +19,12 @@
         text-decoration: underline;
       }
     }
+
+    /* The way to more of the same, such as the other changes, steps back like the rest. */
+    .facts-aside a {
+      color: inherit;
+      font-weight: inherit;
+      text-decoration: underline;
+    }
   }
 }

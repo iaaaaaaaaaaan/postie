@@ -1,6 +1,8 @@
 class SourcesController < ApplicationController
   include DeletionKnown
 
+  LATEST = 5 # events, on the page of their source
+
   before_action :set_source, only: %i[ show edit update destroy ]
 
   def index
@@ -9,11 +11,11 @@ class SourcesController < ApplicationController
   end
 
   def show
-    @events = @source.events.previews.newest_first.limit(10)
+    @events = Wire.newest_of(@source, LATEST)
     return render "watches/show" if @source.watch
 
-    @refused_requests = @source.refused_requests.kept
-    @url_checks = @source.url_checks.newest_first.limit(5)
+    @refusal = Wire::Refusal.of(@source)
+    @url_checks = @source.url_checks.newest_first.limit(5).to_a
   end
 
   def new

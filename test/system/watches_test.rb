@@ -44,7 +44,7 @@ class WatchesTest < ApplicationSystemTestCase
 
       Watch.sole.change(url: "#{@site.url}/gone")
       click_on "Check now"
-      assert_text "postie cannot read this URL."
+      assert_text "Cannot read it"
       assert_design "watched source #{label}, that cannot be read", lacking: [ "controls", "scroll regions" ]
 
       visit root_path
@@ -84,21 +84,21 @@ class WatchesTest < ApplicationSystemTestCase
     assert_no_button "Watch it"
     click_on "Look again"
     click_on "Watch it"
-    assert_text "Added by one@example.com"
+    assert_text(/Added .+ by one@example\.com/)
 
     refresh
     buttons = -> { [ "Check now", "Edit", "Delete" ].map { find(:link_or_button, it).native.location.y } }
     assert_no_changes buttons do
       @deploys.unshift({ id: 3, title: "Deploy 3" })
       click_on "Check now"
-      assert_selector ".alert", text: "1 new item became an event."
+      assert_selector "[role=status]", text: "1 new item became an event."
       assert_text "Deploy 3"
     end
 
     refresh
-    assert_text "200 OK"
+    find("summary", text: "What postie asks for").click
     assert_selector "dd", text: "data.deploys"
-    assert_equal "#{@site.url}/deploys", find(".code-block code", match: :first).text
+    assert_equal "#{@site.url}/deploys", find(".list-body code").text
   end
 
   test "a person changes the URL of a source, and nothing that was there comes again" do
@@ -122,7 +122,7 @@ class WatchesTest < ApplicationSystemTestCase
     assert_field "Token", placeholder: "Saved. Paste to replace it."
     click_on "Save"
 
-    assert_text "Watched URL changed by one@example.com"
+    assert_text(/Watched URL changed .+ by one@example\.com/)
     assert_text "every 60 minutes"
     assert_equal [ "Bearer t0ken" ], Array.new(@site.requests.size) { @site.requests.pop.headers["authorization"] }.uniq
     assert_empty watch.source.events

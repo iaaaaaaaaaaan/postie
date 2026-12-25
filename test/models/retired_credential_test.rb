@@ -67,6 +67,40 @@ class RetiredCredentialTest < ActiveSupport::TestCase
     travel(61.minutes) { assert_equal 401, @source.receive(signed_with(old_secret)).status }
   end
 
+  test "the sender has the secret that postie made once it signed with it, until postie makes another one, whatever becomes of the old one" do
+    @source.update!(signature_check: "github")
+    has = -> { @source.sender_has_secret? }
+    signs = ->(secret) do
+      travel 1.minute
+      @source.receive signed_with(secret)
+    end
+
+    assert_not has.call
+    signs.call(old_secret = @source.signing_secret)
+    assert has.call
+    @source.receive(@source.sample(@source.sender))
+    assert has.call
+
+    @source.remake_signing_secret(keep: 1.day)
+    travel 1.minute
+    @source.receive(@source.sample(@source.sender))
+    @source.paste('{"a":1}', by: users(:one))
+    assert_not has.call, "postie signs a sample and a paste itself."
+    signs.call(old_secret)
+    assert_not has.call, "It still signs with the old one."
+    @source.retired_credentials.sole.destroy!
+    assert_not has.call
+    signs.call(@source.signing_secret)
+    assert has.call
+
+    @source.remake_signing_secret
+    assert_not has.call, "The old one stopped at once."
+    @source.update!(name: "GitHub main")
+    signs.call(@source.signing_secret)
+    @source.update!(name: "GitHub")
+    assert has.call
+  end
+
   test "the sender's secret can overlap too, and the same one again changes nothing" do
     @source.update!(signature_check: "stripe")
     assert @source.paste_signing_secret("whsec_old", keep: 1.day)

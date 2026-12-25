@@ -27,9 +27,9 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     delete destination_path(destination)
     post change_undo_path(Change.last)
 
-    { source_path(@source) => " · deploys", edit_destination_path(destination) => "" }.each do |page, about|
+    { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(destination) => "“Deleted by one@example.com” undone by one@example.com now" }.each do |page, words|
       get page
-      assert_equal [ "“Deleted by one@example.com” undone by one@example.com now#{about}" ], css_select(".last-change").map { it.text.squish }, page
+      assert_equal [ words ], css_select(".facts-aside a, .last-change").map { it.text.squish }, page
     end
 
     [ connections_path, destinations_path, edit_connection_path(connection) ].each do |page|

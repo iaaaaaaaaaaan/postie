@@ -25,7 +25,7 @@
     <%= render "ui/alert", title: "postie refuses every webhook until the signature check has a secret, also a sample and a paste.", body: source.checker.secret_advice, tone: :warning %>
   <% else %>
     <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
-    <%= sample_control source %>
+    <%= another_event_control source %>
     <div id="<%= dom_id source, :paste %>" class="paste"><%= render "sources/pastes/form", source: %></div>
   <% end %>
   <% if source.admits == :anything %>
