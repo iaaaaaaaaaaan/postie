@@ -1,9 +1,10 @@
-<%# The row of what is about to go can be far down its list, so the notice has the way back too. The countdown in it is only for the
-    page, which reads itself again once it is too late: a screen reader would say each second. %>
+<%# The row of what is about to go can be far down its list, so the notice has the way back too, for whoever does not see the row,
+    see stand_in_controller.js. The countdown in it is only for the page, which reads itself again once it is too late: a screen
+    reader would say each second. %>
 <% deletion = Change.leaving.find_by(id: flash[:undo]) if flash[:undo] %>
 <% { notice: :success, alert: :danger }.each do |type, tone| %>
   <% next if flash[type].blank? || (type == :notice && about_named?(:says)) %>
   <% undo = safe_join([ undo_button(deletion), tag.span(countdown_to(deletion), hidden: true) ]) if deletion && type == :notice %>
   <%= tag.div render("ui/alert", title: flash[type], tone:, actions: undo), id: "flash-#{type}", class: ("visually-hidden" if type == :notice && about_named?(:shows)), role: "status",
-        data: { turbo_temporary: true, controller: ("steady" if undo), action: ("turbo:submit-start->steady#press" if undo) } %>
+        data: { turbo_temporary: true, controller: ("steady stand-in" if undo), action: ("turbo:submit-start->steady#press turbo:load@document->stand-in#settle:once" if undo) } %>
 <% end %>

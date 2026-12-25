@@ -164,7 +164,6 @@ class DestinationsTest < ApplicationSystemTestCase
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete destination"
-    assert_selector "#flash-notice", text: "Deleting incidents."
     assert_selector ".going", text: "incidents is deleted in"
 
     travel 31.seconds

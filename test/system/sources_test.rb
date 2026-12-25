@@ -186,7 +186,6 @@ class SourcesTest < ApplicationSystemTestCase
     assert_selector ".line", text: "meanwhile", wait: CATCH_UP
     click_on "Delete"
     click_on "Delete source"
-    assert_selector "#flash-notice", text: "Deleting gitlab.com."
     assert_selector ".going", text: "gitlab.com is deleted in"
 
     travel 31.seconds

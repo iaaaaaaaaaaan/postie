@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
 # A second press at the same place must not press a button that came there by itself, and a press that a person means must
-# not be silent. The rows of the wire and the lines of the change log use it, see steady_controller.js,
+# not be silent. The rows of the wire, the lines of the change log and what is about to go use it, see steady_controller.js,
 # and so does a page that a deletion changes, see countdown_controller.js.
 class SecondPressTest < ApplicationSystemTestCase
   test "after a press in a row, or once the page changed by itself, only what came to its place by itself is safe from a press" do
