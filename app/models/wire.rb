@@ -78,7 +78,7 @@ class Wire
   private
     def found
       @found ||= events.described.newest_first.limit(limit + 1)
-        .includes(source: :connections, deliveries: [ :last_attempt, :resent_by, connection: :destination ]).to_a
+        .includes(source: :connections, deliveries: [ :last_attempt, :resent_by, connection: :destination ]).select(&:source)
     end
 
     def matching

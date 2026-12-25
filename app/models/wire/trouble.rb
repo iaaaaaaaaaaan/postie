@@ -1,20 +1,17 @@
-# A connection whose deliveries fail or are tried again, with the newest event that this happened to.
-class Wire::Trouble < Data.define(:connection, :failed, :retrying, :event_id)
+# A connection whose deliveries fail or are tried again, with the newest one that is tried again. That one is read here and not
+# when its row is drawn, because its event can go while a page is made.
+class Wire::Trouble < Data.define(:connection, :failed, :retrying, :delivery)
   class << self
     def all
-      failed = facts_of Delivery.failed
-      retrying = facts_of Delivery.retrying
+      failed = Delivery.failed.group(:connection_id).count
+      retrying = Delivery.retrying.group(:connection_id).pluck(:connection_id, Arel.sql("count(*)"), Arel.sql("max(deliveries.id)")).to_h { |id, *facts| [ id, facts ] }
+      newest = Delivery.where(id: retrying.values.map(&:last)).index_by(&:id)
 
-      Connection.includes(:source, :destination).where(id: failed.keys | retrying.keys).map { |connection|
-        failures, tries = failed[connection.id], retrying[connection.id]
-        new(connection:, failed: failures&.first.to_i, retrying: tries&.first.to_i, event_id: (failures || tries).last)
-      }.sort_by { [ -it.failed, -it.retrying, it.connection.id ] }
+      Connection.where(id: failed.keys | retrying.keys).with_ends.map { |connection|
+        count, last = retrying[connection.id]
+        new(connection:, failed: failed.fetch(connection.id, 0), retrying: newest.key?(last) ? count : 0, delivery: newest[last])
+      }.reject { it.count.zero? }.sort_by { [ -it.failed, -it.retrying, it.connection.id ] }
     end
-
-    private
-      def facts_of(deliveries)
-        deliveries.group(:connection_id).pluck(:connection_id, Arel.sql("count(*)"), Arel.sql("max(event_id)")).to_h { |id, *facts| [ id, facts ] }
-      end
   end
 
   def health
@@ -23,9 +20,5 @@ class Wire::Trouble < Data.define(:connection, :failed, :retrying, :event_id)
 
   def count
     failed.positive? ? failed : retrying
-  end
-
-  def delivery
-    Delivery.newest.includes(:last_attempt).find_by(connection:, event_id:)
   end
 end

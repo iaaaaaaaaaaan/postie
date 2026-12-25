@@ -46,6 +46,10 @@ class Connection < ApplicationRecord
 
   def goes_with = [ self, source, destination ]
 
+  # Both ends are read after the connection, and it goes with either one, also in between.
+  def self.with_ends = includes(:source, :destination).select(&:ends?)
+  def ends? = source.present? && destination.present?
+
   # A connection goes with either end.
   def self.staying = super.where(source: Source.staying, destination: Destination.staying)
 

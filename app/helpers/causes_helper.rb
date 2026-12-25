@@ -35,7 +35,7 @@ module CausesHelper
     return safe_join([ last_answer_of(problem.target), "Once one message gets through, the others follow by themselves." ].compact, " ") if problem.state == :down
 
     delivery, attempt = problem.newest, problem.newest_attempt
-    [ delivery.last_error, (problem_complaint(delivery, attempt) if attempt), problem_advice(problem) ].compact.join(" ")
+    [ delivery.last_error, (problem_complaint(problem, attempt) if attempt), problem_advice(problem) ].compact.join(" ")
   end
 
   # What a check finds or found, or why none can go out now, which a screen reader hears when it changes. Then since when, but
@@ -91,7 +91,7 @@ module CausesHelper
     if check.running?
       "postie is sending one message to #{problem.target.name}.#{" The others follow once it arrived." if problem.cause.followers.many?}"
     elsif check.error
-      again = problem.newest_attempt && check.error == problem_complaint(problem.newest, problem.newest_attempt)
+      again = problem.newest_attempt && check.error == problem_complaint(problem, problem.newest_attempt)
 
       safe_join [ tag.strong("The check failed"), (" in the same way" if again), " at ", clock(check.ended_at), ". ", (sentence(check.error) unless again), " ", lost_answer(problem, check:), ("Nothing else went out." if problem.failed > 1) ]
     elsif (failed = problem.failed_since_check).positive?
@@ -188,8 +188,8 @@ module CausesHelper
       pluralize(number_with_delimiter(count), name)
     end
 
-    def problem_complaint(delivery, attempt)
-      attempt.error.presence&.then { sentence(it) } || delivery.destination.explain(attempt.response_code, attempt.response_body)
+    def problem_complaint(problem, attempt)
+      attempt.error.presence&.then { sentence(it) } || problem.target.explain(attempt.response_code, attempt.response_body)
     end
 
     # An error of a transform or a destination can end without a full stop.

@@ -33,9 +33,14 @@ module Event::Wired
     body_size <= SHOWN
   end
 
+  # Oldest first, without one whose connection was deleted since it was read.
+  def ordered_deliveries
+    deliveries.select { it.connection&.destination }.sort_by(&:id)
+  end
+
   # One for each connection: of those that went out again, the last.
   def current_deliveries
-    deliveries.sort_by(&:id).reject { |delivery| deliveries.any? { it.resend_of_id == delivery.id } }
+    ordered_deliveries.then { |all| all.reject { |delivery| all.any? { it.resend_of_id == delivery.id } } }
   end
 
   # The worst thing that happened to it, or nil when no connection took it.

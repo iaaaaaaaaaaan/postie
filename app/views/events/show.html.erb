@@ -3,7 +3,7 @@
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
 <%# Why a delivery waits is up to its destination and its connection, and the wire hears of those. %>
-<%= live_page (@deliveries.any?(&:pending?) ? :wire : @event), class: "stack" do %>
+<%= live_page (@event.ordered_deliveries.any?(&:pending?) ? :wire : @event), class: "stack" do %>
   <div id="back-to-wire" data-turbo-permanent><%= ui_back "Back to the wire", href: back_to_wire_path, data: { controller: "back", action: "turbo:click->back#follow" } %></div>
   <%= render "ui/page_header", title: "Event #{@event.id}" %>
   <p class="note line-words">
@@ -21,7 +21,7 @@
           "Size" => number_to_human_size(@event.size)
         } %>
     <%= render "events/arrival", event: @event %>
-    <%= render "events/deliveries", event: @event, deliveries: @deliveries %>
+    <%= render "events/deliveries", event: @event, deliveries: @event.ordered_deliveries %>
     <%= render "events/payload", event: @event %>
     <% if @event.headers.any? %>
       <%= render "ui/panel", title: "Headers" do %>
