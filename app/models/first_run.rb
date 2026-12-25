@@ -42,7 +42,7 @@ class FirstRun
     def read
       return :over if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) || sources.exists?(created_at: ...Event::KEPT_FOR.ago)
 
-      @delivery = deliveries.delivered.order(:delivered_at).first || deliveries.where(connection: connections).order(:id).last
+      @delivery = deliveries.delivered.order(:delivered_at, :id).first || deliveries.where(connection: connections).order(:id).last
       @connection = delivery ? delivery.connection : connections.includes(:source, :destination).order(:id).last
       @event = find_event
       return if torn?
