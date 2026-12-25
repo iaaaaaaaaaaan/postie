@@ -23,7 +23,7 @@
       <% elsif all > 1 %>
         <%= ui_button "Take all #{number_with_delimiter all}", href: new_resend_path(wire.with(choose: nil, limit: nil, all: 1, newest: wire.lines.first.id)) %>
       <% end %>
-      <%= ui_button "Cancel", href: root_path(wire.with(choose: nil)), variant: :ghost %>
+      <%= ui_button "Cancel", href: root_path(**wire.with(choose: nil), anchor: "events"), variant: :ghost %>
     </div>
   </div>
 
