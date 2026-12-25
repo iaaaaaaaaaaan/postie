@@ -108,19 +108,22 @@ class Connection < ApplicationRecord
     destination.line_up
   end
 
-  # The log knows that a connection is paused, and since when from its own line.
+  # The log knows that a connection is paused, and since when from its own line. The time of a burst says something only with
+  # bursts on.
   def setup_values
-    { **super, "paused_at" => paused? || nil }
+    { **super, "paused_at" => paused? || nil, "bundle_within" => (bundle_within if bundle_over) }
   end
 
   def side_of(name, value)
     name == "paused_at" ? Change::Side.whole(value || nil, value ? "paused" : "on") : super
   end
 
-  # To take back a pause resumes, so what waited goes out.
+  # To take back a pause resumes, so what waited goes out. Where the log had no time of a burst, the usual one comes back.
   def put_back(values)
     (values["paused_at"] ? pause : resume) if values.key?("paused_at")
-    values.except("paused_at").empty? || super(values.except("paused_at"))
+    values = values.except("paused_at")
+    values["bundle_within"] ||= self.class.column_defaults["bundle_within"] if values.key?("bundle_within")
+    values.empty? || super(values)
   end
 
   def bundles?

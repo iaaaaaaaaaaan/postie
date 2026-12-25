@@ -71,6 +71,16 @@ class ChangeTest < ActiveSupport::TestCase
     end
   end
 
+  test "the time of a burst is in the log only with bursts on" do
+    assert_equal %w[ Source Destination Message ], Change.at("connection:#{@connection.id}").sole.aspects.map(&:label)
+
+    @connection.update!(bundle_over: 5, bundle_within: 300)
+    assert_equal [ [ "Bundle a burst of", "none", "more than 5 events" ], [ "Burst within", "none", "5 minutes" ] ], read(Change.last)
+
+    @connection.update!(bundle_over: nil)
+    assert_equal [ [ "Bundle a burst of", "more than 5 events", "none" ], [ "Burst within", "5 minutes", "none" ] ], read(Change.last)
+  end
+
   test "an old secret that stops with the signature check is in the same change" do
     @source.update!(signature_check: "stripe")
     @source.paste_signing_secret("whsec_first")
