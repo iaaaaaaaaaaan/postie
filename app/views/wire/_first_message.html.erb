@@ -32,7 +32,7 @@
   <% end %>
 <% elsif delivery %>
   <% news = safe_join([ "postie sends ", tag.strong(event.summary.title), " to ", tag.strong(destination.name) ]) %>
-  <%= render layout: "wire/guide", locals: { title: "The first message is on its way", news:, says: [ event, delivery ], source:, done: 3, there: :waiting } do %>
+  <%= render layout: "wire/guide", locals: { title: "The first message #{delivery.state == :paused ? "waits until you resume" : "is on its way"}", news:, says: [ event, delivery ], source:, done: 3, there: :waiting } do %>
     <p>This page says when it is there.</p>
   <% end %>
 <% else %>

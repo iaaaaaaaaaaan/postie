@@ -57,16 +57,13 @@ class Wire::Needs
     # Oldest first within each, which nothing new changes: a row that moves takes its button from under the pointer.
     def all
       @all ||= begin
-        problems = @problems.reject { told?(it.cause, { failing: it.failed, going: it.going }[it.state]) }
-        recoveries = @recoveries.reject { told?(it.cause, it.arrived) }
-        down, failed = [ *problems, *recoveries ].sort_by { it.cause.id }.partition { it.is_a?(Wire::Recovery) ? it.back : it.state == :down }
+        untold = [ *@problems, *@recoveries ].reject { @guided && it.only?(@guided) }
+        down, failed = untold.sort_by { it.cause.id }.partition { it.is_a?(Wire::Recovery) ? it.back : it.state == :down }
         paused, waiting = @healths.select(&:needy?).partition { it.connection.paused? }
 
         [ *failed, *@watches, *down, *uncovered(waiting), *@shapes, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
       end
     end
-
-    def told?(cause, count) = cause.id == @guided&.cause_id && count == 1
 
     # The connections whose deliveries wait for another try. The row of a cause can speak for them, see #uncovered.
     def held

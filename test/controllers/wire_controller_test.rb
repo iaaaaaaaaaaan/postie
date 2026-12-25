@@ -170,6 +170,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", /postie sends push to deploys.*The first message is on its way/m
     assert_select ".beacon-choices", 0
 
+    connection.pause
+    get root_path
+    assert_select "h1", "The first message waits until you resume"
+    connection.resume
+
     delivery.update!(status: :skipped)
     get root_path
     assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), count: 0
@@ -225,6 +230,34 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_select "h1", "deploys has your first message"
     assert_empty rows, "the scene says it"
+  end
+
+  test "another event that failed for the same cause keeps its row while the one of the scene goes again, and after it arrived" do
+    connection = connect(@github)
+    other, newest = 2.times.map { receive_event(@github, { connection => :failed }).deliveries.sole }
+    failed = [ [ "deploys does not take what postie sends", "1 failed" ] ]
+    get root_path
+
+    press "Send it again"
+    assert_equal [ newest ], Delivery.pending
+    follow_redirect!
+    assert_select "h1", "The first message is on its way"
+    assert_equal failed, rows.map { it.first(2) }
+    assert_select ".list-actions button", "Send it again"
+
+    newest.reload.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_select "h1", "deploys has your first message"
+    assert_equal failed, rows.map { it.first(2) }
+
+    press "Send it again"
+    other.reload.update!(status: :pending)
+    get root_path
+    assert_equal [ [ "Sending 1 to deploys again", "1 on the way" ] ], rows.map { it.first(2) }
+
+    other.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_equal [ [ "deploys delivers again", "Healthy" ] ], rows.map { it.first(2) }
   end
 
   test "a connection whose source has sent nothing waits for the next event" do

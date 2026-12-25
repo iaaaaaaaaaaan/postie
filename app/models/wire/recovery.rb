@@ -18,4 +18,7 @@ class Wire::Recovery < Data.define(:cause, :arrived, :back)
     causes.map { |cause| new(cause:, arrived: counts.fetch([ cause.id, "delivered" ], 0), back: cause.answered_at? && counts.keys.none? { it.first == cause.id }) }
       .select { it.arrived.positive? || it.back }.first(SHOWN)
   end
+
+  # Whether this delivery is all that arrived.
+  def only?(delivery) = arrived == 1 && delivery.delivered? && delivery.cause_id == cause.id
 end
