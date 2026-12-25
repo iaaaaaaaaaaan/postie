@@ -5,6 +5,12 @@
 <%= render "ui/shell", nav: sample_nav do %>
   <%= render "ui/page_header", title: "Components", actions: ui_button("Open the event explorer", href: components_explorer_path) %>
 
+  <%= render "components/section", title: "Page header" do %>
+    <p>The title of a page is the name of its thing, and stands at one place on every page. What tells the thing apart is beside it, and what else is known in a line below. Where the way back is above it, the title is lower by that line.</p>
+    <%= render "ui/page_header", level: :h3, title: "High latency", detail: "eu-west-1", back: ui_back("Back to the wire", href: components_explorer_path), facts: [ link_to("Monitoring", components_explorer_path), "2026-12-24 18:02:31", "66 Bytes", "Event 34" ] %>
+    <%= render "ui/page_header", level: :h3, title: long_text, detail: long_url, facts: [ link_to(long_text, components_explorer_path), "Event 35" ], actions: ui_button("Edit") %>
+  <% end %>
+
   <%= render "components/section", title: "Buttons" do %>
     <p>A button is 36px high. In the header of a box and in the editor it is 28px. On a touchscreen both are 44px. Buttons side by side have one height.</p>
     <%= render "ui/panel" do %>
@@ -89,7 +95,7 @@
   <% end %>
 
   <%= render "components/section", title: "Rows" do %>
-    <p>A state stands right after the name, whether or not the row has a button. The buttons end the row, and the one that matters most is the last. On a phone they are under the words. What needs a person has a larger name and one order of buttons at every width: to repair, to send, and dots for the rest.</p>
+    <p>A state stands right after the name, whether or not the row has a button. The buttons end the row, and the one that matters most is the last. On a phone they are under the words. Where a person repairs first, the buttons have one order at every width: to repair, to send, and dots for the rest. What needs a person on the wire has a larger name.</p>
     <%= render "components/rows", long_text:, long_url: %>
   <% end %>
 
@@ -225,12 +231,16 @@
     <%= render "components/event_table", events: ComponentsHelper::SAMPLE_EVENTS.first(4), expanded: "evt_0002" %>
   <% end %>
 
-  <%= render "components/section", title: "Attributes and code block" do %>
+  <%= render "components/section", title: "Attributes, code block and code in a panel" do %>
     <%= render "ui/attributes", items: {
           "event.id" => "evt_0001",
           "request.url" => "https://postie.example/webhooks/0f7c1b9a4d2e4c6f8a1b3c5d7e9f0a2b4c6d8e0f2a4b6c8d"
         } %>
-    <%= render "ui/code_block", title: "Payload", code: JSON.pretty_generate(ComponentsHelper::SAMPLE_EVENTS.first[:payload]) %>
+    <%= render "ui/code_block", title: "Response 200", code: JSON.pretty_generate(ComponentsHelper::SAMPLE_EVENTS.first[:payload]) %>
+    <% download = ui_button("Download", icon: :download, size: :sm) %>
+    <%= render "ui/panel", title: "Payload", actions: render("ui/copy", of: "the payload") { download }, data: { controller: "clipboard" } do %>
+      <pre><code data-clipboard-target="source"><%= JSON.pretty_generate(ComponentsHelper::SAMPLE_EVENTS.first[:payload]) %></code></pre>
+    <% end %>
   <% end %>
 
   <%= render "components/section", title: "Disclosure" do %>

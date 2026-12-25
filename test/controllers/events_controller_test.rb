@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/delivery_test_helper"
 
 class EventsControllerTest < ActionDispatch::IntegrationTest
+  include DeliveryTestHelper
+
   setup do
     sign_in_as users(:one)
     Event.delete_all
@@ -20,18 +23,37 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    assert_equal [
-      [ "Received (UTC)", "2026-12-11 12:00:01" ], [ "Source", "github" ], [ "Size", "19 Bytes" ],
-      [ "accept", "*/*" ], [ "x-github-event", "push" ]
-    ], css_select(".attributes-item").map { |item| item.css("dt, dd").map(&:text) }
-    assert_select ".attributes a[href=?]", source_path(@source)
-    assert_equal <<~JSON.chomp, css_select(".code-block code").text
+    assert_equal [ "github", "2026-12-11 12:00:01 UTC", "19 Bytes", "Event #{event.id}" ], facts
+    assert_select ".facts a[href=?]", source_path(@source)
+    assert_equal [ [ "accept", "*/*" ], [ "x-github-event", "push" ] ], css_select(".attributes-item").map { |item| item.css("dt, dd").map(&:text) }
+    assert_equal <<~JSON.chomp, payload
       {
         "a": [
           1
         ]
       }
     JSON
+  end
+
+  test "the title of an event is what the wire calls it" do
+    {
+      { body: { name: "High latency", region: "eu-west-1" }.to_json, name: "High latency" } => "High latency eu-west-1",
+      { body: '{"note":"<b>Paid</b>"}' } => "note <b>Paid</b>",
+      { body: "{}" } => "Event"
+    }.each do |attributes, title|
+      get event_path(create_event(**attributes))
+
+      assert_select "h1", title
+      assert_select "title", "#{title} · Postie"
+    end
+  end
+
+  test "the page of an event says that it is a sample" do
+    @source.receive(@source.sample(Source::Kind.find("github")))
+
+    get event_path(Event.last)
+
+    assert_equal "A sample", facts.last
   end
 
   test "the page of an event hears of the wire while a delivery waits, since why it waits is up to others" do
@@ -79,7 +101,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   test "show has the size of what came" do
     get event_path(create_event(read_as: "form", body: '{"a":["1","2"]}', raw_body: "a=1&a=2"))
 
-    assert_select ".attributes-item", /Size\s+7 Bytes/
+    assert_includes facts, "7 Bytes"
   end
 
   test "show says how postie read a body that is not JSON, and has the body as it came" do
@@ -105,7 +127,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   test "show says when a request that a person let in first came" do
     get event_path(create_event(created_at: "2026-12-11 12:00:01 UTC", refused_at: "2026-12-11 09:00:01 UTC"))
 
-    assert_select ".attributes time", "2026-12-11 09:00:01"
+    assert_includes facts, "2026-12-11 09:00:01 UTC"
   end
 
   test "show does not say how an event arrived before postie kept it" do
@@ -117,17 +139,59 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   test "show has the deliveries of the event, with what went wrong" do
     event = create_event
     create_delivery event, :delivered, name: "deploys"
-    create_delivery event, :failed, name: "alerts", last_error: "Slack answered 404 no_service"
+    create_delivery event, :failed, name: "alerts", last_error: "The transform stopped: no text"
     create_delivery event, :failed, name: "billing", last_error: "Slack did not answer in time."
     create_delivery event, :pending, name: "new"
 
     get event_path(event)
 
-    assert_equal [ "deploys Delivered Send again…", "alerts Failed Slack answered 404 no_service Mark as not needed Send again",
+    assert_equal [ "deploys Delivered Send again…", "alerts Failed The transform stopped: no text. Mark as not needed Send again",
       "billing Failed Slack did not answer in time. Mark as not needed Send again", "new Queued It goes out next. See github to new." ], css_select(".list-item").map { |item| item.text.squish }
     assert_equal [ "Send again to alerts" ], css_select(".button-primary").pluck("aria-label"), "the first one that failed leads"
-    assert_select ".panel", text: /No connection sent this event/, count: 0
     assert_select ".panel-footer", false
+  end
+
+  test "what another try cannot cure is repaired first, in buttons that keep their order, and all else is sent again" do
+    ops, ledger = connect(@source, "ops"), connect(@source, "ledger")
+    event = receive_event(@source, { ops => :failed, ledger => :failed })
+    first, second = event.deliveries.order(:id).to_a
+    fail_with = ->(delivery, reason) { delivery.update_columns(cause_id: Cause.behind(reason, reason.in?(%i[ message large ]) ? delivery.connection : delivery.destination).id) }
+    get event_path(event)
+
+    assert_equal [ [ "Edit ops", "Send again", "Mark as not needed" ], [ "Edit ops" ] ], [ pressed(first), filled ]
+    assert_select ".list-actions a[href=?]", edit_destination_path(ops.destination), "Edit ops"
+
+    ops.destination.update!(webhook_url: "http://127.0.0.1:9/b")
+    get event_path(event)
+    assert_equal [ [ "Edit ops", "Send again", "Mark as not needed" ], [ "Send again" ] ], [ pressed(first), filled ]
+
+    fail_with[first, :message]
+    get event_path(event)
+    assert_equal [ [ "Edit the connection", "Send again", "Mark as not needed" ], [ "Edit the connection" ] ], [ pressed(first), filled ]
+    assert_select ".list-actions a[href=?]", edit_connection_path(ops, event_id: event.id), "Edit the connection"
+
+    fail_with[first, :outage]
+    get event_path(event)
+    assert_equal [ [ "Mark as not needed", "Send again" ], [ "Send again" ] ], [ pressed(first), filled ]
+
+    fail_with[first, :large]
+    get event_path(event)
+    assert_equal [ [ "Mark as not needed", "Send again" ], [ "Edit ledger" ] ], [ pressed(first), filled ], "nothing ends the first, so the second leads"
+  end
+
+  test "what failed is first and stays there once it arrived, and what went out once more follows the first" do
+    alerts, eng, ops = %w[ alerts eng ops ].map { connect(@source, it) }
+    event = receive_event(@source, { alerts => :delivered, eng => :delivered, ops => :failed })
+    first, _, failed = event.deliveries.order(:id).to_a
+    copy = event.deliveries.create!(connection: alerts, status: "delivered", resend_of: first, resent_at: Time.current, resent_by: users(:one))
+
+    get event_path(event)
+    assert_equal [ [ "ops", "Failed" ], [ "alerts", "Delivered" ], [ "alerts", "Delivered" ], [ "eng", "Delivered" ] ], css_select(".list-item").map { |item| item.css(".list-title, .badge").map(&:text) }
+    assert_equal [ [], [ "Send again…" ] ], [ first, copy ].map { pressed(it) }
+
+    failed.update!(status: "delivered")
+    get event_path(event)
+    assert_equal %w[ ops alerts alerts eng ], css_select(".list-title").map(&:text)
   end
 
   {
@@ -182,27 +246,53 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "show has the tries of a delivery, oldest first, with what went out and what came back" do
-    event = create_event
+    event = create_event(created_at: "2026-12-11 12:00:00 UTC")
     create_delivery event, :delivered, [
       { sent_at: "2026-12-11 12:00:01 UTC", duration: 10_020, request_line: "POST ••••••••", request_headers: { "content-type" => "application/json" }, request_body: '{"text":"\u003cb\u003e"}', error: "Slack did not answer <in time>." },
       { sent_at: "2026-12-11 12:01:01 UTC", duration: 999, request_body: "{\"text\":\"a\n[postie kept only the first 16 KB.]", response_code: 503, response_body: "<b>busy</b>\n later" },
-      { sent_at: "2026-12-11 12:02:01 UTC", duration: 1000, response_code: 200, response_body: "" }
+      { sent_at: "2026-12-12 12:02:01 UTC", duration: 1000, response_code: 200, response_body: "" }
     ]
 
     get event_path(event)
 
     assert_equal [
-      "2026-12-11 12:00:01 Slack did not answer <in time>. 10.0 s",
-      "2026-12-11 12:01:01 Slack answered 503 999 ms",
-      "2026-12-11 12:02:01 Slack answered 200 1.0 s"
+      "12:00:01 Slack did not answer <in time>. 10.0 s",
+      "12:01:01 Slack answered 503 999 ms",
+      "12 Dec 12:02:01 Slack answered 200 1.0 s"
     ], css_select("summary").map { |summary| summary.text.squish }
-    assert_equal [ "2026-12-11T12:00:01Z", "2026-12-11T12:01:01Z", "2026-12-11T12:02:01Z" ], css_select("summary time").pluck("datetime")
+    assert_equal [ "2026-12-11T12:00:01Z", "2026-12-11T12:01:01Z", "2026-12-12T12:02:01Z" ], css_select("summary time").pluck("datetime")
     assert_equal [
-      [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], [ "Request headers", "POST ••••••••\ncontent-type: application/json" ], "There was no answer." ],
-      [ "Slack answered 503 Service Unavailable. It failed on its side.", [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503", "<b>busy</b>\n later" ] ],
-      [ "Slack answered 200 OK.", [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer has no body." ]
+      [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], [ "Request headers", "POST ••••••••\ncontent-type: application/json" ] ],
+      [ "It failed on its side.", [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503 Service Unavailable", "<b>busy</b>\n later" ] ],
+      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer was 200 OK, without a body." ]
     ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
     assert_select ".panel-footer", "Times are UTC. postie keeps the last 12 tries of each delivery."
+  end
+
+  test "what a person sent again stands with its next try, and while it goes, its row has the buttons and the words that it had" do
+    travel_to Time.utc(2026, 12, 19, 14, 3)
+    event = receive_event(@source, { connect(@source, "ops") => :failed }, at: 1.hour.ago)
+    delivery = event.deliveries.sole
+    get event_path(event)
+    before = pressed(delivery).first(2)
+
+    Delivery.where(id: delivery).send_again(by: users(:one))
+    travel 1.second
+    get event_path(event)
+    assert_equal [ "Edit ops", "Sending…Send again" ], pressed(delivery).first(2)
+    assert_equal [ "Edit ops", "Send again" ], before
+    assert_select ".list-item > .list-body", false
+
+    delivery.attempts.create!(sent_at: Time.current, duration: 88, request_body: "{}", response_code: 200, response_body: "ok")
+    delivery.update!(status: "delivered")
+    get event_path(event)
+    assert_equal [ "13:03:00 Slack answered 404 81 ms", "14:03:01 Slack answered 200 88 ms sent again by one@example.com" ], css_select(".list-item summary").map { it.text.squish }
+    assert_select ".list-item > .list-body", false
+
+    delivery.update!(status: "pending", resent_at: Time.current + 1, next_attempt_at: Time.current)
+    delivery.destination.update!(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 20))
+    get event_path(event)
+    assert_select ".list-item > .list-body", /\Aone@example\.com sent it again at 14:03 UTC\. ops asked postie to wait until 14:20 UTC\. See /
   end
 
   test "show has the time of the next try" do
@@ -251,7 +341,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     one, three = [ 1, 3 ].map do |count|
       Connection.destroy_all
       event = create_event
-      count.times { create_delivery event, :failed, [ { response_code: 503, response_body: "busy" } ] * 4 }
+      count.times { create_delivery event, :failed, [ { response_code: 404, response_body: "no_service" } ] * 4 }
+      event.deliveries.each { find_cause it }
       get event_path(event)
 
       queries_of { get event_path(event) }
@@ -274,13 +365,14 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   test "show without deliveries says so" do
     get event_path(create_event)
 
-    assert_select ".panel", /Deliveries\s+No connection sent this event\./
+    assert_select ".list-item", /Not sent\s+Not connected\s+Nothing takes the events of github yet\./
+    assert_select ".list-item a[href=?]", new_connection_path(source_id: @source), "Send it somewhere"
   end
 
   test "show has the numbers of a payload as received" do
     get event_path(create_event('{"a":10.00,"b":1e400,"c":12345678901234567890.123}'))
 
-    assert_equal <<~JSON.chomp, css_select(".code-block code").text
+    assert_equal <<~JSON.chomp, payload
       {
         "a": 10.00,
         "b": 1e400,
@@ -294,7 +386,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       get event_path(create_event.tap { it.update_columns(body:) }) # postie took JSON of 101 levels once
 
       assert_response :success
-      assert_equal body, css_select(".code-block code").text
+      assert_equal body, payload
     end
   end
 
@@ -305,10 +397,10 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    shown = css_select(".code-block code").text
+    shown = payload
     assert_equal JSON.pretty_generate(JSON.parse(body)).first(shown.size), shown
     assert_operator shown.delete(" \n").size, :<=, 128.kilobytes
-    assert_select ".alert", /Here are the first 128 KB of its #{ActiveSupport::NumberHelper.number_to_human_size(body.bytesize)}/
+    assert_select ".panel p", /Here are the first 128 KB of its #{ActiveSupport::NumberHelper.number_to_human_size(body.bytesize)}/
   end
 
   test "show has the size of the body as it came, and whether its payload is whole from the payload" do
@@ -316,8 +408,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    assert_select ".attributes dd", "100 KB"
-    assert_select ".alert", /Here are the first 128 KB of its 200 KB/
+    assert_includes facts, "100 KB"
+    assert_select ".panel p", /Here are the first 128 KB of its 200 KB/
   end
 
   test "show cuts a payload of wide characters after as many bytes" do
@@ -325,7 +417,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    shown = css_select(".code-block code").text
+    shown = payload
     assert_in_delta 128.kilobytes, shown.bytesize, 10
     assert_match(/é\z/, shown)
   end
@@ -338,11 +430,16 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     { wire => root_path(source_id: @source.id, find: "a b", anchor: "events"), request.base_url + "/" => "/", nil => "/", "http://evil.example/?find=x" => "/", request.base_url + users_path(a: 1) => "/" }.each do |referer, path|
       get event_path(event), headers: { "Referer" => referer }.compact
 
-      assert_equal [ path ], css_select("#back-to-wire a").pluck("href"), referer
+      assert_equal [ path ], css_select("#back-to-wire").pluck("href"), referer
     end
   end
 
   private
+    def pressed(delivery) = css_select("#delivery_#{delivery.id} .list-actions").css("button, a").map { it.text.squish }
+    def filled = css_select(".button-primary").map { it.text.squish }
+    def facts = css_select(".page-header .facts > span").map(&:text)
+    def payload = css_select("[id^=payload] code").first.text
+
     def create_event(body = "{}", source: @source, headers: {}, **)
       source.events.create!(body:, headers:, **)
     end

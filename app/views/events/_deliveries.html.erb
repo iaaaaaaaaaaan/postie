@@ -1,30 +1,33 @@
-<%# locals: (event:, deliveries:) -%>
+<%# locals: (event:) -%>
 <%# Each one, also those that went out again, so the page says how often the event is there. -%>
+<% deliveries = event.deliveries_by_need %>
+<% decidable = event.current_deliveries.reject(&:pending?).to_set %>
+<% lead, press = lead_among(decidable) %>
 <% footer = [ utc_note, "postie keeps the last #{Attempt::KEPT} tries of each delivery." ].compact.join(" ") if deliveries.any? { |delivery| delivery.attempts.any? } %>
 <%= render "ui/panel", title: "Deliveries", footer: do %>
-  <% if deliveries.any? %>
-    <% decidable = event.current_deliveries.reject(&:pending?) %>
-    <% first_failed = decidable.find(&:failed?) %>
+  <div class="stack">
+    <% if event.sent_anyway_at %>
+      <p class="list-body note">This repeats <%= original_of event %>. A person sent it anyway at <%= clock event.sent_anyway_at %>.</p>
+    <% end %>
     <ul class="list">
+      <%= render("events/unsent", event:) if deliveries.empty? %>
       <% deliveries.each do |delivery| %>
         <%= shows dom_id(delivery) %>
-        <%= render "ui/list_item", id: dom_id(delivery), title: delivery.connection.destination.name, status: ui_status(delivery.state),
-              body: [ delivery.last_error, delivery_in_words(delivery), decision_in_words(delivery) ].compact,
-              actions: (render("events/decision", delivery:, lead: delivery == first_failed) if decidable.include?(delivery)) do %>
-          <% delivery.attempts.chunk(&:answer).each do |_, (*earlier, last)| %>
+        <%= render "ui/list_item", id: dom_id(delivery), title: delivery.destination.name, status: ui_status(delivery.state), data: WireHelper::STEADY_ROW,
+              body: delivery_story(delivery),
+              actions: (render("events/decision", delivery:, press: (press if delivery == lead)) if decidable.include?(delivery) || delivery.going_again?) do %>
+          <% tries_by_answer(delivery).each do |(*earlier, last), note| %>
             <% if earlier.many? %>
-              <%= render "ui/disclosure", title: "#{earlier.size} earlier tries, the same #{last.error ? "error" : "answer"}" do %>
-                <%= render partial: "events/attempt", collection: earlier %>
+              <%= render "ui/disclosure", title: safe_join([ tag.span("#{earlier.size} earlier tries, the same #{last.error ? "error" : "answer"}"), *(tag.span(note) if note) ], " "), id: dom_id(earlier.first, :earlier) do %>
+                <%= render partial: "events/attempt", collection: earlier, locals: { event: } %>
               <% end %>
-            <% else %>
-              <%= render partial: "events/attempt", collection: earlier %>
+            <% elsif earlier.any? %>
+              <%= render "events/attempt", attempt: earlier.sole, event:, note: %>
             <% end %>
-            <%= render "events/attempt", attempt: last, open: last == delivery.attempts.last && (delivery.pending? || delivery.failed?) %>
+            <%= render "events/attempt", attempt: last, event:, note: (note if earlier.empty?), open: last == delivery.attempts.last && (delivery.pending? || delivery.failed?) %>
           <% end %>
         <% end %>
       <% end %>
     </ul>
-  <% else %>
-    <p>No connection sent this event.</p>
-  <% end %>
+  </div>
 <% end %>

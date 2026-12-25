@@ -55,9 +55,7 @@ class Wire::Problem
   def first_press
     return if state != :failing || checking?
 
-    if cause.repair_first? then :repair if cause.editable
-    elsif obstacle.nil? then :send
-    end
+    cause.first_press.then { it unless it == :send && obstacle }
   end
 
   # What failed again after a message of a check got through.

@@ -4,6 +4,21 @@
     line-height: var(--line-2xl);
   }
 
+  .page-title:has(> .page-title-detail) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--gap-group);
+  }
+
+  .page-title-detail {
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-lg);
+    font-weight: 400;
+    line-height: var(--line-lg);
+  }
+
   /* Words that step back behind the ones beside them. */
   .note,
   .label {

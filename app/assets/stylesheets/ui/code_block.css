@@ -1,8 +1,6 @@
 @layer components {
   .code-block pre {
     padding: var(--space-12) var(--inset-12) var(--inset-12);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
   }
 
   .code-block-header {
@@ -16,20 +14,5 @@
     font-size: var(--text-md);
     font-weight: 600;
     line-height: var(--line-md);
-  }
-
-  .code-block-copy {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--gap-item);
-    color: var(--color-text-muted);
-    font-weight: 400;
-  }
-
-  @media (scripting: none) {
-    .code-block-copy {
-      display: none;
-    }
   }
 }

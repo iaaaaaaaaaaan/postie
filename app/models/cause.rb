@@ -88,7 +88,21 @@ class Cause < ApplicationRecord
   # Whether to repair comes before to send again: the next try would get the same answer. What the server had no memory for needs
   # no other message.
   def repair_first?
-    reason.in?(LASTING) && !repaired? && !out_of_memory?
+    lasting? && !repaired? && !out_of_memory?
+  end
+
+  def lasting?
+    reason.in?(LASTING)
+  end
+
+  # Whether an answer says what is wrong, so that the last try of each delivery has it.
+  def refusal?
+    credential? || setup?
+  end
+
+  # What a person presses first to end it, :repair or :send, or nil when nothing in postie ends it.
+  def first_press
+    repair_first? ? (:repair if editable) : :send
   end
 
   # Whoever changed the place after the last failure repaired it, as far as postie can tell. Most were not, and then nothing

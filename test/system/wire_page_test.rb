@@ -193,7 +193,7 @@ class WirePageTest < ApplicationSystemTestCase
     assert_filters attention: 1, range: "hour"
 
     find(".line", text: "broken").find("a").click
-    assert_selector "h1", text: "Event #{failed.id}"
+    assert_selector "h1", text: "note broken"
     page.refresh
     click_on "Back to the wire"
 
@@ -315,7 +315,7 @@ class WirePageTest < ApplicationSystemTestCase
       assert_selector ".line", count: 76
       read_again
       find("##{line} .line-link").click
-      assert_selector "h1", text: "Event"
+      assert_link "Back to the wire"
       receive_event(@github, body: '{"note":"meanwhile"}')
       click_on "Back to the wire"
       assert_selector ".line", text: "meanwhile", wait: CATCH_UP

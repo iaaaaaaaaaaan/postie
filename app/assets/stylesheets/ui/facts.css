@@ -1,0 +1,23 @@
+@layer components {
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-part) var(--gap-group);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+
+    /* Large enough to tap, without moving what is around it. */
+    a {
+      display: block;
+      margin: calc((var(--line-md) - var(--target-min)) / 2) calc(var(--space-8) * -1);
+      padding: calc((var(--target-min) - var(--line-md)) / 2) var(--space-8);
+      color: var(--color-text);
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}

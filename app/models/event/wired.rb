@@ -38,9 +38,20 @@ module Event::Wired
     deliveries.select { it.connection&.destination }.sort_by(&:id)
   end
 
+  # In the order of its page, which names both ends of a connection. What failed at some time comes first, also after it
+  # arrived, so that no row moves when a person presses in it. What went out a second time follows the first.
+  def deliveries_by_need
+    firsts = {}
+    chains = ordered_deliveries.select { it.connection.ends? }.group_by { |delivery| firsts[delivery.id] = firsts[delivery.resend_of_id] || delivery.id }.values
+
+    chains.partition { |chain| chain.any?(&:cause_id?) }.flatten
+  end
+
   # One for each connection: of those that went out again, the last.
   def current_deliveries
-    ordered_deliveries.then { |all| all.reject { |delivery| all.any? { it.resend_of_id == delivery.id } } }
+    resent = deliveries.filter_map(&:resend_of_id).to_set
+
+    ordered_deliveries.reject { resent.include?(it.id) }
   end
 
   # The worst thing that happened to it, or nil when no connection took it.

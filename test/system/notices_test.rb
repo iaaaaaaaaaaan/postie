@@ -15,7 +15,7 @@ class NoticesTest < ApplicationSystemTestCase
     visit event_path(event)
     top = top_of_page
     click_on "Send again"
-    assert_text "one@example.com sent it again at"
+    assert_text "Queued"
     assert_equal [ top, 0 ], [ top_of_page, evaluate_script("scrollY") ], "the page stays where it was"
     assert_equal "inset(50%)", find("#flash-notice", visible: :all).style("clip-path")["clip-path"], "nothing of it is on the screen"
     assert_equal "Sending 1 delivery again.", heard
@@ -33,20 +33,20 @@ class NoticesTest < ApplicationSystemTestCase
     connect(sources(:shop), "Shop orders")
     connect(meta, "Page posts")
     %w[ a b c d e ].each { connect(meta, it).pause } # So the events begin below what needs a person.
-    event = receive_event(github, %w[ alerts audit eng ops ].to_h { [ connect(github, it), :delivered ] })
+    event = receive_event(github, %w[ alerts audit data design eng ops ].to_h { [ connect(github, it), :delivered ] })
     event.deliveries.update_all(delivered_at: 2.hours.ago)
     cdp "Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true
     sign_in_as users(:one)
 
     visit new_resend_path(event_ids: [ event.id ])
-    check "1 arrived already: github to alerts"
+    check "1 arrived already: github to eng"
     click_on "Send again"
     assert_first_screen has: "Sending 1 delivery again.", lacks: "Sent again by one@example.com"
 
     visit event_path(event)
-    find("[aria-label='Send again to eng…']").click
+    find("[aria-label='Send again to ops…']").click
     click_on "Send again"
-    assert_first_screen has: "Sending 1 delivery again.", lacks: "one@example.com sent the event a second time at"
+    assert_first_screen has: "Sending 1 delivery again.", lacks: "one@example.com sent the event once more at"
 
     visit source_path(meta)
     click_on "Send Meta's check"

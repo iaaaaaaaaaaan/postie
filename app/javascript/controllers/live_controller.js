@@ -12,12 +12,15 @@ const RESTING = 30_000
 export default class extends Controller {
   static targets = [ "stream", "row", "line", "older", "landing", "own" ]
 
+  initialize() {
+    this.touched = new WeakSet()
+  }
+
   // Moving the element connects this again, with what it knew before. A timer that was cleared then would stop it for good.
   connect() {
     this.timer = this.started = null
     this.leaving = false
     this.pause = SHORTEST
-    this.touched = new WeakSet()
     this.top = 0
     this.clock = setInterval(() => this.ask(), MINUTE)
 
@@ -190,11 +193,13 @@ export default class extends Controller {
 
   // Scrolls also where the page is too short for it.
   scroll(distance) {
+    if (!distance) return
+
     const { style } = this.element
 
     style.minBlockSize = `${innerHeight + distance - this.element.getBoundingClientRect().top}px`
     style.marginBlockStart = `${Math.max(0, -distance - scrollY)}px`
-    if (distance) scrollBy(0, distance)
+    scrollBy(0, distance)
   }
 
   // Also where postie scrolled from there to hold a line. A person who scrolls on from that place reads.
@@ -230,10 +235,14 @@ export default class extends Controller {
     }
   }
 
-  // Safari gives no focus to a button that is pressed, so only this tells that a person with a finger is in the row.
+  // Safari gives no focus to a button that is pressed, so only this tells that a person with a finger is in the row. What is
+  // open in it stays open, or the rows below would come up while the person goes on to one of them.
   press({ target }) {
     this.pressed = this.rowOf(target)
-    if (this.pressed) this.point()
+    if (!this.pressed) return
+
+    this.point()
+    for (const details of this.pressed.querySelectorAll("details[open]")) this.touched.add(details)
   }
 
   // Where a person points, also one who rests there, or what they press.
@@ -296,10 +305,12 @@ export default class extends Controller {
     }
   }
 
-  // The stream says itself whether it is connected. The page that comes never says so.
+  // The stream says itself whether it is connected. The page that comes never says so. What it would close stays open for as
+  // long as a person is there: they may read it, and what is below it would come up.
   spareAttribute(event) {
-    const { target, detail: { attributeName } } = event
-    const opened = attributeName === "open" && (this.touched.has(target) || this.ownTargets.some((own) => own.contains(target)))
+    const { target, detail: { attributeName, mutationType } } = event
+    const closes = mutationType === "remove" && (this.pointing || this.row?.contains(target))
+    const opened = attributeName === "open" && (closes || this.touched.has(target) || this.ownTargets.some((own) => own.contains(target)))
     const connected = attributeName === "connected" && target === this.streamTarget
     if (opened || connected) event.preventDefault()
   }

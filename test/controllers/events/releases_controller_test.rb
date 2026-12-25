@@ -14,8 +14,8 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     2.times { |number| Connection.create!(source: @source, destination: Destination::Slack.create!(name: number, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
 
     get event_path(@repeat)
-    assert_select ".alert", /A repeat, not sent again\. github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\./
-    assert_select "a[href=?]", event_path(@original), "Open event #{@original.id}"
+    assert_select ".list-item", /Not sent\s+Repeat\s+github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\./
+    assert_select "a[href=?]", event_path(@original), "event #{@original.id}"
 
     press "Send anyway"
     assert_redirected_to @repeat
@@ -30,12 +30,14 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, @repeat.deliveries.count
   end
 
-  test "a person sends an event that came before its connection, from the wire" do
+  test "a person sends an event that came before its connection, from the wire, and its page says so" do
     post event_release_path(@original), headers: { "Referer" => "http://#{host}/" }
     assert_redirected_to root_path
     assert_equal "github has no connection that can send it.", flash[:alert]
 
     Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
+    get event_path(@original)
+    assert_select ".list-item", /Not sent\s+Arrived before its connection/
     post event_release_path(@original)
     assert_redirected_to @original
     assert_equal "Sent event #{@original.id} to 1 connection.", flash[:notice]
@@ -58,7 +60,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(@repeat)
 
-    assert_select ".alert", /This repeats event #{@original.id}, which is gone\./
+    assert_select ".list-item", /This repeats event #{@original.id}, which is gone\./
     assert_select "a[href=?]", event_path(@original.id), count: 0
   end
 end
