@@ -17,7 +17,7 @@
 
 - Click **Changes** on **Connections**, **Destinations**, **Sources** or **Users**. The list then shows that kind.
 - Click the line with the last change on the page of a source or a destination. The log then shows that thing.
-- Click **Undo** on a line of the list, or on a row that is about to go.
+- Click **Undo** on a line of the list, on a row that is about to go, or in the notice right after a deletion.
 
 ## Driving it with verify
 

@@ -500,7 +500,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     delete connection_path(@connection)
 
     assert_redirected_to connections_path
-    assert_equal "Deleting github to deploys. Undo takes that back.", flash[:notice]
+    assert_equal "Deleting github to deploys.", flash[:notice]
     assert_equal 2, Connection.count
 
     travel 31.seconds

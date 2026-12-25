@@ -22,6 +22,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller~=live], turbo-cable-stream-source", false
     assert_equal events.reverse.map { it.id.to_s }, css_select("form[action='#{new_resend_path}'] input[name='event_ids[]']").map { it["value"] }
     assert_select ".choice-bar a[href=?]", new_resend_path(source_id: @github.id, all: 1, newest: events.last.id), "Take all 2"
+    assert_select ".choice-bar a[href=?]", root_path(source_id: @github.id, anchor: "events"), "Cancel"
     assert_select ".card, .strip", false
   end
 
@@ -57,6 +58,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       [ "again[]", false, "1 was skipped: github to #deploys", "The connection looks at it again, and can skip it again." ],
       [ "second[]", false, "2 arrived already: github to #eng", "They go a second time, so #eng gets each of them twice." ]
     ], parts
+    assert_select "a[href=?]", root_path(anchor: "events"), "Cancel"
     assert_select "li", "2 deliveries are on the way already."
     assert_select "li", "1 event is at no connection: it is a repeat, came before one was there, or lost the one that was there."
     assert_select ".resend-warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
@@ -212,7 +214,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     post resends_path, params: { second: [ delivered.id ], event_id: event.id }
     follow_redirect!
 
-    assert_select ".list-item", /#deploys\s+Queued.*Sending…/m
+    assert_select ".list-item", /#deploys\s+On its way.*Sending…/m
     assert_equal 3, css_select(".list-item").size
     assert_select ".list-item", /Avery Stone \(one@example\.com\) sent the event once more at 14:03 UTC, after it had arrived\./
 

@@ -99,6 +99,7 @@ module UiHelper
     saved: { label: "Saved", look: :calm, tone: :success, icon: :check_circle },
 
     queued: { label: "Queued", look: :calm, tone: :info, icon: :clock },
+    on_its_way: { label: "On its way", look: :calm, tone: :info, icon: :clock },
     throttled: { label: "Waiting", look: :calm, tone: :info, icon: :clock },
     in_line: { label: "Waiting", look: :calm, tone: :info, icon: :clock },
     confirming: { label: "Waits", look: :calm, tone: :info, icon: :clock },

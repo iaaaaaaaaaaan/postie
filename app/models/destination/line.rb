@@ -65,6 +65,12 @@ module Destination::Line
     rate.present? || next_turn_at.present? || !up?
   end
 
+  # Whether the first in its line goes out now, and does not wait for the pause after another. A turn that is taken is over later
+  # than any such pause, see TURN.
+  def turn_now?
+    next_turn_at.nil? || next_turn_at <= Time.current || next_turn_at > gap.seconds.from_now
+  end
+
   # Starts the line, unless it moves already. Its caller asks at the time when its own job was due.
   def line_up(asked_at = Time.current)
     change_line { next_turn Time.current if next_turn_at.nil? }

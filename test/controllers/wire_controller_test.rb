@@ -1,8 +1,9 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
+require "test_helpers/press_test_helper"
 
 class WireControllerTest < ActionDispatch::IntegrationTest
-  include DeliveryTestHelper
+  include DeliveryTestHelper, PressTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -169,6 +170,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", /postie sends push to deploys.*The first message is on its way/m
     assert_select ".beacon-choices", 0
 
+    connection.pause
+    get root_path
+    assert_select "h1", "The first message waits until you resume"
+    connection.resume
+
     delivery.update!(status: :skipped)
     get root_path
     assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), count: 0
@@ -176,10 +182,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon a[href=?]", edit_connection_path(connection)
 
     delivery.update!(status: :failed, last_error: "The transform stopped: no text.")
+    find_cause delivery
     get root_path
     assert_select ".beacon", /postie could not send the message.*The transform stopped: no text\./m
-    assert_select ".beacon a[href=?]", edit_connection_path(connection)
-    assert_select ".beacon a[href=?]", edit_destination_path(connection.destination)
+    assert_equal [ [ "Edit the connection", edit_connection_path(connection) ] ], css_select(".beacon-choices a").map { [ it.text.squish, it["href"] ] }
   end
 
   test "a first message that was not taken says why, and leads to the destination and to another try" do
@@ -191,8 +197,67 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
       assert_select ".beacon", /#{reason}/m
       assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), "Edit deploys"
-      assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
+      assert_select ".beacon form[action=?]", *(outcome == :failed ? [ resends_path, "Send it again" ] : [ source_samples_path(@github), "Send a sample" ])
     end
+  end
+
+  test "a first message that failed has the place to repair and goes again itself, which leads once somebody changed that place" do
+    connection = connect(@github)
+    delivery = receive_event(@github, { connection => :failed }).deliveries.sole
+    choices = -> { css_select(".beacon-choices .button").map { "#{it.text.squish}#{" *" if it.matches?(".button-primary")}" } }
+    get root_path
+    assert_select ".beacon", /Change what is wrong, and then send it again\./
+    assert_equal [ "Edit deploys *", "Send it again" ], choices.call
+
+    patch destination_path(connection.destination), params: { destination: { webhook_url: "http://127.0.0.1:9/b" } }
+    follow_redirect!
+    assert_select ".beacon [role=status]", /deploys changed since then\. Send it again\./
+    assert_select "[id^=flash-]", 0
+    assert_equal [ "Edit deploys", "Send it again *" ], choices.call
+
+    press "Send it again"
+    assert_equal [ delivery ], Delivery.pending
+    assert_no_notice "The first message is on its way"
+    assert_empty rows, "the scene says it"
+
+    delivery.reload.update!(status: :failed)
+    connection.pause
+    get root_path
+    assert_equal [ "Edit deploys *", "Edit the connection", "Send a sample" ], choices.call, "nothing goes out through what is paused"
+    connection.update_columns(paused_at: nil)
+
+    delivery.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_select "h1", "deploys has your first message"
+    assert_empty rows, "the scene says it"
+  end
+
+  test "another event that failed for the same cause keeps its row while the one of the scene goes again, and after it arrived" do
+    connection = connect(@github)
+    other, newest = 2.times.map { receive_event(@github, { connection => :failed }).deliveries.sole }
+    failed = [ [ "deploys does not take what postie sends", "1 failed" ] ]
+    get root_path
+
+    press "Send it again"
+    assert_equal [ newest ], Delivery.pending
+    follow_redirect!
+    assert_select "h1", "The first message is on its way"
+    assert_equal failed, rows.map { it.first(2) }
+    assert_select ".list-actions button", "Send it again"
+
+    newest.reload.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_select "h1", "deploys has your first message"
+    assert_equal failed, rows.map { it.first(2) }
+
+    press "Send it again"
+    other.reload.update!(status: :pending)
+    get root_path
+    assert_equal [ [ "Sending 1 to deploys again", "1 on the way" ] ], rows.map { it.first(2) }
+
+    other.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_equal [ [ "deploys delivers again", "Healthy" ] ], rows.map { it.first(2) }
   end
 
   test "a connection whose source has sent nothing waits for the next event" do
@@ -366,7 +431,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
     assert_select ".beacon a[href=?]", source_path(watch.source), "See its checks"
 
-    receive_event(watch.source, { connection => :failed })
+    receive_event(watch.source, { connection => :retrying })
     get root_path
     assert_select ".beacon", /deploys did not take the message/
     assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
@@ -558,13 +623,15 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     {
       -> { } => [ "eng Queued", "eng Retrying again in 5 min" ],
-      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued", "eng Retrying trying now" ],
+      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng On its way", "eng Retrying trying now" ],
       -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { destination.update_columns(next_turn_at: 1.second.ago) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { destination.update_columns(next_turn_at: Destination::TURN.from_now) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
       -> { Delivery.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 3), bundle_at: Time.utc(2026, 12, 19, 14, 3)) } =>
         [ "eng Queued goes out at 14:03 UTC with its burst", "eng Retrying goes out at 14:03 UTC with its burst" ],
       -> { destination.update_columns(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 17)) } => [ "eng Queued asked postie to wait until 14:17 UTC", "eng Retrying asked postie to wait until 14:17 UTC" ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) } => [ "eng Queued down since 09:00 UTC", "eng Retrying down since 09:00 UTC" ],
-      -> { destination.update_columns(health: "catching_up") && Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { destination.update_columns(health: "catching_up", next_turn_at: 1.second.from_now) && Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
       -> { eng.pause } => [ "eng Paused", "eng Paused" ],
       -> { Delivery.update_all(status: "delivered") } => [ "eng Delivered in one message with others", "eng Delivered in one message with others" ]
     }.each do |change, words|
@@ -572,6 +639,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       get root_path
 
       assert_equal({ event_path(queued) => words.first, event_path(retrying) => words.last }, lines.to_h { |href, *, ends| [ href, ends.sole ] })
+      assert_equal css_select(".line-end .badge").map { it.text.squish }, css_select(".line-bead svg").map { it["aria-label"] }
     end
   end
 

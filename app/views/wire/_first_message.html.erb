@@ -2,26 +2,37 @@
 <% source, destination = connection.source, connection.destination %>
 <% if first_run.stuck? %>
   <% answer, reason = delivery.last_attempt ? answer_in_parts(delivery) : [ safe_join([ tag.strong(event.summary.title), " did not go out" ]), answer_in_full(delivery) ] %>
+  <%# No row says what failed here, so the scene has its two buttons: the place to repair, and to send it again. The one to press
+      first is filled by the same rule. %>
+  <% problem = problems.find { it.cause.id == delivery.cause_id && it.first_press && it.obstacle.nil? } if delivery.failed? %>
+  <% place, repaired = problem&.cause&.place, problem&.cause&.repaired? %>
+  <% content_for :says, " #{dom_id place, :change} " if repaired %>
   <%= render layout: "wire/guide", locals: { title: stuck_title(destination, delivery), news: answer, says: event, source:, done: 3, there: delivery.state } do %>
     <p role="status">
       <%= delivery.state == :skipped ? "The flow of the connection left this event out." : reason %>
       <%= "postie tries again by itself." if delivery.state == :retrying %>
-      Change what is wrong, and then send one more.
+      <%= repaired ? "#{place == destination ? destination.name : "The connection"} changed since then. Send it again." : "Change what is wrong, and then send #{problem ? "it again" : "one more"}." %>
     </p>
-    <%# An answer is about the destination. A message that never went out is about the connection. %>
-    <% repairs = [ [ "Edit the connection", edit_connection_path(connection) ] ] %>
-    <% repairs << [ "Edit #{destination.name}", edit_destination_path(destination) ] unless delivery.state == :skipped %>
-    <% repairs.reverse! if delivery.last_attempt %>
-    <div class="actions beacon-choices">
-      <% repairs.each_with_index do |(words, path), i| %>
-        <%= ui_button words, href: path, variant: i.zero? ? :primary : :secondary %>
+    <div class="actions beacon-choices" data-controller="steady" data-action="turbo:submit-start->steady#press">
+      <% if problem %>
+        <%= ui_button place == destination ? "Edit #{destination.name}" : "Edit the connection", href: edit_polymorphic_path(place), variant: problem.first_press == :repair ? :primary : :secondary %>
+        <%= ui_button "Send it again", href: resends_path, method: :post, params: { again: delivery.id }, icon: :destinations, variant: problem.first_press == :send ? :primary : :secondary,
+              data: { turbo_submits_with: ui_icon(:destinations) + tag.span(ui_meanwhile("Sending it…", instead_of: "Send it again")) } %>
+      <% else %>
+        <%# An answer is about the destination. A message that never went out is about the connection. %>
+        <% repairs = [ [ "Edit the connection", edit_connection_path(connection) ] ] %>
+        <% repairs << [ "Edit #{destination.name}", edit_destination_path(destination) ] unless delivery.state == :skipped %>
+        <% repairs.reverse! if delivery.last_attempt %>
+        <% repairs.each_with_index do |(words, path), i| %>
+          <%= ui_button words, href: path, variant: i.zero? ? :primary : :secondary %>
+        <% end %>
+        <%= another_event_control source %>
       <% end %>
-      <%= another_event_control source %>
     </div>
   <% end %>
 <% elsif delivery %>
   <% news = safe_join([ "postie sends ", tag.strong(event.summary.title), " to ", tag.strong(destination.name) ]) %>
-  <%= render layout: "wire/guide", locals: { title: "The first message is on its way", news:, says: [ event, delivery ], source:, done: 3, there: :waiting } do %>
+  <%= render layout: "wire/guide", locals: { title: "The first message #{delivery.state == :paused ? "waits until you resume" : "is on its way"}", news:, says: [ event, delivery ], source:, done: 3, there: :waiting } do %>
     <p>This page says when it is there.</p>
   <% end %>
 <% else %>

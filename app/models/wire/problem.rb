@@ -34,6 +34,14 @@ class Wire::Problem
     end
   end
 
+  # Whether this delivery is all that it is about.
+  def only?(delivery)
+    case state
+    when :failing then failed == 1 && newest == delivery
+    when :going then going == 1 && delivery.cause_id == cause.id && delivery.pending? && !delivery.connection.paused?
+    end
+  end
+
   def check
     return @check if defined? @check
 
