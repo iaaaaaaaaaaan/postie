@@ -36,6 +36,19 @@ class RunningPostie
 
   def log = "#{@directory}/server.log"
 
+  # Makes all that it has a day older. Until then a new postie shows its first message above everything else. Its jobs have ended by
+  # then too: one that waits for the next turn of a destination would not find that turn any more.
+  def wait_a_day
+    database = connect_to(@name)
+    Timeout.timeout(10) { sleep 0.1 until database.exec("SELECT FROM destinations WHERE next_turn_at IS NOT NULL").none? }
+    times = database.exec("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND data_type LIKE 'timestamp%'")
+    times.group_by { it["table_name"] }.each do |table, columns|
+      database.exec "UPDATE #{table} SET #{columns.map { "#{it["column_name"]} = #{it["column_name"]} - interval '1 day'" }.join(", ")}"
+    end
+  ensure
+    database&.close
+  end
+
   private
     # Each command leads a process group, so what it forks, as the job workers, ends with it.
     def start(*command)
@@ -82,9 +95,13 @@ class RunningPostie
       false
     end
 
-    def drop_databases
+    def connect_to(database)
       user, password = [ DATABASE_SERVER.user, DATABASE_SERVER.password ].map { it && URI.decode_uri_component(it) }
-      connection = PG.connect({ host: DATABASE_SERVER.hostname, port: DATABASE_SERVER.port || 5433, user:, password:, dbname: "postgres", gssencmode: "disable" }.compact) # The port of config/database.yml
+      PG.connect({ host: DATABASE_SERVER.hostname, port: DATABASE_SERVER.port || 5433, user:, password:, dbname: database, gssencmode: "disable" }.compact) # The port of config/database.yml
+    end
+
+    def drop_databases
+      connection = connect_to("postgres")
       [ @name, "#{@name}_queue", "#{@name}_cable" ].each { connection.exec "DROP DATABASE IF EXISTS #{it} WITH (FORCE)" }
     ensure
       connection&.close
