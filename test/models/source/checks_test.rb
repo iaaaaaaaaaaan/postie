@@ -86,7 +86,7 @@ class Source::ChecksTest < ActiveSupport::TestCase
     @source.update!(signature_check: "asana")
     body = '{"events":[{"action":"added","resource":{}}]}'
     refusal = @source.receive(Webhook.new(headers: { "x-hook-signature" => OpenSSL::HMAC.hexdigest("SHA256", "first", body) }, body:))
-    assert_equal "postie has no secret to check x-hook-signature with yet. Make the webhook in Asana again, and postie takes its secret.", refusal.reason
+    assert_equal "postie had no secret to check x-hook-signature with. Make the webhook in Asana again, and postie takes its secret.", refusal.words
 
     @source.receive(hook_secret("first"))
 

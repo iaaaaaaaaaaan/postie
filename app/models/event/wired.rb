@@ -55,10 +55,11 @@ module Event::Wired
   end
 
   # Why no delivery of it is there, as the name of a state. Nobody can tell whether an event arrived after its connection was
-  # deleted, also when that happened while this event was read.
+  # deleted, also when that happened while this event was read. A connection that was made after it could not take it, unless a
+  # person sent it later.
   def undelivered_state
     if held_back? then :repeat
-    elsif deliveries.any? || source.lost_connection_at&.after?(created_at) then :connection_deleted
+    elsif deliveries.any? || source.lost_connections.any? { it.overlap?(created_at..[ stored_at, updated_at ].compact.max) } then :connection_deleted
     elsif source.connections.any? then :before_connection
     else :not_connected
     end

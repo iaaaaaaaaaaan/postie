@@ -127,6 +127,13 @@ module SourcesHelper
     safe_join [ url_check.note, " The check came ", time_ago(url_check.created_at), ", and postie answered #{url_check.status}." ]
   end
 
+  # Why postie refused it, and what to do about that for as long as its source has no secret.
+  def refusal_in_words(refused_request)
+    source = refused_request.source
+
+    [ refused_request.reason, *(source.checker.secret_advice if refused_request.status == 401 && source.admits == :nothing) ].join(" ")
+  end
+
   # What to do about it, where its reason does not say that.
   def refusal_advice(refused_request)
     return "It was a check of the URL, not a webhook." if refused_request.check_of

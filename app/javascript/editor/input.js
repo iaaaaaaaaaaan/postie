@@ -5,7 +5,7 @@ import { tooLarge } from "editor/kinds"
 import { best, rows } from "editor/examples"
 
 const MARKS = {
-  send: [ "sent", "Sends" ],
+  send: [ "sends", "Sends" ],
   skip: [ "skipped", "Skips" ],
   error: [ "failed", "Fails" ]
 }

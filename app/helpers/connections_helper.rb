@@ -9,11 +9,11 @@ module ConnectionsHelper
   end
 
   # Why the deliveries of a connection wait, with how many wait, or nil when none has to. The words leave out what its label has
-  # counted beside them.
-  def hold_status(connection, backlog, counted: true)
+  # counted beside them, and the last answer of its destination where that stands there already.
+  def hold_status(connection, backlog, counted: true, answered: false)
     hold = connection.wait(backlog, retrying: retries(connection)) or return
 
-    { status: hold, label: status_label(hold, held_count(backlog)), words: hold_in_words(hold, connection, backlog, counted:) }
+    { status: hold, label: status_label(hold, held_count(backlog)), words: hold_in_words(hold, connection, backlog, counted:, answered:) }
   end
 
   # The list also says which connection reads a field that is gone. The page of a connection has an alert for that.
@@ -137,9 +137,9 @@ module ConnectionsHelper
       safe_join [ *time, (", in one message with the rest of its burst" if delivery.bundle_at && delivery.connection.bundles?), "." ]
     end
 
-    def hold_in_words(hold, connection, backlog, counted:)
+    def hold_in_words(hold, connection, backlog, counted:, answered:)
       destination, count = connection.destination, number_with_delimiter(backlog.count)
-      last_answer = "Last answer #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
+      last_answer = "Last answer #{destination.last_answer.delete_suffix(".")}." if destination.last_answer && !answered
 
       case hold
       when :paused

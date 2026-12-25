@@ -169,7 +169,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     {
       ".flow-text > .flow-pill { margin-block: 0 }" => /flow-pill.* 0(\.\d)?px from one of .*flow-pill/,
       ".flow-between { padding-block: 0 }" => /flow-node.* 0px from one of .*flow-add/,
-      ".flow-send { border: 0 }" => /badge.* "Sent" is a state between the steps/,
+      ".flow-send { border: 0 }" => /badge.* "Sends this event" is a state between the steps/,
       ".page-header > .actions { gap: 4px }" => /button.* 4px from one of .*button/,
       ".editor-pane-header { min-block-size: 0; padding-block: 4px }" => /editor-pane-header.* 5px from one of .*tabs/,
       ".flow-node { padding-inline: 8px }" => /flow-node.* has a padding of 8px beside its border at the right and left, use --inset-8/,
@@ -898,7 +898,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     find(".editor-event", text: "push").click
     assert_selector ".flow-mark-ok", count: 1
-    assert_selector ".flow-send", text: "Sent"
+    assert_selector ".flow-send", text: "Sends this event"
     assert_selector ".output-status", text: "Send · push ##{push.id}"
     assert_selector ".output-message-body", text: "#{push.payload["pusher"]["name"]} pushed to main"
 

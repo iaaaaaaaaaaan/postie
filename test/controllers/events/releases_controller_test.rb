@@ -87,6 +87,37 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item", /Not sent\s+Arrived before its connection\s+A connection sends what comes after it was made\.\s+Send it now\z/
   end
 
+  test "an event that is older than the connection that was deleted cannot have arrived there, unless a person sent it" do
+    event = @source.receive(Webhook.new(body: "{}"))
+    travel 1.minute
+    connect = ->(source) { Connection.create!(source:, destination: destinations(:deploys), transform: sending("Hello")) }
+    state = -> { Event.find(event.id).undelivered_state }
+
+    # One of another source goes along with their destination, and says nothing of this event.
+    travel_to(1.hour.ago) { connect[sources(:shop)] }
+    connect[@source]
+    Current.set(actor: users(:one)) { destinations(:deploys).destroy! }
+    assert_equal :not_connected, state.call
+
+    late = Connection.create!(source: @source, destination: Destination::Slack.create!(name: "late", webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello"))
+    assert_equal :before_connection, state.call
+    post event_release_path(event)
+    travel 1.minute
+    Current.set(actor: users(:one)) { late.destroy! }
+    assert_equal :connection_deleted, state.call
+  end
+
+  test "an event may have arrived at a deleted connection that is older than the change log" do
+    old = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
+    Change.delete_all
+    travel 1.minute
+    event = @source.receive(Webhook.new(body: "{}"))
+    travel 1.minute
+    Current.set(actor: users(:one)) { old.destination.destroy! }
+
+    assert_equal :connection_deleted, Event.find(event.id).undelivered_state
+  end
+
   test "a repeat that a person sent anyway goes again once its connection was deleted" do
     connect = -> { Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello")) }
     old = connect.call

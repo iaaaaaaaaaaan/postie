@@ -68,11 +68,12 @@ class Source < ApplicationRecord
     "Its next webhook would say again what sends to it." if name == "kind" && side.value.nil?
   end
 
-  # When a connection was last deleted that had been at this source, or nil. The deliveries of its events went with it, and only
-  # the change log still knows, also of a connection that somebody moved to another source before.
-  def lost_connection_at
-    Source.find_lost_connections [ self ] unless defined? @lost_connection_at
-    @lost_connection_at
+  # From when until when each connection was there that had been at this source and is deleted. The deliveries of its events went
+  # with it, and only the change log still knows, also of one that somebody moved to another source before. One that is older than
+  # the log has no beginning.
+  def lost_connections
+    Source.find_lost_connections [ self ] unless defined? @lost_connections
+    @lost_connections
   end
 
   # Reads that for all of these at once.
@@ -80,13 +81,19 @@ class Source < ApplicationRecord
     return if sources.empty?
 
     places = sources.map(&:change_place).uniq
-    connections = Change.at_each(places).where(subject_type: "Connection").distinct.pluck("place", :subject_id).group_by(&:first).transform_values { |rows| rows.map { "connection:#{it.last}" } }
-    last = Change.gone.at_each(places + connections.values.flatten).group("place").maximum(:updated_at)
+    known = Change.at_each(places).where(subject_type: "Connection").distinct.pluck("place", :subject_id).group_by(&:first).transform_values { |rows| rows.map { "connection:#{it.last}" } }
+    lost = Change.gone.at_each(places + known.values.flatten).distinct.pluck(:places, :updated_at)
+      .flat_map { |places, at| places.grep(/\Aconnection:/).map { [ it, places, at ] } }
+    made = Change.created.at_each(lost.map(&:first)).pluck("place", :created_at).to_h
 
-    sources.each { it.lost_connection_at = last.values_at(it.change_place, *connections[it.change_place]).compact.max }
+    # A destination takes the connections of all its sources along. Where the log knows one of them, it knows its source.
+    sources.each do |source|
+      here = lost.select { |connection, places, _| known[source.change_place]&.include?(connection) || (made[connection].nil? && places.include?(source.change_place)) }
+      source.lost_connections = here.map { |connection, _, at| made[connection]..at }
+    end
   end
 
-  attr_writer :lost_connection_at
+  attr_writer :lost_connections
 
   # What sends to the source, or nil until its first webhook says so.
   def sender

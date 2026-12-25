@@ -9,7 +9,7 @@ A service sends a webhook by POSTing JSON, form fields, or plain text to the URL
 - `events-log` keeps the URL and the JSON out of the server log.
 - `events-show` has the name of the event as its title, then what became of it, its payload and its headers, with when postie stored it and answered, in the time zone of the browser. [The wire](./wire.md) drives that.
 - `events-large` shows the first 128 KB of a larger payload, and has the whole payload as a download.
-- `events-deliveries` shows what became of the messages of an event, or why there is none. One whose connection was deleted may have arrived, so **Send it now…** asks first. [Connections](./connections.md) covers it.
+- `events-deliveries` shows what became of the messages of an event, or why there is none. One that a deleted connection can have taken may have arrived, so **Send it now…** asks first. [Connections](./connections.md) covers it.
 - `events-kept` keeps an event for 90 days, sent or not. Every hour, postie deletes the older ones with their deliveries, and the link to one of them, such as **View** in an old message, says so.
 - `events-old-address` leads from `/events`, the address that the list had, to the wire.
 

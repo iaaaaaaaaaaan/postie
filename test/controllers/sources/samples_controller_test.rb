@@ -66,6 +66,6 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
 
     post source_samples_path(@source)
 
-    assert_match(/\Apostie answered 401 to the sample\. postie has no secret to check x-shopify-hmac-sha256 with yet\./, flash[:alert])
+    assert_match(/\Apostie answered 401 to the sample\. postie had no secret to check x-shopify-hmac-sha256 with\. Paste /, flash[:alert])
   end
 end

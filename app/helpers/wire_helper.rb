@@ -360,7 +360,7 @@ module WireHelper
     elsif wire.range
       { title: "No event in this time.", action: ui_button("Any time", href: root_path(wire.with(range: nil)), data: { turbo_action: "replace" }) }
     elsif wire.attention?
-      { title: "Nothing needs you.", body: "Every delivery here was delivered or skipped.",
+      { title: "No event here is in trouble.", body: "What fails or waits for another try shows up here.",
         action: ui_button("Show every event", href: root_path(wire.with(attention: nil)), data: { turbo_action: "replace" }) }
     elsif wire.before
       { title: "There is no older event.", body: "postie keeps an event for #{Event::KEPT_FOR.inspect}." }

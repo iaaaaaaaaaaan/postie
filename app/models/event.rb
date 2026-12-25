@@ -63,9 +63,10 @@ class Event < ApplicationRecord
   end
 
   # Sends an event that has no delivery, because it came before its source had a connection or lost the one that it had. Not
-  # one that is there already, or on its way. Returns how many connections took it.
+  # one that is there already, or on its way. Keeps when, for the deliveries go with their connection. Returns how many
+  # connections took it.
   def send_late
-    with_lock { held_back? || deliveries.exists? ? 0 : deliver_later }
+    with_lock { held_back? || deliveries.exists? ? 0 : deliver_later.tap { |sent| touch if sent.positive? } }
   end
 
   # What a transform reads. The editor gets the same JSON as the server.

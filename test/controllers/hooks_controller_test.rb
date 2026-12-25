@@ -103,6 +103,14 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a webhook that came before the secret is refused, and the answer says what to do" do
+    @source.update!(signature_check: "stripe")
+
+    send_webhook "{}"
+
+    assert_refused :unauthorized, "postie had no secret to check stripe-signature with. Paste the endpoint's signing secret in the signature check of this source.\n"
+  end
+
   test "a body of another type is refused" do
     send_webhook "<a/>", "CONTENT_TYPE" => "application/xml"
 

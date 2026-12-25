@@ -128,9 +128,11 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".line .badge", false
     assert_select "a[href=?]", new_connection_path(source_id: @source), "Connect it"
 
-    connect(@source, "deploys").destroy!
+    connection = connect(@source, "deploys")
+    @source.receive(Webhook.new(body: "{}"))
+    connection.destroy!
     get source_path(@source)
-    assert_equal [ "Connection deleted" ], css_select(".line .badge").map(&:text).uniq
+    assert_equal [ "Connection deleted", "Not connected" ], css_select(".line .badge").map(&:text).uniq
     assert_select "a", "Connect it"
 
     @source.delete_later

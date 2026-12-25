@@ -80,7 +80,8 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
     refusal = @source.receive(@source.sample(Source::Kind.find("stripe")))
 
-    assert_equal [ 401, "postie has no secret to check stripe-signature with yet. Paste the endpoint's signing secret in the signature check of this source." ], refusal.to_h.values
+    assert_equal [ 401, "postie had no secret to check stripe-signature with. Paste the endpoint's signing secret in the signature check of this source." ], [ refusal.status, refusal.words ]
+    assert_equal "postie had no secret to check stripe-signature with.", @source.refused_requests.sole.reason
   end
 
   test "an old signature is refused, and a person can still let the request in" do
@@ -88,7 +89,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
     @source.paste_signing_secret("whsec_test")
     webhook = travel_to(6.minutes.ago) { @source.sample(Source::Kind.find("stripe")) }
 
-    assert_equal [ 401, "The signature is more than 5 minutes old." ], @source.receive(webhook).to_h.values
+    assert_equal [ 401, "The signature is more than 5 minutes old." ], @source.receive(webhook).then { [ it.status, it.reason ] }
     assert @source.refused_requests.sole.passes
   end
 

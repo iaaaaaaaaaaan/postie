@@ -16,9 +16,9 @@ class HooksController < ActionController::Metal
       in Source::Handshake::Answer(status:, body:, headers: answered)
         headers.merge!(answered)
         reply status:, body:
-      in Source::Intake::Refusal(status:, reason:)
+      in Source::Intake::Refusal(status:) => refusal
         headers["allow"] = "POST" if status == 405
-        reply status:, body: "#{reason}\n"
+        reply status:, body: "#{refusal.words}\n"
       end
     else
       reply status: :not_found, body: "No source has this URL.\n"
