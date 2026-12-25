@@ -75,12 +75,13 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
   test "only a deletion that happened after an event came speaks of its deliveries" do
     connect = -> { Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello")) }
     Current.set(actor: users(:one)) { connect.call.destroy! }
-    event = travel(1.minute) { @source.receive(Webhook.new(body: "{}")) }
+    travel 1.minute
+    event = @source.receive(Webhook.new(body: "{}"))
+    travel 1.minute
     taken_back = connect.call
     Current.set(actor: users(:one)) { taken_back.delete_later }
     Change::Undo.new(Change.last, by: users(:one)).run
 
-    travel 2.minutes
     get event_path(event)
 
     assert_select ".list-item", /Not sent\s+Arrived before its connection\s+A connection sends what comes after it was made\.\s+Send it now\z/
