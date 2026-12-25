@@ -1,8 +1,8 @@
-<%# locals: (source:) -%>
+<%# locals: (source:, trigger:) -%>
 <%= render "ui/dialog",
       id: "delete-source",
       title: "Delete #{source.name}?",
-      trigger: delete_button(source),
+      trigger:,
       action: ui_button("Delete source", href: source_path(source), method: :delete, variant: :danger) do %>
   <% if source.watch %>
     <p>This also deletes its connections and all of its events. postie does not look at the URL again.</p>

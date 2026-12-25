@@ -2,53 +2,41 @@
 <% last_look, *earlier = watch.looks.newest_first.limit(5).to_a %>
 <% content_for :title, @source.name %>
 <%= shows dom_id(@source) %>
-<%= render "ui/page_header", title: @source.name, actions: safe_join([
-      ui_button("Send the newest item", href: watch_newest_item_path(watch), method: :post),
-      ui_button("Edit", href: edit_watch_path(watch)),
-      render("sources/delete_dialog", source: @source)
-    ]) %>
-<%= render "changes/here", thing: @source %>
+<%= render "sources/header", source: @source, last_event: @events.first, failing: watch.failing? %>
+<%= render "changes/here", thing: @source, only_going: true %>
 
-<%= render "ui/panel", title: "Watched URL", actions: ui_button("Check now", href: watch_look_path(watch), method: :post, size: :sm) do %>
-  <div class="stack">
-    <%# Not at the top of the page, or the buttons would move from under the pointer. %>
-    <% if watch.failing? || flash[:checked] %>
-      <div role="status">
-        <% if watch.failing? %>
-          <%= render "ui/alert", tone: :danger, title: "postie cannot read this URL.", body: "#{last_look.note} #{what_comes_after_failure watch, last_look}" %>
-        <% else %>
-          <%= render "ui/alert", tone: :success, title: last_look.note %>
-        <% end %>
-      </div>
-    <% end %>
-    <%= render "ui/code_block", title: "URL", code: watch.url %>
-    <%= render "ui/attributes", items: {
-          "State" => ui_status(watch_status(watch)),
-          "Checked" => how_often(watch, last_look),
-          time_label("Last check") => last_look ? received_at(last_look) : "None yet",
-          time_label("Next check") => next_look(watch),
-          "Path to the items" => watch.items_path,
-          "Path to the id" => watch.id_path
-        }.compact %>
-    <p>The first check only notes what is there already. After that, each new item is an event, and the connections of this source send it on. The newest item is one more event when you send it.</p>
-    <%= render "ui/disclosure", title: "What postie asks" do %>
-      <%= render "ui/code_block", title: "Request", code: Watch::Request.new(watch).to_s %>
-    <% end %>
-  </div>
-<% end %>
-
-<%= render "ui/panel", title: "Last checks", footer: (utc_note if last_look) do %>
-  <% if last_look %>
+<%= live_page :wire, class: "stack source" do %>
+  <%= render "ui/panel" do %>
     <ul class="list">
-      <% [ last_look, *earlier ].each do |look| %>
-        <%# The alert above has the reason of a failure already. %>
-        <%= render "ui/list_item", title: look_title(look), subtitle: received_at(look), status: ui_status(look.passed? ? :worked : :failed),
-              body: (look.note unless watch.failing? && look.note == last_look.note) %>
+      <%= render "ui/list_item", id: dom_id(watch), title: tag.h2("Watched URL"), status: ui_status(watch_status(watch)), data: WireHelper::STEADY_ROW,
+            body: tag.code(watch.url), actions: ui_button("Check now", href: watch_look_path(watch), method: :post) do %>
+        <%# Below the button, or it would move from under the finger that pressed it. %>
+        <% if watch.failing? || flash[:checked] %>
+          <%= tag.p last_look.note, role: "status", data: { turbo_temporary: (true unless watch.failing?) } %>
+        <% end %>
+        <p class="note"><%= checks_in_words watch, last_look %></p>
+        <%= render "ui/disclosure", title: "What postie asks for, and what becomes of it", id: dom_id(watch, :request) do %>
+          <div class="stack">
+            <p>The first check only notes what is there already. After that, each new item is an event, and the connections of this source send it on. The newest item is one more event when you send it.</p>
+            <%= render "ui/code_block", title: "Request", code: Watch::Request.new(watch).to_s %>
+            <%= render "ui/attributes", items: { "Path to the items" => watch.items_path, "Path to the id" => watch.id_path }.compact if watch.paths? %>
+          </div>
+        <% end %>
       <% end %>
     </ul>
-  <% else %>
-    <p>postie has not checked the URL yet.</p>
   <% end %>
-<% end %>
 
-<%= render "sources/events", source: @source, events: @events, hint: "The next new item at the URL becomes an event." %>
+  <% checks = capture do %>
+    <%= render "ui/panel" do %>
+      <ul class="list">
+        <%= render "ui/list_item", id: dom_id(watch, :checks), title: tag.h2("Last checks"), body: ("postie has not checked the URL yet." unless last_look), data: { live_target: "row" } do %>
+          <%= render "sources/checks", checks: [ last_look, *earlier ].map { |look| [ look.created_at, look.passed? ? :worked : :failed, look_in_words(look, last_look) ] } if last_look %>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+  <%= checks if watch.failing? %>
+  <%= render "sources/events", source: @source, events: @events %>
+  <%= checks unless watch.failing? %>
+  <%= tag.p utc_note, class: "note" if utc_note %>
+<% end %>

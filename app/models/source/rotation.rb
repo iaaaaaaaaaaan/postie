@@ -46,6 +46,15 @@ module Source::Rotation
     end
   end
 
+  # Whether the sender has the secret that postie made last, as far as its last event tells. It has none that was made after that,
+  # whatever became of the old one.
+  def sender_has_secret?
+    last = last_from_sender
+    return false if last.nil? || last.old_secret_id || last.signature_check != signature_check
+
+    Change.updated.where(subject: self, created_at: last.created_at..).none? { |change| change.aspects.any? { it.name == "signing_secret" } }
+  end
+
   private
     def retire(credential, keep)
       retired_credentials.create!(works_until: keep.from_now, **credential) if keep && credential.values.all?

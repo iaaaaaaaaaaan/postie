@@ -22,6 +22,7 @@ class NoticesTest < ApplicationSystemTestCase
 
     visit source_path(sources(:github))
     top = top_of_page
+    find("summary", text: "More for github").click
     click_on "Send a sample"
     assert_selector "#flash-notice", text: /\ASent a sample\. It is event \d+\.\z/
     assert_equal top, top_of_page, "it comes below the title"
@@ -50,7 +51,8 @@ class NoticesTest < ApplicationSystemTestCase
 
     visit source_path(meta)
     click_on "Send Meta's check"
-    assert_first_screen has: "Sent Meta's check. postie answered 200.", lacks: "Sent from this page."
+    assert_text "The check came just now, and postie answered 200."
+    assert_equal "inset(50%)", find("#flash-notice", visible: :all).style("clip-path")["clip-path"], "the first screen has what came of it, where the person clicked"
   end
 
   private

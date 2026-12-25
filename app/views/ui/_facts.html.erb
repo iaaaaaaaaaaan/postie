@@ -1,7 +1,8 @@
-<%# locals: (facts:) -%>
-<%# What a person knows without a label, such as a time and a size, in one line. -%>
+<%# locals: (facts:, aside: nil) -%>
+<%# What a person knows without a label, such as a time and a size, in one line. The aside is a link that steps back as they do. -%>
 <p class="facts">
   <% facts.each do |fact| %>
     <span><%= fact %></span>
   <% end %>
+  <%= tag.span aside, class: "facts-aside" if aside %>
 </p>

@@ -32,9 +32,9 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to source_path(source)
     follow_redirect!
     assert_select "[role=status]", /Created Releases/
-    assert_select ".list-item", /200 OK.*Worked\s+Found 1 item. postie will send only new ones./m
+    assert_select ".checks li", /Found 1 item. postie will send only new ones./
     assert_select "code", @site.url
-    assert_select ".attributes-item", /Checked\s+every 30 minutes/
+    assert_select ".list-item", /postie checks it every 30 minutes, the last time just now and next in 30 min\./
     assert_no_match source.token, response.body
   end
 
@@ -150,8 +150,9 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
     Watch.look_at(watch.id)
 
     get source_path(watch.source)
-    assert_select ".alert", /postie cannot read this URL.\s+postie could not connect to the server./
-    assert_select ".list-item", /No answer.*Failed/m
+    assert_select ".list-item", /Watched URL\s+Cannot read it.*postie could not connect to the server\./m
+    assert_select ".checks li", /No answer/
+    assert_select ".page-header .button-primary", "Edit"
     assert_equal 1, response.body.scan("postie could not connect to the server.").size
     get sources_path
     assert_select ".list-item", /Releases\s+Watched URL\s+Cannot read it/
@@ -163,13 +164,11 @@ class WatchesControllerTest < ActionDispatch::IntegrationTest
 
     Watch.look_at(watch.id)
     get source_path(watch.source)
-    assert_select ".alert", /postie tries again with the next check\./
-    assert_select ".attributes-item", /Checked\s+every 15 minutes\z/
+    assert_select ".list-item .note", "postie checks it every 15 minutes, the last time just now and next in 15 min."
 
     Watch.look_at(watch.id)
     get source_path(watch.source)
-    assert_select ".alert", /postie waits longer than usual before the next check\./
-    assert_select ".attributes-item", /Checked\s+every 15 minutes while it works/
+    assert_select ".list-item .note", "postie checks it every 15 minutes while it works, the last time just now and next in 30 min."
   end
 
   test "the page of an event of an item says where it comes from, without headers" do

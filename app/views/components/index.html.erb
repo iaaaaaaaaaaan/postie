@@ -6,9 +6,13 @@
   <%= render "ui/page_header", title: "Components", actions: ui_button("Open the event explorer", href: components_explorer_path) %>
 
   <%= render "components/section", title: "Page header" do %>
-    <p>The title of a page is the name of its thing, and stands at one place on every page. What tells the thing apart is beside it, and what else is known in a line below. Where the way back is above it, the title is lower by that line.</p>
+    <p>The title of a page is the name of its thing, and stands at one place on every page. What tells the thing apart is beside it, and what else is known in a line below, with the way to its changes at the end. The buttons stay beside the first line of a long name. Where the way back is above it, the title is lower by that line.</p>
     <%= render "ui/page_header", level: :h3, title: "High latency", detail: "eu-west-1", back: ui_back("Back to the wire", href: components_explorer_path), facts: [ link_to("Monitoring", components_explorer_path), "2026-12-24 18:02:31", "66 Bytes", "Event 34" ] %>
     <%= render "ui/page_header", level: :h3, title: long_text, detail: long_url, facts: [ link_to(long_text, components_explorer_path), "Event 35" ], actions: ui_button("Edit") %>
+    <%= render "ui/page_header", level: :h3, title: "GitHub", facts: [ "Last event 6 h ago" ], aside: link_to("URL replaced 59 min ago by Mina Park", components_explorer_path), actions: safe_join([
+          render("ui/menu", title: "More for GitHub", more: true, align: :end, class: "narrow-only", items: [ { label: "Edit", href: components_explorer_path }, { label: "Delete" } ]),
+          ui_button("Delete", variant: :ghost, class: "wide-only"), ui_button("Edit", class: "wide-only")
+        ]) %>
   <% end %>
 
   <%= render "components/section", title: "Buttons" do %>
@@ -108,7 +112,7 @@
   <% end %>
 
   <%= render "components/section", title: "Rows" do %>
-    <p>A state stands right after the name, whether or not the row has a button. The buttons end the row, and the one that matters most is the last. On a phone they are under the words. Where a person repairs first, the buttons have one order at every width: to repair, to send, and dots for the rest. What needs a person on the wire has a larger name.</p>
+    <p>A state stands right after the name, whether or not the row has a button. The buttons end the row, and the one that matters most is the last. On a phone they are under the words. Where a person repairs first, the buttons have one order at every width: to repair, to send, and dots for the rest. What needs a person on the wire has a larger name, and so has each part of the page of a source. There, what a person takes to another service has its button to copy it, and Change opens what a person seldom needs.</p>
     <%= render "components/rows", long_text:, long_url: %>
   <% end %>
 

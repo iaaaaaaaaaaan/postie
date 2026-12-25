@@ -22,6 +22,14 @@
     }
   }
 
+  /* Under the words of its row there, where Copy begins the line and what it says ends it. */
+  @media (width < 768px) {
+    .list-actions > .copy {
+      flex-flow: row-reverse wrap;
+      justify-content: flex-end;
+    }
+  }
+
   @media (scripting: none) {
     .copy-button {
       display: none;

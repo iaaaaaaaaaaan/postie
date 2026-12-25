@@ -1,0 +1,8 @@
+<%# locals: (title:, value:, note: nil, lead: false, other: nil) -%>
+<%# A row of a list with a value that a person takes to another service, such as a URL or a secret. `other` is what else they can
+    do with it, and in the block is what else there is to know. -%>
+<%= render "ui/list_item", title: tag.h2(title), body: tag.code(value, data: { clipboard_target: "source" }), note:,
+      actions: render("ui/copy", of: "the #{title.downcase_first}", size: :md, variant: lead ? :primary : :secondary) { other },
+      data: { controller: "clipboard", action: "turbo:before-cache@window->clipboard#clear" } do %>
+  <%= yield %>
+<% end %>

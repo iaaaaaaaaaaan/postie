@@ -55,7 +55,7 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
         assert_equal zone.nil?, css_select(".panel-footer").text.include?("Times are UTC.")
 
         get source_path(@github)
-        assert_select ".list-item", /The old URL works until #{works_until}\./
+        assert_select ".list-item", /Old URL\s+Quiet\s+Works until #{works_until}\./
 
         RetiredCredential.last.destroy!
         get changes_path

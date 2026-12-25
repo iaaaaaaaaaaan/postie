@@ -14,11 +14,10 @@ class StylesheetsTest < ActiveSupport::TestCase
   NO_LOOK = /\A(0|none|inherit|transparent)\z/
 
   # How often the stylesheet of a page still decides how something looks. A number only falls.
-  LOOKS_OF_PAGES = { "changes.css" => 4, "editor.css" => 81, "gallery.css" => 2, "signed_out.css" => 1, "wire.css" => 33 }
+  LOOKS_OF_PAGES = { "changes.css" => 4, "editor.css" => 81, "gallery.css" => 2, "signed_out.css" => 1, "wire.css" => 31 }
 
   # A page is made of the classes in these: rows, words, boxes, fields, and how they stand. All others in ui/ belong to a component.
   FOR_PAGES = %w[ actions base form link list stack surface text tone ].map { "ui/#{it}.css" }
-  FOR_CELLS = %w[ log-clip ] # A page puts it on what it gives to a row of the log table.
 
   # The components, the gallery, the frame of every page, and the script that makes the components of the editor.
   DRAWN_IN = %r{\Aapp/(views/(ui|components|layouts)/|helpers/ui_helper\.rb|javascript/editor/dom\.js)}
@@ -56,7 +55,7 @@ class StylesheetsTest < ActiveSupport::TestCase
   end
 
   test "a class of a component is written by the component alone" do
-    owned = STYLESHEETS.select { it.file.start_with?("ui/") && !it.file.in?(FOR_PAGES) }.flat_map(&:classes) - STYLESHEETS.select { it.file.in?(FOR_PAGES) }.flat_map(&:classes) - FOR_CELLS
+    owned = STYLESHEETS.select { it.file.start_with?("ui/") && !it.file.in?(FOR_PAGES) }.flat_map(&:classes) - STYLESHEETS.select { it.file.in?(FOR_PAGES) }.flat_map(&:classes)
     pages = Rails.root.glob("app/{views,helpers,javascript}/**/*.{erb,rb,js}").index_by { it.relative_path_from(Rails.root).to_s }.reject { |name, _| name.match?(DRAWN_IN) }
 
     by_hand = pages.flat_map do |name, file|

@@ -20,7 +20,7 @@ class ArrivalsTest < ApplicationSystemTestCase
       @source.receive(Webhook.new(request_method: "HEAD"))
       visit source_path(@source)
       assert_text "Trello seems to check this URL."
-      assert_design "source #{label}, with checks of its URL"
+      assert_design "source #{label}, with checks of its URL", lacking: [ "controls", "scroll regions" ]
 
       body = URI.encode_www_form(AccountSid: "AC1", MessageSid: "SM#{"1" * 60}", From: "+14155550100", Body: "Is my order on its way? " * 10)
       _, repeat = Array.new(2) { @source.receive(Webhook.new(headers: { "content-type" => "application/x-www-form-urlencoded" }, body:)) }

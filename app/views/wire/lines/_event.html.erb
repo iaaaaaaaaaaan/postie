@@ -1,4 +1,5 @@
-<%# locals: (event:, chosen: nil) -%>
+<%# locals: (event:, chosen: nil, at_source: false, ends: true) -%>
+<%# On the page of its source, the name of that is said already, and maybe also that nothing takes it. -%>
 <li class="<%= token_list "line", "line-choice": chosen %>" id="<%= dom_id event, :line %>" data-live-target="line">
   <% if chosen %>
     <label class="line-pick">
@@ -9,8 +10,12 @@
     <%= shown_time event.created_at, :second, class: "note line-time" %>
     <span class="line-bead"><%= ui_mark line_status(event) %></span>
     <span class="note line-words">
-      <strong><%= event.source.name %></strong>
-      <span><%= event.summary.title %></span>
+      <% if at_source %>
+        <strong><%= event.summary.title %></strong>
+      <% else %>
+        <strong><%= event.source.name %></strong>
+        <span><%= event.summary.title %></span>
+      <% end %>
       <% if event.summary.detail %>
         <span class="line-detail"><%= event.summary.detail %></span>
       <% end %>
@@ -20,11 +25,13 @@
     </span>
   <% end %>
 
-  <ul class="line-ends">
-    <%= render partial: "wire/delivery", collection: event.current_deliveries %>
-    <% if event.current_deliveries.empty? %>
-      <% state = event.undelivered_state %>
-      <li class="line-end"><%= ui_status state, ("A repeat, not sent again" if state == :repeat) %></li>
-    <% end %>
-  </ul>
+  <% if ends %>
+    <ul class="line-ends">
+      <%= render partial: "wire/delivery", collection: event.current_deliveries %>
+      <% if event.current_deliveries.empty? %>
+        <% state = event.undelivered_state %>
+        <li class="line-end"><%= ui_status state, ("A repeat, not sent again" if state == :repeat) %></li>
+      <% end %>
+    </ul>
+  <% end %>
 </li>

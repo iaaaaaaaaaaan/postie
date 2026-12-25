@@ -385,16 +385,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "show in its Turbo Frame has the frame without the nav" do
-    event = create_event
-    frame = ActionView::RecordIdentifier.dom_id(event)
-
-    get event_path(event), headers: { "Turbo-Frame" => frame }
-
-    assert_select "turbo-frame##{frame}"
-    assert_select "nav", false
-  end
-
   test "show without deliveries says so" do
     get event_path(create_event)
 

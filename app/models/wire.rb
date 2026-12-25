@@ -15,6 +15,17 @@ class Wire
       "EXISTS (SELECT 1 FROM connections WHERE connections.source_id = sources.id) AS connected")
   end
 
+  # The newest events of one source, as the wire has them.
+  def self.newest_of(source, count)
+    drawn source.events.newest_first.limit(count)
+  end
+
+  # What a line needs of its event.
+  def self.drawn(events)
+    events.described.includes(source: :connections, deliveries: [ :last_attempt, :resent_by, connection: :destination ]).select(&:source)
+      .tap { |events| Source.find_lost_connections events.select { it.current_deliveries.empty? }.map(&:source) }
+  end
+
   def initialize(source: nil, cause: nil, find: nil, range: nil, attention: nil, choose: nil, before: nil, limit: nil, newest: nil)
     @source = source
     @cause = cause
@@ -77,9 +88,7 @@ class Wire
 
   private
     def found
-      @found ||= events.described.newest_first.limit(limit + 1)
-        .includes(source: :connections, deliveries: [ :last_attempt, :resent_by, connection: :destination ]).select(&:source)
-        .tap { |events| Source.find_lost_connections events.select { it.current_deliveries.empty? }.map(&:source) }
+      @found ||= Wire.drawn(events.newest_first.limit(limit + 1))
     end
 
     def matching

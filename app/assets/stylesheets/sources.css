@@ -1,0 +1,77 @@
+/* The page of a source, and of a URL that postie watches. */
+@layer components {
+  /* As wide as its URL and its words need, with the buttons near them. */
+  .shell-main:has(> .source) {
+    grid-template-columns: minmax(0, var(--space-768));
+  }
+
+  .source .list-body {
+    max-inline-size: calc(var(--space-480) + var(--space-160));
+  }
+
+  .source .list-details > form {
+    margin-block: var(--space-12) var(--space-4);
+  }
+
+  .source .list-details > .alert {
+    margin-block-start: var(--space-8);
+  }
+
+  @media (width < 768px) {
+    /* One button stays beside the title of a list of events, as far from the edge of the box as two borders are at least. */
+    .source .list-item:has(> .list-actions > :only-child):has(> .list-details > .lines) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      .list-head {
+        align-self: center;
+      }
+
+      .list-actions {
+        grid-area: 1 / 2;
+        margin-block: calc(var(--space-8) * -1);
+      }
+    }
+
+    .source .list-actions + .list-details > p:first-child {
+      margin-block-start: var(--space-8);
+    }
+  }
+
+  /* Several old URLs, a line and its dots each. */
+  .old-ones {
+    display: grid;
+    gap: var(--gap-part);
+
+    & > li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--gap-group);
+    }
+
+    /* The dots end where the buttons of other rows do. */
+    .menu {
+      margin-inline-end: calc((var(--control-md) - var(--space-16)) / -2 - 2px);
+    }
+  }
+
+  /* When postie or a sender checked a URL, how that went, and what came of it. */
+  .checks {
+    display: grid;
+    grid-template-columns: minmax(calc(var(--space-56) + var(--space-16)), max-content) var(--space-24) minmax(0, 1fr);
+    gap: var(--gap-part) var(--gap-item);
+
+    & > li {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
+      align-items: baseline;
+    }
+
+    /* On the first line of the words. */
+    .mark {
+      place-self: start center;
+      margin-block-start: calc((var(--line-md) - var(--space-16)) / 2);
+    }
+  }
+}

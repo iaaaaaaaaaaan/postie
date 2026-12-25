@@ -1,45 +1,23 @@
-<%# locals: (source:) -%>
+<%# locals: (source:, lead:) -%>
 <% checker = source.checker %>
-<%= render "ui/panel", title: "Signature check" do %>
-  <div class="stack">
-    <%= form_with model: source, url: source_signature_check_path(source), class: "form-narrow" do |form| %>
-      <%= form.select :signature_check, signature_check_options(source), label: "Check each webhook", hint: signature_check_warning(source) %>
-      <%= form.submit "Save", variant: :secondary %>
-    <% end %>
-
-    <% if checker && source.signing_secret.nil? %>
-      <%= render "ui/alert", tone: :warning, title: "postie has no secret yet.",
-            body: "#{checker.secret_advice} Until then postie answers 401 to every webhook, and keeps the request." %>
-    <% elsif checker %>
-      <p>postie answers 401 to a webhook whose <code><%= checker.signature.header %></code> does not match. It makes no event, and keeps the request for 7 days.</p>
-    <% end %>
-
-    <% if checker&.brings_secret? %>
-      <% if source.signing_secret %>
+<% needs_secret = source.admits == :nothing %>
+<%= render "ui/list_item", id: dom_id(source, :signature_check), title: tag.h2("Signature check"), data: WireHelper::STEADY_ROW,
+      status: ui_status(needs_secret ? :needs_secret : checker ? :on : :off), body: signature_check_in_words(source) do %>
+  <%= render "sources/signing_secret_form", source:, lead: true if lead %>
+  <%= render "ui/disclosure", title: lead ? "Change the check" : "Change", id: dom_id(source, :change_signature_check), button: true do %>
+    <div class="stack">
+      <%= form_with model: source, url: source_signature_check_path(source), class: "form-narrow" do |form| %>
+        <%= form.select :signature_check, signature_check_options(source), label: "Check each webhook", hint: signature_check_warning(source) %>
+        <%= form.submit "Save", variant: :secondary %>
+      <% end %>
+      <% if source.signing_secret && checker.brings_secret? %>
         <p>postie has the secret from the check of the URL, and takes no other one. To take the secret of another webhook, turn the signature check off first.</p>
+      <% elsif source.signing_secret %>
+        <%= render "sources/signing_secret_form", source:, lead: false %>
       <% end %>
-    <% elsif checker&.makes_secret? %>
-      <%= render "sources/signing_secret_form", source:, name: checker.secret_name.upcase_first, hint: checker.secret_hint %>
-    <% elsif checker %>
-      <% if source.signing_secret_made? %>
-        <%= render "ui/code_block", title: "Secret", code: source.signing_secret %>
-        <p><%= checker.secret_hint %></p>
-        <%= render "ui/disclosure", title: "Replace the secret" do %>
-          <%= form_with url: source_signing_secret_path(source), method: :post, class: "form-narrow" do |form| %>
-            <%= render "sources/keep_field", thing: "secret", namespace: "made" %>
-            <%= form.submit "Make a new secret", variant: :secondary %>
-          <% end %>
-        <% end %>
+      <% if source.signing_secret %>
+        <div><%= ui_button "Send one with a wrong signature", href: source_samples_path(source, kind: checker.key, forged: true), method: :post %></div>
       <% end %>
-      <%= render "ui/disclosure", title: "The sender has a secret already", open: !source.signing_secret_made? do %>
-        <%= render "sources/signing_secret_form", source:, name: "Secret of the sender", hint: nil %>
-      <% end %>
-    <% end %>
-
-    <%= render "sources/old_credentials", old_credentials: source.retired_credentials.working.secrets %>
-
-    <% if source.signing_secret %>
-      <div><%= ui_button "Send one with a wrong signature", href: source_samples_path(source, kind: checker.key, forged: true), method: :post %></div>
-    <% end %>
-  </div>
+    </div>
+  <% end %>
 <% end %>

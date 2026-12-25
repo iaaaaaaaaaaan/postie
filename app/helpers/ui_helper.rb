@@ -95,6 +95,7 @@ module UiHelper
     passes: { label: "Passes", look: :calm, tone: :success, icon: :check_circle },
     passed: { label: "Passed", look: :calm, tone: :success, icon: :check_circle },
     signature_checked: { label: "Signature checked", look: :calm, tone: :success, icon: :check_circle },
+    on: { label: "On", look: :calm, tone: :success, icon: :check_circle },
     active: { label: "Active", look: :calm, tone: :success, icon: :check_circle },
     saved: { label: "Saved", look: :calm, tone: :success, icon: :check_circle },
 
@@ -111,6 +112,7 @@ module UiHelper
     not_connected: { label: "Not connected", look: :calm, tone: :neutral, icon: :minus_circle },
     before_connection: { label: "Arrived before its connection", look: :calm, tone: :neutral, icon: :minus_circle },
     connection_deleted: { label: "Connection deleted", look: :calm, tone: :neutral, icon: :minus_circle },
+    off: { label: "Off", look: :calm, tone: :neutral, icon: :minus_circle },
     dismissed: { label: "Not needed", look: :calm, tone: :neutral, icon: :check },
     quiet: { label: "Quiet", look: :calm, tone: :neutral, icon: :clock },
     owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
@@ -191,6 +193,11 @@ module UiHelper
   def ui_status(name, words = nil)
     STATUSES.fetch(name.to_sym) => { label:, look:, tone:, icon: }
     tag.span safe_join([ ui_icon(icon), words || label ]), class: [ "badge", "badge-#{look}", TONES.dig(tone, :class) ]
+  end
+
+  # What a person should know before they press, in a line of its own.
+  def ui_warning(words)
+    tag.span safe_join([ ui_icon(:alert), tag.span(words) ]), class: "warning tone-warning"
   end
 
   # The same where there is only room for its icon, which has the words as its name.

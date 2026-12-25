@@ -248,7 +248,7 @@ class Source::Kind
       names: ->(webhook) { [ webhook.fields["object"], webhook.dig("entry", 0, "changes", 0, "field") ] },
       receipt: OK,
       handshake: Source::Handshake.new(
-        says: "Meta checks this URL with a GET request that has a challenge and the verify token. postie sends the challenge back only when the token is the one below.",
+        says: "Meta checks this URL with a GET request that has a challenge and the verify token. postie sends the challenge back only when the token is that of this source.",
         asks: ->(webhook) { webhook.request_method == "GET" && webhook.query["hub.mode"] == "subscribe" },
         answers: ->(webhook, source) {
           if ActiveSupport::SecurityUtils.secure_compare(webhook.query["hub.verify_token"].to_s, source.verify_token)

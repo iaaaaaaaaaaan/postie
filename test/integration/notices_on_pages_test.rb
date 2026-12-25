@@ -21,20 +21,22 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
   end
 
   test "the page of a source shows what is new or other there" do
-    assert_shown("Created web shop.", /web shop.*Added by one@example\.com now/) { post sources_path(source: { name: "web shop", kind: "github" }) }
-    assert_shown("Saved web store.", /web store.*Renamed by one@example\.com now/) { patch source_path(Source.last, source: { name: "web store", kind: "github" }) }
-    assert_shown("Saved web store.", /Kind changed by one@example\.com now/) { patch source_path(Source.last, source: { name: "web store", kind: "trello" }) }
-    assert_shown("Replaced the URL of github. The old one works for 1 day more.", /URL replaced by one@example\.com now.*The old URL works until/) { patch source_token_path(@github), params: { keep: "day" } }
-    assert_shown("The old URL stopped working.", /Old URL stopped by one@example\.com now/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
+    assert_shown("Created web shop.", /web shop.*Added just now by one@example\.com/) { post sources_path(source: { name: "web shop", kind: "github" }) }
+    assert_shown("Saved web store.", /web store.*Renamed just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "github" }) }
+    assert_shown("Saved web store.", /Kind changed just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "trello" }) }
+    assert_shown("Replaced the URL of github. The old one works for 1 day more.", /URL replaced just now by one@example\.com.*Old URL.*Works until/) { patch source_token_path(@github), params: { keep: "day" } }
+    assert_shown("The old URL stopped working.", /Old URL stopped just now by one@example\.com/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
 
-    assert_shown("postie checks signatures now.", /Signature checks turned on by one@example\.com now/) { patch source_signature_check_path(@github), params: { source: { signature_check: "github" } } }
-    assert_shown("Made a new secret. The old one works for 1 day more.", /Signing secret replaced by one@example\.com now/) { post source_signing_secret_path(@github), params: { keep: "day" } }
-    assert_shown("The old secret stopped working.", /Old secret stopped by one@example\.com now/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
-    assert_shown("postie does not check signatures now.", /Signature checks turned off by one@example\.com now/) { patch source_signature_check_path(@github), params: { source: { signature_check: "" } } }
+    assert_shown("postie checks signatures now.", /Signature checks turned on just now by one@example\.com/) { patch source_signature_check_path(@github), params: { source: { signature_check: "github" } } }
+    assert_shown("Made a new secret. The old one works for 1 day more.", /Signing secret replaced just now by one@example\.com/) { post source_signing_secret_path(@github), params: { keep: "day" } }
+    assert_shown("The old secret stopped working.", /Old secret stopped just now by one@example\.com/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
+    assert_shown("postie does not check signatures now.", /Signature checks turned off just now by one@example\.com/) { patch source_signature_check_path(@github), params: { source: { signature_check: "" } } }
 
     shop = sources(:shop).tap { it.update!(signature_check: "stripe") }
-    assert_shown("Saved the secret.", /Signing secret saved by one@example\.com now/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "whsec_1" } } }
-    assert_shown("Saved the secret. The old one stopped working.", /Signing secret replaced by one@example\.com now/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "whsec_2" }, keep: "none" } }
+    assert_shown("Saved the secret.", /Signing secret saved just now by one@example\.com/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "whsec_1" } } }
+    assert_shown("Saved the secret. The old one stopped working.", /Signing secret replaced just now by one@example\.com/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "whsec_2" }, keep: "none" } }
+
+    assert_shown("Sent Trello's check. postie answered 200.", /URL check.*Passed.*The check came just now, and postie answered 200\./) { post source_url_checks_path(Source.create!(name: "Board", kind: "trello")) }
 
     assert_undo_shown shop, source_path(shop)
   end
@@ -47,7 +49,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice("Replaced the signing secret of orders.") { patch destination_signing_secret_path(orders) }
   end
 
-  test "the page of a source does not show at once what came in, what went out, what was refused and what a check got, so the notice does" do
+  test "the page of a source does not show at once what came in, what went out and what was refused, so the notice does" do
     @github.update!(signature_check: "github")
     @github.receive(Webhook.new(body: "{}"))
 
@@ -59,14 +61,13 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice(/\ASent event \d+ to 1 connection\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }
     connect(@github, "ops")
     assert_notice(/\ASent event \d+ to 2 connections\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }
-    assert_notice("Sent Trello's check. postie answered 200.") { post source_url_checks_path(Source.create!(name: "Board", kind: "trello")) }
   end
 
   test "the page of a watched URL shows its setup, and not at once the event of its newest item" do
     site = start_endpoint { [ 200, {}, [ [ { id: 1, title: "Deploy 1" } ].to_json ] ] }
 
-    assert_shown("Created Releases.", /Releases.*Added by one@example\.com now/) { post watches_path, params: { watch: { name: "Releases", url: site.url, every: "30", sign_in: "none" } } }
-    assert_shown("Saved Releases.", /Time between checks changed by one@example\.com now/) { patch watch_path(Watch.sole), params: { watch: { every: "15" } } }
+    assert_shown("Created Releases.", /Releases.*Added just now by one@example\.com/) { post watches_path, params: { watch: { name: "Releases", url: site.url, every: "30", sign_in: "none" } } }
+    assert_shown("Saved Releases.", /Time between checks changed just now by one@example\.com/) { patch watch_path(Watch.sole), params: { watch: { every: "15" } } }
     assert_notice(/\AMade an event of the newest item\. It is event \d+\.\z/) { post watch_newest_item_path(Watch.sole) }
     assert_undo_shown Watch.sole.source, source_path(Watch.sole.source)
   end
@@ -243,7 +244,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
       assert_select "[id^=flash-]:not(.visually-hidden)", false
     end
 
-    def assert_undo_shown(thing, page, expected = /“Deleted by .+” undone by one@example\.com now/)
+    def assert_undo_shown(thing, page, expected = /“Deleted by .+” undone (by one@example\.com now|just now by one@example\.com)/)
       thing.delete_later
       assert_shown("#{thing.name} stays, and lost nothing.", expected) { post change_undo_path(Change.last), headers: from(page) }
       assert_equal page, path

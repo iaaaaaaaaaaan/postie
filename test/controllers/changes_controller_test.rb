@@ -56,11 +56,11 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       assert_select ".last-change", false
     end
 
-    [ source_path(@source), edit_destination_path(@destination) ].each do |path|
+    { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(@destination) => "Message changed by one@example.com now · GitHub main to deploys" }.each do |path, words|
       get path
 
-      link = css_select(".last-change").sole
-      assert_equal "Message changed by one@example.com now · GitHub main to deploys", link.text.squish
+      link = css_select(".facts-aside a, .last-change").sole
+      assert_equal words, link.text.squish
       get link["href"]
       assert_select ".change", minimum: 1
     end
@@ -153,10 +153,10 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     Current.set(actor: users(:two)) { Change::Undo.new(Change.last, by: users(:two)).run }
 
     get source_path(@source)
-    assert_select ".last-change", "“Renamed by one@example.com” undone by two@example.com now"
+    assert_select ".facts-aside a", "“Renamed by one@example.com” undone just now by two@example.com"
     Change.first.delete
     get source_path(@source)
-    assert_select ".last-change", "A change undone by two@example.com now"
+    assert_select ".facts-aside a", "A change undone just now by two@example.com"
   end
 
   test "the pages of something that is gone lead to who deleted it" do

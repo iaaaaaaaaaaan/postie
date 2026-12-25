@@ -6,11 +6,7 @@
       back: ui_back("Back to the wire", id: "back-to-wire", href: back_to_wire_path, data: { turbo_permanent: true, controller: "back", action: "turbo:click->back#follow" }) %>
 <%# Why a delivery waits is up to its destination and its connection, and the wire hears of those. %>
 <%= live_page (@event.ordered_deliveries.any?(&:pending?) ? :wire : @event), id: dom_id(@event, :live), class: "stack event" do %>
-  <%= turbo_frame_tag @event, target: "_top", class: "stack" do %>
-    <%# In a row of a table, where the page has no header. %>
-    <%= render "ui/facts", facts: event_facts(@event) if turbo_frame_request? %>
-    <%= render "events/deliveries", event: @event %>
-    <%= render "events/payload", event: @event %>
-    <%= render "events/headers", event: @event %>
-  <% end %>
+  <%= render "events/deliveries", event: @event %>
+  <%= render "events/payload", event: @event %>
+  <%= render "events/headers", event: @event %>
 <% end %>

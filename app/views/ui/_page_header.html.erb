@@ -1,4 +1,4 @@
-<%# locals: (title:, level: :h1, detail: nil, back: nil, note: nil, status: false, facts: nil, words: nil, actions: nil) -%>
+<%# locals: (title:, level: :h1, detail: nil, back: nil, note: nil, status: false, facts: nil, aside: nil, words: nil, actions: nil) -%>
 <%# The detail tells a thing apart from others of its name. The way back stands above the title, and what else is known in a
     line below it. The note is a few words that change beside the title, such as when the last event came. The status is for a
     thing that can be in trouble, and nil while it is not. Its buttons stay on the line of its name, however long that is, and
@@ -19,10 +19,10 @@
   <% else %>
     <%= heading %>
   <% end %>
-  <%= render("ui/facts", facts:) if facts %>
   <% if actions %>
     <div class="actions"><%= actions %></div>
   <% end %>
+  <%= render("ui/facts", facts:, aside:) if facts %>
   <% if words %>
     <div class="page-header-words"><%= words %></div>
   <% end %>

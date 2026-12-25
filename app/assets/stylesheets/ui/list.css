@@ -10,16 +10,17 @@
     /* Between the edge of a button and that of the name beside it. */
     --beside-button: calc((var(--control-md) - var(--name)) / 2);
     --below-words: var(--beside-button);
+    --above: var(--space-12);
 
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     align-items: start;
     gap: var(--gap-part) var(--gap-section);
-    padding-block: var(--space-12);
+    padding-block: var(--above) var(--space-12);
 
     &:first-child {
-      padding-block-start: 0;
+      --above: 0;
     }
 
     &:last-child {
@@ -36,7 +37,7 @@
     }
 
     /* A row that is news of its own. */
-    &:has(h3) {
+    &:has(.list-title > :is(h2, h3)) {
       --name: var(--line-lg);
       --below-words: var(--space-8);
 
@@ -56,7 +57,7 @@
   .list-title {
     font-weight: 600;
 
-    h3 {
+    :is(h2, h3) {
       font-size: var(--text-lg);
       line-height: var(--line-lg);
     }
@@ -116,12 +117,12 @@
     }
   }
 
-  .list-item:has(h3) .list-body {
+  .list-item:has(.list-title > :is(h2, h3)) .list-body {
     max-inline-size: var(--space-768);
   }
 
   /* In a row that is news of its own, and in one with buttons and dots, the buttons have one order at every width. */
-  .list-item:is(:has(h3), :has(.list-actions > .menu:not(:only-child))) .list-actions {
+  .list-item:is(:has(.list-title > :is(h2, h3)), :has(.list-actions > .menu:not(:only-child))) .list-actions {
     flex-flow: row wrap;
     align-items: start;
     justify-content: start;
@@ -151,7 +152,7 @@
 
   /* A menu is so small that it stays beside the name, and takes no more room there than the name. */
   @media (width < 768px) {
-    .list-item:has(.list-actions > .menu:only-child) {
+    .list-item:has(.list-actions > .menu:only-child, .list-actions > .dialog-host:only-child > .menu) {
       grid-template-columns: minmax(0, 1fr) auto;
 
       .list-actions {
@@ -182,7 +183,7 @@
     }
 
     /* Words that end a row are as far from its line as the name is. So is all that ends a row that is news of its own. */
-    .list-item:not(:last-child):is(:has(.list-facts), :has(.list-body):not(:has(> .list-details)), :has(h3)) {
+    .list-item:not(:last-child):is(:has(.list-facts), :has(.list-body):not(:has(> .list-details)), :has(.list-title > :is(h2, h3))) {
       padding-block-end: calc(var(--inset-12) + var(--below-words));
     }
   }

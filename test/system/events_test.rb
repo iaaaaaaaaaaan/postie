@@ -46,64 +46,24 @@ class EventsTest < ApplicationSystemTestCase
 
       visit source_path(event.source)
       assert_text "Latest events"
-      assert_design "source with events #{label}"
-
-      row = find(".log-row", text: LONG_PAYLOAD.first(20))
-      scroll_to row, align: :center # its details load once they are in view, as a person who opens them sees them
-      row.find(".log-toggle").click
-      assert_text "x-signature"
-      assert_attempts_open
-      assert_design "source with events #{label}, row expanded"
+      assert_design "source with events #{label}", lacking: [ "controls", "scroll regions" ]
     end
   end
 
-  test "an expanded row loads the event, and its links leave the row" do
+  test "the keyboard opens the earlier tries of an event" do
+    create_delivery @event, [ BUSY ] * 4, status: :delivered
     sign_in_as users(:one)
-    visit source_path(@event.source)
-    assert_no_text "x-github-event"
+    visit event_path(@event)
+    assert_selector "summary", text: "Slack answered 503", count: 1
+    assert_no_text "busy"
 
-    expand_row
-    within ".log-details" do
-      assert_text '"pusher": {'
-      assert_text "x-github-event"
-      click_on "github"
-    end
+    tab_to "3 earlier tries, the same answer"
+    page.send_keys :enter
+    assert_selector "summary", text: "Slack answered 503", count: 4
 
-    assert_no_selector ".log-details"
-    assert_current_path source_path(@event.source)
-  end
-
-  { "on its page" => -> { visit event_path(@event) }, "in its row" => -> { visit source_path(@event.source); expand_row } }.each do |place, open|
-    test "the keyboard opens the earlier tries of an event #{place}" do
-      create_delivery @event, [ BUSY ] * 4, status: :delivered
-      sign_in_as users(:one)
-      instance_exec(&open)
-      assert_selector "summary", text: "Slack answered 503", count: 1
-      assert_no_text "busy"
-
-      tab_to "3 earlier tries, the same answer"
-      page.send_keys :enter
-      assert_selector "summary", text: "Slack answered 503", count: 4
-
-      tab_to "Slack answered 503"
-      page.send_keys :enter
-      assert_text "busy"
-    end
-  end
-
-  test "a row expanded after the session ended leads to sign-in, and then to the event" do
-    sign_in_as users(:one)
-    visit source_path(@event.source)
-    Session.destroy_all
-
-    expand_row
-
-    assert_current_path new_session_path
-    fill_in "Email address", with: "one@example.com"
-    fill_in "Password", with: "password"
-    click_on "Sign in"
-    assert_current_path event_path(@event)
-    assert_text '"pusher": {'
+    tab_to "Slack answered 503"
+    page.send_keys :enter
+    assert_text "busy"
   end
 
   test "the page of an event follows its deliveries, and leaves closed what a person closed and open what they may read" do
@@ -170,9 +130,5 @@ class EventsTest < ApplicationSystemTestCase
         return if page.active_element.text.include?(text)
       end
       flunk "Tab does not reach #{text.inspect}"
-    end
-
-    def expand_row
-      find(".log-toggle[aria-expanded=false]").click
     end
 end
