@@ -35,6 +35,10 @@
 
   .field-hint {
     color: var(--color-text-muted);
+
+    .link {
+      display: flex;
+    }
   }
 
   .field-error {

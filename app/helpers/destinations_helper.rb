@@ -9,7 +9,7 @@ module DestinationsHelper
 
   # A field of the setup of a destination.
   def setup_field(form, field, autofocus: false)
-    options = { hint: field.hint, required: !field.optional, placeholder: field.placeholder }
+    options = { hint: hint_of(form.object, field), required: !field.optional, placeholder: field.placeholder }
     options = secret_options(form.object, field.name, **options) if field.secret
     options.merge!(autofocus:, autocomplete: "off", spellcheck: "false")
 
@@ -22,4 +22,12 @@ module DestinationsHelper
     when :number then form.text_field field.name, **options, class: "input-number" # as text, so postie says itself what is wrong with it
     end
   end
+
+  private
+    # The guide is in a tab of its own, because a person comes back from it with a value for this form.
+    def hint_of(destination, field)
+      return field.hint unless field.guide
+
+      safe_join([ field.hint, link_to("How to make a webhook in #{destination.who}", field.guide, class: "link", target: "_blank", rel: "noreferrer") ], " ")
+    end
 end
