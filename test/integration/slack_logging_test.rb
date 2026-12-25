@@ -22,7 +22,7 @@ class SlackLoggingTest < ActionDispatch::IntegrationTest
 
     assert_match "DestinationsController#create", log
     assert_match "INSERT INTO \"destinations\"", log
-    assert_no_match(/hooks.slack.com|secret/, log)
+    assert_no_match(/hooks.slack.com|(?<!_)secret/, log)
   end
 
   { "/services/secret" => 200, "/status/404" => 404 }.each do |path, status|

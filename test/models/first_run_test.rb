@@ -100,7 +100,7 @@ class FirstRunTest < ActiveSupport::TestCase
     late.update!(delivered_at: 1.minute.ago)
     early.update!(delivered_at: 2.minutes.ago)
 
-    assert_equal early, FirstRun.new.message
+    assert_equal early, FirstRun.new.delivery
   end
 
   test "a first message that did not arrive is stuck, and one that waits for its first try is not" do
@@ -136,6 +136,28 @@ class FirstRunTest < ActiveSupport::TestCase
     connection.destination.delete_later
 
     assert_equal [ connection, event ], [ first_run.connection, first_run.event ]
+  end
+
+  test "what is deleted while the first run is read is in all of it or in nothing of it" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    connection = connect(source)
+    receive_event(source, { connection => :failed })
+    whole = [ :message, "GitHub to deploys", "GitHub", 404 ]
+
+    { connection => [ :place, nil, "GitHub", nil ], connection.destination => [ :place, nil, "GitHub", nil ], source => [ :source, nil, nil, nil ] }.each do |thing, rest|
+      read = []
+      (0..queries_of { FirstRun.new }).each do |number|
+        ActiveRecord::Base.transaction(requires_new: true) do
+          ActiveRecord::Base.lease_connection.materialize_transactions
+          before_query(number, -> { thing.class.where(id: thing.id).delete_all }) do
+            read << FirstRun.new.then { [ it.step, it.connection&.name, it.event&.source&.name, it.delivery&.last_attempt&.response_code ] }
+          end
+          raise ActiveRecord::Rollback
+        end
+      end
+
+      assert_equal [ rest, whole ], read.uniq, thing.name
+    end
   end
 
   private

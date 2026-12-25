@@ -1,7 +1,7 @@
 <% connection, event = first_run.connection, first_run.event %>
 <% source, destination = connection.source, connection.destination %>
-<% answer, meaning = answer_in_parts(first_run.message) %>
-<%= render layout: "wire/guide", locals: { title: "#{destination.name} has your first message", news: answer, says: [ event, first_run.message ], source:, done: 4, there: :taken } do %>
+<% answer, meaning = answer_in_parts(first_run.delivery) %>
+<%= render layout: "wire/guide", locals: { title: "#{destination.name} has your first message", news: answer, says: [ event, first_run.delivery ], source:, done: 4, there: :taken } do %>
   <% if meaning.present? || first_run.goes_on? %>
     <p><%= meaning %> <% if first_run.goes_on? %>Each new event from <strong><%= source.name %></strong> goes there by itself from now on.<% end %></p>
   <% end %>

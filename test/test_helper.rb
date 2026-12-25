@@ -85,5 +85,20 @@ module ActiveSupport
       ActiveSupport::Notifications.subscribed(->(*, payload) { queries += 1 unless payload[:name] == "SCHEMA" }, "sql.active_record", &)
       queries
     end
+
+    # The first query has the number 0.
+    def before_query(number, action, &)
+      as_starts("sql.active_record", ->(payload) { action.call if payload[:name] != "SCHEMA" && (number -= 1) == -1 }, &)
+    end
+
+    def as_starts(event, action)
+      listener = Object.new
+      listener.define_singleton_method(:start) { |_name, _id, payload| action.call(payload) }
+      listener.define_singleton_method(:finish) { |*| }
+      subscriber = ActiveSupport::Notifications.subscribe(event, listener)
+      yield
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
   end
 end
