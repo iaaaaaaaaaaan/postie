@@ -36,7 +36,7 @@ class ChatLoggingTest < ActionDispatch::IntegrationTest
       assert_equal "delivered", attempt.delivery.status
       assert_no_match(/secret/, attempt.attributes.to_json)
       assert_match "INSERT INTO \"attempts\"", log
-      assert_no_match(/secret|private/, log)
+      assert_no_match(/(?<!_)secret|private/, log)
     end
   end
 

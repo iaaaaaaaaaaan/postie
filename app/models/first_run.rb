@@ -7,56 +7,29 @@ class FirstRun
 
   # What is still missing: a :source, its first :event, a :place for that event, or the :message itself. The first message
   # is :done for a while, and then the first run is :over.
-  def step
-    @step ||=
-      if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) || sources.exists?(created_at: ...Event::KEPT_FOR.ago) then :over
-      elsif message then :done
-      elsif sources.none? then :source
-      elsif connection.nil? then newest_id ? :place : :event
-      elsif events.none? then :event
-      else :message
-      end
+  attr_reader :step
+
+  # The first message that its destination took, or else the newest delivery. Without one, no event has come since there is a
+  # connection.
+  attr_reader :delivery
+  attr_reader :connection
+
+  # What the next step is about: the event of the delivery, or else the newest one that can go out.
+  attr_reader :event
+
+  # Reads the step together with all that its scene speaks of. What is deleted meanwhile takes along what belongs to it, and then
+  # another step can be true, so all is read again. Not from the query cache of the request, which would say the same each time.
+  def initialize
+    ActiveRecord::Base.uncached { @step = read until step }
   end
 
   def over?
     step == :over
   end
 
-  # The first message that its destination took.
-  def message
-    return @message if defined?(@message)
-
-    @message = Delivery.delivered.order(:delivered_at).first
-  end
-
-  # The newest delivery, taken or not. Without one, no event has come since there is a connection.
-  def delivery
-    return @delivery if defined?(@delivery)
-
-    @delivery = Delivery.where(connection: connections).order(:id).last
-  end
-
   # A message that its destination did not take, so a person has to change the connection or the destination.
   def stuck?
     step == :message && delivery.present? && delivery.state.in?(%i[ failed retrying skipped ])
-  end
-
-  def connection
-    return @connection if defined?(@connection)
-
-    @connection = (message || delivery)&.connection || connections.order(:id).last
-  end
-
-  # What the next step is about: the event of the delivery, or else the newest one that can go out.
-  def event
-    @event ||=
-      if sent = message || delivery
-        Event.described.find(sent.event_id)
-      elsif connection
-        events.described.newest_first.find_by(source_id: connection.source_id)
-      else
-        Event.described.find_by(id: newest_id)
-      end
   end
 
   # Whether new events go on to where the first one went, which may be about to be deleted.
@@ -65,18 +38,39 @@ class FirstRun
   end
 
   private
+    # The step, or nil when something that it is about went meanwhile.
+    def read
+      return :over if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) || sources.exists?(created_at: ...Event::KEPT_FOR.ago)
+
+      @delivery = deliveries.delivered.order(:delivered_at).first || deliveries.where(connection: connections).order(:id).last
+      @connection = delivery ? delivery.connection : connections.includes(:source, :destination).order(:id).last
+      @event = find_event
+      return if torn?
+
+      if delivery&.delivered? then :done
+      elsif event then connection ? :message : :place
+      elsif sources.none? then :source
+      elsif connection && events.exists? then :message
+      else :event
+      end
+    end
+
+    # After all else of a delivery, since that goes with its event.
+    def find_event
+      if delivery then Event.described.includes(:source).find_by(id: delivery.event_id)
+      elsif connection then events.find_by(source_id: connection.source_id)
+      else events.first
+      end
+    end
+
+    def torn?
+      (connection && !connection.ends?) || (event && !event.source) || (delivery && !(connection && event))
+    end
+
+    def deliveries = Delivery.includes(:last_attempt, connection: %i[ source destination ])
+
     # What is about to be deleted is gone already for the first run: nothing should count on it.
     def sources = Source.staying
     def connections = Connection.staying
-
-    def events
-      Event.where(source: sources)
-    end
-
-    # Read once, so that the step and its page speak of one event.
-    def newest_id
-      return @newest_id if defined?(@newest_id)
-
-      @newest_id = events.newest_first.pick(:id)
-    end
+    def events = Event.described.includes(:source).where(source: sources).newest_first
 end

@@ -285,6 +285,23 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", /push from github is here.*Where should it go\?/m
   end
 
+  test "a first run whose event is deleted while its page is read shows its scene, or else the step that is true then" do
+    receive_event(@github, { connect(@github) => :failed })
+    get root_path
+    titles = []
+
+    queries_of { get root_path }.times do |number|
+      ActiveRecord::Base.transaction(requires_new: true) do
+        ActiveRecord::Base.lease_connection.materialize_transactions
+        before_query(number, -> { Event.delete_all }) { get root_path }
+        titles << css_select("h1").text
+        raise ActiveRecord::Rollback
+      end
+    end
+
+    assert_equal [ "Send a webhook here", "deploys did not take the message" ], titles.uniq
+  end
+
   test "the wire says that the first message arrived, for an hour" do
     connection = connect(@github)
     event = receive_event(@github, { connection => :delivered })
@@ -1008,20 +1025,5 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     # The page has chosen what it shows by then.
     def as_partial_starts(partial, action, &)
       as_starts("render_partial.action_view", ->(payload) { action.call if payload[:identifier].include?(partial) }, &)
-    end
-
-    # The first query has the number 0.
-    def before_query(number, action, &)
-      as_starts("sql.active_record", ->(payload) { action.call if payload[:name] != "SCHEMA" && (number -= 1) == -1 }, &)
-    end
-
-    def as_starts(event, action)
-      listener = Object.new
-      listener.define_singleton_method(:start) { |_name, _id, payload| action.call(payload) }
-      listener.define_singleton_method(:finish) { |*| }
-      subscriber = ActiveSupport::Notifications.subscribe(event, listener)
-      yield
-    ensure
-      ActiveSupport::Notifications.unsubscribe(subscriber)
     end
 end
