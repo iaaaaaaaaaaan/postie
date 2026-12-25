@@ -318,7 +318,7 @@
 
   // Only what keeps a row under the pointer of a person sets one, see live_controller.js and steady_controller.js, and what
   // measures where the list of events in the editor ends, see editor/input.js.
-  const HOLDS = { ":is(.list-item, .change)[data-controller~=steady]": [ "min-block-size" ], "[data-controller~=live]": [ "min-block-size", "margin-block-start" ], ".editor-input": [ "--events" ] }
+  const HOLDS = { ":is(.list-item, .change):is([data-controller~=steady], [data-live-target~=row])": [ "min-block-size" ], "[data-controller~=live]": [ "min-block-size", "margin-block-start" ], ".editor-input": [ "--events" ] }
   for (const element of visible("[style]")) {
     const holds = Object.entries(HOLDS).flatMap(([ selector, names ]) => element.matches(selector) ? names : [])
     const names = [...element.style].filter(name => !holds.includes(name))

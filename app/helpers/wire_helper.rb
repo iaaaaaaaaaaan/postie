@@ -9,7 +9,6 @@ module WireHelper
       turbo:before-stream-render@document->live#hear
       visibilitychange@document->live#look
       turbo:submit-start@document->live#leave
-      turbo:submit-end@document->live#stay
       turbo:visit@document->live#leave
       turbo:load@document->live#arrive
       turbo:before-fetch-request@document->live#reach

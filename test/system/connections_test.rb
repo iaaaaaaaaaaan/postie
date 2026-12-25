@@ -428,15 +428,32 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Saved not yet"
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
 
-    # An error page, such as that of a server that restarts, leaves the head as it is.
-    execute_script "Object.assign(arguments[0].form, { method: 'get', action: '/500.html' })", find_button("Resume")
-    find_button("Resume").send_keys :enter
+    # An error page, such as that of a server that restarts, leaves the head as it is. In one step, since a page that reads itself
+    # again gives the form its own address back.
+    execute_script "Object.assign(arguments[0].form, { method: 'get', action: '/500.html' }); arguments[0].click()", find_button("Resume")
     assert_text "postie did not answer. Try again."
     assert_button "Save", wait: 0
 
     click_on "Save"
     assert_text "Updated github to deploys."
     assert_equal [ sending("Saved not yet"), true ], connection.reload.then { [ it.transform, it.paused? ] }
+  end
+
+  { "first" => { pause: 0.5, save: 3 }, "last" => { pause: 5, save: 0 } }.each do |place, seconds|
+    test "a save goes on when a pause that the user pressed just before it is answered #{place}, and so does the page that it leads to" do
+      connection = connect_github(sending("Saved"))
+      sign_in_as users(:one)
+      visit edit_connection_path(connection)
+      slow = { "Connections::PausesController#create" => seconds[:pause], "ConnectionsController#update" => seconds[:save] }
+
+      as_starts "process_action.action_controller", ->(payload) { sleep slow.fetch(payload.values_at(:controller, :action).join("#"), 0) } do
+        click_on "Pause"
+        click_on "Save"
+        assert_text "Updated github to deploys.", wait: CATCH_UP
+        read_again
+        assert_equal place == "first", connection.reload.paused?, "the next page does not wait for the pause"
+      end
+    end
   end
 
   test "the list follows what others and destinations do, after a click in it too, and keeps the focus" do
@@ -528,7 +545,8 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     connection.destroy!
 
-    Timeout.timeout(CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").any? { it.include?(changes_path) } }
+    # The page goes on to ask, for all that it knows is that this answer was not its own.
+    Timeout.timeout(2 * CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").many? { it.include?(changes_path) } }
     assert_current_path edit_connection_path(connection)
     assert_selector ".output-message-body", text: "Saved not yet"
   end
@@ -725,7 +743,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".editor-size", exact_text: size
 
     click_on "Save"
-    assert_text "Updated github to deploys."
+    assert_text "Updated github to deploys.", wait: CATCH_UP
     visit edit_connection_path(connection)
     assert_selector ".editor-size", exact_text: size
   end

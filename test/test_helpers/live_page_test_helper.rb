@@ -1,6 +1,6 @@
 module LivePageTestHelper
-  # An open page waits five times as long as it takes to load before it reads itself again. So on a busy computer, it
-  # shows a change later than Capybara waits for what a person does.
+  # An open page waits five times as long as it takes to load before it reads itself again, and a save of code runs it first, in
+  # a process of its own. So on a busy computer, both show what is new later than Capybara waits for what a person does.
   CATCH_UP = 10
 
   # The page does so when its stream connects.
