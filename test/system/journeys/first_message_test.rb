@@ -1,9 +1,9 @@
 require "application_system_test_case"
 require "test_helpers/running_postie"
 
-# What a person does with postie from start to end. It is the one test with a real postie, so only this one proves that the
-# web server, the job workers and the live stream work together. It changes and reads only what a person or a service
-# outside can, so it leaves the models alone.
+# What a person does with postie from start to end. The journeys are the tests with a real postie, so only they prove that the
+# web server, the job workers and the live stream work together. They change and read only what a person or a service
+# outside can, so they leave the models alone.
 class FirstMessageTest < ApplicationSystemTestCase
   setup do
     @postie = RunningPostie.new
