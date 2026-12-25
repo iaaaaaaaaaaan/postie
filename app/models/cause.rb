@@ -85,14 +85,18 @@ class Cause < ApplicationRecord
     place unless large? || moved? || (credential? && destination.class.sign_in)
   end
 
-  # Whether to repair comes before to send again: the next try would get the same answer. Whoever changed the place after the
-  # last failure repaired it, as far as postie can tell, and what the server had no memory for needs no other message.
+  # Whether to repair comes before to send again: the next try would get the same answer. What the server had no memory for needs
+  # no other message.
   def repair_first?
     reason.in?(LASTING) && !repaired? && !out_of_memory?
   end
 
+  # Whoever changed the place after the last failure repaired it, as far as postie can tell. Most were not, and then nothing
+  # looks at the deliveries, of which there can be many.
   def repaired?
-    Change.updated.where(subject: place).where.not(created_at: ..last_failure).any? { |change| (change.aspects.map(&:name) - NO_REPAIR).any? }
+    changed_at = Change.updated.where(subject: place, created_at: since..).newest_first.find { |change| (change.aspects.map(&:name) - NO_REPAIR).any? }&.created_at
+
+    changed_at.present? && !failed_since?(changed_at)
   end
 
   # Where its deliveries go.
@@ -150,9 +154,9 @@ class Cause < ApplicationRecord
   end
 
   private
-    # Of a delivery, or of a check, which leaves its delivery as it was.
-    def last_failure
-      [ deliveries.failed.maximum(:updated_at), checks.where.not(error: nil).maximum(:ended_at) ].compact.max
+    # A delivery, or a check, which leaves its delivery as it was.
+    def failed_since?(time)
+      checks.where.not(error: nil).exists?(ended_at: time..) || deliveries.failed.exists?(updated_at: time..)
     end
 
     def out_of_memory?

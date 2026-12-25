@@ -9,7 +9,7 @@
 <% got_it = ui_button("Got it", href: lost_fields_path(ids: changed_shape.lost.map(&:id), format: :html), method: :delete, data: { turbo_action: "replace" }) if unsettled.empty? %>
 <%# The one message that reads them has its button where every row has it, and several have each their own. %>
 <% (note, repair), *others = readers %>
-<%= render "ui/list_item", id: dom_id(source, :changed_shape), title: tag.h3(link_to(source.name, source_path(source))), status: need_status(changed_shape), data: WireHelper::NEED_ROW,
+<%= need_row changed_shape, title: link_to(source.name, source_path(source)),
       body: shape_change(unsettled.presence || changed_shape.lost), note: (note if others.empty?), actions: got_it || (repair if others.empty?) do %>
   <% if others.any? %>
     <ul class="wire-readers">

@@ -76,28 +76,42 @@ class FailuresTest < ApplicationSystemTestCase
 
     click_on "3 failed"
     assert_selector "#needs:focus", visible: :all
-    row = -> { find("#cause_#{Cause.sole.id}").evaluate_script("(({ top, height }) => [ top, height ])(this.getBoundingClientRect())").map(&:round) }
-    place = row.call
-    assert_selector ".button-primary", text: "Edit #deploys"
-    connection.destination.tap { it.webhook_url = "#{slack.url}/services/a" }.save!(validate: false)
+    find(".button-primary", text: "Edit #deploys").click
+    fill_in "Name", with: "#builds"
+    click_on "Save"
+    assert_text "Updated #builds."
+    connection.destination.reload.tap { it.webhook_url = "#{slack.url}/services/a" }.save!(validate: false)
     assert_selector ".button-primary", text: "Send all 3 again", wait: CATCH_UP
+    place = ->(row) { row.evaluate_script("(({ top, height }) => [ top, height ])(this.getBoundingClientRect())").map(&:round) }
+    first = place.(row = find("#cause_#{Cause.sole.id}"))
 
+    # Safari takes a finger beside a button that is off for one on the next button.
     button = find_button("Send all 3 again")
-    page.driver.browser.action.move_to(button.native, 4 - (button.rect.width / 2).to_i, 0).double_click.perform # beside "Edit #deploys"
-    assert_selector ".list-item", text: "postie is sending one message to #deploys."
+    button.execute_script <<~JS, find_link("Edit #builds")
+      const { x, y } = this.getBoundingClientRect(), [ next ] = arguments
+      const again = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: x + 4, clientY: y + 20 })
+      addEventListener("turbo:submit-start", () => setTimeout(() => next.dispatchEvent(again), 100), { once: true })
+    JS
+    page.driver.browser.action.move_to(button.native, 4 - (button.rect.width / 2).to_i, 0).double_click.perform
+    assert_selector ".list-item", text: "postie is sending one message to #builds."
     assert_button "Sending one…", disabled: true
 
-    perform_enqueued_jobs only: LineJob # the next turn of the line of #deploys sends the check
-    assert_selector ".list-item", text: "Sending 2 to #deploys again", wait: CATCH_UP
+    perform_enqueued_jobs only: LineJob # the next turn of the line of #builds sends the check
+    assert_selector ".list-item", text: "Sending 2 to #builds again", wait: CATCH_UP
     assert_equal 1, slack.messages.size
 
     nil until perform_enqueued_jobs.zero? # a job for each turn of the line
-    assert_selector ".list-item", text: "#deploys delivers again", wait: CATCH_UP
+    assert_selector ".list-item", text: "#builds delivers again", wait: CATCH_UP
     assert_no_selector ".shell-alarm"
-    assert_equal place, row.call, "so a second press at the same place presses nothing of the row below"
+    assert_equal first, place.(row), "so a later press at the same place presses nothing of the row below"
+    assert_text "Updated #builds."
 
-    find_button("Resume").double_click
+    # As in Safari, which gives no focus to a button that is pressed, and with a finger, which points at nothing.
+    page.driver.browser.action.move_to_location(0, 0).perform
+    last = place.(row = find(".list-item", text: "Paused"))
+    find_button("Resume").execute_script "this.click()"
     assert_selector ".list-item", text: "Resumed now."
+    assert_equal last, place.(row)
     assert_current_path root_path
   end
 

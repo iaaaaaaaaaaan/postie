@@ -100,18 +100,47 @@ module WireHelper
     [ tag.strong(answer), meaning ]
   end
 
-  # The guide of a first run speaks for its message. A row for the same failure would say it again, but one for more of them
-  # can send them all.
+  # The cause that a person chose has a row, and so has what they are at, as the page says: it tells them there what became of
+  # it, and no other row comes under their pointer.
   def wire_needs(wire, healths)
-    guided = first_run.delivery if first_run.stuck?
+    id, name, at = Rack::Utils.parse_query(request.headers["X-Wire-Row"]).values_at("id", "name", "at")
 
-    Wire::Needs.new problems: problems.reject { it.cause.id == guided&.cause_id && it.failed == 1 }, recoveries: Wire::Recovery.all(problems), watches: failing_watches,
-      healths: healths.reject { it.state == :retrying && it.trouble.retrying == 1 && it.connection.id == guided&.connection_id }, resumed: Wire::Resumed.all(healths),
-      shapes: changed_shapes, refusals: Wire::Refusal.all, chosen: wire.cause
+    needs(healths:, recoveries: Wire::Recovery.all(problems, healths), resumed: Wire::Resumed.all(healths), refusals: Wire::Refusal.all, guided: (first_run.delivery if first_run.stuck?)).tap do |needs|
+      needs.keep { need_id(it) == dom_id(wire.cause) } if wire.cause
+      needs.put(what_is_over(id, name, healths), at: at.to_i) if id.present? && needs.keep { need_id(it) == id }.empty?
+    end
   end
 
-  # A row stays under the pointer while the page reads itself again, and as high as it was after a press in it.
-  NEED_ROW = { live_target: "row", controller: "steady", action: "turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep" }.freeze
+  # One row for all that becomes of a thing.
+  def need_id(need)
+    case need
+    in Wire::Problem | Wire::Recovery then dom_id(need.cause)
+    in Watch then dom_id(need)
+    in Wire::Health | Wire::Resumed then dom_id(need.connection, :wire)
+    in Wire::ChangedShape then dom_id(need.source, :changed_shape)
+    in Wire::Refusal then dom_id(need.newest.source, :refusal)
+    in Wire::Over then need.id
+    end
+  end
+
+  # What a need is about.
+  def need_name(need)
+    case need
+    in Wire::Problem | Wire::Recovery then need.cause.place.name
+    in Watch | Wire::Over then need.name
+    in Wire::Health | Wire::Resumed then need.connection.name
+    in Wire::ChangedShape then need.source.name
+    in Wire::Refusal then need.newest.source.name
+    end
+  end
+
+  # A row stays under the pointer while the page reads itself again, and as high as it was after a press in it. The page says its
+  # name when it asks what became of it, for what it is about can be gone by then.
+  def need_row(need, title:, **options, &)
+    data = { live_target: "row", name: need_name(need), controller: "steady", action: "turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep" }
+
+    render "ui/list_item", id: need_id(need), title: tag.h3(title), status: need_status(need), data:, **options, &
+  end
 
   # Each kind of row draws itself with its own partial.
   def render_need(need, **options)
@@ -124,10 +153,11 @@ module WireHelper
     case need
     in Wire::Problem then problem_status(need)
     in Wire::Recovery then ui_status(:healthy)
+    in Wire::Over then (ui_status(need.status) if need.status)
     in Watch then ui_status(:unreadable)
-    in Wire::Health then hold_status(need.connection, need.backlog).then { ui_status(it[:status], it[:label]) }
-    in Wire::Resumed then need.health.hold ? need_status(need.health) : ui_status(need.health.state)
-    in Wire::ChangedShape then need.unsettled.any? ? ui_status(:field_gone, gone_count(need.gone)) : ui_status(:healthy)
+    in Wire::Health then hold_status(need.connection, need.backlog)&.then { ui_status(it[:status], it[:label]) } || ui_status(need.state)
+    in Wire::Resumed then need_status(need.health)
+    in Wire::ChangedShape then need.gone.any? ? ui_status(:field_gone, gone_count(need.gone)) : ui_status(:healthy)
     in Wire::Refusal then ui_status(:refused, "#{refused_count need} refused")
     end
   end
@@ -313,4 +343,31 @@ module WireHelper
       { title: "No event in the last #{Event::KEPT_FOR.inspect}.", body: "postie keeps none for longer. The next one shows up here by itself.", action: ui_button("See the sources", href: sources_path) }
     end
   end
+
+  private
+    # What there is to say where a person is, once nothing there needs somebody.
+    def what_is_over(id, name, healths)
+      kind, number = id.scan(/\A(\w+)_(\d+)\z/).first
+      over = Wire::Over.new(id:, name:, words: "Nothing here needs you any more.")
+
+      case kind
+      when "cause"
+        cause = Cause.find_by(id: number) or return over
+        cause.deliveries.dismissed.where.not(dismissed_by_id: nil).exists? ? over.with(words: "Marked as not needed.") : elsewhere(over, cause.target, healths)
+      when "wire_connection"
+        health = healths.find { it.connection.id == number.to_i } or return over
+        health.needy? ? elsewhere(over, health.connection.destination, healths) : health
+      when "changed_shape_source"
+        closed = LostField.where(connection: Connection.where(source_id: number)).exists?(closed_at: Wire::Recovery::NEWS_FOR.ago..)
+        closed ? over.with(words: "Closed. postie tells you when another field is gone.", status: :healthy) : over
+      else over
+      end
+    end
+
+    # When something at this destination needs somebody in another row: what failed there, or else what is tried again.
+    def elsewhere(over, destination, healths)
+      needs = problems.select { it.target == destination }.presence || healths.select { it.needy? && !it.connection.paused? && it.connection.destination == destination }
+
+      needs.any? ? over.with(words: safe_join([ "Another row says more: ", safe_join(needs.map { need_link(it) }, ", "), "." ])) : over
+    end
 end

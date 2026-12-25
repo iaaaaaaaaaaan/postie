@@ -14,6 +14,14 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "the guide of a first run speaks for its message that failed, and a row for the same cause comes with a second failure" do
     Delivery.delivered.delete_all
+    lone = receive_event(@github, { @deploys => :failed })
+    get root_path
+    assert_empty rows
+    assert_equal [ [ root_path(anchor: "needs"), "1 failed Show it" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
+    assert_select "#needs + .beacon h1", "#deploys did not take the message"
+
+    lone.deliveries.destroy_all
+    Cause.delete_all
     receive_event(@github, { connect(@github, "#eng") => :failed })
     receive_event(@github, { @deploys => :failed })
     get root_path
@@ -26,6 +34,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon h1", "#deploys did not take the message"
     assert_equal [ "#eng does not take what postie sends", "#deploys does not take what postie sends" ], rows.map { it.at_css("h3").text }
     assert_select ".list-item form button", "Send all 2 again"
+    assert_equal [ [], [] ], filled, "the guide has the button for what to do now"
   end
 
   test "the wire has one row for each cause, which says what happened and what to do" do
@@ -209,6 +218,9 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal causes.first(5).map { "cause_#{it.id}" }, rows.pluck("id")
     assert_select "summary", "2 more need you"
+    connect(@github, "#resumed").tap(&:pause).resume
+    get root_path
+    assert_select "summary", { text: "2 more need you" }, "what only answers needs nobody"
     assert_equal [ [ root_path(cause_id: causes.last, anchor: "cause_#{causes.last.id}"), "#team6 does not take what postie sends 1 failed" ] ],
       css_select(".wire-more li").to_a.last(1).map { [ it.at_css("a")["href"], it.text.squish ] }
 
@@ -244,14 +256,16 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "a press sends one message first, and a second press says that it runs already" do
     2.times { receive_event(@github, { @deploys => :failed }) }
+    get root_path
 
-    assert_enqueued_with(job: LineJob) { post cause_check_path(cause) } # the next turn of the line of #deploys sends it
-    assert_redirected_to root_path
+    assert_enqueued_with(job: LineJob) { post cause_check_path(cause), headers: { "Referer" => root_url(find: "x") } } # the next turn of the line of #deploys sends it
+    assert_redirected_to root_path(find: "x")
     assert_nil flash[:alert]
     follow_redirect!
     assert_select ".list-item [role=status]", "postie is sending one message to #deploys. The others follow once it arrived."
     assert_select ".list-item button[disabled] span:not([aria-hidden])", "Sending one…"
     assert_equal [ [] ], filled, "while it runs there is nothing to press"
+    assert_not_includes pressed(rows.sole), "Mark as not needed", "the check decides about them"
 
     assert_no_enqueued_jobs { post cause_check_path(cause) }
     assert_equal "A check runs already.", flash[:alert]
@@ -429,8 +443,8 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     travel 1.second
     late = receive_event(@github, { @deploys => :failed })
 
-    post cause_dismissal_path(cause), params: { failed_until: until_then }
-    assert_redirected_to root_path
+    post cause_dismissal_path(cause), params: { failed_until: until_then }, headers: { "Referer" => root_url(find: "x") }
+    assert_redirected_to root_path(find: "x")
     assert_equal "2 deliveries of #deploys no longer count as failed.", flash[:notice]
     assert_equal [ late.id ], Delivery.failed.pluck(:event_id)
 
@@ -464,6 +478,13 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "cause_#{arrived.id}", rows.sole["id"]
     assert_equal [ "Healthy", [] ], [ rows.sole.at_css(".badge").text, pressed(rows.sole) ]
     assert_equal "1 delivery that had failed arrived. Settled now.", words(rows.sole).first
+
+    again = receive_event(@github, { @deploys => :retrying })
+    get root_path
+    assert_equal [ [ "github to #deploys", "Retrying · 1 held" ] ], rows.map { [ it.at_css("h3").text, it.at_css(".badge").text ] }, "it does not deliver any more"
+    again.deliveries.destroy_all
+    get root_path
+    assert_equal [ "#deploys delivers again" ], rows.map { it.at_css("h3").text }
 
     travel 11.minutes
     get root_path

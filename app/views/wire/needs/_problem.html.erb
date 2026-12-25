@@ -15,5 +15,5 @@
   <%= render "causes/more", problem: problem if problem.failed.positive? %>
 <% end %>
 
-<%= render "ui/list_item", id: dom_id(cause), title: tag.h3(problem_title(problem)), status: need_status(problem), data: WireHelper::NEED_ROW,
+<%= need_row problem, title: problem_title(problem),
       **(problem.state == :going ? { body: tag.span(going_in_words(problem), role: "status") } : { body: problem_answer(problem), note: problem_note(problem), actions: }) %>

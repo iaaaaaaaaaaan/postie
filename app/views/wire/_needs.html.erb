@@ -2,8 +2,7 @@
 <%# Without a lead, something else on the page has the button for what to do now. -%>
 <% if needs.rows.any? %>
   <%= render "ui/panel" do %>
-    <%# The count in the navigation leads here and not to a row, which would take the focus at each click on its text. %>
-    <h2 id="needs" class="wire-needs visually-hidden" tabindex="-1">Needs you</h2>
+    <%= render "wire/needs_place" %>
     <ul class="list">
       <% needs.rows.each do |need| %>
         <%= render_need need, **({ lead: lead && need == needs.lead } if need.is_a?(Wire::Problem)) %>

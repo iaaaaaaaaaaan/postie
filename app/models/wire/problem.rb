@@ -10,14 +10,16 @@ class Wire::Problem
   # Oldest first, which no new failure changes: a row that moves takes its button from under the pointer.
   def self.all
     causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).to_a
-    counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status).count
+    counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status, :connection_id).count
+      .group_by { |(cause_id, status, _), _| [ cause_id, status ] }.transform_values { |some| some.to_h { |(*, connection_id), count| [ connection_id, count ] } }
 
-    causes.map { new(cause: it, failed: counts.fetch([ it.id, "failed" ], 0), going: counts.fetch([ it.id, "pending" ], 0)) }
+    causes.map { new(cause: it, failed: counts.fetch([ it.id, "failed" ], {}), going: counts.fetch([ it.id, "pending" ], {})) }
       .select(&:state).sort_by { it.cause.id }
   end
 
+  # Both by the ID of the connection.
   def initialize(cause:, failed:, going:)
-    @cause, @failed, @going = cause, failed, going
+    @cause, @failed, @going, @failing = cause, failed.values.sum, going.values.sum, failed.keys
   end
 
   # Nil when it is over, and the next look for such causes will settle it, or when the rest waits for a paused connection.
@@ -70,7 +72,7 @@ class Wire::Problem
 
   # When the first of those that failed came in.
   def oldest_at
-    cause.deliveries.failed.minimum(:created_at)
+    cause.deliveries.failed.order(:id).pick(:created_at)
   end
 
   def newest_attempt
@@ -85,6 +87,6 @@ class Wire::Problem
   end
 
   def connections
-    @connections ||= cause.failing_connections.to_a
+    @connections ||= Connection.where(id: @failing).includes(:source, :destination).order(:id).to_a
   end
 end

@@ -13,19 +13,25 @@
 <%= wire_page @wire do %>
   <% if waiting && staying.empty? %>
     <%= render "wire/first_source" %>
+    <%= render "wire/needs", needs: %>
   <% elsif waiting %>
     <% source = staying.find { it == @wire.source } || staying.max_by(&:id) %>
     <%= render source.watch ? "wire/first_item" : "wire/first_event", source: %>
-    <%= render "wire/needs", needs: Wire::Needs.new(watches: failing_watches, refusals: Wire::Refusal.all) %>
+    <%= render "wire/needs", needs: needs(refusals: Wire::Refusal.all) %>
   <% else %>
+    <% unless @wire.choosing? %>
+      <% healths = Wire::Health.all(troubles) %>
+      <% in_need = wire_needs(@wire, healths) %>
+    <% end %>
+    <%# The guide speaks for its message, so the count in the navigation leads to it when nothing else failed. %>
+    <%= render "wire/needs_place" if guided && in_need.rows.none? && alarm %>
     <%= render "wire/first_#{first_run.step}" if guided %>
     <%= header if guided %>
 
     <% unless @wire.choosing? %>
       <%# What needs somebody is at once in view, but not below a scene. %>
       <%= shows dom_class(Cause) unless guided %>
-      <% healths = Wire::Health.all(troubles) %>
-      <%= render "wire/needs", needs: wire_needs(@wire, healths), lead: !guided %>
+      <%= render "wire/needs", needs: in_need, lead: !guided %>
       <%= render "wire/healthy", healths:, idle: @sources.select { |source| source.events_count.positive? && !source.connected && first_run.step != :place } %>
     <% end %>
     <%= render "wire/filters", wire: @wire, sources: @sources %>

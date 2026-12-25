@@ -790,7 +790,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     delete css_select("form[action^='/lost_fields']").sole["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
     assert_redirected_to root_path(find: "x")
     assert_not_includes [ around, moved, gone, settled, silent ].map { it.reload.closed_at }, nil
-    follow_redirect!
+    follow_redirect! headers: { "X-Wire-Row" => { id: "changed_shape_source_#{@github.id}", name: "github", at: 0 }.to_query }
+    assert_equal [ [ "github", "Healthy", [ "Closed. postie tells you when another field is gone." ], [] ] ], rows, "for the person who pressed"
+    get root_path
     assert_empty rows + alarms
   end
 
@@ -830,6 +832,87 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_select "h2#needs", "Needs you"
     assert_equal [ "1 failed", "Cannot read it", "Retrying · 1 held", "2 fields gone" ], rows.map(&:second)
+  end
+
+  test "whatever state a connection is in, the navigation counts only what has a row on the wire, on every page" do
+    receive_event(@shop, { connect(@shop) => :delivered }) # past the first run
+    connection = connect(@github)
+    states = %w[ up throttled down catching_up ].product([ false, true ], [ nil, :queued, :retrying, :failed ])
+
+    counted = states.filter_map do |health, paused, outcome|
+      Delivery.where(connection:).delete_all
+      Cause.delete_all
+      receive_event(@github, { connection => outcome }.compact.presence || {})
+      connection.update_columns(paused_at: (Time.current if paused))
+      connection.destination.update_columns(health:, failing_since: (1.hour.ago if health == "down"), next_turn_at: (5.minutes.from_now unless health == "up"))
+      Cause.behind(:outage, connection.destination) if health == "down"
+
+      get users_path
+      elsewhere = alarms
+      get root_path
+      assert_equal elsewhere, alarms, "#{health}, #{"paused, " if paused}#{outcome}"
+      assert_operator rows.size, :>=, alarms.size, "#{health}, #{"paused, " if paused}#{outcome} is counted and has no row"
+      [ [ health, paused, outcome ], alarms.map(&:last).sole ] if alarms.any?
+    end
+
+    assert_equal({
+      [ "up", false, :retrying ] => "1 retrying Show it", [ "down", false, nil ] => "1 down Show it", [ "down", false, :queued ] => "1 down Show it", [ "down", false, :retrying ] => "1 retrying Show it",
+      **%w[ up throttled down catching_up ].product([ false, true ]).to_h { [ [ *it, :failed ], "1 failed Show it" ] }
+    }, counted.to_h)
+
+    # A first run that starts again, because its only sources are about to go.
+    Event.delete_all
+    connection.update_columns(paused_at: nil)
+    connection.destination.update_columns(health: "down", failing_since: 1.hour.ago)
+    Source.find_each(&:delete_later)
+    get root_path
+    assert_select ".beacon h1", "What should postie listen to?"
+    assert_equal [ [ [ root_path(anchor: "needs"), "1 down Show it" ] ], [ "github to deploys" ] ], [ alarms, rows.map(&:first) ]
+  end
+
+  test "a row tells the person who is in it what became of it, at its place, and nobody else" do
+    eng, deploys, paused = %w[ eng deploys paused ].map { connect(@github, it) }
+    receive_event(@github, { deploys => :delivered }) # past the first message
+    paused.pause
+    delivery = receive_event(@github, { eng => :retrying }).deliveries.sole
+    row = { id: "wire_connection_#{eng.id}", name: "github to eng", at: 0 }
+    get root_path
+    assert_equal [ [ "github to eng", "Retrying · 1 held" ], [ "github to paused", "Paused" ] ], rows.map { it.first(2) }
+    assert_equal row.values_at(:id, :name), css_select(".list-item").first.then { [ it["id"], it["data-name"] ] }
+
+    delivery.update!(status: :delivered, delivered_at: Time.current)
+    get root_path
+    assert_equal [ "github to paused" ], rows.map(&:first)
+    assert_equal [ [ "github to eng", "Healthy", [ "Events go out as they come." ], [] ], "github to paused" ], rows_in(row).then { [ it.first, it.last.first ] }
+
+    delivery.update!(status: :failed)
+    cause = find_cause(delivery).cause
+    failed = "eng does not take what postie sends"
+    assert_equal [ [ failed, "1 failed" ], [ "github to eng", nil ], [ "github to paused", "Paused" ] ], rows_in({ **row, at: 1 }).map { it.first(2) }
+    assert_equal [ "Another row says more: #{failed}." ], rows.second.third
+
+    row = { id: "cause_#{cause.id}", name: "eng", at: 0 }
+    cause.dismiss(by: users(:two), failed_until: Time.current)
+    assert_equal [ [ "eng", nil, [ "Marked as not needed." ], [] ], "github to paused" ], rows_in(row).then { [ it.first, it.last.first ] }
+    receive_event(@github, { eng => :retrying })
+    cause.deliveries.update_all(status: "delivered", dismissed_by_id: nil)
+    assert_equal [ "eng", nil, [ "Another row says more: github to eng." ], [] ], rows_in(row).first
+
+    gone = { id: "watch_0", name: "<Status>", at: 9 }
+    assert_equal [ "<Status>", nil, [ "Nothing here needs you any more." ], [] ], rows_in(gone).last
+  end
+
+  test "a row that a person is in stays one of the five, however many come before it" do
+    deploys, watches = connect(@github, "deploys"), 6.times.map { watching("Feed #{it}", failures: 1) }
+    receive_event(@github, { deploys => :delivered }) # past the first message
+    receive_event(@github, { deploys => :retrying })
+    get root_path
+    assert_equal watches.first(5).map(&:name), rows.map(&:first)
+
+    assert_equal [ *watches.first(4).map(&:name), "github to deploys" ], rows_in(id: "wire_connection_#{deploys.id}", name: "github to deploys", at: 4).map(&:first)
+    assert_select "summary", "2 more need you"
+    assert_equal [ *watches.first(2).map(&:name), "Gone", *watches[2, 2].map(&:name) ], rows_in(id: "watch_0", name: "Gone", at: 2).map(&:first)
+    assert_select "summary", "3 more need you"
   end
 
   test "the navigation says what is happening in each place" do
@@ -874,8 +957,14 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     # What the box says that needs a person: a name, a state, the sentences, and what can be pressed.
     def rows
       css_select(".panel:has(#needs) .list-item").map do |row|
-        [ row.at_css("h3").text, row.at_css(".badge").text, row.css(".list-body").map { it.text.squish }, row.css(".list-actions a").map { [ it.text.squish, it["href"] ] } ]
+        [ row.at_css("h3").text, row.at_css(".badge")&.text, row.css(".list-body").map { it.text.squish }, row.css(".list-actions a").map { [ it.text.squish, it["href"] ] } ]
       end
+    end
+
+    # As the page asks for them when a person is in one of them.
+    def rows_in(row)
+      get root_path, headers: { "X-Wire-Row" => row.to_query }
+      rows
     end
 
     def alarms = css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }

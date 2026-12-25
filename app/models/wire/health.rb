@@ -9,6 +9,15 @@ class Wire::Health
 
   attr_reader :connection, :bars, :trouble, :backlog
 
+  # The connections that wait for a person, or for another try. Every page counts them, so this leaves out what only the wire
+  # shows: the last hour, how much each holds, and what is paused.
+  def self.needy(troubles)
+    troubles = troubles.index_by { it.connection.id }
+
+    Connection.where(id: troubles.keys).or(Connection.where(destination: Destination.down)).includes(:source, :destination)
+      .map { new(it, [], troubles[it.id], Connection::Backlog::NONE) }.select { it.needy? && !it.connection.paused? }
+  end
+
   def self.all(troubles)
     now = Time.current
     hour = Delivery.where(created_at: (now - BARS * BAR)..)

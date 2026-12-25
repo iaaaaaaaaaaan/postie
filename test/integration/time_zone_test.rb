@@ -40,7 +40,7 @@ class TimeZoneTest < ActionDispatch::IntegrationTest
       connection = connect(@github, "#deploys")
       event, = 2.times.map { receive_event(@github, { connection => :failed }, at: Time.utc(2026, 12, 19, 18, 30)) }
       event.deliveries.sole.update!(resent_at: Time.utc(2026, 12, 19, 18, 31), resent_by: users(:one))
-      Delivery.order(:id).last.update!(created_at: Time.utc(2026, 12, 18, 12))
+      Delivery.order(:id).first.update!(created_at: Time.utc(2026, 12, 18, 12))
       @github.replace_token(keep: 7.days)
       RetiredCredential.last.update_columns(works_until: Time.utc(2026, 12, 26, 15))
 

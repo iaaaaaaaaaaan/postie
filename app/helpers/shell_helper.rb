@@ -30,18 +30,24 @@ module ShellHelper
     @changed_shapes ||= Wire::ChangedShape.all
   end
 
+  # What needs a person, a row each on the wire. The wire asks first, with what else it shows there, and then the navigation
+  # counts these same ones.
+  def needs(healths: nil, **others)
+    @needs ||= Wire::Needs.new(problems:, watches: failing_watches, healths: healths || Wire::Health.needy(troubles), shapes: changed_shapes, **others)
+  end
+
+  ALARMS = {
+    failed: { tone: :danger, icon: :x_circle }, unreadable: { tone: :danger, icon: :x_circle },
+    retrying: { tone: :warning, icon: :refresh }, down: { tone: :warning, icon: :refresh }, gone: { tone: :warning, icon: :alert }
+  }.freeze
+
   # What needs a person most, or nil. The navigation says it on top and nowhere else, and it leads to the first row of the
   # wire, which says what to do.
   def alarm
     return @alarm if defined? @alarm
 
-    @alarm = [
-      { count: troubles.sum(&:failed), word: "failed", tone: :danger, icon: :x_circle },
-      { count: failing_watches.size, word: "unreadable", tone: :danger, icon: :x_circle },
-      { count: troubles.sum(&:retrying), word: "retrying", tone: :warning, icon: :refresh },
-      { count: Destination.down.where(id: Connection.where(paused_at: nil).select(:destination_id)).count, word: "down", tone: :warning, icon: :refresh },
-      { count: gone = changed_shapes.sum { it.gone.size }, word: "#{"field".pluralize(gone)} gone", tone: :warning, icon: :alert }
-    ].find { it[:count].positive? }&.merge(href: root_path(anchor: "needs"))
+    kind, count = needs.counts.find { |_, count| count.positive? }
+    @alarm = { count:, word: (kind == :gone ? "#{"field".pluralize(count)} gone" : kind), href: root_path(anchor: "needs"), **ALARMS.fetch(kind) } if kind
   end
 
   private

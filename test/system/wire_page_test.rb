@@ -272,6 +272,37 @@ class WirePageTest < ApplicationSystemTestCase
     assert_current_path event_path(event)
   end
 
+  test "a row of what needs a person stays under their mouse, also one that rests, and says there what became of it" do
+    eng, deploys, ops = %w[ eng deploys ops ].map { connect(@github, it) }
+    receive_event(@github, { eng => :delivered }) # past the first message, whose guide would speak for the row
+    waiting = receive_event(@github, { eng => :retrying })
+    receive_event(@github, { ops => :queued }).then { ops.pause }
+    sign_in_as users(:one)
+    row = "wire_connection_#{eng.id}"
+    page.driver.browser.action.move_to(find("##{row} .button").native).perform
+    rest_mouse
+
+    assert_stays "wire_connection_#{ops.id}" do
+      waiting.deliveries.sole.update!(status: :delivered)
+      assert_selector "##{row}", text: /Healthy\s+Events go out as they come\./, wait: CATCH_UP
+    end
+
+    page.driver.browser.action.move_by(1, 1).perform
+    failure = assert_stays row do
+      receive_event(@github, { deploys => :failed }).deliveries.sole.tap { assert_selector ".list-item", text: "1 failed", wait: CATCH_UP }
+    end
+
+    page.driver.browser.action.move_to(find_link("Edit deploys").native).perform
+    read_again
+    assert_no_selector "##{row}"
+    page.execute_script "scrollTo(0, 0)"
+    page.driver.browser.action.move_to(find_link("Edit deploys").native).perform
+    assert_stays "wire_connection_#{ops.id}" do
+      failure.reload.cause.dismiss(by: users(:two), failed_until: Time.current)
+      assert_selector ".list-item", text: /deploys\s+Marked as not needed\./, wait: CATCH_UP
+    end
+  end
+
   test "a person goes back from an event to the place on the wire that they left" do
     fill_wire 70
     sign_in_as users(:one)
@@ -359,7 +390,8 @@ class WirePageTest < ApplicationSystemTestCase
   test "the navigation has one shape on every page, and room for its counts of trouble" do
     connection = connect(@github, "a connection with a long name")
     fill_wire 1280
-    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current } })
+    cause = Cause.behind(:setup, connection.destination)
+    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current, cause_id: cause.id } })
     12.times { |index| lose connection, "body.field#{index}" }
     sign_in_as users(:one)
 
@@ -452,9 +484,8 @@ class WirePageTest < ApplicationSystemTestCase
     def assert_stays(line)
       top = -> { page.evaluate_script("document.getElementById(arguments[0]).getBoundingClientRect().top", line) }
       before = top.call
-      yield
 
-      assert_in_delta before, top.call, 1
+      yield.tap { assert_in_delta before, top.call, 1 }
     end
 
     def slow_down(milliseconds)
