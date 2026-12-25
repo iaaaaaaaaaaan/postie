@@ -73,6 +73,12 @@ module ConnectionsHelper
     end
   end
 
+  # What a new connection joins, for a narrow screen, which shows one end at a time. The editor says so again for each choice.
+  def ends_in_words(connection)
+    open = %i[ source destination ].find { end_refused?(connection, it) }
+    open ? "Choose a #{open}" : connection.name
+  end
+
   def resume_label(connection, backlog)
     backlog.any? && !connection.destination.down? && !connection.destination.throttled? ? "Resume and send #{number_with_delimiter backlog.count}" : "Resume"
   end

@@ -1355,8 +1355,9 @@
   /* The button of a new connection is too long for the line of the title, so it is first in the next one. */
   @media (width < 768px) {
     .editor > .page-header {
-      & > .page-title {
-        padding-block: calc((var(--control-md) - var(--line-2xl)) / 2);
+      .page-header-name {
+        display: grid;
+        flex-basis: 100%;
       }
 
       .button-primary {

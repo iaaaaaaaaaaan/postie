@@ -443,6 +443,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
         assert_equal [ "Choose a #{name}", "" ], options_of("#connection_#{name}_id").first
         assert_select "#connection_#{name}_id option[selected]", false
         assert_select "#connection_#{name}_id_error", words
+        assert_select ".page-header .note", "Choose a #{name}" if method == :post
       end
     end
 

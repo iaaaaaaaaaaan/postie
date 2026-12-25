@@ -34,7 +34,7 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // same files the server runs, and the hidden field holds it for Save. The server runs a transform in
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
+  static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview" ]
   static values = { new: Boolean, starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
@@ -386,7 +386,14 @@ export default class extends Controller {
   renderDraft() {
     this.history.render()
     this.renderTest()
+    if (this.hasEndsTarget) this.renderEnds()
     if (this.hasFixTarget) this.fixTarget.disabled = this.reads(JSON.parse(this.fixTarget.dataset.moves))
+  }
+
+  // What a new connection joins, or the end that it still needs.
+  renderEnds() {
+    const ends = [ this.sourceTarget, this.destinationTarget ], open = ends.find(({ value }) => !value)
+    this.endsTarget.textContent = (open ? [ open ] : ends).map((end) => end.selectedOptions[0].textContent).join(" to ")
   }
 
   renderTest() {
@@ -406,6 +413,12 @@ export default class extends Controller {
       newElement.append(now.cloneNode(true))
       newElement.lastElementChild.toggleAttribute("data-over", true)
     }
+  }
+
+  // Only postie answers with a head. While it restarts, an error page comes, and the head stays as it was.
+  keepHead(event) {
+    event.preventDefault()
+    this.notice("postie did not answer. Try again.")
   }
 
   // To pause or resume draws the head of the page anew.

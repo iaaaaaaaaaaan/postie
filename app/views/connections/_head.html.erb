@@ -5,7 +5,7 @@
 <% status = connection_status(connection, backlog) %>
 <% pause = { href: connection_pause_path(connection), method: :post, aria: { label: "Pause #{connection.name}", describedby: "pause-hint" } } unless connection.paused? %>
 <% takes_focus = turbo_frame_request? %>
-<%= turbo_frame_tag connection, :head, class: "editor-head" do %>
+<%= turbo_frame_tag connection, :head, class: "editor-head", data: { action: "turbo:frame-missing->transform-editor#keepHead" } do %>
   <% actions = capture do %>
     <%= render "connections/delete_dialog", connection:, trigger: safe_join([
           render("ui/menu", title: "More for #{connection.name}", more: true, align: :end, class: "narrow-only", takes_focus: takes_focus && !connection.paused?, items: [

@@ -323,9 +323,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    click_on "Pause"
+    button = find_button("Pause").rect
+    click = -> { page.driver.browser.action.move_to_location((button.x + button.width / 2).round, (button.y + button.height / 2).round).click.perform }
+    click.call
     assert_text "New events wait here until you resume, each for up to 90 days."
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
+    click.call
+    sleep 0.3
+    assert connection.reload.paused?, "a second press at the same place resumes it"
     2.times { sources(:github).events.create!(headers: {}, body: "{}") }
     perform_enqueued_jobs
     assert_empty slack.messages
@@ -424,10 +429,17 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Saved not yet"
     click_on "Pause"
     assert_button "Resume"
+    assert_button "Send test", wait: 0 # before the page reads itself again
     assert_text "New events wait here until you resume, each for up to 90 days."
     assert connection.reload.paused?
     assert_selector ".output-message-body", text: "Saved not yet"
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
+
+    # An error page, such as that of a server that restarts, leaves the head as it is.
+    execute_script "Object.assign(arguments[0].form, { method: 'get', action: '/500.html' })", find_button("Resume")
+    find_button("Resume").send_keys :enter
+    assert_text "postie did not answer. Try again."
+    assert_button "Save", wait: 0
 
     click_on "Save"
     assert_text "Updated github to deploys."
@@ -1876,6 +1888,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit new_connection_path
     assert_selector ".editor-event[aria-current=true]"
+    assert_selector ".page-header", text: "github to deploys"
     cut = evaluate_script(<<~JS)
       (({ bottom }) => [ ...document.querySelectorAll(".editor-events .editor-event") ].map((row) => row.getBoundingClientRect())
         .filter((row) => row.top < bottom && row.bottom > bottom).map((row) => (bottom - row.top) / row.height))(document.querySelector(".editor-events").getBoundingClientRect())
@@ -1892,6 +1905,9 @@ class ConnectionsTest < ApplicationSystemTestCase
     find(".editor-event", text: "push").click
     click_on "Output"
     assert_selector ".output-status", text: "Send · push"
+    click_on "Input"
+    select "shop", from: "Source"
+    assert_selector ".page-header", text: "shop to deploys"
   end
 
   test "a phone shows the result of a test, wherever the user is" do
