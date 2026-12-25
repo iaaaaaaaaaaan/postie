@@ -177,7 +177,7 @@ class SourcesTest < ApplicationSystemTestCase
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete source"
-    assert_text "Deleting gitlab.com. Undo takes that back."
+    assert_selector "#flash-notice", text: "Deleting gitlab.com."
     assert_selector ".going", text: "gitlab.com is deleted in"
 
     travel 31.seconds

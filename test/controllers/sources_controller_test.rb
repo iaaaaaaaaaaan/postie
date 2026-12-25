@@ -329,7 +329,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     delete source_path(@source)
 
     assert_redirected_to sources_path
-    assert_equal "Deleting github. Undo takes that back.", flash[:notice]
+    assert_equal "Deleting github.", flash[:notice]
     assert_equal 2, Source.count
 
     travel 31.seconds

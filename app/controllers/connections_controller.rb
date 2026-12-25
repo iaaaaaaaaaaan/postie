@@ -41,8 +41,8 @@ class ConnectionsController < ApplicationController
   end
 
   def destroy
-    @connection.delete_later
-    redirect_to connections_path, status: :see_other, notice: "Deleting #{@connection.name}. Undo takes that back.", about: nil
+    deletion = @connection.delete_later
+    redirect_to connections_path, status: :see_other, notice: "Deleting #{@connection.name}.", about: nil, undo: deletion.id
   end
 
   private

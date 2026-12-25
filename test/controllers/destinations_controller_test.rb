@@ -352,7 +352,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     delete destination_path(@destination)
 
     assert_redirected_to destinations_path
-    assert_equal "Deleting deploys. Undo takes that back.", flash[:notice]
+    assert_equal "Deleting deploys.", flash[:notice]
     assert_equal 2, Destination.count
 
     travel 31.seconds

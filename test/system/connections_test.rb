@@ -2133,7 +2133,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete connection"
-    assert_text "Deleting shop to deploys. Undo takes that back."
+    assert_selector "#flash-notice", text: "Deleting shop to deploys."
     assert_selector ".going", text: "shop to deploys is deleted in"
 
     travel 31.seconds

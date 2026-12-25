@@ -86,9 +86,12 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice("Updated shop to deploys.") { patch connection_path(Connection.last), params: { connection: { bundle_over: "5", bundle_within: "60" } } }
 
     { @github => sources_path, @deploys => destinations_path, @connection => connections_path }.each do |thing, list|
-      assert_notice("Deleting #{thing.name}. Undo takes that back.") { delete polymorphic_path(thing) }
+      assert_notice("Deleting #{thing.name}.") { delete polymorphic_path(thing) }
       assert_equal list, path
+      assert_select "#flash-notice form[method=post][action=?] button", change_undo_path(Change.last), "Undo"
+      assert_select "#flash-notice [hidden] [data-controller=countdown]", 1, "it goes once that is too late"
       assert_notice("#{thing.name} stays, and lost nothing.") { post change_undo_path(Change.last), headers: from(list) }
+      assert_select "#flash-notice button", false
       assert_equal list, path
     end
 
@@ -251,7 +254,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
       yield
       follow_redirect!
 
-      assert_select "[id^=flash-]:not(.visually-hidden)[role=status]", words
+      assert_select "[id^=flash-]:not(.visually-hidden)[role=status] .alert-title", words
       assert_select "[id^=flash-]", 1
     end
 
