@@ -1,4 +1,4 @@
 <%# locals: (change:) -%>
-<div class="going">
+<div class="going" data-controller="steady" data-action="turbo:submit-start->steady#press">
   <%= render "ui/alert", tone: :warning, title: going_words(change), body: "Until then it works as before.", actions: undo_button(change) %>
 </div>

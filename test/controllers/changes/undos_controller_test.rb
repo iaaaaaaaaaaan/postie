@@ -109,7 +109,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
 
       { source_path(@source) => words, edit_source_path(@source) => words, edit_connection_path(connection) => words }.each do |page, expected|
         get page
-        assert_select "turbo-frame#newest-change .going" do
+        assert_select "turbo-frame#newest-change .going[data-controller=steady][data-action='turbo:submit-start->steady#press']" do
           assert_select ".alert-title", expected
           assert_select "button[aria-label^='Undo: Ada Lovelace'][aria-label$=' deleted the source github']"
         end

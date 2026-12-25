@@ -29,7 +29,7 @@ class NoticesTest < ApplicationSystemTestCase
     assert_equal find("#flash-notice").text, heard
   end
 
-  test "on a phone, the first screen has the notice of what comes of a click further down" do
+  test "on a phone, the first screen has the notice of what comes of a click further down, and the one Undo of a deletion" do
     github, meta = sources(:github), Source.create!(name: "Company page", kind: "meta")
     connect(sources(:shop), "Shop orders")
     connect(meta, "Page posts")
@@ -53,6 +53,19 @@ class NoticesTest < ApplicationSystemTestCase
     click_on "Send Meta's check"
     assert_text "The check came just now, and postie answered 200."
     assert_equal "inset(50%)", find("#flash-notice", visible: :all).style("clip-path")["clip-path"], "the first screen has what came of it, where the person clicked"
+
+    delete_audit
+    assert_selector "button", text: "Undo", count: 1
+    assert_equal "inset(50%)", find("#flash-notice", visible: :all).style("clip-path")["clip-path"], "the row has the Undo, so nobody has to see the notice"
+    assert_equal "Deleting audit.", heard
+
+    undo_ends = find(".going button").evaluate_script("this.getBoundingClientRect().bottom")
+    bar = evaluate_script("innerHeight - document.querySelector('.shell-nav').getBoundingClientRect().top")
+    click_on "Undo"
+    assert_text "audit stays, and lost nothing."
+    cdp "Emulation.setDeviceMetricsOverride", width: 390, height: (undo_ends + bar - 4).to_i, deviceScaleFactor: 1, mobile: true
+    delete_audit
+    assert_selector "#flash-notice button", text: "Undo"
   end
 
   private
@@ -66,6 +79,13 @@ class NoticesTest < ApplicationSystemTestCase
       execute_script "document.querySelector('#flash-notice').remove()"
       results = all("main p, main .line-note", text: lacks).map { it.evaluate_script("this.getBoundingClientRect().top") }
       assert_operator results.min, :>=, bottom, "This is on the first screen, so it needs no notice."
+    end
+
+    def delete_audit
+      visit edit_destination_path(Destination.find_by!(name: "audit"))
+      click_button "Delete"
+      click_on "Delete destination"
+      assert_selector ".going", text: "audit is deleted in"
     end
 
     def top_of_page = evaluate_script("document.querySelector('h1').getBoundingClientRect().top + scrollY")
