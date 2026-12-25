@@ -85,6 +85,8 @@ class Watch::Listing::Json < Watch::Listing::Reader
       return [] unless json.is_a?(Hash) && path.size < DEEPEST_LIST
 
       json.flat_map do |key, value|
+        next [] if key.include?(".") # because a path is names with dots between them
+
         here = [ *path, key ]
         value.is_a?(Array) && value.any?(Hash) ? [ here.join(".") ].select { it.size <= LONGEST_PATH && it.match?(PATH) } : paths_to_lists(value, here)
       end
