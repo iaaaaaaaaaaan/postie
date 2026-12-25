@@ -264,15 +264,20 @@ export default class extends Controller {
     const { signal } = this.request
     setTimeout(async () => {
       if (signal.aborted) return
-      const { groups } = await this.fetchEvents().catch(() => ({ groups: [] }))
+      if (document.hidden) return this.lookAgain()
+      const { groups, status } = await this.fetchEvents().catch(({ cause }) => ({ groups: [], status: cause }))
       if (signal.aborted) return
+      if (status < 500) { // The source or the session is gone. Any other failure can pass, such as that of a server that restarts.
+        this.state.failed = true
+        return this.render({ stays: true })
+      }
       if (!groups.some(({ events }) => events.length)) return this.lookAgain()
 
       const { activeElement } = document
       this.state.groups = begin(groups)
       this.start({ works: this.popover.isOpen || (this.flowTarget.contains(activeElement) && !activeElement.matches("button")) })
       this.notice("The first event is here.", { shows: true })
-      if (!activeElement.isConnected) this.inputPane.reveal().focus({ preventScroll: true })
+      if (document.activeElement === document.body && activeElement !== document.body) this.inputPane.reveal().focus({ preventScroll: true })
       if (!activeElement.value) this.popover.refresh() // with the fields of the event. A search that began has them with its next letter.
     }, LOOK_AGAIN)
   }
@@ -287,7 +292,7 @@ export default class extends Controller {
   async fetchEvents(query) {
     const { eventsUrl } = this.sourceTarget.selectedOptions[0].dataset
     const response = await fetch(query ? `${eventsUrl}?${new URLSearchParams(query)}` : eventsUrl, { headers: { accept: "application/json" }, signal: this.request.signal })
-    if (!response.ok) throw new Error(response.statusText)
+    if (!response.ok) throw new Error(response.statusText, { cause: response.status })
     return response.json()
   }
 
@@ -730,9 +735,10 @@ export default class extends Controller {
     return Edges.bundle(this.kind, results.map((result) => Edges.line(this.kind, result)), { source: this.state.sourceName, seconds })
   }
 
-  // Enter in a field of the editor does not submit the form.
+  // Enter in a field of the editor does not submit the form. One that is held down on Send test sends no other message.
   keepForm(event) {
-    if (event.key === "Enter" && event.target.matches("input") && event.target.closest(".editor-panes, .editor-popover")) event.preventDefault()
+    const { key, repeat, target } = event
+    if (key === "Enter" && ((target.matches("input") && target.closest(".editor-panes, .editor-popover")) || (repeat && this.testTargets.includes(target)))) event.preventDefault()
   }
 
   showPane({ currentTarget }) {

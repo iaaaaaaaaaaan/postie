@@ -289,7 +289,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     assert_selector ".output-message-body", text: "Saved"
     find(".flow-gap").send_keys(" not yet")
-    click_on "Send test"
+    execute_script "arguments[0].click(); arguments[0].click()", find_button("Send test")
     assert_selector "[data-test=send]", text: "Test delivered\nSlack answered 200 OK."
     assert_equal [ "Saved not yet" ], texts_sent_to(slack)
     assert_equal sending("Saved"), connection.reload.transform
@@ -305,6 +305,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     find_button("Send test").send_keys :enter
     assert_selector "[data-test=error]", text: "The test was refused\nSlack answered 404 Not Found. Nothing is at this URL."
     assert_equal find_button("Send test"), page.active_element
+    cdp "Input.dispatchKeyEvent", type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13, autoRepeat: true
+    assert_selector "[data-test=error]", wait: 0 # a key that is held down sends no other
   end
 
   test "a user pauses a connection on its page, and resumes it in the list" do
@@ -1746,7 +1748,12 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit new_connection_path
     assert_events
+    select "shop", from: "Source"
+    assert_text "No events yet"
     sources(:shop).destroy!
+    assert_text "postie could not load the recent events", wait: CATCH_UP
+    select "github", from: "Source"
+    assert_events
     select "shop", from: "Source"
     within "#editor-input" do
       assert_text "postie could not load the recent events"
@@ -1793,16 +1800,22 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-pill", text: "source.name"
     assert_text "When shop receives an event"
 
+    receive_payment
+    assert_events wait: CATCH_UP
+    assert_equal "Fields", page.active_element.text
+    click_on "Values"
+    assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1"
+
+    empty_shop = -> { Event.delete_all; refresh; select "shop", from: "Source"; assert_text "No events yet" }
+    empty_shop.call
     click_on "Copy"
+    # postie does not answer at first, as while it restarts.
+    execute_script "const ask = fetch; window.fetch = async () => { window.fetch = ask; return new Response(null, { status: 503 }) }"
     receive_payment
     assert_events wait: CATCH_UP
     assert_equal find(".editor-event[aria-current=true]", match: :first), page.active_element
-    assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1"
 
-    Event.delete_all
-    refresh
-    select "shop", from: "Source"
-    assert_text "No events yet"
+    empty_shop.call
     text = all(".flow-gap").last
     text.send_keys "ab", :left
     receive_payment
