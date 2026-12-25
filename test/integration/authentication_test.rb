@@ -30,7 +30,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "no browser keeps a copy of a page" do
+  test "no browser keeps a copy of a page, and no page shows an old copy first, in which a person could write" do
     signed_out = [ new_session_path, new_password_path, edit_password_path(users(:one).password_reset_token) ]
     signed_in = [ root_path, account_path, users_path, source_path(sources(:github)), edit_destination_path(destinations(:deploys)) ]
 
@@ -40,6 +40,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
         get page
         assert_response :success
         assert_equal "no-store", response.headers["cache-control"], page
+        assert_select "meta[name=turbo-cache-control][content=no-preview]", 1, page
       end
     end
   end
@@ -104,8 +105,9 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "sign-in leads back to the screen that asked for it" do
+  test "sign-in leads back to the screen that asked for it, and not to what a page asks for by itself" do
     get new_user_path
+    get source_events_path(sources(:github)), as: :json
     sign_in
 
     assert_redirected_to new_user_path

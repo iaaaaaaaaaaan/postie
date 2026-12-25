@@ -7,6 +7,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="application-name" content="Postie">
     <meta name="mobile-web-app-capable" content="yes">
+    <%# After a link, Turbo would show its old copy of a page until the page comes. What a person types in the copy goes then,
+        and the copy of a live page would read itself again too, and cancel the visit of the person. %>
+    <%= turbo_exempts_page_from_preview_tag %>
     <%= csrf_meta_tags %>
 
     <%= yield :head %>
