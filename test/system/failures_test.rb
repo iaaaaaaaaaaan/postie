@@ -156,6 +156,7 @@ class FailuresTest < ApplicationSystemTestCase
       assert_text "1 of 50 chosen"
       click_on "Show older events"
       assert_selector ".line", count: 53
+      assert_text "1 of 53 chosen"
       tick events.first
       assert_text "2 of 53 chosen"
 
