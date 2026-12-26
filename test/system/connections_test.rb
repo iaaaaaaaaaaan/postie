@@ -695,7 +695,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_selector ".output-message-body"
     select "deploys", from: "Destination"
     assert_selector ".output-message-body", exact_text: message
-    assert_no_text "This is the transform you had"
+    assert_no_text "This is the transform you had", wait: 0 # A notice goes by itself.
 
     select "billing", from: "Destination"
     all(".flow-gap").last.send_keys(" for billing")
@@ -1439,7 +1439,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    find(".flow-pill").click
+    find(".flow-pill", text: "mina").click
     find(".menu-item", text: "Link to sender.html_url").click
     assert_selector ".output-message-body a[href='#{sender[:html_url]}']", exact_text: "mina"
     find("[aria-label=URL]").select "sender.url"
@@ -1886,6 +1886,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       visit edit_connection_path(connection)
       assert_selector ".editor-event[data-event]", count: 4
       click_on "Show older"
+      assert_selector ".editor-event[data-event]", count: 6
       find(".editor-event[data-event='#{oldest.id}']").click
       assert_selector ".output-status", text: "Send · push ##{oldest.id}"
       assert_no_button "Show older"

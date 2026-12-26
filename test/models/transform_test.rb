@@ -114,10 +114,11 @@ class TransformTest < ActiveSupport::TestCase
     assert_equal sent("<!here> &lt;!channel&gt; &amp; &lt;https://example.com|View&gt; *bold*"), run_flow(flow, envelope)
   end
 
-  test "a body that is not an object, and a value that is missing" do
+  test "a body that is not an object, and a value that is missing or empty" do
     assert_equal sent("[1,2]"), run_flow(send_flow(value("body")), envelope.merge(body: [ 1, 2 ]))
     assert_equal sent("a"), run_flow(send_flow(value("body")), envelope.merge(body: "a"))
     assert_equal sent("ab"), run_flow(send_flow(text("a"), value("body.missing.value"), text("b")), envelope)
+    assert_equal sent("a-b"), run_flow(send_flow(text("a"), value("body.text", { fn: "fallback", value: "-" }), text("b")), envelope(text: ""))
   end
 
   test "a marker made by a webhook stays text, even with the nonce of an earlier run" do
