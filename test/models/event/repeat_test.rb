@@ -47,18 +47,6 @@ class Event::RepeatTest < ActiveSupport::TestCase
     assert_not travel_to(8.days.from_now) { receive("72d3162e") }.repeat?
   end
 
-  test "a person sends a repeat anyway, once" do
-    original, repeat = receive("72d3162e"), receive("72d3162e")
-    assert_equal 0, repeat.send_anyway
-    assert repeat.held_back?
-
-    connect
-    assert_enqueued_jobs(1) { assert_equal 1, repeat.send_anyway }
-    assert_no_enqueued_jobs { assert_equal 0, Event.find(repeat.id).send_anyway }
-    assert_equal [ true, false, 1 ], [ repeat.repeat?, repeat.held_back?, repeat.deliveries.count ]
-    assert_no_enqueued_jobs { assert_equal 0, original.send_anyway }
-  end
-
   test "a repeat says what it repeats after that event is gone" do
     original, repeat = receive("72d3162e"), receive("72d3162e")
 

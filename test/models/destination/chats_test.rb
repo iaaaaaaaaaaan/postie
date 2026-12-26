@@ -7,6 +7,7 @@ class Destination::ChatsTest < ActiveSupport::TestCase
 
   TOKEN = "123456789:AAsecretsecretsecretsecretsecretsecret"
   SETUPS = {
+    "Slack" => { webhook_url: "https://hooks.slack.com/services/T000/B000/secret" },
     "Discord" => { webhook_url: "https://discord.com/api/webhooks/1234/secret-Key_1" },
     "Teams" => { webhook_url: "https://prod-12.example.com:443/workflows/secret/triggers/manual/paths/invoke?api-version=1&sig=secretsig" },
     "GoogleChat" => { webhook_url: "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=secretkey&token=secrettoken%3D" },
@@ -18,6 +19,7 @@ class Destination::ChatsTest < ActiveSupport::TestCase
   # ---------- setup ----------
 
   {
+    "Slack" => [ { webhook_url: "https://hooks.slack.com/workflows/a-b_c/1" }, { webhook_url: "http://127.0.0.1:3901/status/404" } ],
     "Discord" => [ { webhook_url: "https://canary.discord.com/api/v10/webhooks/1/a" }, { webhook_url: "https://discordapp.com/api/webhooks/1/a?thread_id=2" } ],
     "Teams" => [ { webhook_url: "https://example.environment.api.powerplatform.com/powerautomate/a?sig=b" } ],
     "Telegram" => [ { chat_id: "42" }, { chat_id: "@deploys" } ],
@@ -30,6 +32,7 @@ class Destination::ChatsTest < ActiveSupport::TestCase
   end
 
   {
+    "Slack" => [ [ nil, "", "https://hooks.slack.com/", "http://hooks.slack.com/services/a", "https://hooks.slack.com.example.com/services/a", "https://hooks.slack.com@example.com/a", "https://hooks.slack.com/@example.com", "https://hooks.slack.com/a?b", "https://hooks.slack.com/a#b", " https://hooks.slack.com/a", "https://hooks.slack.com/a\n", "http://example.com/\nhttps://hooks.slack.com/a", "https://hooks.slack.com/é", "http://127.0.0.1/a", "http://127.0.0.1:80@example.com/a", "http://127.0.0.1:a/", "http://localhost:3901/a" ].map { { webhook_url: it } }, "Webhook URL must start with https://hooks.slack.com/" ],
     "Discord" => [ [ { webhook_url: "" }, { webhook_url: "http://discord.com/api/webhooks/1/a" }, { webhook_url: "https://discord.com.example.com/api/webhooks/1/a" }, { webhook_url: "https://discord.com@example.com/api/webhooks/1/a" }, { webhook_url: "https://discord.com/api/webhooks/1/a?wait=false" }, { webhook_url: "https://discord.com/api/webhooks/1/a\nb" } ], "Webhook URL must start with https://discord.com/api/webhooks/" ],
     "Teams" => [ [ { webhook_url: "" }, { webhook_url: "http://example.com/a" }, { webhook_url: "https://example.com" }, { webhook_url: "https://user@example.com/a" }, { webhook_url: "https://example.com/a b" } ], "Webhook URL must be the https:// URL that the workflow shows" ],
     "GoogleChat" => [ [ { webhook_url: "" }, { webhook_url: "https://chat.googleapis.com/v1/spaces/a/messages" }, { webhook_url: "https://chat.googleapis.com/v1/spaces/a/messages?key=a" }, { webhook_url: "https://example.com/v1/spaces/a/messages?key=a&token=b" } ], "Webhook URL must start with https://chat.googleapis.com/v1/spaces/ and have a key and a token" ],
@@ -66,7 +69,7 @@ class Destination::ChatsTest < ActiveSupport::TestCase
   end
 
   test "a URL that is saved and cannot be read makes no request, and the error does not have it" do
-    { **SETUPS, "Slack" => { webhook_url: "" } }.each do |kind, setup|
+    SETUPS.each do |kind, setup|
       setup = setup.to_h { |name, value| [ name, name.in?(%i[ webhook_url homeserver bot_token ]) ? "https://example.com/secret|secret" : value ] }
       destination = Destination.const_get(kind).new(name: "deploys", **setup)
 
@@ -127,14 +130,16 @@ class Destination::ChatsTest < ActiveSupport::TestCase
     assert_equal "/a/secretkey1?thread_id=5&wait=true", received.path
   end
 
-  test "nothing that postie keeps or shows has a secret, even when the other side says it back" do
+  test "nothing that postie keeps, shows or logs has a secret, even when the other side says it back" do
     SETUPS.each_key do |kind|
       token = " secret+token" if SETUPS[kind].key?(:webhook_url)
-      received, outcome = send_through(kind, path: "/a/secretkey1?key=secretkey&token=secret%2Btoken") { |request| [ 400, {}, [ "refused #{request.path} #{request.headers["authorization"]}#{token}" ] ] }
+      received = outcome = nil
+      log = capture_log { received, outcome = send_through(kind, path: "/a/secretkey1?key=secretkey&token=secret%2Btoken") { |request| [ 400, {}, [ "refused #{request.path} #{request.headers["authorization"]}#{token}" ] ] } }
 
       assert_match(/secret/, "#{received.path} #{received.headers}")
       assert_no_match(/secret/, outcome.exchange.to_h.to_json, kind)
       assert_no_match(/secret/, build(kind).preview(hello).to_json, kind)
+      assert_no_match(/secret/, log, kind)
     end
   end
 

@@ -270,31 +270,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon a[href=?]", source_path(@github), "See its URL"
   end
 
-  test "the wire of a first run shows what a person made or sent, so it has no notice of that" do
-    [ Connection, Destination, Source ].each(&:delete_all)
-    back = { "Referer" => "http://#{host}/" }
-
-    post sources_path(source: { name: "Stripe", kind: "stripe" })
-    assert_no_notice "Listening for the first webhook from Stripe"
-    post source_samples_path(Source.sole), headers: back
-    assert_no_notice "Where should it go?"
-
-    post destinations_path(kind: "slack", destination: { name: "billing", webhook_url: "http://127.0.0.1:9/a" })
-    follow_redirect!
-    assert_select "#flash-notice", "Created billing."
-    post connections_path(connection: { source_id: Source.sole.id, destination_id: Destination.sole.id, transform: sending("Paid").to_json })
-    assert_no_notice "Stripe is connected to billing"
-    post event_release_path(Event.sole), headers: back
-    assert_no_notice "The first message is on its way"
-
-    post event_release_path(Event.sole), headers: back
-    follow_redirect!
-    assert_select "#flash-alert", "postie sent this event already."
-    post source_samples_path(Source.sole)
-    follow_redirect!
-    assert_select "#flash-notice", /Sent a sample\./, "the page of the source is no wire"
-  end
-
   test "a notice stays on the wire of a first run when its scene is about something else" do
     receive_event(@github, { connect(@github) => :failed })
     ops = Destination::Slack.create!(name: "ops", webhook_url: "http://127.0.0.1:9/a")
@@ -312,23 +287,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "h1", "The first message is on its way"
     assert_select "#flash-notice", "Sent event #{event.id} to 2 connections."
-  end
-
-  test "a notice stays on the wire when it has no scene, because the first source is about to go" do
-    receive_event(@github)
-    Source.staying.each(&:delete_later)
-    post sources_path(source: { name: "Stripe", kind: "stripe" })
-    follow_redirect!
-    assert_select ".beacon", 0
-    assert_select "#flash-notice", "Created Stripe."
-  end
-
-  test "a connection made before the first event has a notice, because the waiting wire does not show it" do
-    post connections_path(connection: { source_id: @github.id, destination_id: destinations(:deploys).id, transform: sending("Paid").to_json })
-    follow_redirect!
-
-    assert_select "h1", "Send a webhook here"
-    assert_select "#flash-notice", "Created github to deploys."
   end
 
   test "a source about to go with every event leaves the first run without a step on the wire, until it is gone" do
@@ -693,6 +651,21 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       get root_path
       assert_equal [ "deploys #{words}" ], lines.sole.last
     end
+  end
+
+  test "the wire asks the database as often for many events as for one" do
+    one, three = [ 1, 2 ].map do |rounds|
+      rounds.times do |number|
+        receive_event(Source.create!(name: "lonely #{rounds} #{number}"))
+        ends = %w[ eng ops ].map { connect(@github, "#{it} #{rounds} #{number}") }
+        receive_event(@github, ends.index_with(:delivered)).deliveries.first.update!(resent_at: Time.current, resent_by: users(:one))
+      end
+      get root_path
+
+      queries_of { get root_path }
+    end
+
+    assert_equal one, three
   end
 
   test "the wire asks the database as often for 5 connections that hold a burst as for 1" do

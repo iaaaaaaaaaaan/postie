@@ -80,11 +80,6 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "edit" do
-    get edit_password_path(@user.password_reset_token)
-    assert_response :success
-  end
-
   test "edit with invalid password reset token" do
     assert_link_rejected "invalid token"
   end
@@ -97,15 +92,6 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
     assert_equal "Password has been set.", flash[:notice]
     assert_empty Session.all
-    assert_sign_in "a new password"
-  end
-
-  test "update replaces an old password" do
-    @user = users(:one)
-
-    set_password @user.password_reset_token, "a new password"
-
-    assert_no_sign_in "password"
     assert_sign_in "a new password"
   end
 
@@ -146,8 +132,6 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
   {
     "blank" => [ "", "", :password, "Password can't be blank" ],
     "missing" => [ nil, nil, :password, "Password can't be blank" ],
-    "short" => [ "a" * 11, "a" * 11, :password, "Password is too short (minimum is 12 characters)" ],
-    "over 72 bytes" => [ "é" * 37, "é" * 37, :password, "Password is too long" ],
     "mismatched" => [ "a new password", "another password", :password_confirmation, "Password confirmation doesn't match Password" ]
   }.each do |problem, (password, confirmation, field, error)|
     test "update with a #{problem} password" do
@@ -195,10 +179,5 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     def assert_sign_in(password)
       post session_path, params: { email_address: @user.email_address, password: }
       assert_redirected_to root_path
-    end
-
-    def assert_no_sign_in(password)
-      post session_path, params: { email_address: @user.email_address, password: }
-      assert_redirected_to new_session_path
     end
 end

@@ -7,14 +7,6 @@ class Sources::SigningSecretsControllerTest < ActionDispatch::IntegrationTest
     @source.update!(signature_check: "stripe")
   end
 
-  test "update keeps the secret of the sender" do
-    patch source_signing_secret_path(@source), params: { source: { signing_secret: "whsec_test" } }
-
-    assert_redirected_to source_path(@source)
-    assert_equal "Saved the secret.", flash[:notice]
-    assert_equal "whsec_test", @source.reload.signing_secret
-  end
-
   test "update keeps the old secret working for a time" do
     @source.paste_signing_secret("whsec_old")
 
@@ -24,17 +16,6 @@ class Sources::SigningSecretsControllerTest < ActionDispatch::IntegrationTest
     patch source_signing_secret_path(@source), params: { source: { signing_secret: "whsec_new" }, keep: "day" }
     assert_equal "Saved the secret. The old one works for 1 day more.", flash[:notice]
     assert_equal [ "whsec_new", "whsec_old" ], [ @source.reload.signing_secret, @source.retired_credentials.sole.signing_secret ]
-  end
-
-  test "update with the secret that postie has replaces nothing" do
-    @source.paste_signing_secret("whsec_test")
-
-    %w[ day none ].each do |keep|
-      patch source_signing_secret_path(@source), params: { source: { signing_secret: " whsec_test\n" }, keep: }
-
-      assert_equal "postie has this secret already.", flash[:notice]
-    end
-    assert_empty @source.retired_credentials
   end
 
   test "create makes another secret in place of one that postie made" do

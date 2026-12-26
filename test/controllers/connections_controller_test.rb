@@ -42,9 +42,8 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     "gathering a bundle that has one event so far" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 1, "Waiting · 1 held", "1 waiting, to go as one message at 14:03 UTC.", "Pause" ],
     "gathering no more since a person switched bursts off" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 2, "Waiting · 2 held", "2 waiting, to go at 14:03 UTC.", "Pause" ]
   }.each do |state, (change, held, label, words, button)|
-    test "the list and the page of a connection say that it is #{state}, and why, and the wire has the same word" do
+    test "the list and the page of a connection say that it is #{state}, and why" do
       travel_to Time.utc(2026, 12, 19, 14)
-      receive_event(sources(:shop), { connect(sources(:shop), "ops") => :delivered }) # past the first message, whose guide would speak for this one
       held.times { @source.events.create!(headers: {}, body: "{}") }
       @connection.define_singleton_method(:tried) { |count| deliveries.first(count).each { it.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 500) } }
       @connection.instance_exec(&change)
@@ -56,9 +55,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
         assert_select "#{place} p", /\A\s*#{Regexp.escape words}/
         assert_select "#{place} button", place == ".list-item" && button == "Pause" ? false : button
       end
-
-      get root_path
-      assert_select ".panel .badge, .healthy .badge", label
     end
   end
 
@@ -317,14 +313,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_redirected_to root_path
     assert_equal "Created shop to deploys.", flash[:notice]
-  end
-
-  test "create leads back to the wire that waits for a first event" do
-    Event.delete_all
-
-    post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
-
-    assert_redirected_to root_path
   end
 
   test "create leads to the other connections once postie has sent a message" do

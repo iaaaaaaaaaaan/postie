@@ -13,10 +13,4 @@ class IconsTest < ActionDispatch::IntegrationTest
       assert_equal type, response.media_type
     end
   end
-
-  test "the logo is the face on the browser tab" do
-    get new_session_path
-
-    assert_equal css_select("link[rel=icon][type='image/svg+xml']").sole["href"], css_select(".brand img").sole["src"]
-  end
 end

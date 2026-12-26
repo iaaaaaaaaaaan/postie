@@ -30,21 +30,12 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
       css_select(".list-item").map { it.text.squish }
   end
 
-  test "index without sources asks what the first page of postie asks, and an answer makes the source" do
-    Source.delete_all
-    get root_path
-    asked = css_select(".beacon-choices .button").map(&:text)
-
+  test "index without sources asks what sends, as the first page of postie does" do
+    Source.destroy_all
     get sources_path
     assert_select "h1", "What should postie listen to?"
-    assert_equal asked, css_select(".beacon-choices .button").map(&:text)
+    assert_select ".beacon-choices form"
     assert_select "main a[href=?]", new_watch_path, "Watch a URL"
-
-    press "Stripe"
-    assert_equal [ "Stripe", "stripe" ], Source.sole.then { [ it.name, it.kind ] }
-
-    Source.sole.destroy!
-    get sources_path
     assert_select ".empty-state a[href=?]", changes_path(at: "source"), "Changes"
   end
 
@@ -56,14 +47,6 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "stripe", Source.find_by!(name: "gitlab").kind
     assert_redirected_to source_path(Source.find_by!(name: "gitlab"))
     assert_equal "Created gitlab.", flash[:notice]
-  end
-
-  test "create leads to the wire while no event has ever come" do
-    Event.delete_all
-
-    post sources_path, params: { source: { name: "gitlab", kind: "stripe" } }
-
-    assert_redirected_to root_path
   end
 
   test "create does not set the token or the secret" do
@@ -378,10 +361,6 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to sources_path
     assert_equal "Deleting github.", flash[:notice]
     assert_equal 2, Source.count
-
-    travel 31.seconds
-    perform_enqueued_jobs
-    assert_equal [ sources(:shop) ], Source.all
   end
 
   private

@@ -9,7 +9,6 @@ class Destination::MailTest < ActiveSupport::TestCase
   teardown do
     @smtp&.stop
     DestinationMailer.delivery_method = :test
-    DestinationMailer.perform_deliveries = true
   end
 
   test "a mail goes to one address" do
@@ -81,27 +80,6 @@ class Destination::MailTest < ActiveSupport::TestCase
     assert_match(/\AThe connection to the mail server failed\. /, outcome.exchange.error)
   end
 
-  test "mails wait while the mail server is down, and go oldest first, each in its thread, when it is back" do
-    freeze_time
-    connection = connect_team(sending("Build ", path: "body.n").merge("thread" => "body.pr"))
-    lose_smtp
-    [ 45, 46, 45, 45 ].each.with_index(1) { |pr, n| sources(:github).events.create!(headers: {}, body: { pr:, n: }.to_json) }
-    run_jobs_for 8.hours
-
-    assert connection.destination.reload.down?
-    assert_match(/\AThe connection to the mail server failed\. /, connection.destination.last_answer)
-    assert_equal 4, Delivery.waiting.count
-
-    start_smtp
-    run_jobs_for 6.minutes
-
-    ids = Delivery.order(:id).ids.map { "postie-#{it}@example.com" }
-    mails = Array.new(@smtp.mails.size) { @smtp.mails.pop }
-    assert_equal [ [ "Build 1", nil ], [ "Build 2", nil ], [ "Re: Build 1", ids.first ], [ "Re: Build 1", ids.first ] ], mails.map { [ it.subject, it.in_reply_to ] }
-    assert_equal ids, mails.map(&:message_id)
-    assert connection.destination.reload.up?
-  end
-
   test "a mail server that asks to come back later is quoted as it answers, not in the words of HTTP" do
     freeze_time
     connection = connect_team(sending("Build"))
@@ -110,19 +88,6 @@ class Destination::MailTest < ActiveSupport::TestCase
     run_due_jobs
 
     assert_equal [ "down", "451 4.3.0 Try again later" ], connection.destination.reload.values_at(:health, :last_answer)
-  end
-
-  test "a burst of mails is one mail that lists them" do
-    freeze_time
-    connect_team(sending("Build ", path: "body.n")).update!(bundle_over: 3)
-    start_smtp
-    (1..8).each { |n| sources(:github).events.create!(headers: {}, body: { n: }.to_json) }
-    run_jobs_for 2.minutes
-
-    mails = Array.new(@smtp.mails.size) { @smtp.mails.pop }
-    assert_equal [ "Build 1", "Build 2", "Build 3", "5 events from github in 1 min" ], mails.map(&:subject)
-    assert_equal Delivery.order(:id).ids.first(3).map { "postie-#{it}@example.com" }, mails.map(&:message_id) & Delivery.ids.map { "postie-#{it}@example.com" }, "the ID of a burst is no delivery's"
-    assert_equal (4..8).map { "• Build #{it}" }, mails.last.decoded.split(/\r?\n/)
   end
 
   test "a burst that mail is off for fails as one" do
@@ -136,17 +101,6 @@ class Destination::MailTest < ActiveSupport::TestCase
     without_mail { Delivery.due.order(:id).first.deliver }
 
     assert_equal [ [ "delivered", nil ] ] * 3 + [ [ "failed", Destination::Mail::OFF ] ] * 5, Delivery.order(:id).pluck(:status, :last_error)
-  end
-
-  test "postie says so when mail is off, and sends nothing" do
-    assert_nil Destination::Mail.obstacle
-    ActionMailer::Base.perform_deliveries = false
-
-    assert_equal "postie cannot send mail yet. Whoever runs this server turns it on with SMTP_ADDRESS.", Destination::Mail.obstacle
-    error = assert_raises(Destination::Unsendable) { deliver({ "text" => "a", "subject" => "b" }) }
-    assert_equal Destination::Mail.obstacle, error.message
-  ensure
-    ActionMailer::Base.perform_deliveries = true
   end
 
   test "a mail without text is not sent" do

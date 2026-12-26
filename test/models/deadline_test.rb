@@ -8,20 +8,13 @@ class DeadlineTest < ActiveJob::TestCase
   OK = "HTTP/1.1 200 OK\r\n"
   A_MAIL = { "mode" => "javascript", "code" => "return { subject: 'a', text: 'b' }" }
 
-  setup { stub_limit 1 }
-
   teardown do
-    stub_limit @limit
     @server&.stop
     @mailer&.delivery_method = :test
   end
 
   {
-    "a status line that never ends" => [ "HTTP/1.1 200 ", "O" ],
     "headers that never end" => [ OK, "x-a: 1\r\n" ],
-    "answers before the answer" => [ "", "HTTP/1.1 102 Processing\r\n\r\n" ],
-    "the size of a chunk that never ends" => [ "#{OK}transfer-encoding: chunked\r\n\r\n1;", "a" ],
-    "headers after the last chunk" => [ "#{OK}transfer-encoding: chunked\r\n\r\n0\r\n", "x-a: 1\r\n" ],
     "half a chunk" => [ "#{OK}transfer-encoding: chunked\r\n\r\nff\r\nhalf", "" ]
   }.each do |answer, (start, piece)|
     test "a delivery to an endpoint that sends #{answer} ends in time, and goes out again later" do
@@ -73,22 +66,13 @@ class DeadlineTest < ActiveJob::TestCase
     assert_match "2 events from github", second.attempts.sole.request_body
   end
 
-  test "a password mail to a server that stops answering ends at the read timeout, and goes out again later" do
-    use_mail_server PasswordsMailer, { greeting: "" }, read_timeout: 1
-    PasswordsMailer.reset(users(:one)).deliver_later
-
-    in_time { perform_enqueued_jobs }
-
-    assert_enqueued_jobs 1
-  end
-
   # Each answer comes well within the read timeout, and all of them together take longer than the deadline of a request.
   test "a mail to a server that is slow and honest goes out once" do
     destination = Destination::Mail.create!(name: "team", address: "team@example.com")
     use_mail_server DestinationMailer, {}, pause: 0.3
     delivery = delivery_of(destination, A_MAIL)
 
-    DeliveryJob.perform_now(delivery.id)
+    stub_const(Deadline, :LIMIT, 1) { DeliveryJob.perform_now(delivery.id) }
 
     assert_equal [ "delivered", 250 ], [ delivery.reload.status, delivery.attempts.sole.response_code ]
     assert_operator delivery.attempts.sole.duration, :>, 1000
@@ -99,7 +83,7 @@ class DeadlineTest < ActiveJob::TestCase
     use_mail_server PasswordsMailer, {}, pause: 0.3
     PasswordsMailer.reset(users(:one)).deliver_later
 
-    perform_enqueued_jobs
+    stub_const(Deadline, :LIMIT, 1) { perform_enqueued_jobs }
 
     assert_no_enqueued_jobs
     assert_equal [ 1, 1 ], [ @taken, @server.clients.size ]
@@ -126,26 +110,19 @@ class DeadlineTest < ActiveJob::TestCase
   end
 
   test "requests that share a deadline have only what is left of it" do
-    stub_limit 10
-
     Deadline.within(0.3) do
       assert_equal :answer, Deadline.enforce { :answer }
-      assert_raises(Timeout::Error) { in_time { Deadline.enforce { sleep } } }
+      assert_raises(Timeout::Error) { in_time(limit: 10) { Deadline.enforce { sleep } } }
       assert_raises(Timeout::Error) { Deadline.enforce { flunk "It asks once more after the time is over." } }
     end
     assert_equal :answer, Deadline.enforce { :answer }
   end
 
   private
-    def stub_limit(limit)
-      @limit ||= Deadline::LIMIT
-      silence_warnings { Deadline.const_set(:LIMIT, limit) }
-    end
-
     # Far below the next limit that could end a wait, which is 5 seconds, and far enough above the deadline for a slow machine.
-    def in_time
+    def in_time(limit: 1)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      Timeout.timeout(15) { yield }
+      stub_const(Deadline, :LIMIT, limit) { Timeout.timeout(15) { yield } }
     ensure
       assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 4
     end

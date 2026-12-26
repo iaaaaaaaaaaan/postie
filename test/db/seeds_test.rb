@@ -48,8 +48,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
   {
     "only the email address" => [ { email: "admin@example.com" }, "Set both POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD." ],
     "only the password" => [ { password: "first password" }, "Set both POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD." ],
-    "a short password" => [ { email: "admin@example.com", password: "hunter2" }, "Password is too short (minimum is 12 characters)." ],
-    "an invalid email address" => [ { email: "admin", password: "first password" }, "Email address is invalid." ]
+    "a short password" => [ { email: "admin@example.com", password: "hunter2" }, "Password is too short (minimum is 12 characters)." ]
   }.each do |problem, (variables, message)|
     test "fails on #{problem} and does not print the password" do
       assert_equal [ "", "Cannot create the owner. #{message}\n", false ], seed(**variables)

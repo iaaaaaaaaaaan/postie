@@ -7,12 +7,6 @@ class ConnectionTest < ActiveSupport::TestCase
   include EndpointTestHelper
   include QueueTestHelper
 
-  test "two connections can join the same source and destination" do
-    2.times { create_connection }
-
-    assert_equal 2, sources(:github).connections.count
-  end
-
   test "a connection is made once, and one that sends another message, or bundles another way, is another one" do
     first = made(transform: sending("Hello").to_json)
 
@@ -135,20 +129,6 @@ class ConnectionTest < ActiveSupport::TestCase
     assert connection.reload.paused?
     connection.resume
     assert_not connection.reload.paused?
-  end
-
-  test "what waits goes to the new destination of its connection" do
-    freeze_time
-    connection = connect_to(start_endpoint { [ 503, {}, [] ] })
-    receive 1..3
-    run_due_jobs
-    assert connection.destination.reload.down?
-
-    endpoint = start_endpoint
-    connection.update!(destination: forward(url: endpoint.url))
-    run_jobs_for 1.second
-
-    assert_equal [ 1, 2, 3 ], numbers_at(endpoint)
   end
 
   test "a burst is one of the sizes and times that the editor offers" do

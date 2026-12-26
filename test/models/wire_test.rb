@@ -125,27 +125,6 @@ class WireTest < ActiveSupport::TestCase
     [ line, Event.shown.first ].product(%i[ body raw_body ]).each { |event, whole| assert_not event.has_attribute?(whole), whole }
   end
 
-  test "lines ask the database as often for many events as for one" do
-    connections = [ connect(@github, "eng"), connect(@github, "deploys") ]
-    count = lambda do
-      queries_of { Wire.new.lines.each { |line| [ line.state, line.source.connections.to_a, line.deliveries.map { [ it.last_attempt, it.connection.destination ] } ] } }
-    end
-    receive_event(@github, connections.index_with(:failed))
-    one = count.call
-    5.times { receive_event(@github, connections.index_with(:retrying)) }
-
-    assert_equal one, count.call
-  end
-
-  test "lines ask the database as often why nothing went out for the events of many sources as for one" do
-    count = -> { queries_of { Wire.new.lines.each(&:undelivered_state) } }
-    receive_event(@github)
-    one = count.call
-    3.times { receive_event(Source.create!(name: "source #{it}")) }
-
-    assert_equal one, count.call
-  end
-
   test "sources have the number of their events, up to a limit, and whether they are connected" do
     connect(@shop)
     3.times { receive_event(@github) }

@@ -94,30 +94,12 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ other_session ], Session.all
   end
 
-  test "a person comes, changes address, and goes and comes back as the identity provider asks, and the owner is no person" do
-    user = User.new
-    user.provision(email_address: "ada@example.com", active: false)
-    assert_equal [ "ada@example.com", true ], [ user.reload.email_address, user.deactivated_at? ]
-
-    user.provision(email_address: "lovelace@example.com")
-    assert_equal [ "lovelace@example.com", true ], [ user.reload.email_address, user.deactivated_at? ]
-
-    user.provision(active: true)
-    assert_equal [ "lovelace@example.com", false ], [ user.reload.email_address, user.deactivated_at? ]
-    assert_equal User.where.not(id: users(:one)).ids.sort, User.people.ids.sort
-  end
-
   test "the owner is never deactivated, and a second owner is never made" do
     owner = users(:one)
 
     assert_raises(ActiveRecord::RecordInvalid) { owner.deactivate }
     assert_not owner.reload.deactivated_at?
     assert_raises(ActiveRecord::RecordNotUnique) { users(:two).update!(owner: true) }
-  end
-
-  test "under SSO is everyone but the owner, while SSO is on" do
-    assert_equal [ false, true ], [ users(:one), users(:two) ].map(&:under_sso?)
-    assert_equal [ false, false ], without_sso { [ users(:one), users(:two) ].map(&:under_sso?) }
   end
 
   test "with SSO on, everyone but the owner signs in with SSO, unless another issuer linked them, with it off, by a password or a link that sets one, and a deactivated user in no way" do

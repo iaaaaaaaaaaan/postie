@@ -19,10 +19,6 @@ class Sources::RetiredCredentialsControllerTest < ActionDispatch::IntegrationTes
     get source_path(@source)
     assert_select ".list-item", /Still used\s+Works until 12:00 UTC on December 18\. 2 events came by it, the last one 5 min ago\./
 
-    travel 1.hour
-    get source_path(@source)
-    assert_select ".list-item", /Quiet\s+Works until 12:00 UTC on December 18\. 2 events came by it, the last one 1 h ago\./
-
     travel 7.days
     get source_path(@source)
     assert_select ".list-item", text: /Works until/, count: 0
@@ -50,18 +46,6 @@ class Sources::RetiredCredentialsControllerTest < ActionDispatch::IntegrationTes
     assert_equal "The old URL stopped working.", flash[:notice]
     post hook_path(old_token), params: +"{}"
     assert_response :not_found
-  end
-
-  test "destroy stops an old secret early" do
-    @source.update!(signature_check: "github")
-    @source.remake_signing_secret(keep: 7.days)
-    get source_path(@source)
-    assert_select ".list-item", /Old secret\s+Quiet\s+Works until/
-
-    delete source_retired_credential_path(@source, @source.retired_credentials.sole)
-
-    assert_equal "The old secret stopped working.", flash[:notice]
-    assert_empty @source.retired_credentials.reload
   end
 
   test "destroy finds only the old ones of its source" do

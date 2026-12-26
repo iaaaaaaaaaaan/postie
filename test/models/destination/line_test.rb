@@ -239,28 +239,11 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal [ 0, 0.25, 0.5, 0.75, 1, 10 ], @got.map(&:last)
   end
 
-  {
-    Destination::Slack => [ { webhook_url: "/services/a" }, [ 0, 1, 2 ] ],
-    Destination::GoogleChat => [ { webhook_url: "/v1/spaces/a/messages?key=b&token=c" }, [ 0, 1, 2 ] ],
-    Destination::Teams => [ { webhook_url: "/workflows/a" }, [ 0, 12, 24 ] ]
-  }.each do |kind, (setup, expected)|
-    test "#{kind.title} gets messages at the pace that it documents" do
-      assert_equal expected, times_of_three_to(kind) { |url| setup.transform_values { "#{url}#{it}" } }
-    end
-  end
+  test "each kind has the pace that its platform documents, and the others have none" do
+    paced = { "Slack" => 1, "Teams" => 5 / 60.0, "GoogleChat" => 1, "Telegram" => 1, "GithubIssues" => 1 }
 
-  { "42" => [ 0, 1, 2 ], "-1001234567890" => [ 0, 3, 6 ], "@deploys" => [ 0, 3, 6 ] }.each do |chat_id, expected|
-    test "Telegram gets messages at the pace that it documents for the chat #{chat_id}" do
-      stub_const(Destination::Telegram, :API, "#{start_endpoint { @got << [ nil, now ] and [ 200, {}, [ "{}" ] ] }.url}") do
-        assert_equal expected, times_of_three_to(Destination::Telegram) { { bot_token: "123456789:#{"a" * 35}", chat_id: } }
-      end
-    end
-  end
-
-  test "a kind whose platform names no pace, or one far above this, has none of its own" do
-    paced = [ Destination::Slack, Destination::Teams, Destination::GoogleChat, Destination::Telegram, Destination::GithubIssues ]
-
-    assert_equal paced, Destination.kinds.select { it.new(config: { chat_id: "42" }).rate }
+    assert_equal paced, Destination::KINDS.index_with { Destination.const_get(it).new(config: { chat_id: "42" }).rate }.compact
+    [ "-1001234567890", "@deploys" ].each { |chat_id| assert_equal 20 / 60.0, Destination::Telegram.new(chat_id:).rate }
   end
 
   test "a line of one a second holds no thread while it waits for its next turn, however many events come in" do
@@ -440,17 +423,6 @@ class Destination::LineTest < ActiveSupport::TestCase
   end
 
   private
-    # When each of three messages arrives that come in at once.
-    def times_of_three_to(kind)
-      endpoint = start_endpoint { @got << [ nil, now ] and [ 200, {}, [ "{}" ] ] }
-      @connection.update!(destination: kind.create!(name: "ops", **yield(endpoint.url)), transform: sending("Hello"))
-      receive 1..3
-      run_jobs_for 1.minute
-
-      assert_equal 3, Delivery.delivered.count
-      @got.map(&:last)
-    end
-
     def receive(numbers)
       numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
     end

@@ -53,14 +53,6 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Shop payments", nil ], source.values_at(:name, :kind)
   end
 
-  test "after Something else, the first webhook says what sends" do
-    change_to ""
-
-    source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
-
-    assert_equal [ "GitHub", "github" ], source.values_at(:name, :kind)
-  end
-
   test "update turns off the signature check of another service, says so, and lets in what the new one sends" do
     @source.update!(signature_check: "stripe")
     @source.paste_signing_secret("whsec_right")

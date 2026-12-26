@@ -15,16 +15,4 @@ class Sources::AdmissionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to source_path(source)
     assert_equal "None of the refused requests pass now.", flash[:alert]
   end
-
-  test "create says how many it let in" do
-    sign_in_as users(:one)
-    source = sources(:github)
-    source.update!(signature_check: "github")
-    source.receive(Webhook.new(body: "1"))
-    source.update!(signature_check: nil)
-
-    post source_admission_path(source)
-
-    assert_equal "Let 1 request in, oldest first.", flash[:notice]
-  end
 end

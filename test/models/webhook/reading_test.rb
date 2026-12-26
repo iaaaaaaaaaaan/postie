@@ -35,7 +35,8 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "[#{"7" * 1001}]", TEXT, "text", "[#{"7" * 1001}]" ],
     [ "[" * 1_000_001, TEXT, "text", "[" * 1_000_001 ],
     [ HALF, TEXT, "text", HALF ],
-    [ "payload=#{CGI.escape(HALF)}", FORM, "form", { "payload" => HALF } ]
+    [ "payload=#{CGI.escape(HALF)}", FORM, "form", { "payload" => HALF } ],
+    [ "order=#{"7" * 1001} #{"[" * 1_000_001}", FORM, "form", { "order" => "#{"7" * 1001} #{"[" * 1_000_001}" } ]
   ].each do |body, content_type, read_as, payload|
     test "#{body.inspect.truncate(30)} that came as #{content_type.inspect} is read as #{read_as}" do
       reading = Webhook::Reading.of(body, content_type)
