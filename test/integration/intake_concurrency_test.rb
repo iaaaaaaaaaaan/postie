@@ -59,6 +59,23 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     assert_equal "github", waiting.reload.kind
   end
 
+  test "a person who turns the check off while the first signed webhook comes in is right" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    webhook = Source::GithubSignature.sign(Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}"), source.signing_secret)
+    intake = nil
+
+    Source.transaction do
+      before = Source.find(source.id)
+      source.update!(signature_check: "github")
+      source.update!(signature_check: nil)
+      intake = Thread.new { before.receive(webhook) }
+      wait_until_blocked 1
+    end
+
+    assert_instance_of Event, intake.value
+    assert_nil source.reload.signature_check
+  end
+
   test "a webhook does not wait for a request that postie refuses at the same moment" do
     refusal = nil
 

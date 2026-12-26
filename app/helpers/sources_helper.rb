@@ -34,16 +34,34 @@ module SourcesHelper
 
   # What to set at the sender of a source, or what to send to it.
   def how_to_send(source)
+    if form = source.sender&.form
+      return safe_join [ source.sender.setup, " Paste this URL as the #{form.url}#{", and the signing secret as the #{form.secret}" if source.signing_secret_made?}. ", events_to_select(form) ]
+    end
     return source.sender.setup if source.sender&.setup
 
     [ "Send JSON, form fields or plain text to this URL with POST.", *("The first webhook that postie accepts tells it what sends to this source." if source.sender.nil?) ].join(" ")
   end
 
+  def events_to_select(form)
+    safe_join [ "Either content type works. For the events, choose ", tag.strong(form.choice), ", then #{form.events.to_sentence(last_word_connector: " and ")}." ]
+  end
+
   # What keeps strangers out.
   def signature_check_in_words(source)
-    return "Anyone who has the URL can send events, so keep it secret." unless source.checker
+    unless source.checker
+      return [ "Anyone who has the URL can send events, so keep it secret.", (when_check_starts(source) if source.signing_secret) ].compact.join(" ")
+    end
 
     safe_join [ "postie answers 401 to a webhook whose ", tag.code(source.checker.signature.header), " does not match. It makes no event, and keeps the request for 7 days." ]
+  end
+
+  # Until the check starts, postie takes a webhook with a wrong signature as it takes one without.
+  def when_check_starts(source)
+    if source.last_from_sender&.headers&.key?(source.signer.signature.header)
+      "The last webhook was signed with another secret, so the check has not started. Copy the secret below to #{source.signer.title} again."
+    else
+      "The check starts by itself with the first webhook that is signed with the secret below."
+    end
   end
 
   # What to do with the secret that postie made.

@@ -7,8 +7,15 @@
   <div class="beacon-waits"><p role="status" id="first-news"><%= first_wait source %></p><%= sender_control source %></div>
   <h1 class="page-title" tabindex="-1" data-live-target="landing">Send a webhook here</h1>
   <div class="beacon-ways">
-    <%= render "ui/code_block", title: "URL", code: url %>
-    <p><%= kind&.setup || "In the settings of the service, look for webhooks, and paste this URL there." %></p>
+    <% if form = kind&.form %>
+      <p><%= kind.setup %></p>
+      <%= render "ui/code_block", title: form.url, code: url %>
+      <%= render "ui/code_block", title: form.secret, code: source.signing_secret if source.signing_secret_made? %>
+      <p><%= events_to_select form %></p>
+    <% else %>
+      <%= render "ui/code_block", title: "URL", code: url %>
+      <p><%= kind&.setup || "In the settings of the service, look for webhooks, and paste this URL there." %></p>
+    <% end %>
     <% if url_check = source.standing_url_check %>
       <%= render "ui/alert", title: "#{url_check.sender.title} checked this URL #{ago url_check.created_at}.", body: url_check.note, tone: url_check.passed? ? :success : :warning %>
     <% end %>
@@ -16,7 +23,11 @@
       <%= render "ui/alert", title: "Only this network knows #{request.host.delete_suffix(".")}.", body: out_of_reach_note(source) %>
     <% end %>
   </div>
-  <p>The webhook shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
+  <% if kind&.form && source.signing_secret %>
+    <p><%= kind.title %> sends a ping at once, and it shows up here by itself.</p>
+  <% else %>
+    <p>The webhook shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
+  <% end %>
 
   <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
   <%= another_event_control source %>

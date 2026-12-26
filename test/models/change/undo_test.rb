@@ -18,7 +18,7 @@ class Change::UndoTest < ActiveSupport::TestCase
 
     {
       -> { @source.update!(name: "GitHub main") } => @source,
-      -> { @source.update!(kind: "sns", name: "Amazon SNS") } => @source,
+      -> { sources(:shop).update!(kind: "sns", name: "Amazon SNS") } => sources(:shop),
       -> { @source.update!(signature_check: "github") } => @source,
       -> { @destination.update!(name: "releases") } => @destination,
       -> { http.update!(sign_in: "bearer", token: "canary") } => http,

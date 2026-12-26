@@ -42,9 +42,18 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", "Send a webhook here"
     assert_select "[aria-current=step]", /First event/
     assert_equal hook_url(@github.token), css_select(".code-block code").first.text
-    assert_select ".beacon", /open Webhooks and click Add webhook\. Paste this URL as the Payload URL/
+    assert_select ".beacon", /open Settings, then Webhooks, and click Add webhook\. Payload URL .* events, then Issue comments, Issues, Pull request reviews, Pull requests, Pushes, Releases and Workflow runs\./
     assert_match "curl -X POST '#{hook_url(@github.token)}'", css_select(".code-block code").last.text
     assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
+
+    source = Source.create!(name: "GitHub", kind: "github")
+    get root_path(source_id: source.id)
+    assert_equal [ hook_url(source.token), source.signing_secret ], css_select(".code-block code").first(2).map(&:text)
+
+    source.update!(signature_check: "github")
+    source.paste_signing_secret("one that GitHub has")
+    get root_path(source_id: source.id)
+    assert_no_match "one that GitHub has", response.body
   end
 
   test "without an event, the wire offers every other service for the source that waits" do

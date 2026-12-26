@@ -42,7 +42,7 @@ module Source::Rotation
       next false unless signing_secret_made?
 
       retire({ signing_secret: }, keep)
-      update!(signing_secret: checker.signature.new_secret)
+      update!(signing_secret: signer.signature.new_secret)
     end
   end
 
