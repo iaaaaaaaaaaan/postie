@@ -26,12 +26,17 @@ class Source < ApplicationRecord
   end
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
-  before_save :replace_signing_secret, if: :signature_check_changed?
+  before_save :renew_signing_secret, if: -> { signature_check_changed? || kind_changed? }
   after_destroy_commit -> { Cause.settle } # its deliveries are gone
   after_update :recheck_refused_requests, if: :saved_change_to_signing_secret?
 
   def goes_along
     connections.includes(:source, :destination)
+  end
+
+  # The log knows of a secret once the check needs it. One that waits is no change, and an undo has nothing to bring back.
+  def setup_values
+    { **super, "signing_secret" => (signing_secret if checker) }
   end
 
   def why_not_back(name, side)
@@ -91,6 +96,12 @@ class Source < ApplicationRecord
     Kind.find(signature_check)
   end
 
+  # The kind that the signing secret is for. Without a checker, it waits for the first webhook that is signed with the secret,
+  # see Source::Intake#start_check.
+  def signer
+    checker || (sender if signing_secret)
+  end
+
   private
     def words_for(name, value)
       case name
@@ -100,10 +111,15 @@ class Source < ApplicationRecord
       end
     end
 
-    # Another check has another secret, and no old one.
-    def replace_signing_secret
-      self.signing_secret_made = checker.present?
-      self.signing_secret = checker&.signature&.new_secret
+    # Another check has another secret, and no old one. A sender whose form asks for a secret gets one before the check is on, and
+    # the check starts with that one. A person who turns the check off wants none.
+    def renew_signing_secret
+      before = Kind.find(signature_check_was) || (Kind.find(kind_was) if signing_secret_was)
+      now = checker || (sender if sender&.form && kind_changed?)
+      return if now == before
+
+      self.signing_secret_made = now.present?
+      self.signing_secret = now&.signature&.new_secret
       retired_credentials.secrets.each(&:destroy!)
     end
 end

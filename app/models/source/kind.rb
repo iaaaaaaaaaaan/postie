@@ -1,7 +1,8 @@
 # What sends to a source. Each kind is one entry of ALL, and no other code names a kind.
 #
 #   key, title    its id in the database, and its name
-#   setup         what to set at the sender besides the URL, or nil
+#   setup         where the sender takes the URL, or nil
+#   form          what the sender calls the URL and the secret, when it asks for both at once, and which events to select
 #   signature     how the sender signs a webhook, or nil when it does not
 #   check         the name of that check, where it is not the title
 #   secret_hint   where the sender takes the secret that postie made, and `guide` the page that says more, or nil
@@ -19,13 +20,16 @@ class Source::Kind
   # A header that says what happened, such as x-event-key, and ce-type of CloudEvents.
   NAMES_EVENT = /(?:\A|-)(?:event|topic)(?:-(?:key|type|name))?\z|\Ace-type\z/
 
-  attr_reader :key, :title, :setup, :signature, :check, :secret_hint, :guide, :handshake
+  # `choice` is the one after which a person can select the events.
+  Form = Data.define(:url, :secret, :choice, :events)
+
+  attr_reader :key, :title, :setup, :form, :signature, :check, :secret_hint, :guide, :handshake
 
   def initialize(
-    key:, title:, sends:, sample:, setup: nil, signature: nil, check: title, secret_hint: nil, guide: nil,
+    key:, title:, sends:, sample:, setup: nil, form: nil, signature: nil, check: title, secret_hint: nil, guide: nil,
     names: ->(_) { }, topic: names, identifies: ->(_) { }, handshake: nil
   )
-    @key, @title, @setup, @handshake = key, title, setup, handshake
+    @key, @title, @setup, @form, @handshake = key, title, setup, form, handshake
     @signature, @check, @secret_hint, @guide = signature, check, secret_hint, guide
     @sends, @names, @topic, @identifies, @sample = sends, names, topic, identifies, sample
   end
@@ -51,7 +55,11 @@ class Source::Kind
     new(
       key: "github",
       title: "GitHub",
-      setup: "In the settings of a repository on GitHub, open Webhooks and click Add webhook. Paste this URL as the Payload URL. GitHub sends a ping at once.",
+      setup: "In a repository on GitHub, open Settings, then Webhooks, and click Add webhook.",
+      form: Form.new(
+        url: "Payload URL", secret: "Secret", choice: "Let me select individual events",
+        events: [ "Issue comments", "Issues", "Pull request reviews", "Pull requests", "Pushes", "Releases", "Workflow runs" ]
+      ),
       signature: Source::GithubSignature,
       secret_hint: "In GitHub, paste it as the Secret of the webhook.",
       sends: ->(webhook) { webhook.headers.key?("x-github-event") },
