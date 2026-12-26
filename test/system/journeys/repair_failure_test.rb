@@ -28,9 +28,8 @@ class RepairFailureTest < ApplicationSystemTestCase
   end
 
   setup do
-    start_postie
     @slack = Workspace.new
-    connect_stripe_to_slack @old_url = make_webhook("old")
+    connect_github_to_slack @old_url = make_webhook("old")
     @postie.wait_a_day
   end
 
@@ -42,30 +41,30 @@ class RepairFailureTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Connections"
 
     delete_webhook @old_url
-    send_payment "evt_2"
-    send_payment "evt_3"
-    send_payment "evt_4"
+    @github.push "Round prices to the cent", by: "ben"
+    @github.push "Keep the cart after a sign-in", by: "cleo"
+    @github.push "Say when an item is sold out", by: "dan"
     assert_selector ".shell-alarm", text: "3 failed", normalize_ws: true
 
     click_on "Show them"
     assert_selector "h1", text: "The wire"
-    assert_selector ".list-item", text: "billing does not take what postie sends"
+    assert_selector ".list-item", text: "engineering does not take what postie sends"
     assert_text "Slack answered 404 Not Found. Nothing is at this URL."
 
-    click_on "Edit billing"
+    click_on "Edit engineering"
     fill_in "Webhook URL", with: make_webhook("new")
     click_on "Save"
-    assert_text "Updated billing."
+    assert_text "Updated engineering."
 
     click_on "Send all 3 again"
-    assert_message "Stripe invoice.paid · evt_2"
-    assert_message "Stripe invoice.paid · evt_3"
-    assert_message "Stripe invoice.paid · evt_4"
-    assert_selector ".list-item", text: "billing delivers again"
+    assert_message "push by ben in acme/shop"
+    assert_message "push by cleo in acme/shop"
+    assert_message "push by dan in acme/shop"
+    assert_selector ".list-item", text: "engineering delivers again"
     assert_no_selector ".shell-alarm"
 
-    send_payment "evt_5"
-    assert_message "Stripe invoice.paid · evt_5"
+    @github.push "Show prices with tax", by: "eve"
+    assert_message "push by eve in acme/shop"
     assert_no_other_message
   end
 
@@ -73,6 +72,4 @@ class RepairFailureTest < ApplicationSystemTestCase
     # As somebody does in Slack.
     def make_webhook(name) = @slack.make_webhook(name)
     def delete_webhook(url) = @slack.delete_webhook(url)
-
-    def send_payment(id) = send_event(id, "invoice.paid")
 end
