@@ -150,7 +150,7 @@ class ChatsTest < ApplicationSystemTestCase
   end
 
   test "a flow moved to another kind keeps its message, and the code that a person wrote goes along" do
-    record pull_request("closed", 45, "mina")
+    record pull_request("closed", 44, "mina" * 500), pull_request("closed", 45, "mina")
     Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/a")
     Destination::Teams.create!(name: "ops", webhook_url: "https://example.com/workflows/a")
     Destination::Mail.create!(name: "team", address: "team@example.com")
@@ -170,6 +170,9 @@ class ChatsTest < ApplicationSystemTestCase
     select "alerts", from: "Destination"
     assert_selector ".output-message-body", text: /\A#{Regexp.escape(LONG_TITLE.squish)}\s+#{mention}\z/
     assert_selector ".output-payload", text: "Fix \\\\<!here> \\\\@everyone \\\\*all\\\\*"
+    all(".editor-event", minimum: 2)[1].click
+    assert_selector ".output-status", text: /post this to Discord\. Discord takes at most 2,000 characters, so the end is cut\. The whole message has 2,\d{3}\.\z/
+    all(".editor-event")[0].click
     select "deploys", from: "Destination"
     assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
 

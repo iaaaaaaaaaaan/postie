@@ -12,7 +12,7 @@
   "use strict"
 
   const { text, seconds, segments, read, run, validate: coreValidate } = root.PostieCore
-  const RichText = root.PostieRichText, { utc } = RichText
+  const RichText = root.PostieRichText, { MOST, say, utc } = RichText
   const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
   const web = (url) => /^https?:\/\//i.test(url)
   const pill = (path, ...fns) => ({ path, fns })
@@ -183,6 +183,19 @@
   })
   const TEXT = { name: "text", label: "Text", required: true }
   const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",")
+  const limitOf = ({ title, most, unit = "characters" }) => `${title} takes at most ${grouped(most)} ${unit}`
+
+  // What goes out of a chat message whose `size` is over the limit: its start, and in `cut` why. Or false, where a title
+  // leaves no room for that. `message` makes the payload of pieces, with the size that counts.
+  function shortened(pieces, message, limit, size) {
+    const whole = size === Infinity ? `more than ${grouped(MOST)}` : grouped(size)
+    // Some markup counts only where two pieces meet, so what `fit` adds up can still be a little over the limit.
+    for (let most = limit.most, done; most > 0; most -= done.size - limit.most) {
+      done = message(RichText.fit(pieces, most, (some) => message(some).size))
+      if (done.size <= limit.most) return { ...done, cut: `${limitOf(limit)}, so the end is cut. The whole message has ${whole}.` }
+    }
+    return false
+  }
 
   // Slack's helpers write Slack markup inside a marker that carries this run's nonce. finalize escapes
   // & < > in all the text and turns back only this run's markers, so text from a webhook (a commit
@@ -196,7 +209,7 @@
     link: ({ href, text: label }) => `<${slackEscape(href).replace(/\|/g, "%7C")}${label === href ? "" : `|${slackEscape(label)}`}>`,
     date: ({ at, text: fallback }) => `<!date^${at}^{date_short_pretty} at {time}|${slackEscape(fallback)}>`,
     mention: ({ id }) => `<${/^[UW][A-Z0-9]+$/.test(id) ? "@" : "!"}${slackEscape(id)}>`,
-    code: (string) => `\`${slackEscape(string)}\``,
+    code: (string) => (/[`\n]/.test(string) ? `\`\`\`${slackEscape(string)}\`\`\`` : `\`${slackEscape(string)}\``),
     bold: [ "*" ], italic: [ "_" ], strike: [ "~" ]
   }
 
@@ -222,6 +235,13 @@
     }
   }
 
+  // The start of a text that is far too long, without half of a marker and with its code closed, and whom the rest mentions.
+  function slackStart(string) {
+    const start = string.slice(0, 2 * MOST).replace(/\u0001[^\u0002]*$/, "")
+    const mentions = string.slice(start.length).match(/\u0001[^\u0001\u0002]*:<(?:@|!(?!date))[^\u0001\u0002]*\u0002/g) || []
+    return start + (start.split("```").length % 2 ? "" : "```") + mentions.join("")
+  }
+
   const slack = {
     title: "Slack",
     words: wordsOf("Slack"),
@@ -239,7 +259,9 @@
     },
     helpers: slackHelpers,
 
-    // Slack takes 40,000 characters, and splits a message after about 4,000.
+    // Slack itself cuts a text after 40,000 characters, wherever that is. It makes several messages of one with more than
+    // about 4,000, and a bundle stays one. https://docs.slack.dev/reference/methods/chat.postMessage#truncating
+    most: 40_000,
     bundle: {
       most: 4000,
       message(pieces) {
@@ -253,58 +275,58 @@
       const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
       const more = Object.keys(output).filter((name) => name !== "text")
       if (more.length) return { error: `Slack takes text. Remove ${more.join(", ")}.` }
-      const out = text(output.text).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
+      const string = text(output.text), whole = string.length <= 2 * MOST
+      const out = (whole ? string : slackStart(string)).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
       if (out.trim() === "") return { error: "Slack needs text, and the text is empty." }
-      if (out.length > 40000) return { error: "Slack takes at most 40,000 characters." }
-      return { payload: { text: out } }
+      const size = whole ? out.length : Infinity
+      return size > slack.most ? shortened(slack.read(out), slack.bundle.message, slack, size) : { payload: { text: out } }
     },
 
     // Its markup as a reader would see it, in pieces the editor turns into elements:
     // { t: "text", text, bold?, italic?, strike?, code? } | { t: "link", href, text } | { t: "mention", text } | { t: "date", at, text }
     read(markup) {
       const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
-      const pieces = []
-      const styled = (s) => {
-        const pattern = /(^|[\s(])([*_~])([^*_~\n]+)\2(?=$|[\s).,!?:;])|`([^`\n]+)`/g
-        let at = 0, match
-        while ((match = pattern.exec(s))) {
-          const start = match.index + (match[1] || "").length
-          if (start > at) pieces.push({ t: "text", text: s.slice(at, start) })
-          if (match[4] !== undefined) pieces.push({ t: "text", text: match[4], code: true })
-          else pieces.push({ t: "text", text: match[3], bold: match[2] === "*", italic: match[2] === "_", strike: match[2] === "~" })
-          at = pattern.lastIndex
-        }
-        if (at < s.length) pieces.push({ t: "text", text: s.slice(at) })
-      }
       const token = (body) => {
         const date = /^!date\^(-?\d+)\^[^|]*\|(.*)$/.exec(body)
-        if (date) return pieces.push({ t: "date", at: Number(date[1]), text: decode(date[2]) })
+        if (date) return { t: "date", at: Number(date[1]), text: decode(date[2]) }
         if (/^[!@]/.test(body)) {
           const id = decode(body.slice(1).split("|")[0])
-          return pieces.push({ t: "mention", id, text: `@${id}` })
+          return { t: "mention", id, text: `@${id}` }
         }
         const [ url, ...label ] = body.split("|")
         const href = decode(url)
-        if (web(href)) return pieces.push({ t: "link", href, text: decode(label.length ? label.join("|") : url) })
-        styled(decode(body))
+        return web(href) ? { t: "link", href, text: decode(label.length ? label.join("|") : url) } : { t: "text", text: decode(body) }
       }
-      markup.split(/<([^<>]*)>/).forEach((part, k) => (k % 2 ? token(part) : styled(decode(part))))
+      const pieces = [], tokens = [ ...markup.matchAll(/<([^<>]*)>/g) ].map((match) => token(match[1]))
+      const string = decode(markup.replace(/<[^<>]*>/g, "\u0001")) // where a token is, while the typed styles are read
+      const add = (typed, style) => typed.split("\u0001").forEach((part, k) => {
+        if (k) pieces.push({ ...tokens.shift(), ...style })
+        if (part) pieces.push({ t: "text", text: part, ...style })
+      })
+      const pattern = /```([^]+?)```|`([^`\n]+)`|(^|[\s(])([*_~])((?:(?!\4)[^\n])+)\4(?=$|[\s).,!?:;])/g
+      let at = 0
+      for (let match = pattern.exec(string); match; match = pattern.exec(string)) {
+        const [ , block, code = block, before = "", mark, styled ] = match
+        add(string.slice(at, match.index + before.length))
+        if (code) pieces.push({ t: "text", text: code.replace(/\u0001/g, () => tokens.shift().text), code: true })
+        else add(styled, { bold: mark === "*", italic: mark === "_", strike: mark === "~" })
+        at = pattern.lastIndex
+      }
+      add(string.slice(at))
       return pieces
     }
   }
 
   // ---------- the other kinds of chat, and mail ----------
 
-  const MOST = 50_000 // characters. No kind takes a message this long.
-
   // A kind whose `body` makes the payload of the pieces of its text (rich_text.js), and says the size that counts
-  // against `most`. A message that is too long is an error, since a cut one could lose the part that matters. The
-  // other fields are one line each: `extra` over the text, where typed styles say nothing, and `after` under it.
-  function messenger({ title, helper, body, most, unit = "characters", localTime = false, mentions, extra = [], main = TEXT, after = [], ...kind }) {
+  // against `most`. The other fields are one line each: `extra` over the text, where typed styles say nothing, and
+  // `after` under it.
+  function messenger({ title, helper, body, most, unit, frame = "chat", localTime = false, mentions, extra = [], main = TEXT, after = [], ...kind }) {
     const fields = [ ...extra, main, ...after ]
     const message = (pieces, heads, lines = []) => ({ shown: heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, ...heads, ...lines) })
     return {
-      title, helper, fields, mentions, words: wordsOf(title), frame: "chat", tokens: {},
+      title, helper, fields, mentions, words: wordsOf(title), frame, tokens: {},
       calls: [ "text(value)", "link(url, label)", ...(mentions ? [ "person(login)" ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
       fns: formats(title, { localTime, mentions: Boolean(mentions) }),
       literal: true,
@@ -313,14 +335,14 @@
       finalize(output, nonce) {
         const more = Object.keys(output).filter((name) => !fields.some((field) => field.name === name))
         if (more.length) return { error: `${title} takes ${listed(fields.map((field) => field.name))}. Remove ${more.join(", ")}.` }
-        const pieces = RichText.parse(output[main.name], nonce, MOST)
-        if (pieces && RichText.visible(pieces).trim() === "") return { error: `${title} needs ${main.name === "text" ? "text" : `a ${main.name}`}, and the ${main.name} is empty.` }
-        const heads = extra.map((field) => RichText.parse(output[field.name], nonce, MOST)).map((head) => (head ? RichText.visible(head).replace(/\s+/g, " ").trim() : ""))
+        const { pieces, whole } = RichText.parse(output[main.name], nonce, most)
+        if (RichText.visible(pieces).trim() === "") return { error: `${title} needs ${main.name === "text" ? "text" : `a ${main.name}`}, and the ${main.name} is empty.` }
+        const heads = extra.map((field) => RichText.visible(RichText.parse(output[field.name], nonce).pieces).replace(/\s+/g, " ").trim())
         const lines = after.map(({ name, list }) => (list ? listOf : RichText.line)(output[name], nonce))
-        const { size, error, payload, thread, shown } = pieces ? message(pieces, heads, lines) : { size: Infinity }
-        if (size > most) return { error: `The message is too long. ${title} takes at most ${grouped(most)} ${unit}, and First characters shortens a long value.` }
-        if (error) return { error }
-        return { payload, thread, shown }
+        const done = whole ? message(pieces, heads, lines) : { size: Infinity }, limit = { title, most, unit }
+        if (done.error || done.size <= most) return done
+        const start = frame === "chat" && shortened(pieces, (some) => message(some, heads), limit, done.size)
+        return start || { error: `The message is too long. ${limitOf(limit)}, and First characters shortens a long value.` }
       },
       bundle: { most, message },
       ...kind
@@ -373,7 +395,8 @@
   const inMarkdown = (pieces, syntax) => RichText.write(pieces, syntax).replace(/(^|\n)( *\t[ \t]*| {4,})/g, (match, start, space) => start + "\u00a0".repeat(space.length))
 
   // Discord pings only whom allowed_mentions names, so it names the people that the flow mentions and no one else.
-  // <> around a URL keeps Discord from unfolding the page under the message.
+  // <> around a URL keeps Discord from unfolding the page under the message. Its limit is 2,000 characters, and it does not
+  // say how it counts an emoji. Here one is two or more, which can only cut a message too early.
   // https://docs.discord.com/developers/resources/webhook#execute-webhook
   const discordText = (string) => markdown(string).replace(/[<@]/g, "\\$&")
   const DISCORD = {
@@ -696,20 +719,14 @@
   //
   // It mentions everyone whom its events mention, also where a line has no room for that, since nothing else would
   // tell them. Those of the events that are not listed stand at the end, up to a number that fits every kind.
-  const LISTED = 10, LINE = 300, NAMED = 20
-  const say = (string) => ({ t: "text", text: string })
-
-  function mentioned(pieces, already = []) {
-    const known = new Set(already.filter((piece) => piece.t === "mention").map((piece) => piece.id))
-    return pieces.filter((piece) => piece.t === "mention" && !known.has(piece.id) && known.add(piece.id)).flatMap((piece) => [ say(" "), piece ])
-  }
+  const LISTED = 10, LINE = 300
 
   // What `deliver` sends, as one line of a bundle: its first line that says something, and whom the rest mentions.
   function line(name, { payload, shown }) {
     const pieces = shown || destinations[name].read(payload.text)
-    const first = RichText.lines(pieces).find((one) => RichText.visible(one).trim() !== "") || []
-    const short = RichText.shorten(RichText.trim(first), LINE)
-    return [ ...short, ...mentioned(pieces, short) ]
+    const first = RichText.trim(RichText.lines(pieces).find((one) => RichText.visible(one).trim() !== "") || [])
+    const short = RichText.plain(first).length > LINE ? RichText.shorten(first, LINE) : first
+    return [ ...short, ...RichText.mentioned(pieces, short) ]
   }
 
   function took(seconds) {
@@ -727,7 +744,7 @@
       const rows = [
         ...(heading ? [] : [ [ say(`${title}:`) ] ]),
         ...listed.map((one) => [ say("• "), ...one ]),
-        ...(rest.length ? [ [ say(`…and ${rest.length} more`), ...mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
+        ...(rest.length ? [ [ say(`…and ${rest.length} more`), ...RichText.mentioned(rest.flat(), listed.flat()) ] ] : [])
       ]
       const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading ? [ title ] : [])
       if (size <= most || count === 0) return { payload, shown }
@@ -786,7 +803,8 @@
   }
 
   // One event through a transform to the payload the destination would post. `shown` is its text in pieces, for
-  // a preview, `missing` is why a mention stays plain text, and `thread` is the value that keeps one thread.
+  // a preview, `cut` says that its end is missing, `missing` is why a mention stays plain text, and `thread` is the value
+  // that keeps one thread.
   function deliver(name, transform, input, nonce, { people, ...options } = {}) {
     const e = edge(name, nonce, people, input)
     const result = isCode(transform) ? root.PostieCode.run(transform, input, e, options) : run(transform, input, e, options)
@@ -794,7 +812,7 @@
     const done = destinations[name].finalize(result.output, nonce)
     if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
     const thread = done.thread !== undefined ? done.thread : transform.thread === undefined ? "" : text(read(input, transform.thread)).slice(0, 1000)
-    return Object.assign({}, result, { payload: done.payload, shown: done.shown, missing: [ ...e.missing ].slice(0, 5), thread })
+    return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut, missing: [ ...e.missing ].slice(0, 5), thread })
   }
 
   root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, line, bundle, shortPath }

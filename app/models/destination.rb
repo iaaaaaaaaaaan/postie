@@ -86,9 +86,9 @@ class Destination < ApplicationRecord
       result = { id: event.id, logs: outcome.logs }
 
       case outcome
-      in Transform::Sent(payload:, shown:, missing:, thread:)
+      in Transform::Sent(payload:, shown:, cut:, missing:, thread:)
         request = preview(preview_message(event, payload, thread, transform)) if event.id == open
-        result.merge(status: "send", payload:, shown:, missing:, thread:, request:)
+        result.merge(status: "send", payload:, shown:, cut:, missing:, thread:, request:)
       in Transform::Skipped
         result.merge(status: "skip")
       in Transform::Failed(message:)

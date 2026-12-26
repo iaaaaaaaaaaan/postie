@@ -46,7 +46,6 @@ class DeliveryJobTest < ActiveJob::TestCase
 
   {
     "an empty message" => [ sending("", path: "body.missing"), "Slack needs text, and the text is empty." ],
-    "a message too long for Slack" => [ sending("a" * 40_001), "Slack takes at most 40,000 characters." ],
     "a flow that postie refuses" => [ { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "code" } ] }, '"code" is not a step. A step is filter, route or send.' ]
   }.each do |problem, (transform, error)|
     test "#{problem} fails" do

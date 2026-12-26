@@ -82,7 +82,7 @@ export class OutputPane {
     if (state.unanswered) return [ h("p", { class: "note editor-note", text: "postie could not run this. Reload the page to try again." }) ]
     if (!result) return [ h("p", { class: "note editor-note", text: "Running the code…" }) ]
     const status = STATUS[result.status]
-    const why = result.status === "send" ? destination.words.becomes : result.status === "skip" ? Core.whyNothing(this.editor.state.flow, result) : result.message
+    const why = result.status === "send" ? [ destination.words.becomes, result.cut ].filter(Boolean).join(" ") : result.status === "skip" ? Core.whyNothing(this.editor.state.flow, result) : result.message
     const out = [
       ...this.outdated(),
       h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, state.asking ? meanwhile("Updating…", why) : why))

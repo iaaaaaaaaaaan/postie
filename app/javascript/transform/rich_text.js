@@ -11,16 +11,32 @@
   "use strict"
 
   const { text, seconds } = root.PostieCore
+  const MOST = 50_000 // characters. No kind takes a message this long.
   const STYLES = { "*": "bold", "_": "italic", "~": "strike", "`": "code" }
   const ATOM = "\u0001" // where a piece of a helper is, while the typed styles are read
 
   const utc = (at) => new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC"
   const web = (url) => /^https?:\/\/[^/\s]/i.test(url)
 
-  // The texts and the pieces of a string, in order.
+  // The texts and the pieces of a string, in order. A text of more than MOST characters keeps more than MOST of them.
   function split(string, nonce) {
-    const pattern = new RegExp(`\u0001${nonce}:([^\u0001\u0002]*)\u0002`)
-    return string.split(pattern).map((part, k) => (k % 2 ? JSON.parse(part) : part.replace(/[\u0001\u0002]/g, "").replace(/\r\n?/g, "\n"))).filter((part) => part !== "")
+    const typed = (part) => part.slice(0, 2 * MOST + 2).replace(/[\u0001\u0002]/g, "").replace(/\r\n?/g, "\n")
+    const parts = string.includes(ATOM) ? string.split(new RegExp(`\u0001${nonce}:([^\u0001\u0002]*)\u0002`)) : [ string ]
+    return parts.map((part, k) => (k % 2 ? JSON.parse(part) : typed(part))).filter((part) => part !== "")
+  }
+
+  // Of texts and pieces that have more than MOST characters together, those up to `most`, and to the end of that line,
+  // where the typed styles close, and whom the rest mentions. Or nothing, when they have not.
+  function startOf(parts, most) {
+    const lengthOf = (part) => (typeof part === "string" ? part : part.text).length
+    if (parts.reduce((n, part) => n + lengthOf(part), 0) <= MOST) return null
+    let size = 0, open = true
+    return parts.filter((part) => {
+      const kept = open || part.t === "mention"
+      size += lengthOf(part)
+      if (size > most && typeof part === "string" && part.includes("\n")) open = false
+      return kept
+    })
   }
 
   // ---------- the helpers ----------
@@ -102,11 +118,10 @@
     return out
   }
 
-  // The pieces of a text, or null for one of more than `most` characters, which no kind takes.
-  function parse(value, nonce, most) {
-    const parts = split(text(value), nonce)
-    if (parts.reduce((n, part) => n + (typeof part === "string" ? part : part.text).length, 0) > most) return null
-
+  // The pieces of a text, and whether they are the `whole` of it. Of one with more than MOST characters, a kind that takes
+  // `most` gets only the start.
+  function parse(value, nonce, most = MOST) {
+    const all = split(text(value), nonce), start = startOf(all, 2 * most), parts = start || all
     const atoms = parts.filter((part) => typeof part !== "string")
     const string = parts.map((part) => (typeof part === "string" ? part : ATOM)).join("")
     const pieces = []
@@ -130,7 +145,7 @@
       at = change.at + change.size
     }
     take(at)
-    return pieces.flatMap(linked)
+    return { pieces: pieces.flatMap(linked), whole: !start }
   }
 
   // ---------- lines ----------
@@ -154,28 +169,73 @@
     return Object.assign({}, piece, { text: k === line.length - 1 ? start.trimEnd() : start })
   })
 
-  // A text of at most `most` characters, without half of an emoji at its end.
-  const cut = (string, most) => (string.length > most ? `${string.slice(0, Math.max(0, most - 1)).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : string)
+  // Whether a place is inside what a person sees as one character: between the halves of an emoji, before a mark or a
+  // part that joins the character before it, after one that joins the next, or between the two letters of a flag.
+  const JOINED = /^[\p{M}\p{Emoji_Modifier}\u0e33\u0eb3\u1160-\u11ff\u200c\u200d\ud7b0-\ud7fb\uff9e\uff9f\u{e0020}-\u{e007f}]/u
+  const JOINS = /[\ud800-\udbff\u200d\u094d\u09cd\u0acd\u0b4d\u0c4d\u0d4d\u1100-\u115f\ua960-\ua97c]/
+  const FLAG = /^\p{Regional_Indicator}/u, HALF_A_FLAG = /(?:^|\P{Regional_Indicator})\p{Regional_Indicator}(?:\p{Regional_Indicator}{2})*$/u
+  function inside(string, at) {
+    const next = string.slice(at, at + 2)
+    return at > 0 && (JOINS.test(string[at - 1]) || JOINED.test(next) || (FLAG.test(next) && HALF_A_FLAG.test(string.slice(0, at))))
+  }
 
-  // A line in at most `most` characters, and the URL of a link counts. Where the line ends early, a text is cut, a
-  // link leaves its label, and no other piece is cut.
-  function shorten(line, most) {
-    const out = [], queue = [ ...line ]
-    for (let room = most; queue.length;) {
-      const piece = queue.shift(), size = plain([ piece ]).length
-      if (size <= room) {
+  // The first n characters of a text, or fewer, so that no character and no URL is cut in half.
+  function start(string, n) {
+    const urls = [ ...string.slice(0, n + 8).matchAll(new RegExp(URL_IN_TEXT, "gi")) ]
+    const url = urls.find((match) => match.index < n && match.index + trimmed(match[0]).length > n)
+    let end = url ? url.index : n
+    while (inside(string, end)) end--
+    return string.slice(0, end).trimEnd()
+  }
+
+  // A text of at most `most` characters.
+  const cut = (string, most) => (string.length > most ? `${start(string, most - 1)}…` : string)
+
+  const say = (string) => ({ t: "text", text: string })
+  const asText = ({ bold, italic, strike, code, text: string }) => ({ ...say(string), bold, italic, strike, code })
+  // In the style of what is before it, since not every kind ends a style right before a "…".
+  const ended = (pieces) => [ ...pieces, { ...asText(pieces[pieces.length - 1] || say("")), text: "…", code: undefined } ]
+
+  // The start of pieces that are too long, in at most `most` of what `size` counts: characters, with the URL of a link.
+  // A text is cut, a link leaves its label, and no other piece is cut.
+  function shorten(pieces, most, size = (some) => plain(some).length) {
+    const out = [], queue = [ ...pieces ], dots = size([ say("…") ])
+    let room = most - dots
+    while (queue.length) {
+      const piece = queue.shift(), own = size([ piece ])
+      if (own <= room) {
         out.push(piece)
-        room -= size
-      } else if (piece.t === "link" && piece.text !== piece.href) {
-        queue.unshift(...linked(asText(piece)))
-      } else {
-        out.push(Object.assign(asText(piece), { text: piece.t === "text" ? cut(piece.text, room) : "…" }))
-        break
+        room -= own
+        continue
       }
+      if (piece.t === "link" && piece.text !== piece.href) {
+        queue.unshift(...linked(asText(piece)))
+        continue
+      }
+      const end = (n) => ({ ...asText(piece), text: `${start(piece.text, n)}…` })
+      let low = 0, high = piece.t === "text" ? Math.min(room, piece.text.length) : 0
+      for (let n = high; low < high; n = Math.ceil((low + high) / 2)) {
+        if (size([ end(n) ]) <= room + dots) low = n
+        else high = n - 1
+      }
+      return low > 0 && end(low).text !== "…" ? [ ...out, end(low) ] : ended(out)
     }
     return out
   }
-  const asText = ({ bold, italic, strike, code, text: string }) => ({ t: "text", text: string, bold, italic, strike, code })
+
+  // Whom these pieces mention and the others do not, up to a number that fits every kind.
+  const NAMED = 20
+  function mentioned(pieces, already = []) {
+    const known = new Set(already.filter((piece) => piece.t === "mention").map((piece) => piece.id))
+    return pieces.filter((piece) => piece.t === "mention" && !known.has(piece.id) && known.add(piece.id)).slice(0, NAMED).flatMap((piece) => [ say(" "), piece ])
+  }
+
+  // The start of a message that is too long, and whom the rest mentions, since nothing else would tell them.
+  function fit(pieces, most, size) {
+    const people = mentioned(pieces), none = size([])
+    const short = shorten(pieces, most - size(people), (some) => size(some) - none)
+    return [ ...(short[short.length - 1].text.endsWith("…") ? short : ended(short)), ...mentioned(people, short) ]
+  }
 
   // ---------- from the pieces to the syntax of a kind ----------
 
@@ -200,7 +260,7 @@
       }
       return out
     }
-    return level(pieces, [ "bold", "italic", "strike" ])
+    return level(pieces, [ "bold", "italic", "strike" ].filter((style) => pieces.some((piece) => piece[style])))
   }
 
   // As a reader sees the pieces, and as a text that has no markup says them.
@@ -211,5 +271,5 @@
   // a value of the event means in it.
   const line = (value, nonce, read = (string) => string) => split(text(value), nonce).map((part) => (typeof part === "string" ? part : read(part.text))).join("").replace(/\s+/g, " ").trim()
 
-  root.PostieRichText = { helpers, parse, line, lines, trim, cut, shorten, write, visible, plain, utc }
+  root.PostieRichText = { MOST, helpers, parse, line, lines, trim, say, cut, shorten, fit, mentioned, write, visible, plain, utc }
 })(globalThis)
