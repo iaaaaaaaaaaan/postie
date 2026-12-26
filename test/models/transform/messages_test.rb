@@ -186,8 +186,9 @@ class Transform::MessagesTest < ActiveSupport::TestCase
   test "a message far over the limit still closes what it opened, and says whom the rest mentions" do
     event = envelope("log" => "\u0001#{"a" * 5_000_000}")
 
-    { "discord" => [ "*", "*", "**aaa", "aaa…** <@80351110224678912>" ], "slack" => [ "```\n", "\n```", "```\naaa", "aaa…``` <@U04MINAPRK>" ] }.each do |kind, (opens, closes, first, last)|
-      sent = send_to(kind, sending(text(opens), value("body.log"), text("#{closes}\n"), call(MINA[kind])), event, large: true)
+    { "discord" => [ "*", "*", "**aaa", "aaa…** <@80351110224678912>" ], "slack" => [ "```\n", "\n```", "```\naaa", "aaa…``` <@U04MINAPRK> <!subteam^S0614TZR7>" ] }.each do |kind, (opens, closes, first, last)|
+      calls = [ MINA[kind], ("S0614TZR7" if kind == "slack") ].compact.map { call(it) }
+      sent = send_to(kind, sending(text(opens), value("body.log"), text("#{closes}\n"), *calls), event, large: true)
 
       assert_equal [ first, last, LIMITS[kind] ], text_of(sent).then { [ it.first(first.size), it.last(last.size), it.size ] }
       assert_match(/, so the end is cut\. The whole message has more than 50,000\.\z/, sent.cut)
@@ -353,7 +354,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
   end
 
   test "a message is refused when a chat has nobody with such an ID" do
-    { "slack" => [ "mina", "MINA", "u04minaprk", "80351110224678912", "U04MINAPRK> <!channel", "constructor" ], "discord" => %w[ mina here U04MINAPRK 12345 80351110224678912x ], "mail" => %w[ here U04MINAPRK ] }.each do |kind, ids|
+    { "slack" => [ "mina", "MINA", "u04minaprk", "@U04MINAPRK", "80351110224678912", "U04MINAPRK> <!channel", "constructor" ], "discord" => %w[ mina here U04MINAPRK 12345 80351110224678912x ], "mail" => %w[ here U04MINAPRK ] }.each do |kind, ids|
       title = kind.capitalize
       ids.each { assert_equal "@#{it} has no #{title} version. Remove it from the Send.", Transform.validate(sending(call(it)), kind), kind }
     end
