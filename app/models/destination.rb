@@ -6,13 +6,13 @@ class Destination < ApplicationRecord
 
   KINDS = %w[ Slack Discord Teams GoogleChat Telegram Matrix Mattermost Mail GithubIssues Linear Sqs S3 Http ]
 
-  # What a delivery sends: an id that stays the same on every try, the payload, the event it came from, the
-  # conversation it joins, if any, and the time before which no try of it can have gone out.
+  # What a delivery sends: an id that stays the same on every try, the payload, the event it came from, what
+  # postie knows of its issue in a tracker, if any, and the time before which no try of it can have gone out.
   Message = Data.define(:id, :payload, :event, :conversation, :since) do
     def initialize(event:, conversation: nil, since: event.created_at, **) = super
   end
   Exchange = Data.define(:request_line, :request_headers, :request_body, :response_code, :response_body, :error)
-  # `root` is what a follow-up needs to join the thread of this message, for a kind that has threads.
+  # `root` is what the answer says, for a tracker, which asks more than once.
   Delivered = Data.define(:exchange, :root) { def initialize(exchange:, root: nil) = super }
   Rejected = Data.define(:exchange)
   Retry = Data.define(:exchange, :wait)
@@ -38,10 +38,7 @@ class Destination < ApplicationRecord
   # What a good answer means: the message is there, unless a kind knows only that the other side took it.
   def self.taken = "delivered"
 
-  # Whether a follow-up can join the thread of an earlier message.
-  def self.threads? = false
-
-  # Whether a conversation is one issue, which every connection of a source and every test of one shares.
+  # Whether an event becomes an issue, which later ones with the same value join.
   def self.tracker? = false
 
   # What this kind mentions a person by, as a Handle::Kind, or nil when it cannot mention anyone.
@@ -86,9 +83,9 @@ class Destination < ApplicationRecord
       result = { id: event.id, logs: outcome.logs }
 
       case outcome
-      in Transform::Sent(payload:, shown:, cut:, missing:, thread:)
-        request = preview(preview_message(event, payload, thread, transform)) if event.id == open
-        result.merge(status: "send", payload:, shown:, cut:, missing:, thread:, request:)
+      in Transform::Sent(payload:, shown:, cut:, missing:)
+        request = preview(preview_message(event, payload)) if event.id == open
+        result.merge(status: "send", payload:, shown:, cut:, missing:, request:)
       in Transform::Skipped
         result.merge(status: "skip")
       in Transform::Failed(message:)
@@ -136,8 +133,8 @@ class Destination < ApplicationRecord
 
   private
     # As a delivery would send it, with the issue that a tracker has for it, under an ID that stands for the one to come.
-    def preview_message(event, payload, thread, transform)
-      conversation = Conversation.peek(Connection.new(source: event.source, destination: self, transform:), thread) if self.class.tracker?
+    def preview_message(event, payload)
+      conversation = Conversation.peek(Connection.new(source: event.source, destination: self), payload["key"])
 
       Message.new(id: "postie-…", payload:, event:, conversation:)
     end

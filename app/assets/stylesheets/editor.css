@@ -766,16 +766,6 @@
     }
   }
 
-  .flow-thread {
-    display: grid;
-    gap: var(--gap-part);
-    margin-block-start: var(--space-16);
-
-    &[hidden] {
-      display: none;
-    }
-  }
-
   .editor-history {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -869,25 +859,6 @@
 
   .history-who {
     font-weight: 500;
-  }
-
-  .flow-thread-choice {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-
-    &[hidden] {
-      display: none;
-    }
-
-    .select {
-      flex: 1 1 var(--space-224);
-    }
-
-    .input {
-      inline-size: 100%;
-    }
   }
 
   .flow-tools {
@@ -1078,13 +1049,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-item);
-  }
-
-  .output-reply {
-    display: grid;
-    gap: var(--gap-item);
-    padding-inline-start: var(--space-16);
-    border-inline-start: 2px solid var(--color-border-control);
   }
 
   .output-subject {

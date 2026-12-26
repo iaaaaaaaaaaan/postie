@@ -16,7 +16,6 @@ class Destination::Telegram < Destination
   def self.title = "Telegram"
   def self.who = "Telegram"
   def self.ids? = false
-  def self.threads? = true
   def self.handle = Handle::Kind.new("Telegram user ID", "531027746", /\A\d{5,15}\z/, "is digits")
 
   # One message a second in a chat with a person, whose ID is a plain number, and 20 a minute in a group:
@@ -25,18 +24,7 @@ class Destination::Telegram < Destination
 
   private
     def request_for(message)
-      body = { **message.payload, chat_id:, reply_parameters: reply_to(message.conversation&.root) }.compact
-
-      Request.new("POST", uri_of("#{API}/bot#{bot_token}/sendMessage"), { "content-type" => "application/json", "user-agent" => "postie/1.0" }, body.to_json)
-    end
-
-    # A reply goes out as a message of its own when someone deleted the first one.
-    def reply_to(message_id)
-      { message_id:, allow_sending_without_reply: true } if message_id
-    end
-
-    def root_in(body)
-      value_in(body, "result", "message_id").then { it if it.is_a?(Integer) }
+      Request.new("POST", uri_of("#{API}/bot#{bot_token}/sendMessage"), { "content-type" => "application/json", "user-agent" => "postie/1.0" }, { **message.payload, chat_id: }.to_json)
     end
 
     def wait_for(response, body)

@@ -10,7 +10,6 @@ class VersionsHelperTest < ActionView::TestCase
     "changed the message" => [ FLOW, FLOW.merge("steps" => [ STEPS.first, *sending("Hello")["steps"] ]) ],
     "added a step" => [ FLOW, FLOW.merge("steps" => STEPS.last(1)) ],
     "removed a step" => [ FLOW.merge("steps" => STEPS.last(1)), FLOW ],
-    "changed what keeps a thread" => [ FLOW.merge("thread" => "body.number"), FLOW ],
     "switched it to JavaScript" => [ CODE, FLOW ],
     "switched it to steps" => [ FLOW, CODE ],
     "changed the code" => [ CODE, CODE.merge("code" => "return { text: 'a' }") ]

@@ -16,7 +16,7 @@ class TestDelivery
 
   def deliver
     case Transform.run_events(@transform, [ @event ], @destination.kind).sole
-    in Transform::Sent(payload:, thread:) then Deadline.within(TIME_LIMIT) { post(payload, thread) }
+    in Transform::Sent(payload:) then Deadline.within(TIME_LIMIT) { post(payload) }
     in Transform::Skipped then Result.new(status: "skip", title: "Nothing sent", text: "The transform skipped this event, so nothing went to #{@destination.name}.")
     in Transform::Failed(message:) then Result.new(status: "error", title: "The test failed", text: message)
     end
@@ -27,9 +27,9 @@ class TestDelivery
   end
 
   private
-    def post(payload, value)
+    def post(payload)
       message = Destination::Message.new(id: "postie-test-#{SecureRandom.hex(8)}", payload:, event: @event, since: Time.current)
-      outcome = join(value) { |conversation| send_out(message.with(conversation:)) }
+      outcome = join(payload["key"]) { |conversation| send_out(message.with(conversation:)) }
       exchange = outcome.exchange
       answer = exchange.response_body.presence&.truncate(500)
 
@@ -53,7 +53,7 @@ class TestDelivery
     def join(value, &)
       return yield(nil) unless @destination.class.tracker?
 
-      connection = Connection.new(source: @event.source, destination: @destination, transform: @transform)
+      connection = Connection.new(source: @event.source, destination: @destination)
       Conversation.transaction do
         Conversation.lease_connection.execute "SET LOCAL lock_timeout = #{TURN_LIMIT.in_milliseconds.to_i}"
         Conversation.join(connection, value, &)

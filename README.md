@@ -115,7 +115,7 @@ Each proxy in front of postie has to let a body of 25 MiB through:
 | Requests that postie refused | 7 days, and up to the last 200 of each source |
 | Changes of the setup | A year, and up to the last 50,000 |
 
-Every hour, postie deletes what is older. An event goes after 90 days also when it never went out, such as one that waits behind a paused connection. The link to it in an old message then leads to a page that says so. The setup stays, and so does what postie knows of a thread or an issue that later events join.
+Every hour, postie deletes what is older. An event goes after 90 days also when it never went out, such as one that waits behind a paused connection. The link to it in an old message then leads to a page that says so. The setup stays, and so does what postie knows of an issue that later events join.
 
 ### Create the owner
 

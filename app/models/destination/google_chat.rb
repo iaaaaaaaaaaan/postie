@@ -12,7 +12,6 @@ class Destination::GoogleChat < Destination
 
   def self.title = "Google Chat"
   def self.who = "Google Chat"
-  def self.threads? = true
   def self.handle = Handle::Kind.new("Google Chat user ID", "107394625510", /\A\d{6,30}\z/, "is digits")
 
   # "1 request per second, shared among all webhooks in the space":
@@ -20,19 +19,6 @@ class Destination::GoogleChat < Destination
   def rate = 1
 
   private
-    # The first message with a key starts its thread, and the next ones reply there.
-    def uri_for(message)
-      message.conversation ? uri_with(messageReplyOption: "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD") : super
-    end
-
-    def body_for(message)
-      message.conversation ? { **message.payload, thread: { threadKey: message.conversation.key } } : super
-    end
-
-    def root_in(body)
-      value_in(body, "thread", "name")
-    end
-
     def meaning(code, body)
       case code
       when 400 then "It does not take this message, or the URL has lost its key."

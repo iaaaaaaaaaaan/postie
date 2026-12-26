@@ -55,7 +55,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       send_keys :escape
       find(".flow-pill", text: "mina", match: :first).click
       assert_design "new connection #{label}, format menu", within: ".editor-popover"
-      find(".flow-pill[data-anchor]").scroll_to :center # The audit by touch and by mouse moved it.
+      scroll_to find(".flow-pill[data-anchor]"), align: :center # The audit by touch and by mouse moved it.
       find(".menu-item", text: "UPPER CASE").click
       assert_selector ".editor-menu-applied"
       assert_design "new connection #{label}, format applied", within: ".editor-popover"
@@ -1658,11 +1658,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_events
     # WebKit does so when it lays the flow out while a part of it is missing.
     execute_script <<~JS
-      const { thread } = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("[data-controller~=transform-editor]"), "transform-editor")
-      const render = thread.render
-      thread.render = () => {
+      const { outputPane } = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("[data-controller~=transform-editor]"), "transform-editor")
+      const render = outputPane.render
+      outputPane.render = () => {
         document.querySelector(".flow").scrollTop -= 40
-        render.call(thread)
+        render.call(outputPane)
       }
     JS
     keep_scrolled do

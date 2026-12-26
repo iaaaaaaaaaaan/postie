@@ -56,7 +56,7 @@ export class FlowPane {
           h("span", { class: "note", text: `${state.sourceName} · every event starts here` })),
         this.end("webhook")),
       ...this.steps(this.flow.steps, null),
-      this.editor.thread.element, this.editor.history.element)
+      this.editor.history.element)
     this.element.replaceChildren(
       this.editor.transformHeader(
         h("span", { class: "actions editor-pane-tools" },

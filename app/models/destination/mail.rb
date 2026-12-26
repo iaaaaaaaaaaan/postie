@@ -13,7 +13,6 @@ class Destination::Mail < Destination
   def self.title = "Mail"
   def self.who = "the mail server"
   def self.taken = "accepted"
-  def self.threads? = true
   def self.obstacle = (OFF unless ActionMailer::Base.perform_deliveries)
   def self.sign_in = "Whoever runs this server gives postie one that works, with smtp.user_name and smtp.password in its " \
     "credentials and SMTP_AUTHENTICATION in its variables, and starts postie again."
@@ -25,7 +24,7 @@ class Destination::Mail < Destination
     begin
       answer = mail.deliver_now!
       code, body = answer.respond_to?(:status) ? [ answer.status.to_i, answer.string ] : [ 250, "Taken by #{mail.delivery_method.class.name}" ]
-      Destination::Delivered.new(exchange(mail, response_code: code, response_body: clean(body)), { message_id: mail.message_id, subject: mail.subject })
+      Destination::Delivered.new(exchange(mail, response_code: code, response_body: clean(body)))
     rescue Net::SMTPServerBusy, Net::SMTPAuthenticationError, Net::SMTPFatalError, Net::SMTPSyntaxError, Net::SMTPUnknownError => error
       exchange = refused(mail, error) # A refused sign-in is the same error for 454 and for 535, so the code decides.
       exchange.response_code.in?(400..499) ? Destination::Retry.new(exchange, nil) : Destination::Rejected.new(exchange)
@@ -59,11 +58,11 @@ class Destination::Mail < Destination
       subject, text = message.payload.values_at("subject", "text").map { it.to_s.delete("\0") }
       raise Destination::Unsendable, "The text is empty." if text.blank?
 
-      DestinationMailer.notification(to: address, subject: subject.squish, text:, id: message.id, root: message.conversation&.root)
+      DestinationMailer.notification(to: address, subject: subject.squish, text:, id: message.id)
     end
 
     def shown(mail)
-      headers = { from: mail.from, subject: mail.subject, "message-id": mail.message_id, "in-reply-to": mail.in_reply_to }.compact
+      headers = { from: mail.from, subject: mail.subject, "message-id": mail.message_id }.compact
 
       { request_line: "To: #{address}", request_headers: headers.transform_values { Array(it).join(", ") }.stringify_keys, request_body: mail.body.decoded.force_encoding(Encoding::UTF_8) }
     end

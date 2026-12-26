@@ -11,7 +11,7 @@
 (function (root) {
   "use strict"
 
-  const { text, andMore, seconds, segments, read, run, validate: coreValidate } = root.PostieCore
+  const { text, andMore, seconds, segments, run, validate: coreValidate } = root.PostieCore
   const RichText = root.PostieRichText, { MOST, say, utc } = RichText
   const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
   const web = (url) => /^https?:\/\//i.test(url)
@@ -251,7 +251,6 @@
     frame: "chat",
     tag: "App",
     mentions: "Slack member ID", // what Users calls the id that it mentions people by
-    threads: { cannot: "Slack does not tell a webhook which message it posted, so a follow-up has nothing to reply to." },
     fields: [ TEXT ],
     fns: formats("Slack", { localTime: true, mentions: true }),
     tokens: {
@@ -408,7 +407,6 @@
   }
   const discord = messenger({
     title: "Discord", helper: "discord", tag: "App", localTime: true, mentions: "Discord user ID", most: 2000,
-    threads: { cannot: "A Discord webhook can start a thread only in a forum channel, and never under a message in a text channel." },
     body(pieces) {
       const content = inMarkdown(pieces, DISCORD)
       const users = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ].slice(0, 100)
@@ -420,7 +418,6 @@
   // https://learn.microsoft.com/adaptive-cards/authoring-cards/text-features
   const teams = messenger({
     title: "Teams", helper: "teams", tag: "Workflow", most: 28 * 1024, unit: "bytes",
-    threads: { cannot: "Teams takes a message without saying where it went, so a follow-up has nothing to reply to." },
     extra: [ { name: "title", label: "Title", heading: true, hint: "A title over the text, when it needs one." } ],
     body(pieces, title) {
       const run = (piece) => ({
@@ -447,7 +444,6 @@
   }
   const googleChat = messenger({
     title: "Google Chat", helper: "googleChat", tag: "App", mentions: "Google Chat user ID", most: 32_000, unit: "bytes",
-    threads: { by: "Follow-ups go under the first message with the same value. Google Chat keeps the thread by a key that postie makes of it." },
     body(pieces) {
       // Two spaces before a new line keep it a new line.
       const string = inMarkdown(pieces, GOOGLE_CHAT).replace(/([^\n])\n(?=[^\n])/g, "$1  \n")
@@ -470,7 +466,6 @@
   }
   const telegram = messenger({
     title: "Telegram", helper: "telegram", tag: "Bot", localTime: true, mentions: "Telegram user ID", most: 4096,
-    threads: { by: "Follow-ups reply to the first message with the same value, by the ID that Telegram gave back for it." },
     sends: "POST body. postie adds the chat ID",
     // The limit counts the text that a reader sees, not its HTML.
     body: (pieces) => ({ payload: { text: RichText.write(pieces, TELEGRAM), parse_mode: "HTML", link_preview_options: { is_disabled: true } }, size: RichText.visible(pieces).length })
@@ -492,7 +487,6 @@
     title: "Matrix", helper: "matrix", tag: "Bot", mentions: "Matrix user ID",
     most: 60_000, unit: "bytes", // of the 65,536 that an event takes with what the homeserver adds to it
     sends: "PUT body",
-    threads: { by: "Follow-ups go in a thread under the first message with the same value, by the event ID that the homeserver gave back for it." },
     body(pieces) {
       const ids = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ]
       const payload = {
@@ -516,7 +510,6 @@
   }
   const mattermost = messenger({
     title: "Mattermost", helper: "mattermost", tag: "Bot", mentions: "Mattermost username", most: 16_383,
-    threads: { cannot: "Mattermost answers a webhook only with ok, so postie never learns which message a follow-up would reply to." },
     body(pieces) {
       const string = inMarkdown(pieces, MATTERMOST)
       return { payload: { text: string }, size: string.length }
@@ -527,7 +520,6 @@
   const mail = messenger({
     title: "Mail", helper: "mail", frame: "mail", most: MOST,
     words: { ...wordsOf("Mail"), gets: "the mail that goes out", becomes: "postie would send this mail.", send: "Send a mail, which ends the run.", part: "mail", returns: '{ subject: "…", text: "…" }' },
-    threads: { by: "Follow-ups answer the first mail with the same value and keep its subject, which is how mail programs find a thread." },
     extra: [ { name: "subject", label: "Subject", heading: true, hint: "Without a subject, the first line of the text is the subject." } ],
     body(pieces, subject) {
       const string = RichText.plain(pieces)
@@ -546,7 +538,6 @@
     return messenger({
       title, words, frame: "record", most: MOST, main: { name: "body", label: "Body", required: true },
       bundle: { cannot: "No bundles here: each event opens an issue or comments on one. Events with the same value in “Same issue for” share one." },
-      threads: { cannot: "An issue has no thread. Instead, events with the same value in “Same issue for”, or in key of the JavaScript, comment on one issue." },
       extra: [ { name: "title", label: "Title", heading: true, hint: "Without a title, the first line of the body is the title." } ],
       after: [
         ...(labels ? [ { name: "labels", label: "Labels", list: true, hint: "With commas, or as a list. Only a new issue gets them." } ] : []),
@@ -560,7 +551,7 @@
         if (names.length > 100) return { error: `${title} takes at most 100 labels.` }
         if (names.length) payload.labels = names
         if (key) payload.key = key.slice(0, 1000)
-        return { payload, size: string.length, thread: payload.key || "", shown: pieces }
+        return { payload, size: string.length, shown: pieces }
       },
       ...kind
     })
@@ -633,7 +624,6 @@
   const sqs = store({
     title: "SQS queue",
     words: { gets: "the message the queue would get", becomes: "This event becomes the queue message below.", send: "Put a message in the queue, which ends the run.", part: "body", preview: "Queue message" },
-    threads: { cannot: "A queue has no threads. Messages of one group reach the consumer of a FIFO queue in order." },
     bundle: { cannot: "No bundles here: your consumer reads one event from each message." },
     beside: { name: "group", label: "Group", hint: "A value such as a customer ID. A FIFO queue keeps the order within one group." },
     check: (group) => !/^[!-~]{1,128}$/.test(group) && "A group is at most 128 letters, digits and marks, without spaces."
@@ -642,7 +632,6 @@
   const s3 = store({
     title: "S3 bucket",
     words: { gets: "the object the bucket would get", becomes: "This event becomes the object below.", send: "Store an object, which ends the run.", part: "body", preview: "Object" },
-    threads: { cannot: "A bucket has no threads. Each event is an object of its own, under its own key." },
     bundle: { cannot: "No bundles here: each event is an object of its own." },
     beside: { name: "key", label: "Key", hint: "Without a key, postie makes one of the source, the day and the event." },
     check: (key) => (key.endsWith("/") ? "The key ends with /, so the name of the object is missing." : key.split("/").some((part) => part === "." || part === "..") && "A key has no . or .. between its slashes, and no control characters.")
@@ -804,16 +793,14 @@
   }
 
   // One event through a transform to the payload the destination would post. `shown` is its text in pieces, for
-  // a preview, `cut` says that its end is missing, `missing` is why a mention stays plain text, and `thread` is the value
-  // that keeps one thread.
+  // a preview, `cut` says that its end is missing, and `missing` is why a mention stays plain text.
   function deliver(name, transform, input, nonce, { people, ...options } = {}) {
     const e = edge(name, nonce, people, input)
     const result = isCode(transform) ? root.PostieCode.run(transform, input, e, options) : run(transform, input, e, options)
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)
     if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
-    const thread = done.thread !== undefined ? done.thread : transform.thread === undefined ? "" : text(read(input, transform.thread)).slice(0, 1000)
-    return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut, missing: [ ...e.missing ].slice(0, 5), thread })
+    return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut, missing: [ ...e.missing ].slice(0, 5) })
   }
 
   root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, line, bundle, shortPath }

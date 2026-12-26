@@ -19,7 +19,6 @@
   //   text    it has a blank there, or fails
   //   rule    the field decides what it sends, or whether it sends anything, and it would have done something else
   //   unsure  the same, but only for some values, and nobody knows the one that this event would have had
-  //   thread  the field decides which messages belong together
   //
   // A text to use when the field is empty, or words that the code leaves out with it, miss nothing.
   function missed(kind, transform, input, lost, moves, nonce, people) {
@@ -35,15 +34,13 @@
     const found = isCode(transform)
       ? missedByCode(transform, (event) => root.PostieCode.run(transform, event, root.PostieEdges.edge(kind, nonce, people, event)), base, values, sure)
       : missedByFlow(transform, deliver, base, values, sure, (sent ? now : before).trace)
-    const thread = norm(transform.thread)
-    if (sent && thread in lost && !found[thread]) found[thread] = "thread"
     // No field alone stops or starts the message, so all of them do.
     if (before.status !== now.status && !Object.keys(found).length) for (const path of outermost(Object.keys(lost))) found[path] = "rule"
     return found
   }
 
   // What the message does for an event of the new shape, next to what another one did for the same event in the old shape.
-  // `old` says that the event has the old one. { now: status, before: status, same: payload and thread, blank: more blanks }
+  // `old` says that the event has the old one. { now: status, before: status, same: payload, blank: more blanks }
   //
   // A blank is what opened the alarm, measured on the same output: a hole where the value was, next to what the other
   // message made of the event while it had the field. So no message that postie counted as a blank is whole after a save
@@ -52,10 +49,9 @@
     const [ was, is ] = old ? [ input, asNow(input, lost, moves) ] : [ asBefore(input, lost, moves), input ]
     const [ before, now ] = markingBlanks(() => [ [ earlier, was ], [ { kind, transform }, is ] ]
       .map(([ message, event ]) => root.PostieEdges.deliver(message.kind, message.transform, event, nonce, { people })))
-    const sent = ({ payload, thread }) => stringify([ payload, thread ])
     const holes = before.status === "send" && now.status === "send" && hole(before.output, now.output, Object.keys(lost).map((path) => valueAt(was, path)))
 
-    return { now: now.status, before: before.status, same: now.status === before.status && sent(now) === sent(before), blank: holes || blanks(now) > blanks(before) }
+    return { now: now.status, before: before.status, same: now.status === before.status && stringify(now.payload) === stringify(before.payload), blank: holes || blanks(now) > blanks(before) }
   }
 
   // The values that a flow reached and that are empty, or the words that code has for a value that is not there.
@@ -281,7 +277,6 @@
   // The transform with each field of moves, { from: to }, read from its new place. What it cannot change stays.
   function move(transform, moves) {
     const moved = copy(transform)
-    if (moves[norm(moved.thread)]) moved.thread = filled(moves[norm(moved.thread)], moved.thread)
     if (isCode(moved)) {
       for (const from of Object.keys(moves).sort((a, b) => b.length - a.length)) moved.code = moveInCode(moved.code, segments(from), segments(moves[from]))
     } else {

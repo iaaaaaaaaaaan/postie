@@ -170,7 +170,7 @@ class Delivery < ApplicationRecord
       message = Destination::Message.new(id: message_id(deliveries), payload: sent.payload, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = Conversation.join(connection, sent.thread) { |conversation| Deadline.within { target.deliver(message.with(conversation:)) } }
+      outcome = Conversation.join(connection, sent.payload["key"]) { |conversation| Deadline.within { target.deliver(message.with(conversation:)) } }
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
 
       deliveries.each do |delivery|
@@ -254,7 +254,6 @@ class Delivery < ApplicationRecord
       deliveries.first.post(deliveries.one? ? all_sent.first : one_for_all(all_sent, deliveries), deliveries)
     end
 
-    # Its events can belong to many threads, so it joins none. The next message of each goes on as if it had not been.
     def one_for_all(all_sent, deliveries)
       Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:line), target.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
     end

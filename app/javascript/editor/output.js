@@ -38,11 +38,11 @@ export class OutputPane {
       bundleHintTarget.textContent = cannot
       return bundlePreviewTarget.replaceChildren()
     }
-    const on = bundleTarget.checked, alone = this.editor.threading.thread ? " That message joins no thread." : ""
+    const on = bundleTarget.checked
     const sent = on ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
     const name = chosen.textContent
     bundleHintTarget.textContent = on
-      ? `The first ${over.value} events in ${within.selectedOptions[0].textContent} go to ${name} one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them.${alone}${sent.length > 1 ? " Below: how that message looks." : ""}`
+      ? `The first ${over.value} events in ${within.selectedOptions[0].textContent} go to ${name} one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them.${sent.length > 1 ? " Below: how that message looks." : ""}`
       : `Off: each event goes to ${name} as a message of its own.`
     bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.bundled(sent[0].input, this.editor.bundle(sent.toReversed(), Number(within.value))) ] : []))
   }
@@ -120,18 +120,12 @@ export class OutputPane {
     ]
   }
 
-  // A message in a chat, under the one whose thread it joins, and the exact JSON that postie would post.
+  // A message in a chat, and the exact JSON that postie would post.
   chat(payload, input, result) {
     const { words, sends } = this.editor.destination
-    const first = this.firstOf(result)
-    const message = this.message(input, result)
     return [
       heading(words.preview),
-      ...(first ? [
-        h("p", { class: "note", text: `The first message for ${result.thread}, from event #${first.input.event.id}` }),
-        this.message(first.input, first.result),
-        h("div", { class: "output-reply" }, h("p", { class: "note", text: "This event replies in its thread" }), message)
-      ] : [ message, result.thread && h("p", { class: "note", text: `The first message for ${result.thread}. The next ones go in its thread.` }) ].filter(Boolean)),
+      this.message(input, result),
       heading("Payload", h("span", { text: sends })),
       h("pre", { class: "surface output-payload", tabindex: "0", text: JSON.stringify(payload, null, 2) })
     ]
@@ -146,26 +140,16 @@ export class OutputPane {
         h("p", { class: "output-message-body" }, this.preview(shown || destination.read(payload.text)))))
   }
 
-  // The first of the recent events, newest first, that sends a message with the same thread value, unless it is this one.
-  firstOf(result) {
-    if (!result.thread) return null
-    const { events, results } = this.editor.state
-    const at = results.findLastIndex((other) => other?.status === "send" && other.thread === result.thread)
-    return at < 0 || results[at] === result ? null : { input: events[at], result: results[at] }
-  }
-
   // A mail as its reader sees it, and as it goes out. The server makes it, since only postie knows the sender.
-  mail(payload, input, result) {
+  mail(payload, input) {
     const { state: { request } } = this.editor
     if (!request || request.id !== input.event.id) return [ h("p", { class: "note editor-note", text: "Preparing the mail…" }) ]
     const { subject, ...headers } = request.request_headers
-    const first = this.firstOf(result)
     return [
       heading(this.editor.destination.words.preview),
-      this.letter({ From: headers.from, To: request.request_line.replace(/^To: /, ""), subject: first ? `Re: ${first.result.payload.subject}` : subject, text: request.request_body }),
-      result.thread && h("p", { class: "note", text: first ? `This mail answers the first one for ${result.thread}, from event #${first.input.event.id}, and keeps its subject.` : `The first mail for ${result.thread}. The next ones answer it.` }),
+      this.letter({ From: headers.from, To: request.request_line.replace(/^To: /, ""), subject, text: request.request_body }),
       h("p", { class: "note" }, "Plain text, with the Message-ID ", h("code", { text: headers["message-id"] }))
-    ].filter(Boolean)
+    ]
   }
 
   // An issue, a message in a queue or an object in a bucket, as it will be there, and the request that makes it.

@@ -220,53 +220,20 @@ class Destination::ChatsTest < ActiveSupport::TestCase
     end
   end
 
-  # ---------- threads ----------
-
-  test "a follow-up joins the thread of the first message, in the way of each platform" do
-    answers = {
-      "GoogleChat" => [ { thread: { name: "spaces/A/threads/B" } }, "spaces/A/threads/B" ],
-      "Telegram" => [ { ok: true, result: { message_id: 42 } }, 42 ],
-      "Matrix" => [ { event_id: "$first:example.org" }, "$first:example.org" ]
-    }
-
-    roots = answers.to_h do |kind, (answer, root)|
-      first, outcome = send_through(kind, conversation: Conversation.new(key: "k1")) { [ 200, {}, [ answer.to_json ] ] }
-      assert_equal root, outcome.root, kind
-      assert_empty JSON.parse(first.body).keys & [ "reply_parameters", "m.relates_to" ]
-
-      [ kind, send_through(kind, conversation: Conversation.new(key: "k1", root:)).first ]
-    end
-
-    assert_equal [ { "threadKey" => "k1" }, "/a/secretkey1?messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD" ], [ JSON.parse(roots["GoogleChat"].body)["thread"], roots["GoogleChat"].path ]
-    assert_equal({ "message_id" => 42, "allow_sending_without_reply" => true }, JSON.parse(roots["Telegram"].body)["reply_parameters"])
-    assert_equal({ "rel_type" => "m.thread", "event_id" => "$first:example.org", "is_falling_back" => true, "m.in_reply_to" => { "event_id" => "$first:example.org" } }, JSON.parse(roots["Matrix"].body)["m.relates_to"])
-  end
-
-  test "an answer that is not what a platform sends makes no thread, and the message is still delivered" do
-    %w[ GoogleChat Telegram Matrix ].each do |kind|
-      [ "", "ok", "[]", '{"result":[],"event_id":5,"thread":{}}', '{"result":{"message_id":"a"},"event_id":"no"}', '{"thread":"a","result":"b"}' ].each do |body|
-        outcome = send_through(kind, conversation: Conversation.new(key: "k1")) { [ 200, {}, [ body ] ] }.last
-
-        assert_instance_of Destination::Delivered, outcome, "#{kind} #{body}"
-        assert_nil outcome.root, "#{kind} #{body}"
-      end
-    end
-  end
-
   private
     def build(kind, **setup)
       Destination.const_get(kind).new(name: "deploys", **SETUPS.fetch(kind), **setup)
     end
 
     def payload = { "text" => "Hello" }
-    def hello(conversation: nil) = Destination::Message.new(id: "postie-7", payload:, event: events(:push), conversation:)
+    def hello = Destination::Message.new(id: "postie-7", payload:, event: events(:push))
 
     def wait_for_discord(header, body, type: "application/json")
       send_through("Discord") { [ 429, { "content-type" => type, "retry-after" => header }.compact, [ body ] ] }.last.wait
     end
 
     # One message through a kind to an endpoint on this machine: the request that came, and the outcome.
-    def send_through(kind, path: "/a/secretkey1", conversation: nil, &answer)
+    def send_through(kind, path: "/a/secretkey1", &answer)
       endpoint = start_endpoint(&answer)
       destination =
         case kind
@@ -274,7 +241,7 @@ class Destination::ChatsTest < ActiveSupport::TestCase
         when "Matrix" then build(kind, homeserver: "#{endpoint.url}/")
         else build(kind, webhook_url: "#{endpoint.url}#{path}")
         end
-      outcome = stub_const(Destination::Telegram, :API, endpoint.url) { destination.deliver(hello(conversation:)) }
+      outcome = stub_const(Destination::Telegram, :API, endpoint.url) { destination.deliver(hello) }
 
       [ endpoint.requests.pop(true), outcome ]
     end

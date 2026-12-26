@@ -55,6 +55,35 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  test "with several workers, a line sends one message at a time, in the order in which the events came" do
+    under_way, most, got = 0, 0, []
+    lock = Mutex.new
+    endpoint = start_endpoint do |request|
+      lock.synchronize { most = [ most, under_way += 1 ].max }
+      sleep 0.02
+      lock.synchronize { under_way -= 1 and got << JSON.parse(request.body)["n"] }
+      [ 200, {}, [ "ok" ] ]
+    end
+    @delivery.connection.update!(destination: forward(url: endpoint.url, most_per_second: "50"), transform: Transform.starter("http"))
+    Delivery.delete_all
+    events = (1..6).map { |n| sources(:github).events.create!(headers: {}, body: { n: }.to_json) }
+    destination.line_up
+
+    4.times.map do |worker|
+      Thread.new do
+        Timeout.timeout(20) do
+          while Delivery.where(event: events).pending.any?
+            worker.even? ? LineJob.perform_now(destination.id) : DeliveryJob.perform_now(Delivery.where(event: events).ids.sample)
+          end
+        end
+      end
+    end.each(&:value)
+
+    assert_equal [ [ 1, 2, 3, 4, 5, 6 ], 1 ], [ got, most ]
+  ensure
+    events.each(&:destroy!)
+  end
+
   test "a postie that stops in the middle of a request sends it again once two tries would be over, with the same id, and then no more" do
     endpoint = start_endpoint { [ 200, {}, [ @gate.pop.to_s ] ] }
     @delivery.connection.update!(destination: forward(url: endpoint.url, most_per_second: "10"), transform: Transform.starter("http"))

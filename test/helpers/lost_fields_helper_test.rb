@@ -42,8 +42,7 @@ class LostFieldsHelperTest < ActionView::TestCase
     %w[ text ] => [ { "delivered" => 2, "failed" => 1, "pending" => 1 }, "so 2 messages went out with a blank and 1 message failed." ],
     %w[ text rule ] => [ { "delivered" => 2, "skipped" => 1 }, "so 2 messages went out with a blank and 1 event went nowhere." ],
     %w[ rule ] => [ { "skipped" => 3, "delivered" => 1 }, "so 1 message went out without it and 3 events went nowhere." ],
-    %w[ unsure ] => [ { "skipped" => 3, "delivered" => 1 }, "so 1 message went out without it and up to 3 events went nowhere." ],
-    %w[ thread ] => [ { "delivered" => 1 }, "so 1 message went out on its own, outside a thread." ]
+    %w[ unsure ] => [ { "skipped" => 3, "delivered" => 1 }, "so 1 message went out without it and up to 3 events went nowhere." ]
   }.each do |read_as, (ended, words)|
     test "what became of the messages that miss the field as #{read_as.to_sentence}" do
       assert_dom_equal "This message reads <code>sender.login</code>, #{words} #{HINT}", effect(lost("body.sender.login", read_as:, event_ids: deliveries(**ended.symbolize_keys)))
