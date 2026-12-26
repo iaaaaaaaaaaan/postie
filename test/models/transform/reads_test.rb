@@ -212,10 +212,23 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "nothing, since it still asks for the object" => [ "if (!body.sender) return null\nreturn { text: `By ${body.actor.login}` }", { now: "skip", before: "send", same: false, blank: false } ],
     "a blank" => [ "return { text: `By ${body.actor.name}` }", { now: "send", before: "send", same: false, blank: true } ],
     "a message of its own" => [ "return { text: body.title }", { now: "send", before: "send", same: false, blank: false } ],
+    "a blank that the code fills with an empty text" => [ "return { text: `By ${body.sender?.login || ''}` }", { now: "send", before: "send", same: false, blank: true } ],
     "an error" => [ "return { text: body.sender.login }", { now: "error", before: "send", same: false, blank: false } ]
   }.each do |outcome, (code, expected)|
     test "a message next to the one before sends #{outcome}" do
       assert_equal expected, compare(self.class.code(code), self.class.code(GUARDED), EVENT, old: false)
+    end
+  end
+
+  test "a message that lost two fields at once has a blank" do
+    both = self.class.code("return { text: `${body.sender?.login || ''} <${body.sender?.url || ''}>` }")
+
+    assert compare(both, both, EVENT, old: false)[:blank]
+  end
+
+  test "a flow with a text for when the field is empty has a blank only when that text is empty" do
+    { "someone" => false, "" => true }.each do |value, blank|
+      assert_equal blank, compare(self.class.text_with({ "fn" => "fallback", "value" => value }), sending("By ", LOGIN), EVENT, old: false)[:blank], value
     end
   end
 

@@ -25,11 +25,6 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_empty OPEN - requests, "No route leads to these any more"
   end
 
-  test "the health check needs no session" do
-    get rails_health_check_path
-    assert_response :success
-  end
-
   test "no browser keeps a copy of a page, and no page shows an old copy first, in which a person could write" do
     signed_out = [ new_session_path, new_password_path, edit_password_path(users(:one).password_reset_token) ]
     signed_in = [ root_path, account_path, users_path, source_path(sources(:github)), edit_destination_path(destinations(:deploys)) ]

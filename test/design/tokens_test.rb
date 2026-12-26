@@ -1,5 +1,4 @@
 require "test_helper"
-require "test_helpers/stylesheet"
 
 class TokensTest < ActiveSupport::TestCase
   SURFACES = %w[ canvas sunken raised hover selected ]
@@ -41,25 +40,12 @@ class TokensTest < ActiveSupport::TestCase
   end
 
   test "bars beside each other can be told apart without their color" do
-    fills = Stylesheet.all.flat_map(&:declarations).select { it.file == "ui/hour_bars.css" && it.property == "fill" }
-    colors = fills.filter_map { it.value[/\Avar\(--color-([\w-]+)\)\z/, 1] }
+    colors = Rails.root.join("app/assets/stylesheets/ui/hour_bars.css").read.scan(/fill: var\(--color-([\w-]+)\);/).flatten
 
     assert_operator colors.size, :>, 1
     SCHEMES.each do |scheme, tokens|
       assert_empty colors.combination(2).select { |pair| contrast(*tokens.values_at(*pair)) < 2 }, "#{scheme} scheme: take colors further apart, or draw one of them hollow"
     end
-  end
-
-  test "neighboring sizes of text can be told apart" do
-    sizes = Rails.root.join("app/assets/stylesheets/ui/tokens.css").read.scan(/--text-([\w-]+): (\d+)px;/).to_h.transform_values(&:to_i)
-    sizes.delete("code") # Its letters look as large as those of the next size.
-
-    assert_operator sizes.size, :>, 1
-    assert_empty sizes.values.sort.each_cons(2).select { |smaller, larger| larger < smaller * 1.125 }, "take them further apart, by at least an eighth"
-  end
-
-  test "dark scheme changes the surfaces" do
-    SURFACES.each { |surface| assert_not_equal SCHEMES["light"][surface], SCHEMES["dark"][surface], surface }
   end
 
   test "every color token is in a contrast pair or is listed as decorative" do

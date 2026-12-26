@@ -10,6 +10,7 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
   test "a test sends the event for real, each time with an id of its own, and keeps nothing" do
     endpoint = start_endpoint { [ 202, {}, [ "queued" ] ] }
     destination = forward(url: endpoint.url)
+    events(:push).update!(body: %({ "ref": "refs/heads/main", "size": 1.0, "id": 12345678901234567890 }))
 
     assert_no_difference -> { Delivery.count + Attempt.count + Connection.count } do
       2.times { send_test destination, Transform.starter("http") }
@@ -26,6 +27,7 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
   {
     302 => "It points to another URL, and postie follows no redirect. Use the URL that it points to.",
     401 => "It refused postie's credentials.",
+    403 => "It does not let postie in.",
     404 => "Nothing is at this URL. The route moved or is gone.",
     422 => "It does not take this message.",
     429 => "It asked postie to slow down.",
@@ -38,35 +40,6 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal({ "status" => "error", "title" => "The test was refused", "text" => "The endpoint answered #{status} #{Rack::Utils::HTTP_STATUS_CODES[status]}. #{meaning}", "answer" => "no" }, response.parsed_body)
     end
-  end
-
-  test "a test to the metadata service of a cloud fails, says why, and sends it not a byte" do
-    metadata_service do |service|
-      send_test forward(url: service.url), Transform.starter("http")
-
-      text = "The request to the endpoint failed. postie sends no request to localhost, which is at 127.0.0.1, the metadata service of a cloud."
-      assert_equal({ "status" => "error", "title" => "The test failed", "text" => text, "answer" => nil }, response.parsed_body)
-      assert_equal "", service.connection
-    end
-  end
-
-  test "a test of a flow that sends the event as it is sends its body as it came" do
-    endpoint = start_endpoint
-    events(:push).update!(body: %({ "ref": "refs/heads/main", "size": 1.0, "id": 12345678901234567890 }))
-
-    send_test forward(url: endpoint.url), Transform.starter("http")
-
-    assert_equal "send", response.parsed_body["status"]
-    assert_equal events(:push).body, endpoint.requests.pop(true).body
-  end
-
-  test "Slack says what it does not like" do
-    endpoint = start_endpoint { [ 403, {}, [ "invalid_token" ] ] }
-    destination = Destination::Slack.create!(name: "alerts", webhook_url: "#{endpoint.url}/services/T000/B000/secret")
-
-    send_test destination, Transform.starter("slack")
-
-    assert_equal [ "The test was refused", "Slack answered 403 Forbidden. It does not let postie in.", "invalid_token" ], response.parsed_body.values_at("title", "text", "answer")
   end
 
   test "a chat says in its answer what is wrong, and a test starts no thread" do
@@ -88,16 +61,6 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "status" => "error", "title" => "The test failed", "text" => "The endpoint did not answer in time.", "answer" => nil }, response.parsed_body)
   ensure
     endpoint.stop
-  end
-
-  test "an endpoint that nobody runs" do
-    endpoint = start_endpoint
-    endpoint.stop
-
-    send_test forward(url: endpoint.url), Transform.starter("http")
-
-    assert_equal [ "error", "The test failed" ], response.parsed_body.values_at("status", "title")
-    assert_match(/\AThe request to the endpoint failed\. /, response.parsed_body["text"])
   end
 
   test "an event that the transform skips, or fails on, goes nowhere" do

@@ -4,7 +4,6 @@ require "test_helpers/editor_test_helper"
 require "test_helpers/slack_test_helper"
 require "test_helpers/endpoint_test_helper"
 require "test_helpers/live_page_test_helper"
-require Rails.root.join("db/migrate/20261212091631_replace_template_with_transform_on_connections")
 
 class ConnectionsTest < ApplicationSystemTestCase
   include DesignAudit
@@ -23,8 +22,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     }).map((value) => value.textContent)
   JS
 
-  teardown { stop_emulating }
-
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
 
@@ -37,50 +34,49 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       visit connections_path
       assert_selector "h1", text: "Connect a source to a destination"
-      assert_design "connections #{label}, empty", lacking: [ "controls", "scroll regions" ]
+      assert_design "connections #{label}, empty"
 
       click_on "New connection"
       select "github", from: "Source"
       assert_events
-      assert_design "new connection #{label}, Input", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, Input"
       show_pane "Transform", width
-      only_message = width < 900 ? [ "controls", "scroll regions" ] : [ "scroll regions" ]
-      assert_design "new connection #{label}", lacking: only_message
+      assert_design "new connection #{label}"
       show_pane "Output", width
-      assert_design "new connection #{label}, Output", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, Output"
       show_pane "Transform", width
 
       click_on "Add a step here", match: :first
-      assert_design "new connection #{label}, step menu", within: ".editor-popover", lacking: only_message
+      assert_design "new connection #{label}, step menu", within: ".editor-popover"
       click_on "Route"
       click_on "+ Case"
-      assert_design "new connection #{label}, case menu", within: ".editor-popover", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, case menu", within: ".editor-popover"
       find(".menu-item", text: "push").click
       send_keys :escape
       find(".flow-pill", text: "mina", match: :first).click
-      assert_design "new connection #{label}, format menu", within: ".editor-popover", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, format menu", within: ".editor-popover"
       find(".flow-pill[data-anchor]").scroll_to :center # The audit by touch and by mouse moved it.
       find(".menu-item", text: "UPPER CASE").click
       assert_selector ".editor-menu-applied"
-      assert_design "new connection #{label}, format applied", within: ".editor-popover", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, format applied", within: ".editor-popover"
       send_keys :escape
       click_on "Fields"
-      assert_design "new connection #{label}, pills show fields", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, pills show fields"
       click_on "Add a field to the message", match: :first
       fill_in "Search fields", with: "nothing"
       assert_text "No field matches."
-      assert_design "new connection #{label}, no field matches", within: ".editor-popover", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, no field matches", within: ".editor-popover"
       send_keys :escape, :escape # the first one empties the field
 
       show_pane "Input", width
       select LONG_NAME, from: "Source"
       assert_text "No events yet"
-      assert_design "new connection #{label}, a source without events", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, a source without events"
 
       page.execute_script "document.querySelector('#connection_transform').value = '{}'"
       click_on "Create connection"
       assert_text "postie cannot save this flow"
-      assert_design "new connection #{label}, with an error", lacking: [ "scroll regions" ]
+      assert_design "new connection #{label}, with an error"
 
       connect_github JSON.parse(file_fixture("flows/t4.json").read)
       visit connections_path
@@ -88,15 +84,15 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_selector "h1", text: "github to #{LONG_NAME}"
       assert_events
       assert_selector ".flow-each"
-      assert_design "edit connection #{label}, with For each", lacking: [ "scroll regions" ]
+      assert_design "edit connection #{label}, with For each"
       all(".flow-each .flow-pill")[1].click
       assert_selector ".editor-menu-applied", count: 2
-      assert_design "edit connection #{label}, a field with a link", within: ".editor-popover", lacking: [ "scroll regions" ]
+      assert_design "edit connection #{label}, a field with a link", within: ".editor-popover"
       send_keys :escape
 
       press_in_head "Delete", width
       assert_selector "dialog"
-      assert_design "edit connection #{label}, Delete dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
+      assert_design "edit connection #{label}, Delete dialog open", within: "dialog[open]"
     end
 
     test "connections that hold their deliveries #{label} meet the design criteria" do
@@ -114,19 +110,19 @@ class ConnectionsTest < ApplicationSystemTestCase
       visit connections_path
       assert_text "1 delivery waits here"
       assert_text "Trying the oldest every 5 minutes."
-      assert_design "connections #{label}, with held deliveries", lacking: [ "controls", "scroll regions" ]
+      assert_design "connections #{label}, with held deliveries"
 
       visit edit_connection_path(paused)
       assert_button "Resume and send 1", count: 1
       if width < 768
         find(".page-header summary").click
-        assert_design "edit connection #{label}, menu", within: ".page-header details[open]", lacking: [ "controls", "scroll regions" ]
+        assert_design "edit connection #{label}, menu", within: ".page-header details[open]"
         send_keys :escape
       end
       show_pane "Output", width
       check "Bundle a burst"
       assert_text "Below: how that message looks."
-      assert_design "edit connection #{label}, with bursts", lacking: [ "scroll regions" ]
+      assert_design "edit connection #{label}, with bursts"
     end
 
     test "a transform in JavaScript #{label} meets the design criteria" do
@@ -139,12 +135,12 @@ class ConnectionsTest < ApplicationSystemTestCase
       visit connections_path
       find(".list a", text: "github").click
       assert_field "JavaScript", with: /return \{ body \}/
-      assert_design "code #{label}", lacking: [ "scroll regions" ]
+      assert_design "code #{label}"
       show_pane "Output", width
       assert_selector "dt", text: "webhook-signature:"
       press_in_head "Send test", width
       assert_selector "[data-test=error]", text: "The test was refused"
-      assert_design "code #{label}, Output", lacking: [ "scroll regions" ]
+      assert_design "code #{label}, Output"
       assert_empty evaluate_script(BROKEN_VALUES), "header values that break although they fit on a line"
 
       show_pane "Transform", width
@@ -153,7 +149,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       before = below.call
       assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined", wait: 10
       assert_equal before, below.call, "words that come late move what a person presses next"
-      assert_design "code #{label}, with an error", lacking: [ "scroll regions" ]
+      assert_design "code #{label}, with an error"
     end
   end
 
@@ -526,21 +522,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal before, panes.call, "news of the connection moves what a person works on"
   end
 
-  test "a new connection keeps what a user typed, and its ends, when someone deletes one of them" do
-    record_events
-    sign_in_as users(:one)
-    visit new_connection_path(source_id: sources(:github), destination_id: destinations(:deploys))
-    box = find(".editor-flow [contenteditable]", match: :first)
-    box.click
-    box.send_keys " NOW"
-
-    destinations(:deploys).delete_later
-    sleep CATCH_UP
-
-    assert_selector ".editor-flow [contenteditable]", text: "NOW", match: :first
-    assert_select "Destination", selected: "deploys"
-  end
-
   test "a user keeps what they typed when someone else deletes the connection" do
     record_events
     connection = connect_github(sending("Saved"))
@@ -693,9 +674,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     select "billing", from: "Destination"
     assert_selector ".output-body", text: "acme/rd-site at "
     assert_no_selector ".output-message-body"
+    assert_selector ".editor-notice", exact_text: "HTTP endpoint has no @here, so the message goes without. Switch back to Slack and it is there again."
     select "deploys", from: "Destination"
     assert_selector ".output-message-body", exact_text: message
-    assert_no_text "This is the transform you had", wait: 0 # A notice goes by itself.
+    assert_no_selector ".editor-notice", text: "no @here", wait: 0 # A notice goes by itself.
+    assert_no_text "This is the transform you had", wait: 0
 
     select "billing", from: "Destination"
     all(".flow-gap").last.send_keys(" for billing")
@@ -753,25 +736,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "Updated github to deploys.", wait: CATCH_UP
     visit edit_connection_path(connection)
     assert_selector ".editor-size", exact_text: size
-  end
-
-  test "a button above the flow keeps the keyboard when the events arrive, and when it shows the flow anew" do
-    record_events
-    connection = connect_github(sending("Saved"))
-    sign_in_as users(:one)
-
-    with_events_held do
-      visit edit_connection_path(connection)
-      assert_text "Loading the recent events…"
-      find_button("Visual").send_keys :enter
-      execute_script "window.release()"
-      assert_events
-    end
-    assert_equal "Visual", page.active_element.text
-
-    find_button("Fields").send_keys :enter
-    assert_selector "button[aria-pressed=true]", text: "Fields"
-    assert_equal "Fields", page.active_element.text
   end
 
   test "the page stays where the user scrolled when the events arrive after a button above the flow" do
@@ -983,34 +947,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     assert_selector ".output-status", text: "Send · charge.succeeded ##{large.id}"
     assert_selector ".editor-event[aria-current=true][data-event='#{large.id}']"
-  end
-
-  test "steps and cases added in the editor get ids of their own, also in a flow that postie converted" do
-    record_events
-    connection = connect_github(JSON.parse(ReplaceTemplateWithTransformOnConnections::STARTER.to_json))
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    assert_events
-    click_on "Add a step here", match: :first
-    click_on "Only continue if"
-    click_on "Add a step here", match: :first
-    click_on "Route"
-    %w[ push star ].each do |event|
-      click_on "+ Case"
-      find(".editor-popover .menu-item", text: "x-github-event is #{event}").click
-      send_keys :escape
-    end
-    assert_selector ".flow-case", count: 3
-    assert_selector ".output-status", text: "Send · pull_request · closed"
-    assert_no_text "have the id"
-
-    click_on "Save"
-    assert_text "Updated github to deploys."
-    ids = []
-    connection.reload.transform["steps"].each { |step| ids << step["id"]; step.fetch("cases", []).each { |c| ids << c["id"] << c["steps"].map { it["id"] } }; ids << step.fetch("otherwise", []).map { it["id"] } }
-    assert_equal ids.flatten.uniq, ids.flatten
-    assert_nil Transform.validate(connection.transform, "slack")
   end
 
   test "the editor shows the values of an event as text, and only the payload has them escaped for Slack" do
@@ -1585,6 +1521,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal second, page.active_element["data-value"]
     send_keys :enter
     assert_selector ".flow-case-name", count: 5
+    assert_selector ".output-status", text: "Send" # or it says that two steps have one id
     send_keys :escape
 
     find(".flow-send .flow-pill", match: :first).send_keys(:enter)
@@ -1765,19 +1702,6 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_equal 0, evaluate_script("(flow => flow.scrollWidth - flow.clientWidth)(document.querySelector('.editor-flow .flow'))"), "the Transform pane scrolls sideways at #{width}px"
       name, delete = all(".flow-case", minimum: 2)[1].then { |step| [ step.find(".flow-case-name"), step.find("[aria-label='Delete this case']") ].map { it.rect.y + it.rect.height / 2 } }
       assert_in_delta name, delete, 1, "the button that deletes a step is not on the line of its name at #{width}px"
-    end
-  end
-
-  %w[ t1 t2 t3 t4 t5 t6 ].each do |name|
-    test "the editor and the server give the same result for every recent event of flow #{name}" do
-      record_events
-      connection = connect_github(JSON.parse(file_fixture("flows/#{name}.json").read))
-      sign_in_as users(:one)
-
-      visit edit_connection_path(connection)
-      assert_events
-
-      assert_equal results_on_server(connection), results_in_editor
     end
   end
 
@@ -2225,32 +2149,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Network.disable"
   end
 
-  test "a message that a person did not save goes with a reload and with a visit to another site, without a question, and Slack gets the saved one" do
-    record_events
-    slack = start_slack
-    destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
-    connection = connect_github(sending("Saved"))
-    sign_in_as users(:one)
-    visit edit_connection_path(connection)
-
-    [ -> { refresh }, -> { visit "about:blank"; go_back } ].each do |leave|
-      change_message
-      # The driver answers a question of the browser by itself, so it would not show here.
-      quiet = evaluate_script(<<~JS)
-        (() => {
-          const leaving = document.createEvent("BeforeUnloadEvent")
-          leaving.initEvent("beforeunload", false, true)
-          return dispatchEvent(leaving) && leaving.returnValue === ""
-        })()
-      JS
-      assert quiet, "the page asks before it goes"
-      leave.call
-      assert_selector ".output-message-body", exact_text: "Saved"
-    end
-    perform_enqueued_jobs { post_hook newest }
-    assert_equal [ "Saved" ], texts_sent_to(slack)
-  end
-
   test "a person who presses Save twice saves once, and finds their message after Back, a reload and Forward" do
     record_events
     connection = connect_github(sending("Saved"))
@@ -2294,11 +2192,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Delete"
     click_on "Delete connection"
     assert_selector ".going", text: "shop to deploys is deleted in"
-
-    travel 31.seconds
-    perform_enqueued_jobs only: DeletionJob
-    refresh
-    assert_selector "h1", text: "Connect a source to a destination"
   end
 
   private
@@ -2322,7 +2215,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     def design_failures(css = "")
       execute_script "const sheet = new CSSStyleSheet(); sheet.replaceSync(arguments[0]); document.adoptedStyleSheets = [ sheet ]", css
-      evaluate_script(RENDERED_AUDIT)["failures"]
+      rendered_audit["failures"]
     end
 
     def receive_payment

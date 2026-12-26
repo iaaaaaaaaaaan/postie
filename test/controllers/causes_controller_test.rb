@@ -598,18 +598,6 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_empty Cause.unsettled
   end
 
-  test "a repair leads back to the wire, and any other change to its list" do
-    patch destination_path(@deploys.destination), params: { destination: { name: "#deploys" } }
-    assert_redirected_to destinations_path
-
-    receive_event(@github, { @deploys => :failed })
-    patch destination_path(@deploys.destination), params: { destination: { name: "#deploys" } }
-    assert_redirected_to root_path
-
-    patch connection_path(@deploys), params: { connection: { bundle_over: "" } }
-    assert_redirected_to connections_path
-  end
-
   test "a row that is repaired or resumed answers at its place, before what failed after it" do
     first, = [ @deploys, connect(@github, "#eng"), connect(@github, "#ops") ].each { receive_event(@github, { it => :failed }) }
     Delivery.where(connection: first).update_all(status: "delivered", delivered_at: Time.current)

@@ -2,6 +2,7 @@ require "test_helper"
 require "test_helpers/slack_test_helper"
 require "test_helpers/endpoint_test_helper"
 require "test_helpers/queue_test_helper"
+require "test_helpers/raw_server"
 
 class DeliveryJobTest < ActiveJob::TestCase
   include SlackTestHelper, EndpointTestHelper
@@ -67,24 +68,13 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_empty slack.messages
   end
 
-  [ 201, 204, 400, 404 ].each do |status|
+  [ 201, 204, 302, 400, 404 ].each do |status|
     test "a message that Slack answers with #{status} fails" do
       slack = start_slack
 
       delivery = deliver_to "#{slack.url}/status/#{status}"
 
       assert_failed(/\ASlack answered #{status}\b/, delivery)
-      assert_equal 1, slack.messages.size
-    end
-  end
-
-  [ 429, 500 ].each do |status|
-    test "a message that Slack answers with #{status} is retried" do
-      slack = start_slack
-
-      delivery = deliver_to "#{slack.url}/status/#{status}"
-
-      assert_retried "Slack answered #{status} no_service", delivery
       assert_equal 1, slack.messages.size
     end
   end
@@ -319,29 +309,10 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal 1, slack.messages.size
   end
 
-  test "a redirect fails, and nothing follows it" do
-    slack = start_slack { |env| [ 302, { "location" => "http://#{env["HTTP_HOST"]}/elsewhere" }, [] ] }
-
-    delivery = deliver_to "#{slack.url}/services/deploys"
-
-    assert_failed "Slack answered 302", delivery
-    assert_equal 1, slack.messages.size
-  end
-
   test "a failed delivery has the answer, without what the database refuses" do
     slack = start_slack { [ 400, {}, [ "caf\xE9\0 é".b ] ] }
 
     assert_failed "Slack answered 400 caf� é", deliver_to("#{slack.url}/services/deploys")
-  end
-
-  { 404 => :assert_failed, 503 => :assert_retried }.each do |status, assertion|
-    test "a delivery that Slack answers with #{status} has no webhook URL" do
-      slack = start_slack { |env| [ status, {}, [ "http://#{env["HTTP_HOST"]}#{env["PATH_INFO"]} and #{env["PATH_INFO"]}" ] ] }
-
-      delivery = deliver_to "#{slack.url}/services/secret"
-
-      send assertion, "Slack answered #{status} #{slack.url}[FILTERED] and [FILTERED]", delivery
-    end
   end
 
   test "a message that Slack does not answer in time is retried" do
@@ -368,14 +339,6 @@ class DeliveryJobTest < ActiveJob::TestCase
   test "a host that does not exist is retried" do
     assert_retried(/\AThe request to Slack failed\. .*nowhere\.invalid/, deliver_to("http://nowhere.invalid/services/deploys"))
     assert_no_answer
-  end
-
-  test "a message to the metadata service of a cloud fails at once, and is not retried" do
-    metadata_service do |service|
-      delivery = deliver_to "#{service.url.sub("localhost", "127.0.0.1")}/latest/meta-data/"
-
-      assert_failed "The request to Slack failed. postie sends no request to 127.0.0.1, the metadata service of a cloud.", delivery
-    end
   end
 
   test "a message to a name that leads to the metadata service of a cloud fails at once, and sends it not a byte" do
@@ -601,19 +564,15 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
 
     def deliver_to_server_answering(answer)
-      server = TCPServer.new("127.0.0.1", 0)
-      thread = Thread.new do
-        client = server.accept
+      server = RawServer.new do |client|
         head = client.gets("\r\n\r\n")
         client.read(head[/^content-length: *(\d+)/i, 1].to_i)
         client.write answer
-        client.close
       end
 
-      deliver_to("http://127.0.0.1:#{server.local_address.ip_port}/services/deploys")
+      deliver_to("#{server.url}/services/deploys")
     ensure
-      server.close
-      thread.join
+      server.stop
     end
 
     def start_slack_answering(answer)

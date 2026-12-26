@@ -42,6 +42,13 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "password" ], @user.sessions.pluck(:signed_in_with)
   end
 
+  test "the log has neither the password nor the address of a sign-in" do
+    log = capture_log { post session_path, params: { email_address: "one@example.com", password: "a private password" } }
+
+    assert_match "SessionsController#create", log
+    assert_no_match(/a private password|one@example/, log)
+  end
+
   test "each sign-in of the owner mails the address of the owner" do
     mail = capture_emails do
       post session_path, params: { email_address: @user.email_address, password: "password" }, headers: { "User-Agent" => "Firefox/150.0", "REMOTE_ADDR" => "203.0.113.7" }

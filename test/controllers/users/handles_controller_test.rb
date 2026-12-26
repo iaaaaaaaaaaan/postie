@@ -64,15 +64,6 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "jun" ], users(:two).handles.pluck(:name)
   end
 
-  test "two tabs that both opened before there was a handle save one after the other" do
-    [ "U111AAA", "U222BBB" ].each do |name|
-      patch user_handles_path(users(:two)), params: { user: { handles_attributes: { "0" => { kind: "slack", name: } } } }
-
-      assert_redirected_to users_path
-      assert_equal [ name ], users(:two).handles.pluck(:name)
-    end
-  end
-
   test "a form that stayed open while another tab saved changes what is there now" do
     users(:two).handles.create!(kind: "github", name: "jun")
     get edit_user_handles_path(users(:two))

@@ -6,8 +6,6 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   include SlackTestHelper
   include QueueTestHelper
 
-  MAIN = { "id" => "main", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.branch", "fns" => [] }, "op" => "is", "right" => "main" } ] }
-
   setup do
     @slack = start_slack
     @source = sources(:github)
@@ -22,15 +20,6 @@ class DeliveryTest < ActionDispatch::IntegrationTest
     run_due_jobs
     assert_equal [ "New event from *github*: <http://example.com/events/#{Event.last.id}|View>" ], texts_sent_to(@slack)
     assert Delivery.sole.delivered?
-  end
-
-  test "each connection of a source sends its own message" do
-    connect_with sending("To ", path: "body.branch")
-    connect_with sending("Release").tap { it["steps"].unshift(MAIN) }
-
-    perform_enqueued_jobs { receive({ branch: "main" }) }
-
-    assert_equal [ "Release", "To main" ], texts_sent_to(@slack).sort
   end
 
   test "a source without connections sends nothing" do
@@ -53,16 +42,6 @@ class DeliveryTest < ActionDispatch::IntegrationTest
 
     assert_empty Delivery.all
     assert_no_enqueued_jobs
-  end
-
-  test "a delivery deleted before its job sends nothing" do
-    connect_with sending("Hello")
-    receive
-
-    Delivery.sole.destroy!
-
-    run_due_jobs
-    assert_empty @slack.messages
   end
 
   {

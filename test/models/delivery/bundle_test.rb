@@ -262,7 +262,7 @@ class Delivery::BundleTest < ActiveSupport::TestCase
     endpoint = start_endpoint
     @connection.update!(destination: forward(url: endpoint.url), transform: Transform.starter("http"))
     run_jobs_for 2.minutes
-    assert_equal 4, endpoint.requests.size
+    assert_equal Delivery.last(4).map { "postie-#{it.id}" }, Array.new(endpoint.requests.size) { endpoint.requests.pop.headers["webhook-id"] }
   end
 
   private

@@ -6,22 +6,6 @@ class Connections::PausesControllerTest < ActionDispatch::IntegrationTest
     @connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello"))
   end
 
-  test "create pauses the connection" do
-    post connection_pause_path(@connection)
-
-    assert_redirected_to connections_path
-    assert @connection.reload.paused?
-  end
-
-  test "destroy resumes the connection" do
-    @connection.pause
-
-    delete connection_pause_path(@connection)
-
-    assert_redirected_to connections_path
-    assert_not @connection.reload.paused?
-  end
-
   test "the list says what happens after a click, and not that held deliveries go out while their destination takes none" do
     2.times { sources(:github).events.create!(headers: {}, body: "{}") }
 

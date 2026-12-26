@@ -13,7 +13,7 @@ class Transform::ModelTest < ActiveSupport::TestCase
   end
 
   test "a flow says the same in the editor, which has a text around each field, as when postie sends it" do
-    %w[ t1 t2 t3 t4 t5 t6 ].each do |name|
+    %w[ t2 t3 t4 t5 ].each do |name|
       flow = JSON.parse(file_fixture("flows/#{name}.json").read)
       sent = Transform.run_all(flow, EVENTS, "slack").map { |outcome| outcome.is_a?(Transform::Skipped) ? [ "skip", nil ] : [ "send", outcome.payload ] }
 

@@ -83,30 +83,6 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_empty @source.url_checks
   end
 
-  test "create answers 400 to a paste with no one value under paste[text], or with a paste in the URL" do
-    [ { paste: "{}" }, { paste: "" }, { paste: [ "{}" ] }, { paste: { text: [ "{}" ] } }, { paste: { other: "{}" } } ].each do |params|
-      post source_pastes_path(@source), params:, headers: TURBO
-      assert_response :bad_request, params.inspect
-    end
-
-    [ source_pastes_path(@source, paste: { text: "{}" }), "#{source_pastes_path(@source)}?%70aste%5Btext%5D=%7B%7D" ].each do |url|
-      post url, params: { paste: { text: "{}" } }, headers: TURBO
-      assert_response :bad_request, url
-    end
-    assert_empty Event.all
-  end
-
-  test "create answers 422 to a file or a bare name under paste[text], as to a paste that is no JSON body or curl command" do
-    post source_pastes_path(@source), params: { paste: { text: Rack::Test::UploadedFile.new(StringIO.new("{}"), "application/json", original_filename: "body.json") } }, headers: TURBO
-    assert_response :unprocessable_content
-    assert_select "#paste_text_error", "That is neither JSON nor a curl command."
-
-    post source_pastes_path(@source), params: "paste[text]", headers: TURBO.merge("Content-Type" => "application/x-www-form-urlencoded")
-    assert_response :unprocessable_content
-    assert_select "#paste_text_error", "Paste a JSON body or a curl command first."
-    assert_empty Event.all
-  end
-
   test "create says that the source is gone, when another tab deleted it" do
     @source.destroy!
 
@@ -119,12 +95,5 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
 
     post source_pastes_path(0), params: { paste: { text: "{}" } }
     assert_response :not_found
-  end
-
-  test "create says why without Turbo too" do
-    post source_pastes_path(@source), params: { paste: { text: "Deploy is done" } }, headers: { "Referer" => "http://#{host}#{root_path}" }
-
-    assert_redirected_to root_path
-    assert_equal "postie made no event of what you pasted. That is neither JSON nor a curl command.", flash[:alert]
   end
 end

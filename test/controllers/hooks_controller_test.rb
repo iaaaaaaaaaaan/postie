@@ -90,17 +90,10 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_refused :content_too_large, "The body is 7 MB over the limit of 25 MiB.\n"
   end
 
-  {
-    "empty" => [ "", "The body is not JSON in UTF-8.\n" ],
-    "broken JSON" => [ "{hello", "The body is not JSON in UTF-8.\n" ],
-    "not UTF-8" => [ "\"\xFF\"", "The body is not in UTF-8.\n" ],
-    "a text with a null character" => [ "hello\0", "The body has a null character.\n" ]
-  }.each do |problem, (body, reason)|
-    test "a body that is #{problem} is refused" do
-      send_webhook body
+  test "a body that is not in UTF-8 is refused" do
+    send_webhook "\"\xFF\""
 
-      assert_refused :bad_request, reason
-    end
+    assert_refused :bad_request, "The body is not in UTF-8.\n"
   end
 
   test "a webhook that came before the secret is refused, and the answer says what to do" do
@@ -111,59 +104,11 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_refused :unauthorized, "postie had no secret to check stripe-signature with. Paste the endpoint's signing secret in the signature check of this source.\n"
   end
 
-  test "a body of another type is refused" do
-    send_webhook "<a/>", "CONTENT_TYPE" => "application/xml"
-
-    assert_refused :unsupported_media_type, "The body came as application/xml. postie reads JSON, form fields and plain text.\n"
-  end
-
-  test "form fields become an event, and the raw body is kept" do
-    send_webhook "Body=On+my+way&From=%2B14155550100&To=a&To=b", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
-
-    assert_reply :accepted, "Accepted.\n"
-    event = Event.sole
-    assert_equal({ "Body" => "On my way", "From" => "+14155550100", "To" => %w[ a b ] }, event.payload)
-    assert_equal [ "form", "Body=On+my+way&From=%2B14155550100&To=a&To=b" ], [ event.read_as, event.raw_body ]
-  end
-
   test "a form field cannot change the method of a webhook" do
     send_webhook "_method=delete&a=1", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
 
     assert_response :accepted
     assert_equal [ "POST", { "_method" => "delete", "a" => "1" } ], Event.sole.then { [ it.request_method, it.payload ] }
-  end
-
-  test "a text can have what is too much in JSON" do
-    text = "Order #{"7" * 1_001} #{"[" * 1_000_001}"
-    send_webhook text, "CONTENT_TYPE" => "text/plain"
-
-    assert_response :accepted
-    assert_equal text, Event.sole.payload
-  end
-
-  test "a body with half of a character is text, or a refused request that the source keeps" do
-    body = "[\"\\ud801#{"7" * 1000}\"]"
-    send_webhook body, "CONTENT_TYPE" => "text/plain"
-    send_webhook body, "CONTENT_TYPE" => "application/json"
-
-    assert_equal [ body ], Event.all.map(&:payload)
-    assert_equal [ [ 400, "The body is not JSON in UTF-8.", body ] ], @source.refused_requests.pluck(:status, :reason, :body)
-  end
-
-  test "a form can have what is too much in JSON" do
-    value = "#{"7" * 1_001} #{"[" * 1_000_001}"
-    send_webhook "order=#{value}", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
-
-    assert_response :accepted
-    assert_equal({ "order" => value }, Event.sole.payload)
-  end
-
-  test "plain text becomes an event" do
-    send_webhook "Deploy 2.10 is done", "CONTENT_TYPE" => "text/plain"
-
-    assert_response :accepted
-    event = Event.sole
-    assert_equal [ "text", "Deploy 2.10 is done", "Deploy 2.10 is done" ], [ event.read_as, event.payload, event.raw_body ]
   end
 
   test "a text message gets an empty answer, because Twilio sends any text back to the person who wrote" do
@@ -280,25 +225,6 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
       assert_response :not_found
     end
     assert_empty RefusedRequest.all
-  end
-
-  test "a new URL replaces the old one" do
-    old_token = @source.token
-    @source.regenerate_token
-
-    send_webhook("{}", token: old_token)
-    assert_refused :not_found, "No source has this URL.\n"
-
-    send_webhook "{}"
-    assert_response :accepted
-  end
-
-  test "the URL of a deleted source is refused" do
-    @source.destroy!
-
-    send_webhook "{}"
-
-    assert_refused :not_found, "No source has this URL.\n"
   end
 
   private

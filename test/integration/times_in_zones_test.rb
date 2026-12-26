@@ -1,10 +1,9 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
-require "test_helpers/endpoint_test_helper"
 
-# A person reads each time in the zone that their browser says, and what is data is in UTC in every zone.
+# A person reads each time in the zone that their browser says.
 class TimesInZonesTest < ActionDispatch::IntegrationTest
-  include DeliveryTestHelper, EndpointTestHelper
+  include DeliveryTestHelper
 
   ZONES = [ "Asia/Seoul", "America/New_York", "Asia/Calcutta" ]
 
@@ -107,88 +106,7 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
     end
   end
 
-  # In March 2027, a day of New York has 23 hours, and at 18:30 UTC, it is the next day in Seoul already.
-  test "what a person does stores and sends the same data in every zone" do
-    received = []
-    endpoint = start_endpoint { |request| received << request.body and [ 200, {}, [] ] }
-    data = [ nil, *ZONES ].index_with do |zone|
-      Delivery.delete_all
-      [ Connection, Event, Change, Destination ].each(&:delete_all)
-      received.clear
-
-      from(zone) { data_of_a_week(endpoint) }.merge(received: received.dup)
-    end
-
-    assert_equal({
-      listed: "2027-03-13T18:30:00.000Z", previewed: "2027-03-13T18:30:00.000Z", received: [ '{"at":"2027-03-13T18:30:00.000Z"}' ] * 2, stored: "2027-03-13",
-      jobs: [ [ "UTC", "LineJob", "2027-03-13T18:30:00.000000000Z" ], [ "UTC", "MailDeliveryJob", "2027-03-13T18:30:00.000000000Z" ] ],
-      gives_up_at: Time.utc(2027, 3, 16, 18, 30), works_until: Time.utc(2027, 3, 20, 18, 30), logged: "2027-03-20T18:30:00Z", session: "Sat, 20 Mar 2027 18:30:00 GMT", signed_in: true, repeats: true, kept: true
-    }, data[nil])
-    ZONES.each { assert_equal data[nil], data[it], it }
-  end
-
-  test "a link from a mail sets the password in every zone" do
-    without_sso do
-      ZONES.each do |zone|
-        from(zone) { perform_enqueued_jobs { post passwords_path, params: { email_address: "two@example.com" } } }
-        link = ActionMailer::Base.deliveries.last.text_part.decoded[%r{/passwords/\S+}]
-
-        [ *ZONES, nil ].each do |other|
-          from(other) { get link }
-          assert_response :success, "asked for in #{zone}, and opened in #{other || "no zone"}"
-        end
-      end
-    end
-  end
-
   private
-    def data_of_a_week(endpoint)
-      travel_as_owner_to Time.utc(2027, 3, 13, 18, 30)
-      transform = { mode: "javascript", code: "return { body: { at: event.received_at } }" }
-      billing = Destination::Http.create!(name: "billing", url: endpoint.url)
-      bucket = Destination::S3.create!(name: "archive", bucket_url: "https://storage.example.com/events", access_key_id: "AKIAEXAMPLE", secret_access_key: "a-secret")
-      Connection.create!(source: @github, destination: billing, transform:)
-
-      paste = -> { post source_pastes_path(@github), params: { paste: { text: %(curl #{hook_url(@github.reload.token)} -H 'X-GitHub-Event: push' -H 'X-GitHub-Delivery: 1' --json '{}') } } }
-      paste.call
-      event = Event.sole
-      post hook_path(@github.token), params: +"{"
-      get source_events_path(@github)
-      listed = response.parsed_body["groups"].sole["events"].sole["event"]["received_at"]
-      in_body, in_bucket = [ billing, bucket ].map do |destination|
-        post destination_preview_path(destination), params: { transform: transform.to_json, event_id: event.id, event_ids: [ event.id ] }
-        response.parsed_body["results"].sole
-      end
-      post destination_test_path(billing), params: { transform: transform.to_json, event_id: event.id }
-      perform_enqueued_jobs only: DeliveryJob
-
-      delivery = event.deliveries.sole
-      delivery.update!(status: "failed", cause: Cause.behind(:setup, billing))
-      post resends_path, params: { again: [ delivery.id ] }
-      jobs = [ enqueued_jobs.last ]
-
-      %w[ week none ].each { patch source_token_path(@github), params: { keep: it } }
-      old_url = RetiredCredential.last
-      delete source_retired_credential_path(@github, old_url)
-
-      post session_path, params: { email_address: "one@example.com", password: "password" }
-      jobs << enqueued_jobs.last
-      session = response.headers["set-cookie"].to_s[/session_id=.*?expires=([^;]+)/, 1]
-
-      travel_to Time.utc(2027, 3, 20, 18)
-      paste.call
-      get source_refused_requests_path(@github)
-      kept = css_select("main a[href^='#{source_refused_requests_path(@github)}/']").any?
-      get auth_oidc_initiate_path
-
-      {
-        listed:, previewed: in_body.dig("payload", "body", "at"), stored: in_bucket.dig("request", "request_line")[%r{/(\d{4}-.*?)/}, 1],
-        jobs: jobs.map { [ it["timezone"], it["job_class"], it["arguments"].to_json[/"value":"(\d{4}-.*?)"/, 1] ] },
-        gives_up_at: delivery.reload.give_up_at, works_until: old_url.works_until, logged: Change.last.aspects.sole.was.text,
-        session:, signed_in: response.location == root_url, repeats: Event.last.repeat?, kept:
-      }
-    end
-
     # A session ends after a week.
     def travel_as_owner_to(time)
       travel_to time

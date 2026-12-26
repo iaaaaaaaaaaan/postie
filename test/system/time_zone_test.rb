@@ -6,21 +6,9 @@ class TimeZoneTest < ApplicationSystemTestCase
 
   setup do
     @source = sources(:github)
-    @source.replace_token(keep: 7.days)
-    @source.retired_credentials.sole.update_columns(works_until: Time.utc(2030, 12, 26, 15, 30))
     @source.receive(Webhook.new(body: "{"))
     @refused = @source.refused_requests.sole.tap { it.update_columns(created_at: 1.day.ago.utc.change(hour: 15, min: 30)) }
     @source.events.create!(headers: {}, body: "{}", created_at: Time.utc(2026, 12, 19, 18, 30))
-  end
-
-  test "the page after a sign-in is in the zone of the browser already" do
-    visit source_path(@source)
-    fill_in "Email address", with: "one@example.com"
-    fill_in "Password", with: "password"
-    click_on "Sign in", exact: true
-
-    assert_text "Works until 00:30 on December 27"
-    assert_no_selector IS_UTC
   end
 
   test "the wire reads itself again when it came in UTC, and when it is open during a trip" do

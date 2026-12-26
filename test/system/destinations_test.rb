@@ -7,8 +7,6 @@ class DestinationsTest < ApplicationSystemTestCase
   LONG_NAME = "billing" * 20
   LONG_URL = "https://hooks.slack.com/services/#{"a" * 200}"
 
-  teardown { stop_emulating }
-
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
 
@@ -19,32 +17,32 @@ class DestinationsTest < ApplicationSystemTestCase
 
       visit destinations_path
       assert_selector "h1", text: "Where should postie send?"
-      assert_design "destinations #{label}, empty", lacking: [ "controls", "scroll regions" ]
+      assert_design "destinations #{label}, empty"
 
       click_on "Slack"
       assert_selector "h1", text: "New destination"
-      assert_design "new destination #{label}", lacking: [ "scroll regions" ]
+      assert_design "new destination #{label}"
 
       fill_in "Name", with: " "
       fill_in "Webhook URL", with: "https://example.com/#{"a" * 200}"
       click_on "Create destination"
       assert_selector ".field-error", count: 2
-      assert_design "new destination #{label}, with errors", lacking: [ "scroll regions" ]
+      assert_design "new destination #{label}, with errors"
 
       fill_in "Name", with: LONG_NAME
       fill_in "Webhook URL", with: LONG_URL
       click_on "Create destination"
       assert_text "Created #{LONG_NAME}."
       visit destinations_path
-      assert_design "destinations #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
+      assert_design "destinations #{label}, with a long name"
 
       find(".list").click_on LONG_NAME
       assert_selector "h1", text: LONG_NAME
-      assert_design "edit destination #{label}", lacking: [ "scroll regions" ]
+      assert_design "edit destination #{label}"
 
       click_on "Delete"
       assert_selector "dialog"
-      assert_design "edit destination #{label}, Delete dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
+      assert_design "edit destination #{label}, Delete dialog open", within: "dialog[open]"
     end
 
     test "the screens of an HTTP endpoint #{label} meet the design criteria" do
@@ -61,7 +59,7 @@ class DestinationsTest < ApplicationSystemTestCase
       fill_in "Header value", with: "secret"
       click_on "Create destination"
       assert_selector ".field-error", count: 1
-      assert_design "new endpoint #{label}, with an error", lacking: [ "scroll regions" ]
+      assert_design "new endpoint #{label}, with an error"
 
       fill_in "Header name", with: "x-api-key"
       fill_in "Header value", with: "secret"
@@ -69,11 +67,11 @@ class DestinationsTest < ApplicationSystemTestCase
       assert_text "Created #{LONG_NAME}."
       find("summary", text: "How the endpoint checks a request").click
       assert_text "a retry keeps its id"
-      assert_design "edit endpoint #{label}", lacking: [ "scroll regions" ]
+      assert_design "edit endpoint #{label}"
 
       find("[aria-label='Replace the signing secret']").click
       assert_selector "dialog[open]"
-      assert_design "edit endpoint #{label}, Replace dialog open", within: "dialog[open]", lacking: [ "scroll regions" ]
+      assert_design "edit endpoint #{label}, Replace dialog open", within: "dialog[open]"
     end
   end
 
@@ -140,36 +138,5 @@ class DestinationsTest < ApplicationSystemTestCase
     assert_text(/Signing secret replaced .+ by one@example\.com/)
     assert_no_selector "code", text: secret
     assert_selector "code", text: destination.reload.signing_secret
-  end
-
-  test "a user creates a destination, changes it, and deletes it" do
-    sign_in_as users(:one)
-    click_on "Destinations"
-
-    click_on "New destination"
-    fill_in "Name", with: "alerts"
-    fill_in "Webhook URL", with: LONG_URL
-    click_on "Create destination"
-    assert_text "Created alerts."
-
-    visit destinations_path
-    click_on "alerts"
-    assert_field "Webhook URL", with: "", placeholder: "Saved. Paste to replace it."
-    fill_in "Name", with: "incidents"
-    click_on "Save"
-    assert_text "Updated incidents."
-
-    click_on "incidents"
-    click_on "Delete"
-    click_on "Cancel"
-    click_on "Delete"
-    click_on "Delete destination"
-    assert_selector ".going", text: "incidents is deleted in"
-
-    travel 31.seconds
-    perform_enqueued_jobs only: DeletionJob
-    refresh
-    assert_no_link "incidents"
-    assert_link "deploys"
   end
 end

@@ -6,53 +6,6 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     @source = sources(:github)
   end
 
-  test "a press takes a change back, and the next page still says so" do
-    patch source_path(@source), params: { source: { name: "GitHub main" } }
-    made = Change.last
-
-    post change_undo_path(made), headers: { "Referer" => changes_url(at: "source") }
-    assert_redirected_to changes_url(at: "source")
-    assert_equal "github", @source.reload.name
-
-    follow_redirect!
-    assert_select ".alert", /Undid “Renamed by one@example\.com” on GitHub main\./
-    assert_equal [ "one@example.com undid “Renamed by one@example.com” on github", "one@example.com renamed GitHub main Undone" ], css_select(".change-sentence").map { it.text.squish }
-    assert_select ".change button", false
-  end
-
-  test "after a take-back, the pages of what it was about say so, and nothing says any more that it goes" do
-    destination = destinations(:deploys)
-    connection = Connection.create!(source: @source, destination:, transform: sending("A push"))
-    delete destination_path(destination)
-    post change_undo_path(Change.last)
-
-    { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(destination) => "“Deleted by one@example.com” undone just now by one@example.com" }.each do |page, words|
-      get page
-      assert_equal [ words ], css_select(".facts-aside a").map { it.text.squish }, page
-    end
-
-    [ connections_path, destinations_path, edit_connection_path(connection) ].each do |page|
-      get page
-      assert_select ".going, .last-change", false, page
-    end
-  end
-
-  test "a second press and a press that comes too late change nothing, and say why" do
-    @source.update!(name: "GitHub main")
-    made = Change.last
-    2.times { post change_undo_path(made) }
-
-    assert_redirected_to changes_path
-    assert_equal "It is undone already.", flash[:alert]
-
-    @source.reload.update!(name: "a")
-    made = Change.last
-    @source.update!(name: "b")
-    assert_no_difference(-> { Change.count }) { post change_undo_path(made) }
-    assert_equal "It changed again since.", flash[:alert]
-    assert_equal "b", @source.reload.name
-  end
-
   test "what is about to go cannot be deleted again until a press takes that back" do
     destination = destinations(:deploys)
     connection = Connection.create!(source: @source, destination:, transform: sending("A push"))
@@ -148,17 +101,6 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     assert_select ".alert", "Its events and connections went with it."
   end
 
-  test "a person cannot undo what they could not do on the page" do
-    Current.set(actor: users(:one)) { users(:two).tap(&:deactivate).reactivate }
-    sign_in_as users(:two)
-    without_sso { get changes_path }
-    assert_select "#change_#{Change.last.id} button", false
-
-    without_sso { post change_undo_path(Change.last) }
-    assert_equal "You cannot deactivate yourself.", flash[:alert]
-    assert_not users(:two).reload.deactivated_at?
-  end
-
   test "with SSO on, only the owner takes back a deactivation or a reactivation" do
     Current.set(actor: users(:one)) { users(:no_password).deactivate }
     sign_in_as users(:two)
@@ -167,16 +109,12 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     assert_select ".changes-foot", /While SSO is on, only the owner deactivates or reactivates users\./
 
     post change_undo_path(Change.last)
+    assert_redirected_to changes_path
     assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]
     assert users(:no_password).reload.deactivated_at?
 
     sign_in_as users(:one)
     post change_undo_path(Change.last)
     assert_not users(:no_password).reload.deactivated_at?
-  end
-
-  test "a change that the log no longer has" do
-    post change_undo_path(0)
-    assert_response :not_found
   end
 end

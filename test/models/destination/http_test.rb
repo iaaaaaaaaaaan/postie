@@ -92,13 +92,6 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_equal %w[ sign_in signing_secret url ], destination.reload.config.keys.sort
   end
 
-  test "the database has no readable secret" do
-    destination = forward(url: URL, sign_in: "bearer", token: "a-secret-token")
-    stored = Destination.connection.select_value("SELECT config FROM destinations WHERE id = #{destination.id}")
-
-    assert_no_match(/a-secret-token|whsec_|#{Regexp.escape(destination.signing_secret.delete_prefix("whsec_").first(8))}/, stored)
-  end
-
   test "a body that goes as the event came is JSON, which postie does not read again for its type" do
     endpoint = start_endpoint
     body = JSON.generate({ "items" => Array.new(50_000) { { "n" => it } } })

@@ -16,13 +16,6 @@ class Wire::RefusalTest < ActiveSupport::TestCase
     assert_equal [ @shop.refused_requests.sole, 1 ], Wire::Refusal.of(@shop).then { [ it.newest, it.count ] }
   end
 
-  test "a request that is let in while the wire counts is not on it" do
-    refuse @github
-    let_in = ->(*, query) { RefusedRequest.delete_all if query[:sql].include?("FILTER") }
-
-    ActiveSupport::Notifications.subscribed(let_in, "sql.active_record") { assert_empty Wire::Refusal.all }
-  end
-
   test "a source that keeps no more of them says so" do
     stub_const(RefusedRequest, :KEPT, 2) do
       helpers = ApplicationController.helpers

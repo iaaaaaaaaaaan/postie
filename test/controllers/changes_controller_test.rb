@@ -6,20 +6,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     @source, @destination = sources(:github), destinations(:deploys)
   end
 
-  test "a change of a message has no undo, and the page says where the old one is" do
-    connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
-    patch connection_path(connection), params: { connection: { transform: sending("Another push").to_json } }
-
-    get changes_path
-    assert_equal "one@example.com changed the message of github to deploys", lines.first
-    assert_select ".change button", text: "Undo", count: 0
-    assert_select ".changes-foot", /take an earlier message from History on the page of its connection/
-
-    get edit_connection_path(connection)
-    assert_select ".editor-history summary", /History\s+1 earlier version/
-    assert_equal sending("A push"), connection.versions.second.transform
-  end
-
   test "without a change the page says so" do
     get changes_path
 

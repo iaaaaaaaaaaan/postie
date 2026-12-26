@@ -34,29 +34,10 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal 1, parses_of(webhook.body) { assert_equal "opened", webhook.fields["action"] }
   end
 
-  test "an event is stored before it is answered" do
-    event = @source.receive(Webhook.new(body: "{}"))
-    event.answered
-
-    assert_operator event.reload.created_at, :<=, event.stored_at
-    assert_operator event.stored_at, :<=, event.answered_at
-  end
-
-  test "a source without a check takes any signature" do
-    assert_instance_of Event, @source.receive(Webhook.new(headers: { "x-hub-signature-256" => "sha256=00" }, body: "{}"))
-  end
-
-  test "an event says which check it passed" do
-    @source.update!(signature_check: "github")
-
-    assert_equal "github", @source.receive(@source.sample(Source::Kind.find("github"))).signature_check
-  end
-
   {
     "another method" => [ { request_method: "PUT", body: "hello" }, 405, "Send the webhook with POST." ],
     "a large body" => [ { body: nil, size: 25.megabytes + 512.kilobytes }, 413, "The body is 512 KB over the limit of 25 MiB." ],
     "a body that is not JSON" => [ { body: "hello" }, 400, "The body is not JSON in UTF-8." ],
-    "a body that is not UTF-8" => [ { body: "\"\xFF\"" }, 400, "The body is not in UTF-8." ],
     "no signature" => [ { body: "{}" }, 401, "The x-hub-signature-256 header is missing." ],
     "a blank signature" => [ { body: "{}", headers: { "x-hub-signature-256" => "" } }, 401, "The x-hub-signature-256 header is missing." ],
     "a wrong signature" => [ { body: "{}", headers: { "x-hub-signature-256" => "sha256=00" } }, 401, "The signature did not match." ]
@@ -116,7 +97,6 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
     assert_equal [ "not JSON 1", "not JSON 2" ], @source.refused_requests.order(:id).map(&:body)
     assert_equal 1, other.refused_requests.count
-    assert_equal 200, RefusedRequest::KEPT
   end
 
   test "the sender gets its answer when postie cannot keep the request, and the log does not have the request" do

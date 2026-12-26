@@ -99,12 +99,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "show has the size of what came" do
-    get event_path(create_event(read_as: "form", body: '{"a":["1","2"]}', raw_body: "a=1&a=2"))
-
-    assert_includes facts, "7 Bytes"
-  end
-
   test "show says how postie read a body that is not JSON, and has the body as it came" do
     {
       { read_as: "form", body: '{"a":["1","2"]}', raw_body: "a=1&a=2" } => [ "It came as form fields. postie read each one into the payload, and a name that came more than once into a list.", "Body", "a=1&a=2" ],

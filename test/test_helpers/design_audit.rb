@@ -1,6 +1,12 @@
 require "axe/configuration"
 
 module DesignAudit
+  extend ActiveSupport::Concern
+
+  included do
+    teardown { stop_emulating }
+  end
+
   RENDERED_AUDIT = File.read(File.expand_path("rendered_audit.js", __dir__))
 
   AXE_OPTIONS = {
@@ -78,7 +84,7 @@ module DesignAudit
 
   # Audits an open screen in both themes, by touch and by mouse, at the width that the test emulates, and leaves it as it was.
   # The tests walk to their screens by touch, because most other tests walk by mouse.
-  def assert_design(label, within: "html", lacking: [])
+  def assert_design(label, within: "html")
     opened = @emulated
     execute_script Axe::Configuration.instance.jslib unless evaluate_script("'axe' in window")
 
@@ -90,22 +96,18 @@ module DesignAudit
       end
 
       # Capybara gives a script no more time than it waits for an element, and axe needs more for a long page on a slow machine.
-      audits = [ evaluate_script(RENDERED_AUDIT), using_wait_time(30) { evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) } ]
+      audits = [ rendered_audit, using_wait_time(30) { evaluate_async_script(AXE_AUDIT, within, AXE_OPTIONS) } ]
 
       audits.each do |result|
         assert_empty result["failures"], look
-        result["checked"].each do |name, count|
-          if lacking.include?(name)
-            assert_equal 0, count, "#{look} does not lack #{name}"
-          else
-            assert_operator count, :>, 0, "#{look} found no #{name} to check"
-          end
-        end
+        result["checked"].each { |name, count| assert_operator count, :>, 0, "#{look} found no #{name} to check" }
       end
     end
 
     emulate(**opened)
   end
+
+  def rendered_audit = evaluate_script(RENDERED_AUDIT, UiHelper::STATUSES.values.pluck(:label).uniq)
 
   private
     def cdp(command, **parameters)

@@ -6,15 +6,6 @@ class Sources::SignatureChecksControllerTest < ActionDispatch::IntegrationTest
     @source = sources(:github)
   end
 
-  test "update turns the check on and off" do
-    { "github" => [ "github", "postie checks signatures now." ], "" => [ nil, "postie does not check signatures now." ] }.each do |check, expected|
-      patch source_signature_check_path(@source), params: { source: { signature_check: check } }
-
-      assert_redirected_to source_path(@source)
-      assert_equal expected, [ @source.reload.signature_check, flash[:notice] ]
-    end
-  end
-
   test "update takes only a check that postie knows, and no secret" do
     patch source_signature_check_path(@source), params: { source: { signature_check: "uptime" } }
     assert_response :unprocessable_content

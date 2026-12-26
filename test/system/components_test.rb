@@ -18,8 +18,6 @@ class ComponentsTest < ApplicationSystemTestCase
     })()
   JS
 
-  teardown { stop_emulating }
-
   %w[ /components /components/explorer ].product([ 320, 1440 ]).each do |path, width|
     label = "#{path} at #{width}px"
 

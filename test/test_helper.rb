@@ -6,6 +6,9 @@ require_relative "test_helpers/flow_test_helper"
 require_relative "test_helpers/setup_watch"
 require_relative "test_helpers/fake_metadata_service"
 
+# Rails draws the routes when a test first needs them, and those of SSO only while it is on, so without_sso must not come first.
+Rails.application.reload_routes_unless_loaded
+
 OmniAuth.config.test_mode = true
 ActionDispatch::IntegrationTest.register_encoder :scim, param_encoder: :to_json.to_proc, response_parser: JSON.method(:parse)
 
@@ -31,20 +34,10 @@ module ActiveSupport
     end
 
     # In the block, SSO is off, as when OIDC_ISSUER is not set.
-    def without_sso
-      issuer, Rails.configuration.x.oidc.issuer = Rails.configuration.x.oidc.issuer, nil
-      yield
-    ensure
-      Rails.configuration.x.oidc.issuer = issuer
-    end
+    def without_sso(&) = Rails.configuration.x.oidc.with(issuer: nil, &)
 
     # In the block, Rails checks the token and the Origin of a form, as in production.
-    def with_forgery_protection
-      ActionController::Base.allow_forgery_protection = true
-      yield
-    ensure
-      ActionController::Base.allow_forgery_protection = false
-    end
+    def with_forgery_protection(&) = ActionController::Base.with(allow_forgery_protection: true, &)
 
     # In the block, postie takes 127.0.0.1 for the address of a metadata service, and a fake stands in for the service
     # there. A test that sends to it reaches the fake, and never a real service, whatever postie does.

@@ -103,16 +103,6 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an event too large to transform goes again only with a word that another try gets the same result" do
-    event = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) do
-      perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * 2.kilobytes}"})) }
-    end
-    get new_resend_path(event_ids: [ event ])
-
-    assert_equal [ "github to #deploys cannot send events this large. Another try gets the same result.",
-      "github to #eng cannot send events this large. Another try gets the same result." ], css_select(".warning").map { it.text.squish }
-  end
-
   test "a smaller event of the same connections goes again without a word about the size of another one" do
     stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) do
       perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * 2.kilobytes}"})) }
@@ -168,14 +158,6 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Delivery.where.not(resend_of_id: nil).count
 
     post resends_path, params: { again: fields }
-    assert_match(/\ANothing went out\./, flash[:alert])
-  end
-
-  test "two people who send the same event a second time send it once" do
-    delivery = receive_event(@github, { @eng => :delivered }).deliveries.sole
-
-    2.times { post resends_path, params: { second: [ delivery.id ] } }
-    assert_equal 1, delivery.event.deliveries.where.not(resend_of_id: nil).count
     assert_match(/\ANothing went out\./, flash[:alert])
   end
 

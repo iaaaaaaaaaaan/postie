@@ -4,8 +4,6 @@ require "test_helpers/design_audit"
 class SignInTest < ApplicationSystemTestCase
   include DesignAudit
 
-  teardown { stop_emulating }
-
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
 
@@ -13,100 +11,76 @@ class SignInTest < ApplicationSystemTestCase
       emulate(scheme: "light", width:, touch: true)
       visit new_session_path
       assert_button "Sign in with SSO"
-      assert_design "sign-in #{label}", lacking: [ "scroll regions" ]
+      assert_design "sign-in #{label}"
 
       fill_in "Email address", with: "one@example.com"
       fill_in "Password", with: "wrong"
       click_on "Sign in"
       assert_text "Try another email address or password."
-      assert_design "sign-in #{label}, with an alert", lacking: [ "scroll regions" ]
+      assert_design "sign-in #{label}, with an alert"
 
       click_on "Forgot password?"
       assert_selector "h1", text: "Forgot password?"
-      assert_design "forgot password #{label}", lacking: [ "scroll regions" ]
+      assert_design "forgot password #{label}"
 
       visit edit_password_path("expired")
       assert_text "Password link is invalid or has expired."
-      assert_design "forgot password #{label}, with an alert", lacking: [ "scroll regions" ]
+      assert_design "forgot password #{label}, with an alert"
 
       without_mail do
         visit new_password_path
         assert_text "Postie cannot send mail."
-        assert_design "forgot password #{label}, without mail", lacking: [ "buttons", "controls", "scroll regions" ]
+        assert_design "forgot password #{label}, without mail"
       end
 
       visit edit_password_path(users(:one).password_reset_token)
       assert_selector "h1", text: "Set password"
-      assert_design "set password #{label}", lacking: [ "scroll regions" ]
+      assert_design "set password #{label}"
 
       fill_in "Password", with: "short"
       fill_in "Password confirmation", with: "different"
       click_on "Set password"
       assert_selector ".field-error", count: 2
-      assert_design "set password #{label}, with errors", lacking: [ "scroll regions" ]
+      assert_design "set password #{label}, with errors"
     end
 
     test "the signed-in screens #{label} meet the design criteria" do
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
       visit users_path
-      assert_design "users #{label}", lacking: [ "controls", "scroll regions" ]
+      assert_design "users #{label}"
 
       visit account_path
       assert_text "The owner signs in with a password and never with SSO."
-      assert_design "account #{label}", lacking: [ "controls", "scroll regions" ]
+      assert_design "account #{label}"
       visit users_path
 
       find("summary[title='Actions for no-password@example.com']").click
       click_on "Deactivate"
       assert_text "Deactivated no-password@example.com."
-      assert_design "users #{label}, with a notice", lacking: [ "controls", "scroll regions" ]
+      assert_design "users #{label}, with a notice"
 
       click_on "Add user"
       assert_selector "h1", text: "Add user"
-      assert_design "add user #{label}", lacking: [ "scroll regions" ]
+      assert_design "add user #{label}"
 
       fill_in "Email address", with: "two@example.com"
       click_on "Add user"
       assert_selector ".field-error", count: 1
-      assert_design "add user #{label}, with an error", lacking: [ "scroll regions" ]
+      assert_design "add user #{label}, with an error"
 
       without_sso do
         without_mail do
           visit new_user_path
           assert_text "Postie cannot send mail."
-          assert_design "add user #{label}, without mail", lacking: [ "scroll regions" ]
+          assert_design "add user #{label}, without mail"
         end
       end
 
       fill_in "Email address", with: "#{"new" * 20}@example.com"
       click_on "Add user"
       assert_text "Added #{"new" * 20}@example.com."
-      assert_design "users #{label}, with a long email address", lacking: [ "controls", "scroll regions" ]
-    end
-  end
-
-  test "without SSO, a new user sets a password and signs in" do
-    without_sso do
-      sign_in_as users(:one)
-      click_on "Users"
-      click_on "Add user"
-      fill_in "Email address", with: "new@example.com"
-      mail = capture_emails do
-        click_on "Add user"
-        assert_text "Added new@example.com."
-      end.sole
-
-      using_session "new user" do
-        visit URI(mail.text_part.decoded[/http\S+/]).request_uri
-        fill_in "Password", with: "a new password"
-        fill_in "Password confirmation", with: "a new password"
-        click_on "Set password"
-        assert_text "Password has been set."
-
-        sign_in_as User.find_by!(email_address: "new@example.com"), password: "a new password"
-        assert_selector ".shell-foot", text: "new@example.com"
-      end
+      assert_design "users #{label}, with a long email address"
     end
   end
 

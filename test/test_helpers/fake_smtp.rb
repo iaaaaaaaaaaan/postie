@@ -1,25 +1,21 @@
 require "mail"
-require "socket"
+require "test_helpers/raw_server"
 
 # An SMTP server on 127.0.0.1 that keeps the mails it takes. `answers` replaces its answer to a command:
 # FakeSmtp.new("RCPT" => "550 5.1.1 No such user").
 class FakeSmtp
   ANSWERS = { "EHLO" => "250-fake\r\n250 AUTH PLAIN", "HELO" => "250 fake", "AUTH" => "235 Signed in", "MAIL" => "250 OK", "RCPT" => "250 OK", "DATA" => "354 Go on", "." => "250 2.0.0 Queued as 4F2A", "QUIT" => "221 Bye" }
 
-  attr_reader :port, :mails
+  attr_reader :mails
 
   def initialize(answers = {})
     @answers = ANSWERS.merge(answers)
     @mails = Queue.new
-    @server = TCPServer.new("127.0.0.1", 0)
-    @port = @server.local_address.ip_port
-    @thread = Thread.new { loop { serve @server.accept } }
+    @server = RawServer.new { serve it }
   end
 
-  def stop
-    @thread.kill.join
-    @server.close unless @server.closed?
-  end
+  def port = @server.port
+  def stop = @server.stop
 
   private
     def serve(client)
@@ -30,10 +26,6 @@ class FakeSmtp
         take client if command == "DATA" && @answers["DATA"].start_with?("354")
         break if command == "QUIT"
       end
-    rescue SystemCallError, IOError
-      nil # The other side left.
-    ensure
-      client.close
     end
 
     def take(client)

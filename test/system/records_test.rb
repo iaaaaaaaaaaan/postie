@@ -28,27 +28,26 @@ class RecordsTest < ApplicationSystemTestCase
       %w[ github_issues s3 ].each do |kind|
         visit new_destination_path(kind:)
         assert_field "Name"
-        assert_design "new #{kind} destination #{label}", lacking: [ "scroll regions" ]
+        assert_design "new #{kind} destination #{label}"
       end
 
       visit new_connection_path
       join_ends width, source: "github", destination: "disputes" * 12
       add_field "body", "reason"
       add_field "labels", "reason"
-      only_message = width < 900 ? [ "controls", "scroll regions" ] : [ "scroll regions" ]
-      assert_design "issue editor #{label}", lacking: only_message
+      assert_design "issue editor #{label}"
       show_pane "Output", width
       assert_text "This event opens an issue."
-      assert_design "issue editor #{label}, Output", lacking: [ "scroll regions" ]
+      assert_design "issue editor #{label}, Output"
 
       %w[ orders archive ].zip([ "Deduplication ID", "Type" ]).each do |name, about|
         join_ends width, destination: name
         assert_selector ".flow-send", text: /queue|bucket/
-        assert_design "#{name} editor #{label}", lacking: only_message
+        assert_design "#{name} editor #{label}"
         show_pane "Output", width
         assert_selector ".output-request dt", text: about
         assert_selector ".output-body", text: "@octocat #1"
-        assert_design "#{name} editor #{label}, Output", lacking: [ "scroll regions" ]
+        assert_design "#{name} editor #{label}, Output"
       end
     end
   end

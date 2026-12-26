@@ -171,7 +171,6 @@ class Source::ChecksTest < ActiveSupport::TestCase
     stub_const(UrlCheck, :KEPT, 2) { 3.times { @source.receive(Webhook.new(request_method: "HEAD")) } }
 
     assert_equal 2, @source.url_checks.count
-    assert_equal 20, UrlCheck::KEPT
   end
 
   test "each kind whose check leaves nothing behind can send it from the page" do

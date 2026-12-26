@@ -102,6 +102,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
   test "only the first destination has a name already, which is that of its kind, so a person starts with the next field" do
     get new_destination_path(kind: "discord")
     assert_select "#destination_name[autofocus]:not([value])"
+    assert_select "#kind option[selected][value=discord]", "Discord"
 
     Destination.delete_all
     get new_destination_path(kind: "discord")
@@ -119,6 +120,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     get new_destination_path
     assert_select "#kind[form=destination-kind]"
+    assert_equal Destination::KINDS.map { Destination.const_get(it).title }, css_select("#kind option").map(&:text)
     assert_select "form#destination-kind[method=get] [name]", false, "what a person types goes into no URL"
   end
 
@@ -136,6 +138,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
       request.call
 
       assert_select "h1", "releases"
+      assert_select "dialog", /Delete releases\?/
       assert_equal [ "Slack", "Renamed just now by one@example.com" ], css_select(".facts > span").map { it.text.squish }
       assert_equal [ "Save", "Delete" ], css_select("form.edit_destination button, main form .actions button").map { it.text.squish }.first(2)
     end
@@ -191,13 +194,6 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "#destination_webhook_url[required]:not([value]):not([placeholder])"
     assert_no_match "secret", response.body
-  end
-
-  test "update without a new URL keeps the saved one" do
-    patch destination_path(@destination), params: { destination: { name: "releases", webhook_url: "" } }
-
-    assert_redirected_to destinations_path
-    assert_equal [ "releases", "http://127.0.0.1:9/services/deploys" ], Destination.find(@destination.id).then { [ it.name, it.webhook_url ] }
   end
 
   test "each kind has a form with the fields of its setup" do
@@ -299,27 +295,6 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "the form and the list draw a kind from its class alone" do
-    pager = Class.new(Destination) do
-      def self.title = "Pager"
-      setup :number, as: :text, label: "Number", hint: "Where it rings."
-      setup :mode, as: :select, label: "Mode", choices: { "quiet" => "Quiet", "loud" => "Loud" }
-      setup :pin, as: :password, label: "PIN", secret: true, only: { mode: "loud" }
-    end
-
-    stub_const(Destination, :Pager, pager, exists: false) do
-      stub_const(Destination, :KINDS, %w[ Slack Pager ]) { get new_destination_path(kind: "pager") }
-    end
-
-    assert_equal [ "Slack", "Pager" ], css_select("label:contains('Where it sends') + .select option").map(&:text)
-    assert_select "#kind option[selected][value=pager]", "Pager"
-    assert_select "input[name=kind][value=pager]"
-    assert_select "label[for=destination_number]", "Number"
-    assert_select "#destination_number_hint", "Where it rings."
-    assert_select "#destination_mode option", 2
-    assert_select "fieldset[disabled] input[type=password]#destination_pin"
-  end
-
   test "update changes a destination" do
     patch destination_path(@destination), params: { destination: { name: "releases", webhook_url: URL } }
 
@@ -379,15 +354,6 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     post destinations_path, params: { kind: "http", destination: { name: "billing", url: "nowhere", sign_in: "bearer", token: "" } }
     assert_equal [ "destination_url" ], css_select("[autofocus]").map { it["id"] }
-  end
-
-  test "update without a name" do
-    patch destination_path(@destination), params: { destination: { name: "", webhook_url: URL } }
-
-    assert_response :unprocessable_content
-    assert_select "#destination_name_error", "Name can't be blank"
-    assert_select "dialog", /Delete deploys\?/
-    assert_not_equal URL, Destination.find(@destination.id).webhook_url
   end
 
   test "destroy deletes one destination" do

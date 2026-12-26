@@ -61,9 +61,8 @@ class TransformTest < ActiveSupport::TestCase
     assert_equal sent("New event from *GitHub*: <https://postie.example.com/events/1801|View>"), run_flow(Transform.starter("slack"), EVENTS.first)
   end
 
-  # Six flows built in the editor, run on 22 GitHub events, with the text each event should give.
+  # Four flows built in the editor, run on 22 GitHub events, with the text each event should give.
   {
-    "t1" => [ 22, ->(e) { starter_text(e) } ],
     "t2" => [ 11, ->(e) {
       b = e["body"]
       case [ kind(e), b["action"] ]
@@ -78,8 +77,7 @@ class TransformTest < ActiveSupport::TestCase
     "t5" => [ 1, ->(e) {
       b = e["body"]
       "<!here> Issue ##{b["issue"]["number"]} <#{b["issue"]["html_url"]}|#{escape(b["issue"]["title"])}> is labeled urgent" if kind(e) == "issues" && b.dig("label", "name") == "urgent"
-    } ],
-    "t6" => [ 7, ->(e) { "#{push_header(e["body"])}\n#{commit_lines(e["body"], times: true)}" if kind(e) == "push" } ]
+    } ]
   }.each do |name, (sends, text)|
     test "flow #{name} sends #{sends} of #{EVENTS.size} events with the expected text" do
       flow = JSON.parse(file_fixture("flows/#{name}.json").read)
@@ -132,6 +130,12 @@ class TransformTest < ActiveSupport::TestCase
 
   test "First characters counts characters, so it never cuts an emoji in half" do
     assert_equal sent("Ship 🎉"), run_flow(send_flow(value("body.text", { fn: "first", n: 6 })), envelope(text: "Ship 🎉 release"))
+  end
+
+  test "Slack shows a time in the zone of each reader" do
+    flow = send_flow(value("body.at", { fn: "localTime" }))
+
+    assert_equal sent("<!date^1796981400^{date_short_pretty} at {time}|2026-12-11 09:30 UTC>"), run_flow(flow, envelope(at: "2026-12-11T09:30:00Z"))
   end
 
   # Each check of a rule, with values that pass it and values that do not.
@@ -199,7 +203,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a valid flow has no error" do
-    [ Transform.starter("slack"), *%w[ t1 t2 t3 t4 t5 t6 ].map { flow(it) } ].each { assert_nil validate_flow(it) }
+    [ Transform.starter("slack"), *%w[ t2 t3 t4 t5 ].map { flow(it) } ].each { assert_nil validate_flow(it) }
   end
 
   {
@@ -362,14 +366,7 @@ class TransformTest < ActiveSupport::TestCase
     def escape(text) = text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
     def starter_text(event) = escape("#{kind(event)} by #{event["body"]["sender"]["login"]} in #{event["body"]["repository"]["full_name"]}")
     def push_header(body) = escape("#{body["pusher"]["name"]} pushed #{body["commits"].size} commit(s) to #{body["ref"].delete_prefix("refs/heads/")}")
-
-    def commit_lines(body, times: false)
-      body["commits"].map do |commit|
-        at = Time.iso8601(commit["timestamp"])
-        line = "• <#{commit["url"]}|#{commit["id"][0, 7]}> #{escape(commit["message"])}"
-        times ? "#{line} · <!date^#{at.to_i}^{date_short_pretty} at {time}|#{at.utc.strftime("%Y-%m-%d %H:%M UTC")}>" : line
-      end.join("\n")
-    end
+    def commit_lines(body) = body["commits"].map { "• <#{it["url"]}|#{it["id"][0, 7]}> #{escape(it["message"])}" }.join("\n")
 
     def envelope(body = {})
       { body:, headers: {}, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }

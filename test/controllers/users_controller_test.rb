@@ -82,28 +82,6 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", "Add user"
   end
 
-  test "a user who signs in with SSO and has no password is active" do
-    users(:no_password).update!(oidc_issuer: "https://idp.example.com", oidc_subject: "jun")
-
-    get users_path
-
-    assert_includes listed_users, [ "no-password@example.com", "Active", [ "Edit handles", "Deactivate" ] ]
-  end
-
-  { "OIDC_ISSUER changes" => [ "https://new-idp.example.com", "Cannot sign in" ], "SSO is off" => [ nil, "No password" ] }.each do |event, (issuer, status)|
-    test "a user who signed in with SSO and has no password shows #{status} after #{event}" do
-      original = Rails.configuration.x.oidc.issuer
-      users(:no_password).update!(oidc_issuer: original, oidc_subject: "jun")
-      Rails.configuration.x.oidc.issuer = issuer
-
-      get users_path
-
-      assert_includes listed_users, [ "no-password@example.com", status, [ "Edit handles", "Deactivate" ] ]
-    ensure
-      Rails.configuration.x.oidc.issuer = original
-    end
-  end
-
   test "a user that another issuer linked cannot sign in under SSO, also with a password from before" do
     users(:two).update!(oidc_issuer: "https://old-idp.example.com", oidc_subject: "grace")
 

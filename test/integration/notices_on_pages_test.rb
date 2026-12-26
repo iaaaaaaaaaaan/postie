@@ -57,7 +57,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice(/\ASent a sample\. It is event \d+\.\z/) { post source_samples_path(@github) }
     assert_notice("Sent one with a wrong signature. postie answered 401 and kept no event.") { post source_samples_path(@github, forged: 1) }
     @github.update!(signature_check: nil)
-    assert_notice(/\ALet \d requests? in, oldest first\.\z/) { post source_admission_path(@github) }
+    assert_notice("Let 2 requests in, oldest first.") { post source_admission_path(@github) }
     assert_notice(/\ASent event \d+ to 1 connection\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }
     connect(@github, "ops")
     assert_notice(/\ASent event \d+ to 2 connections\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }

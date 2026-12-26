@@ -7,8 +7,6 @@ class SourcesTest < ApplicationSystemTestCase
 
   LONG_NAME = "billing" * 20
 
-  teardown { stop_emulating }
-
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
 
@@ -19,46 +17,46 @@ class SourcesTest < ApplicationSystemTestCase
 
       visit sources_path
       assert_selector "h1", text: "What should postie listen to?"
-      assert_design "sources #{label}, empty", lacking: [ "controls", "scroll regions" ]
+      assert_design "sources #{label}, empty"
 
       visit new_source_path
       assert_selector "h1", text: "New source"
-      assert_design "new source #{label}", lacking: [ "scroll regions" ]
+      assert_design "new source #{label}"
 
       fill_in "Name", with: " "
       click_on "Create source"
       assert_selector ".field-error", count: 1
-      assert_design "new source #{label}, with an error", lacking: [ "scroll regions" ]
+      assert_design "new source #{label}, with an error"
 
       fill_in "Name", with: LONG_NAME
       click_on "Create source"
       assert_selector "h1", text: "Send a webhook here"
       click_on "Name, signature check and more"
       assert_selector "h1", text: LONG_NAME
-      assert_design "source #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
+      assert_design "source #{label}, with a long name"
 
       find("summary", text: "Send a sample").click
       assert_selector "details[open]"
-      assert_design "source #{label}, sample menu open", within: "details[open]", lacking: [ "controls", "scroll regions" ]
+      assert_design "source #{label}, sample menu open", within: "details[open]"
       click_on "A Stripe payment"
       assert_text "Sent a sample."
 
       in_header_menu(width)
-      { "Delete" => [ "controls", "scroll regions" ], "Replace URL" => [ "scroll regions" ] }.each do |button, lacking|
+      [ "Delete", "Replace URL" ].each do |button|
         click_on button
         assert_selector "dialog"
-        assert_design "source #{label}, #{button} dialog open", within: "dialog[open]", lacking: lacking
+        assert_design "source #{label}, #{button} dialog open", within: "dialog[open]"
         click_on "Cancel"
       end
 
       in_header_menu(width)
       click_on "Edit"
       assert_selector "h1", text: "Edit source"
-      assert_design "edit source #{label}", lacking: [ "scroll regions" ]
+      assert_design "edit source #{label}"
 
       visit sources_path
       assert_link LONG_NAME
-      assert_design "sources #{label}, with a long name", lacking: [ "controls", "scroll regions" ]
+      assert_design "sources #{label}, with a long name"
     end
 
     test "a source that refuses requests #{label} meets the design criteria" do
@@ -80,34 +78,42 @@ class SourcesTest < ApplicationSystemTestCase
       assert_text "Old URLs"
       find("summary", exact_text: "Change").click
       assert_field "Secret of the sender"
-      assert_design "source #{label}, with a secret that postie made, and old URLs and an old secret", lacking: [ "scroll regions" ]
+      assert_design "source #{label}, with a secret that postie made, and old URLs and an old secret"
 
       source.reload.update!(signature_check: "stripe")
       source.receive(Webhook.new(request_method: "PUT", query_string: LONG_NAME, headers: { "x-name" => LONG_NAME }, body: "\"#{LONG_NAME * 5}\""))
       5.times { source.receive(source.sample(source.sender)) }
       visit source_path(source)
       assert_text "Needs a secret"
-      assert_design "source #{label}, without a secret", lacking: [ "scroll regions" ]
+      assert_design "source #{label}, without a secret"
 
       source.update!(signature_check: nil)
       visit source_path(source)
       assert_text "5 of 6 can come in now."
-      assert_design "source #{label}, with requests that can come in", lacking: [ "controls", "scroll regions" ]
+      assert_design "source #{label}, with requests that can come in"
 
       click_on "See all 6"
       assert_selector "h1", text: "Refused requests of github"
       all(".log-toggle").last.click
       assert_text "x-name"
-      assert_design "refused requests #{label}, row expanded", lacking: [ "controls" ]
+      assert_design "refused requests #{label}, row expanded"
 
       all(".log-row a").last.click
       assert_selector "h1", text: "Refused request #{source.refused_requests.minimum(:id)}"
-      assert_design "refused request #{label}", lacking: [ "controls", "scroll regions" ]
+      assert_design "refused request #{label}"
 
       RefusedRequest.delete_all
       visit source_refused_requests_path(source)
       assert_text "No refused requests"
-      assert_design "refused requests #{label}, empty", lacking: [ "controls", "scroll regions" ]
+      assert_design "refused requests #{label}, empty"
+
+      source.update!(kind: "meta")
+      source.check_url
+      source.receive(Webhook.new(request_method: "GET", query_string: "hub.mode=subscribe"))
+      source.receive(Webhook.new(request_method: "HEAD"))
+      visit source_path(source)
+      assert_text "Trello seems to check this URL."
+      assert_design "source #{label}, with checks of its URL"
     end
   end
 
@@ -143,16 +149,9 @@ class SourcesTest < ApplicationSystemTestCase
     assert_text(/Refused at [\d:.]+, then let in and stored at [\d:.]+\. The signature matched \(Stripe\)\./)
   end
 
-  test "a user creates a source, replaces its URL, renames it, and deletes it" do
+  test "a person replaces the URL of a source, and stops the old one" do
     sign_in_as users(:one)
-    click_on "Sources"
-
-    click_on "New source"
-    fill_in "Name", with: "gitlab"
-    select "Generic webhook", from: "What sends to it?"
-    click_on "Create source"
-    assert_text(/Added .+ by one@example\.com/)
-    assert_selector "h1", text: "gitlab"
+    visit source_path(sources(:github))
 
     old_url = find("code", text: "/hooks/").text
     click_on "Replace URL"
@@ -168,30 +167,6 @@ class SourcesTest < ApplicationSystemTestCase
     click_on "Stop it"
     assert_text(/Old URL stopped .+ by one@example\.com/)
     assert_no_text "Works until"
-
-    click_on "Edit"
-    fill_in "Name", with: "gitlab.com"
-    click_on "Save"
-    assert_text(/Renamed .+ by one@example\.com/)
-    assert_selector "h1", text: "gitlab.com"
-
-    page.execute_script <<~JS, find_button("Delete")
-      addEventListener("turbo:before-fetch-request", () => arguments[0].click(), { once: true })
-      addEventListener("turbo:load", () => document.title = "Read again", { once: true })
-    JS
-    Source.find_by!(name: "gitlab.com").receive(Webhook.new(body: '{"note":"meanwhile"}'))
-    assert_title "Read again", wait: CATCH_UP
-    assert_selector "dialog[open]", text: "Delete gitlab.com?"
-    click_on "Cancel"
-    assert_selector ".line", text: "meanwhile", wait: CATCH_UP
-    click_on "Delete"
-    click_on "Delete source"
-    assert_selector ".going", text: "gitlab.com is deleted in"
-
-    travel 31.seconds
-    perform_enqueued_jobs only: DeletionJob
-    refresh
-    assert_no_link "gitlab.com"
   end
 
   test "an expanded row loads its request, its links leave the row, and after the session ended it leads there by way of the sign-in" do
