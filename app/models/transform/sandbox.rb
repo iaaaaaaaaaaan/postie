@@ -1,9 +1,5 @@
-# Runs transforms in a process of its own, which postie can end and can afford to lose.
-#
-# QuickJS looks at its clock between calls, never inside one, and a single call that searches a long text for
-# a long text can run for minutes. A flow of steps counts what it reads to stay clear of that. The code of a
-# person cannot be counted, so only the end of its process stops it. And at its memory limit QuickJS can, once
-# in a while, crash the process it runs in.
+# Runs transforms that need much memory in a process of its own, which postie can afford to lose. When memory runs out, Linux
+# ends that process and not postie, and at its memory limit QuickJS can, once in a while, crash the process it runs in.
 class Transform::Sandbox
   DEADLINE = 5 # seconds, to start the process and run every piece of code
   MAX_OUTPUT = 16.megabytes # of all results together, which postie holds at once

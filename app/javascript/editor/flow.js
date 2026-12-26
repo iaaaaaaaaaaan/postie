@@ -3,7 +3,7 @@
 // its cases and "Everything else", and Send.
 import "transform/core"
 import { h, icon, badge, mark, fault, warning, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
-import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey, startsWord } from "editor/model"
+import { normText, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey, startsWord } from "editor/model"
 import { passing, taking } from "editor/kinds"
 
 const { PostieCore: Core } = globalThis
@@ -58,7 +58,9 @@ export class FlowPane {
       ...this.steps(this.flow.steps, null),
       this.editor.history.element)
     this.element.replaceChildren(
-      this.editor.transformHeader(
+      h("header", { class: "editor-pane-header" },
+        h("h2", { class: "editor-pane-title", text: "Transform" }),
+        this.editor.meter,
         h("span", { class: "actions editor-pane-tools" },
           h("span", { class: "note", id: "pills-show", text: "Pills show" }),
           tabs({ "aria-labelledby": "pills-show" }, [ [ "values", "Values" ], [ "paths", "Fields" ] ], state.pills, (pills) => { state.pills = pills; this.editor.hold(() => this.render()) }))),
@@ -109,7 +111,7 @@ export class FlowPane {
       const sample = h("span", { class: "label" })
       this.reg.samples.push({ element: sample, step: step.id })
       const title = [ h("span", { class: "flow-icon" }, icon("destinations")), h("span", { class: "flow-send-label" }, h("h3", { text: `Send to ${this.destination.title}` }), sample) ]
-      const fields = shownFields(this.destination)
+      const { fields } = this.destination
       element = h("div", { class: "surface flow-node flow-send", "data-step": step.id },
         fields.length === 1 ? h("div", { class: "flow-send-row" }, title, remove("flow-stacked"), this.sendField(step, fields[0], this.destination.words.part, remove("flow-beside")))
           : [ h("div", { class: "flow-head" }, title, this.headTools(remove())), ...fields.map((field) => h("div", { class: "flow-send-row" }, h("span", { class: "flow-field-label", text: field.label }), this.sendField(step, field, field.label.toLowerCase()))) ],
@@ -583,7 +585,7 @@ export class FlowPane {
   make(type, rest) {
     const id = nextId(this.flow, "s")
     if (type === "filter") return { id, type, match: "all", rules: [] }
-    if (type === "send") return { id, type, fields: Object.fromEntries(shownFields(this.destination).map(({ name }) => [ name, normText([]) ])) }
+    if (type === "send") return { id, type, fields: Object.fromEntries(this.destination.fields.map(({ name }) => [ name, normText([]) ])) }
     return { id, type, cases: [], otherwise: rest }
   }
 

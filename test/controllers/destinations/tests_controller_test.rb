@@ -56,11 +56,11 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     endpoint = start_endpoint
     destination = forward(url: endpoint.url)
 
-    send_test destination, { mode: "javascript", code: "return null" }
+    send_test destination, { steps: [] }
     assert_equal [ "skip", "Nothing sent", "The transform skipped this event, so nothing went to billing." ], response.parsed_body.values_at("status", "title", "text")
 
-    send_test destination, { mode: "javascript", code: "return { body, path: '/a/../b' }" }
-    assert_equal [ "error", "The test failed", "The path goes under the endpoint URL, like /orders/42." ], response.parsed_body.values_at("status", "title", "text")
+    send_test destination, posting({ path: "body.missing" })
+    assert_equal [ "error", "The test failed", "The body is empty." ], response.parsed_body.values_at("status", "title", "text")
     assert_empty endpoint.requests
   end
 

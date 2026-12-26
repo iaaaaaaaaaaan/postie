@@ -80,7 +80,6 @@ export class OutputPane {
 
     const result = state.results[state.selected]
     if (state.unanswered) return [ h("p", { class: "note editor-note", text: "postie could not run this. Reload the page to try again." }) ]
-    if (!result) return [ h("p", { class: "note editor-note", text: "Running the code…" }) ]
     const status = STATUS[result.status]
     const why = result.status === "send" ? [ destination.words.becomes, result.cut ].filter(Boolean).join(" ") : result.status === "skip" ? Core.whyNothing(this.editor.state.flow, result) : result.message
     const out = [
@@ -91,14 +90,13 @@ export class OutputPane {
     const warnings = [ obstacle, ...(result.status === "send" ? this.plainCalls(result) : []) ].filter(Boolean)
     if (warnings.length) out.push(h("div", { class: "output-warnings" }, warnings.map((text) => alert("warning", text))))
     if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
-    if (result.logs && result.logs.length) out.push(heading("console.log"), h("pre", { class: "surface output-payload", tabindex: "0", text: result.logs.join("\n") }))
     return out
   }
 
   // A call that a person typed in the message of this event looks like one, and calls nobody.
   plainCalls({ trace }) {
-    const { state: { flow }, destination, isCode } = this.editor, calls = []
-    if (!isCode) forSteps(flow, ({ id, fields }) => { if (id === trace.stop.step) calls.push(...typedCalls(fields[destination.main], destination.tokens)) })
+    const { state: { flow }, destination } = this.editor, calls = []
+    forSteps(flow, ({ id, fields }) => { if (id === trace.stop.step) calls.push(...typedCalls(fields[destination.main], destination.tokens)) })
     return calls.map((call) => `${call} is plain text in this message, so it notifies nobody. Insert it with @ to notify people.`)
   }
 

@@ -97,7 +97,7 @@ class Change::UndoTest < ActiveSupport::TestCase
     {
       -> { Source.create!(name: "new") } => "It may have events by now. Delete it on its page instead.",
       -> { Destination::Http.create!(name: "new", url: "https://api.example.com") } => "It may have messages by now. Delete it on its page instead.",
-      -> { Connection.create!(source: @source, destination: http, transform: { "mode" => "javascript", "code" => "return {}" }) } => "It may have sent by now. Delete it on its page instead.",
+      -> { Connection.create!(source: @source, destination: http, transform: Transform.starter("http")) } => "It may have sent by now. Delete it on its page instead.",
       -> { User.create!(email_address: "new@example.com") } => "Deactivate them instead. postie deletes nobody.",
       -> { @source.replace_token } => "postie never keeps an old URL, because whoever has it can send events.",
       -> { @source.replace_token(keep: 1.hour) } => "postie never keeps an old URL, because whoever has it can send events.",
@@ -105,7 +105,7 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { fresh.update!(kind: "github") } => "Its next webhook would say again what sends to it.",
       -> { checked.paste_signing_secret("a secret") } => secret["Signing secret"],
       -> { checked.update!(signature_check: nil) } => secret["Signing secret"],
-      -> { @connection.update!(transform: sending("Another push")) } => "the log keeps no message, because its code can have a key in it. The page of the connection has the last #{Connection::History::KEPT} under History.",
+      -> { @connection.update!(transform: sending("Another push")) } => "the log keeps no message, because it can have a key in it. The page of the connection has the last #{Connection::History::KEPT} under History.",
       -> { @destination.update!(webhook_url: "https://hooks.slack.com/services/T0/B0/y") } => secret["Webhook URL"],
       -> { http.update!(token: "canary-2", name: "Orders") } => secret["Token"],
       -> { http.update!(sign_in: "none") } => secret["Token"],

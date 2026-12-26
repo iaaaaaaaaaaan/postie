@@ -133,7 +133,7 @@ class Delivery < ApplicationRecord
     def transformed(**)
       Transform.too_large(event_bytes) || begin
         take_large_turn if Transform.large?(event_bytes)
-        Transform.run_events(connection.transform, [ event ], target.kind, **).sole
+        Transform.run_event(connection.transform, event, target.kind, **)
       end
     end
 

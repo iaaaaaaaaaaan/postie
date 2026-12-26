@@ -15,7 +15,7 @@ class Transform::ModelTest < ActiveSupport::TestCase
   test "a flow says the same in the editor, which has a text around each field, as when postie sends it" do
     %w[ t2 t3 t4 t5 ].each do |name|
       flow = JSON.parse(file_fixture("flows/#{name}.json").read)
-      sent = Transform.run_all(flow, EVENTS, "slack").map { |outcome| outcome.is_a?(Transform::Skipped) ? [ "skip", nil ] : [ "send", outcome.payload ] }
+      sent = EVENTS.map { Transform.run(flow, it, "slack") }.map { |outcome| outcome.is_a?(Transform::Skipped) ? [ "skip", nil ] : [ "send", outcome.payload ] }
 
       assert_equal flow, js("compact(normalize(#{flow.to_json}, destinations.slack))"), name
       assert_equal sent, js(<<~JS), name
@@ -38,7 +38,7 @@ class Transform::ModelTest < ActiveSupport::TestCase
           const list = { t: "each", list: { path: "body.commits", fns: [] }, sep: ", ", parts: values }
           const text = [ ...values, ...[ ...Object.keys(tokens), ...(ids ? [ ids.like ] : []) ].map((token) => ({ t: "token", token })), list ]
           const filter = { id: "f1", type: "filter", match: "all", rules: values.map(({ value }) => ({ value, op: "is not empty" })) }
-          return { mode: "visual", steps: [ filter, { id: "s1", type: "send", fields: Object.fromEntries(fields.filter((field) => !field.code).map(({ name }) => [ name, text ])) } ] }
+          return { steps: [ filter, { id: "s1", type: "send", fields: Object.fromEntries(fields.map(({ name }) => [ name, text ])) } ] }
         })()
       JS
       assert_nil Transform.validate(flow, from), from
@@ -63,8 +63,17 @@ class Transform::ModelTest < ActiveSupport::TestCase
     end
   end
 
+  test "each field of a kind has a place to type in the editor, also one that the flow leaves out" do
+    { "normalize(#{sending({ path: "body.title" }).to_json}, destinations.mail)" => %w[ text subject ], "convert(#{sending("Hi").to_json}, destinations.slack, destinations.mail).flow" => %w[ subject text ] }.each do |flow, names|
+      fields = js("#{flow}.steps[0].fields")
+
+      assert_equal names, fields.keys
+      fields.each_value { |parts| assert_equal %w[ text text ], parts.values_at(0, -1).pluck("t") }
+    end
+  end
+
   test "the value that a rule had before its check took none goes with the draft, and is not saved" do
-    flow = { mode: "visual", steps: [ { id: "s1", type: "route", cases: [ { id: "c1", match: "all", rules: [ { value: { path: "body.ref", fns: [] }, op: "is empty", was: "main" } ], steps: [] } ], otherwise: [] } ] }
+    flow = { steps: [ { id: "s1", type: "route", cases: [ { id: "c1", match: "all", rules: [ { value: { path: "body.ref", fns: [] }, op: "is empty", was: "main" } ], steps: [] } ], otherwise: [] } ] }
     kept = ->(expression) { js("(#{expression}).steps[0].cases[0].rules[0].was ?? null") }
 
     assert_equal "main", kept.call("convert(#{flow.to_json}, destinations.slack, destinations.http).flow")

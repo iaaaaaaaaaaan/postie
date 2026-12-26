@@ -5,7 +5,7 @@ require "net/http"
 module Destination::OverHttp
   extend ActiveSupport::Concern
 
-  Request = Data.define(:method, :uri, :headers, :body)
+  Request = Data.define(:uri, :headers, :body) # of a POST
 
   TIMEOUTS = { open_timeout: 5, read_timeout: 10, write_timeout: 10 }
   READ_LIMIT = 64.kilobytes
@@ -13,7 +13,6 @@ module Destination::OverHttp
   FILTERED = "[FILTERED]"
   UNSEARCHED = "[postie did not keep this text, because it took too long to look for credentials in it.]"
   MASK = "••••••••"
-  CREDENTIALS = /authorization|\bauth\b|cookie|token|secret|password|(?<!idempotency-)key\b/
   SHORT = 4 # characters. A shorter secret is in too many other texts to take it out of all of them.
   KEY = 16 # characters. A shorter user is a name, such as "postie", which is in too many other texts too.
 
@@ -93,14 +92,6 @@ module Destination::OverHttp
       [ exchange.response_code, Rack::Utils::HTTP_STATUS_CODES[exchange.response_code] ].compact.join(" ")
     end
 
-    # A body that a flow or the code of a person made: a text as it is, and anything else as JSON.
-    def body_in(payload)
-      body = payload["body"]
-      raise Destination::Unsendable, "The body is empty." if body.blank? && body != false && !body.is_a?(Enumerable)
-
-      body.is_a?(String) ? body : JSON.generate(body)
-    end
-
     # The body of the event is JSON, as postie keeps it, and a parse of a large one takes several times its size.
     def type_of(text, event)
       return "application/json" if text == event.body
@@ -115,30 +106,27 @@ module Destination::OverHttp
     def shown(request, kept_out = kept_out(request))
       headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, kept_out, MASK)) ] }
 
-      { request_line: clean("#{request.method} #{request.uri}", kept_out, MASK), request_headers: headers, request_body: clean(request.body, kept_out) }
+      { request_line: clean("POST #{request.uri}", kept_out, MASK), request_headers: headers, request_body: clean(request.body, kept_out) }
     end
 
     def masked(name, value)
       credential?(name) && value.exclude?(MASK) ? MASK : value
     end
 
-    # A transform can set a credential of its own, which is in no setup.
-    def credential?(name)
-      name.match?(CREDENTIALS)
-    end
+    # Whether this header signs postie in. A kind that signs in with one says which.
+    def credential?(name) = false
 
     def accepts?(response)
       response.is_a?(Net::HTTPSuccess)
     end
 
-    # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over. Without
-    # max_retries, Net::HTTP would send a PUT or a DELETE that got no answer a second time on its own.
+    # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over.
     def send_out(request)
       uri = request.uri
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-      OutboundHttp.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", max_retries: 0, **TIMEOUTS) do |http|
-        http.request(Net::HTTPGenericRequest.new(request.method, request.body.present?, true, uri.request_uri, request.headers), request.body.presence) do |response|
+      OutboundHttp.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", **TIMEOUTS) do |http|
+        http.request_post(uri.request_uri, request.body, request.headers) do |response|
           body = "".b
           response.read_body do |chunk|
             body << chunk

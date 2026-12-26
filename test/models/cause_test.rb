@@ -11,6 +11,8 @@ class CauseTest < ActiveSupport::TestCase
   include QueueTestHelper
   include SlackTestHelper
 
+  BROKEN = posting({ path: "body.missing" })
+
   setup do
     freeze_time
     @answer, @got = 200, []
@@ -34,7 +36,7 @@ class CauseTest < ActiveSupport::TestCase
   end
 
   test "a transform that makes no message is a cause of its connection, and not of the destination" do
-    @connection.update!(transform: broken)
+    @connection.update!(transform: BROKEN)
     receive 1..2
 
     cause = Cause.sole
@@ -211,19 +213,20 @@ class CauseTest < ActiveSupport::TestCase
   end
 
   test "an event that the connection skips now leaves, and the next one is the message of the check" do
-    @connection.update!(transform: broken)
+    @connection.update!(transform: BROKEN)
     receive 1..3
 
-    @connection.update!(transform: code("return body.n < 3 ? null : { body: body }"))
+    from_third = { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "greater than", "right" => "2" } ] }
+    @connection.update!(transform: { "steps" => [ from_third, *Transform.starter("http")["steps"] ] })
     check
 
     assert_equal [ 3 ], @got
-    assert_equal({ [ "skipped", "The code returned nothing, so postie sent nothing." ] => 2, [ "delivered", nil ] => 1 }, Delivery.group(:status, :skip_reason).count)
+    assert_equal({ [ "skipped", "Skipped at Only continue if: the event did not match its rules, so postie sent nothing." ] => 2, [ "delivered", nil ] => 1 }, Delivery.group(:status, :skip_reason).count)
     assert Cause.sole.settled_at?
   end
 
   test "a transform that is still broken sends nothing, and the check has its error" do
-    @connection.update!(transform: broken)
+    @connection.update!(transform: BROKEN)
     receive 1..3
     check
 
@@ -308,18 +311,19 @@ class CauseTest < ActiveSupport::TestCase
     [ 401, 404, 422 ].each { fail_with it, 1 }
     causes = Cause.order(:id).to_a
     repair_first = -> { causes.map(&:repair_first?) }
+    only_number = posting('{"n":', { path: "body.n" }, "}")
     assert_equal [ [ "credential", @destination ], [ "setup", @destination ], [ "message", @connection ] ], causes.map { [ it.reason, it.editable ] }
 
     travel 1.minute
     @destination.update!(name: "warehouse")
     @connection.pause
     @connection.resume
-    connection_to(@destination, source: sources(:shop)).update!(transform: code("return { body: 1 }"))
+    connection_to(@destination, source: sources(:shop)).update!(transform: only_number)
     assert_equal [ true, true, true ], repair_first.call, "none of this repairs anything"
 
     @destination.update!(url: "#{@endpoint.url}/new")
     assert_equal [ false, false, true ], repair_first.call
-    @connection.update!(transform: code("return { body: 1 }"))
+    @connection.update!(transform: only_number)
     assert_equal [ false, false, false ], repair_first.call
 
     travel 1.minute
@@ -430,7 +434,4 @@ class CauseTest < ActiveSupport::TestCase
     def numbers_delivered
       Delivery.delivered.joins(:event).order(:event_id).pluck("events.body").map { JSON.parse(it)["n"] }
     end
-
-    def code(source) = { "mode" => "javascript", "code" => source }
-    def broken = code("throw new Error('No channel')")
 end

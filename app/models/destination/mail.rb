@@ -55,8 +55,7 @@ class Destination::Mail < Destination
 
   private
     def mail_for(message)
-      subject, text = message.payload.values_at("subject", "text").map { it.to_s.delete("\0") }
-      raise Destination::Unsendable, "The text is empty." if text.blank?
+      subject, text = message.payload.values_at("subject", "text").map { it.delete("\0") }
 
       DestinationMailer.notification(to: address, subject: subject.squish, text:, id: message.id)
     end

@@ -4,8 +4,6 @@ require "test_helpers/sender_streams"
 class ShapeTest < ActiveSupport::TestCase
   include SenderStreams
 
-  ENDLESS = { mode: "javascript", code: "while (true); return { text: body.sender.login }" }
-
   # GitHub calls the sender an actor, which no message here reads.
   RENAMED = ->(payload, _) { payload.except(:sender).merge(actor: payload[:sender]) }
 
@@ -141,24 +139,24 @@ class ShapeTest < ActiveSupport::TestCase
     assert_no_changes(-> { @source.shapes.find_by!(topic: "").updated_at }) { travel(1.minute) { judge } }
   end
 
-  test "code that does not end raises no alarm, and runs once for each look" do
+  test "a message that takes too long raises no alarm, and runs once for each look" do
     connection = connect("sender.login")
-    connection.update!(transform: ENDLESS)
     stream_to(@source, 200, random: Random.new(1)) { |payload, n| n < 100 ? payload : RENAMED.call(payload, n) }
 
-    stub_const(Transform, :TIME_LIMIT, 10) do
-      assert_equal 1, count_checks { judge }
-    end
+    looks = 0
+    stub_method(Transform, :missed, ->(_, cases, _) { (looks += 1) && cases.map { nil } }) { judge }
+
+    assert_equal 1, looks
     assert_empty connection.lost_fields
   end
 
-  test "a save of code that does not end settles nothing, and takes the offer for the message before away" do
+  test "a save of a message that takes too long settles nothing, and takes the offer for the message before away" do
     connection = connect("sender.login")
     stream_to(@source, 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : RENAMED.call(payload, n) }
     judge
     assert_predicate connection.lost_fields.sole.fix, :present?
 
-    stub_const(Transform, :TIME_LIMIT, 10) { connection.update!(transform: ENDLESS) }
+    stub_method(Transform, :missed, ->(_, cases, _) { cases.map { nil } }) { connection.update!(transform: sending("By ", { path: "body.sender.login" })) }
 
     assert_equal [ "unknown", {} ], connection.lost_fields.sole.values_at(:standing, :fix)
   end
@@ -172,17 +170,14 @@ class ShapeTest < ActiveSupport::TestCase
     assert_equal [ "body.sender.login", "body.actor.login", {} ], connection.lost_fields.sole.values_at(:path, :moved_to, :fix)
   end
 
-  test "one event that code takes too long for costs only its own blank" do
+  test "one event that a message takes too long for costs only its own blank" do
     connection = connect("sender.login")
-    connection.update!(transform: { mode: "javascript", code: "if (body.slow) while (true); return { text: `By ${body.sender.login}` }" })
-    ids = stream_to(@source, 110, random: Random.new(1)) do |payload, n|
-      n < 80 ? payload : payload.except(:sender).merge(actor: payload[:sender], **({ slow: true } if n == 95))
-    end
-    connection.versions.update_all(created_at: 1.week.ago)
+    ids = stream_to(@source, 110, random: Random.new(1)) { |payload, n| n < 80 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+    missed = Transform.method(:missed)
 
-    judge
+    stub_method(Transform, :missed, ->(transform, cases, kind) { cases.flat_map { |one| one.first[:event][:id] == ids[95] ? [ nil ] : missed.call(transform, [ one ], kind) } }) { judge }
 
-    assert_equal ids.last(30).excluding(ids[95]), connection.lost_fields.find_by!(path: "body.sender.login").event_ids.sort
+    assert_equal ids.last(30).excluding(ids[95]), connection.lost_fields.sole.event_ids.sort
   end
 
   test "a sample from postie, a request that was let in later and a repeat teach nothing" do
@@ -393,22 +388,19 @@ class ShapeTest < ActiveSupport::TestCase
 
   # Each message fails in its own way when only the text reads the new field.
   {
-    "code that asks for the object first" => { mode: "javascript", code: "if (!body.customer) return null\nreturn { text: `By ${body.customer.login}` }" },
-    "code that asks for another field of it" => { mode: "javascript", code: "return body.customer?.email ? { text: `By ${body.customer.login}` } : null" },
-    "code with a name for the object" => { mode: "javascript", code: "const c = body.customer\nif (!c) return null\nreturn { text: `By ${c.login}` }" },
     "a rule that the object is not empty" => [ "body.customer", "is not empty" ],
     "a rule that another field of it is not empty" => [ "body.customer.email", "is not empty" ],
     "a rule about another field of it" => [ "body.customer.email", "ends with", "@example.com" ]
-  }.each do |name, message|
+  }.each do |name, condition|
     test "the fix of #{name} sends what it sent, and half of it is not whole" do
-      transform = message.is_a?(Hash) ? message : sending("By ", { path: "body.customer.login" }).tap { it["steps"].unshift(rule(*message)) }
+      transform = sending("By ", { path: "body.customer.login" }).tap { it["steps"].unshift(rule(*condition)) }
       source, connection = order_source(transform)
       orders(source, 40..45) { |order| order.except(:customer).merge(buyer: order[:customer]) }
       lost = connection.lost_fields.reload
       assert_equal 6, lost.flat_map(&:event_ids).uniq.size
 
       fix = lost.find(&:missed?).fix
-      connection.update!(transform: JSON.parse(transform.to_json.gsub("body.customer.login", "body.buyer.login").gsub("{c.login}", "{body.buyer.login}")))
+      connection.update!(transform: JSON.parse(transform.to_json.gsub("body.customer.login", "body.buyer.login")))
       assert lost.reload.any?(&:missed?)
       connection.update!(transform: Transform.move(transform, fix))
       assert_equal [ true ], lost.reload.map(&:settled?).uniq
@@ -418,10 +410,10 @@ class ShapeTest < ActiveSupport::TestCase
   end
 
   {
-    "a guard that still reads the old field, in steps" => [ sending("By ", { path: "body.customer.login" }).tap { it["steps"].unshift(JSON.parse(SHAPE_RULE.to_json)) },
+    "a rule that still reads the old field" => [ sending("By ", { path: "body.customer.login" }).tap { it["steps"].unshift(JSON.parse(SHAPE_RULE.to_json)) },
       sending("By ", { path: "body.buyer.login" }).tap { it["steps"].unshift(JSON.parse(SHAPE_RULE.to_json)) } ],
-    "the other field of the object, in code" => [ { "mode" => "javascript", "code" => "return { text: `${body.customer.login} <${body.customer.email}>` }" },
-      { "mode" => "javascript", "code" => "return { text: `${body.buyer.login} <${body.customer?.email}>` }" } ]
+    "the other field of the object" => [ sending({ path: "body.customer.login" }, " <", { path: "body.customer.email" }, ">"),
+      sending({ path: "body.buyer.login" }, " <", { path: "body.customer.email" }, ">") ]
   }.each do |name, (message, half)|
     test "after half of a fix by hand, postie offers the rest: #{name}" do
       source, connection = order_source(message)
@@ -436,14 +428,6 @@ class ShapeTest < ActiveSupport::TestCase
       assert_equal Transform.run(message, Event.new(source:, id: 1, headers: {}, created_at: Time.current, body: ORDERS[3].then { { type: "order.paid", n: 1, customer: it } }.to_json).envelope, "slack").payload,
         Transform.run(connection.transform, source.events.order(:id).last.envelope, "slack").payload
     end
-  end
-
-  test "code that postie cannot change for the new place gets no fix" do
-    _, connection = order_source({ mode: "javascript", code: "if (!('customer' in body)) return null\nreturn { text: `By ${body.customer.login}` }" }) do |source|
-      orders(source, 40..45) { |order| order.except(:customer).merge(buyer: order[:customer]) }
-    end
-
-    assert_equal [ [ "body.buyer", {} ], [ "body.buyer.login", {} ] ], connection.lost_fields.map { [ it.moved_to, it.fix ] }.sort_by(&:first)
   end
 
   test "a field that moves again has its fix in the last place" do
@@ -469,18 +453,19 @@ class ShapeTest < ActiveSupport::TestCase
     connection.update!(transform: sending("By ", { path: "body.actor.login" }))
     assert_predicate connection.lost_fields.reload.sole, :blank?
 
-    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${(body.actor || body.sender).login}` }" })
+    connection.update!(transform: either(rule("body.actor", "is not empty"), sending("By ", { path: "body.actor.login" }), sending("By ", { path: "body.sender.login" })))
     assert_predicate connection.lost_fields.reload.sole, :settled?
   end
 
   test "a message that a person saved is whole only when it sends something for the events without the field" do
     source, connection = order_source(sending("By ", { path: "body.customer.login" }))
     orders(source, 40..45) { |order| order.except(:customer).merge(buyer: order[:customer], paid: order[:n] > 50) }
-    paid = { mode: "javascript", code: "return body.paid ? { text: `By ${body.buyer.login}` } : null" }
+    corrected = sending("By ", { path: "body.buyer.login" })
+    paid = { "steps" => [ rule("body.paid", "is true"), *corrected["steps"] ] }
 
-    { "return null" => "silent", "return { text: body.buyer.login.name.first }" => "failing", "return { text: `By ${body.buyer.name}` }" => "blank", "return { text: `By ${body.buyer.login}` }" => "settled", paid[:code] => "silent" }.each do |code, standing|
-      connection.update!(transform: { mode: "javascript", code: })
-      assert_equal standing, connection.lost_fields.reload.sole.standing, code
+    { { "steps" => [] } => "silent", sending({ path: "body.buyer.name" }) => "failing", sending("By ", { path: "body.buyer.name" }) => "blank", corrected => "settled", paid => "silent" }.each do |flow, standing|
+      connection.update!(transform: flow)
+      assert_equal standing, connection.lost_fields.reload.sole.standing, flow
     end
 
     orders(source, 51..53) { |order| order.except(:customer).merge(buyer: order[:customer], paid: true) }
@@ -502,10 +487,10 @@ class ShapeTest < ActiveSupport::TestCase
 
     connection.update!(transform: reading("actor.login"))
     assert_predicate connection.lost_fields.sole, :settled?
-    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.sender?.login}` }" })
-    assert_equal [ [ "body.sender", "missed" ], [ "body.sender.login", "missed" ] ], connection.lost_fields.reload.pluck(:path, :standing).sort
-    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${body.actor?.login}` }" })
-    assert_equal %w[ settled settled ], connection.lost_fields.reload.map(&:standing)
+    connection.update!(transform: sending("By ", { path: "body.sender.login" }))
+    assert_predicate connection.lost_fields.reload.sole, :missed?
+    connection.update!(transform: sending("By ", { path: "body.actor.login" }))
+    assert_predicate connection.lost_fields.reload.sole, :settled?
   end
 
   test "a message that goes back to what it was opens the alarm that a person closed, and counts from there" do
@@ -571,7 +556,7 @@ class ShapeTest < ActiveSupport::TestCase
     send_next(4, %w[ star created ], %w[ push ], &RENAMED)
     judge
 
-    connection.update!(transform: { mode: "javascript", code: "return { text: headers['x-github-event'] === 'push' ? body.ref : `By ${body.sender.login}` }" })
+    connection.update!(transform: either(rule("headers.x-github-event", "is", "push"), sending({ path: "body.ref" }), sending("By ", { path: "body.sender.login" })))
     lost = connection.lost_fields.find_by!(path: "body.sender.login").tap(&:close)
     assert_equal [ "missed", 8 ], [ lost.standing, lost.event_ids.size ]
   end
@@ -619,12 +604,6 @@ class ShapeTest < ActiveSupport::TestCase
   private
     def judge = Shape::Judge.new(Source.find(@source.id)).judge
 
-    def count_checks(&block)
-      checks, missed = 0, Transform.method(:missed)
-      stub_method(Transform, :missed, ->(*arguments) { (checks += 1) && missed.call(*arguments) }, &block)
-      checks
-    end
-
     def stub_method(owner, name, with)
       owner.define_singleton_method(name, &with)
       yield
@@ -655,6 +634,13 @@ class ShapeTest < ActiveSupport::TestCase
 
     def rule(path, op, right = nil)
       { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => path, "fns" => [] }, "op" => op, "right" => right }.compact ] }
+    end
+
+    # Sends the first message for the events that pass the rule, and the other for the rest.
+    def either(rule, first, other)
+      cases = [ { **rule.slice("match", "rules"), "id" => "c1", "steps" => first["steps"] } ]
+
+      { "steps" => [ { "id" => "r1", "type" => "route", "cases" => cases, "otherwise" => other["steps"].map { it.merge("id" => "s2") } } ] }
     end
 
     def reading(*paths)

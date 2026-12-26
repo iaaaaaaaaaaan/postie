@@ -39,12 +39,9 @@ export function forSteps(flow, fn) {
 // The rules of a filter, or of the cases of a Route.
 const rulesOf = (step) => [ step, ...(step.cases || []) ].flatMap(({ rules }) => rules || [])
 
-// The fields of a Send that the editor shows. The others are for JavaScript.
-export const shownFields = (destination) => destination.fields.filter((field) => !field.code)
-
 export function normalize(flow, destination) {
   forSteps(flow, (step) => {
-    if (step.type === "send") for (const { name } of shownFields(destination)) step.fields[name] = normText(step.fields[name])
+    if (step.type === "send") for (const { name } of destination.fields) step.fields[name] = normText(step.fields[name])
   })
   return flow
 }
@@ -82,7 +79,7 @@ export function convert(flow, from, to) {
     if (step.type === "send") {
       const heading = parts(step.fields[from.heading] || []), main = parts(step.fields[from.main])
       const over = heading.some((part) => part.t !== "text" || part.text.trim())
-      step.fields = { ...Object.fromEntries(shownFields(to).map(({ name }) => [ name, normText([]) ])), [to.main]: over ? normText([ ...heading, { t: "text", text: "\n" }, ...main ]) : main }
+      step.fields = { ...Object.fromEntries(to.fields.map(({ name }) => [ name, normText([]) ])), [to.main]: over ? normText([ ...heading, { t: "text", text: "\n" }, ...main ]) : main }
     }
     for (const rule of rulesOf(step)) rule.value = value(rule.value)
   })

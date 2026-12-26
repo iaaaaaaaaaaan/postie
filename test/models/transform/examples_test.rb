@@ -1,10 +1,10 @@
 require "test_helper"
 
-# Which events Input shows, and which of them postie runs first, in app/javascript/editor/examples.js.
+# Which events Input shows, and with which it starts, in app/javascript/editor/examples.js.
 class Transform::ExamplesTest < ActiveSupport::TestCase
   setup do
     @vm = Quickjs::VM.new
-    @vm.import(%w[ begin all best rows show add untried ], from: Rails.root.join("app/javascript/editor/examples.js").read)
+    @vm.import(%w[ begin all best rows show add ], from: Rails.root.join("app/javascript/editor/examples.js").read)
     @vm.eval_code(<<~JS)
       const event = (id) => ({ event: { id } })
       const ids = (events) => events.map((one) => one.event.id)
@@ -44,23 +44,6 @@ class Transform::ExamplesTest < ActiveSupport::TestCase
     assert_equal [ 9, 8, 4, 3, 2 ], js("ids(#{events})")
     assert_equal 4, js("best(#{events}, ({ event }) => event.id < 5).event.id")
     assert_equal 9, js("best(#{events}, () => false).event.id")
-  end
-
-  test "code runs on every event, 50 at a time, on the selected one first and on none twice" do
-    asked = js(<<~JS)
-      (() => {
-        const events = Array.from({ length: 120 }, (_, i) => event(120 - i)), results = [], asked = []
-        for (let next = untried(events, results, "v1", events[70]); next.length; next = untried(events, results, "v1")) {
-          asked.push(ids(next))
-          for (const one of next) results[events.indexOf(one)] = { ranWith: "v1" }
-        }
-        return [ ...asked, ids(untried(events, results, "v2")) ]
-      })()
-    JS
-
-    assert_equal [ 50, 50, 20, 50 ], asked.map(&:size)
-    assert_equal 50, asked.first.first
-    assert_equal (1..120).to_a, asked.first(3).flatten.sort
   end
 
   private

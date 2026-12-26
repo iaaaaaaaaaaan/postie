@@ -64,26 +64,16 @@ class Destination < ApplicationRecord
   # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
   def signed? = false
 
-  # What a transform, saved or not, makes of each event, and for the open one the request that postie would send, as the
-  # editor of a connection shows them.
-  def preview_events(events, transform, open:)
-    transform = Transform.parse(transform)
-
-    events.zip(Transform.run_events(transform, events, kind)).map do |event, outcome|
-      result = { id: event.id, logs: outcome.logs }
-
-      case outcome
-      in Transform::Sent(payload:, shown:, cut:)
-        request = preview(Message.new(id: "postie-…", payload:, event:)) if event.id == open
-        result.merge(status: "send", payload:, shown:, cut:, request:)
-      in Transform::Skipped
-        result.merge(status: "skip")
-      in Transform::Failed(message:)
-        result.merge(status: "error", message:)
-      end
-    rescue Unsendable => error
-      result.merge(status: "error", message: error.message)
+  # The request that postie would send for an event, with a transform, saved or not, or why it would send none. The editor of a
+  # connection knows by itself when the flow skips the event.
+  def preview_event(event, transform)
+    case Transform.run_event(Transform.parse(transform), event, kind)
+    in Transform::Sent(payload:) then { request: preview(Message.new(id: "postie-…", payload:, event:)) }
+    in Transform::Skipped then {}
+    in Transform::Failed(message:) then { error: message }
     end
+  rescue Unsendable => error
+    { error: error.message }
   end
 
   # One of the same kind and name, with the same in each field of the form. The database cannot compare what is encrypted.

@@ -61,31 +61,28 @@
   const shortPath = (path) => segments(path).filter((key, i) => !(i === 0 && (key === "body" || key === "headers"))).join(".") || "the item"
 
   // What every kind that takes a message offers for a value, so a flow that moves between them loses none.
-  // `offer` is what the editor suggests for a value, from its type and the URLs near it. `js` writes the
-  // format as code (codegen.js), with the name of the kind's helpers.
+  // `offer` is what the editor suggests for a value, from its type and the URLs near it.
   function formats(title, { localTime }) {
     return {
       localTime: {
         title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
         label: () => (localTime ? "Reader's local time" : `Time in UTC, since ${title} has no local time`),
         offer: ({ date }) => localTime && date && { title: "Each reader's local time" },
-        run: (v, f, ctx) => ctx.helpers.date(v),
-        js: (x, f, value, helper) => `${helper}.date(${x.code})`
+        run: (v, f, ctx) => ctx.helpers.date(v)
       },
       link: {
         title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
         label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
         offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
-        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v),
-        js: (x, f, value, helper) => `${helper}.link(${value(f.url)}, ${f.text ? JSON.stringify(f.text) : x.code})`
+        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
       }
     }
   }
 
-  // What the editor and an error say about a kind that takes a message.
+  // What the editor says about a kind that takes a message.
   const wordsOf = (title) => ({
     gets: `the message ${title} would get`, becomes: `postie would post this to ${title}.`, send: "Post a message, which ends the run.",
-    part: "message", preview: `${title} preview`, returns: '{ text: "…" }'
+    part: "message", preview: `${title} preview`
   })
   const TEXT = { name: "text", label: "Text", required: true }
   const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",")
@@ -123,13 +120,12 @@
 
   function slackHelpers(nonce) {
     return {
-      text: clean, // what the other kinds need around a value, so that code moved from them still runs
       link(url, label) {
         const href = clean(url).trim(), shown = clean(label)
         if (!web(href)) return shown || href
         return slackMark(nonce, "<" + slackEscape(href).replace(/\|/g, "%7C") + (shown ? "|" + slackEscape(shown) : "") + ">")
       },
-      mention: (id) => slackMark(nonce, SLACK.mention({ id: text(id) })),
+      mention: (id) => slackMark(nonce, SLACK.mention({ id })),
       date(value) {
         const at = seconds(value)
         return at == null ? clean(value) : slackMark(nonce, `<!date^${at}^{date_short_pretty} at {time}|${utc(at)}>`)
@@ -146,8 +142,6 @@
   const slack = {
     title: "Slack",
     words: wordsOf("Slack"),
-    helper: "slack", // the name of its helpers in JavaScript, and what they are called with
-    calls: [ "slack.link(url, label)", 'slack.mention("here")', 'slack.mention("U04MINAPRK")', "slack.date(value)" ],
     frame: "chat",
     fields: [ TEXT ],
     fns: formats("Slack", { localTime: true }),
@@ -174,9 +168,7 @@
     finalize(output, nonce) {
       const pattern = new RegExp("\u0001" + nonce + ":([^\u0001\u0002]*)\u0002|[&<>\u0001\u0002]", "g")
       const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
-      const more = Object.keys(output).filter((name) => name !== "text")
-      if (more.length) return { error: `Slack takes text. Remove ${more.join(", ")}.` }
-      const string = text(output.text), whole = string.length <= 2 * MOST
+      const string = output.text, whole = string.length <= 2 * MOST
       const out = (whole ? string : slackStart(string, nonce)).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
       if (out.trim() === "") return { error: "Slack needs text, and the text is empty." }
       const size = whole ? out.length : Infinity, { most, message } = slack.bundle
@@ -223,19 +215,16 @@
 
   // A kind whose `body` makes the payload of the pieces of its text (rich_text.js), and says the size that counts
   // against `most`. A `heading` is one line over the text, where typed styles say nothing.
-  function messenger({ title, helper, body, most, frame = "chat", localTime = false, ids, heading, ...kind }) {
+  function messenger({ title, body, most, frame = "chat", localTime = false, ids, heading, ...kind }) {
     const fields = [ heading, TEXT ].filter(Boolean), limit = { title, most }
     const message = (pieces, head) => ({ shown: head ? [ { t: "text", text: `${head}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, head) })
     return {
-      title, helper, fields, heading: heading && heading.name, words: wordsOf(title), frame, tokens: {}, ids,
-      calls: [ "text(value)", "link(url, label)", ...(ids ? [ `mention("${ids.like}")` ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
+      title, fields, heading: heading && heading.name, words: wordsOf(title), frame, tokens: {}, ids,
       fns: formats(title, { localTime }),
       literal: true,
       helpers: RichText.helpers,
       read: (markup) => [ JSON.parse(markup) ],
       finalize(output, nonce) {
-        const names = fields.map((field) => field.name), more = Object.keys(output).filter((name) => !names.includes(name))
-        if (more.length) return { error: `${title} takes ${names.join(" and ")}. Remove ${more.join(", ")}.` }
         const { pieces, whole } = RichText.parse(output.text, nonce, most)
         if (RichText.visible(pieces).trim() === "") return { error: `${title} needs text, and the text is empty.` }
         const head = heading && RichText.visible(RichText.parse(output[heading.name], nonce).pieces).replace(/\s+/g, " ").trim()
@@ -273,7 +262,7 @@
     bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
   }
   const discord = messenger({
-    title: "Discord", helper: "discord", localTime: true, most: 2000,
+    title: "Discord", localTime: true, most: 2000,
     ids: {
       name: "Discord user ID", form: /^\d{15,20}$/, like: "80351110224678912", rule: "It is 15 to 20 digits", whose: "A person",
       where: "In Discord, turn on Developer Mode in your settings. Then right-click their name and select Copy User ID."
@@ -289,8 +278,8 @@
   // Mail is plain text, so nothing in it is ever markup.
   const SUBJECT = 200 // characters
   const mail = messenger({
-    title: "Mail", helper: "mail", frame: "mail", most: MOST,
-    words: { ...wordsOf("Mail"), gets: "the mail that goes out", becomes: "postie would send this mail.", send: "Send a mail, which ends the run.", part: "mail", returns: '{ subject: "…", text: "…" }' },
+    title: "Mail", frame: "mail", most: MOST,
+    words: { ...wordsOf("Mail"), gets: "the mail that goes out", becomes: "postie would send this mail.", send: "Send a mail, which ends the run.", part: "mail" },
     heading: { name: "subject", label: "Subject", hint: "Without a subject, the first line of the text is the subject." },
     body(pieces, typed) {
       const string = RichText.plain(pieces), subject = [ ...(typed || string.trim().split("\n", 1)[0].replace(/\s+/g, " ")) ]
@@ -300,48 +289,22 @@
 
   // ---------- any endpoint ----------
 
-  // Any URL that takes a request. A connection forwards the body of the event, until its flow says
-  // otherwise. A text goes as it is, and anything else as JSON. Only JavaScript sets the fields with `code`. What is checked
-  // here is checked again where the request is made, in the Ruby class.
-  const METHODS = [ "POST", "PUT", "PATCH", "DELETE" ]
+  // Any URL that takes a request. A connection forwards the body of the event, until its flow says otherwise.
   const http = {
     title: "HTTP endpoint",
     words: {
       gets: "the request the endpoint would get", becomes: "This event becomes the request below.", send: "Send a request, which ends the run.",
-      part: "body", preview: "Request", returns: "{ body }"
+      part: "body", preview: "Request"
     },
-    calls: [],
     frame: "request",
-    fields: [ { name: "body", required: true }, { name: "method", code: true }, { name: "path", code: true }, { name: "headers", code: true } ],
+    fields: [ { name: "body", required: true } ],
     fns: {},
     tokens: {},
     helpers: () => ({}),
     starter: { format: "{body}", values: { body: pill("body") } },
     bundle: { cannot: "No bundles here: the endpoint reads one event from each request. “Most requests a second” in the destination slows a burst down." },
 
-    finalize(output) {
-      const more = Object.keys(output).filter((name) => !http.fields.some((f) => f.name === name))
-      if (more.length) return { error: `An endpoint takes a body, a method, a path and headers. Remove ${more.join(", ")}.` }
-
-      const { body } = output
-      if (body == null || (typeof body === "string" && body.trim() === "")) return { error: "The body is empty." }
-
-      const payload = { body }
-      if (output.method != null) {
-        payload.method = text(output.method).trim().toUpperCase()
-        if (!METHODS.includes(payload.method)) return { error: "The method is POST, PUT, PATCH or DELETE." }
-      }
-      if (output.path != null) {
-        payload.path = text(output.path).trim()
-        if (/\s|^\w+:/.test(payload.path)) return { error: "The path goes under the endpoint URL, like /orders/42." }
-      }
-      if (output.headers != null) {
-        if (typeof output.headers !== "object" || Array.isArray(output.headers)) return { error: "Headers are an object of names and values." }
-        payload.headers = {}
-        for (const name of Object.keys(output.headers)) payload.headers[name.toLowerCase()] = text(output.headers[name])
-      }
-      return { payload }
-    }
+    finalize: ({ body }) => (body.trim() === "" ? { error: "The body is empty." } : { payload: { body } })
   }
 
   const destinations = { slack, discord, mail, http }
@@ -361,7 +324,7 @@
       if (name && values[name[1]]) parts.push({ t: "value", value: JSON.parse(JSON.stringify(values[name[1]])) })
       else if (piece) parts.push({ t: "text", text: piece })
     }
-    return { mode: "visual", steps: [ { id: "s1", type: "send", fields: { [destinations[destination].main]: parts } } ] }
+    return { steps: [ { id: "s1", type: "send", fields: { [destinations[destination].main]: parts } } ] }
   }
 
   // ---------- bursts ----------
@@ -407,27 +370,18 @@
 
   function edge(name, nonce) {
     const d = destinations[name]
-    // Code from before a mention took an ID still calls it.
-    const person = () => { throw new Error(`${d.helper}.person is gone. Write ${d.ids ? `${d.helper}.mention("${d.ids.like}") with the ID of the person` : `${d.helper}.text with the name`}.`) }
-    return { name, title: d.title, fields: d.fields, fns: d.fns, call: d.call, helpers: { ...d.helpers(nonce), person }, helper: d.helper, literal: d.literal, returns: d.words.returns }
+    return { name, title: d.title, fields: d.fields, fns: d.fns, call: d.call, helpers: d.helpers(nonce), literal: d.literal }
   }
 
-  // PostieCode (code.js) is only on the server.
-  const isCode = (transform) => transform != null && transform.mode === "javascript"
+  const validate = (name, flow) => coreValidate(flow, edge(name, ""))
 
-  function validate(name, transform) {
-    const e = edge(name, "")
-    return coreValidate(transform, e) || (isCode(transform) ? root.PostieCode.fault(transform, e) : null)
-  }
-
-  // One event through a transform to the payload the destination would post. `shown` is its text in pieces, for
+  // One event through a flow to the payload the destination would post. `shown` is its text in pieces, for
   // a preview, and `cut` says that its end is missing.
-  function deliver(name, transform, input, nonce, options) {
-    const e = edge(name, nonce)
-    const result = isCode(transform) ? root.PostieCode.run(transform, input, e, options) : run(transform, input, e, options)
+  function deliver(name, flow, input, nonce, options) {
+    const result = run(flow, input, edge(name, nonce), options)
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)
-    if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
+    if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace.stop.step })
     return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut })
   }
 

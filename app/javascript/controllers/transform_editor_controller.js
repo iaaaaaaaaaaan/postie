@@ -2,29 +2,27 @@ import { Controller } from "@hotwired/stimulus"
 import "transform/core"
 import "transform/rich_text"
 import "transform/edges"
-import "transform/codegen"
 import "transform/reads"
-import { h, tabs, useParts } from "editor/dom"
+import { h, useParts } from "editor/dom"
 import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
 import { FlowPane } from "editor/flow"
-import { CodePane } from "editor/code"
 import { OutputPane } from "editor/output"
 import { History } from "editor/history"
 import { Popover } from "editor/menus"
 import { ask } from "editor/server"
 import { swallowPressesHere } from "second_press"
-import { begin, all, best, show, add, untried } from "editor/examples"
+import { begin, all, best, show, add } from "editor/examples"
 import { goes } from "editor/kinds"
 
-const { PostieCore: Core, PostieEdges: Edges, PostieCodegen: Codegen, PostieReads: Reads } = globalThis
+const { PostieCore: Core, PostieEdges: Edges, PostieReads: Reads } = globalThis
 
 const FIELD_TYPE = "application/x-postie-field"
 const MAX_KB = 64
 const NEAR_KB = 48 // from here on a person sees how much room is left
 // The server says so too, but it reads no request that is far larger, and the page would have no answer.
 const TOO_LARGE = `The transform is larger than ${MAX_KB} KB.`
-const PAUSE = 300 // milliseconds without typing, before the server runs the code
+const PAUSE = 300 // milliseconds without typing, before the page asks the server
 const OLDER = 10 // events, as in Sources::EventsController
 const LOOK_AGAIN = 2000 // milliseconds, while the source has no events
 
@@ -32,8 +30,8 @@ let submitted = null // what the editor had when the user saved. The page comes 
 
 // The editor of a connection: the recent events of its source (Input), the flow (Transform) and what
 // the flow makes of the selected event (Output). The flow runs in the page on every change, with the
-// same files the server runs, and the hidden field holds it for Save. The server runs a transform in
-// JavaScript, since the page lets no text run as code, and makes the request that Output shows.
+// same files the server runs, and the hidden field holds it for Save. The server makes the request that
+// Output shows.
 export default class extends Controller {
   static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview", "going" ]
   static values = { new: Boolean, starter: Boolean, lost: Number, moved: Object, away: Object, refused: Boolean }
@@ -48,16 +46,16 @@ export default class extends Controller {
     this.use({ kind: this.kind, transform: stored })
     this.starter = this.starterValue ? structuredClone(stored) : null // a copy, since the editor changes the flow in place
     this.left = {} // by kind of destination, what the user made for it
-    this.sent = [] // the ids of the events that the saved code sends, as far as the server ran it
     if (work) {
       this.resume(work)
       Object.assign(this, rest)
     }
+    this.meter = h("span", { class: "note editor-size", title: `A transform takes at most ${MAX_KB} KB` })
+    this.renderSize()
     this.popover = new Popover(this.popoverTarget)
     this.history = new History(this, this.historyTarget, past)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
-    this.codePane = new CodePane(this, this.flowTarget)
     this.outputPane = new OutputPane(this, this.outputTarget)
     const query = new URLSearchParams(location.search)
     if (!work && query.has("fix")) this.fix()
@@ -102,7 +100,7 @@ export default class extends Controller {
 
   belongings() {
     const { kept, known } = this.history
-    return { work: this.work(), starter: this.starter, left: this.left, sent: this.sent, event: this.selectedEvent()?.event.id, past: { kept, known } }
+    return { work: this.work(), starter: this.starter, left: this.left, event: this.selectedEvent()?.event.id, past: { kept, known } }
   }
 
   // Markup of a destination gets a marker with the page's nonce. A marker never leaves the page, since
@@ -118,8 +116,6 @@ export default class extends Controller {
   get chosen() { return this.destinationTarget.selectedOptions[0] }
   get hasDestination() { return this.destinationTarget.value !== "" }
   get hasSource() { return this.sourceTarget.value !== "" }
-  get isCode() { return this.state.mode === "javascript" }
-  get pane() { return this.isCode ? this.codePane : this.flowPane }
 
   // A short message about something the editor did not do. One about what it `shows` by itself is for a screen reader only.
   notice(text, { shows = false } = {}) {
@@ -137,8 +133,7 @@ export default class extends Controller {
     const shown = Array.isArray(stored.steps) && !Core.validate(stored, Edges.edge(kind, NONCE))
     const own = shown ? stored : Edges.starter(this.kind, Edges.sources.generic)
     const { flow, lost } = shown && kind !== this.kind ? convert(own, from, this.destination) : { flow: normalize(own, this.destination), lost: [] }
-    const code = stored.mode === "javascript" && typeof stored.code === "string" ? this.renameHelper(stored.code, from) : null
-    Object.assign(this.state, { mode: code === null ? "visual" : "javascript", code, flow, converted: false, writtenFrom: code === null ? null : compact(flow), results: [], request: null })
+    Object.assign(this.state, { flow, request: null })
     return lost
   }
 
@@ -152,32 +147,19 @@ export default class extends Controller {
     return draft
   }
 
-  // All that the user made here, also the code behind the steps.
+  // What the user made here.
   work() {
-    const { mode, flow, code, writtenFrom, converted } = this.state
-    return structuredClone({ kind: this.kind, mode, flow, code, writtenFrom, converted })
+    return structuredClone({ kind: this.kind, flow: this.state.flow })
   }
 
   // Work for another kind of destination keeps what this one can send.
-  resume({ kind, ...work }) {
-    const { state } = this, from = Edges.destinations[kind]
-    Object.assign(state, structuredClone(work), { results: [], request: null })
-    if (kind === this.kind) return
-    state.flow = convert(state.flow, from, this.destination).flow
-    if (state.code !== null) state.code = this.renameHelper(state.code, from)
+  resume({ kind, flow }) {
+    const own = structuredClone(flow)
+    Object.assign(this.state, { flow: kind === this.kind ? own : convert(own, Edges.destinations[kind], this.destination).flow, request: null })
   }
-
-  // Code of a person behind the steps. Code that postie wrote is not kept there, since it can write that again.
-  get hidesCode() { return !this.isCode && this.state.code !== null }
 
   useVersion({ currentTarget }) { this.history.use(currentTarget.closest("[data-version]")) }
   restoreDraft() { this.history.restore() }
-
-  // The helpers that every kind has go by the name of the kind.
-  renameHelper(code, from) {
-    const { helper } = this.destination
-    return from.helper && helper && from.helper !== helper ? code.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|date)\\()`, "g"), `${helper}.`) : code
-  }
 
   // ---------- fields that the source stopped sending ----------
 
@@ -187,18 +169,11 @@ export default class extends Controller {
     return JSON.stringify(Reads.move(draft, moves)) === JSON.stringify(draft)
   }
 
-  // Reads those fields from their new places, in the steps as well as in the code, whichever of them shows.
+  // Reads those fields from their new places.
   fix() {
     if (!this.hasFixTarget) return
     const { state } = this, { moves, names } = this.fixTarget.dataset
-    const moved = (transform) => Reads.move(transform, JSON.parse(moves))
-    const written = state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)
-    Object.assign(state, {
-      flow: normalize(moved(compact(state.flow)), this.destination), writtenFrom: state.writtenFrom && moved(state.writtenFrom),
-      code: state.code === null ? null : moved({ mode: "javascript", code: state.code }).code,
-      results: [], request: null
-    })
-    if (written) this.write()
+    Object.assign(state, { flow: normalize(Reads.move(compact(state.flow), JSON.parse(moves)), this.destination), request: null })
     this.changed({ rerender: true })
     this.focusTransform()
     this.notice(`The draft reads ${names} now. The connection changes when you save.`)
@@ -236,11 +211,10 @@ export default class extends Controller {
   start({ asked, works = false } = {}) {
     this.gather()
     const found = this.state.events.findIndex(({ event }) => event.id === asked)
-    this.choosing = found < 0
     this.state.selected = Math.max(0, found)
     if (!works) this.offerStarter()
-    this.render({ loaded: true, stays: works || this.isCode })
-    if (!this.isCode || !this.choosing) this.settle()
+    this.render({ loaded: true, stays: works, choosing: found < 0 })
+    this.settle()
     if (!this.state.events.length && !this.state.failed) this.lookAgain()
   }
 
@@ -270,7 +244,6 @@ export default class extends Controller {
 
   // The selected event is the one to start with.
   async settle() {
-    this.choosing = false
     await this.open(this.groupOf(this.selectedEvent()))
   }
 
@@ -281,12 +254,10 @@ export default class extends Controller {
     return response.json()
   }
 
-  // All events of the groups, newest first, each with the result that it had.
+  // All events of the groups, newest first.
   gather() {
-    const { state } = this, selected = this.selectedEvent()
-    const results = new Map(state.events.map((input, i) => [ input, state.results[i] ]))
-    const events = all(state.groups)
-    Object.assign(state, { events, results: events.map((input) => results.get(input)), selected: Math.max(0, events.indexOf(selected)) })
+    const { state } = this, selected = this.selectedEvent(), events = all(state.groups)
+    Object.assign(state, { events, selected: Math.max(0, events.indexOf(selected)) })
   }
 
   groupOf(input) {
@@ -336,7 +307,7 @@ export default class extends Controller {
 
   // A new connection that still has its first flow gets the starter of the source its events come from.
   offerStarter() {
-    if (this.isCode || !this.starter || !sameFlow(this.state.flow, this.starter)) return
+    if (!this.starter || !sameFlow(this.state.flow, this.starter)) return
     this.starter = Edges.starter(this.kind, this.sourceOf())
     this.state.flow = normalize(JSON.parse(JSON.stringify(this.starter)), this.destination)
     this.save()
@@ -362,7 +333,6 @@ export default class extends Controller {
   }
 
   select(input) {
-    this.choosing = false
     this.state.selected = this.state.events.indexOf(input)
     this.inputPane.paintEnvelope()
     this.askServer(0)
@@ -377,30 +347,27 @@ export default class extends Controller {
 
   // The event to start with.
   choose() {
-    const { state } = this, event = best(state.events, (input) => this.passes(input))
-    state.selected = Math.max(0, state.events.indexOf(event))
-    return Boolean(event) && this.passes(event)
+    const { events } = this.state
+    this.state.selected = Math.max(0, events.indexOf(best(events, (input) => this.passes(input))))
   }
 
-  // The events that go through the connection as it is saved, as far as the page knows. It runs saved steps itself. What saved code
-  // does, the server said before the person changed it.
+  // The events that go through the connection as it is saved.
   get going() {
     const { saved } = this.history, { outdated } = this
     if (saved?.source !== Number(this.sourceTarget.value)) return []
-    const sends = saved.transform.mode === "javascript" ? ({ event }) => this.sent.includes(event.id)
-      : (input) => Edges.deliver(saved.kind, saved.transform, input, NONCE).status === "send"
+    const sends = (input) => Edges.deliver(saved.kind, saved.transform, input, NONCE).status === "send"
     return this.state.events.filter((input) => sends(input) && !outdated.includes(input))
   }
 
   // ---------- running ----------
 
-  // Code says nothing about the events, so its box `stays` when they arrive, with the focus of whoever types in it.
-  render({ loaded = false, stays = false } = {}) {
+  // A flow in which a person works `stays`, with its focus, when the events arrive.
+  render({ loaded = false, stays = false, choosing = false } = {}) {
     this.hold(() => {
-      this.run(loaded ? 0 : PAUSE)
+      this.run(loaded ? 0 : PAUSE, choosing)
       this.inputPane.render()
-      if (stays) this.pane.paint()
-      else this.pane.render()
+      if (stays) this.flowPane.paint()
+      else this.flowPane.render()
       this.renderDraft()
       this.outputPane.render()
     })
@@ -458,19 +425,18 @@ export default class extends Controller {
   paint() {
     this.hold(() => {
       this.inputPane.paintResults()
-      this.pane.paint()
+      this.flowPane.paint()
       this.outputPane.render()
     })
   }
 
   // After every change of the flow: save it in the field, run it on every event, paint the results.
   changed({ rerender = false } = {}) {
-    if (this.choosing) this.settle()
     this.hold(() => {
       this.save()
       this.run()
-      if (rerender) this.pane.render()
-      else this.pane.paint()
+      if (rerender) this.flowPane.render()
+      else this.flowPane.paint()
       this.renderDraft()
       this.inputPane.paintResults()
       this.outputPane.render()
@@ -482,19 +448,19 @@ export default class extends Controller {
   hold(change) {
     const { flowPane } = this, scrolled = flowPane.body?.scrollTop ?? 0
     change()
-    if (!this.isCode) flowPane.body.scrollTop = scrolled
+    flowPane.body.scrollTop = scrolled
   }
 
-  run(wait) {
+  run(wait, choosing = false) {
     const { state } = this
-    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { preview: true }))
-    if (this.choosing && !this.isCode) this.choose()
+    state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { preview: true }))
+    if (choosing) this.choose()
     this.askServer(wait)
     this.renderTest()
   }
 
   draft() {
-    return JSON.stringify(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow))
+    return JSON.stringify(compact(this.state.flow))
   }
 
   save() {
@@ -506,75 +472,36 @@ export default class extends Controller {
     }
   }
 
-  // Asks the server for the request of the selected event, for a destination that shows it, and for the result of each
-  // event on which the code did not run yet, some at a time. An answer that comes after the next question is dropped.
+  // Asks the server for the request of the selected event, for a destination that shows it. An answer that comes after the
+  // next question is dropped.
   askServer(wait = PAUSE) {
     this.question?.abort()
     clearTimeout(this.pause)
     const { state } = this
     const selected = this.selectedEvent()
-    Object.assign(state, { asking: Boolean(selected) && this.hasDestination && (this.isCode || this.destination.frame !== "chat"), unanswered: false })
+    Object.assign(state, { asking: Boolean(selected) && this.hasDestination && this.destination.frame !== "chat", unanswered: false })
     if (!state.asking) return
     const question = this.question = new AbortController()
-    const version = this.version()
-    let events = this.isCode ? untried(state.events, state.results, version, selected) : [ selected ]
     this.pause = setTimeout(async () => {
       try {
-        while (events.length) {
-          const { results } = this.tooLarge()
-            ? { results: (this.isCode ? state.events : events).map(({ event }) => ({ id: event.id, logs: [], status: "error", message: TOO_LARGE })) }
-            : await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id, event_ids: events.map(({ event }) => event.id) }, question.signal)
-          for (const { request, ...result } of results) {
-            if (request) state.request = { id: result.id, ...request }
-            // Only the server knows a limit such as that of the headers, so it can refuse what a flow made. The run was the same.
-            const at = state.events.findIndex(({ event }) => event.id === result.id)
-            if (this.isCode || result.status === "error") state.results[at] = { trace: state.results[at]?.trace, ...result, ranWith: version }
-          }
-          if (this.history.isSaved) this.sent.push(...results.filter(({ status }) => status === "send").map(({ id }) => id))
-          events = this.isCode && results.length ? untried(state.events, state.results, version) : []
-          state.asking = events.length > 0
-          if (this.choosing && (this.choose() || !events.length)) {
-            this.settle()
-            return this.select(this.selectedEvent())
-          }
-          this.paint()
-        }
-      } catch (error) {
+        const { request, error } = this.tooLarge() ? { error: TOO_LARGE }
+          : await ask(this.chosen.dataset.previewUrl, { transform: this.fieldTarget.value, event_id: selected.event.id }, question.signal)
+        if (request) state.request = { id: selected.event.id, ...request }
+        // The server has a limit of time, and knows the setup of the destination, so it can refuse what a flow made here.
+        if (error) Object.assign(state.results[state.selected], { status: "error", message: error })
+      } catch {
         if (question.signal.aborted) return
-        Object.assign(state, { asking: false, unanswered: state.results[state.selected]?.ranWith !== version })
-        this.paint()
+        state.unanswered = true
       }
+      state.asking = false
+      this.paint()
     }, wait)
-  }
-
-  // ---------- steps or code ----------
-
-  // The flow becomes code once, and again only after one of them changed, so going back and forth loses nothing.
-  useMode(mode) {
-    const { state } = this
-    if (mode === state.mode) return
-    if (mode === "javascript" && !(state.writtenFrom && sameFlow(state.flow, state.writtenFrom))) {
-      const fault = Core.validate(compact(state.flow), this.edge)
-      if (fault) return this.notice(fault.message)
-      if (this.hidesCode) {
-        this.history.keep({ ...this.work(), mode })
-        this.notice("This is the code of the steps as they are now. Your own code is still here, under Back to your draft.")
-      }
-      this.write()
-    }
-    if (mode === "visual") {
-      if (state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)) Object.assign(state, { code: null, writtenFrom: null, converted: false })
-      else this.notice(`Code does not turn back into steps, so these ${state.converted ? "are as you left them" : "start over"}. Until you save, JavaScript still has your code.`)
-    }
-    Object.assign(state, { mode, results: [] })
-    this.changed({ rerender: true })
-    this.focusTransform()
   }
 
   // After a change that takes away what had the focus. A narrow screen can show another pane.
   focusTransform() {
-    const mode = this.flowTarget.querySelector(`[data-tab="${this.state.mode}"]`)
-    const target = mode.checkVisibility() ? mode : this.tabTargets.find((tab) => tab.tabIndex === 0)
+    const { body } = this.flowPane
+    const target = body.checkVisibility() ? body : this.tabTargets.find((tab) => tab.tabIndex === 0)
     target.focus()
   }
 
@@ -583,26 +510,8 @@ export default class extends Controller {
     if (detail.success && (currentTarget.contains(document.activeElement) || document.activeElement === document.body)) this.focusTransform()
   }
 
-  write() {
-    const { state } = this
-    state.writtenFrom = compact(state.flow)
-    Object.assign(state, { code: Codegen.generate(state.writtenFrom, this.edge), converted: true })
-  }
-
-  // The header of the Transform pane, with what is particular to steps at its end.
-  transformHeader(...tools) {
-    this.meter = h("span", { class: "note editor-size", title: `A transform takes at most ${MAX_KB} KB` })
-    this.renderSize()
-    return h("header", { class: "editor-pane-header" },
-      h("h2", { class: "editor-pane-title", text: "Transform" }),
-      tabs({ "aria-label": "Transform with" }, [ [ "visual", "Visual" ], [ "javascript", "JavaScript" ] ], this.state.mode, (mode) => this.useMode(mode)),
-      this.meter,
-      ...tools)
-  }
-
   // Only near its limit does it matter how large a transform is.
   renderSize() {
-    if (!this.meter) return
     const size = this.bytes() / 1024
     this.meter.textContent = size < NEAR_KB ? "" : `${size.toFixed(1)} KB of ${MAX_KB} KB`
   }
@@ -618,12 +527,8 @@ export default class extends Controller {
   // ---------- Send test ----------
 
   // What a result was made of, to tell when it is about something else.
-  version() {
-    return `${this.destinationTarget.value} ${this.fieldTarget.value}`
-  }
-
   subject() {
-    return `${this.selectedEvent()?.event.id} ${this.version()}`
+    return `${this.selectedEvent()?.event.id} ${this.destinationTarget.value} ${this.fieldTarget.value}`
   }
 
   // Sends the selected event for real, through the transform as it is here, and shows the answer in Output.
@@ -670,14 +575,12 @@ export default class extends Controller {
   // What the user made for a kind comes back with that kind, since a flow does not survive the way there and back.
   changeDestination() {
     this.forgive(this.destinationTarget)
-    const { state, destination: from, kind, edge } = this
-    const written = state.converted && sameFlow(state.flow, state.writtenFrom)
-    const asWritten = written && state.code === Codegen.generate(state.writtenFrom, edge)
+    const { state, destination: from, kind } = this
     this.useDestination()
     if (this.kind !== kind) {
       this.notice("") // of the move before this one
       const untouched = this.starter && sameFlow(state.flow, this.starter)
-      const own = this.fieldTarget.value !== this.carried && !(untouched && (!this.isCode || asWritten))
+      const own = this.fieldTarget.value !== this.carried && !untouched
       if (own) this.left[kind] = { ...this.work(), kind }
       const left = this.left[this.kind]
       if (left) {
@@ -688,15 +591,9 @@ export default class extends Controller {
         state.flow = moved
         if (untouched) this.starter = compact(state.flow)
         this.offerStarter()
-        if (asWritten) this.write()
-        else {
-          if (written) state.writtenFrom = compact(state.flow)
-          if (state.code) state.code = this.renameHelper(state.code, from)
-        }
-        // Code that a person wrote still has its mention, and Output says what is wrong with it.
-        if (lost.length && (!this.isCode || asWritten)) this.notice(`${this.destination.title} has no ${lost.join(" and no ")}, so the message goes without. Switch back to ${from.title} and it is there again.`)
+        if (lost.length) this.notice(`${this.destination.title} has no ${lost.join(" and no ")}, so the message goes without. Switch back to ${from.title} and it is there again.`)
       }
-      Object.assign(state, { results: [], request: null })
+      state.request = null
       this.save()
       this.carried = left ? null : this.fieldTarget.value
     }
@@ -712,11 +609,10 @@ export default class extends Controller {
     event.target.append(this.refused)
   }
 
-  // Save asks before it stops all that goes now. What code does, the page may not know yet, and then it does not ask.
+  // Save asks before it stops all that goes now.
   askFirst(event) {
     const { state } = this
     if (event.defaultPrevented || event.submitter.closest("dialog") || state.results.some((result) => result?.status === "send")) return
-    if (this.isCode && untried(state.events, state.results, this.version()).length) return
     const { going } = this
     if (!going.length) return
     event.preventDefault()
@@ -765,7 +661,6 @@ export default class extends Controller {
 
   dragField(event, path) {
     event.dataTransfer.setData(FIELD_TYPE, path)
-    if (this.isCode) event.dataTransfer.setData("text/plain", Codegen.path(path))
     event.dataTransfer.effectAllowed = "copy"
   }
 
@@ -779,14 +674,14 @@ export default class extends Controller {
 
   linkFromTree(path) {
     this.unlink()
-    this.pane.link(path)
+    this.flowPane.link(path)
     this.inputPane.markRow(path)
   }
 
   linkFromFlow(path) {
     this.unlink()
     this.inputPane.link(path)
-    this.pane.markPath(path)
+    this.flowPane.markPath(path)
   }
 
   unlink() {

@@ -26,12 +26,12 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
 
   test "the editor lists who changed what and when, newest first" do
     sign_in_as users(:one)
-    travel_to(3.hours.from_now) { patch connection_path(@connection), params: { connection: { transform: { mode: "javascript", code: "return null" }.to_json } } }
+    travel_to(3.hours.from_now) { patch connection_path(@connection), params: { connection: { transform: { steps: [ { id: "f1", type: "filter", match: "all", rules: [] }, *sending("Two")["steps"] ] }.to_json } } }
 
     travel_to(5.hours.from_now) { get edit_connection_path(@connection) }
 
     assert_select ".editor-history summary", /History\s+2 earlier versions/
-    assert_equal [ "one@example.com switched it to JavaScript, about 2 hours ago Saved", "Someone changed the message, about 5 hours ago", "Someone saved it, about 5 hours ago" ], css_select(".history-version p:first-child").map { it.text.squish }
+    assert_equal [ "one@example.com added a step, about 2 hours ago Saved", "Someone changed the message, about 5 hours ago", "Someone saved it, about 5 hours ago" ], css_select(".history-version p:first-child").map { it.text.squish }
     assert_select ".history-version [data-made-for]", 3
   end
 
@@ -41,7 +41,7 @@ class Connections::VersionsControllerTest < ActionDispatch::IntegrationTest
     users(:deactivated).update!(full_name: "one@example.com", deactivated_at: nil)
     [ :one, :two, :no_password, :deactivated ].each_with_index do |person, n|
       sign_in_as users(person)
-      patch connection_path(@connection), params: { connection: { transform: { mode: "javascript", code: "return #{n}" }.to_json } }
+      patch connection_path(@connection), params: { connection: { transform: sending(n.to_s).to_json } }
     end
 
     get edit_connection_path(@connection)

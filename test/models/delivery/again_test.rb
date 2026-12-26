@@ -62,9 +62,9 @@ class Delivery::AgainTest < ActiveSupport::TestCase
   end
 
   test "one that was skipped goes again without the reason of then" do
-    @connection.update!(transform: { mode: "javascript", code: "return null" })
+    @connection.update!(transform: { steps: [] })
     delivery = receive
-    assert_equal [ "skipped", "The code returned nothing, so postie sent nothing." ], delivery.values_at(:status, :skip_reason)
+    assert_equal [ "skipped", "The steps ended without a Send, so postie sent nothing." ], delivery.values_at(:status, :skip_reason)
 
     @connection.update!(transform: Transform.starter("http"))
     send_again(delivery, by: users(:one))

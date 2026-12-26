@@ -114,10 +114,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a transform that the server stopped when it ran out of memory has a row that asks for memory, and another try" do
-    @deploys.update!(transform: { "mode" => "javascript", "code" => "return { text: 'Deployed' }" })
-    stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
-      perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
-    end
+    running_out_of_memory { perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") } }
     get root_path
 
     assert_equal "The transform stopped because the server ran out of memory. Give postie's server more memory, then send it again.", words(rows.sole).first
@@ -125,12 +122,10 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a row asks for memory only for the deliveries whose transform the server stopped" do
-    @deploys.update!(transform: { "mode" => "javascript", "code" => "throw new Error('No deploy here.')" })
+    @deploys.update!(transform: sending({ path: "body.missing" }))
     fail_both = -> do
       perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
-      stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ]) do
-        perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
-      end
+      running_out_of_memory { perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") } }
       get root_path
       words(rows.sole).first
     end
@@ -642,6 +637,13 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     def connect_endpoint(name)
       Connection.create!(source: @github, destination: Destination::Http.create!(name:, url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
+    end
+
+    # Every event is large here, and a large one has a process of its own, which Linux ends when memory runs out.
+    def running_out_of_memory(&block)
+      stub_const(Transform, :LARGE_EVENT, 0) do
+        stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ], &block)
+      end
     end
 
     def put_under(delivery, code)

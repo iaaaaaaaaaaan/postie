@@ -21,7 +21,7 @@ class ChangesTest < ApplicationSystemTestCase
       assert_design "changes #{label}, empty"
 
       source, destination = sources(:github), Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
-      connection = Connection.create!(source:, destination:, transform: { "mode" => "javascript", "code" => "return {}" })
+      connection = Connection.create!(source:, destination:, transform: Transform.starter("http"))
       source.update!(name: LONG_NAME)
       destination.update!(url: "https://api.example.com/#{"orders/" * 30}", sign_in: "bearer", token: "a-token")
       users(:two).deactivate

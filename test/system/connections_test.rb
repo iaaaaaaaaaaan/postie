@@ -130,31 +130,23 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_design "edit connection #{label}, with bursts"
     end
 
-    test "a transform in JavaScript #{label} meets the design criteria" do
+    test "a request to an endpoint #{label} meets the design criteria" do
       record_events
       destination = forward(url: start_endpoint { [ 422, {}, [ "unknown field " * 40 ] ] }.url, sign_in: "bearer", token: "secret")
-      Connection.create!(source: sources(:github), destination:, transform: { mode: "javascript", code: "// #{LONG_NAME}\nconsole.log('#{LONG_NAME}')\nreturn { body }" })
+      Connection.create!(source: sources(:github), destination:, transform: posting(LONG_NAME, " ", { path: "body" }))
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
       visit connections_path
       find(".list a", text: "github").click
-      assert_field "JavaScript", with: /return \{ body \}/
-      assert_design "code #{label}"
+      assert_selector ".flow-send", text: LONG_NAME
+      assert_design "endpoint #{label}"
       show_pane "Output", width
       assert_selector "dt", text: "webhook-signature:"
       press_in_head "Send test", width
       assert_selector "[data-test=error]", text: "The test was refused"
-      assert_design "code #{label}, Output"
+      assert_design "endpoint #{label}, Output"
       assert_empty evaluate_script(BROKEN_VALUES), "header values that break although they fit on a line"
-
-      show_pane "Transform", width
-      below = -> { find("#code-help").rect.y }
-      fill_in "JavaScript", with: "return body.missing.value"
-      before = below.call
-      assert_selector ".code-error", text: "Line 1: cannot read property 'value' of undefined", wait: 10
-      assert_equal before, below.call, "words that come late move what a person presses next"
-      assert_design "code #{label}, with an error"
     end
   end
 
@@ -228,7 +220,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a user shapes the request of an endpoint in JavaScript, tests it, and saves it" do
+  test "a user shapes the request of an endpoint, tests it, and saves it" do
     record_events
     endpoint = start_endpoint
     destination = forward(url: "#{endpoint.url}/hooks", sign_in: "bearer", token: "a-secret")
@@ -243,13 +235,15 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "dd", text: "Bearer ••••••••"
     assert_no_text "a-secret"
 
-    click_on "JavaScript"
-    assert_field "JavaScript", with: /\Areturn \{ body: text\(body\) \}/
-    fill_in "JavaScript", with: 'return headers["x-github-event"] === "push" ? { body: { by: body.pusher.name }, path: `/${source.name}` } : null'
-    assert_marks "push" => "Sends", "issues · opened" => "Skips"
-    assert_selector ".output-status", text: "The code returned nothing, so postie sends nothing."
     find(".editor-event", text: "push").click
-    assert_selector ".output-request-line", text: "POST #{endpoint.url}/hooks/github"
+    click_on "Add a step here", match: :first
+    click_on "Only continue if"
+    find("[data-add-rule]", match: :first).click
+    find(".menu-item[data-field='headers.x-github-event']").click
+    assert_marks "push" => "Sends", "issues · opened" => "Skips"
+    all(".flow-gap").first.send_keys '{"event":'
+    all(".flow-gap").last.send_keys "}"
+    assert_selector ".output-body", text: /\A\{\s+"event": \{\s+"ref"/
     shown = find(".output-body").text
     assert_text "The body is laid out here for reading. The signature is of the body as postie sends it."
 
@@ -259,27 +253,21 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
     assert_text "The endpoint answered 200 OK."
     request = endpoint.requests.pop(true)
-    assert_equal [ "/hooks/github", JSON.parse(shown), "Bearer a-secret" ], [ request.path, JSON.parse(request.body), request.headers["authorization"] ]
+    assert_equal [ "/hooks", { "event" => push.payload }, "Bearer a-secret" ], [ request.path, JSON.parse(request.body), request.headers["authorization"] ]
+    assert_equal JSON.parse(shown), JSON.parse(request.body)
     assert signed?(request, destination.signing_secret)
     assert_no_text "That was for an earlier version"
 
     click_on "Create connection"
     assert_text "github is connected to billing"
     perform_enqueued_jobs { post_hook push }
-    assert_equal [ "/hooks/github", JSON.parse(shown) ], endpoint.requests.pop(true).then { [ it.path, JSON.parse(it.body) ] }
+    assert_equal JSON.parse(shown), JSON.parse(endpoint.requests.pop(true).body)
 
     visit connections_path
     click_on "github to billing"
-    assert_field "JavaScript", with: /\Areturn headers/
     assert_marks "push" => "Sends", "issues · opened" => "Skips"
-    click_on "Visual"
-    assert_text "Code does not turn back into steps"
-    assert_selector ".flow-send"
-    assert_text "That was for an earlier version", count: 0
-    click_on "JavaScript"
-    assert_field "JavaScript", with: /\Areturn headers/
 
-    fill_in "JavaScript", with: "return null"
+    find(".flow-rule [aria-label=Value]").set("nothing")
     assert_marks "push" => "Skips"
     click_on "Save"
     assert_selector "dialog", text: "Now push goes to billing."
@@ -629,43 +617,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_nil connection.reload.bundle_over
   end
 
-  test "a flow and its code keep their changes when the user goes back and forth" do
-    record_events
-    forward(url: "https://api.example.com/hooks")
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "deploys", from: "Destination"
-    select "github", from: "Source"
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
-    click_on "JavaScript"
-    assert_text "This flow became code."
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
-
-    # Code that nobody changed follows the flow to another kind of destination.
-    select "billing", from: "Destination"
-    assert_field "JavaScript", with: /\Areturn \{ body: `/
-    select "deploys", from: "Destination"
-    assert_field "JavaScript", with: /\Areturn \{ text: `/
-
-    fill_in "JavaScript", with: "return { text: 'Mine' }"
-    assert_selector ".output-message-body", text: "Mine"
-    click_on "Back to the flow"
-    assert_selector ".output-message-body", text: "pull_request by mina"
-    click_on "JavaScript"
-    assert_field "JavaScript", with: "return { text: 'Mine' }"
-
-    click_on "Visual"
-    all(".flow-gap").last.send_keys("!")
-    click_on "JavaScript"
-    assert_field "JavaScript", with: /full_name\)\}!`/
-  end
-
   test "each kind of destination gives back what the user made for it" do
     record_events
     forward(url: "https://api.example.com/hooks")
     value = ->(path, *fns) { { "path" => path, "fns" => fns } }
-    transform = { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => [
+    transform = { "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => [
       { "t" => "token", "token" => "here" }, { "t" => "text", "text" => " " },
       { "t" => "value", "value" => value.("body.repository.full_name", { "fn" => "link", "url" => value.("body.repository.html_url") }) }, { "t" => "text", "text" => " at " },
       { "t" => "value", "value" => value.("event.received_at", { "fn" => "localTime" }) }
@@ -700,47 +656,23 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal transform, connection.reload.transform
   end
 
-  test "each kind of destination gives back its code" do
-    record_events
-    forward(url: "https://api.example.com/hooks")
-    connection = connect_github({ "mode" => "javascript", "code" => "return { text: slack.mention('here') }" })
+  test "a user sees the size of a flow once it comes near the limit, the same after a reload" do
+    connection = connect_github(sending("Hello"))
     sign_in_as users(:one)
+    size = -> { "#{(JSON.generate(connection.reload.transform).bytesize / 1024.0).round(1)} KB of 64 KB" }
 
     visit edit_connection_path(connection)
-    assert_selector ".output-message-body", text: "@here"
-    select "billing", from: "Destination"
-    assert_selector ".code-error", text: "slack"
-    fill_in "JavaScript", with: "return { body }"
-    select "deploys", from: "Destination"
-    assert_field "JavaScript", with: "return { text: slack.mention('here') }"
-    assert_selector ".output-message-body", text: "@here"
-    select "billing", from: "Destination"
-    assert_field "JavaScript", with: "return { body }"
-  end
-
-  test "a user types on in code while the events arrive, and sees its size once it comes near the limit, the same after a reload" do
-    record_events
-    connection = connect_github({ mode: "javascript", code: "return null" })
-    sign_in_as users(:one)
-
-    with_events_held do
-      visit edit_connection_path(connection)
-      assert_text "Loading the recent events…"
-      find_field("JavaScript").send_keys(:end, " // <b>")
-      execute_script "window.release()"
-      assert_events
-      send_keys " & on"
-    end
-    assert_field "JavaScript", with: "return null // <b> & on"
+    assert_selector ".flow-gap", text: "Hello"
     assert_no_selector ".editor-size", text: "KB"
-    fill_in "JavaScript", with: "return null // #{"<b>" * 17_000}"
-    size = "#{(JSON.generate(mode: "javascript", code: "return null // #{"<b>" * 17_000}").bytesize / 1024.0).round(1)} KB of 64 KB"
-    assert_selector ".editor-size", exact_text: size
 
+    connection.update!(transform: sending("<b>" * 17_000))
+    visit edit_connection_path(connection)
+    assert_selector ".editor-size", exact_text: size.call
+    execute_script "arguments[0].append('é'.repeat(1000)); arguments[0].dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))", find(".flow-gap")
+    typed = find(".editor-size").text
     click_on "Save"
     assert_text "Updated github to deploys.", wait: CATCH_UP
-    visit edit_connection_path(connection)
-    assert_selector ".editor-size", exact_text: size
+    assert_equal size.call, typed
   end
 
   test "the page stays where the user scrolled when the events arrive after a button above the flow" do
@@ -784,45 +716,27 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal all(".flow-gap").last, page.active_element
   end
 
-  test "Tab indents code, and Escape then Tab leaves it" do
-    connection = connect_github({ mode: "javascript", code: "return null" })
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find_field("JavaScript").send_keys(:home, :tab)
-    assert_field "JavaScript", with: "  return null"
-    send_keys :escape, :tab
-    assert_not_equal "TEXTAREA", page.active_element.tag_name.upcase
-    assert_field "JavaScript", with: "  return null"
-    find_field("JavaScript").send_keys(:tab)
-    assert_field "JavaScript", with: "  return null  "
-  end
-
   test "Output says when it waits for the server, and forgets that postie did not answer" do
     record_events
-    forward(url: "https://api.example.com/hooks")
-    connection = connect_github({ mode: "javascript", code: "return { text: 'First' }" })
+    connection = Connection.create!(source: sources(:github), destination: forward(url: "https://api.example.com/hooks"), transform: posting("First"))
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_selector ".output-message-body", text: "First"
+    assert_selector ".output-body", exact_text: "First"
     assert_no_text "Updating…"
     # Only what the editor asks the server. The page also reads itself again meanwhile.
     execute_script "window.asked = window.fetch; window.fetch = (url, options) => options?.method === 'POST' ? new Promise((_, fail) => { window.fail = fail }) : window.asked(url, options)"
-    fill_in "JavaScript", with: "return { text: 'Second' }"
-    assert_selector ".output[aria-busy=true] .output-message-body", text: "First"
+    find(".flow-gap").send_keys " one"
+    assert_selector ".output[aria-busy=true] .output-body", exact_text: "First"
     assert_text "Updating…"
     assert evaluate_async_script("const done = arguments[0]; const wait = () => window.fail ? done(true) : setTimeout(wait, 20); wait()")
     execute_script "window.fail(new Error())"
     assert_text "postie could not run this. Reload the page to try again."
     assert_no_text "Updating…"
 
-    click_on "Visual"
-    assert_selector ".output-message-body", text: "New event from github"
-    click_on "JavaScript"
     execute_script "window.fetch = window.asked"
-    fill_in "JavaScript", with: "return { text: 'Third' }"
-    assert_selector ".output[aria-busy=false] .output-message-body", text: "Third"
+    find(".flow-gap").send_keys " more"
+    assert_selector ".output[aria-busy=false] .output-body", exact_text: "First one more"
   end
 
   test "a user builds a flow from the starter, saves it, and Slack gets what the editor showed" do
@@ -1308,7 +1222,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   test "Output says that a call which a person types is only text, and one from the menu stands as a word of its own" do
     record_events
     calling, quiet = [ "@here", "Quiet" ].map.with_index(2) { |text, n| { id: "s#{n}", type: "send", fields: { text: [ { t: "text", text: } ] } } }
-    connection = connect_github({ mode: "visual", steps: [ { id: "s1", type: "route", cases: [ { id: "c1", label: "", match: "all", rules: [], steps: [ calling ] } ], otherwise: [ quiet ] } ] })
+    connection = connect_github({ steps: [ { id: "s1", type: "route", cases: [ { id: "c1", label: "", match: "all", rules: [], steps: [ calling ] } ], otherwise: [ quiet ] } ] })
     sign_in_as users(:one)
     said = "@here is plain text in this message, so it notifies nobody. Insert it with @ to notify people."
 
@@ -1434,7 +1348,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   test "an endpoint gets every item of a list, until a person says how many" do
     sources(:github).events.create!(headers: {}, body: { items: (1..11).to_a }.to_json)
     connection = Connection.create!(source: sources(:github), destination: forward(url: "https://api.example.com/hooks"),
-      transform: { mode: "visual", steps: [ { id: "s1", type: "send", fields: { body: [ { t: "value", value: { path: "body.items", fns: [] } } ] } } ] })
+      transform: { steps: [ { id: "s1", type: "send", fields: { body: [ { t: "value", value: { path: "body.items", fns: [] } } ] } } ] })
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
@@ -1465,7 +1379,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   end
 
   test "a person builds a case and its message by dragging fields, and takes one away again" do
-    route = { mode: "visual", steps: [ { id: "s1", type: "route", cases: [ { id: "c1", label: "", match: "all", rules: [], steps: [] } ], otherwise: [] } ] }
+    route = { steps: [ { id: "s1", type: "route", cases: [ { id: "c1", label: "", match: "all", rules: [], steps: [] } ], otherwise: [] } ] }
     connection = connect_github(route)
     sign_in_as users(:one)
 
@@ -1833,26 +1747,28 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal %w[ filter send ], Connection.sole.transform["steps"].pluck("type")
   end
 
-  test "a transform far over its limit gets the words of the server, and stays in the editor" do
+  test "a flow far over its limit gets the words of the server, and stays in the editor" do
     record_events
+    forward(url: "https://api.example.com/hooks")
     sign_in_as users(:one)
+    paste = ->(text) { execute_script "arguments[0].textContent = arguments[1]; arguments[0].dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }))", find(".flow-gap", match: :first), text }
 
     visit new_connection_path
     select "github", from: "Source"
+    select "billing", from: "Destination"
     assert_events
-    click_on "JavaScript"
-    code = "return null // #{"a" * 600.kilobytes}"
-    execute_script "arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", find_field("JavaScript"), code
-    assert_text "The transform is larger than 64 KB."
+    long = "a" * 600.kilobytes
+    paste.call(long)
+    assert_selector ".output-status", text: "The transform is larger than 64 KB."
 
     click_on "Send test"
     assert_selector "[data-test=error]", text: "The transform is larger than 64 KB."
     click_on "Create connection"
     assert_selector "#connection_transform_error[role=alert]", text: /postie cannot save this flow.*The transform is larger than 64 KB\./m
-    assert_equal code, find_field("JavaScript").value
+    assert_equal long, evaluate_script("document.querySelector('.flow-gap').textContent")
     assert_empty Connection.all
 
-    execute_script "arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", find_field("JavaScript"), "return null"
+    paste.call("Short")
     assert_no_selector "#connection_transform_error"
   end
 
@@ -2099,10 +2015,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     texts = ".flow :is(input, select, [contenteditable]), .editor-popover input"
     assert_equal [ "16px" ], evaluate_script("[ ...new Set([ ...document.querySelectorAll(arguments[0]) ].map((text) => getComputedStyle(text).fontSize)) ]", texts)
     send_keys :escape
-    click_on "JavaScript"
-    assert_equal "16px", find_field("JavaScript").style("font-size")["font-size"]
-
-    click_on "Visual"
     find(".flow-rule [aria-label=Value]", match: :first).set("refs/heads/a-branch-with-a-name-that-is-longer-than-the-line")
     overlaps = <<~JS
       ((value, event) => value.right > event.left && value.bottom > event.top)(...[ ...document.querySelectorAll(".flow-rule:first-child :is(.flow-right, .flow-left-box)") ].map((part) => part.getBoundingClientRect()))
@@ -2167,8 +2079,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     visit new_connection_path
     select "github", from: "Source"
-    click_on "JavaScript"
-    fill_in "JavaScript", with: "return {"
+    find("[aria-label='Message text']", match: :first).send_keys "Mine"
+    page.execute_script "document.querySelector('#connection_transform').value = '{}'"
     click_on "Create connection"
     assert_selector "[role=alert]", text: "postie cannot save this flow"
 
@@ -2176,7 +2088,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "h1", text: "Destinations"
     go_back
     assert_selector "h1", text: "New connection"
-    assert_field "JavaScript", with: "return {"
+    assert_selector "[aria-label='Message text']", text: "Mine"
   end
 
   test "a person who goes Back before the answer to Create connection finds the list, and Forward leads to the connection that was made" do

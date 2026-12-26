@@ -1,6 +1,6 @@
 module LivePageTestHelper
-  # An open page waits five times as long as it takes to load before it reads itself again, and a save of code runs it first, in
-  # a process of its own. So on a busy computer, both can take this long to show what is new.
+  # An open page waits five times as long as it takes to load before it reads itself again. So on a busy computer, it can take
+  # this long to show what is new.
   CATCH_UP = 10
 
   # The page does so when its stream connects.
