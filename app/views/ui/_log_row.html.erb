@@ -1,8 +1,8 @@
-<%# locals: (id:, title:, cells:, expanded: false) -%>
+<%# locals: (id:, title:, cells:) -%>
 <tr class="log-row">
   <td>
     <%= tag.button ui_icon(:chevron_right), type: "button", class: "log-toggle",
-          aria: { label: "Details for #{title}", expanded:, controls: "#{id}-details" },
+          aria: { label: "Details for #{title}", expanded: false, controls: "#{id}-details" },
           data: { controller: "disclosure", action: "disclosure#toggle" } %>
   </td>
   <% cells.each do |cell| %>

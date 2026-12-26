@@ -12,8 +12,7 @@
   <ul class="surface menu-panel" tabindex="-1">
     <% items.each do |item| %>
       <li>
-        <%= ui_pressable safe_join([ (ui_icon(:check) if item[:checked]), tag.span(item[:label]) ].compact), class: "menu-item",
-              aria: { current: ("true" if item[:checked]), **item.fetch(:aria, {}) }, **item.except(:label, :checked, :hint, :aria) %>
+        <%= ui_pressable tag.span(item[:label]), class: "menu-item", **item.except(:label, :hint) %>
         <% if item[:hint] %>
           <p class="menu-hint"><%= item[:hint] %></p>
         <% end %>

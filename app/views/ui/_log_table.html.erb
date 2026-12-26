@@ -5,16 +5,7 @@
       <tr>
         <th scope="col"><span class="visually-hidden">Details</span></th>
         <% columns.each do |column| %>
-          <%= tag.th scope: "col", aria: { sort: column[:sort] } do %>
-            <% if column[:href] %>
-              <%= link_to column[:href], class: "log-sort" do %>
-                <%= column[:label] %>
-                <%= ui_icon UiHelper::SORT_ICONS.fetch(column[:sort]) if column[:sort] %>
-              <% end %>
-            <% else %>
-              <%= column[:label] %>
-            <% end %>
-          <% end %>
+          <th scope="col"><%= column %></th>
         <% end %>
       </tr>
     </thead>

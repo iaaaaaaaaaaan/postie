@@ -1,9 +1,7 @@
 module UiHelper
   ICONS = {
     alert: "M8 2.5 14.5 13.5h-13ZM8 6.5v3M8 11.5v.01",
-    arrow_down: "M8 3v10M4 9l4 4 4-4",
     arrow_right: "M2 8h12M10.5 4.5 14 8l-3.5 3.5",
-    arrow_up: "M8 13V3M4 7l4-4 4 4",
     check: "m3 8.5 3.5 3.5L13 4.5",
     check_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8.2l1.8 1.8 3.2-3.6",
     chevron_down: "m4 6 4 4 4-4",
@@ -16,7 +14,6 @@ module UiHelper
     destinations: "M14 2 7.5 8.5M14 2 9.5 14l-2-5.5L2 6.5Z",
     download: "M8 2.5v7.5M4.5 7 8 10.5 11.5 7M3 13.5h10",
     filter: "M2.5 3h11L9 8.5V13l-2-1V8.5Z",
-    grid: "M3 3h4v4H3ZM9 3h4v4H9ZM3 9h4v4H3ZM9 9h4v4H9Z",
     info: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM8 7.5V11M8 5v.01",
     minus_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.5 8h5",
     more: "M4.25 8a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM8.75 8a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM13.25 8a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z",
@@ -33,6 +30,9 @@ module UiHelper
     x_circle: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM6 6l4 4M10 6l-4 4"
   }.freeze
 
+  # What to do now is primary, once on a screen and once more in a dialog. What else there is to do is secondary. What a person
+  # seldom wants, or the way out, is a ghost beside another button. The last word on what nobody can take back is danger, in a
+  # dialog.
   BUTTON_VARIANTS = {
     primary: "button-primary",
     secondary: "button-secondary",
@@ -48,12 +48,9 @@ module UiHelper
   BUTTON_ICONS = %i[ plus copy download destinations ].freeze
 
   # What everybody knows without a word.
-  ICON_BUTTON_ICONS = %i[ close plus more copy download ].freeze
-  ICON_BUTTON_VARIANTS = BUTTON_VARIANTS.slice(:ghost, :secondary).freeze
+  ICON_BUTTON_ICONS = %i[ close plus ].freeze
 
   ALIGNMENTS = { start: "align-start", center: "align-center", end: "align-end" }.freeze
-
-  SORT_ICONS = { ascending: :arrow_up, descending: :arrow_down }.freeze
 
   TONES = {
     neutral: { class: "tone-neutral", icon: :minus_circle },
@@ -120,7 +117,6 @@ module UiHelper
     tag.svg(tag.path(d: ICONS.fetch(name)), class: "icon", viewBox: "0 0 16 16", width: 16, height: 16, **accessibility)
   end
 
-  # The gallery says when to use which variant.
   def ui_button(label, icon: nil, variant: :secondary, size: :md, **attrs)
     ui_pressable safe_join([ (icon_among(BUTTON_ICONS, icon) if icon), tag.span(label) ].compact), **attrs,
       class: token_list("button", BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), attrs[:class])
@@ -132,9 +128,9 @@ module UiHelper
     tag.span safe_join([ tag.span(words), tag.span(instead_of, aria: { hidden: true }) ]), class: "meanwhile"
   end
 
-  def ui_icon_button(icon, label, variant: :ghost, size: :md, **attrs)
+  def ui_icon_button(icon, label, size: :md, **attrs)
     button = ui_pressable icon_among(ICON_BUTTON_ICONS, icon), **attrs, aria: { label:, **attrs.fetch(:aria, {}) },
-      class: token_list("button", "button-icon", ICON_BUTTON_VARIANTS.fetch(variant), BUTTON_SIZES.fetch(size), attrs[:class])
+      class: token_list("button", "button-icon", "button-ghost", BUTTON_SIZES.fetch(size), attrs[:class])
     render("ui/tooltip", text: label) { button }
   end
 
@@ -205,10 +201,6 @@ module UiHelper
   # What something is and not how it does, so it never changes, such as the kind that a message was made for.
   def ui_tag(words)
     tag.span words, class: "tag"
-  end
-
-  def ui_chart_ceiling(maximum)
-    (0..).lazy.flat_map { |power| [ 2, 4, 10 ].map { |step| step * 10**power } }.find { |ceiling| ceiling >= maximum }
   end
 
   private

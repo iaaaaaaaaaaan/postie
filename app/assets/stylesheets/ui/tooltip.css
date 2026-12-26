@@ -7,10 +7,6 @@
       display: block;
     }
 
-    &.align-start > .tooltip-text {
-      inset-inline-start: 0;
-    }
-
     &.align-center > .tooltip-text {
       inset-inline-start: 50%;
       translate: -50% 0;

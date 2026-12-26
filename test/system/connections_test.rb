@@ -90,6 +90,11 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_design "edit connection #{label}, a field with a link", within: ".editor-popover"
       send_keys :escape
 
+      if width < 768
+        find(".page-header summary").click
+        assert_design "edit connection #{label}, the menu of its actions", within: ".page-header details[open]"
+        send_keys :escape
+      end
       press_in_head "Delete", width
       assert_selector "dialog"
       assert_design "edit connection #{label}, Delete dialog open", within: "dialog[open]"
@@ -1816,6 +1821,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_button "Send test", disabled: true
     click_on "Create connection"
     assert_selector ".field-error", text: "Choose a destination."
+    emulate(scheme: "light", width: 1440, touch: true)
+    assert_design "new connection, whose destination has to be chosen again"
     assert_empty Connection.all, "a second press sent the messages to a place that nobody chose"
 
     select "deploys", from: "Destination"
