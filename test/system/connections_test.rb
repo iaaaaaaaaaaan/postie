@@ -1300,6 +1300,64 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Emulation.setUserAgentOverride", userAgent: ""
   end
 
+  test "a call that a person types becomes the one of the @ menu when the word ends, and an undo makes it text again" do
+    record_events
+    connection = connect_github(sending("Old @here by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_events
+    find(".flow-gap", text: "Old").click
+    send_keys :end, "@herebyx", :backspace, " "
+    assert_no_selector ".flow-token", wait: 0
+    all(".flow-gap").last.click
+    send_keys " @here"
+    assert_selector ".output-message-body .output-mention", exact_text: "@here"
+    assert_no_selector ".flow-token", wait: 0
+    send_keys ", go"
+    assert_selector ".flow-token", exact_text: "@here"
+    assert_equal [ "Old @here by @hereby ", " ", ", go" ], message_texts
+
+    send_keys [ command_key, "z" ], [ command_key, "z" ], [ command_key, "z" ]
+    send_keys [ command_key, "z" ]
+    assert_no_selector ".flow-token"
+    assert_equal [ "Old @here by @hereby ", " @here," ], message_texts
+    send_keys " all"
+    find("h1").click
+    assert_no_selector ".flow-token", wait: 0
+    click_on "Insert a mention"
+    find(".menu-item", text: "@channel").click
+    assert_equal [ "Old @here by @hereby ", " @here, all " ], message_texts
+  end
+
+  test "a call that a person types last becomes one when they leave the text, and one that they paste stays text" do
+    record_events
+    connection = connect_github(sending("Pushed by ", { path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_events
+    find(".flow-gap", text: "Pushed").click
+    execute_script <<~JS
+      const text = document.activeElement
+      text.replaceChildren("Said @here")
+      getSelection().collapse(text, 1)
+      text.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
+    JS
+    all(".flow-gap").last.click
+    send_keys " @channel"
+    find("h1").click
+    assert_selector ".flow-token", exact_text: "@channel"
+
+    all(".flow-gap").last.click
+    send_keys " @here"
+    leave_open "é"
+    assert_selector ".flow-token", count: 1, wait: 0
+    click_on "Save"
+    assert_text "Updated github to deploys."
+    assert_equal [ "Said @here", nil, " ", "channel", " ", "here", "é" ], connection.reload.transform.dig("steps", 0, "fields", "text").map { it["text"] || it["token"] }
+  end
+
   test "a key that comes while a letter of an input method is open does its work once" do
     record_events
     connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
