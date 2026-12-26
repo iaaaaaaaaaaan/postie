@@ -8,7 +8,7 @@ class Transform::ModelTest < ActiveSupport::TestCase
   setup do
     @vm = Quickjs::VM.new(features: [ Quickjs::POLYFILL_CRYPTO ], timeout_msec: 10_000)
     @vm.eval_code(Transform::SOURCE)
-    @vm.import(%w[ NONCE normalize compact convert nextId listed valuesIn ], from: Rails.root.join("app/javascript/editor/model.js").read)
+    @vm.import(%w[ NONCE normalize compact convert nextId listed valuesIn fieldsOf ], from: Rails.root.join("app/javascript/editor/model.js").read)
     @vm.eval_code("const { destinations, deliver } = PostieEdges")
   end
 
@@ -82,6 +82,12 @@ class Transform::ModelTest < ActiveSupport::TestCase
       assert_equal [ text, values ], [ js("listed(#{values.to_json})"), js("valuesIn(#{text.to_json})") ]
     end
     assert_equal %w[ a b c "d ], js("valuesIn(#{"a,\n b\n\nc , , \"d,".to_json})"), "a person can write one on each line, and stop in the middle"
+  end
+
+  test "a person can pick each field of a large event, such as a pull request with more than 500" do
+    body = { pull_request: (1..526).to_h { [ "field_#{it}", {} ] }, sender: { login: "octocat" } }
+
+    assert_equal "body.sender.login", js("fieldsOf(#{body.to_json}, 'body').at(-1).path")
   end
 
   test "a new step or case gets an id that no other has" do

@@ -1,8 +1,8 @@
 <%# locals: (problem:, lead:) -%>
 <% cause, name = problem.cause, problem.target.name %>
 <% actions = capture do %>
-  <% if place = cause.editable %>
-    <%= ui_button cause.destination ? "Edit #{name}" : "Edit the connection", href: edit_polymorphic_path(place), variant: lead && problem.first_press == :repair ? :primary : :secondary %>
+  <% if cause.editable %>
+    <%= ui_button cause.destination ? "Edit #{name}" : "Edit the connection", href: repair_path(cause, problem.newest), variant: lead && problem.first_press == :repair ? :primary : :secondary %>
   <% end %>
   <% if problem.checking? %>
     <%= ui_button sending_label(problem), icon: :destinations, disabled: true %>
