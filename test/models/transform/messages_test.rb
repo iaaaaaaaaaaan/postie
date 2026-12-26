@@ -213,24 +213,101 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
   # ---------- limits ----------
 
-  { "discord" => [ 2000, "2,000 characters" ], "telegram" => [ 4096, "4,096 characters" ], "google_chat" => [ 32_000, "32,000 bytes" ], "mattermost" => [ 16_383, "16,383 characters" ], "mail" => [ 50_000, "50,000 characters" ] }.each do |kind, (most, words)|
-    test "#{kind} takes #{words}, and a longer message fails in words" do
-      flow = sending value("body.text")
+  LIMITS = { "slack" => 40_000, "discord" => 2000, "telegram" => 4096, "google_chat" => 32_000, "mattermost" => 16_383 }
 
-      assert_instance_of Transform::Sent, send_to(kind, flow, envelope("text" => "a" * most))
-      assert_match(/ is too long\. .* takes at most #{words}, and First characters shortens a long value\.\z/, send_to(kind, flow, envelope("text" => "a" * (most + 1))).message)
+  { "slack" => "Slack takes at most 40,000 characters", "discord" => "Discord takes at most 2,000 characters", "telegram" => "Telegram takes at most 4,096 characters", "google_chat" => "Google Chat takes at most 32,000 bytes",
+    "mattermost" => "Mattermost takes at most 16,383 characters" }.each do |kind, words|
+    test "#{words}, and the end of a longer message is cut" do
+      most = LIMITS[kind]
+      fits, over = [ most, most + 1 ].map { send_to(kind, sending(value("body.text")), envelope("text" => "a" * it)) }
+
+      assert_equal [ "a" * most, nil ], [ text_of(fits), fits.cut ]
+      assert_equal "#{"a" * (most - (words.end_with?("bytes") ? 3 : 1))}…", text_of(over)
+      assert_equal "#{words}, so the end is cut. The whole message has #{ActiveSupport::NumberHelper.number_to_delimited(most + 1)}.", over.cut
     end
   end
 
   test "Teams and Matrix count the bytes of the whole message" do
-    { "teams" => "28,672 bytes", "matrix" => "60,000 bytes" }.each do |kind, words|
-      assert_match words, send_to(kind, sending(value("body.text")), envelope("text" => "é" * 15_000)).message
-      assert_instance_of Transform::Sent, send_to(kind, sending(value("body.text")), envelope("text" => "é" * 5_000))
+    { "teams" => 28_672, "matrix" => 60_000 }.each do |kind, most|
+      fits, over = [ 5_000, 15_000 ].map { send_to(kind, sending(value("body.text")), envelope("text" => "é" * it)) }
+
+      assert_nil fits.cut
+      assert_match " bytes, so the end is cut.", over.cut
+      assert_includes (most - 10)..most, JSON.generate(over.payload).bytesize
     end
   end
 
+  test "a cut also fits where markup counts between two pieces, as the two spaces before a new line of Google Chat do" do
+    lines = { "t" => "each", "list" => { "path" => "body.items", "fns" => [] }, "sep" => "\n", "parts" => [ value("name", link("url")) ] }
+    event = envelope("items" => [ { "name" => "Go", "url" => "https://example.com/1" } ] * 1_100)
+
+    assert_includes 31_900..32_000, text_of(send_to("google_chat", sending(lines), event)).bytesize
+  end
+
   test "Telegram counts what a reader sees, not its markup" do
-    assert_instance_of Transform::Sent, send_to("telegram", sending(value("body.text")), envelope("text" => "&" * 4096))
+    assert_nil send_to("telegram", sending(value("body.text")), envelope("text" => "&" * 4096)).cut
+  end
+
+  # What is left of each of these as the room for it grows. Whom the rest mentions is still told, behind the "…".
+  test "a cut leaves no half of a character, a URL, a link, a mention, a style or an escape" do
+    mention_mina
+    event = envelope("title" => "Go", "url" => "https://example.com/1", "marks" => "<@*", "by" => "mina")
+    ends = ->(kind, part, rooms) do
+      sent = rooms.map { |room| send_to(kind, sending(text(". " * ((LIMITS[kind] - room) / 2)), part, text("\n#{"z" * 100}")), event) }
+      sent.map { |one| text_of(one).sub(/\A(\. )*/, "").sub(/\nz*…\z/, "") }.uniq - [ ".…" ]
+    end
+
+    {
+      text("👩‍👩‍👧🇰🇷👍🏽e\u0301") => %W[ 👩‍👩‍👧… 👩‍👩‍👧🇰🇷… 👩‍👩‍👧🇰🇷👍🏽… 👩‍👩‍👧🇰🇷👍🏽e\u0301… 👩‍👩‍👧🇰🇷👍🏽e\u0301 ],
+      value("body.url") => [ "…", "<https://example.com/1>…", "<https://example.com/1>" ],
+      value("body.title", link("body.url")) => [ "G…", "Go…", "Go", "[Go](<https://example.com/1>)…", "[Go](<https://example.com/1>)" ],
+      value("body.by", { fn: "person" }) => [ ".… <@80351110224678912>", "<@80351110224678912>…", "<@80351110224678912>" ],
+      text("*Go*") => [ "…", "**G…**", "**Go…**", "**Go**" ],
+      value("body.marks") => [ "\\<…", "\\<\\@…", "\\<\\@\\*…", "\\<\\@\\*" ]
+    }.each { |part, expected| assert_equal expected, ends.("discord", part, 0..45) }
+
+    {
+      value("body.url") => [ "https://example.com/1…", "https://example.com/1" ],
+      value("body.title", link("body.url")) => [ "Go…", "Go", "<https://example.com/1|Go>…", "<https://example.com/1|Go>" ],
+      text("```\nGo\n```") => [ "…", "```\nGo…```", "```\nGo\n```…", "```\nGo\n```" ],
+      text("*Go*") => [ "*G…*", "*Go…*", "*Go*" ],
+      text("2 * 3 * 4") => [ "2 *…", "2 * 3…", "2 * 3 * 4…", "2 * 3 * 4" ],
+      value("body.marks") => [ "&lt;@…", "&lt;@*" ]
+    }.each { |part, expected| assert_equal expected, ends.("slack", part, (0..45).step(3)) }
+  end
+
+  test "a cut tells everyone whom the rest mentions, however many the start does, and fails in words when they leave no room" do
+    100.times { |i| User.create!(email_address: "person#{i}@example.com").handles.create!([ { kind: "github", name: "p#{i}" }, { kind: "discord", name: (80351110224678000 + i).to_s } ]) }
+    said = ->(before, after) do
+      people = [ *0...before, nil, *before...(before + after) ].map { |i| i ? value("body.p#{i}", { fn: "person" }) : text("-" * 3_000) }
+      send_to("discord", sending(*people), envelope((0..99).to_h { [ "p#{it}", "p#{it}" ] }))
+    end
+
+    sent = said.(25, 1)
+    assert_equal 26, sent.payload["allowed_mentions"]["users"].size
+    assert_match(/-… <@80351110224678025>\z/, text_of(sent))
+    assert_equal 40, said.(0, 40).payload["allowed_mentions"]["users"].size
+    assert_match(/\AThe message is too long\. Discord takes at most 2,000 characters/, said.(0, 100).message)
+  end
+
+  # postie reads only the start of such a text. A \u0001 of a webhook is no marker.
+  test "a message far over the limit still closes what it opened, and says whom the rest mentions" do
+    mention_mina
+    event = envelope("log" => "\u0001#{"a" * 5_000_000}", "by" => "mina")
+
+    { "discord" => [ "*", "*", "**aaa", "aaa…** <@80351110224678912>" ], "slack" => [ "```\n", "\n```", "```\naaa", "aaa…``` <@U04MINA>" ] }.each do |kind, (opens, closes, first, last)|
+      sent = send_to(kind, sending(text(opens), value("body.log"), text("#{closes}\n"), value("body.by", { fn: "person" })), event, large: true)
+
+      assert_equal [ first, last, LIMITS[kind] ], text_of(sent).then { [ it.first(first.size), it.last(last.size), it.size ] }
+      assert_match(/, so the end is cut\. The whole message has more than 50,000\.\z/, sent.cut)
+    end
+  end
+
+  test "a mail or an issue is not cut, and one that is too long fails in words" do
+    assert_instance_of Transform::Sent, send_to("mail", sending(value("body.text")), envelope("text" => "a" * 50_000))
+    [ 50_001, 200_000 ].each do |size|
+      assert_equal "The message is too long. Mail takes at most 50,000 characters, and First characters shortens a long value.", send_to("mail", sending(value("body.text")), envelope("text" => "a" * size)).message
+    end
   end
 
   test "a message without text is an error" do
@@ -284,16 +361,36 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     people = { "mina" => "80351110224678912", "jun" => "80351110224678913", "sora" => "80351110224678914" }
     people.each_with_index { |(name, id), i| User.create!(email_address: "#{name}#{i}@example.com").handles.create!([ { kind: "github", name: }, { kind: "discord", name: id }, { kind: "slack", name: "U#{id}" } ]) }
     flow = sending value("body.text"), text("\ncc "), value("body.by", { fn: "person" })
-    events = [ *[ "short", "long " * 200 ].map { envelope("text" => it, "by" => "mina") }, *[ envelope("text" => "a", "by" => "jun") ] * 9, envelope("text" => "b", "by" => "sora"), envelope("text" => "b", "by" => "mina") ]
+    events = [ *[ "short", "long " * 2_000 ].map { envelope("text" => it, "by" => "mina") }, *[ envelope("text" => "a", "by" => "jun") ] * 9, envelope("text" => "b", "by" => "sora"), envelope("text" => "b", "by" => "mina") ]
 
     payload = bundle_to("discord", flow, events)
     lines = payload["content"].lines(chomp: true)
     assert_equal [ "• short <@80351110224678912>", "• a <@80351110224678913>" ], [ lines[1], lines[3] ]
-    assert_match(/\A• long .*… <@80351110224678912>\z/, lines[2])
+    assert_match(/\A• long [^…]*… <@80351110224678912>\z/, lines[2])
     assert_equal "…and 3 more <@80351110224678914>", lines.last
     assert_equal people.values.sort, payload["allowed_mentions"]["users"].sort
 
     assert_equal "…and 3 more <@U80351110224678914>", bundle_to("slack", flow, events)["text"].lines.last
+  end
+
+  test "a stray backtick or fence takes no mention out of a burst or a cut message for Slack" do
+    mention_mina
+    flow = sending value("body.a"), text(" by "), value("body.by", { fn: "person" }), text(": "), value("body.b")
+
+    [ [ "Stop `Invoice::Charge#per", "Use `with_lock` around it" ], [ "```\nbin/rails", "```\nTraceback\n```" ] ].each do |a, b|
+      event = envelope("a" => a, "b" => b, "by" => "mina")
+
+      assert_includes bundle_to("slack", flow, [ event ] * 2)["text"], "<@U04MINA>"
+      assert_includes text_of(send_to("slack", flow, event.deep_merge(body: { "b" => b + "\nmore" * 10_000 }))), "<@U04MINA>"
+    end
+  end
+
+  test "a line of a burst mentions as many people as its event does" do
+    30.times { |i| User.create!(email_address: "person#{i}@example.com").handles.create!([ { kind: "github", name: "p#{i}" }, { kind: "mattermost", name: "p#{i}" } ]) }
+    flow = sending text("Reviewers\n"), *Array.new(30) { value("body.p#{it}", { fn: "person" }) }
+    event = envelope((0..29).to_h { [ "p#{it}", "p#{it}" ] })
+
+    assert_equal 30, bundle_to("mattermost", flow, [ event ] * 2)["text"].scan(/@p\d+/).uniq.size
   end
 
   test "a burst with more people than a message has room for still fits" do
