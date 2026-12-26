@@ -136,9 +136,9 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
   # ---------- limits ----------
 
-  LIMITS = { "slack" => 40_000, "discord" => 2000 }
+  LIMITS = { "slack" => 4000, "discord" => 2000 }
 
-  { "slack" => "Slack takes at most 40,000 characters", "discord" => "Discord takes at most 2,000 characters" }.each do |kind, words|
+  { "slack" => "Slack takes at most 4,000 characters", "discord" => "Discord takes at most 2,000 characters" }.each do |kind, words|
     test "#{words}, and the end of a longer message is cut" do
       most = LIMITS[kind]
       fits, over = [ most, most + 1 ].map { send_to(kind, sending(value("body.text")), envelope("text" => "a" * it)) }
@@ -147,6 +147,10 @@ class Transform::MessagesTest < ActiveSupport::TestCase
       assert_equal "#{"a" * (most - 1)}…", text_of(over)
       assert_equal "#{words}, so the end is cut. The whole message has #{ActiveSupport::NumberHelper.number_to_delimited(most + 1)}.", over.cut
     end
+  end
+
+  test "each & counts for Slack as the five characters that go out for it" do
+    assert_equal "#{"&amp;" * 799}…", text_of(send_to("slack", sending(value("body.text")), envelope("text" => "&" * 801)))
   end
 
   # What is left of each of these as the room for it grows. Whom the rest mentions is still told, behind the "…".
