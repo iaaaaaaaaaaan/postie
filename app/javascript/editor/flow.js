@@ -214,18 +214,19 @@ export class FlowPane {
     if (!ops.includes(rule.op)) ops.push(rule.op)
     const unary = Core.OPS[rule.op] && Core.OPS[rule.op].unary
     const listId = `seen-${key.replace(/\W/g, "-")}`
-    const left = h("span", { class: "note flow-left-box" }), kind = this.kindFinder(rule.value)
+    const left = h("span", { class: "note flow-left-box" }), kind = this.kindFinder(rule.value), isList = rule.op === "is one of"
     const element = h("li", { class: "flow-rule", "data-rule": menuKey(rule), "data-path": norm(rule.value.path) },
       h("span", { class: "flow-rule-check" },
         this.pill(rule.value, { where: "rule", scope: (e) => e, path: norm(rule.value.path) }),
         selectField({ "aria-label": "Check", onchange: (e) => this.setOp(rule, e.target.value) }, ops.map((op) => h("option", { value: op, selected: op === rule.op, text: op }))),
-        unary ? null : rule.op === "is one of" ? h("textarea", { class: "input input-sm input-code flow-right", rows: "1", spellcheck: "false", "aria-label": "Value", placeholder: "a, b, c",
-          text: Array.isArray(rule.right) ? listed(rule.right) : rule.right, oninput: (e) => { rule.right = valuesIn(e.target.value).map(kind); this.editor.changed() }, onchange: (e) => { e.target.value = listed(rule.right) } })
+        unary || isList ? null
           : [ textField({ class: "input-code flow-right", value: rule.right ?? "", "aria-label": "Value", list: listId, placeholder: "value", oninput: (e) => { rule.right = kind(typed(e.target.value)); this.editor.changed() }, onchange: (e) => { e.target.value = rule.right } }),
             h("datalist", { id: listId }, this.seenValues(rule.value).map((value) => h("option", { value }))) ]),
+      isList && h("textarea", { class: "input input-sm input-code flow-right", rows: "1", spellcheck: "false", "aria-label": "Value", placeholder: "a, b, c",
+        text: Array.isArray(rule.right) ? listed(rule.right) : rule.right, oninput: (e) => { rule.right = valuesIn(e.target.value).map(kind); this.editor.changed() }, onchange: (e) => { e.target.value = listed(rule.right) } }),
       left,
       h("span", { class: "actions flow-tools" },
-        rule.op === "is one of" && iconButton("plus", "Add a value", { "data-menu": menuKey(rule), onclick: (e) => this.openValuesMenu(e.currentTarget, rule) }),
+        isList && iconButton("plus", "Add a value", { "data-menu": menuKey(rule), onclick: (e) => this.openValuesMenu(e.currentTarget, rule) }),
         iconButton("close", "Delete this rule", { onclick: () => { owner.rules.splice(owner.rules.indexOf(rule), 1); this.editor.changed({ rerender: true }) } })))
     this.reg.rules.push({ key, left })
     return element
