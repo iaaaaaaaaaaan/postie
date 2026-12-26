@@ -6,6 +6,9 @@ require_relative "test_helpers/flow_test_helper"
 require_relative "test_helpers/setup_watch"
 require_relative "test_helpers/fake_metadata_service"
 
+# Rails draws the routes when a test first needs them, and those of SSO only while it is on, so without_sso must not come first.
+Rails.application.reload_routes_unless_loaded
+
 OmniAuth.config.test_mode = true
 ActionDispatch::IntegrationTest.register_encoder :scim, param_encoder: :to_json.to_proc, response_parser: JSON.method(:parse)
 
