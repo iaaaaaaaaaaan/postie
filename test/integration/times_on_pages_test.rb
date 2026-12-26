@@ -34,18 +34,6 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "each part of a page that has a time says UTC while postie does not know the zone" do
-    sign_in_as users(:one)
-
-    pages_with_times.each do |name, paths|
-      Array(paths).each do |path|
-        get path
-        clocks = Nokogiri::HTML5(response.body).css("time").select { it.text.match?(/\d:\d\d/) }
-        clocks.each { |time| assert time.ancestors("dl, section, table, turbo-frame, .wire, main:has(.facts, .changes)").any? { it.text.include?("UTC") }, "#{name}: #{time.parent}" }
-      end
-    end
-  end
-
   private
     def assert_times_in_seoul(name, path)
       get path
@@ -61,7 +49,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
     def pages_with_times
       source, connection = sources(:github), connect(sources(:github), "#deploys")
       connection.update!(transform: sending("Another message"))
-      event = receive_event(source, { connection => :failed }, request_method: "POST", stored_at: Time.current, answered_at: Time.current)
+      event = receive_event(source, { connection => :failed }, request_method: "POST")
       receive_event(source, { connection => :retrying }, at: 2.days.ago)
       delivery = receive_event(source, { connection => :failed }).deliveries.sole
       delivery.cause.update!(since: 1.day.ago)

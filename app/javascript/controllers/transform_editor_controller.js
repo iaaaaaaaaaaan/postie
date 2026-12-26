@@ -72,7 +72,6 @@ export default class extends Controller {
     this.request?.abort()
     this.question?.abort()
     clearTimeout(this.pause)
-    this.inputPane.destroy()
     this.flowPane.destroy()
     clearTimeout(this.noticeTimer)
   }
@@ -273,7 +272,6 @@ export default class extends Controller {
   async settle() {
     this.choosing = false
     await this.open(this.groupOf(this.selectedEvent()))
-    this.inputPane.cut()
   }
 
   async fetchEvents(query) {

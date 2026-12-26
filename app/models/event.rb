@@ -1,6 +1,6 @@
 # A webhook that postie took. Its body is JSON, and raw_body is what came instead, when that was not JSON.
 class Event < ApplicationRecord
-  include JsonBody, Repeat
+  include JsonBody, Repeat, Wired
 
   KEPT_FOR = 90.days
 
@@ -11,8 +11,6 @@ class Event < ApplicationRecord
   validate -> { errors.add(:body, "must be JSON in UTF-8") unless read? || json? }
 
   after_create :deliver_later, unless: :repeat?
-  after_create_commit -> { @stored_at = Time.current }
-  include Wired # After the line above, so that its signal does not count as storing.
 
   scope :newest_first, -> { order(id: :desc) }
 
@@ -46,11 +44,6 @@ class Event < ApplicationRecord
 
   def url
     Rails.application.routes.url_helpers.event_url(self)
-  end
-
-  # Keeps when the sender got its answer, and when the event was safe in the database before that.
-  def answered
-    update_columns stored_at: @stored_at, answered_at: Time.current
   end
 
   def let_in?

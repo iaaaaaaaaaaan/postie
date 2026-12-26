@@ -5,7 +5,7 @@
     <span class="shell-place-label"><%= place[:label] %></span>
     <span class="shell-place-short"><%= place.fetch(:short, place[:label]) %></span>
     <% if place[:live] %>
-      <span class="shell-place-live"><%= place[:live] %></span>
+      <%= tag.span place[:live], class: [ "shell-place-live", badge: !place[:foot] ] %>
     <% end %>
   <% end %>
 </li>

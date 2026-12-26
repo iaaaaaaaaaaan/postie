@@ -121,21 +121,11 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_empty Event.all
   end
 
-  test "an event keeps the method and the query, and when postie stored it and answered" do
+  test "an event keeps the method and the query" do
     post hook_path(@source.token, params: { a: "1 2" }), params: +"{}"
 
     event = Event.sole
     assert_equal [ "POST", "a=1+2" ], [ event.request_method, event.query_string ]
-    assert_operator event.created_at, :<=, event.stored_at
-    assert_operator event.stored_at, :<=, event.answered_at
-  end
-
-  test "an event has no answer until the server has sent it" do
-    status, _, body = app.call(Rack::MockRequest.env_for(hook_path(@source.token), method: "POST", input: +"{}"))
-    assert_equal [ 202, nil ], [ status, Event.sole.answered_at ]
-
-    body.close
-    assert Event.sole.answered_at
   end
 
   test "only a webhook with the right signature becomes an event" do

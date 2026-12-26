@@ -27,7 +27,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       assert_select ".change-rest svg[aria-label=to]"
       assert_select "button.button-secondary[aria-label=?]", "Undo: one@example.com renamed GitHub main", "Undo"
     end
-    assert_select ".changes-foot", /\ATimes are UTC\./
     assert_equal [ "Who", "Where" ], css_select(".change-filters select").pluck("aria-label")
   end
 

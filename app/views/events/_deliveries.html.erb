@@ -3,7 +3,7 @@
 <% deliveries = event.deliveries_by_need %>
 <% decidable = event.current_deliveries.reject(&:pending?).to_set %>
 <% lead, press = lead_among(decidable) %>
-<% footer = [ utc_note, "postie keeps the last #{Attempt::KEPT} tries of each delivery." ].compact.join(" ") if deliveries.any? { |delivery| delivery.attempts.any? } %>
+<% footer = "postie keeps the last #{Attempt::KEPT} tries of each delivery." if deliveries.any? { |delivery| delivery.attempts.any? } %>
 <%= render "ui/panel", title: "Deliveries", footer: do %>
   <div class="stack">
     <% if event.sent_anyway_at %>

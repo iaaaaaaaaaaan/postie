@@ -17,7 +17,6 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to source_path(@source)
     assert_equal "Sent a sample. It is event #{event.id}.", flash[:notice]
     assert_equal "push", event.name
-    assert event.answered_at
   end
 
   test "create leads back to the page that asked for the sample" do

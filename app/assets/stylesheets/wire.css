@@ -14,13 +14,6 @@
     gap: var(--gap-section);
   }
 
-  .wire-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item) var(--gap-group);
-  }
-
   /* With it, the title of the page stays in view. */
   .wire-needs {
     scroll-margin-block-start: var(--space-96);

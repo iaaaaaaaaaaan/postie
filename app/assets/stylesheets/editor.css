@@ -72,9 +72,8 @@
     }
   }
 
-  /* The script gives the events a height that ends in the middle of a row. */
   .editor-input {
-    grid-template-rows: auto var(--events, minmax(0, 1fr)) auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
 
     /* Without events, the note takes every row below the header. */
     > .editor-empty,
@@ -1326,7 +1325,7 @@
 
     /* The kinds of event fill what a phone shows of the page at first. */
     .editor-input {
-      grid-template-rows: auto var(--events, minmax(0, 3fr)) auto minmax(0, 2fr);
+      grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 2fr);
     }
 
     .editor:not([data-pane="input"]) .editor-input,

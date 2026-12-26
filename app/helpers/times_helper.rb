@@ -1,5 +1,6 @@
 # postie works in UTC. Each time that a person reads gets its words here, and only the words are in the zone of the person,
-# which the browser says in a cookie, see app/javascript/time_zone.js. While postie does not know it, they are in UTC and say so.
+# which the browser says in a cookie, see app/javascript/time_zone.js. While postie does not know it, they are in UTC, and say so
+# in a sentence.
 module TimesHelper
   FORMATS = {
     minute: "%H:%M",
@@ -55,16 +56,6 @@ module TimesHelper
 
   def today?(time)
     same_day?(time, Time.current)
-  end
-
-  # The label of times that have no zone of their own.
-  def time_label(label)
-    shows_utc? ? "#{label} (UTC)" : label
-  end
-
-  # For times that are far from their label, or nil.
-  def utc_note
-    "Times are UTC." if shows_utc?
   end
 
   private

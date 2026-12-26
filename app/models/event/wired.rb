@@ -59,7 +59,7 @@ module Event::Wired
   # person sent it later.
   def undelivered_state
     if held_back? then :repeat
-    elsif deliveries.any? || source.lost_connections.any? { it.overlap?(created_at..[ stored_at, updated_at ].compact.max) } then :connection_deleted
+    elsif deliveries.any? || source.lost_connections.any? { it.overlap?(created_at..updated_at) } then :connection_deleted
     elsif source.connections.any? then :before_connection
     else :not_connected
     end
