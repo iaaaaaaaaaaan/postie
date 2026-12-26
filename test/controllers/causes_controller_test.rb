@@ -5,6 +5,8 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   include ActiveJob::TestHelper
   include DeliveryTestHelper
 
+  REFUSED = Destination::Slack.new.explain(404, "no_service")
+
   setup do
     sign_in_as users(:one)
     @github = sources(:github)
@@ -41,18 +43,22 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     travel_to Time.utc(2026, 12, 19, 9, 12)
     3.times { receive_event(@github, { @deploys => :failed }) }
     travel 4.minutes
-    receive_event(@github, { connect(@github, "#eng") => :failed })
+    receive_event(@github, { connect(@github, "#eng") => :failed }).deliveries.sole.attempts.sole.update!(response_body: "")
     get root_path
 
     assert_equal [ "#deploys does not take what postie sends", "#eng does not take what postie sends" ], rows.map { it.at_css("h3").text }
     assert_equal [ "3 failed", "1 failed" ], rows.map { it.at_css(".badge").text }
     assert_equal [
-      "Slack answered 404 Not Found. Nothing is at this URL. The route moved or is gone. Repair it there or in postie.",
+      REFUSED,
       "They came from github since 09:12 UTC, the newest 4 min ago."
     ], words(rows.first)
-    assert_equal "It came from github now.", words(rows.last).last
+    assert_equal [ "Slack answered 404 Not Found. Nothing is at this URL. The route moved or is gone. Repair it there or in postie.", "It came from github now." ], words(rows.last)
     assert_equal [ "Edit #deploys", "Send all 3 again", "See the events", "Mark as not needed" ], pressed(rows.first)
     assert_equal [ edit_destination_path(@deploys.destination), root_path(cause_id: Cause.order(:id).first, anchor: "events") ], rows.first.css(".list-actions a").map { it["href"] }
+
+    Attempt.where(delivery: @deploys.deliveries).update_all(response_code: 302, response_body: "")
+    get root_path
+    assert_equal @deploys.destination.explain(302, ""), words(rows.first).first
   end
 
   test "the first row that failed has the filled button: the repair, and after that or where another try can help, to send again" do
@@ -65,7 +71,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     @deploys.destination.update!(webhook_url: "http://127.0.0.1:9/b")
     get root_path
     assert_equal [ [ "Send it again" ], [] ], filled
-    assert_equal "Slack answered 404 Not Found. Nothing is at this URL. The route moved or is gone. #deploys changed since then.", words(rows.first).first
+    assert_equal "#{REFUSED} #deploys changed since then.", words(rows.first).first
 
     @deploys.pause
     get root_path
@@ -285,7 +291,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_select ".list-item [role=status]", "The check failed at 14:03 UTC. The transform stopped: no total for this order. Nothing else went out."
 
-    cause.checks.last.update!(error: "Slack answered 404 Not Found. Nothing is at this URL. The route moved or is gone.")
+    cause.checks.last.update!(error: REFUSED)
     get root_path
     assert_select ".list-item [role=status]", "The check failed in the same way at 14:03 UTC. Nothing else went out."
   end
@@ -421,7 +427,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     get root_path(cause_id: cause)
 
     assert_equal "github to ledger has not sent what failed before it came here", rows.sole.at_css("h3").text
-    assert_equal "Slack answered 404 Not Found. Nothing is at this URL. The route moved or is gone. It goes to ledger now. What failed at #deploys can go there too.", words(rows.sole).first
+    assert_equal "#{REFUSED} It goes to ledger now. What failed at #deploys can go there too.", words(rows.sole).first
     assert_select ".chip", "Failed before ledger"
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
     assert_equal "1 delivery of github to ledger no longer counts as failed.", flash[:notice]

@@ -166,6 +166,7 @@ module CausesHelper
     def problem_advice(problem)
       cause = problem.cause
       return "#{cause.destination&.name || "The connection"} changed since then." if cause.editable && !cause.outage? && cause.repaired?
+      return if cause.refusal? && problem.newest_attempt&.then { it.destination.says_repair?(it) }
 
       case cause.reason
       when "credential" then problem.target.class.sign_in || "Give #{problem.target.name} one that works."

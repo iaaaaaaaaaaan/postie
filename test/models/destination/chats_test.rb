@@ -81,6 +81,24 @@ class Destination::ChatsTest < ActiveSupport::TestCase
 
   # ---------- the answer ----------
 
+  test "Slack says in words what its answers mean, and what a person does then" do
+    again = "Open your app at api.slack.com/apps. Under Incoming Webhooks, copy the URL again or add a new webhook. Then edit this destination and paste the URL."
+    other = "add a webhook for another channel at api.slack.com/apps and paste its URL into this destination."
+    gone = "Slack answered 404 Not Found. Nothing is at this URL. Someone removed the webhook, or a part of the URL is wrong. #{again}"
+    no_channel = "Slack answered 404 Not Found. The channel of this webhook does not exist any more. #{other.upcase_first}"
+    {
+      **%w[ no_service no_service_id no_active_hooks no_team ].to_h { [ [ 404, it ], gone ] },
+      **%w[ channel_not_found user_not_found ].to_h { [ [ 404, it ], no_channel ] },
+      [ 403, "invalid_token" ] => "Slack answered 403 Forbidden. The last part of this URL is wrong or does not work any more. #{again}",
+      [ 302, "" ] => "Slack answered 302 Found. This URL is not complete. #{again}",
+      [ 410, "channel_is_archived" ] => "Slack answered 410 Gone. The channel of this webhook is archived. Unarchive the channel in Slack, or #{other}",
+      [ 403, "posting_to_general_channel_denied" ] => "Slack answered 403 Forbidden. The person who made this webhook is not allowed to post in this channel. Ask an admin of your Slack workspace, or #{other}",
+      [ 403, "action_prohibited" ] => "Slack answered 403 Forbidden. An admin of your Slack workspace does not allow this webhook to post. Ask the admin to allow it.",
+      [ 403, "team_disabled" ] => "Slack answered 403 Forbidden. This Slack workspace is not active any more. Use a webhook from another workspace.",
+      [ 400, "invalid_payload" ] => "Slack answered 400 Bad Request. It does not take this message."
+    }.each { |(code, body), words| assert_equal words, build("Slack").explain(code, body), body }
+  end
+
   test "Discord says in words what its answers mean" do
     {
       [ 404, '{"message":"Unknown Webhook","code":10015}' ] => "Discord answered 404 Not Found. Someone deleted this webhook or its channel. Make a new webhook.",

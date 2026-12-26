@@ -58,6 +58,9 @@ class Destination < ApplicationRecord
     answer.error || explain(answer.response_code, answer.response_body)
   end
 
+  # Whether the words for a refusal say how to repair it, so nothing more general has to follow them.
+  def says_repair?(answer) = false
+
   # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
   def signed? = false
 
