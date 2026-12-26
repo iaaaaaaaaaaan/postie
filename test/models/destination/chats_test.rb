@@ -186,10 +186,33 @@ class Destination::ChatsTest < ActiveSupport::TestCase
   test "postie waits as long as a chat asks, also when only the body says it" do
     limited = ->(headers, body) { ->(_) { [ 429, headers, [ body.to_json ] ] } }
 
-    assert_equal 7.seconds, send_through("Discord", &limited.({ "retry-after" => "7" }, {})).last.wait
     assert_equal 9.seconds, send_through("Telegram", &limited.({}, { ok: false, parameters: { retry_after: 9 } })).last.wait
     [ nil, "soon", -3, { a: 1 }, 3.days.to_i + 1 ].each { |wait| assert_nil send_through("Telegram", &limited.({}, { parameters: { retry_after: wait } })).last.wait, wait.inspect }
     [ [], "a", { parameters: [] }, { parameters: "a" } ].each { |body| assert_nil send_through("Telegram", &limited.({}, body)).last.wait, body.inspect }
+  end
+
+  # At the URL that Discord gives out, its header counts milliseconds until the whole limit is free again. Its body counts
+  # seconds until the next message may go.
+  test "postie waits for as many seconds as the body of Discord's answer says, whatever its header says" do
+    {
+      [ "1877", { retry_after: 0.3, global: false } ] => 1.second,
+      [ "1948", { retry_after: 1.948, global: false } ] => 2.seconds,
+      [ "64570", { retry_after: 64.57, global: true } ] => 65.seconds,
+      [ "65", { retry_after: 64.57, global: true } ] => 65.seconds
+    }.each do |(header, body), wait|
+      assert_equal wait, wait_for_discord(header, { message: "You are being rate limited.", **body }.to_json), body.inspect
+    end
+  end
+
+  test "an answer of Discord without a number of seconds leaves the wait to postie, and Cloudflare in front of it says it in its header" do
+    [ "", "{}", "[]", *%w[ null "soon" -3 {} 1e400 259201 ].map { %({"retry_after":#{it}}) } ].each do |body|
+      assert_nil wait_for_discord("1877", body), body
+    end
+
+    { "text/html; charset=UTF-8" => "<!DOCTYPE html><title>Access denied</title>", "text/plain" => "error code: 1015" }.each do |type, body|
+      assert_equal 30.minutes, wait_for_discord("1800", body, type:), type
+      assert_nil wait_for_discord(nil, body, type:), type
+    end
   end
 
   # ---------- threads ----------
@@ -232,6 +255,10 @@ class Destination::ChatsTest < ActiveSupport::TestCase
 
     def payload = { "text" => "Hello" }
     def hello(conversation: nil) = Destination::Message.new(id: "postie-7", payload:, event: events(:push), conversation:)
+
+    def wait_for_discord(header, body, type: "application/json")
+      send_through("Discord") { [ 429, { "content-type" => type, "retry-after" => header }.compact, [ body ] ] }.last.wait
+    end
 
     # One message through a kind to an endpoint on this machine: the request that came, and the outcome.
     def send_through(kind, path: "/a/secretkey1", conversation: nil, &answer)

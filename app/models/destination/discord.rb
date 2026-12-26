@@ -1,8 +1,8 @@
 # A webhook of Discord, which posts to the one channel it was made for.
 # https://docs.discord.com/developers/resources/webhook#execute-webhook
 #
-# Discord counts the requests of each webhook, and tells its limit only in its answers: a 429 says in Retry-After
-# how long to wait. https://docs.discord.com/developers/topics/rate-limits
+# Discord counts the requests of each webhook, and tells its limit only in its answers: a 429 says how long to wait.
+# https://docs.discord.com/developers/topics/rate-limits
 class Destination::Discord < Destination
   include IncomingWebhook
 
@@ -19,6 +19,15 @@ class Destination::Discord < Destination
   private
     # Without wait, Discord answers before it keeps the message, and says nothing when it does not.
     def uri_for(message) = uri_with(wait: true)
+
+    # The body counts in seconds. Retry-After counts in milliseconds when the URL names no version of the API, and the URL
+    # that Discord gives out names none. Cloudflare, in front of Discord, answers with a text and a Retry-After in seconds.
+    def wait_for(response, body)
+      return super if response.main_type == "text"
+
+      wait = value_in(body, "retry_after")
+      seconds(wait.ceil.to_s) if wait.is_a?(Numeric) && wait.finite?
+    end
 
     def meaning(code, body)
       case value_in(body, "code")
