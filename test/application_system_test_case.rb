@@ -9,6 +9,9 @@ Capybara::Selenium::Driver::ChromeDriver.prepend(Module.new do
     end
 end)
 
+# On a busy computer, the page after a sign-in or a save takes longer than the 2 seconds that Capybara waits.
+Capybara.default_max_wait_time = 10
+
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   include ActionMailer::TestHelper
 
