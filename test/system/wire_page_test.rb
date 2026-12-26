@@ -102,13 +102,24 @@ class WirePageTest < ApplicationSystemTestCase
       })
       setInterval(() => Turbo.renderStreamMessage('<turbo-stream action="refresh"></turbo-stream>'), 200)
     JS
-    assert_title "Read 3", wait: CATCH_UP
+    assert_title "Read 4", wait: 2 * CATCH_UP
 
     reads = page.evaluate_script("reads")
-    before, after = reads.pluck("asked").each_cons(2).map { |asked, again| (again - asked).ceil }
-    assert_operator before, :>=, 1000
-    longest = 5 * (reads.first["came"] - reads.first["asked"]) + 2500 # A busy computer can stop for 2 s.
+    *before, after = reads.pluck("asked").each_cons(2).map { |asked, again| (again - asked).ceil }
+    assert_operator before.min, :>=, 1000
+    longest = 5 * reads.first(2).map { it["came"] - it["asked"] }.min + 2500 # A busy computer can stop for 2 s.
     assert_includes (5 * 300)..longest, after, "five times as long as the page took to load"
+  end
+
+  test "the page holds no news back because it was slow to load once" do
+    sign_in_as users(:one)
+    visit root_path
+    arrives "before"
+
+    slow_down 2500
+    arrives "slowly"
+    slow_down 0
+    arrives "after"
   end
 
   test "the page does not read itself again while a person leaves it, and is busy only then" do
@@ -140,18 +151,23 @@ class WirePageTest < ApplicationSystemTestCase
     assert_filters range: "hour"
   end
 
-  test "the page goes on after a form that did not arrive" do
+  test "the page goes on after a form that did not arrive, with the news that it was about to show" do
     sign_in_as users(:one)
     visit root_path
-    page.execute_script "document.addEventListener('turbo:submit-end', () => document.title = 'Over')"
-    cdp "Network.enable"
+    read_again
+    page.execute_script <<~JS
+      document.addEventListener("turbo:visit", () => document.title = "On its way")
+      document.addEventListener("turbo:submit-end", () => window.over = true)
+    JS
+    slow_down 2500
     cdp "Network.setBlockedURLs", urls: [ "*range=hour*" ]
-    find("[aria-label='How far back']").select "Last hour"
-    assert_title "Over"
 
     receive_event(@github, body: '{"note":"after"}')
+    assert_title "On its way", wait: CATCH_UP
+    find("[aria-label='How far back']").select "Last hour"
 
     assert_selector ".line", text: "after", wait: CATCH_UP
+    assert page.evaluate_script("over")
   end
 
   { "before the first one leaves" => false, "while the first one is on its way" => true }.each do |moment, on_its_way|

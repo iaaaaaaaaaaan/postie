@@ -21,6 +21,7 @@ export default class extends Controller {
   connect() {
     this.timer = this.started = null
     this.pause = SHORTEST
+    this.took = 0
     this.top = 0
     this.clock = setInterval(() => this.ask(), MINUTE)
 
@@ -68,8 +69,9 @@ export default class extends Controller {
     this.refreshing = false
   }
 
-  // A visit of the person comes first, and cancels one of this page. Nobody waits for one of this page, so it takes back
-  // what Turbo says for each visit, that the page is busy. A screen reader can skip a busy page.
+  // A visit of the person comes first, and cancels one of this page. The page asks again, because a form can end without a new
+  // page. Nobody waits for a visit of this page, so it takes back what Turbo says for each one, that the page is busy. A screen
+  // reader can skip a busy page.
   leave(event) {
     if (event.type === "turbo:submit-start") this.press(event)
     this.extending = this.hasOlderTarget && event.detail.url === this.olderTarget.href
@@ -77,18 +79,22 @@ export default class extends Controller {
     if (this.refreshing) {
       document.documentElement.removeAttribute("aria-busy")
     } else {
+      if (this.started) this.ask()
       this.started = null
     }
   }
 
   // Turbo forgets the place of a page with each visit, also with one of this page, and saves it only when the page
   // scrolls. Without this, Back leads to the top.
-  // A page that takes long to make is asked for less often.
+  // A page that takes long to load twice in a row is asked for less often. Once can be chance, and must not hold back what
+  // happens next.
   arrive() {
     dispatchEvent(new Event("scroll"))
     if (!this.started) return
 
-    this.pause = Math.min(Math.max(5 * (performance.now() - this.started), SHORTEST), LONGEST)
+    const took = performance.now() - this.started
+    this.pause = Math.min(Math.max(5 * Math.min(took, this.took), SHORTEST), LONGEST)
+    this.took = took
     this.started = null
   }
 

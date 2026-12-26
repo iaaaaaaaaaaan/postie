@@ -69,14 +69,15 @@ module DesignAudit
       { name: "prefers-color-scheme", value: scheme },
       { name: "prefers-reduced-motion", value: "reduce" }
     ]
+    cdp "Emulation.setScrollbarsHidden", hidden: true # first, because a page that is laid out keeps the room of its scroll bars
     cdp "Emulation.setDeviceMetricsOverride", width:, height: 900, deviceScaleFactor: 1, mobile: touch
-    cdp "Emulation.setScrollbarsHidden", hidden: true
     cdp "Emulation.setTouchEmulationEnabled", enabled: touch
     cdp "Emulation.setScriptExecutionDisabled", value: !javascript
   end
 
   def stop_emulating
     cdp "Emulation.setEmulatedMedia", features: []
+    cdp "Emulation.setScrollbarsHidden", hidden: false
     cdp "Emulation.clearDeviceMetricsOverride"
     cdp "Emulation.setTouchEmulationEnabled", enabled: false
     cdp "Emulation.setScriptExecutionDisabled", value: false
