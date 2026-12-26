@@ -147,19 +147,17 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_equal "1", evaluate_script("sessionStorage.presses"), "a press of its own counts at once"
   end
 
-  test "a person whose sender cannot reach postie pastes its command anywhere on the page, and has a first event" do
+  test "a person whose sender cannot reach postie pastes a body anywhere on the page, and has a first event" do
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
-    command = find(".code-block", text: "Or try it from a terminal").find("code").text
-
     paste "Deploy is done"
-    assert_selector "#paste_text_error", text: "That is neither JSON nor a curl command."
+    assert_selector "#paste_text_error", text: "That is not JSON."
     read_again
-    assert_selector "#paste_text_error", text: "That is neither JSON nor a curl command."
-    assert_field "Or paste a JSON body or a curl command", with: "Deploy is done", focused: true
+    assert_selector "#paste_text_error", text: "That is not JSON."
+    assert_field "Or paste JSON", with: "Deploy is done", focused: true
     assert_empty Event.all
 
-    paste command
+    paste %({"hello":"postie"})
     assert_selector "h1", text: "Where should it go?"
     assert_no_selector "#paste"
     assert_equal({ "hello" => "postie" }, Event.sole.payload)
@@ -181,7 +179,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
   test "a paste goes to the source that the waiting wire shows, also after another one comes" do
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
-    fill_in "Or paste a JSON body or a curl command", with: "Deploy is done"
+    fill_in "Or paste JSON", with: "Deploy is done"
     click_on "Make it an event"
     assert_selector "#paste_text_error"
 

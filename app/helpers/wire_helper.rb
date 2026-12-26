@@ -59,7 +59,7 @@ module WireHelper
     safe_join([ "Listening for the first webhook", *([ " from ", tag.strong(source.name) ] if named) ])
   end
 
-  # The log has that change just before the event, by postie for a webhook, and by the person for what one pasted.
+  # The log has that change just before the event, by postie.
   def named_by_first_event?(source)
     first = source.events.order(:id).pick(:created_at)
     first.present? && Change.updated.at(source.change_place).exists?(created_at: 1.second.before(first)..first)

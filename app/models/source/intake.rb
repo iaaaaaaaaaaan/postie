@@ -30,21 +30,15 @@ module Source::Intake
     checker ? checker.signature.sign(webhook, forged ? checker.signature.new_secret : signing_secret) : webhook
   end
 
-  # Makes an event of what a person pasted, as it makes one of a webhook: a JSON body, or what a curl command sends. One
-  # without a signature gets the signature of the source, as a sample does. postie keeps no paste that it refuses, and
-  # answers no check of the URL with it. Returns the Event, or a Refusal that says why there is none.
+  # Makes an event of a JSON body that a person pasted, as it makes one of a webhook, with the signature of the source, as a
+  # sample has. postie keeps no paste that it refuses. Returns the Event, or a Refusal that says why there is none.
   def paste(text, by:)
     case Webhook::Paste.read(text)
     in Webhook::Unreadable(status:, reason:)
       Refusal.new(status, reason)
     in webhook
-      webhook = checker.signature.sign(webhook, signing_secret) if checker && webhook.headers[checker.signature.header].nil?
-
-      if kind = checked_by(webhook)
-        Refusal.new(400, "That is #{kind.title}'s check of the URL. postie answers it when #{kind.title} sends it, and makes no event of it.")
-      else
-        refusal_of(webhook) || transaction { accept webhook, pasted_by: by }
-      end
+      webhook = checker.signature.sign(webhook, signing_secret) if checker
+      transaction { accept webhook, pasted_by: by }
     end
   end
 
@@ -99,7 +93,7 @@ module Source::Intake
     # The webhook lets go of the fields of its body before the event is stored, which takes a while for a large one. The id is
     # that of the sender whose signature it has, because the headers that name another one are not signed.
     def accept(webhook, refused_at: nil, pasted_by: nil)
-      settle_kind webhook unless webhook.sample?
+      settle_kind webhook unless webhook.sample? || pasted_by
       kind = Source::Kind.of(webhook)
       attributes = {
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
@@ -140,9 +134,9 @@ module Source::Intake
       end
     end
 
-    # A person need not say what sends to their first source. The first webhook that it accepts does, unless postie made it. The lock makes a second
-    # one at the same time wait, and then it finds no source without a kind. This copy stays as it was when it let the
-    # webhook in.
+    # A person need not say what sends to their first source. The first webhook that it accepts does, unless postie made it or a
+    # person pasted it. The lock makes a second one at the same time wait, and then it finds no source without a kind. This copy
+    # stays as it was when it let the webhook in.
     def settle_kind(webhook)
       return if kind
 

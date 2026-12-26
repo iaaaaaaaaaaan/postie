@@ -29,7 +29,7 @@ module StandardWebhooks
     end
 
     def sign(webhook, secret)
-      webhook.with_headers headers(id: webhook.headers["webhook-id"] || new_id, body: webhook.body, secret:)
+      webhook.with_headers headers(id: new_id, body: webhook.body, secret:)
     end
 
     def new_id = "msg_#{SecureRandom.base58(27)}"

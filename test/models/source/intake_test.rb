@@ -90,12 +90,6 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ "msg_1", first.id ], [ again.sender_id, again.repeat_of_id ]
   end
 
-  test "a paste keeps its webhook-id when postie signs it" do
-    source = sources(:shop).tap { it.update!(signature_check: "generic") }
-
-    assert_equal "msg_7", source.paste("curl https://postie.example.com -H 'webhook-id: msg_7' --json '{}'", by: users(:one)).sender_id
-  end
-
   test "a webhook that nobody signs is a repeat too, by its webhook-id" do
     first, again = Array.new(2) { sources(:shop).receive(Webhook.new(headers: { "webhook-id" => "msg_1" }, body: "{}")) }
 
