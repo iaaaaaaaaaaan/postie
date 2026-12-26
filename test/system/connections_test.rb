@@ -1215,7 +1215,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys [ command_key, "a" ]
     assert_not_equal plain, background_of(".flow-send .flow-text")
     send_keys "N"
-    assert_equal [ [ "N" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "N" ], 0 ], [ message_texts, message_pills.size ]
     assert_equal plain, background_of(".flow-send .flow-text")
     row = find(".flow-send .flow-text")
     row.click(x: row.evaluate_script("this.clientWidth") / 2 - 8, y: row.evaluate_script("this.clientHeight") / 2 - 8)
@@ -1230,7 +1230,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal [ "N" ], message_texts
     # All is selected again after an undo, as in any text.
     send_keys [ command_key, "z" ], "M"
-    assert_equal [ [ "M" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "M" ], 0 ], [ message_texts, message_pills.size ]
     send_keys [ command_key, "z" ]
     assert_selector ".flow-send .flow-pill", count: 2
 
@@ -1264,7 +1264,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal [ "A ", "N" ], message_texts
     # The new field ended the undo.
     click_on "Back to your draft"
-    assert_equal [ [ "Push by " ], 1 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "Push by " ], 1 ], [ message_texts, message_pills.size ]
 
     all(".flow-gap").last.click
     send_keys [ command_key, "a" ], :enter, "New"
@@ -1274,15 +1274,15 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :backspace
     assert_equal [], message_texts
     send_keys [ command_key, "z" ]
-    assert_equal [ [ "\nNew" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "\nNew" ], 0 ], [ message_texts, message_pills.size ]
     send_keys [ command_key, :shift, "z" ]
-    assert_equal [ [], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [], 0 ], [ message_texts, message_pills.size ]
   end
 
   test "an undo tells the old message from the new one when the user typed the same in both" do
     record_events
     connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
-    message = -> { [ message_texts, all(".flow-send .flow-pill").size ] }
+    message = -> { [ message_texts, message_pills.size ] }
     back, again = [ command_key, "z" ], [ command_key, :shift, "z" ]
     sign_in_as users(:one)
 
@@ -2394,6 +2394,9 @@ class ConnectionsTest < ApplicationSystemTestCase
     def message_texts
       JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 0, "fields", "text").filter_map { it["text"] }
     end
+
+    # A message can have no fields, so this does not wait for one.
+    def message_pills = all(".flow-send .flow-pill", wait: 0)
 
     def scroll_flow(to)
       execute_script "document.querySelector('.flow').scrollTop = arguments[0]", to
