@@ -1343,7 +1343,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   end
 
   test "a person writes a line for each item of a list, and shapes what stands in it" do
-    commits = [ { id: "6dcb09b5b57875f3", author: { username: "mina" } }, { id: "a1b2c3d4e5f60718", author: {} } ]
+    commits = [ { id: "6dcb09b5b57875f3", message: "Round prices", author: { username: "mina" } }, { id: "a1b2c3d4e5f60718", message: "Sell out\n\nAn item can end.", author: {} } ]
     sources(:github).events.create!(headers: {}, body: { commits: }.to_json)
     connection = connect_github(sending("Pushed", { path: "body.commits" }))
     sign_in_as users(:one)
@@ -1351,14 +1351,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit edit_connection_path(connection)
     find(".flow-pill", text: "2 items").click
     find(".menu-item", text: "For each item, one line").click
-    click_on "+ Item field"
+    click_on "Add a field of each item"
     find(".menu-item[data-field=id]").click
     send_keys " by "
-    click_on "+ Item field"
+    click_on "Add a field of each item"
     find(".menu-item[data-field='author.username']").click
     assert_selector ".output-message-body", exact_text: "Pushed\n6dcb09b5b57875f3 by mina\na1b2c3d4e5f60718 by "
 
-    find("[aria-label='Between lines']").select "comma"
+    select "comma", from: "joined by"
     { "6dcb09b5b57875f3" => [ "First 7 characters", "Characters", 4 ], "mina" => [ "If empty, use…", "Text if empty", "someone" ] }.each do |value, (format, setting, to)|
       find(".flow-pill", text: value).click
       find(".menu-item", text: format).click
@@ -1366,6 +1366,50 @@ class ConnectionsTest < ApplicationSystemTestCase
       send_keys :escape
     end
     assert_selector ".output-message-body", exact_text: "Pushed\n6dcb by mina, a1b2 by someone"
+  end
+
+  test "a person writes the first lines of a long list, as many as they want" do
+    commits = [ "Round prices", "Sell out\n\nAn item can end.", *(3..12).map { "Commit #{it}" } ].map { { id: "6dcb09b5b57875f3", message: it } }
+    sources(:github).events.create!(headers: {}, body: { commits: }.to_json)
+    connection = connect_github(sending({ path: "body.commits" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-pill", text: "12 items").click
+    find(".menu-item", text: "For each item, one line").click
+    { "id" => false, "message" => true }.each do |field, lines|
+      click_on "Add a field of each item"
+      find(".menu-item[data-field=#{field}]").click
+      all(".flow-each .flow-pill").last.click
+      assert_selector ".menu-item", text: "UPPER CASE"
+      assert_selector ".menu-item", text: "First line", count: lines ? 1 : 0
+      lines ? find(".menu-item", text: "First line").click : click_on("Remove this pill")
+      send_keys :escape
+    end
+    assert_selector ".output-message-body", exact_text: [ "Round prices", "Sell out", *(3..10).map { "Commit #{it}" }, "…and 2 more" ].join("\n")
+
+    fill_in "at most", with: "2"
+    assert_selector ".output-message-body", exact_text: "Round prices\nSell out\n…and 10 more"
+    fill_in "at most", with: "0"
+    assert_selector ".flow-send .field-error", text: "takes a whole number from 1"
+    find_field("at most").send_keys :backspace
+    assert_selector ".output-message-body", exact_text: [ "Round prices", "Sell out", *(3..12).map { "Commit #{it}" } ].join("\n")
+  end
+
+  test "an endpoint gets every item of a list, until a person says how many" do
+    sources(:github).events.create!(headers: {}, body: { items: (1..11).to_a }.to_json)
+    connection = Connection.create!(source: sources(:github), destination: forward(url: "https://api.example.com/hooks"),
+      transform: { mode: "visual", steps: [ { id: "s1", type: "send", fields: { body: [ { t: "value", value: { path: "body.items", fns: [] } } ] } } ] })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-pill", text: "11 items").click
+    find(".menu-item", text: "For each item, one line").click
+    select "comma", from: "joined by"
+    click_on "Add a field of each item"
+    find(".menu-item", text: "the item itself").click
+    assert_field "at most", with: ""
+    assert_text (1..11).to_a.join(", ")
   end
 
   test "a person makes a field a link, and changes where it leads and what it says" do

@@ -5,8 +5,9 @@
 //   Step     = filter { id, match, rules } | route { id, cases, otherwise } | send { id, fields }
 //   Case     = { id, label, match, rules, steps: (filter | send)[] }
 //   Rule     = { value: Value, op, right? }       Value = { path, fns: Fn[] }       Text = Part[]
-//   Part     = text { text } | value { value } | token { token } | each { list, sep, parts }
+//   Part     = text { text } | value { value } | token { token } | each { list, sep, parts, most? }
 //
+// `most` is how many items an each writes. It counts the others, and without a `most` it writes them all.
 // `thread` is the path of a value, and messages with the same value belong together. The edge reads it.
 // An edge with `literal` gets the values of the event through its text helper, so typed markup can differ from theirs.
 //
@@ -112,6 +113,9 @@
     return whole.split(part).join(text(by))
   }
 
+  // The first line that says something.
+  const firstLine = (value) => text(value).trimStart().split(/[\r\n]/, 1)[0].trimEnd()
+
   // The first n characters, an emoji counting as one: cutting between the two halves of one would
   // leave text that is not Unicode.
   function first(value, n) {
@@ -152,6 +156,9 @@
     return base >= at ? `${span} ago` : `in ${span}`
   }
 
+  // What stands for the rest of a list, in a message and in a bundle.
+  const andMore = (n) => `…and ${n} more`
+
   const segments = (path) => text(path).split(".").filter((key) => key !== "")
 
   function read(value, path) {
@@ -191,6 +198,7 @@
       label: (f) => `First ${chars(f.n)} characters`,
       run: (v, f) => first(v, chars(f.n))
     },
+    line: { title: "First line", out: "text", on: [ "text" ], args: {}, run: firstLine },
     after: {
       title: "Text after", out: "text", on: [ "text" ], args: { find: "text" },
       label: (f) => `Text after "${text(f.find)}"`,
@@ -290,6 +298,7 @@
         } else if (part.t === "each") {
           if (depth >= MAX_EACH_DEPTH) return fault(step, `"For each" goes ${MAX_EACH_DEPTH} levels deep at most.`)
           if (!isText(part.sep)) return fault(step, `"For each" has no text between its lines.`)
+          if (part.most !== undefined && !(Number.isInteger(part.most) && part.most > 0)) return fault(step, `"at most" takes a whole number from 1. Leave it empty for all items.`)
           const bad = value(part.list, step, "the list of a For each") || parts(part.parts, step, depth + 1)
           if (bad) return bad
         } else {
@@ -398,9 +407,10 @@
         else {
           const items = list(evalValue(part.list, scope, ctx))
           if (item == null) rec.count(k, items.length)
+          const shown = items.slice(0, part.most), rest = items.length - shown.length
           const written = part.parts.reduce((n, p) => n + (p.t === "text" ? p.text.length : 0), part.sep.length)
-          charge(items.length * (PART_COST * (1 + part.parts.length) + written))
-          out += items.map((one, j) => render(part.parts, one, rec, k, j)).join(part.sep)
+          charge(shown.length * (PART_COST * (1 + part.parts.length) + written))
+          out += [ ...shown.map((one, j) => render(part.parts, one, rec, k, j)), ...(rest ? [ andMore(rest) ] : []) ].join(part.sep)
         }
       })
       return out
@@ -510,5 +520,5 @@
     return evalValue(v, scope, ctx)
   }
 
-  root.PostieCore = { OPS, FNS, fnOf, text, list, seconds, read, segments, testRule, validate, run, whyNothing, value }
+  root.PostieCore = { OPS, FNS, fnOf, text, list, andMore, seconds, read, segments, testRule, validate, run, whyNothing, value }
 })(globalThis)

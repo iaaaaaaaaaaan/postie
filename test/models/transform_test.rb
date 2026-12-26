@@ -216,6 +216,7 @@ class TransformTest < ActiveSupport::TestCase
     "a format postie does not know" => [ Build.send_flow(Build.value("body.text", { fn: "eval" })), '"eval" is not a format for Slack.' ],
     "a format after a Slack format" => [ Build.send_flow(Build.value("body.url", { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "upper" })), "Slack formats come last: UPPER CASE cannot follow one." ],
     "For each three deep" => [ Build.send_flow(Build.each("body.items", Build.each("items", Build.each("items", Build.value("id"))))), '"For each" goes 2 levels deep at most.' ],
+    "For each of at most no item" => [ Build.send_flow({ **Build.each("body.items", Build.value("")), most: 0 }), '"at most" takes a whole number from 1. Leave it empty for all items.' ],
     "a Slack format on the list of For each" => [
       Build.send_flow({ t: "each", list: { path: "body.url", fns: [ { fn: "link", url: { path: "body.url", fns: [] } } ] }, sep: "", parts: [ Build.value("", { fn: "replace", find: "https://example.com", with: "!channel" }) ] }),
       "Link cannot format the list of a For each."
@@ -283,6 +284,20 @@ class TransformTest < ActiveSupport::TestCase
     flow = filter_flow(op: "contains", right: "#{"a" * 99}b")
 
     assert_equal read_too_much, run_flow(flow, envelope(text: "a" * 1.megabyte))
+  end
+
+  test "First line is the first line that says something" do
+    { "Round prices" => "Round prices", "\r\n  Round prices \r\n\r\nThe total was a cent off.\r\n" => "Round prices", " \n" => "" }.each do |message, line|
+      assert_equal sent("- #{line}"), run_flow(send_flow(text("- "), value("body.message", { fn: "line" })), envelope(message:))
+    end
+  end
+
+  test "For each writes at most so many items and counts the others, however many there are" do
+    lines = ->(items) { run_flow(send_flow({ **each("body.items", text("• "), value("")), most: 2 }), envelope(items:)) }
+
+    assert_equal sent("• a\n• b\n…and 1 more"), lines.(%w[ a b c ])
+    assert_equal sent("• a\n• b"), lines.(%w[ a b ])
+    assert_equal sent("• a\n• b\n…and 199998 more"), lines.([ "a", "b", *Array.new(199_998) ])
   end
 
   test "For each counts its items, so a long list of empty items stops at the read limit" do

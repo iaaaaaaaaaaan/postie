@@ -8,7 +8,7 @@ import { passing, taking } from "editor/kinds"
 
 const { PostieCore: Core } = globalThis
 const ROOTS = [ "body", "headers", "event", "source" ]
-const FN_SHORT = { first: (f) => `first ${f.n}`, after: () => "text after", before: () => "text before", replace: () => "replace", upper: () => "upper", lower: () => "lower", count: () => "count", fallback: () => "if empty", date: () => "date" }
+const FN_SHORT = { first: (f) => `first ${f.n}`, line: () => "first line", after: () => "text after", before: () => "text before", replace: () => "replace", upper: () => "upper", lower: () => "lower", count: () => "count", fallback: () => "if empty", date: () => "date" }
 const SEPARATORS = [ [ "\n", "new line" ], [ ", ", "comma" ], [ " ", "space" ], [ "", "nothing" ] ]
 const STYLES = [ [ "datetime", "Date and time in UTC" ], [ "date", "Date only" ], [ "relative", "Relative to when postie got it" ] ]
 
@@ -339,7 +339,7 @@ export class FlowPane {
       else if (part.t === "each") row.append(this.each(parts, i, ctx))
     })
     // An empty text shows a hint, also once the user clears it.
-    const hint = ctx.item ? "Drag a field of each item here, or use + Item field" : ctx.hint || "Write the message, or drag a field here."
+    const hint = ctx.item ? "Drag a field of each item here, or add one with +" : ctx.hint || "Write the message, or drag a field here."
     const showHint = () => {
       if (parts.every((part) => part.t === "text" && part.text === "")) row.dataset.empty = hint
       else delete row.dataset.empty
@@ -500,20 +500,27 @@ export class FlowPane {
     const part = parts[i]
     const listPath = ctx.item ? ctx.path + (part.list.path ? "." + norm(part.list.path) : "") : norm(part.list.path)
     const key = `${ctx.key}.${i}`
-    const firstItem = (e) => Core.list(this.valueFor(part.list, ctx.scope(e), e))[0]
+    const items = (e) => Core.list(this.valueFor(part.list, ctx.scope(e), e)), firstItem = (e) => items(e)[0]
     const n = h("span", { class: "note" })
     this.reg.eachCounts.push({ element: n, list: part.list, scope: ctx.scope, step: ctx.step })
     return h("div", { class: "flow-each", "data-each": key },
       h("div", { class: "flow-each-head" },
         h("span", { class: "flow-each-title", text: "For each" }),
         this.pill(part.list, { ...ctx, where: "list", path: listPath, parts, index: i }), n,
-        h("span", { class: "note", text: "one line, joined by" }),
-        selectField({ "aria-label": "Between lines", onchange: (e) => { part.sep = e.target.value; this.editor.changed() } },
-          SEPARATORS.map(([ value, label ]) => h("option", { value, selected: part.sep === value, text: label }))),
-        h("span", { class: "flow-spacer" }),
-        button("+ Item field", { onclick: (e) => this.openFieldPicker(e.currentTarget, { title: "Add a field of each item", item: firstItem, step: ctx.step, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
-        iconButton("close", "Stop repeating", { onclick: () => this.removePart(parts, i, ctx.key) })),
-      this.textRow(part.parts, { key, step: ctx.step, scope: firstItem, item: true, path: listPath + ".*", listPath }))
+        this.headTools(iconButton("plus", "Add a field of each item", { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: "Add a field of each item", item: firstItem, step: ctx.step, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
+          iconButton("close", "Stop repeating", { onclick: () => this.removePart(parts, i, ctx.key) }))),
+      h("div", { class: "flow-each-head" },
+        h("label", { class: "flow-each-setting" }, h("span", { class: "note", text: "at most" }), textField({ type: "number", min: "1", value: part.most ?? "", placeholder: "all", oninput: (e) => this.setMost(part, e.target) })),
+        h("label", { class: "flow-each-setting" }, h("span", { class: "note", text: "joined by" }), selectField({ onchange: (e) => { part.sep = e.target.value; this.editor.changed() } },
+          SEPARATORS.map(([ value, label ]) => h("option", { value, selected: part.sep === value, text: label }))))),
+      this.textRow(part.parts, { key, step: ctx.step, scope: firstItem, items, item: true, path: listPath + ".*", listPath }))
+  }
+
+  // What is not a number leaves the box without a value, but not empty. It goes in as 0, which the flow refuses.
+  setMost(part, box) {
+    if (box.value || box.validity.badInput) part.most = Number(box.value)
+    else delete part.most
+    this.editor.changed()
   }
 
   // ---------- the caret ----------
@@ -743,7 +750,7 @@ export class FlowPane {
     }, { focus: anchor.matches(":focus-visible") })
   }
 
-  // A searchable list of fields with their values, for "+ Rule", "+ Field" and "+ Item field".
+  // A searchable list of fields with their values, for "+ Rule" and what adds a field to a text.
   openFieldPicker(anchor, options) {
     let query = ""
     this.editor.popover.open(anchor, options.title, () => {
@@ -806,6 +813,7 @@ export class FlowPane {
       if (type === "list") add("Count", { fn: "count" }, "Format")
       if (type === "text" || type === "number") add("First 7 characters", { fn: "first", n: 7 }, "Format")
       if (type === "text") {
+        if (this.hasLines({ path: value.path, fns: plain }, ctx)) add("First line", { fn: "line" }, "Format")
         const prefix = this.sharedPrefix(sample, { path: value.path, fns: plain }, ctx)
         add(prefix ? `Text after "${prefix}"` : "Text after…", { fn: "after", find: prefix }, "Format")
         add("Text before the first space", { fn: "before", find: " " }, "Format")
@@ -830,11 +838,16 @@ export class FlowPane {
       if (ctx.where === "text" && type === "list") {
         out.push(h("p", { class: "label", text: "List" }))
         out.push(menuRow({ "data-fn": "each", onclick: () => { this.editor.popover.close(); this.toEach(ctx) } },
-          h("span", { text: "For each item, one line" }), h("span", { class: "flow-result flow-kind-list", text: `${Core.list(result(value.fns)).length} lines` })))
+          h("span", { text: "For each item, one line" }), h("span", { class: "flow-result flow-kind-list", text: current.text })))
       }
       if (ctx.where === "text" || ctx.where === "item") out.push(h("hr"), menuRow({ onclick: () => { this.editor.popover.close(); this.removePart(ctx.parts, ctx.index, ctx.key) } }, "Remove this pill"))
       return out
     }, { focus: anchor.matches(":focus-visible") })
+  }
+
+  // Whether the value has several lines in any recent event, and in any item of its list.
+  hasLines(value, { scope, items = (e) => [ scope(e) ] }) {
+    return this.state.events.some((e) => items(e).some((item) => /[\r\n]/.test(Core.text(this.valueFor(value, item, e)))))
   }
 
   // "Text after" offers the longest start, up to a "/", that at least half of the recent values
@@ -884,10 +897,11 @@ export class FlowPane {
     return all.sort((a, b) => rank(a) - rank(b) || a.length - b.length)
   }
 
-  // A list pill becomes "For each item, one line" on a line of its own.
+  // A list pill becomes "For each item, one line" on a line of its own. A person reads the first items of a long list, and
+  // what takes no bundle has a program that reads them all.
   toEach(ctx) {
     const { parts, index: i } = ctx
-    parts[i] = { t: "each", list: parts[i].value, sep: "\n", parts: [ { t: "text", text: "" } ] }
+    parts[i] = { t: "each", list: parts[i].value, sep: "\n", ...(this.destination.bundle.cannot ? {} : { most: 10 }), parts: [ { t: "text", text: "" } ] }
     const before = parts.slice(0, i).some((part) => part.t !== "text" || part.text !== "")
     if (before && parts[i - 1].t === "text" && !parts[i - 1].text.endsWith("\n")) parts[i - 1].text += "\n"
     this.editor.inputPane.expandTo(ctx.path)

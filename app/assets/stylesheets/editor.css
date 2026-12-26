@@ -385,10 +385,6 @@
     color: var(--color-accent-text);
   }
 
-  .flow-spacer {
-    flex: 1;
-  }
-
   /* A note in a header gives way to the buttons after it. */
   .flow-head > .note {
     flex: 1 1 var(--space-96);
@@ -992,6 +988,12 @@
 
   .flow-each-title {
     font-weight: 600;
+  }
+
+  .flow-each-setting {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-item);
   }
 
   /* ---------- Output ---------- */

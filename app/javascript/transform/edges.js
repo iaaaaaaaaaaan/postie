@@ -11,7 +11,7 @@
 (function (root) {
   "use strict"
 
-  const { text, seconds, segments, read, run, validate: coreValidate } = root.PostieCore
+  const { text, andMore, seconds, segments, read, run, validate: coreValidate } = root.PostieCore
   const RichText = root.PostieRichText, { MOST, say, utc } = RichText
   const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
   const web = (url) => /^https?:\/\//i.test(url)
@@ -745,7 +745,7 @@
       const rows = [
         ...(heading ? [] : [ [ say(`${title}:`) ] ]),
         ...listed.map((one) => [ say("• "), ...one ]),
-        ...(rest.length ? [ [ say(`…and ${rest.length} more`), ...RichText.mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
+        ...(rest.length ? [ [ say(andMore(rest.length)), ...RichText.mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
       ]
       const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading ? [ title ] : [])
       if (size <= most || count === 0) return { payload, shown }

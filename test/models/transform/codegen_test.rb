@@ -2,11 +2,11 @@ require "test_helper"
 
 # A flow and the code that it becomes send the same for every event.
 class Transform::CodegenTest < ActiveSupport::TestCase
-  TEXTS = [ "", "opened", "a,b", "5", "true", "Fix `a` ${b} \\ \"c\" 'd'\n<!here> & é 🎉👩‍👩‍👧", "2026-12-11T09:30:00+0900", "2026-12-11", "{\"a\":1}", "🎉🎉🎉🎉", "Infinity", "https://example.com/a?b=1" ]
+  TEXTS = [ "", "opened", "a,b", "5", "true", "Fix `a` ${b} \\ \"c\" 'd'\n<!here> & é 🎉👩‍👩‍👧", " \r\n Fix the total \r\n\nIt was a cent off.", "2026-12-11T09:30:00+0900", "2026-12-11", "{\"a\":1}", "🎉🎉🎉🎉", "Infinity", "https://example.com/a?b=1" ]
   VALUES = [ *TEXTS, 0, 5, -1.5, 1_781_000_000, 1_781_000_000_000, 1e400, true, false, nil, [], {}, [ "a", "5", 5, nil ], [ { "name" => "x", "url" => "https://example.com/1", "tags" => [ "t", "🎉" ] }, "opened", nil ], { "name" => "o", "0" => "zero", "length" => 9 } ]
   PATHS = [ "body", "body.a", "body.b", "body.list", "body.list.0", "body.list.0.name", "body.a.length", "body.constructor.name", "body.a b", "headers.x-kind", "event.id", "event.received_at", "source.name", "nothing.here", "" ]
   FORMATS = [
-    { fn: "first", n: 3 }, { fn: "first", n: "0" }, { fn: "after", find: "e" }, { fn: "after", find: "" }, { fn: "before", find: "`" }, { fn: "replace", find: "e", with: "$&\\" }, { fn: "replace", find: "", with: "a" },
+    { fn: "first", n: 3 }, { fn: "first", n: "0" }, { fn: "line" }, { fn: "after", find: "e" }, { fn: "after", find: "" }, { fn: "before", find: "`" }, { fn: "replace", find: "e", with: "$&\\" }, { fn: "replace", find: "", with: "a" },
     { fn: "upper" }, { fn: "lower" }, { fn: "count" }, { fn: "fallback", value: "none" }, { fn: "fallback", value: "" }, { fn: "date", style: "datetime" }, { fn: "date", style: "date" }, { fn: "date", style: "relative" }
   ]
   LINK_FORMATS = [ { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "link", url: { path: "url", fns: [ { fn: "lower" } ] }, text: "View \"it\"" } ]
@@ -143,7 +143,7 @@ class Transform::CodegenTest < ActiveSupport::TestCase
           case random.rand(depth < 2 ? 4 : 3)
           when 0 then { t: "text", text: TEXTS.sample(random:) }
           when 1, 2 then { t: "value", value: value.call(paths, true) }
-          else { t: "each", list: value.call(depth.zero? ? PATHS : [ "", "tags", "name" ], false), sep: [ "\n", ", ", "" ].sample(random:), parts: parts.call([ "", "name", "url", "tags", "0" ], depth + 1) }
+          else { t: "each", list: value.call(depth.zero? ? PATHS : [ "", "tags", "name" ], false), sep: [ "\n", ", ", "" ].sample(random:), most: [ nil, 1, 3 ].sample(random:), parts: parts.call([ "", "name", "url", "tags", "0" ], depth + 1) }.compact
           end
         end.then { |list| kind == "slack" && depth.zero? && random.rand(4).zero? ? list << { t: "token", token: "here" } : list }
       end
