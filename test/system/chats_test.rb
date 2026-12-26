@@ -73,14 +73,14 @@ class ChatsTest < ApplicationSystemTestCase
     check "Bundle a burst"
     assert_text "go to eng one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
     within(".bursts") do
-      assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• push by.*\n• pull_request by .*jun.*\n• pull_request by .*\z/
+      assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• octocat pushed.*\n• jun opened pull request.*\n• mina closed pull request.*\z/
       assert_selector ".output-mention", exact_text: "@80351110224678912", count: 3
     end
 
     select "team", from: "Destination"
     within(".bursts") do
       assert_selector ".output-subject", exact_text: "3 events from github in 1 min"
-      assert_selector ".output-message-body", text: /\A• push by.*\n• pull_request by jun.*\n• pull_request by mina.*\z/
+      assert_selector ".output-message-body", text: /\A• octocat pushed.*\n• jun opened pull request.*\n• mina closed pull request.*\z/
     end
     click_on "Create connection"
     assert_text "github is connected to team"
@@ -127,16 +127,17 @@ class ChatsTest < ApplicationSystemTestCase
     select "team", from: "Destination"
     select "github", from: "Source"
     add_field "subject", "pull_request.title"
+    add_field "text", "sender.login"
     assert_selector ".output-subject", exact_text: LONG_TITLE.squish.truncate(200, omission: "…")
-    mention = "pull_request by mina in acme/site"
-    assert_selector ".output-message-body", text: mention
+    closed = /mina closed pull request #45: .* · acme\/sitemina\z/
+    assert_selector ".output-message-body", text: closed
 
     select "alerts", from: "Destination"
-    assert_selector ".output-message-body", text: /\A#{Regexp.escape(LONG_TITLE.squish)}\s+#{mention}\z/
+    assert_selector ".output-message-body", text: /\A#{Regexp.escape(LONG_TITLE.squish)}\s+#{closed}/
     assert_selector ".output-payload", text: "Fix \\\\<!here> \\\\@everyone \\\\*all\\\\*"
-    all(".editor-event", minimum: 2)[1].click
+    all(".editor-event[data-event]", minimum: 2)[1].click
     assert_selector ".output-status", text: /post this to Discord\. Discord takes at most 2,000 characters, so the end is cut\. The whole message has 2,\d{3}\.\z/
-    all(".editor-event")[0].click
+    all(".editor-event[data-event]")[0].click
     select "deploys", from: "Destination"
     assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
   end
@@ -145,11 +146,11 @@ class ChatsTest < ApplicationSystemTestCase
     def discord(name) = Destination::Discord.create!(name:, webhook_url: "https://discord.com/api/webhooks/1/a")
 
     def pull_request(action, number, login)
-      { action:, number:, pull_request: { title: LONG_TITLE, html_url: "https://example.com/#{number}" }, sender: { login: }, repository: { full_name: "acme/site" } }
+      { action:, number:, pull_request: { number:, title: LONG_TITLE, html_url: "https://example.com/#{number}" }, sender: { login: }, repository: { full_name: "acme/site" } }
     end
 
     def record(*bodies)
-      bodies.each { |body| sources(:github).events.create!(headers: { "content-type" => "application/json", "x-github-event" => "pull_request" }, body: body.to_json) }
+      bodies.each { |body| sources(:github).receive(Webhook.new(headers: { "content-type" => "application/json", "x-github-event" => "pull_request" }, body: body.to_json)) }
     end
 
     def mention(id)

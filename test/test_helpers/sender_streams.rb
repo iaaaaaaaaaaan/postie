@@ -40,8 +40,9 @@ module SenderStreams
     last = Time.current - 1.minute
 
     Event.insert_all!(webhooks.each_with_index.map { |(headers, payload), n|
-      at = last - (size - 1 - n) * every
-      { source_id: source.id, headers: { "content-type" => "application/json", **headers }, body: payload.to_json, created_at: at, updated_at: at }
+      at, webhook = last - (size - 1 - n) * every, Webhook.new(headers: { "content-type" => "application/json", **headers }, body: payload.to_json)
+      kind = Source::Kind.of(webhook)
+      { source_id: source.id, headers: webhook.headers, body: webhook.body, topic: kind.topic(webhook), **kind.tells(webhook), created_at: at, updated_at: at }
     }).pluck("id")
   end
 end

@@ -12,7 +12,7 @@ class Sources::EventsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal hook_url(source.token), response.parsed_body["hook_url"]
-    assert_equal [ [ "issues · opened", [ newest, asked ], newest.id, false ], [ nil, [ events(:push) ], nil, false ] ].map { |topic, events, older, missed|
+    assert_equal [ [ "issues · opened", [ newest, asked ], newest.id, false ], [ "push", [ events(:push) ], nil, false ] ].map { |topic, events, older, missed|
       { topic:, events: events.map(&:envelope), older:, missed: }
     }.then { JSON.parse(it.to_json) }, response.parsed_body["groups"]
   end
@@ -49,7 +49,7 @@ class Sources::EventsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_includes response.body, deepest
-    assert_equal [ event.id ], response.parsed_body["groups"].sole["events"].map { it.dig("event", "id") }
+    assert_equal [ event.id ], response.parsed_body["groups"].flat_map { it["events"] }.map { it.dig("event", "id") }
   end
 
   private

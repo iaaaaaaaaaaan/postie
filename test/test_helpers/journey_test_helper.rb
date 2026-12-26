@@ -51,7 +51,7 @@ module JourneyTestHelper
       click_on "Create destination"
       click_on "Create connection"
       click_on "Send it now"
-      assert_message "ping by ada in acme/shop"
+      assert_message "ada connected GitHub · acme/shop"
     end
 
     def value_of(title) = find(".list-item", text: title).find("code", match: :first).text
@@ -59,12 +59,15 @@ module JourneyTestHelper
     def assert_message(text)
       message = @slack.messages.pop(timeout: Capybara.default_max_wait_time)
       assert message, "Slack did not get “#{text}”"
-      assert_equal text, message["text"], "What Slack got next"
+      assert_equal text, as_read(message), "What Slack got next"
     end
+
+    # A person in Slack reads the words of a link, and not where it leads.
+    def as_read(message) = message["text"].gsub(%r{<https?://[^|>]+\|([^>]+)>}, '\1')
 
     # postie waits for the answer to a message and sends one a second, so a second copy comes a few seconds after the first.
     def assert_no_other_message
       message = @slack.messages.pop(timeout: 5)
-      assert_nil message, "Slack got “#{message&.fetch("text")}”, which should not come"
+      assert_nil message, "Slack got “#{message && as_read(message)}”, which should not come"
     end
 end
