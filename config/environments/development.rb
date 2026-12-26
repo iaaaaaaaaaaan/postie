@@ -42,10 +42,6 @@ Rails.application.configure do
   config.action_mailer.default_url_options = { host: "localhost", port: ENV["PORT"].presence || 3000 }
 
   config.x.destinations.stand_in = %r{http://127\.0\.0\.1:\d+/\S*}
-  config.x.destinations.telegram_api = ENV["TELEGRAM_API_URL"].presence
-  config.x.destinations.github_api = ENV["GITHUB_API_URL"].presence
-  config.x.destinations.linear_api = ENV["LINEAR_API_URL"].presence
-  config.x.sns.fake_url = ENV["SNS_FAKE_URL"].presence
 
   # A contributor has no key to the credentials, so development reads these secrets from the environment.
   config.x.oidc.client_secret = ENV["OIDC_CLIENT_SECRET"].presence || raise("OIDC_ISSUER needs OIDC_CLIENT_SECRET.") if config.x.oidc.issuer

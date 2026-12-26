@@ -3,7 +3,7 @@
 class Destination::Telegram < Destination
   include OverHttp
 
-  API = Rails.configuration.x.destinations.telegram_api || "https://api.telegram.org"
+  API = "https://api.telegram.org"
 
   setup :bot_token, as: :password, label: "Bot token", secret: true, placeholder: "123456789:AA…",
     hint: "BotFather gives it when you make the bot. Anyone who has the token can post as the bot."

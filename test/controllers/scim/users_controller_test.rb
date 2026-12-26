@@ -213,8 +213,8 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   test "pages list every user once, in order of id" do
     ids = User.where(owner: false).order(:id).ids.map(&:to_s)
 
-    pages = (1..ids.size).step(3).map do |start_index|
-      body = scim :get, scim_users_path(startIndex: start_index, count: 3)
+    pages = (1..ids.size).map do |start_index|
+      body = scim :get, scim_users_path(startIndex: start_index, count: 1)
       assert_equal [ ids.size, start_index ], body.values_at("totalResults", "startIndex")
       assert_equal body["Resources"].size, body["itemsPerPage"]
       body["Resources"].pluck("id")

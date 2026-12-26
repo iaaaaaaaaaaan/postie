@@ -72,11 +72,8 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
   private
     def check_at(*answers, at: nil)
       @sns = FakeSns.new(*answers)
-      Rails.configuration.x.sns.fake_url = at || @sns.url
       body = { TopicArn: "arn:aws:sns:us-west-2:123456789012:deploys", Token: "2336412f" }.to_json
       sources(:github).receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body:))
-      sources(:github).url_checks.sole
-    ensure
-      Rails.configuration.x.sns.fake_url = nil
+      sources(:github).url_checks.sole.tap { it.update!(confirm_url: "#{at || @sns.url}#{URI(it.confirm_url).request_uri}") }
     end
 end

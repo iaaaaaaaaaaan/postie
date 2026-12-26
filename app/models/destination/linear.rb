@@ -8,7 +8,7 @@
 class Destination::Linear < Destination
   include IssueTracker
 
-  API = Rails.configuration.x.destinations.linear_api || "https://api.linear.app"
+  API = "https://api.linear.app"
 
   LOOK = <<~GRAPHQL.squish
     query Look($team: String!, $issue: ID!, $comment: ID!) {
