@@ -146,12 +146,12 @@
   <% end %>
 
   <%= render "components/section", title: "Forms" do %>
-    <p>A hint has two lines at most, and a link to a guide stands below them. What else there is to know opens below it. The button that saves is filled, and beside it is what a person seldom wants, without a line.</p>
+    <p>A hint has two lines at most, and a link to a guide stands below them. The button that saves is filled, and beside it is what a person seldom wants, without a line.</p>
     <div class="gallery-columns">
       <% { source: @source, invalid_source: @invalid_source }.each do |scope, source| %>
         <%= form_with model: source, scope:, url: components_path do |form| %>
           <%= form.text_field :name, hint: "Appears in the event list." %>
-          <%= form.password_field :signing_secret, value: source.signing_secret, autocomplete: "off", hint: "Postie signs each request with it.", more: [ "When it changes", "The endpoint refuses each request until it has the new one too." ] %>
+          <%= form.password_field :signing_secret, value: source.signing_secret, autocomplete: "off", hint: "Postie signs each request with it." %>
           <%= form.search_field :channel, label: "Slack channel", placeholder: "Search channels" %>
           <%= form.select :connection, [ "GitHub to #deploys", "Sentry to #incidents" ], prompt: "Choose a connection" %>
           <%= form.textarea :notes, hint: "Only your team sees the notes." %>

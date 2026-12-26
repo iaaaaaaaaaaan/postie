@@ -13,7 +13,7 @@ module DestinationsHelper
   def setup_field(form, field, autofocus: false)
     options = { hint: hint_of(form.object, field), required: !field.optional, placeholder: field.placeholder }
     options = secret_options(form.object, field, **options) if field.secret
-    options.merge!(more: field.more, autofocus:, autocomplete: "off", spellcheck: "false")
+    options.merge!(autofocus:, autocomplete: "off", spellcheck: "false")
 
     case field.as
     when :select then form.select field.name, field.choices.invert, {}, hint: field.hint, data: { setup_target: "choice", action: "setup#choose" }

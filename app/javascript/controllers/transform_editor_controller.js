@@ -124,7 +124,7 @@ export default class extends Controller {
 
   // A mention shows the person, since markup can hold only their id.
   named(piece) {
-    const person = piece.t === "mention" && this.people.find((one) => one[this.destination.handle] === piece.id)
+    const person = piece.t === "mention" && this.people.find((one) => one[this.kind] === piece.id)
     return person ? { ...piece, text: `@${person.github || person.email.split("@")[0]}` } : piece
   }
 
@@ -661,7 +661,6 @@ export default class extends Controller {
     }
     state.testing = false
     this.renderTest()
-    this.askServer(0) // since a test can open the issue that this event comments on from now on
     this.outputPane.render()
     this.outputPane.test.scrollIntoView({ block: "nearest" })
   }

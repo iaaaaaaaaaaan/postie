@@ -170,7 +170,7 @@ class Delivery < ApplicationRecord
       message = Destination::Message.new(id: message_id(deliveries), payload: sent.payload, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      outcome = Conversation.join(connection, sent.payload["key"]) { |conversation| Deadline.within { target.deliver(message.with(conversation:)) } }
+      outcome = target.deliver(message)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
 
       deliveries.each do |delivery|
