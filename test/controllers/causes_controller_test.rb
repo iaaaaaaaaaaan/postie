@@ -626,7 +626,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     # Every event is large here, and a large one has a process of its own, which Linux ends when memory runs out.
     def running_out_of_memory(&block)
       stub_const(Transform, :LARGE_EVENT, 0) do
-        stub_const(Transform::Sandbox, :COMMAND, [ RbConfig.ruby, "-e", "$stdin.read; Process.kill(:KILL, Process.pid)" ], &block)
+        stub_const(Transform::Engine, :PROGRAM, "$stdin.read; Process.kill(:KILL, Process.pid)", &block)
       end
     end
 

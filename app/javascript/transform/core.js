@@ -34,17 +34,29 @@
   // format it applies and each item of a list that a search compares, and for a For each, before it
   // starts, PART_COST for each item and each part of each item.
   // A For each also writes its text parts and the text between items once for each item, so it counts
-  // their characters for each item too, before it starts. At that cost, QuickJS on the server reaches
-  // the limit well within its time limit. Outside a run nothing is counted.
+  // their characters for each item too, before it starts. A large event has more time, so its run may
+  // read READ_TIMES as many characters as the event has. Outside a run nothing is counted.
+  //
+  // A flow of a few calls that each take long would never bring QuickJS to its clock, so a run makes it
+  // look after every LOOK_AFTER characters. One call can still run past the time limit, such as a search
+  // as long as READ_LIMIT allows, or JSON.stringify of a megabyte of numbers like 1e300. Then a small
+  // event usually ends in less than 2 seconds.
 
-  const READ_LIMIT = 10_000_000
+  const READ_LIMIT = 100_000_000
+  const READ_TIMES = 40
   const SEARCH_SPEED = 8
   const PART_COST = 128
-  const READ_TOO_MUCH = new Error(`The transform reads more than ${READ_LIMIT / 1e6} million characters. A search reads its text once for every ${SEARCH_SPEED} characters it looks for.`)
-  let unread = Infinity
+  const LOOK_AFTER = 250_000
+  const READ_TOO_MUCH = new Error("The transform reads too much.")
+  const readsMoreThan = (limit) => `The transform reads more than ${Math.floor(limit / 1e6)} million characters. A search reads its text once for every ${SEARCH_SPEED} characters it looks for.`
+  let unread = Infinity, unlooked = 0
 
   function charge(n) {
     if ((unread -= n) < 0) throw READ_TOO_MUCH
+    if ((unlooked += n) > LOOK_AFTER) {
+      for (let turn = 0; turn < 10_000; turn++); // after so many, QuickJS looks
+      unlooked = 0
+    }
   }
 
   // ---------- values ----------
@@ -86,7 +98,11 @@
     return keys === 0
   }
 
+  // An object or a list of several items is no number. Number would make a text of it first, which can
+  // take long, and fails for an object with a field toString.
   function number(value) {
+    if (isObject(value) || Array.isArray(value) && value.length > 1) return NaN
+    if (Array.isArray(value) && typeof value[0] === "object") return number(value[0])
     if (typeof value === "string") charge(value.length)
     return Number(value)
   }
@@ -413,7 +429,8 @@
   // Runs a valid flow for one envelope. The result is { status: "send", output } | { status: "skip" } |
   // { status: "error", message, step }, each with a trace of what the run reached. options.preview also
   // evaluates the rules and texts the run did not reach, into trace.preview, for the editor. options.found takes what the run
-  // found, { name of a field: whether the event had it }, for the server.
+  // found, { name of a field: whether the event had it }, and options.size is the length of the input as JSON, which lets a run
+  // read more of a large event, both for the server.
   function interpret(flow, input, edge, options) {
     const trace = { steps: {}, rules: {}, cases: {}, values: {}, each: {}, stop: null }
     const ctx = { input, edge, helpers: edge.helpers, now: input && input.event && input.event.received_at, found: options && options.found }
@@ -482,12 +499,13 @@
     }
 
     let result
-    unread = READ_LIMIT
+    const limit = Math.max(READ_LIMIT, READ_TIMES * (options?.size ?? 0))
+    unread = limit
     try {
       result = walk(flow.steps) || skip(null, "end")
     } catch (e) {
       // The message of an engine error can quote the event, so only its name leaves the run.
-      result = { status: "error", message: e === READ_TOO_MUCH ? e.message : `The run failed inside postie (${e && e.name ? e.name : "Error"}).`, trace }
+      result = { status: "error", message: e === READ_TOO_MUCH ? readsMoreThan(limit) : `The run failed inside postie (${e && e.name ? e.name : "Error"}).`, trace }
     } finally {
       unread = Infinity
     }

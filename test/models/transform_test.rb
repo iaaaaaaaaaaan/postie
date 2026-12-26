@@ -92,7 +92,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a marker made by a webhook stays text, even with the nonce of an earlier run" do
-    peek = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, input, nonce) { return JSON.stringify({ status: \"send\", payload: { text: nonce } }) }"
+    peek = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, nonce, input) { return JSON.stringify({ status: \"send\", payload: { text: nonce } }) }"
     nonce = stub_const(Transform, :SOURCE, peek) { run_flow(Transform.starter("slack"), envelope).payload["text"] }
     marker = "\u0001#{nonce}:<!channel>\u0002"
 
@@ -133,6 +133,12 @@ class TransformTest < ActiveSupport::TestCase
     end
   end
 
+  test "an object and a list are no number, whatever their fields are called" do
+    [ { toString: 1, valueOf: 2 }, [ { toString: 1 } ], [ 7, 8 ] ].each do |value|
+      [ "greater than", "less than" ].each { |op| assert_instance_of Transform::Skipped, run_flow(filter_flow(op:, right: "7"), envelope(text: value)), [ op, value ] }
+    end
+  end
+
   test "a date without a time is the start of that day" do
     assert_equal [ "2026-12-01 00:00 UTC", "2026-12-01", "10 days ago" ],
       %w[ datetime date relative ].map { |style| run_flow(send_flow(value("body.due", { fn: "date", style: })), envelope(due: "2026-12-01")).payload["text"] }
@@ -166,7 +172,7 @@ class TransformTest < ActiveSupport::TestCase
     end
 
     test "the editor says of #{stop} the same as the page of an event, for the flow as it is" do
-      editor = "#{Transform::SOURCE};\nfunction postieRun(kind, transform, input, nonce) { const flow = JSON.parse(transform), result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce, { preview: true }); return JSON.stringify({ status: result.status, reason: PostieCore.whyNothing(flow, result) }) }"
+      editor = "#{Transform::SOURCE};\nfunction postieRun(kind, transform, nonce, input) { const flow = JSON.parse(transform), result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce, { preview: true }); return JSON.stringify({ status: result.status, reason: PostieCore.whyNothing(flow, result) }) }"
 
       stub_const(Transform, :SOURCE, editor) do
         assert_equal reason.sub("did not", "does not").sub("had no", "has no").sub("sent nothing", "sends nothing"), run_flow(flow, envelope(text: "b")).reason
@@ -306,57 +312,45 @@ class TransformTest < ActiveSupport::TestCase
     }.each { |body, typed| typed.each { |parts| assert_equal body, body_of(parts, { items: [] }), parts.to_s } }
   end
 
-  test "a large text and a large list stay JSON in a body of JSON, without all of the memory that they need" do
+  test "a large text and a large list stay JSON in a body of JSON" do
     event = { log: "say \"no\"\t\\ é\n" * 100_000, items: Array.new(20_000) { { "sku" => "SKU-\"#{it}\"", "price" => 1.0 } } }
     typed = [ text('{"log":"'), value("body.log"), text('","bare":'), value("body.log"), text(',"items":'), value("body.items"), text(',"as text":"'), value("body.items"), text('"}') ]
     items = event[:items].map { it.merge("price" => 1) }
 
-    body = stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) { body_of(typed, event, large: true) }
+    body = body_of(typed, event, large: true)
     assert JSON.parse(body) == { "log" => event[:log], "bare" => event[:log], "items" => items, "as text" => items.to_json }, "the endpoint reads something else"
   end
 
   test "a run that takes too long stops" do
-    items = Array.new(100_000) { { id: it } }
-
-    stub_const(Transform, :TIME_LIMIT, 10) do
-      assert_equal Transform::Failed.new("The transform took longer than 10 ms."), run_flow(send_flow(*Array.new(6) { value("body") }), envelope(items:))
+    stub_const(Transform, :SOURCE, "function postieRun() { for (;;); }") do
+      assert_equal Transform::Failed.new("The transform took longer than 1 second."), Timeout.timeout(5) { run_flow(send_flow(text("Hi")), envelope) }
     end
   end
 
+  test "a run of a few calls that each take long stops too" do
+    event = envelope(numbers: [ 1e300 ] * 50_000)
+
+    assert_equal Transform::Failed.new("The transform took longer than 1 second."), Timeout.timeout(4) { run_flow(send_flow(*[ value("body.numbers", { fn: "first", n: 1 }) ] * 30), event) }
+  end
+
   test "a run that needs too much memory stops" do
-    stub_const(Transform, :MEMORY_LIMIT, 4.megabytes) do
+    stub_const(Transform, :LIMITS, { **Transform::LIMITS, memory_limit: 4.megabytes }) do
       assert_equal Transform::Failed.new("The transform needed more than 4 MB."), run_flow(Transform.starter("slack"), envelope(text: "x" * 8.megabytes))
     end
   end
 
-  test "a large event takes the memory of what the flow reads of it, and one that it reads more of than that is too large to transform" do
-    event = envelope(title: "Nightly", note: "x" * 8.megabytes)
+  test "a large event follows the same rules as a small one" do
+    rows = Array.new(300) { { "sku" => "SKU-#{it}", "price" => 1.0, "note" => "“#{it}” <!here> 🎉" } }
+    event = envelope(title: "Nightly", rows:, text: "é\n" * 1_000)
+    parts = [ value("body.title"), text(" "), value("body.missing.id"), value("body.text.id"), value("body.rows"), { **each("body.rows", value("note")), most: 3 }, value("body.text", { fn: "first", n: 5 }) ]
+    send = ->(name) { { steps: [ { id: "s1", type: "send", fields: { name => parts } } ] } }
 
-    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
-      assert_equal sent("Nightly: xxx"), run_flow(send_flow(value("body.title"), text(": "), value("body.note", { fn: "first", n: 3 })), event, large: true)
-      assert_match(/\AThe event is too large to transform. The transform (needed more than 4 MB.|ended without a result. It may need more than 4 MB.)\z/,
-        run_flow(send_flow(value("body.note")), event, large: true).message)
+    { "slack" => :text, "discord" => :text, "http" => :body }.each do |kind, name|
+      small, large = [ false, true ].map { |large| run_flow(send.(name), event, kind, large:) }
+
+      assert_instance_of Transform::Sent, small
+      assert_equal small, large
     end
-  end
-
-  test "a flow that reads keys of a large text gets no text" do
-    flow, event = send_flow(text("Lines: "), each("body", text("["), value("id"), text("]")), value("body.id")), envelope("#{"step passed\n" * 250_000}✓")
-
-    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
-      assert_equal run_flow(flow, event), run_flow(flow, event, large: true)
-    end
-    assert_equal sent("Lines: []"), run_flow(flow, event)
-  end
-
-  test "a flow that writes a large value out whole, to a kind that sends it uncut, sends what it would send with the whole event" do
-    items = Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0, "note" => "“#{it}”" } }
-    flow = { steps: [ { id: "s1", type: "send", fields: { body: [ text("{\"order\":"), value("body.order"), text(",\"items\":"), value("body.items"), text("}") ] } } ] }
-    event = envelope(order: 42, items:)
-
-    stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
-      assert_equal run_flow(flow, event, "http"), run_flow(flow, event, "http", large: true)
-    end
-    assert_equal({ "order" => 42, "items" => items.map { it.merge("price" => 1) } }, JSON.parse(run_flow(flow, event, "http").payload["body"]))
   end
 
   test "an envelope can come as its JSON" do
@@ -367,9 +361,17 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a run that would read too much text fails before it searches" do
-    flow = filter_flow(op: "contains", right: "#{"a" * 99}b")
+    flow = filter_flow(op: "contains", right: "#{"a" * 999}b")
 
     assert_equal read_too_much, run_flow(flow, envelope(text: "a" * 1.megabyte))
+  end
+
+  test "a run may read more of a large event, up to 40 times what it has" do
+    rule = { value: { path: "body.log", fns: [] }, op: "contains", right: "Traceback (most recent call last)" }
+    search = ->(times) { run_flow({ steps: [ { id: "f1", type: "filter", match: "any", rules: [ rule ] * times } ] }, envelope(log: "step passed\n" * 350_000), large: true) }
+
+    assert_instance_of Transform::Skipped, search.(6)
+    assert_equal read_too_much(182), search.(12)
   end
 
   test "First line is the first line that says something" do
@@ -395,22 +397,19 @@ class TransformTest < ActiveSupport::TestCase
   test "For each counts the text it writes for each item, so a long text over a list stops at the read limit" do
     flow = send_flow(each("body.items", text("x" * 60_000)))
 
-    assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(1_000)))
+    assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(2_000)))
   end
 
   test "For each counts the text it writes between items, so a long one over a list stops at the read limit" do
     flow = send_flow({ t: "each", list: { path: "body.items", fns: [] }, sep: "x" * 60_000, parts: [] })
 
-    assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(1_000)))
+    assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(2_000)))
   end
 
   test "a rule that searches a list counts its items, so a long list stops at the read limit" do
     flow = { steps: [ { id: "f1", type: "filter", match: "any", rules: Array.new(20) { { value: { path: "body.items", fns: [] }, op: "contains", right: "x" } } } ] }
 
-    # On a busy machine, the time limit could stop the run before it reads that much.
-    stub_const(Transform, :TIME_LIMIT, 60_000) do
-      assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(200_000)))
-    end
+    assert_equal read_too_much, run_flow(flow, envelope(items: Array.new(200_000)))
   end
 
   test "a rule that finds its text early in a long list matches, since it reads no further" do
@@ -423,7 +422,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "the editor's preview of the steps a run did not reach stops at the read limit too" do
-    editor = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, input, nonce) { const r = PostieEdges.deliver(kind, JSON.parse(flow), JSON.parse(input), nonce, { preview: true }); return JSON.stringify({ status: r.status, payload: r.payload, message: r.message }) }"
+    editor = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, nonce, input) { const r = PostieEdges.deliver(kind, JSON.parse(flow), JSON.parse(input), nonce, { preview: true }); return JSON.stringify({ status: r.status, payload: r.payload, message: r.message }) }"
     flow = { steps: [
       { id: "f1", type: "filter", match: "all", rules: [ { value: { path: "body.kind", fns: [] }, op: "is", right: "big" } ] },
       { id: "s1", type: "send", fields: { text: [ each("body.items", value("id"), value("name"), value("url")) ] } }
@@ -435,7 +434,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a result that postie cannot read fails, without the values of the event" do
-    unreadable = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, input) { return JSON.stringify({ status: \"send\", payload: { text: JSON.parse(input).body.text.slice(0, 8) } }) }"
+    unreadable = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, nonce, input) { return JSON.stringify({ status: \"send\", payload: { text: JSON.parse(input).body.text.slice(0, 8) } }) }"
 
     stub_const(Transform, :SOURCE, unreadable) do
       assert_equal Transform::Failed.new("The transform gave a result that postie cannot read."), run_flow(Transform.starter("slack"), envelope(text: "SECRET 🎉"))
@@ -443,7 +442,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "an error inside the run does not tell the values of the event" do
-    throws = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, input) { throw new Error(input) }"
+    throws = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, nonce, input) { throw new Error(input) }"
 
     stub_const(Transform, :SOURCE, throws) do
       assert_equal Transform::Failed.new("The transform failed inside postie (RuntimeError)."), run_flow(Transform.starter("slack"), envelope(text: "SECRET"))
@@ -461,7 +460,7 @@ class TransformTest < ActiveSupport::TestCase
     def run_flow(flow, envelope, kind = "slack", large: false) = Transform.run(flow, envelope, kind, large:).with(found: nil) # see FoundTest
     def validate_flow(flow, kind = "slack") = Transform.validate(flow, kind)
     def sent(text) = Transform::Sent.new({ "text" => text })
-    def read_too_much = Transform::Failed.new("The transform reads more than 10 million characters. A search reads its text once for every 8 characters it looks for.")
+    def read_too_much(millions = 100) = Transform::Failed.new("The transform reads more than #{millions} million characters. A search reads its text once for every 8 characters it looks for.")
     def flow(name) = JSON.parse(file_fixture("flows/#{name}.json").read)
     def kind(event) = event["headers"]["x-github-event"]
     def escape(text) = text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")

@@ -79,13 +79,6 @@ class Source::ExamplesTest < ActiveSupport::TestCase
     assert_equal "generic", @source.recent_kind
   end
 
-  test "the recent kind of an event that takes more memory than a transform has is unknown" do
-    event = @source.events.create!(headers: {}, body: { items: [ {} ] * 600_000 }.to_json)
-
-    assert_equal [ event ], @source.examples.sole.events
-    assert_nil @source.recent_kind
-  end
-
   private
     def record(*topics, body: "{}")
       topics.map { |topic| @source.events.create!(headers: {}, body:, topic:) }

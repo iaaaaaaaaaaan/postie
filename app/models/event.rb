@@ -70,8 +70,8 @@ class Event < ApplicationRecord
     { body: payload, **envelope_around_body }
   end
 
-  # The envelope as JSON, with the body as postie keeps it, which is JSON already. So the job that delivers a large event
-  # holds its body as text, and only the process of its transform reads it, see Transform::Lazy.
+  # The envelope as JSON, with the body as postie keeps it, which is JSON already. So a job that delivers an event holds its
+  # body as text, and only the VM of its transform reads it.
   def envelope_json
     %({"body":#{body},#{envelope_around_body.to_json.delete_prefix("{")})
   end

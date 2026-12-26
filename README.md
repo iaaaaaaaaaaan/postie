@@ -81,10 +81,10 @@ docker run --rm --env RAILS_MASTER_KEY="$(cat config/master.key)" --env SECRET_K
 
 ### Start postie
 
-Keep the environment variables in an env file, such as `postie.env`, and start postie with it:
+postie needs at least 2 GB of memory. Keep the environment variables in an env file, such as `postie.env`, and start postie with it:
 
 ```sh
-docker run --detach --name postie --publish 80:80 --env-file postie.env postie
+docker run --detach --name postie --restart unless-stopped --publish 80:80 --env-file postie.env postie
 ```
 
 ```sh
@@ -102,15 +102,9 @@ POSTIE_OWNER_PASSWORD=...
 
 The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_URL`. When `BASE_URL` is an `https` address, put a proxy in front of postie that serves HTTPS for that address and sends the `X-Forwarded-Proto: https` header. Without that header, postie rejects the sign-in form.
 
-### Memory
-
-In [one run](https://github.com/iaaaaaaaaaaan/postie/pull/52#issuecomment-7919788386) of the image, limited to 1 GiB, with jobs in the web server, postie used 317 MiB after 5 minutes idle, and at most 427 MiB while it took a webhook a second.
-
-postie takes a webhook of up to 25 MiB, and delivers it. The most memory goes to JSON that is a list of small objects, about 936,000 in 25 MiB: Ruby makes a tree of it in the web server, which reads each webhook, and in the process of a transform, about 196 MiB for each webhook of 25 MiB. In [five runs](https://github.com/iaaaaaaaaaaan/postie/pull/176#issuecomment-8101194915) of the image on an arm64 machine with 8 CPUs, limited to 2 GiB without swap, with jobs in the web server and PostgreSQL in a container of its own, nine such webhooks came at once. Each went to four HTTP endpoints: two flows picked four values, and two sent the event as it is. postie used at most 1546 to 1704 MiB, as `docker stats` counts it, the cgroup's memory without its inactive file cache, and 1685 to 1816 MiB with page cache, the cgroup's `memory.peak`. Every webhook got its 202, every delivery went out, and Linux killed nothing. That holds while Puma reads three webhooks at a time, with its three threads, and postie transforms one large event at a time. Give postie's container at least 2 GiB, and more if you raise `RAILS_MAX_THREADS` or `JOB_CONCURRENCY`. PostgreSQL 16, with its default settings, used at most 704 MiB in [earlier runs](https://github.com/iaaaaaaaaaaan/postie/pull/67#issuecomment-7939924631), and 1188 MiB with page cache, which grows with the events that it keeps, so a server that runs both needs that much more for PostgreSQL, and room for its system.
-
 ### Large webhooks
 
-postie keeps a webhook body of up to 25 MiB, and answers `413 Content Too Large` to a larger one. It keeps a text or a form as JSON, where a quote or a newline takes two bytes, and transforms that too. A transform has 32 MB for an event of up to 1 MB. A larger event goes to a process of its own, one at a time, also for destinations that take their deliveries in a line, as one with a rate does, and for a check that a person starts from the wire. QuickJS gets 64 MB there, and only the values of the event that the flow reads. A flow that sends the event as it is to an HTTP endpoint sends the body as it came, at any size, with its spaces, its `1.0` and its keys of the same name. A value that a flow writes into the body for an HTTP endpoint without a format goes out at any size too. A transform that needs more than 64 MB fails with "The event is too large to transform." One that Linux stops because the server ran out of memory fails with "The transform stopped because the server ran out of memory.", and its row on the wire asks for more memory.
+postie takes a webhook of up to 25 MiB, and answers `413 Content Too Large` to a larger one.
 
 Each proxy in front of postie has to let a body of 25 MiB through:
 
@@ -130,7 +124,7 @@ Every hour, postie deletes what is older. An event goes after 90 days also when 
 
 ### Create the owner
 
-postie creates the owner from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create it. When only one variable is set, a value is invalid, or the address is a user's, the first start stops with a message.
+postie creates the owner from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create it. When only one variable is set, a value is invalid, or the address is a user's, postie starts without an owner, and `docker logs postie` says why.
 
 The owner is an account, not a person. With SSO on, it alone signs in with an email address and a password, also while the identity provider is down, and it alone adds, deactivates and reactivates users. Without SSO, every user does both. SSO and SCIM never see the owner, and nobody can deactivate it. Each sign-in to it sends a mail to its address.
 
