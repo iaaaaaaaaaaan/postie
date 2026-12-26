@@ -381,7 +381,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     connection.update!(destination: destinations(:deploys))
 
     get root_path
-    assert_select ".beacon", /Slack answered 404 Not Found.*#ops did not take the message.*The route moved or is gone\.\s+The connection goes to deploys now\.\s+Edit the connection\s+Send to deploys\s*\z/m
+    assert_select ".beacon", /Slack answered 404 Not Found.*#ops did not take the message.*paste the URL here\.\s+The connection goes to deploys now\.\s+Edit the connection\s+Send to deploys\s*\z/m
     assert_equal [ [ "Send to deploys" ], [] ], [ css_select(".beacon .button-primary").map { it.text.squish }, rows ]
 
     connection.pause

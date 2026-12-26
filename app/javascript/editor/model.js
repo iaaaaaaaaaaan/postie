@@ -10,7 +10,7 @@ export function normText(parts) {
   for (const part of parts || []) {
     const last = out[out.length - 1]
     if (part.t === "text") {
-      if (last && last.t === "text") last.text += part.text
+      if (last && last.t === "text") Object.assign(last, { typed: last.typed || part.typed, text: last.text + part.text })
       else out.push(part)
       continue
     }
@@ -53,7 +53,7 @@ export function normalize(flow, destination) {
 // value that a rule had before its check took none.
 export function compact(flow) {
   const copy = JSON.parse(JSON.stringify(flow))
-  const strip = (parts) => parts.filter((part) => part.t !== "text" || part.text !== "").map((part) => (part.t === "each" ? { ...part, parts: strip(part.parts) } : part))
+  const strip = (parts) => called(parts).filter((part) => part.t !== "text" || part.text !== "").map((part) => (part.t === "each" ? { ...part, parts: strip(part.parts) } : part))
   forSteps(copy, (step) => {
     for (const rule of rulesOf(step)) delete rule.was
     if (step.type !== "send") return
@@ -77,7 +77,7 @@ export function convert(flow, from, to) {
     return false
   }
   const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })
-  const parts = (list) => normText(without(list, (part) => !keeps(part))
+  const parts = (list) => normText(without(called(list), (part) => !keeps(part))
     .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, list: value(part.list), parts: parts(part.parts) } : part)))
   forSteps(flow, (step) => {
     if (step.type === "send") {
@@ -106,6 +106,29 @@ function without(list, drops) {
   })
   return kept
 }
+
+// The call, such as @here, that a text ends with, and how many of the same come before it. The text in which a person typed
+// one keeps it as `typed`, so one that they pasted or saved before stays text.
+export function callAt(text, tokens) {
+  const token = Object.keys(tokens).find((name) => text.endsWith(tokens[name].label))
+  return token && { token, label: tokens[token].label, nth: text.split(tokens[token].label).length - 2 }
+}
+
+// The parts with each call that a person typed as the one that the @ menu puts there, where it is a word of its own.
+export function called(parts) {
+  let before = ""
+  return parts.flatMap(({ typed, ...part }) => {
+    const start = before
+    before += part.text ?? (part.t === "each" ? "\n" : "x")
+    if (!typed) return [ part ]
+    const texts = part.text.split(typed.label), [ text, rest ] = [ texts.slice(0, typed.nth + 1), texts.slice(typed.nth + 1) ].map((some) => some.join(typed.label))
+    if (texts.length < typed.nth + 2 || !startsWord(start + text) || /^[A-Za-z0-9-]/.test(rest)) return [ part ]
+    return [ { t: "text", text }, { t: "token", token: typed.token }, { t: "text", text: rest } ]
+  })
+}
+
+// Whether a word starts behind this text, and not in code, where a call is text for Slack too.
+const startsWord = (text) => /(^|[\s\p{Ps}\p{Pi}"'*_~:,;])$/u.test(text) && !/```|`[^\n]*$/.test(text.replace(/```[^]*?```|`[^`\n]+`/g, ""))
 
 // The same flow, whatever the order of its keys.
 export function sameFlow(a, b) {

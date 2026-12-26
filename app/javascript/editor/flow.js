@@ -3,7 +3,7 @@
 // its cases and "Everything else", and Send.
 import "transform/core"
 import { h, icon, badge, mark, fault, warning, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
-import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey } from "editor/model"
+import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey, callAt, called } from "editor/model"
 import { passing, taking } from "editor/kinds"
 
 const { PostieCore: Core } = globalThis
@@ -346,6 +346,12 @@ export class FlowPane {
     }
     showHint()
     row.addEventListener("input", showHint)
+    // A person leaves the text once the press that leads away is over, or what they press could move away from the pointer.
+    const leave = () => {
+      if (document.querySelector(":active")) document.addEventListener("pointerup", () => setTimeout(leave), { once: true })
+      else if (row.isConnected && !row.contains(document.activeElement) && !this.editor.popover.isOpen) this.drawCalls(row)
+    }
+    row.addEventListener("focusout", () => setTimeout(leave))
     row.addEventListener("pointerdown", (e) => {
       row.removeAttribute("data-all")
       const inText = e.target.parentElement === row && e.target.matches(".flow-gap")
@@ -380,7 +386,11 @@ export class FlowPane {
       part.text = element.textContent
       hold()
       if (e.inputType !== "deleteCompositionText") drawCaret() // Its letter comes next, and WebKit undoes both in one step
+      const call = callAt(part.text.slice(0, caretOffset(element)), this.destination.tokens)
+      if (call && TYPED.includes(e.inputType)) part.typed = call
+      else if (!part.text.includes(part.typed?.label)) delete part.typed // Another one, such as in a paste, is not theirs
       this.editor.changed()
+      if (!call && !e.isComposing) this.drawCalls(element.parentElement)
     })
     element.addEventListener("compositionend", drawCaret)
     element.addEventListener("beforeinput", (e) => {
@@ -390,7 +400,10 @@ export class FlowPane {
     element.addEventListener("keydown", (e) => {
       if (this.editor.popover.isOpen && ![ "Shift", "Meta", "Control", "Alt", "Escape", "Tab" ].includes(e.key)) this.editor.popover.close()
       if (e.keyCode === INPUT_METHOD) return
-      if (e.key === "Enter") {
+      if (isCommand(e, "z") && this.made?.gap === element && this.made.draft === this.editor.draft()) {
+        e.preventDefault()
+        this.undoCall(element.parentElement)
+      } else if (e.key === "Enter") {
         e.preventDefault()
         element.removeAttribute("data-blank")
         document.execCommand("insertText", false, "\n")
@@ -483,6 +496,41 @@ export class FlowPane {
       ]) }, info.label)
   }
 
+  // Draws each call that a person typed in a text as the one that the @ menu puts there, and keeps the caret where it was.
+  drawCalls(row) {
+    const { parts, ctx } = row, made = called(parts), now = this.caretNow(), here = now?.row === ctx.key
+    if (made.length === parts.length) return
+    const { i = 0, offset = 0 } = (here ? now : this.lastGapIn(ctx.key)) ?? {}
+    const at = called(parts.slice(0, i)).length, own = called(parts.slice(0, i + 1)).slice(at)
+    const past = own.length > 1 ? own[0].text.length + this.labelOf(own[1]).length : Infinity
+    const caret = offset < past ? { i: at, offset } : { i: at + 2, offset: offset - past }
+    this.drawText(row, made)
+    this.lastCaret = { row: ctx.key, ...caret }
+    if (!here) return
+    this.focusGap(ctx.key, caret.i, caret.offset)
+    if (caret.i > at) this.made = { draft: this.editor.draft(), gap: document.activeElement }
+  }
+
+  // The browser cannot undo what draws a text again. The words come back as text, and stay so.
+  undoCall(row) {
+    const { parts, ctx } = row, { i, offset } = this.caretNow(), words = this.labelOf(parts[i - 1])
+    const at = parts[i - 2].text.length + words.length + offset
+    this.drawText(row, normText(parts.with(i - 1, { t: "text", text: words })))
+    this.focusGap(ctx.key, i - 2, at)
+  }
+
+  labelOf({ token }) {
+    return this.destination.tokens[token].label
+  }
+
+  // Draws one text again, and leaves all around it, with the focus that it has.
+  drawText(row, parts) {
+    row.parts.splice(0, row.parts.length, ...parts)
+    row.replaceWith(this.textRow(row.parts, row.ctx))
+    for (const name of [ "pills", "eachCounts" ]) this.reg[name] = this.reg[name].filter(({ element }) => element.isConnected)
+    this.editor.changed()
+  }
+
   mentionButton(step) {
     const names = Object.keys(this.destination.tokens)
     const row = `${step.id}.${this.destination.main}`
@@ -558,7 +606,8 @@ export class FlowPane {
     const i = at && at.i != null && parts[at.i] && parts[at.i].t === "text" ? at.i : parts.length - 1
     const text = parts[i].text
     const offset = at && at.offset >= 0 && at.i === i ? Math.min(Math.max(at.offset, 0), text.length) : text.length
-    parts.splice(i, 1, { t: "text", text: text.slice(0, offset) }, part, { t: "text", text: text.slice(offset) })
+    const before = text.slice(0, offset), close = part.t === "token" && (before ? /[^\s(]$/.test(before) : parts[i - 1] && parts[i - 1].t !== "each")
+    parts.splice(i, 1, { ...parts[i], text: close ? `${before} ` : before }, part, { ...parts[i], text: text.slice(offset) })
     this.editor.changed({ rerender: true })
     this.focusGap(row, i + 2, 0)
     return { parts, index: i + 1 }
@@ -1008,6 +1057,9 @@ const valuePart = (path) => ({ t: "value", value: { path, fns: [] } })
 const menuKeys = new WeakMap()
 let lastKey = 0
 const menuKey = (part) => menuKeys.get(part) || menuKeys.set(part, `menu-${++lastKey}`).get(part)
+
+// What a person types comes as one of these, with an input method too. What they paste or drop does not.
+const TYPED = [ "insertText", "insertCompositionText", "insertFromComposition" ]
 
 // The key code of a key that an input method took. What it does comes as input, and in Chrome the key itself comes again.
 const INPUT_METHOD = 229

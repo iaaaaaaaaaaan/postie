@@ -501,8 +501,8 @@ export default class extends Controller {
   }
 
   run(wait) {
-    const { state } = this
-    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { people: this.people, preview: true }))
+    const { state } = this, flow = compact(state.flow)
+    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, flow, input, NONCE, { people: this.people, preview: true }))
     if (this.choosing && !this.isCode) this.choose()
     this.askServer(wait)
     this.renderTest()

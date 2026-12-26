@@ -8,7 +8,7 @@ class Transform::ModelTest < ActiveSupport::TestCase
   setup do
     @vm = Quickjs::VM.new(features: [ Quickjs::POLYFILL_CRYPTO ], timeout_msec: 10_000)
     @vm.eval_code(Transform::SOURCE)
-    @vm.import(%w[ NONCE normalize compact convert nextId listed valuesIn fieldsOf ], from: Rails.root.join("app/javascript/editor/model.js").read)
+    @vm.import(%w[ NONCE normalize compact convert called nextId listed valuesIn fieldsOf ], from: Rails.root.join("app/javascript/editor/model.js").read)
     @vm.eval_code("const { destinations, deliver } = PostieEdges")
   end
 
@@ -77,6 +77,23 @@ class Transform::ModelTest < ActiveSupport::TestCase
     assert_nil kept.call("compact(#{flow.to_json})")
   end
 
+  test "a call that a person typed is one where it stands as a word of its own, and nowhere in code" do
+    [ "@here", "Done @here", "Done\n@here!", "(@here)", "*@here*", "@hereя", "`a` @here", "@here, @hereby" ].each { |text| assert_equal [ "@here" ], calls_in(text), text }
+    [ "mina@here.example.com", "@hereby", "@here-1", "`@here`", "`say @here", "```\n@here", "<https://example.com|@here>" ].each { |text| assert_empty calls_in(text), text }
+    assert_empty calls_in("@here", { t: "value", value: { path: "body.user", fns: [] } }), "right behind a field, it can be an address"
+    assert_equal [ "@here" ], calls_in(" @here", { t: "value", value: { path: "body.user", fns: [] } })
+  end
+
+  test "a call is saved for the one text in which a person typed it, and goes away with a kind that has none" do
+    flow = sending.tap { it["steps"][0]["fields"]["text"] = [ { t: "text", text: "Old @here " }, { t: "value", value: { path: "body.ref", fns: [] } }, typed("New @here now") ] }
+    saved = js("compact(#{flow.to_json})")["steps"][0]["fields"]["text"]
+
+    assert_equal [ "Old @here ", nil, "New ", nil, " now" ], saved.map { it["text"] }
+    assert_equal [ { "t" => "token", "token" => "here" } ], saved.select { it["t"] == "token" }
+    assert_nil Transform.validate(js("compact(#{flow.to_json})"), "slack")
+    assert_equal [ "@here" ], moved(flow, "slack", "discord")[:lost]
+  end
+
   test "the values of a rule read back as they are, whatever is in them" do
     { %w[ a b ] => "a, b", [ "Doe, Jane", "Smith" ] => '"Doe, Jane", Smith', [ '5" pipe', '"a, b" or c' ] => %(5" pipe, """a, b"" or c"), [ "", " a", "b\nc" ] => %("", " a", "b\nc") }.each do |values, text|
       assert_equal [ text, values ], [ js("listed(#{values.to_json})"), js("valuesIn(#{text.to_json})") ]
@@ -108,6 +125,13 @@ class Transform::ModelTest < ActiveSupport::TestCase
           return { flow: compact(flow), lost }
         })()
       JS
+    end
+
+    # A text up to the caret, as a person typed it in the editor for Slack.
+    def typed(text, nth: 0) = { t: "text", text:, typed: { token: "here", label: "@here", nth: } }
+
+    def calls_in(text, *before)
+      js("called(#{[ *before, typed(text) ].to_json}).filter(({ t }) => t === 'token')").map { "@#{it["token"]}" }
     end
 
     def fields_of(result) = result[:flow]["steps"].sole["fields"]
