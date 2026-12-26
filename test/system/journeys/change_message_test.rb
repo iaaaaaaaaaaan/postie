@@ -6,68 +6,66 @@ class ChangeMessageTest < ApplicationSystemTestCase
   include JourneyTestHelper
 
   setup do
-    start_postie
-    @slack = @postie.slack
-    connect_stripe_to_slack "#{@slack.url}/services/billing"
-    send_event "evt_2", "invoice.payment_failed", customer_email: "ben@example.com"
-    assert_message "Stripe invoice.payment_failed · evt_2"
-    send_event "evt_3", "customer.created", email: "cleo@example.com"
-    assert_message "Stripe customer.created · evt_3"
+    connect_github_to_slack "#{@slack.url}/services/engineering", events: %w[ pull_request ]
+    @github.open_pull_request 41, "Let guests check out", by: "ada"
+    assert_message "pull_request by ada in acme/shop"
+    @github.push_to_pull_request 38, "Send a receipt by mail", by: "ben"
+    assert_message "pull_request by ben in acme/shop"
     @postie.wait_a_day
   end
 
-  test "an owner writes a message, lets only paid invoices through, and Slack gets what the editor showed" do
+  test "an owner writes a message, lets only new pull requests through, and Slack gets what the editor showed" do
     visit "/"
     open_connection
-    find(".editor-event", text: "invoice.paid").click
-    assert_preview "Stripe invoice.paid · evt_1"
+    find(".editor-event", text: "pull_request · opened").click
+    assert_preview "pull_request by ada in acme/shop"
 
     find("[aria-label='Message text']:last-child").click
-    send_keys(*[ :backspace ] * 12) # Two fields, and the text around them.
-    send_keys "Invoice paid by "
+    send_keys(*[ :backspace ] * 11) # Three fields, and the text between them.
+    send_keys "New pull request: "
     click_on "Add a field to the message"
-    click_on "data.object.customer_email"
-    assert_preview "Invoice paid by ada@example.com"
+    click_on "pull_request.title"
+    assert_preview "New pull request: Let guests check out"
 
     click_on "Add a step here", match: :first
     click_on "Only continue if"
     click_on "+ Rule"
-    find(".menu-item", text: /\Atype\b/).click # Other fields have the word in their name too.
-    assert_only_paid_invoices_pass
+    find(".menu-item", text: /\Aaction\b/).click
+    assert_only_new_pull_requests_pass
 
     click_on "Connections"
     assert_selector "h1", text: "Connections"
     go_back
-    assert_preview "Invoice paid by ada@example.com"
-    assert_only_paid_invoices_pass
+    assert_preview "New pull request: Let guests check out"
+    assert_only_new_pull_requests_pass
 
     click_on "Save"
-    assert_text "Updated Stripe to billing."
-    click_on "Stripe to billing"
-    assert_preview "Invoice paid by ada@example.com"
+    assert_text "Updated GitHub to engineering."
+    click_on "GitHub to engineering"
+    assert_preview "New pull request: Let guests check out"
     refresh
-    assert_preview "Invoice paid by ada@example.com"
-    assert_only_paid_invoices_pass
+    assert_preview "New pull request: Let guests check out"
+    assert_only_new_pull_requests_pass
 
-    send_event "evt_4", "invoice.paid", customer_email: "dan@example.com"
-    assert_message "Invoice paid by dan@example.com"
-    send_event "evt_5", "customer.created", email: "eve@example.com"
+    @github.open_pull_request 42, "Show prices with tax", by: "cleo"
+    assert_message "New pull request: Show prices with tax"
+    @github.push_to_pull_request 42, "Show prices with tax", by: "cleo"
     assert_no_other_message
 
     click_on "The wire"
-    assert_selector ".line", text: /evt_5.*Skipped/m
-    assert_selector ".line", text: /evt_4.*Delivered/m
+    assert_selector ".line", text: /synchronize.*Skipped/m
+    assert_selector ".line", text: /opened.*Delivered/m, count: 2 # The other one is from yesterday.
   end
 
   private
     def open_connection
       click_on "Connections"
       assert_selector "h1", text: "Connections" # The wire has a link of the same name.
-      click_on "Stripe to billing"
+      click_on "GitHub to engineering"
     end
 
     # What Slack would show.
     def assert_preview(text) = assert_selector(".output-message-body", exact_text: text)
 
-    def assert_only_paid_invoices_pass = assert_selector(".flow-kinds", exact_text: "invoice.paid passes")
+    def assert_only_new_pull_requests_pass = assert_selector(".flow-kinds", exact_text: "pull_request · opened passes")
 end
