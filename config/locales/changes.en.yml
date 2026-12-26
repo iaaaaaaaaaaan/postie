@@ -114,8 +114,6 @@ en:
         oidc_subject:
           leads: true
           changed: { did: "linked SSO to", done: "SSO linked" }
-        handle:
-          changed: { did: "changed the handles of", done: "Handles changed" }
       no_undo:
         created: "Deactivate them instead. postie deletes nobody."
         deleted: "postie does not know what they could do."

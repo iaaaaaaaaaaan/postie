@@ -44,14 +44,12 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "POST http://127.0.0.1:9••••••••", response.parsed_body["results"].last.dig("request", "request_line")
   end
 
-  test "a preview says whom it could not mention, and what reads as text" do
+  test "a preview says what reads as text, and whom the message mentions" do
     destination = Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/secret")
 
-    preview destination, { mode: "javascript", code: "return { text: `${discord.person(body.pusher?.name)} *pushed*` }" }
+    preview destination, { mode: "javascript", code: "return { text: `${discord.mention('80351110224678912')} *pushed*` }" }
 
-    push = response.parsed_body["results"].last
-    assert_equal [ "Nobody in Users has the GitHub login octocat, so it stays plain text." ], push["missing"]
-    assert_equal [ { "t" => "text", "text" => "octocat " }, { "t" => "text", "text" => "pushed", "bold" => true } ], push["shown"]
+    assert_equal [ { "t" => "mention", "id" => "80351110224678912", "text" => "@80351110224678912" }, { "t" => "text", "text" => " " }, { "t" => "text", "text" => "pushed", "bold" => true } ], response.parsed_body["results"].last["shown"]
     assert_no_match "secret", response.body
   end
 

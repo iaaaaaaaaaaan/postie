@@ -71,8 +71,8 @@ export function compact(flow) {
 export function convert(flow, from, to) {
   const lost = new Set()
   const keeps = ({ t, token }) => {
-    if (t !== "token" || to.tokens[token]) return true
-    lost.add(from.tokens[token].label)
+    if (t !== "token" || to.call(token)) return true
+    lost.add(from.call(token).label)
     return false
   }
   const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })

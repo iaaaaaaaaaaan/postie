@@ -48,7 +48,6 @@ class ChangeTest < ActiveSupport::TestCase
       -> { @connection.update!(bundle_over: nil) } => "switched off bursts for",
       -> { person.update!(password: "a long password") } => "set the password of",
       -> { person.reload.update!(password: "another long password") } => "changed the password of",
-      -> { person.update_handles([ { kind: "github", name: "mina" } ]) } => "changed the handles of",
       -> { person.deactivate } => "deactivated",
       -> { person.reactivate } => "reactivated",
       -> { person.update!(email_address: "mina.park@example.com") } => "changed the email address of",

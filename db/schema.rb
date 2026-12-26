@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_145015) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_173445) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -175,16 +175,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_145015) do
     t.index ["source_id", "topic", "id"], name: "index_events_on_source_id_and_topic_and_id"
   end
 
-  create_table "handles", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.string "kind", null: false
-    t.string "name", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index "kind, lower((name)::text)", name: "index_handles_on_kind_and_lower_name", unique: true
-    t.index ["user_id", "kind"], name: "index_handles_on_user_id_and_kind", unique: true
-  end
-
   create_table "lost_fields", force: :cascade do |t|
     t.bigint "connection_id", null: false
     t.bigint "version_id"
@@ -312,7 +302,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_145015) do
   add_foreign_key "deliveries", "users", column: "resent_by_id", on_delete: :nullify
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "events", "users", column: "pasted_by_id", on_delete: :nullify
-  add_foreign_key "handles", "users", on_delete: :cascade
   add_foreign_key "lost_fields", "connection_versions", column: "version_id", on_delete: :nullify
   add_foreign_key "lost_fields", "connections", on_delete: :cascade
   add_foreign_key "refused_requests", "sources", on_delete: :cascade

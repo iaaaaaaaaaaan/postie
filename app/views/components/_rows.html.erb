@@ -28,7 +28,7 @@
       <% end %>
     <% end %>
     <%= render "ui/list_item", title: "Jun Park", status: ui_status(:active),
-          actions: render("ui/menu", title: "Actions for Jun Park", more: true, align: :end, items: [ { label: "Edit handles", href: components_explorer_path } ]) %>
+          actions: render("ui/menu", title: "Actions for Jun Park", more: true, align: :end, items: [ { label: "Deactivate", href: components_path, method: :post } ]) %>
     <%= render "ui/list_item", title: link_to(long_text, "#"), subtitle: "Generic webhook", status: ui_status(:failing, "Failing · 3 failed"), body: long_url, actions: ui_button("Send all 3 again") %>
     <%= render "ui/list_item", title: label_tag("row-tick", long_text), body: "It goes as a new message.", control: check_box_tag("row-tick", "1", true, class: "checkbox") %>
   </ul>

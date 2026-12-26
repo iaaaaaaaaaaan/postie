@@ -34,9 +34,6 @@ class Destination < ApplicationRecord
   # What a good answer means: the message is there, unless a kind knows only that the other side took it.
   def self.taken = "delivered"
 
-  # What this kind mentions a person by, as a Handle::Kind, or nil when it cannot mention anyone.
-  def self.handle = nil
-
   # Why no destination of this kind can send now, in words, or nil.
   def self.obstacle = nil
 
@@ -73,9 +70,9 @@ class Destination < ApplicationRecord
       result = { id: event.id, logs: outcome.logs }
 
       case outcome
-      in Transform::Sent(payload:, shown:, cut:, missing:)
+      in Transform::Sent(payload:, shown:, cut:)
         request = preview(Message.new(id: "postie-…", payload:, event:)) if event.id == open
-        result.merge(status: "send", payload:, shown:, cut:, missing:, request:)
+        result.merge(status: "send", payload:, shown:, cut:, request:)
       in Transform::Skipped
         result.merge(status: "skip")
       in Transform::Failed(message:)

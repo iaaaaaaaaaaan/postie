@@ -3,9 +3,6 @@ class User < ApplicationRecord
 
   has_secure_password validations: false, reset_token: { expires_in: 24.hours }
   has_many :sessions, dependent: :destroy
-  has_many :handles, dependent: :destroy, autosave: true
-
-  before_validation { handles.target.each { |handle| handle.mark_for_destruction if handle.name.blank? } } # a form clears it
 
   records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner full_name ]
 
@@ -66,25 +63,6 @@ class User < ApplicationRecord
     end
   end
 
-  # A handle for every kind, as a form needs them, with those that the user does not have yet.
-  def handle_of_each_kind
-    Handle.kinds.keys.map { handle_of(it) }
-  end
-
-  # By kind and not by row, since another tab may have saved or removed the rows that a form shows.
-  def handles_attributes=(attributes)
-    attributes = attributes.values if attributes.respond_to?(:values)
-    attributes.each { |handle| handle_of(handle[:kind]).name = handle[:name] }
-  end
-
-  # When another request saves a handle at the same moment, the second try finds it. The first one must not end a
-  # transaction around it.
-  def update_handles(attributes)
-    transaction(requires_new: true) { update(handles_attributes: attributes) }
-  rescue ActiveRecord::RecordNotUnique
-    reload.update(handles_attributes: attributes)
-  end
-
   def deactivate
     with_lock do
       update!(deactivated_at: Time.current) unless deactivated_at?
@@ -111,23 +89,19 @@ class User < ApplicationRecord
 
   # The log knows that a person has no access, and since when from its own line.
   def setup_values
-    { **super, "deactivated_at" => deactivated_at? || nil, **handles.reject(&:new_record?).to_h { [ "handle.#{it.kind}", it.name ] } }
+    { **super, "deactivated_at" => deactivated_at? || nil }
   end
 
   def side_of(name, value)
     case name
     when "deactivated_at" then value ? Change::Side.whole(true, "deactivated") : Change::Side.whole(nil, "active")
     when "oidc_subject" then value ? Change::Side.word("linked") : super
-    when /\Ahandle\./ then value ? Change::Side.whole(value) : Change::Side::NOTHING
     else super
     end
   end
 
   def put_back(values)
-    handles = values.select { |name, _| name.start_with?("handle.") }
-
-    (values["deactivated_at"] ? deactivate : reactivate) if values.key?("deactivated_at")
-    handles.empty? || update_handles(handles.map { |name, value| { kind: name.delete_prefix("handle."), name: value.to_s } })
+    values["deactivated_at"] ? deactivate : reactivate
   end
 
   def refusal_for(person, values)
@@ -138,9 +112,4 @@ class User < ApplicationRecord
     elsif values["deactivated_at"] && person == self then "You cannot deactivate yourself."
     end
   end
-
-  private
-    def handle_of(kind)
-      handles.find { it.kind == kind } || handles.build(kind:)
-    end
 end

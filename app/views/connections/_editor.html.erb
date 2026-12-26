@@ -8,7 +8,7 @@
 <% shown = first_pane(connection) %>
 <%= tag.div class: "editor", data: {
       controller: "transform-editor", pane: shown, live_target: "own", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit turbo:submit-end->transform-editor#submitEnd turbo:morph@document->transform-editor#renderDraft turbo:before-morph-element->transform-editor#holdWords",
-      transform_editor_new_value: connection.new_record?, transform_editor_starter_value: connection.new_record? && transform == starter, transform_editor_people_value: Handle.directory, transform_editor_refused_value: connection.errors.any?,
+      transform_editor_new_value: connection.new_record?, transform_editor_starter_value: connection.new_record? && transform == starter, transform_editor_refused_value: connection.errors.any?,
       transform_editor_lost_value: lost.reject(&:settled?).map(&:last_event_id).max, transform_editor_moved_value: LostField.innermost(lost).filter_map { [ it.path, it.moved_to ] if it.moved_to }.to_h
     } do %>
   <%= head %>

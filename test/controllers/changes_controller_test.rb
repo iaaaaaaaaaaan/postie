@@ -61,7 +61,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       -> { connection.update!(source: sources(:shop)) } => "moved shop to deploys Source GitHub main shop",
       -> { connection.pause } => "paused shop to deploys",
       -> { connection.resume } => "resumed shop to deploys",
-      -> { mina.update_handles([ { kind: "github", name: "mina" } ]) } => "changed the handles of Mina Park GitHub login mina",
       -> { mina.deactivate } => "deactivated Mina Park",
       -> { sources(:shop).destroy! } => "deleted the source shop Generic webhook Went with it shop to deploys"
     }.each do |change, line|
@@ -284,10 +283,9 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "more connections that moved, and more people with handles, take no more queries" do
+  test "more connections that moved take no more queries" do
     queries = [ 2, 6 ].map do |count|
       count.times do |i|
-        User.create!(email_address: "person-#{count}-#{i}@example.com").update_handles([ { kind: "github", name: "person-#{count}-#{i}" } ])
         connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
         connection.update!(source: Source.create!(name: "shop #{i}"), destination: Destination::Slack.create!(name: "team #{i}", webhook_url: "https://hooks.slack.com/services/T00000000/B00000000/secret"))
       end

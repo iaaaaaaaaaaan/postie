@@ -28,8 +28,6 @@ class Change::Undo
       raise ActiveRecord::Rollback if refusal
     end
     refusal
-  rescue ActiveRecord::RecordNotUnique
-    "Somebody else took the old value at this moment."
   end
 
   private
@@ -94,8 +92,7 @@ class Change::Undo
       nil
     end
 
-    # An error of a handle is in the errors of its user, and only the handle knows which one it is.
     def words_of(errors)
-      errors.map { (it.try(:inner_error) || it).full_message }.uniq.map { "#{it.delete_suffix(".")}." }.join(" ")
+      errors.full_messages.map { "#{it.delete_suffix(".")}." }.join(" ")
     end
 end
