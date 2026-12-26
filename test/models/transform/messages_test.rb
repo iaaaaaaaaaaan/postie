@@ -261,7 +261,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
       text("👩‍👩‍👧🇰🇷👍🏽e\u0301") => %W[ 👩‍👩‍👧… 👩‍👩‍👧🇰🇷… 👩‍👩‍👧🇰🇷👍🏽… 👩‍👩‍👧🇰🇷👍🏽e\u0301… 👩‍👩‍👧🇰🇷👍🏽e\u0301 ],
       value("body.url") => [ "…", "<https://example.com/1>…", "<https://example.com/1>" ],
       value("body.title", link("body.url")) => [ "G…", "Go…", "Go", "[Go](<https://example.com/1>)…", "[Go](<https://example.com/1>)" ],
-      value("body.by", { fn: "person" }) => [ ".… <@80351110224678912>", "… <@80351110224678912>", "<@80351110224678912>…", "<@80351110224678912>" ],
+      value("body.by", { fn: "person" }) => [ ".… <@80351110224678912>", "<@80351110224678912>…", "<@80351110224678912>" ],
       text("*Go*") => [ "…", "**G…**", "**Go…**", "**Go**" ],
       value("body.marks") => [ "\\<…", "\\<\\@…", "\\<\\@\\*…", "\\<\\@\\*" ]
     }.each { |part, expected| assert_equal expected, ends.("discord", part, 0..45) }
@@ -271,14 +271,29 @@ class Transform::MessagesTest < ActiveSupport::TestCase
       value("body.title", link("body.url")) => [ "Go…", "Go", "<https://example.com/1|Go>…", "<https://example.com/1|Go>" ],
       text("```\nGo\n```") => [ "…", "```\nGo…```", "```\nGo\n```…", "```\nGo\n```" ],
       text("*Go*") => [ "*G…*", "*Go…*", "*Go*" ],
+      text("2 * 3 * 4") => [ "2 *…", "2 * 3…", "2 * 3 * 4…", "2 * 3 * 4" ],
       value("body.marks") => [ "&lt;@…", "&lt;@*" ]
     }.each { |part, expected| assert_equal expected, ends.("slack", part, (0..45).step(3)) }
   end
 
-  # postie reads only the start of such a text.
+  test "a cut tells everyone whom the rest mentions, however many the start does, and fails in words when they leave no room" do
+    100.times { |i| User.create!(email_address: "person#{i}@example.com").handles.create!([ { kind: "github", name: "p#{i}" }, { kind: "discord", name: (80351110224678000 + i).to_s } ]) }
+    said = ->(before, after) do
+      people = [ *0...before, nil, *before...(before + after) ].map { |i| i ? value("body.p#{i}", { fn: "person" }) : text("-" * 3_000) }
+      send_to("discord", sending(*people), envelope((0..99).to_h { [ "p#{it}", "p#{it}" ] }))
+    end
+
+    sent = said.(25, 1)
+    assert_equal 26, sent.payload["allowed_mentions"]["users"].size
+    assert_match(/-… <@80351110224678025>\z/, text_of(sent))
+    assert_equal 40, said.(0, 40).payload["allowed_mentions"]["users"].size
+    assert_match(/\AThe message is too long\. Discord takes at most 2,000 characters/, said.(0, 100).message)
+  end
+
+  # postie reads only the start of such a text. A \u0001 of a webhook is no marker.
   test "a message far over the limit still closes what it opened, and says whom the rest mentions" do
     mention_mina
-    event = envelope("log" => "a" * 5_000_000, "by" => "mina")
+    event = envelope("log" => "\u0001#{"a" * 5_000_000}", "by" => "mina")
 
     { "discord" => [ "*", "*", "**aaa", "aaa…** <@80351110224678912>" ], "slack" => [ "```\n", "\n```", "```\naaa", "aaa…``` <@U04MINA>" ] }.each do |kind, (opens, closes, first, last)|
       sent = send_to(kind, sending(text(opens), value("body.log"), text("#{closes}\n"), value("body.by", { fn: "person" })), event, large: true)
@@ -356,6 +371,26 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_equal people.values.sort, payload["allowed_mentions"]["users"].sort
 
     assert_equal "…and 3 more <@U80351110224678914>", bundle_to("slack", flow, events)["text"].lines.last
+  end
+
+  test "a stray backtick or fence takes no mention out of a burst or a cut message for Slack" do
+    mention_mina
+    flow = sending value("body.a"), text(" by "), value("body.by", { fn: "person" }), text(": "), value("body.b")
+
+    [ [ "Stop `Invoice::Charge#per", "Use `with_lock` around it" ], [ "```\nbin/rails", "```\nTraceback\n```" ] ].each do |a, b|
+      event = envelope("a" => a, "b" => b, "by" => "mina")
+
+      assert_includes bundle_to("slack", flow, [ event ] * 2)["text"], "<@U04MINA>"
+      assert_includes text_of(send_to("slack", flow, event.deep_merge(body: { "b" => b + "\nmore" * 10_000 }))), "<@U04MINA>"
+    end
+  end
+
+  test "a line of a burst mentions as many people as its event does" do
+    30.times { |i| User.create!(email_address: "person#{i}@example.com").handles.create!([ { kind: "github", name: "p#{i}" }, { kind: "mattermost", name: "p#{i}" } ]) }
+    flow = sending text("Reviewers\n"), *Array.new(30) { value("body.p#{it}", { fn: "person" }) }
+    event = envelope((0..29).to_h { [ "p#{it}", "p#{it}" ] })
+
+    assert_equal 30, bundle_to("mattermost", flow, [ event ] * 2)["text"].scan(/@p\d+/).uniq.size
   end
 
   test "a burst with more people than a message has room for still fits" do

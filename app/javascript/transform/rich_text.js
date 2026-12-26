@@ -223,18 +223,17 @@
     return out
   }
 
-  // Whom these pieces mention and the others do not, up to a number that fits every kind.
-  const NAMED = 20
+  // Whom these pieces mention and the others do not.
   function mentioned(pieces, already = []) {
     const known = new Set(already.filter((piece) => piece.t === "mention").map((piece) => piece.id))
-    return pieces.filter((piece) => piece.t === "mention" && !known.has(piece.id) && known.add(piece.id)).slice(0, NAMED).flatMap((piece) => [ say(" "), piece ])
+    return pieces.filter((piece) => piece.t === "mention" && !known.has(piece.id) && known.add(piece.id)).flatMap((piece) => [ say(" "), piece ])
   }
 
-  // The start of a message that is too long, and whom the rest mentions, since nothing else would tell them.
-  function fit(pieces, most, size) {
-    const people = mentioned(pieces), none = size([])
-    const short = shorten(pieces, most - size(people), (some) => size(some) - none)
-    return [ ...(short[short.length - 1].text.endsWith("…") ? short : ended(short)), ...mentioned(people, short) ]
+  // The start of a message, in at most `most` of what `size` counts, and whom the rest mentions, since nothing else would
+  // tell them.
+  function beginning(pieces, most, size) {
+    const none = size([]), short = shorten(pieces, most - none, (some) => size(some) - none)
+    return [ ...(short[short.length - 1].text.endsWith("…") ? short : ended(short)), ...mentioned(pieces, short) ]
   }
 
   // ---------- from the pieces to the syntax of a kind ----------
@@ -271,5 +270,5 @@
   // a value of the event means in it.
   const line = (value, nonce, read = (string) => string) => split(text(value), nonce).map((part) => (typeof part === "string" ? part : read(part.text))).join("").replace(/\s+/g, " ").trim()
 
-  root.PostieRichText = { MOST, helpers, parse, line, lines, trim, say, cut, shorten, fit, mentioned, write, visible, plain, utc }
+  root.PostieRichText = { MOST, helpers, parse, line, lines, trim, say, cut, shorten, beginning, mentioned, write, visible, plain, utc }
 })(globalThis)

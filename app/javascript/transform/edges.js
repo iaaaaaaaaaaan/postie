@@ -185,16 +185,18 @@
   const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",")
   const limitOf = ({ title, most, unit = "characters" }) => `${title} takes at most ${grouped(most)} ${unit}`
 
-  // What goes out of a chat message whose `size` is over the limit: its start, and in `cut` why. Or false, where a title
-  // leaves no room for that. `message` makes the payload of pieces, with the size that counts.
+  const tooLong = (limit) => ({ error: `The message is too long. ${limitOf(limit)}, and First characters shortens a long value.` })
+
+  // What goes out of a chat message whose `size` is over the limit: its start, and in `cut` why. Or an error, where a title
+  // or whom it mentions leave no room for that. `message` makes the payload of pieces, with the size that counts.
   function shortened(pieces, message, limit, size) {
     const whole = size === Infinity ? `more than ${grouped(MOST)}` : grouped(size)
-    // Some markup counts only where two pieces meet, so what `fit` adds up can still be a little over the limit.
+    // Whom the rest mentions takes room of the start, and so does markup that counts only where two pieces meet.
     for (let most = limit.most, done; most > 0; most -= done.size - limit.most) {
-      done = message(RichText.fit(pieces, most, (some) => message(some).size))
+      done = message(RichText.beginning(pieces, most, (some) => message(some).size))
       if (done.size <= limit.most) return { ...done, cut: `${limitOf(limit)}, so the end is cut. The whole message has ${whole}.` }
     }
-    return false
+    return tooLong(limit)
   }
 
   // Slack's helpers write Slack markup inside a marker that carries this run's nonce. finalize escapes
@@ -235,10 +237,9 @@
     }
   }
 
-  // The start of a text that is far too long, without half of a marker and with its code closed, and whom the rest mentions.
-  function slackStart(string) {
-    const start = string.slice(0, 2 * MOST).replace(/\u0001[^\u0002]*$/, "")
-    const mentions = string.slice(start.length).match(/\u0001[^\u0001\u0002]*:<(?:@|!(?!date))[^\u0001\u0002]*\u0002/g) || []
+  // The start of a text that is far too long, with its code closed, and whom all of it mentions.
+  function slackStart(string, nonce) {
+    const start = string.slice(0, 2 * MOST), mentions = string.match(new RegExp(`\u0001${nonce}:<(?:@|!(?!date))[^\u0001\u0002]*\u0002`, "g")) || []
     return start + (start.split("```").length % 2 ? "" : "```") + mentions.join("")
   }
 
@@ -276,7 +277,7 @@
       const more = Object.keys(output).filter((name) => name !== "text")
       if (more.length) return { error: `Slack takes text. Remove ${more.join(", ")}.` }
       const string = text(output.text), whole = string.length <= 2 * MOST
-      const out = (whole ? string : slackStart(string)).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
+      const out = (whole ? string : slackStart(string, nonce)).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
       if (out.trim() === "") return { error: "Slack needs text, and the text is empty." }
       const size = whole ? out.length : Infinity
       return size > slack.most ? shortened(slack.read(out), slack.bundle.message, slack, size) : { payload: { text: out } }
@@ -303,12 +304,13 @@
         if (k) pieces.push({ ...tokens.shift(), ...style })
         if (part) pieces.push({ t: "text", text: part, ...style })
       })
-      const pattern = /```([^]+?)```|`([^`\n]+)`|(^|[\s(])([*_~])((?:(?!\4)[^\n])+)\4(?=$|[\s).,!?:;])/g
+      // Code ends at a token, since a stray ` before a mention and one after it would make a plain text of the mention.
+      const pattern = /```([^\u0001]+?)```|`([^`\n\u0001]+)`|(^|[\s(])([*_~])(?!\s)((?:(?!\4)[^\n])*(?!\4)\S)\4(?=$|[\s).,!?:;])/g
       let at = 0
       for (let match = pattern.exec(string); match; match = pattern.exec(string)) {
         const [ , block, code = block, before = "", mark, styled ] = match
         add(string.slice(at, match.index + before.length))
-        if (code) pieces.push({ t: "text", text: code.replace(/\u0001/g, () => tokens.shift().text), code: true })
+        if (code) pieces.push({ t: "text", text: code, code: true })
         else add(styled, { bold: mark === "*", italic: mark === "_", strike: mark === "~" })
         at = pattern.lastIndex
       }
@@ -341,8 +343,7 @@
         const lines = after.map(({ name, list }) => (list ? listOf : RichText.line)(output[name], nonce))
         const done = whole ? message(pieces, heads, lines) : { size: Infinity }, limit = { title, most, unit }
         if (done.error || done.size <= most) return done
-        const start = frame === "chat" && shortened(pieces, (some) => message(some, heads), limit, done.size)
-        return start || { error: `The message is too long. ${limitOf(limit)}, and First characters shortens a long value.` }
+        return frame === "chat" ? shortened(pieces, (some) => message(some, heads), limit, done.size) : tooLong(limit)
       },
       bundle: { most, message },
       ...kind
@@ -719,7 +720,7 @@
   //
   // It mentions everyone whom its events mention, also where a line has no room for that, since nothing else would
   // tell them. Those of the events that are not listed stand at the end, up to a number that fits every kind.
-  const LISTED = 10, LINE = 300
+  const LISTED = 10, LINE = 300, NAMED = 20
 
   // What `deliver` sends, as one line of a bundle: its first line that says something, and whom the rest mentions.
   function line(name, { payload, shown }) {
@@ -744,7 +745,7 @@
       const rows = [
         ...(heading ? [] : [ [ say(`${title}:`) ] ]),
         ...listed.map((one) => [ say("• "), ...one ]),
-        ...(rest.length ? [ [ say(`…and ${rest.length} more`), ...RichText.mentioned(rest.flat(), listed.flat()) ] ] : [])
+        ...(rest.length ? [ [ say(`…and ${rest.length} more`), ...RichText.mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
       ]
       const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading ? [ title ] : [])
       if (size <= most || count === 0) return { payload, shown }
