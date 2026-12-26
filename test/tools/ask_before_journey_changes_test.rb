@@ -5,6 +5,7 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
   GUARD = ".claude/hooks/ask-before-journey-changes.rb"
   JOURNEYS = "test/system/journeys"
   JOURNEY = "#{JOURNEYS}/first_message_test.rb"
+  HELPERS = %w[ test/test_helpers/journey_test_helper.rb test/test_helpers/github_repository.rb ]
 
   setup do
     @repository = File.realpath(Dir.mktmpdir)
@@ -12,7 +13,7 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
     { "user.name" => "Ada", "user.email" => "ada@example.com", "commit.gpgsign" => "false" }.each { |name, value| git "config", name, value }
     write "app/models/event.rb", "code\n"
     save "Begin"
-    { JOURNEY => "approved\n", "test/system/events_test.rb" => "a test\n", ".claude/settings.json" => "{}\n", GUARD => Rails.root.join(GUARD).read }.each { |path, text| write path, text }
+    { JOURNEY => "approved\n", **HELPERS.index_with("a helper\n"), "test/system/events_test.rb" => "a test\n", ".claude/settings.json" => "{}\n", GUARD => Rails.root.join(GUARD).read }.each { |path, text| write path, text }
     save "Approve a journey"
     approve
   end
@@ -22,7 +23,7 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
   test "an edit of an approved journey or the guard asks first" do
     git "worktree", "add", "--quiet", "-b", "feat/other", other = "#{@repository}/.claude/worktrees/other"
 
-    [ JOURNEY, ".claude/settings.json", GUARD ].each do |path|
+    [ JOURNEY, *HELPERS, ".claude/settings.json", GUARD ].each do |path|
       assert_match path, question("Edit", file_path: "#{@repository}/#{path}")
       assert_match path, question("Write", file_path: path)
       assert_match path, question("Edit", file_path: "#{other}/#{path}", cwd: Dir.tmpdir)

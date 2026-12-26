@@ -8,7 +8,10 @@ require "open3"
 
 Encoding.default_external = Encoding.default_internal = Encoding::UTF_8
 
-GUARDED = %w[ test/system/journeys .claude/hooks .claude/settings.json ]
+GUARDED = %w[
+  test/system/journeys test/test_helpers/journey_test_helper.rb test/test_helpers/github_repository.rb
+  .claude/hooks .claude/settings.json
+]
 SENDS = /\bgit\b(?![^;&|\n]*\sstash\b)[^;&|\n]*\spush\b|\bgh\s+pr\s+(?:create|merge|ready)\b/
 
 def git(directory, *arguments)

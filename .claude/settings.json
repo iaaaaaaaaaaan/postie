@@ -6,8 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ruby --disable-gems \"$CLAUDE_PROJECT_DIR/.claude/hooks/ask-before-journey-changes.rb\"",
-            "timeout": 10
+            "command": "ruby --disable-gems \"$CLAUDE_PROJECT_DIR/.claude/hooks/ask-before-journey-changes.rb\""
           }
         ]
       }
