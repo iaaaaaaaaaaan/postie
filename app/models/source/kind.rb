@@ -44,12 +44,12 @@ class Source::Kind
   def event_name(webhook) = words_of(@names, webhook)
   def topic(webhook) = words_of(@topic, webhook)
 
-  # What an event says happened, and the page about it, if any. Each event says something, if only what the wire calls it.
+  # What an event says happened, and the page about it, where it says so. A chat has more readers than the wire, so a field that
+  # postie does not know, such as a token, never gets there.
   def tells(webhook)
     what, link = @tells.call(webhook)
-    what = what.presence || event_name(webhook) || said(webhook) || Event::Summary.new(nil, webhook.reading.payload).title
 
-    { what: label(what, most: 500), link: (link if link&.match?(PAGE)) }
+    { what: label(what.presence || event_name(webhook) || said(webhook), most: 500), link: (link if link&.match?(PAGE)) }
   end
 
   # The topic, and what the payload says in words, as in "order.paid: Order 1042".

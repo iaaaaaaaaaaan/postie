@@ -49,10 +49,9 @@ class Source::KindTest < ActiveSupport::TestCase
     "a secret in an event" => [ "password.reset", nil, { type: "password.reset", timestamp: "2026-12-27T09:30:00Z", data: { token: "k7mQ2vXp", email: "one@example.com" } } ],
     "a title" => [ "Disk almost full", nil, { host: "web-3", title: "Disk almost full\nSince 10:00", message: "93%" } ],
     "an event with nothing in words" => [ "stock.low", nil, { title: "", message: { text: 1 }, name: nil, event: "stock.low", sku: "MUG-01" } ],
-    "a body that follows no convention" => [ "app api · stage production", nil, { app: "api", stage: "production", version: "1.2.0" } ],
+    "a body that follows no convention" => [ nil, nil, { token: "k7mQ2vXp", email: "one@example.com" } ],
     "a text" => [ "Disk almost full", nil, "Disk almost full\nSince 10:00" ],
-    "a list" => [ "0.id 1 · 0.ok true", nil, [ { id: 1, ok: true } ] ],
-    "nothing" => [ "event", nil, {} ],
+    "a list" => [ nil, nil, [ { id: 1, ok: true } ] ],
     "more than a chat needs" => [ "#{"a" * 497}...", nil, { message: "a" * 20_000 } ]
   }.each do |name, (what, sender, payload)|
     test "#{name} says what happened, and links to its page in postie" do

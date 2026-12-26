@@ -53,6 +53,10 @@ class EventTest < ActiveSupport::TestCase
     assert_equal({ "ref" => "refs/heads/main", "n" => nil }, JSON.parse(event.envelope.to_json)["body"])
   end
 
+  test "the envelope calls an event that says nothing a new one, so that a message does too" do
+    assert_equal "New event", sources(:github).events.create!(headers: {}, body: "{}").envelope.dig(:event, :what)
+  end
+
   test "the envelope of a request that a person let in says when it first came" do
     event = sources(:github).events.create!(headers: {}, body: "{}", refused_at: "2026-12-11 09:37:00 UTC")
 

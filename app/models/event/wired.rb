@@ -21,7 +21,7 @@ module Event::Wired
   end
 
   def summary
-    @summary ||= Event::Summary.new(name, described_payload)
+    @summary ||= Event::Summary.new(name, has_attribute?(:described_body) ? described_body : (shown_body if body_size <= DESCRIBED))
   end
 
   # PostgreSQL cuts after so many characters, and these can have 4 bytes each.
@@ -69,10 +69,4 @@ module Event::Wired
   def state
     Delivery::STATES.find { |state| current_deliveries.any? { it.state == state } }
   end
-
-  private
-    def described_payload
-      body = has_attribute?(:described_body) ? described_body : (shown_body if body_size <= DESCRIBED)
-      JSON.parse(body, allow_duplicate_key: true) if body
-    end
 end

@@ -4,8 +4,9 @@ class Event::Summary
   UNTELLING = %r{\Ahttps?:|\A\h{20,}\z|\A\d{4}-\d\d-\d\dT}i
   LONGEST = 40 # characters of the detail. A longer text says little, unless it is a title, which is cut.
 
-  def initialize(name, payload)
-    @name, @body = name, payload
+  def initialize(name, body)
+    @name = name
+    @body = JSON.parse(body, allow_duplicate_key: true) if body
   end
 
   def title
