@@ -66,7 +66,7 @@ docker run --rm --env RAILS_MASTER_KEY="$(cat config/master.key)" --env SECRET_K
 | `active_record_encryption` | Required. The `primary_key`, `deterministic_key`, and `key_derivation_salt` that encrypt secrets in the database. If postie already stores data, use the three values that encrypted it, such as the values of the `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` variables of an earlier postie. postie cannot read that data with other keys. Without the keys, postie starts, but each request that reads or writes an encrypted value fails, such as a webhook. |
 | `smtp.user_name`, `smtp.password` | The sign-in for the SMTP server. |
 | `oidc.client_secret` | The client secret for sign-in with SSO. Required with `OIDC_ISSUER`. |
-| `scim.token` | A random bearer token that turns on SCIM provisioning at `<BASE_URL>/scim/v2`. |
+| `scim.token` | A random bearer token that turns on SCIM provisioning at `<BASE_URL>/scim/v2`. [Set up SCIM](#set-up-scim) shows the rest. |
 
 ### Start postie
 
@@ -158,6 +158,24 @@ Other identity providers have the same settings under their own names.
 
 A link to the tile address that names another identity provider in its `iss` gets the sign-in page. A person who is signed in already goes to the wire.
 
+### Set up SCIM
+
+With SCIM 2.0, your identity provider adds the people who use postie, changes their email addresses, and deactivates them when they leave. Put a random token, such as the output of `openssl rand -hex 32`, in `scim.token` in the credentials. Give the identity provider the address `<BASE_URL>/scim/v2`, and the token as the bearer token. It has to send a person's email address as the `userName`, because postie refuses any other `userName`.
+
+postie takes only the `userName` and `active` of a user, and it has no groups. When the identity provider deletes a user, postie deactivates them. postie sends no mail to a user that SCIM adds: they sign in with SSO, or, without SSO, set a password with **Forgot password?**.
+
+In authentik, for example, the values go in these places:
+
+1. Under **Customization** > **Property Mappings**, create a **SCIM Provider Mapping**. Copy the expression of **authentik default SCIM Mapping: User** into it, and change `request.user.username` to `request.user.email`.
+2. Under **Applications** > **Providers**, create a **SCIM Provider** with the address and the token. Replace the default user property mapping with yours.
+3. In postie's application, bind the application to the group of the people who use postie. Then add the provider under **Backchannel Providers**. Without a binding, authentik sends all of its users.
+
+When you deactivate a person in authentik, postie deactivates them at once. When you add a person to the group or take them out of it, postie hears of it at the next full sync, which authentik runs every 4 hours. Each full sync also warns that postie takes no groups. The users still come.
+
+In Okta, use an app for SCIM beside the one for SSO, such as **SCIM 2.0 Test App (Header Auth)**. Set its username format to the email address, and leave **Import Groups** off. postie takes the token only in the header `Authorization: Bearer <token>`, so where Okta asks for the whole value of that header, enter `Bearer <token>`. Under **Provisioning** > **To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
+
+postie keeps SCIM requests out of its log, so the reason for a refusal is only at the identity provider. If a proxy in front of postie logs requests, its log has email addresses, because identity providers look for a user with the `userName` in the URL.
+
 ### Required variables
 
 | Variable | Value |
@@ -222,3 +240,12 @@ bin/ci      # runs the style, security, and test checks
 ```
 
 `bin/rails test test/load/burst.rb` sends up to 100 webhooks a second to a postie in production mode, and prints how long the answers and the messages take. `bin/ci` leaves it out, because it takes minutes and its times depend on the computer. So it does with the other files in `test/load`, which you also run one by one, by name: `kill.rb`, `database_outage.rb`, `slow_destination.rb` and `refused_bodies.rb`. The last two fail today. postie sends 3 messages at once, so a slow destination holds up all others, and it holds large refused webhooks in memory more than once, which takes more than its 2 GiB.
+
+To try SSO, start the mock provider, and postie with its address:
+
+```sh
+docker compose --file compose.dev.yaml up --detach --wait oidc
+OIDC_ISSUER=http://127.0.0.1:5556/okta OIDC_CLIENT_ID=postie OIDC_CLIENT_SECRET=postie-development bin/dev
+```
+
+At http://localhost:3000, sign in as the owner, `admin@example.com`, and add `ada@example.com`. Then sign out, and sign in with SSO as Ada.
