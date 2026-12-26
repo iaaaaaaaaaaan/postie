@@ -9,20 +9,22 @@ class TransformTest < ActiveSupport::TestCase
     def text(text) = { t: "text", text: }
     def value(path, *fns) = { t: "value", value: { path:, fns: } }
     def each(path, *parts) = { t: "each", list: { path:, fns: [] }, sep: "\n", parts: }
-    def send_flow(*parts) = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: parts } } ] }
-    def filter_flow(op:, right: "a") = { mode: "visual", steps: [ { id: "s1", type: "filter", match: "all", rules: [ { value: { path: "body.text", fns: [] }, op:, right: }.compact ] } ] }
+    def link(path, url) = value(path, { fn: "link", url: { path: url, fns: [] } })
+    def send_flow(*parts) = { steps: [ { id: "s1", type: "send", fields: { text: parts } } ] }
+    def filter_flow(op:, right: "a") = { steps: [ { id: "s1", type: "filter", match: "all", rules: [ { value: { path: "body.text", fns: [] }, op:, right: }.compact ] } ] }
 
     # A case takes every event with a text other than "a", unless its op says otherwise.
     def route_flow(*cases)
       cases = cases.each_with_index.map { |one, k| { id: "c#{k}", steps: [], **filter_flow(op: "is not", **one.slice(:op))[:steps].sole.slice(:match, :rules), **one.except(:op) } }
 
-      { mode: "visual", steps: [ { id: "r1", type: "route", cases:, otherwise: [] } ] }
+      { steps: [ { id: "r1", type: "route", cases:, otherwise: [] } ] }
     end
   end
   include Build
 
   test "a bundle lists the first line of 10 messages, and counts the rest" do
-    messages = (1..12).map { "\n  Push *#{it}* to ${slack.link('https://example.com/#{it}', 'the long\\nway')}  \nby octocat" }
+    parts = [ text("\n  Push *"), value("body.n"), text("* to "), link("body.way", "body.url"), text("  \nby octocat") ]
+    messages = (1..12).map { [ { n: it, way: "the long\nway", url: "https://example.com/#{it}" }, *parts ] }
 
     assert_equal <<~TEXT.chomp, bundle_of(*messages, seconds: 65)
       12 events from git&lt;!here&gt;hub in 1 min:
@@ -32,24 +34,24 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a bundle for Slack stays one message, with no line or link cut in half" do
-    links = [ "${slack.link('https://example.com/#{"a" * 280}', 'View & merge')} now" ] * 2
-    emoji = "🎉" * 5_000
-    long = "*Build* ${slack.link('https://example.com/1', 'of #{"a < b " * 60}')}"
+    long_url = [ { title: "View & merge", url: "https://example.com/#{"a" * 280}" }, link("body.title", "body.url"), text(" now") ]
+    long_title = [ { title: "of #{"a < b " * 60}", url: "https://example.com/1" }, text("*Build* "), link("body.title", "body.url") ]
+    emoji, escaped = [ "🎉" * 5_000, "<" * 1_000 ].map { [ {}, text(it) ] }
 
-    text = bundle_of(*links, emoji, long, *[ "<" * 1_000 ] * 8)
+    message = bundle_of(long_url, long_url, emoji, long_title, *[ escaped ] * 8)
 
-    assert_operator text.size, :<=, 4_000
-    lines = text.lines(chomp: true)
+    assert_operator message.size, :<=, 4_000
+    lines = message.lines(chomp: true)
     assert_equal [ "• View &amp; merge now" ] * 2, lines[1..2]
     assert_equal "• #{"🎉" * 149}…", lines[3]
     assert_match(/\A• \*Build\* of (a &lt; b )+.*…\z/, lines[4])
     assert_match(/\A…and [4-8] more\z/, lines.last)
-    assert_empty text.scan(/<[^<>]*$/)
+    assert_empty message.scan(/<[^<>]*$/)
   end
 
   { 10 => "1 min", 840 => "14 min", 10_800 => "3 h", 260_000 => "3 d" }.each do |seconds, words|
     test "a bundle of #{seconds} seconds says #{words}" do
-      assert_match(/\A2 events from git&lt;!here&gt;hub in #{words}:$/, bundle_of("a", "b", seconds:))
+      assert_match(/\A2 events from git&lt;!here&gt;hub in #{words}:$/, bundle_of([ {}, text("a") ], [ {}, text("b") ], seconds:))
     end
   end
 
@@ -155,7 +157,7 @@ class TransformTest < ActiveSupport::TestCase
     "is false" => [ [ false ], [ true, 0, "", :missing ] ]
   }.each do |(op, right), (passing, stopped)|
     test "a rule that a value #{[ op, right&.inspect ].compact.join(" ")}" do
-      flow = { mode: "visual", steps: [ *filter_flow(op:, right:)[:steps], { id: "s2", type: "send", fields: { text: [ text("Hi") ] } } ] }
+      flow = { steps: [ *filter_flow(op:, right:)[:steps], { id: "s2", type: "send", fields: { text: [ text("Hi") ] } } ] }
 
       assert_equal passing, (passing + stopped).select { |value| run_flow(flow, envelope(value == :missing ? {} : { text: value })) == sent("Hi") }
     end
@@ -187,7 +189,7 @@ class TransformTest < ActiveSupport::TestCase
     "a case without a Send and without a name" => [ Build.route_flow({ op: "is" }, {}), "The Case 2 case took this event and had no Send, so postie sent nothing." ],
     "a route whose cases do not match" => [ Build.route_flow({ op: "is" }), "No case matched, and Everything else had no Send, so postie sent nothing." ],
     "a filter that lets the event through to no Send" => [ Build.filter_flow(op: "is not"), "The steps ended without a Send, so postie sent nothing." ],
-    "no step at all" => [ { mode: "visual", steps: [] }, "The steps ended without a Send, so postie sent nothing." ]
+    "no step at all" => [ { steps: [] }, "The steps ended without a Send, so postie sent nothing." ]
   }.each do |stop, (flow, reason)|
     test "a flow that comes to #{stop} skips the event, and says so, also of a large one" do
       [ false, true ].each { |large| assert_equal Transform::Skipped.new(reason:), run_flow(flow, envelope(text: "b"), large:) }
@@ -207,11 +209,12 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   {
-    "not a flow" => [ "nope", 'A transform is { "mode": "visual", "steps": [...] } or { "mode": "javascript", "code": "..." }.' ],
-    "a step postie does not know" => [ { mode: "visual", steps: [ { id: "s1", type: "code" } ] }, '"code" is not a step. A step is filter, route or send.' ],
-    "an id that every object has" => [ { mode: "visual", steps: [ { id: "__proto__", type: "send", fields: {} } ] }, "A step has a wrong id." ],
-    "a step after Send" => [ { mode: "visual", steps: [ { id: "s1", type: "send", fields: {} }, { id: "s2", type: "send", fields: {} } ] }, "A Send ends the run, so no step can follow it." ],
-    "a field Slack does not have" => [ { mode: "visual", steps: [ { id: "s1", type: "send", fields: { blocks: [] } } ] }, "Slack has no field blocks." ],
+    "not a flow" => [ "nope", 'A transform is { "steps": [...] }.' ],
+    "an object without steps" => [ {}, "The steps are not a list." ],
+    "a step postie does not know" => [ { steps: [ { id: "s1", type: "code" } ] }, '"code" is not a step. A step is filter, route or send.' ],
+    "an id that every object has" => [ { steps: [ { id: "__proto__", type: "send", fields: {} } ] }, "A step has a wrong id." ],
+    "a step after Send" => [ { steps: [ { id: "s1", type: "send", fields: {} }, { id: "s2", type: "send", fields: {} } ] }, "A Send ends the run, so no step can follow it." ],
+    "a field Slack does not have" => [ { steps: [ { id: "s1", type: "send", fields: { blocks: [] } } ] }, "Slack has no field blocks." ],
     "a rule postie does not know" => [ Build.filter_flow(op: "runs"), '"runs" is not a rule.' ],
     "a format postie does not know" => [ Build.send_flow(Build.value("body.text", { fn: "eval" })), '"eval" is not a format for Slack.' ],
     "a format after a Slack format" => [ Build.send_flow(Build.value("body.url", { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "upper" })), "Slack formats come last: UPPER CASE cannot follow one." ],
@@ -221,11 +224,23 @@ class TransformTest < ActiveSupport::TestCase
       Build.send_flow({ t: "each", list: { path: "body.url", fns: [ { fn: "link", url: { path: "body.url", fns: [] } } ] }, sep: "", parts: [ Build.value("", { fn: "replace", find: "https://example.com", with: "!channel" }) ] }),
       "Link cannot format the list of a For each."
     ],
-    "a flow larger than 64 KB" => [ Build.send_flow({ t: "text", text: "x" * 64.kilobytes }), "The transform is larger than 64 KB." ]
+    "a flow larger than 64 KB" => [ Build.send_flow({ t: "text", text: "x" * 64.kilobytes }), "The transform is larger than 64 KB." ],
+    "a null character, which the database refuses" => [ Build.send_flow(Build.text("a\0")), "The transform has a null character, which postie cannot store." ]
   }.each do |name, (flow, message)|
     test "#{name} is refused" do
       assert_equal message, validate_flow(flow)
       assert_equal Transform::Failed.new(message), run_flow(flow, envelope)
+    end
+  end
+
+  test "the size of a flow counts each character as the editor does, and a person can type what JSON has for a null character" do
+    assert_nil validate_flow(send_flow(text("<" * 60.kilobytes)))
+    assert_equal sent("\\u0000"), run_flow(send_flow(text("\\u0000")), envelope)
+  end
+
+  test "an endpoint gets no empty body" do
+    [ [], [ text(" \n") ], [ value("body.missing") ] ].each do |parts|
+      assert_equal Transform::Failed.new("The body is empty."), run_flow({ steps: [ { id: "s1", type: "send", fields: { body: parts } } ] }, envelope, "http")
     end
   end
 
@@ -264,7 +279,7 @@ class TransformTest < ActiveSupport::TestCase
 
   test "a flow that writes a large value out whole, to a kind that sends it uncut, sends what it would send with the whole event" do
     items = Array.new(20_000) { { "sku" => "SKU-#{it}", "price" => 1.0, "note" => "“#{it}”" } }
-    flow = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { body: [ text("{\"order\":"), value("body.order"), text(",\"items\":"), value("body.items"), text("}") ] } } ] }
+    flow = { steps: [ { id: "s1", type: "send", fields: { body: [ text("{\"order\":"), value("body.order"), text(",\"items\":"), value("body.items"), text("}") ] } } ] }
     event = envelope(order: 42, items:)
 
     stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) do
@@ -319,7 +334,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a rule that searches a list counts its items, so a long list stops at the read limit" do
-    flow = { mode: "visual", steps: [ { id: "f1", type: "filter", match: "any", rules: Array.new(20) { { value: { path: "body.items", fns: [] }, op: "contains", right: "x" } } } ] }
+    flow = { steps: [ { id: "f1", type: "filter", match: "any", rules: Array.new(20) { { value: { path: "body.items", fns: [] }, op: "contains", right: "x" } } } ] }
 
     # On a busy machine, the time limit could stop the run before it reads that much.
     stub_const(Transform, :TIME_LIMIT, 60_000) do
@@ -328,7 +343,7 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   test "a rule that finds its text early in a long list matches, since it reads no further" do
-    flow = { mode: "visual", steps: [
+    flow = { steps: [
       { id: "f1", type: "filter", match: "all", rules: [ { value: { path: "body.items", fns: [] }, op: "contains", right: "x" } ] },
       { id: "s1", type: "send", fields: { text: [ text("Matched") ] } }
     ] }
@@ -338,7 +353,7 @@ class TransformTest < ActiveSupport::TestCase
 
   test "the editor's preview of the steps a run did not reach stops at the read limit too" do
     editor = "#{Transform::SOURCE};\nfunction postieRun(kind, flow, input, nonce) { const r = PostieEdges.deliver(kind, JSON.parse(flow), JSON.parse(input), nonce, { preview: true }); return JSON.stringify({ status: r.status, payload: r.payload, message: r.message }) }"
-    flow = { mode: "visual", steps: [
+    flow = { steps: [
       { id: "f1", type: "filter", match: "all", rules: [ { value: { path: "body.kind", fns: [] }, op: "is", right: "big" } ] },
       { id: "s1", type: "send", fields: { text: [ each("body.items", value("id"), value("name"), value("url")) ] } }
     ] }
@@ -365,9 +380,9 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   private
-    # Each message is the inside of a JavaScript template.
+    # Each message is the body of an event, and the parts that postie sends for it.
     def bundle_of(*messages, seconds: 60)
-      lines = messages.map { Transform.run({ "mode" => "javascript", "code" => "return { text: `#{it}` }" }, envelope, "slack", line: true).line }
+      lines = messages.map { |body, *parts| Transform.run(send_flow(*parts), envelope(body), "slack", line: true).line }
 
       Transform.bundle(lines, "slack", source: "git<!here>hub", seconds:)["text"]
     end

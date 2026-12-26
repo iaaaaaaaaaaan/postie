@@ -19,9 +19,9 @@ class Delivery::PlaceTest < ActiveSupport::TestCase
 
   test "one that ended keeps where it went once its connection leads elsewhere, by the name of today" do
     delivered = receive
-    @connection.update!(transform: code("return null"))
+    @connection.update!(transform: { steps: [] })
     skipped = receive
-    @connection.update!(transform: code("throw new Error('No text')"))
+    @connection.update!(transform: posting({ path: "body.missing" }))
     failed = receive
     dismissed = receive.tap { Delivery.where(id: it).dismiss(by: users(:one)) }
     ended = [ delivered, skipped, failed, dismissed ]
@@ -74,7 +74,7 @@ class Delivery::PlaceTest < ActiveSupport::TestCase
   test "one that waited for the old place and that the connection skips after the move ended at the new one" do
     @connection.pause
     delivery = receive
-    @connection.update!(destination: @new, transform: code("return null"))
+    @connection.update!(destination: @new, transform: { steps: [] })
     @connection.resume
     run_due_jobs
 
@@ -118,5 +118,4 @@ class Delivery::PlaceTest < ActiveSupport::TestCase
 
     def places_of_tries(delivery) = delivery.attempts.reload.map(&:destination)
     def paths = Array.new(@endpoint.requests.size) { @endpoint.requests.pop.path }
-    def code(source) = { "mode" => "javascript", "code" => source }
 end

@@ -12,7 +12,7 @@ class Connection < ApplicationRecord
 
   scope :paused, -> { where.not(paused_at: nil) }
 
-  # Code can have a key in it, so the log has no transform.
+  # A person can type a key into a message, so the log has no transform.
   records_changes shows: %i[ source_id destination_id paused_at bundle_over bundle_within ], hides: %i[ transform ]
 
   validate :transform_runs, if: :destination

@@ -89,8 +89,8 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
   end
 
   test "a transform and an event stay out of the change log" do
-    connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: { "mode" => "javascript", "code" => "return { text: 'canary' }" })
-    connection.update!(transform: { "mode" => "javascript", "code" => "return { text: 'canary 2' }" })
+    connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("canary"))
+    connection.update!(transform: sending("canary 2"))
     sources(:github).receive(Webhook.new(body: '{"note":"canary"}', headers: { "content-type" => "application/json" }))
     connection.destroy!
 

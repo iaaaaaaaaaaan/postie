@@ -6,17 +6,13 @@
 # item by item. It gets an event with only those. A large value that it only writes out as text, to a kind that sends the
 # text uncut, is a mark in QuickJS, and this writes the text in its place after the run.
 #
-# Code reads the event through the objects of lazy.js, which ask this for one level of an object, one page of a list, or one
-# long text, when code first reads it. A part of the event that code sends as the body of such a kind, unchanged, comes back
-# as a reference, and this writes it out.
-#
 # It uses nothing of Rails, since it runs in a process without it, as Transform::Engine does.
 module Transform
   class Lazy
     # A number that can be past the largest double, which Ruby reads as Infinity and the envelope has as null.
     NOT_FINITE = /[eE]\+?\d{3}|\d{309}/
-    LONG = 64 * 1024 # bytes of a text, from which it can be a mark, and code gets it by itself
-    SMALL = 64 # values, at most, in a part of the event that code gets whole, with no text of more than SHORT bytes
+    LONG = 64 * 1024 # bytes of a text, from which it can be a mark
+    SMALL = 64 # values, at most, in a part of the event that is no mark, with no text of more than SHORT bytes
     SHORT = 1024
     INDEX = /\A(?:0|[1-9]\d*)\z/ # a key that JavaScript lists first, in the order of numbers, up to LAST_INDEX
     LAST_INDEX = 2**32 - 2
@@ -33,8 +29,8 @@ module Transform
     end
 
     def initialize(envelope)
-      @nodes = [ JSON.parse(envelope, allow_duplicate_key: true) ]
-      finite(@nodes[0]) if envelope.match?(NOT_FINITE)
+      @event = JSON.parse(envelope, allow_duplicate_key: true)
+      finite(@event) if envelope.match?(NOT_FINITE)
       @mark = "postie-#{Random.bytes(8).unpack1("H*")}" # in no event, and the same in JSON as in text
       @placed = []
     end
@@ -42,14 +38,8 @@ module Transform
     # What Transform::Engine#call gives for postieRun. `uncut` says whether the kind sends text as the transform writes it.
     def run(engine, kind:, transform:, nonce:, line:, uncut:)
       flow = JSON.parse(transform)
-
-      if flow.is_a?(Hash) && flow["mode"] == "javascript"
-        functions = { "postieLevel" => method(:level), "postiePage" => method(:page), "postieText" => method(:long_text) }
-        engine.call("postieRunLazy", kind, transform, nonce, line, (@mark if uncut), functions:).tap { it[:json] &&= referred(it[:json]) }
-      else
-        input, moved = projected(flow.is_a?(Hash) ? flow : {}, uncut)
-        engine.call("postieRun", kind, moved || transform, input, nonce, line).tap { it[:json] &&= filled(it[:json]) }
-      end
+      input, moved = projected(flow.is_a?(Hash) ? flow : {}, uncut)
+      engine.call("postieRun", kind, moved || transform, input, nonce, line).tap { it[:json] &&= filled(it[:json]) }
     end
 
     # What JSON.stringify of QuickJS writes for a value that JSON.parse made. Keys that are indexes come first, in their
@@ -136,40 +126,6 @@ module Transform
         end
       end
 
-      # One level of an object of the event, as lazy.js reads it: its keys and values, where each large part is a node,
-      # which lazy.js asks for when code reads it.
-      def level(id) = entries(@nodes.fetch(Integer(id)).to_a) { |(key, value)| [ [ key, value ], value ] }
-
-      def page(id, from, count) = entries(Array(@nodes.fetch(Integer(id))[Integer(from), Integer(count)])) { [ it, it ] }
-
-      # A long text by itself, which QuickJS holds once, where JSON would make it hold the text twice while it parses it.
-      def long_text(id) = @nodes.fetch(Integer(id))
-
-      # { values:, stubs: { index => [ id, "a", "o" or "s", length ] } }, with nil in values where a stub is.
-      def entries(list)
-        values, stubs = [], {}
-        list.each_with_index do |item, i|
-          shown, value = yield(item)
-          if (kind = apart(value))
-            @nodes << value
-            stubs[i] = [ @nodes.size - 1, kind, value.is_a?(Array) ? value.size : 0 ]
-            shown = shown.equal?(value) ? nil : [ shown[0], nil ]
-          end
-          values << shown
-        end
-        JSON.generate({ values:, stubs: })
-      end
-
-      # Whether lazy.js asks for a value by itself, when code reads it: a large list as "a", a large object as "o", and a
-      # long text as "s".
-      def apart(value)
-        case value
-        when Array then "a" unless small?(value)
-        when Hash then "o" unless small?(value)
-        when String then "s" if value.bytesize >= LONG
-        end
-      end
-
       def small?(value)
         budget = SMALL
         stack = [ value ]
@@ -183,11 +139,6 @@ module Transform
           end
         end
         true
-      end
-
-      # The result of code, with each reference to a part of the event written out.
-      def referred(json)
-        json.include?(@mark) ? json.gsub(/\{"#{@mark}":(\d+)\}/) { self.class.json(@nodes[$1.to_i]) } : json
       end
 
       # What a flow reads of a value, and of the values in it.
@@ -212,20 +163,17 @@ module Transform
         %w[ headers event source ].each { reads.at(it).whole = true } # a destination tells the source by its headers
 
         steps = move(flow["steps"], reads, firsts)
-        input = project(@nodes[0], reads, uncut)
+        input = project(@event, reads, uncut)
         firsts.each_value { |key, text| input[key] = text }
         [ JSON.generate(input), (JSON.generate(flow.merge("steps" => steps)) if firsts.any?) ]
       end
 
-      # Every value that a flow reads, in the scope where it reads it: the event, or an item of a For each. A field of
-      # a Send other than the body gets no mark, since the destination reads it as text.
+      # Every value that a flow reads, in the scope where it reads it: the event, or an item of a For each.
       def collect(x, scope, marks)
         case x
         when Array then x.each { collect(it, scope, marks) }
         when Hash
-          if x["type"] == "send" && x["fields"].is_a?(Hash)
-            x["fields"].each { |name, parts| collect(parts, scope, marks && name == "body") }
-          elsif x["t"] == "each" && x["list"].is_a?(Hash) && x["list"]["fns"] == []
+          if x["t"] == "each" && x["list"].is_a?(Hash) && x["list"]["fns"] == []
             reads = scope.at(x["list"]["path"])
             collect(x["parts"], reads.items ||= Reads.new, marks)
           elsif x["t"] == "each"
@@ -285,7 +233,7 @@ module Transform
         return unless first_n(fns.first)
         return firsts[path][0] if firsts[path]
 
-        at, value = reads, @nodes[0]
+        at, value = reads, @event
         path.split(".").reject(&:empty?).each do |key|
           return if at.whole || at.text || !(at = at.kids[key])
 

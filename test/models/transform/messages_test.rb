@@ -60,30 +60,12 @@ class Transform::MessagesTest < ActiveSupport::TestCase
   # What each chat would take for a mention. Discord also gets allowed_mentions.
   PINGS = { "slack" => /<[!@#]/, "discord" => /(?<!\\)@(everyone|here)|(?<!\\)<[@#]/ }
 
-  test "no text of a webhook pings in a label or in code" do
+  test "no text of a webhook pings in the label of a link or in a style" do
     event = envelope("text" => "@everyone @here @channel @all @room @mina <!channel> <@U04MINAPRK> <!subteam^S0614TZR7> <@80351110224678912> <@&9>", "url" => "https://example.com")
 
     PINGS.each do |kind, ping|
-      flow = sending(value("body.text", link("body.url")), text(" *"), value("body.text"), text("*"))
-      [ flow, code("return { text: body.text }"), code("return { text: #{kind}.link(body.url, body.text) }") ].each do |transform|
-        sent = send_to(kind, transform, event)
-        assert_instance_of Transform::Sent, sent, "#{kind} #{sent.inspect}"
-        assert_no_match ping, text_of(sent), kind
-      end
+      assert_no_match ping, text_of(send_to(kind, sending(value("body.text", link("body.url")), text(" *"), value("body.text"), text("*")), event)), kind
     end
-  end
-
-  test "code cannot turn off what keeps a message safe" do
-    outcome = Transform.run({ "mode" => "javascript", "code" => "return { text: 'a', allowed_mentions: {} }" }, envelope({}), "discord")
-
-    assert_equal "Discord takes text. Remove allowed_mentions.", outcome.message
-  end
-
-  test "code writes an event's text as it is with the text helper, and cannot ping with it either way" do
-    event = envelope("title" => "*a* @everyone <@1>")
-
-    assert_equal "\\*a\\* \\@everyone \\<\\@1>", text_of(send_to("discord", code("return { text: discord.text(body.title) }"), event))
-    assert_equal "**a** \\@everyone \\<\\@1>", text_of(send_to("discord", code("return { text: body.title }"), event))
   end
 
   # ---------- typed text ----------
@@ -101,13 +83,6 @@ class Transform::MessagesTest < ActiveSupport::TestCase
   }.each do |typed, written|
     test "the typed text #{typed.inspect} has the styles that a person means" do
       assert_equal written, text_of(send_to("discord", sending(text(typed)), envelope({})))
-    end
-  end
-
-  test "every kind has the text helper, so code can move between them" do
-    (KINDS + [ "slack" ]).each do |kind|
-      sent = send_to(kind, { "mode" => "javascript", "code" => "return { text: `A ${#{kind}.text(body.title)}` }" }, envelope("title" => "plain title"))
-      assert_equal "A plain title", sent.shown ? sent.shown.sum("") { it["text"] } : sent.payload["text"], kind
     end
   end
 
@@ -245,7 +220,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     events = [ *[ "short", "long " * 2_000 ].map { envelope("text" => it, "by" => "mina") }, *[ envelope("text" => "a", "by" => "jun") ] * 9, envelope("text" => "b", "by" => "sora"), envelope("text" => "b", "by" => "mina") ]
     flow = ->(kind) do
       cases = people.map { |login, ids| { "id" => login, "match" => "all", "rules" => [ { "value" => { "path" => "body.by", "fns" => [] }, "op" => "is", "right" => login } ], "steps" => sending(value("body.text"), text("\ncc "), call(ids[kind == "slack" ? 0 : 1]))["steps"].map { it.merge("id" => "to-#{login}") } } }
-      { "mode" => "visual", "steps" => [ { "id" => "r1", "type" => "route", "cases" => cases, "otherwise" => [] } ] }
+      { "steps" => [ { "id" => "r1", "type" => "route", "cases" => cases, "otherwise" => [] } ] }
     end
 
     payload = bundle_to("discord", flow.("discord"), events)
@@ -361,21 +336,12 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     MINA.each { |kind, id| assert_nil Transform.validate(sending(call(id)), kind), kind }
   end
 
-  test "code mentions by an ID too, and says what to write where it still has a login" do
-    MINA.each do |kind, id|
-      assert_equal text_of(send_to(kind, sending(call(id)), envelope({}))), text_of(send_to(kind, code("return { text: #{kind}.mention('#{id}') }"), envelope({}))), kind
-      assert_equal "Line 1: #{kind}.person is gone. Write #{kind}.mention(\"#{id}\") with the ID of the person.", send_to(kind, code("return { text: #{kind}.person(body.by) }"), envelope("by" => "mina")).message
-    end
-    assert_equal "Line 1: mail.person is gone. Write mail.text with the name.", send_to("mail", code("return { text: mail.person(body.by) }"), envelope("by" => "mina")).message
-  end
-
   private
     def text(text) = { "t" => "text", "text" => text }
     def value(path, *fns) = { "t" => "value", "value" => { "path" => path, "fns" => fns.map(&:stringify_keys) } }
     def link(path) = { fn: "link", url: { "path" => path, "fns" => [] } }
     def call(token) = { "t" => "token", "token" => token }
-    def sending(*parts, **fields) = { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => parts, **fields.stringify_keys } } ] }
-    def code(code) = { "mode" => "javascript", "code" => code }
+    def sending(*parts, **fields) = { "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => parts, **fields.stringify_keys } } ] }
     def envelope(body) = { body:, headers: {}, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
 
     # With time to spare, since these are about the text, and a busy machine is slow.

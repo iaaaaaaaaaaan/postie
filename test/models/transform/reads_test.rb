@@ -14,17 +14,16 @@ class Transform::ReadsTest < ActiveSupport::TestCase
   def self.value(path, *fns) = { "t" => "value", "value" => { "path" => path, "fns" => fns } }
   def self.checking(op, right = nil, path: "body.sender.login", steps: sending("Hello")["steps"])
     rule = { "value" => { "path" => path, "fns" => [] }, "op" => op, "right" => right }.compact
-    { "mode" => "visual", "steps" => [ { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ rule ] }, *steps ] }
+    { "steps" => [ { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ rule ] }, *steps ] }
   end
   def self.route(op, right = nil, **cases)
     rule = { "value" => { "path" => "body.sender.login", "fns" => [] }, "op" => op, "right" => right }.compact
-    { "mode" => "visual", "steps" => [ { "id" => "r1", "type" => "route", "cases" => [ { "id" => "c1", "label" => "", "match" => "all", "rules" => [ rule ], "steps" => cases[:steps] } ], "otherwise" => cases[:otherwise] } ] }
+    { "steps" => [ { "id" => "r1", "type" => "route", "cases" => [ { "id" => "c1", "label" => "", "match" => "all", "rules" => [ rule ], "steps" => cases[:steps] } ], "otherwise" => cases[:otherwise] } ] }
   end
   def self.each_commit(path)
     sending.tap { it["steps"][0]["fields"]["text"] = [ { "t" => "each", "list" => { "path" => "body.commits", "fns" => [] }, "sep" => "\n", "parts" => [ value(path) ] } ] }
   end
   def self.send_step(id, *parts) = sending(*parts)["steps"].first.merge("id" => id)
-  def self.code(code) = { "mode" => "javascript", "code" => code }
 
   {
     "a value in the text" => [ sending("By ", LOGIN), { "body.sender.login" => "text" } ],
@@ -41,79 +40,16 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "a rule about the whole object" => [ checking("is not empty", path: "body.sender", steps: [ send_step("s1", "By ", LOGIN) ]), { "body.sender" => "rule", "body.sender.login" => "text" } ],
     "two rules that each stop it" => [ checking("is not empty", steps: checking("is not empty", path: "body.number")["steps"].each { it["id"] += "2" }), { "body.sender.login" => "rule", "body.number" => "rule" } ],
     "a rule and the text behind it" => [ checking("is not", "bot", steps: [ send_step("s1", "By ", LOGIN) ]), { "body.sender.login" => "text" } ],
+    "a rule before a text that is always empty" => [ checking("is not empty", steps: [ send_step("s1", { path: "body.nothing" }) ]), {} ],
     "a text behind a rule that stops this event" => [ checking("is", "closed", path: "body.action", steps: [ send_step("s1", LOGIN) ]), {} ],
     "a route with a Send for events without it" => [ route("is not empty", steps: [ send_step("s1", LOGIN) ], otherwise: [ send_step("s2", "Someone") ]), {} ],
     "a field of each item" => [ each_commit("message"), { "body.commits.*.message" => "text" } ],
     "a field of one item" => [ sending({ path: "body.commits.0.message" }), { "body.commits.*.message" => "text" } ],
-    "the whole object" => [ sending({ path: "body.sender" }), { "body.sender" => "text" } ],
-
-    "code that writes undefined" => [ code("return { text: `By ${body.sender?.login}` }"), { "body.sender.login" => "text" } ],
-    "code that writes nothing" => [ code("return { text: 'By ' + (body.sender?.login || '') + ', ' + body.title }"), { "body.sender.login" => "text" } ],
-    "code that writes it twice" => [ code("return { text: `${body.sender?.login} and ${body.sender?.login}` }"), { "body.sender.login" => "text" } ],
-    "code that fails without it" => [ code("return { text: body.sender.login }"), { "body.sender.login" => "text" } ],
-    "code that writes the start of it" => [ code("return { text: `By ${body.sender?.login?.slice(0, 4).toUpperCase()}` }"), { "body.sender.login" => "text" } ],
-    "code that formats a number" => [ code("return { text: `Paid ${(body.number / 100).toFixed(2)}` }"), { "body.number" => "text" } ],
-    "code with a name for the object" => [ code("const { sender } = body\nreturn { text: `By ${sender.login}` }"), { "body.sender.login" => "text" } ],
-    "code with a text for when it is missing" => [ code("return { text: `By ${body.sender?.login ?? 'someone'}` }"), {} ],
-    "code that leaves out the words around it" => [ code("return { text: body.title + (body.sender ? ` by ${body.sender.login}` : '') }"), {} ],
-    "code that leaves out the colon before it" => [ code("return { text: body.title + (body.sender ? `: ${body.sender.login}` : '') }"), {} ],
-    "code that joins what is there" => [ code("return { text: [ body.title, body.sender?.login ].filter(Boolean).join(' ') }"), {} ],
-    "code that joins whatever it gets" => [ code("return { text: [ body.title, body.sender?.login ].join(' ') }"), { "body.sender.login" => "text" } ],
-    "code that asks whether it is there" => [ code("if (!body.sender) return null\nreturn { text: body.title }"), { "body.sender" => "rule" } ],
-    "code that asks for the key" => [ code("if (!('sender' in body)) return null\nreturn { text: body.title }"), { "body.sender" => "rule" } ],
-    "code that asks for the object, and reads a field of it" => [ code("if (!body.sender) return null\nreturn { text: `By ${body.sender.login}` }"), { "body.sender" => "rule", "body.sender.login" => "text" } ],
-    "code that compares it" => [ code("if (body.sender?.login !== 'octocat') return null\nreturn { text: body.title }"), { "body.sender.login" => "unsure" } ],
-    "code that skips when it is true" => [ code("if (body.sender?.admin) return null\nreturn { text: body.title }"), { "body.sender.admin" => "unsure" } ],
-    "code that looks it up in a table" => [ code("return { text: { octocat: 'Ana' }[body.sender?.login] }"), { "body.sender.login" => "text" } ],
-    "code that looks it up, with something for the others" => [ code("return { text: { octocat: 'Ana' }[body.sender?.login] || 'Someone' }"), { "body.sender.login" => "unsure" } ],
-    "code that gives up on events without it" => [ code("if (body.sender?.login && body.sender.login !== 'octocat') return null\nreturn { text: body.title }"), {} ],
-    "code that sends what Slack does not take" => [ code("return { blocks: [ { text: body.sender?.login } ] }"), {} ],
-    "code that sends the whole body" => [ code("return { text: JSON.stringify(body) }"), {} ],
-    "code that names it only in a comment" => [ code("// sender.login is the person\nreturn { text: body.title }"), {} ],
-    "code that fails for another reason" => [ code("return { text: body.nothing.login }"), {} ]
+    "the whole object" => [ sending({ path: "body.sender" }), { "body.sender" => "text" } ]
   }.each do |case_name, (transform, missed)|
     test "what #{case_name} goes without" do
       assert_nil Transform.validate(transform, "slack")
       assert_equal missed, missed(transform, "slack", but: missed.keys)
-    end
-  end
-
-  ORDER = { "body.customer" => { "name" => "Ana", "id" => 42 }, "body.customer.name" => "Ana", "body.customer.id" => 42, "body.total" => 2900, "body.paid_at" => "2026-12-19T09:00:00Z", "body.tags" => [ "new", "vip" ], "body.note" => nil }
-
-  # What an output with more than one text in it goes without.
-  {
-    http: {
-      "{ body: { person: body.customer?.name, n: 1 } }" => "customer.name",
-      "{ body: { rows: [ [ 'Total', body.total ] ] } }" => "total",
-      "{ body: JSON.stringify({ person: body.customer?.name, n: 1 }, null, 2) }" => "customer.name",
-      "{ body: `data=${JSON.stringify({ customer: body.customer })}` }" => "customer",
-      "{ body: { amount: body.total / 100 } }" => "total",
-      "{ body: { paid_at: new Date(body.paid_at) } }" => "paid_at",
-      "{ body: `Paid on ${new Date(body.paid_at).toDateString()}` }" => "paid_at",
-      "{ body: { tags: body.tags ?? [] } }" => "tags",
-      "{ body: { person: body.customer?.name ?? null } }" => "customer.name",
-      "{ body: { note: body.note } }" => "note",
-      "{ body: 1, headers: { 'x-customer': body.customer?.id } }" => "customer.id",
-      "{ body: { person: body.customer?.name ?? 'someone' } }" => nil,
-      "{ body: { n: 1, ...(body.customer && { person: body.customer.name }) } }" => nil,
-      "{ body: JSON.stringify(body.customer ? { person: body.customer.name } : { n: 1 }) }" => nil,
-      "{ body: { rows: [ body.total && { total: body.total }, { n: 1 } ].filter(Boolean) } }" => nil,
-      "{ body: { ...body, n: 1 } }" => nil
-    }
-  }.each do |kind, outputs|
-    outputs.each do |output, path|
-      test "#{kind} code that returns #{output} goes without #{path || "nothing"}" do
-        transform = self.class.code("return #{output}")
-
-        assert_nil Transform.validate(transform, kind.to_s)
-        assert_equal({ "body.#{path}" => "text" }.slice("body.#{path.presence || "*"}"), missed(transform, kind.to_s, ORDER))
-      end
-    end
-  end
-
-  test "code that a flow became goes without the same fields" do
-    { sending("By ", LOGIN) => "text", self.class.checking("is", "octocat") => "unsure", self.class.checking("is not empty") => "rule", self.class.text_with({ "fn" => "fallback", "value" => "someone" }) => nil }.each do |flow, how|
-      assert_equal({ "body.sender.login" => how }.compact, missed(as_code(flow), "slack"), flow)
     end
   end
 
@@ -131,7 +67,7 @@ class Transform::ReadsTest < ActiveSupport::TestCase
 
   {
     "a rule, the list and the item of a For each, and a link" => [
-      { mode: "visual", steps: [
+      { steps: [
         { id: "f1", type: "filter", match: "all", rules: [ { value: { path: "body.sender.login", fns: [] }, op: "is", right: "a" } ] },
         { id: "s1", type: "send", fields: { text: [
           { t: "each", list: { path: "body.commits", fns: [] }, sep: "", parts: [ { t: "value", value: { path: "author.name", fns: [ { fn: "link", url: { path: "url", fns: [] } } ] } } ] },
@@ -147,71 +83,46 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     end
   end
 
-  {
-    "body.sender.login" => "body.actor.login",
-    "body?.sender?.login ?? 'x'" => "body?.actor?.login ?? 'x'",
-    'body["sender"]["login"]' => "body.actor.login",
-    "const { login } = body.sender" => "const { login } = body.sender",
-    "body.pull_request.sender.login" => "body.pull_request.sender.login",
-    "const { sender } = body; sender.login" => "const { sender } = body; sender.login",
-    "body.sender.login_id" => "body.sender.login_id"
-  }.each do |from, to|
-    test "code that has #{from} gets #{to}" do
-      assert_equal to, Transform.move({ mode: "javascript", code: from }, { "body.sender.login" => "body.actor.login" })["code"]
-    end
-  end
-
-  test "code gets a longer path and an odd name" do
-    moves = { "body.invoice.subscription" => "body.invoice.parent.details.subscription", "headers.x-event" => "headers.x-kind" }
-
-    assert_equal 'body?.invoice?.parent?.details?.subscription + headers["x-kind"]', Transform.move({ mode: "javascript", code: "body.invoice.subscription + headers['x-event']" }, moves)["code"]
-  end
-
-  test "code reads an object from its new place as well, next to its fields" do
-    moves = { "body.sender" => "body.actor", "body.sender.login" => "body.actor.login" }
-
-    assert_equal "if (!body.actor) return null\nconst { id } = body.actor\nreturn { text: body.actor.login }",
-      Transform.move({ mode: "javascript", code: "if (!body.sender) return null\nconst { id } = body.sender\nreturn { text: body.sender.login }" }, moves)["code"]
-  end
-
   # The sender of EVENT is in its actor now, so nobody has to guess who it was.
   test "a message does not miss a field in an event that it would have left out anyway" do
     moves = { "body.sender" => "body.actor", "body.sender.login" => "body.actor.login" }
 
     { "octocat" => "rule", "hubot" => nil }.each do |right, how|
       assert_equal({ "body.sender.login" => how }.compact, missed(self.class.checking("is", right), "slack", moves:), right)
-      code = self.class.code("if (body.sender?.login !== '#{right}') return null\nreturn { text: body.title }")
-      assert_equal({ "body.sender.login" => how }.compact, missed(code, "slack", moves:), right)
     end
   end
 
   MOVES = { "body.sender" => "body.actor", "body.sender.login" => "body.actor.login", "body.commits.*.message" => "body.commits.*.title" }
-  GUARDED = "if (!body.sender) return null\nreturn { text: `By ${body.sender.login}` }"
+  GUARDED = checking("is not empty", path: "body.sender", steps: [ send_step("s1", "By ", LOGIN) ])
 
   # What a message does for an event of the new shape, next to what GUARDED did for the old one.
   {
-    "the same from the new place" => [ GUARDED.gsub("sender", "actor"), { now: "send", before: "send", same: true, blank: false } ],
-    "nothing, since it still asks for the object" => [ "if (!body.sender) return null\nreturn { text: `By ${body.actor.login}` }", { now: "skip", before: "send", same: false, blank: false } ],
-    "a blank" => [ "return { text: `By ${body.actor.name}` }", { now: "send", before: "send", same: false, blank: true } ],
-    "a message of its own" => [ "return { text: body.title }", { now: "send", before: "send", same: false, blank: false } ],
-    "a blank that the code fills with an empty text" => [ "return { text: `By ${body.sender?.login || ''}` }", { now: "send", before: "send", same: false, blank: true } ],
-    "an error" => [ "return { text: body.sender.login }", { now: "error", before: "send", same: false, blank: false } ]
-  }.each do |outcome, (code, expected)|
+    "the same from the new place" => [ JSON.parse(GUARDED.to_json.gsub("sender", "actor")), { now: "send", before: "send", same: true, blank: false } ],
+    "nothing, since it still asks for the object" => [ checking("is not empty", path: "body.sender", steps: [ send_step("s1", "By ", { path: "body.actor.login" }) ]), { now: "skip", before: "send", same: false, blank: false } ],
+    "a blank" => [ sending("By ", { path: "body.actor.name" }), { now: "send", before: "send", same: false, blank: true } ],
+    "a message of its own" => [ sending({ path: "body.title" }), { now: "send", before: "send", same: false, blank: false } ],
+    "an error" => [ sending(LOGIN), { now: "error", before: "send", same: false, blank: false } ]
+  }.each do |outcome, (flow, expected)|
     test "a message next to the one before sends #{outcome}" do
-      assert_equal expected, compare(self.class.code(code), self.class.code(GUARDED), EVENT, old: false)
+      assert_equal expected, compare(flow, GUARDED, EVENT, old: false)
     end
-  end
-
-  test "a message that lost two fields at once has a blank" do
-    both = self.class.code("return { text: `${body.sender?.login || ''} <${body.sender?.url || ''}>` }")
-
-    assert compare(both, both, EVENT, old: false)[:blank]
   end
 
   test "a flow with a text for when the field is empty has a blank only when that text is empty" do
     { "someone" => false, "" => true }.each do |value, blank|
       assert_equal blank, compare(self.class.text_with({ "fn" => "fallback", "value" => value }), sending("By ", LOGIN), EVENT, old: false)[:blank], value
     end
+  end
+
+  # No item is there to have an empty value, so the text alone tells.
+  test "a list that is gone leaves a blank where its items were, but not in a message that leaves out the words before it too" do
+    event, commits = EVENT.merge(body: EVENT[:body].except(:commits)), [ { "id" => "a1", "message" => "Add a parser" }, { "id" => "b2", "message" => "Fix it" } ]
+    lines = self.class.each_commit("message")
+    lines["steps"][0]["fields"]["text"].unshift({ "t" => "text", "text" => "Pushed: " })
+    after_save = ->(flow) { Transform.compare(flow, { kind: "slack", transform: lines }, [ [ event, false, { "body.commits" => commits, "body.commits.*.message" => "Fix it" }, {} ] ], "slack").sole[:blank] }
+
+    assert after_save.call(lines)
+    assert_not after_save.call(sending("Pushed"))
   end
 
   test "an event from before goes through the new message in its new shape" do
@@ -222,27 +133,15 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     assert compare(flow, flow, event, old: true)[:blank]
   end
 
-  test "the code that a flow became reads a field from its new place" do
-    code = as_code(sending("By ", LOGIN, " of ", { path: "body.sender.length" }))
-    moved = Transform.move(code, { "body.sender.login" => "body.actor.login", "body.sender.length" => "body.actor.length" })
-
-    assert_equal code["code"].gsub("sender", "actor"), moved["code"]
-  end
-
   private
     # Without the objects around a field that the message misses, which it then misses as well, but for those in `but`.
-    def missed(transform, kind, lost = LOST, moves: {}, but: [])
-      Transform.missed(transform, [ [ EVENT, lost, moves ] ], kind).sole.then do |found|
+    def missed(transform, kind, moves: {}, but: [])
+      Transform.missed(transform, [ [ EVENT, LOST, moves ] ], kind).sole.then do |found|
         found.reject { |outer, _| but.exclude?(outer) && found.keys.any? { it.start_with?("#{outer}.") } }
       end
     end
 
     def compare(transform, earlier, event, old:)
       Transform.compare(transform, { kind: "slack", transform: earlier }, [ [ event, old, LOST, MOVES ] ], "slack").sole
-    end
-
-    def as_code(flow)
-      generated = Quickjs.eval_code("#{Transform::SOURCE};\n#{Transform.script("codegen")};\nPostieCodegen.generate(#{flow.to_json}, PostieEdges.edge('slack', ''))")
-      { "mode" => "javascript", "code" => generated }
     end
 end

@@ -2,7 +2,7 @@
 # the same event in its other shape: with the fields that it lost, or for an older one without them. What differs is what
 # the message misses, and a message is whole again only when nothing does.
 class Shape::Losses
-  PATIENCE = 5 # events that take the code too long. Each costs a second, and a judge has other connections to look at.
+  PATIENCE = 5 # events that take the message too long. Each costs a second, and a judge has other connections to look at.
   COMPARED = 10 # events of each topic
 
   def initialize(connection, judge)

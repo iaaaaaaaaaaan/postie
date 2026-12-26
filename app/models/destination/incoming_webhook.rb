@@ -17,7 +17,7 @@ module Destination::IncomingWebhook
 
   private
     def request_for(message)
-      Destination::OverHttp::Request.new("POST", uri, { "content-type" => "application/json", "user-agent" => "postie/1.0" }, message.payload.to_json)
+      Destination::OverHttp::Request.new(uri, { "content-type" => "application/json", "user-agent" => "postie/1.0" }, message.payload.to_json)
     end
 
     def uri = uri_of(webhook_url)

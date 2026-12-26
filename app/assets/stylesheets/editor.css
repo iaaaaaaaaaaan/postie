@@ -104,15 +104,15 @@
     border-block-start: 1px solid var(--color-border);
   }
 
-  .editor-pane-tools {
-    margin-inline-start: auto;
-
-    /* Two choices stand in one line also on a small phone, and the second one is without its words there. */
-    @container (width < 352px) {
-      & > .note {
-        display: none;
-      }
+  /* On a narrow screen the tab says the title, so they are at the start there. */
+  @media (width >= 900px) {
+    .editor-pane-tools {
+      margin-inline-start: auto;
     }
+  }
+
+  .editor-size:empty {
+    display: none;
   }
 
   /* The end of the connection that a pane is about. Its label is for a narrow screen, where the tab says the title. */
@@ -244,13 +244,6 @@
     font-size: var(--text-code);
     line-height: var(--line-code);
     white-space: nowrap;
-  }
-
-  .editor-dot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: var(--space-16);
   }
 
   .editor-empty {
@@ -1127,59 +1120,6 @@
     margin-block-start: var(--space-4);
     overflow-y: auto;
     white-space: pre-wrap;
-  }
-
-  /* ---------- Transform as code ---------- */
-
-  .code {
-    display: grid;
-    align-content: start;
-    gap: var(--gap-group);
-    padding: var(--space-16);
-  }
-
-  .code-note {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--gap-item);
-    padding: var(--space-12) var(--space-16);
-    border-radius: var(--radius-md);
-    background: var(--color-sunken);
-  }
-
-  .code-field {
-    display: grid;
-
-    & > * {
-      grid-area: 1 / 1;
-    }
-  }
-
-  /* What is wrong comes a moment after the code changed, so its room is always there, below the last line of the code. */
-  .input.code-input {
-    min-block-size: var(--space-240);
-    padding: var(--inset-12) var(--inset-12) calc(3 * var(--line-md) + var(--inset-16));
-    field-sizing: content;
-    tab-size: 2;
-  }
-
-  /* Output has all of it. The corner beside it is for the size of the field. */
-  .code-error {
-    align-self: end;
-    margin: 1px var(--space-16) 1px 1px;
-
-    &:not(:empty) {
-      padding: var(--inset-8) var(--inset-12);
-    }
-
-    & > span {
-      display: -webkit-box;
-      overflow: hidden;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 3;
-    }
   }
 
   /* Beside the first line. */

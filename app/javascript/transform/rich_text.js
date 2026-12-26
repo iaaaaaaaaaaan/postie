@@ -44,7 +44,7 @@
   function helpers(nonce) {
     const put = (piece) => `\u0001${nonce}:${JSON.stringify(piece)}\u0002`
     const literal = (value) => split(text(value), nonce).map((part) => put(typeof part === "string" ? { t: "text", text: part } : part)).join("")
-    const plain = (value) => split(text(value), nonce).map((part) => (typeof part === "string" ? part : part.text)).join("")
+    const plain = (value) => split(text(value), nonce).join("")
     return {
       text: literal,
       link(url, label) {
@@ -55,10 +55,7 @@
         const at = seconds(value)
         return at == null ? literal(value) : put({ t: "date", at, text: utc(at) })
       },
-      mention(value) {
-        const id = plain(value).trim()
-        return put({ t: "mention", id, text: `@${id}` })
-      }
+      mention: (id) => put({ t: "mention", id, text: `@${id}` })
     }
   }
 

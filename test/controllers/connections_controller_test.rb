@@ -458,7 +458,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the editor gets a transform in as many bytes as postie counts" do
-    @connection.update!(transform: { mode: "javascript", code: "return null // <b> & on" })
+    @connection.update!(transform: sending("<b> & on"))
     get edit_connection_path(@connection)
 
     assert_equal JSON.generate(@connection.reload.transform), css_select("#connection_transform").sole["value"]

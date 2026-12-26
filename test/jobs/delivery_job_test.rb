@@ -26,7 +26,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     site = start_endpoint
     body = '{"a":' * 90 + "1" + "}" * 90
     event = sources(:github).receive(Webhook.new(body:))
-    transform = { "mode" => "javascript", "code" => "return { body: { event: body } }" }
+    transform = posting('{"event":', { path: "body" }, "}")
     delivery = event.deliveries.create!(connection: Connection.create!(source: sources(:github), destination: forward(url: site.url), transform:))
 
     DeliveryJob.perform_now(delivery.id)
@@ -46,8 +46,8 @@ class DeliveryJobTest < ActiveJob::TestCase
   end
 
   {
-    "an empty message" => [ sending("", path: "body.missing"), "Slack needs text, and the text is empty." ],
-    "a flow that postie refuses" => [ { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "code" } ] }, '"code" is not a step. A step is filter, route or send.' ]
+    "an empty message" => [ sending(path: "body.missing"), "Slack needs text, and the text is empty." ],
+    "a flow that postie refuses" => [ { "steps" => [ { "id" => "s1", "type" => "code" } ] }, '"code" is not a step. A step is filter, route or send.' ]
   }.each do |problem, (transform, error)|
     test "#{problem} fails" do
       slack = start_slack
@@ -460,7 +460,9 @@ class DeliveryJobTest < ActiveJob::TestCase
 
   test "the bytes of its body tell whether an event is large, so its job and its transform agree" do
     slack = start_slack
-    connect sources(:github), "#{slack.url}/services/deploys", transform: { "mode" => "javascript", "code" => "return { text: String('x'.repeat(40_000_000).length) }" }
+    long = [ { "fn" => "fallback", "value" => "x" * 1_000 }, { "fn" => "replace", "find" => "x", "with" => "y" * 38_000 }, { "fn" => "count" } ]
+    transform = sending("Texts of 38 MB: ", { path: "body.missing" }).tap { it["steps"][0]["fields"]["text"].last["value"]["fns"] = long }
+    connect(sources(:github), "#{slack.url}/services/deploys", transform:)
     # A < takes 7 bytes in the code that carries the envelope, and the spaces between values none.
     bodies = [ %({"note":"#{"<" * 600.kilobytes}"}), %({"note":#{" " * 1.megabyte}"x"}) ]
 
@@ -470,7 +472,7 @@ class DeliveryJobTest < ActiveJob::TestCase
 
     assert_failed "The transform needed more than 32 MB.", small.reload
     assert large.reload.delivered?
-    assert_equal [ "40000000" ], texts_sent_to(slack)
+    assert_equal [ "Texts of 38 MB: 1" ], texts_sent_to(slack)
   end
 
   test "an event of more than 8 MB goes out, to an endpoint as it came and to Slack with what the flow reads of it" do

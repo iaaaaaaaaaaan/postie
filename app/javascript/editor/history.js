@@ -55,7 +55,7 @@ export class History {
       return this.editor.notice("postie could not load this version. Try again.")
     }
     const { editor } = this
-    if (this.unsaved) this.keep()
+    if (!this.used) this.keep()
     const lost = editor.use(version)
     this.remember(row)
     this.changed(row)
@@ -70,24 +70,14 @@ export class History {
     this.element.closest(".editor-scroll").scrollTop += place() - before
   }
 
-  words({ kind, transform }, title, lost) {
+  words({ kind }, title, lost) {
     const { editor } = this
-    const changes = transform.mode === "javascript" ? "Its code may have to return something else here."
-      : lost.length ? `${editor.destination.title} has no ${lost.join(" and no ")}, so the draft goes without.` : `The draft has what ${editor.destination.title} can take of it.`
+    const changes = lost.length ? `${editor.destination.title} has no ${lost.join(" and no ")}, so the draft goes without.` : `The draft has what ${editor.destination.title} can take of it.`
     return `${kind === editor.kind ? "This version is now the draft." : `This version was made for ${title}. ${changes}`} The connection changes when you save.`
   }
 
-  // Whether the draft is what the connection has now.
-  get isSaved() {
-    return this.used?.version === this.element.dataset.version
-  }
-
-  // Whether the editor has anything that no version has.
-  get unsaved() {
-    return !this.used || this.editor.hidesCode
-  }
-
-  keep(work = this.editor.work()) {
+  keep() {
+    const work = this.editor.work()
     this.kept.push(work)
     return work
   }
@@ -100,7 +90,7 @@ export class History {
   // The drafts take turns, so that none of them is lost.
   restore() {
     const { editor } = this, work = this.kept.pop()
-    if (this.unsaved) this.kept.unshift(editor.work())
+    if (!this.used) this.kept.unshift(editor.work())
     editor.resume(work)
     this.changed(this.element)
     editor.focusTransform()

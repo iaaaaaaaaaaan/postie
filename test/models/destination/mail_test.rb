@@ -92,10 +92,6 @@ class Destination::MailTest < ActiveSupport::TestCase
     assert_equal [ [ "delivered", nil ] ] * 3 + [ [ "failed", Destination::Mail::OFF ] ] * 5, Delivery.order(:id).pluck(:status, :last_error)
   end
 
-  test "a mail without text is not sent" do
-    assert_raises(Destination::Unsendable) { deliver({ "text" => " ", "subject" => "b" }) }
-  end
-
   private
     def destination = Destination::Mail.new(name: "ops", address: "team@example.com")
 

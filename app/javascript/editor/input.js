@@ -233,8 +233,7 @@ function apart(name, topic) {
   return name && topic && name.startsWith(topic) ? name.slice(topic.length).replace(/^ · /, "") : name
 }
 
-// A mark for each of these results that differs from the others, or a dot while there is none.
+// A mark for each of these results that differs from the others.
 function marksOf(results) {
-  const marks = Object.keys(MARKS).filter((status) => results.includes(status)).map((status) => mark(...MARKS[status]))
-  return marks.length ? marks : [ h("span", { class: "note editor-dot" }, h("span", { class: "flow-dot", role: "img", "aria-label": "Not run yet" })) ]
+  return Object.keys(MARKS).filter((status) => results.includes(status)).map((status) => mark(...MARKS[status]))
 }

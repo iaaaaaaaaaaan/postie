@@ -3,11 +3,9 @@ module VersionsHelper
   def what_changed(version, older)
     return "saved it" if older.nil?
 
-    mode, steps = version.transform["mode"], steps_of(version).size - steps_of(older).size
+    steps = steps_of(version).size - steps_of(older).size
 
     if version.kind != older.kind then "moved it to #{title_of(version)}"
-    elsif mode != older.transform["mode"] then "switched it to #{mode == "visual" ? "steps" : "JavaScript"}"
-    elsif mode == "javascript" && version.transform["code"] != older.transform["code"] then "changed the code"
     elsif steps.positive? then "added #{steps == 1 ? "a step" : "#{steps} steps"}"
     elsif steps.negative? then "removed #{steps == -1 ? "a step" : "#{-steps} steps"}"
     else "changed the message"
@@ -16,7 +14,7 @@ module VersionsHelper
 
   # The fields that a flow reads since this version, and those that it no longer reads.
   def fields_changed(version, older)
-    return if older.nil? || [ version, older ].any? { it.transform["mode"] != "visual" }
+    return if older.nil?
 
     now, before = [ version, older ].map { |one| paths_in(one.transform).uniq }
     added, removed = [ now - before, before - now ].map { |paths| to_sentence(paths.first(3).map { tag.code(short_path(it)) }) if paths.any? }

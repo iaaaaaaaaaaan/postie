@@ -8,9 +8,9 @@ class Connection::HistoryTest < ActiveSupport::TestCase
 
   test "each save of another message is a version with the person who saved it, the first one included" do
     Current.session = users(:two).sessions.create!
-    @connection.update!(transform: { mode: "javascript", code: "return { text: 'Two' }" })
+    @connection.update!(transform: sending("Two"))
 
-    assert_equal [ [ users(:two), { "mode" => "javascript", "code" => "return { text: 'Two' }" } ], [ users(:one), sending("One") ] ], @connection.versions.map { [ it.user, it.transform ] }
+    assert_equal [ [ users(:two), sending("Two") ], [ users(:one), sending("One") ] ], @connection.versions.map { [ it.user, it.transform ] }
   end
 
   test "a save of the same message is no version" do
@@ -29,7 +29,7 @@ class Connection::HistoryTest < ActiveSupport::TestCase
   end
 
   test "a save that fails is no version" do
-    assert_no_difference(-> { Connection::Version.count }) { assert_not @connection.update(transform: { mode: "visual" }) }
+    assert_no_difference(-> { Connection::Version.count }) { assert_not @connection.update(transform: {}) }
   end
 
   test "a connection keeps its newest 20 versions, and no other loses any" do

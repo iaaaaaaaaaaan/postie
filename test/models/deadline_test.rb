@@ -6,7 +6,7 @@ require "test_helpers/raw_server"
 # mail server can take a mail after postie has left.
 class DeadlineTest < ActiveJob::TestCase
   OK = "HTTP/1.1 200 OK\r\n"
-  A_MAIL = { "mode" => "javascript", "code" => "return { subject: 'a', text: 'b' }" }
+  A_MAIL = sending("Hello")
 
   teardown do
     @server&.stop
@@ -55,7 +55,7 @@ class DeadlineTest < ActiveJob::TestCase
   test "a burst to a chat whose answer never ends is over in time, and each of its events goes out again later" do
     @server = RawServer.new { |client| client.readpartial(10_000) && client.write(OK) && RawServer.drip(client, "x-a: 1\r\n") }
     destination = Destination::Discord.create!(name: "ops", webhook_url: "#{@server.url}/hooks/a")
-    first = delivery_of(destination, { "mode" => "javascript", "code" => "return { text: body.text }" }, text: "one")
+    first = delivery_of(destination, sending({ path: "body.text" }), text: "one")
     second = sources(:github).events.create!(headers: {}, body: { text: "two" }.to_json).deliveries.find_by!(connection: first.connection)
     first.connection.update!(bundle_over: 3)
     Delivery.where(id: [ first, second ]).update_all(bundle_at: 1.second.ago, next_attempt_at: 1.second.ago)
@@ -122,7 +122,7 @@ class DeadlineTest < ActiveJob::TestCase
       @server = RawServer.new(&talk)
       destination = Destination::Http.create!(name: "billing", url: "#{scheme}://127.0.0.1:#{@server.port}/hooks")
 
-      delivery_of destination, { "mode" => "javascript", "code" => "return { body: body.text }" }, text:
+      delivery_of destination, posting({ path: "body.text" }), text:
     end
 
     def delivery_of(destination, transform, **body)

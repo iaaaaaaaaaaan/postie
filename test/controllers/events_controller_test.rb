@@ -506,7 +506,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     # A flow with a case of this name that takes every event and sends none.
     def skipping(label)
-      { mode: "visual", steps: [ { id: "r1", type: "route", otherwise: [], cases: [
+      { steps: [ { id: "r1", type: "route", otherwise: [], cases: [
         { id: "c1", label:, match: "all", rules: [ { value: { path: "body.a", fns: [] }, op: "is empty" } ], steps: [] }
       ] } ] }
     end

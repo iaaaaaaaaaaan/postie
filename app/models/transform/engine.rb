@@ -8,18 +8,18 @@ module Transform
       @source, @limits, @shared = source, { timeout_msec: time_limit, memory_limit: }, shared
     end
 
-    # The JSON text that the code gives, as { json: }, or why there is none, as { fault: }. Code can catch the error of
-    # memory that ran out, so refused: true says that the VM had no more to give.
+    # The JSON text that the code gives, as { json: }, or why there is none, as { fault: }. core.js catches the error
+    # of memory that ran out, so refused: true says that the VM had no more to give.
     #
     # vm.call would hold Ruby's lock while JavaScript runs, and eval_code does not.
     def evaluate(code)
       within { it.eval_code(code) }
     end
 
-    # The same for one function, whose arguments go in as they are rather than as the text of code. JavaScript can call the
-    # blocks of `functions` by their names. Only a process of its own calls this, where no other thread waits for Ruby's lock.
-    def call(function, *arguments, functions: {})
-      within(functions) { it.call(function, *arguments) }
+    # The same for one function, whose arguments go in as they are rather than as the text of code. Only a process of its own
+    # calls this, where no other thread waits for Ruby's lock.
+    def call(function, *arguments)
+      within { it.call(function, *arguments) }
     end
 
     OOM_SCORE = "/proc/self/oom_score_adj" # of Linux, which ends the process with the highest first when memory runs out
@@ -39,14 +39,11 @@ module Transform
     end
 
     private
-      def within(functions = {})
+      def within
         vm, @vm = @vm, nil
-        vm ||= Quickjs::VM.new(**@limits).tap do |new_vm|
-          functions.each { |name, block| new_vm.define_function(name, &block) }
-          new_vm.eval_code(@source)
-        end
+        vm ||= Quickjs::VM.new(**@limits).tap { it.eval_code(@source) }
         json = yield vm
-        vm.memory_usage[:alloc_refusals].zero? ? { json: }.tap { vm, @vm = nil, vm if @shared && functions.empty? } : { json:, refused: true }
+        vm.memory_usage[:alloc_refusals].zero? ? { json: }.tap { vm, @vm = nil, vm if @shared } : { json:, refused: true }
       rescue Quickjs::InterruptedError
         { fault: "time" }
       rescue Quickjs::RuntimeError => error

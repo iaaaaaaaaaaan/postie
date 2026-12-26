@@ -64,8 +64,8 @@ class BodyLimitTest < ActionDispatch::IntegrationTest
     assert_difference -> { Connection.count } do
       post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: destination.id, transform: } }
     end
-    post destination_preview_path(destination), params: { transform:, event_id: event.id, event_ids: [ event.id ] }
-    assert_equal "send", response.parsed_body["results"].sole["status"]
+    post destination_preview_path(destination), params: { transform:, event_id: event.id }
+    assert_equal [ "request" ], response.parsed_body.keys
   end
 
   private

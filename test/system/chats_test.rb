@@ -87,7 +87,7 @@ class ChatsTest < ApplicationSystemTestCase
     assert_equal 5, Connection.last.bundle_over
   end
 
-  test "a person types the ID of whom a message mentions, in steps and in code, and another kind of chat goes without" do
+  test "a person types the ID of whom a message mentions, and another kind of chat goes without" do
     record pull_request("opened", 45, "jun")
     discord "eng"
     sign_in_as users(:one)
@@ -111,15 +111,13 @@ class ChatsTest < ApplicationSystemTestCase
     find("button[aria-label='Insert a mention']").send_keys :enter
     send_keys "80351110224678912", :enter
     assert_selector ".output-payload", text: "<@80351110224678912>"
-    click_on "JavaScript"
-    assert_field "JavaScript", with: /\$\{discord\.mention\("80351110224678912"\)\}/
     assert_selector ".output-mention", exact_text: "@80351110224678912"
 
     click_on "Create connection"
     assert_text "github is connected to eng"
   end
 
-  test "a flow moved to another kind keeps its message, and the code that a person wrote goes along" do
+  test "a flow moved to another kind keeps its message" do
     record pull_request("closed", 44, "mina" * 500), pull_request("closed", 45, "mina")
     discord "alerts"
     Destination::Mail.create!(name: "team", address: "team@example.com")
@@ -141,13 +139,6 @@ class ChatsTest < ApplicationSystemTestCase
     all(".editor-event")[0].click
     select "deploys", from: "Destination"
     assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
-
-    click_on "JavaScript"
-    fill_in "JavaScript", with: 'return { text: `See slack.com, ${slack.text("*mina*")}` }'
-    assert_selector ".output-payload", text: "See slack.com, *mina*"
-    select "alerts", from: "Destination"
-    assert_field "JavaScript", with: 'return { text: `See slack.com, ${discord.text("*mina*")}` }'
-    assert_selector ".output-payload", text: "See slack.com, \\\\*mina\\\\*"
   end
 
   private

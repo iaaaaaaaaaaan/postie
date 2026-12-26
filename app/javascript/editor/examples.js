@@ -6,7 +6,6 @@
 // many it has `shown`, whether it is `open`, and the event that is `kept` in sight, also below the gap.
 
 const OPEN = 3 // events of a kind at first
-const AT_ONCE = 50 // events that the server runs code on, as in Destinations::PreviewsController
 
 export function begin(groups) {
   return groups.map((group) => ({ ...group, shown: group.topic ? OPEN : unbroken(group).length }))
@@ -40,11 +39,6 @@ export function add(group, { events, older }) {
   const known = new Set(group.events.map(({ event }) => event.id))
   group.events = [ ...group.events, ...events.filter(({ event }) => !known.has(event.id)) ].sort(newestFirst)
   group.older = older
-}
-
-// The next events on which the server runs the code: `first`, if any, and those without a result of this version of it.
-export function untried(events, results, version, ...first) {
-  return [ ...new Set([ ...first, ...events.filter((_, i) => results[i]?.ranWith !== version) ]) ].slice(0, AT_ONCE)
 }
 
 // Without an event that a person came for, below a gap.
