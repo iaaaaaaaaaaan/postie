@@ -12,7 +12,6 @@ module Source::SnsSubscription
     topic = TOPIC.match(topic_arn) if topic_arn.is_a?(String)
     return unless topic && token.is_a?(String) && token.size.between?(1, LONGEST_TOKEN)
 
-    host = Rails.configuration.x.sns.fake_url || "https://sns.#{topic[:region]}.amazonaws.com#{".cn" if topic[:china]}"
-    [ "#{host}/?#{{ Action: "ConfirmSubscription", TopicArn: topic_arn, Token: token }.to_query}", topic[:name] ]
+    [ "https://sns.#{topic[:region]}.amazonaws.com#{".cn" if topic[:china]}/?#{{ Action: "ConfirmSubscription", TopicArn: topic_arn, Token: token }.to_query}", topic[:name] ]
   end
 end

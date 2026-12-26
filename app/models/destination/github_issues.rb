@@ -5,7 +5,7 @@
 class Destination::GithubIssues < Destination
   include IssueTracker
 
-  API = Rails.configuration.x.destinations.github_api || "https://api.github.com"
+  API = "https://api.github.com"
   PAGE = 100
   PAGES = 20 # of one look. More than 2,000 new issues or comments since the event are too many to look through.
   SKEW = 1.hour # between the clocks, and for a try that a crash of postie left no trace of

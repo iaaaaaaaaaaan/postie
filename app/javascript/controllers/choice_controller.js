@@ -5,11 +5,7 @@ export default class extends Controller {
   static targets = [ "all", "box", "words", "elsewhere", "next" ]
   static values = { most: Number }
 
-  connect() {
-    this.count()
-  }
-
-  // Older lines came in below.
+  // For each line that the page starts with, and for each older one that comes in below.
   boxTargetConnected() {
     this.count()
   }
