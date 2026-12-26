@@ -14,7 +14,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     2.times { |number| Connection.create!(source: @source, destination: Destination::Slack.create!(name: number, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
 
     get event_path(@repeat)
-    assert_select ".list-item", /Not sent\s+Repeat\s+github got the same id, 72d3162e, within 7 days\. This repeats event #{@original.id}\. This event would go to 0 and 1\./
+    assert_select ".list-item", /Not sent\s+Repeat\s+github sent the same id, 72d3162e, again within 7 days\. This repeats event #{@original.id}\. This event would go to 0 and 1\./
     assert_select "a[href=?]", event_path(@original), "event #{@original.id}"
 
     press "Send anyway"

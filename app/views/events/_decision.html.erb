@@ -8,7 +8,7 @@
 <% let_go = { href: delivery_dismissal_path(delivery), method: :post, aria: { label: "Mark as not needed at #{name}" } } if delivery.failed? %>
 <% if repairable %>
   <%= ui_button cause.destination ? "Edit #{cause.destination.name}" : "Edit the connection", variant: press == :repair ? :primary : :secondary,
-        href: cause.destination ? edit_destination_path(cause.destination) : edit_connection_path(cause.connection, event_id: delivery.event_id) %>
+        href: repair_path(cause, delivery) %>
 <% elsif let_go %>
   <%= ui_button "Mark as not needed", **let_go %>
 <% end %>

@@ -185,9 +185,12 @@ export const valuesIn = (text) => [ ...text.matchAll(/"((?:[^"]|"")*)"\s*(?=[,\n
 // field under it. The editor offers none of them.
 export const readableKey = (key) => key !== "" && !key.includes(".")
 
+// A pull request of GitHub has more than 500.
+const MOST_FIELDS = 2000
+
 // The fields of a value, depth first, with their values, for the field pickers.
 export function fieldsOf(value, prefix = "", out = [], depth = 0) {
-  if (depth > 5 || out.length > 300 || !value || typeof value !== "object" || Array.isArray(value)) return out
+  if (depth > 5 || out.length > MOST_FIELDS || !value || typeof value !== "object" || Array.isArray(value)) return out
   for (const key of Object.keys(value).filter(readableKey)) {
     const path = prefix ? `${prefix}.${key}` : key
     out.push({ path, value: value[key] })

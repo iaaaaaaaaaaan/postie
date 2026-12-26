@@ -46,6 +46,11 @@ module CausesHelper
     safe_join [ tag.span(verdict, role: "status"), *(problem_facts(problem, named: verdict) if verdict.nil? || problem.obstacle) ], " "
   end
 
+  # Where a person repairs what made this delivery fail. The editor of a connection opens with its event.
+  def repair_path(cause, delivery)
+    cause.destination ? edit_destination_path(cause.destination) : edit_connection_path(cause.connection, event_id: delivery.event_id)
+  end
+
   # Where a person resumes what is paused.
   def problem_resume(problem)
     if problem.connections.one?

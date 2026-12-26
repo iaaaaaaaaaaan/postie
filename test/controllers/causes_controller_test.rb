@@ -82,11 +82,12 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { endpoint => :failed }).deliveries.sole.tap { |delivery| put_under(delivery, 401) }
     broken = receive_event(@github, { @deploys => :queued }).deliveries.sole.tap { it.update!(status: :failed, last_error: "The transform stopped: no text.") }
     find_cause(broken)
+    receive_event(@github, { @deploys => :delivered })
     get root_path
 
     assert_equal [ "Billing API refuses postie's credential", "github to #deploys cannot send some events" ], rows.map { it.at_css("h3").text }
     assert_equal "The transform stopped: no text. Change the connection so that it makes a message of it.", words(rows.last).first
-    assert_equal [ edit_connection_path(@deploys), event_path(broken.event) ], rows.last.css(".list-actions a").map { it["href"] }
+    assert_equal [ edit_connection_path(@deploys, event_id: broken.event), event_path(broken.event) ], rows.last.css(".list-actions a").map { it["href"] }
   end
 
   test "an event too large to transform has a row of its own, which offers only what can help" do
@@ -100,7 +101,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
       "Another try gets the same result, so postie makes none. 1 delivery came from github now." ], words(rows.last)
     assert_equal [ event_path(large) ], rows.last.css(".list-actions a").map { it["href"] }
     assert_equal [ "See the event", "Mark as not needed" ], pressed(rows.last)
-    assert_select rows.first, ".list-actions a[href=?]", edit_connection_path(@deploys)
+    assert_select rows.first, ".list-actions a[href^=?]", edit_connection_path(@deploys)
 
     post cause_check_path(Cause.large.sole)
     assert_equal "Another try gets the same result, so postie makes none.", flash[:alert]
