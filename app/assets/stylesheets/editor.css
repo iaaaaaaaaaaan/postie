@@ -758,12 +758,8 @@
 
   .flow-field-label {
     flex: none;
-    min-inline-size: var(--space-48);
+    min-inline-size: var(--space-56);
     font-weight: 600;
-
-    .flow-send-wide & {
-      min-inline-size: var(--space-96);
-    }
   }
 
   .editor-history {

@@ -35,11 +35,9 @@ module Transform
   TOO_LARGE = "The event is too large to transform."
   OUT_OF_MEMORY = "The transform stopped because the server ran out of memory."
 
-  # The kinds of destination that send the body as the transform writes it, uncut and without markup, as edges.js has them.
-  UNCUT = %w[ http s3 sqs ]
-  # Of those, the kinds to which a flow that sends the body of the event as it is sends it as it came. A queue takes 1 MiB of
-  # the JSON that the flow writes, without spaces, so it gets that JSON.
-  AS_IT_CAME_TO = %w[ http s3 ]
+  # The kind of destination that gets the body as the transform writes it, uncut and without markup, as edges.js has it. A flow
+  # that sends the body of the event as it is sends it there as it came.
+  UNCUT = "http"
   AS_IT_CAME = { "body" => [ { "t" => "value", "value" => { "path" => "body", "fns" => [] } } ] }
 
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
@@ -101,8 +99,8 @@ module Transform
   # Whether an event whose body has so many bytes is large. The job that delivers it and its transform both ask.
   def large?(bytes) = bytes > LARGE_EVENT
 
-  # The outcome for each event. A flow that sends the body as it is to a kind AS_IT_CAME_TO sends the body as it came,
-  # without a run. A large? event runs by itself, with more memory, and with only what the transform reads of it in QuickJS.
+  # The outcome for each event. A flow that sends the body as it is to an endpoint sends the body as it came, without
+  # a run. A large? event runs by itself, with more memory, and with only what the transform reads of it in QuickJS.
   def run_events(transform, events, kind, line: false)
     outcomes = events.map { too_large(it.body.bytesize) || (Sent.new(payload: { "body" => it.body }) if as_it_came?(transform, kind, it.body)) }
     large, small = events.each_index.select { outcomes[it].nil? }.partition { large?(events[it].body.bytesize) }
@@ -206,13 +204,13 @@ module Transform
       steps = transform["steps"] if transform.is_a?(Hash) && transform["mode"] == "visual"
       fields = steps.sole["fields"] if steps.is_a?(Array) && steps.one? && steps.sole.is_a?(Hash) && steps.sole["type"] == "send"
 
-      kind.in?(AS_IT_CAME_TO) && fields.is_a?(Hash) && fields.reject { |_, parts| parts == [] } == AS_IT_CAME && body.match?(/\A\s*[\[{]/) &&
+      kind == UNCUT && fields.is_a?(Hash) && fields.reject { |_, parts| parts == [] } == AS_IT_CAME && body.match?(/\A\s*[\[{]/) &&
         validate(transform, kind).nil?
     end
 
     def run_large(transform, envelope, kind, line:)
       json = json_of(transform)
-      run = { kind:, transform: json, nonce: SecureRandom.hex(8), people: people_for(json), line:, uncut: kind.in?(UNCUT) }
+      run = { kind:, transform: json, nonce: SecureRandom.hex(8), people: people_for(json), line:, uncut: kind == UNCUT }
 
       if code?(transform) && envelope.bytesize <= CODE_READS_WHOLE
         whole = evaluate([ [ "postieRun", *run.values_at(:kind, :transform), envelope, *run.values_at(:nonce, :people, :line) ] ], code: true, memory_limit: LARGE_EVENT_MEMORY_LIMIT).sole

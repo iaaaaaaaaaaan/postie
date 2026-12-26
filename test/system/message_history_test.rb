@@ -8,8 +8,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
   include DesignAudit, LivePageTestHelper, SenderStreams, SlackTestHelper
 
   LONG_NAME = "billing" * 20
-  ISSUES = { repository: "acme/billing", token: "github_pat_11ACMEsecret00" }
-  BUCKET = { bucket_url: "https://acme-events.s3.us-east-1.amazonaws.com", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secret/Access+key" }
 
   setup do
     Event.delete_all
@@ -195,12 +193,12 @@ class MessageHistoryTest < ApplicationSystemTestCase
   end
 
   {
-    "github_issues" => [ ISSUES, { title: "body.action", body: "body.sender.login", labels: "body.repository.name", key: "body.sender.login" } ],
-    "s3" => [ BUCKET, { body: "body.repository.full_name", key: "body.sender.login" } ]
-  }.each do |kind, (config, fields)|
+    "mail" => [ { address: "team@example.com" }, { text: "body.repository.full_name" }, { subject: "body.sender.login", text: "body.sender.login" } ],
+    "http" => [ { url: "https://api.example.com/hooks" }, { body: "body.repository.full_name" }, { body: "body.sender.login" } ]
+  }.each do |kind, (config, before, fields)|
     test "a message to #{kind} has its history, its draft after Back and the new place of a lost field in each of its fields" do
       flow = ->(values) { { "mode" => "visual", "steps" => [ { "id" => "s1", "type" => "send", "fields" => values.transform_values { [ { "t" => "value", "value" => { "path" => it, "fns" => [] } } ] }.stringify_keys } ] } }
-      connection = travel_to(1.week.ago) { Connection.create!(source: sources(:github), destination: Destination.find_kind(kind).create!(name: "records", **config), transform: flow.call(body: "body.repository.full_name")) }
+      connection = travel_to(1.week.ago) { Connection.create!(source: sources(:github), destination: Destination.find_kind(kind).create!(name: "records", **config), transform: flow.call(before)) }
       travel_to(6.days.ago) { connection.update!(transform: flow.call(fields)) }
       lose_sender
       moved = flow.call(fields.transform_values { it.sub("sender", "actor") })

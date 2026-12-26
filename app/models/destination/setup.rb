@@ -4,16 +4,15 @@
 #
 # The form draws them in this order. A field with `only` belongs to one choice of another field, and is
 # forgotten with that choice. An `optional` one can stay empty. The `guide` is the page where the service shows how
-# to get the value. A hint has two lines at most, without its guide, and `more` is what else there is to know: the words to press, and what
-# they open.
+# to get the value. A hint has two lines at most, without its guide.
 #
 # A saved secret is never shown, so an empty field keeps it. A URL that is no secret itself says where the secrets go, and
 # only the place that they were pasted for gets them.
 module Destination::Setup
   extend ActiveSupport::Concern
 
-  Field = Data.define(:name, :as, :label, :hint, :more, :guide, :placeholder, :choices, :secret, :only, :optional) do
-    def initialize(hint: nil, more: nil, guide: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **) = super
+  Field = Data.define(:name, :as, :label, :hint, :guide, :placeholder, :choices, :secret, :only, :optional) do
+    def initialize(hint: nil, guide: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **) = super
 
     def for?(destination)
       only.all? { |other, choice| destination.public_send(other) == choice }
@@ -89,10 +88,5 @@ module Destination::Setup
       [ uri.scheme, uri.hostname.downcase, uri.port ] if uri.is_a?(URI::HTTP) && uri.hostname.present?
     rescue URI::Error
       nil
-    end
-
-    # A form asks for it, but a row can come from somewhere else.
-    def needed(field)
-      public_send(field).presence or raise Destination::Unready, "#{name} has no #{self.class.human_attribute_name(field)}. Edit this destination and fill it in."
     end
 end

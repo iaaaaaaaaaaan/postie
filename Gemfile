@@ -72,6 +72,3 @@ group :test do
 end
 
 gem "quickjs", "~> 0.22.1"
-
-# Sign requests to Amazon S3 and SQS [https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html]
-gem "aws-sigv4", "~> 1.12"

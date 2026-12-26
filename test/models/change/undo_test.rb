@@ -11,7 +11,6 @@ class Change::UndoTest < ActiveSupport::TestCase
 
   test "an undo puts the old state back, and is a change of its own" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "none")
-    bucket = Destination::S3.create!(name: "archive", bucket_url: "https://storage.example.com/events", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "canary" * 5)
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     mina = User.create!(email_address: "mina@example.com")
     mina.update_handles([ { kind: "github", name: "mina" }, { kind: "slack", name: "U024BE7LH" } ])
@@ -23,7 +22,6 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { @destination.update!(name: "releases") } => @destination,
       -> { http.update!(sign_in: "bearer", token: "canary") } => http,
       -> { http.update!(sign_in: "header", header_name: "x-api-key", header_value: "canary") } => http,
-      -> { bucket.update!(region: "eu-central-1") } => bucket,
       -> { @connection.update!(destination: other) } => @connection,
       -> { @connection.update!(source: sources(:shop)) } => @connection,
       -> { @connection.pause } => @connection,
@@ -91,8 +89,7 @@ class Change::UndoTest < ActiveSupport::TestCase
 
   test "what cannot come back says why, and stays as it is" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary-1")
-    matrix = Destination::Matrix.create!(name: "room", homeserver: "https://matrix.example.org", room_id: "!abc:example.org", access_token: "canary")
-    sqs = Destination::Sqs.create!(name: "queue", queue_url: "https://sqs.us-east-1.amazonaws.com/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "canary" * 5)
+    keyed = Destination::Http.create!(name: "keyed", url: "https://api.example.com/keyed", sign_in: "header", header_name: "x-api-key", header_value: "canary")
     mina = User.create!(email_address: "mina@example.com")
     fresh = Source.create!(name: "fresh").tap { it.update_columns(kind: nil) }.reload
     checked = Source.create!(name: "checked", kind: "github", signature_check: "github")
@@ -116,8 +113,7 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { http.update!(sign_in: "none") } => secret["Token"],
       -> { http.replace_signing_secret } => secret["Signing secret"],
       -> { http.update!(url: "https://api.example.com/in", name: "orders in") } => typed["Endpoint URL"],
-      -> { matrix.update!(room_id: "!def:example.org") } => typed["Room ID"],
-      -> { sqs.update!(access_key_id: "AKIAI44QH8DHBEXAMPLE") } => typed["Access key ID"],
+      -> { keyed.update!(header_name: "x-token") } => typed["Header name"],
       -> { mina.update!(email_address: "mina.park@example.com") } => "The address comes from your identity provider. Change it there.",
       -> { mina.update!(password: "a long password") } => "postie never keeps a password.",
       -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "canary") } => "Their next sign-in with SSO would link it again.",

@@ -10,8 +10,7 @@ class Handle < ApplicationRecord
   belongs_to :user
   records_changes of: :user, names: %i[ name ], skips: %i[ kind user_id ]
 
-  normalizes :name, with: ->(name) { name.strip }
-  before_validation { self.name = name&.delete_prefix("@") unless kind == "matrix" } # only there is it part of the name
+  normalizes :name, with: ->(name) { name.strip.delete_prefix("@") }
 
   validates :kind, inclusion: { in: ->(_) { kinds.keys } }
   validates :name, uniqueness: { scope: :kind, case_sensitive: false, message: "belongs to another person" }
