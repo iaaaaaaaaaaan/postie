@@ -3,9 +3,9 @@
 // A source is chosen per event by `match`. It names events in the editor (`describe`), where their kind says too
 // little, and gives hints, which are the first message of a new connection and the fields to suggest cases on.
 // A destination names the Send fields, adds formats (link, local time) and whom a message can call (`tokens` such
-// as @here, and `ids`), turns an output into the payload it posts (`finalize`), and says how the editor talks about
-// it (`words`) and shows it (`frame`). Its `bundle` makes one message of a burst of events, or says why it cannot.
-// Its name here is the kind of its Ruby class, which sends the payload.
+// as @here, and `ids`), writes the values of an event into a text (`fill`), turns an output into the payload it posts
+// (`finalize`), and says how the editor talks about it (`words`) and shows it (`frame`). Its `bundle` makes one message
+// of a burst of events, or says why it cannot. Its name here is the kind of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
@@ -147,6 +147,7 @@
       where: "In Slack, open their profile and select More, then Copy member ID. For a group, open Slack in a browser: the address of the group ends with its ID."
     },
     helpers: slackHelpers,
+    fill: (parts) => ({ parts, write: text }),
 
     // Slack makes several messages of a text with more than about 4,000 characters, where code and styles break, and drops the
     // end of a very long one without a word. https://docs.slack.dev/reference/methods/chat.postMessage#truncating
@@ -214,8 +215,8 @@
     return {
       title, fields, heading: heading && heading.name, words: wordsOf(title), frame, tokens: {}, ids,
       fns: formats(title, { localTime }),
-      literal: true,
       helpers: RichText.helpers,
+      fill: (parts, helpers) => ({ parts, write: helpers.text }),
       read: (markup) => [ JSON.parse(markup) ],
       finalize(output, nonce) {
         const { pieces, whole } = RichText.parse(output.text, nonce, most)
@@ -282,6 +283,54 @@
 
   // ---------- any endpoint ----------
 
+  const inQuotes = (string) => JSON.stringify(string).slice(1, -1)
+  const isJson = (string) => { try { JSON.parse(string) } catch { return false } return true }
+
+  // Where a list outside of quotes has no items, for the comma beside it, which goes as well. It is nowhere else in JSON.
+  const NONE = "\u0001"
+  const withoutNone = (json) => (json.includes(NONE) ? json.replace(/,\s*\u0001|\u0001\s*,?/g, "") : json)
+
+  // The parts of a text that is an object or a list of JSON with fields in it, or nothing for any other text. Each field and
+  // each list knows whether it is `bare`, outside of quotes, and what a person typed or chose in quotes has its line breaks
+  // as JSON needs them. Between two items outside of quotes only a comma can stand, so a list with only white space there gets
+  // one, unless its items bring their own or are still empty.
+  function jsonParts(typed) {
+    let quoted = false, whole = true, json = "" // with something in the place of each field, and two items of each list
+    const type = (string) => {
+      const text = string.replace(/\\[^]|["\u0000-\u001f]/g, (found) => {
+        if (found === '"') quoted = !quoted
+        return quoted && found < " " ? inQuotes(found) : found
+      })
+      json += text
+      return text
+    }
+    const walk = (list) => list.map((part) => {
+      const bare = !quoted
+      if (part.t === "text") return { ...part, text: type(part.text) }
+      if (part.t === "value") {
+        json += bare ? "null" : "x"
+        return { ...part, bare }
+      }
+      const from = json.length, parts = walk(part.parts), closed = quoted !== bare
+      const between = !/^\s*(,|$)|,\s*$/.test(json.slice(from)) // whether its commas stand between its items, and not in them
+      const sep = type(bare && between && !part.sep.trim() ? `,${part.sep}` : part.sep)
+      whole = whole && closed && quoted !== bare
+      walk(part.parts)
+      return { ...part, parts, sep, ...(bare && { bare, none: between ? NONE : "" }) }
+    })
+    const parts = walk(typed)
+    return whole && /^\s*[[{]/.test(json) && isJson(json) ? parts : null
+  }
+
+  // In quotes a value is text. Outside of them it is what it is in the event, also a text, which gets quotes of its own. Only
+  // what a person typed for an empty value goes as they typed it, like all around it: 0 is a number.
+  function writeJson(value, { bare, value: { fns } }) {
+    if (!bare) return inQuotes(text(value))
+    const last = fns.at(-1)
+    if (typeof value !== "string") return value == null ? "null" : text(value)
+    return last?.fn === "fallback" && value === last.value && isJson(value) ? value : JSON.stringify(text(value))
+  }
+
   // Any URL that takes a request. A connection forwards the body of the event, until its flow says otherwise.
   const http = {
     title: "HTTP endpoint",
@@ -294,6 +343,10 @@
     fns: {},
     tokens: {},
     helpers: () => ({}),
+    fill(typed) {
+      const parts = jsonParts(typed)
+      return parts ? { parts, write: writeJson, end: withoutNone } : { parts: typed, write: text }
+    },
     starter: { format: "{body}", values: { body: pill("body") } },
     bundle: { cannot: "No bundles here: the endpoint reads one event from each request. “Most requests a second” in the destination slows a burst down." },
 
@@ -364,8 +417,8 @@
   // ---------- running ----------
 
   function edge(name, nonce) {
-    const d = destinations[name]
-    return { name, title: d.title, fields: d.fields, fns: d.fns, call: d.call, helpers: d.helpers(nonce), literal: d.literal }
+    const d = destinations[name], helpers = d.helpers(nonce)
+    return { name, title: d.title, fields: d.fields, fns: d.fns, call: d.call, helpers, fill: (parts) => d.fill(parts, helpers) }
   }
 
   const validate = (name, flow) => coreValidate(flow, edge(name, ""))

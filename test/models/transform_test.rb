@@ -251,6 +251,107 @@ class TransformTest < ActiveSupport::TestCase
     end
   end
 
+  # Bodies for an endpoint, with ‹fields› of this event.
+  JSON_EVENT = {
+    title: %(Fix "it"\nC:\\new), number: 7, zero: 0, open: true, none: nil, empty: "", labels: [ "a", %(b "c") ], user: { login: "mina" }, digits: "2026", object: %({"$ne":null}),
+    items: [ { n: 1, say: %("hi") }, { n: 2, say: "a\tb" }, { n: 3, say: "é" } ]
+  }
+
+  {
+    "a text in quotes" => [ %({"text":"‹title›"}), { "text" => JSON_EVENT[:title] } ],
+    "two fields in the same quotes" => [ %({"text":"#‹number›: ‹title›"}), { "text" => "#7: #{JSON_EVENT[:title]}" } ],
+    "values without quotes" => [ "[‹number›,‹zero›,‹open›,‹labels›,‹user›]", [ 7, 0, true, [ "a", %(b "c") ], { "login" => "mina" } ] ],
+    "a text without quotes, which stays a text whatever is in it" => [ "[‹title›,‹digits›,‹object›]", [ JSON_EVENT[:title], "2026", %({"$ne":null}) ] ],
+    "values that are empty or not there" => [ %({"a":‹none›,"b":‹missing.value›,"c":‹empty›,"d":"‹missing›"}), { "a" => nil, "b" => nil, "c" => "", "d" => "" } ],
+    "an object and a list in quotes" => [ %({"user":"‹user›","labels":"‹labels›"}), { "user" => %({"login":"mina"}), "labels" => [ "a", %(b "c") ].to_json } ],
+    "a field in a key" => [ %({"‹title›":1}), { JSON_EVENT[:title] => 1 } ],
+    "line breaks that a person typed, also in quotes" => [ %({\n  "text": "a\n\tb \\" ‹number›"\n}), { "text" => %(a\n\tb " 7) } ]
+  }.each do |what, (typed, read)|
+    test "a body of JSON around #{what} is JSON, also of a large event" do
+      [ false, true ].each { |large| assert_equal read, JSON.parse(body_of(typing(typed), JSON_EVENT, large:)) }
+    end
+  end
+
+  {
+    "a form" => [ "text=‹title›&n=‹number›", "text=#{JSON_EVENT[:title]}&n=7" ],
+    "a text that starts like a list" => [ "[‹user.login›] ‹title›", "[mina] #{JSON_EVENT[:title]}" ],
+    "a field by itself" => [ "‹title›", JSON_EVENT[:title] ],
+    "a field in quotes by itself" => [ %("‹title›"), %("#{JSON_EVENT[:title]}") ],
+    "JSON that lacks its end" => [ %({"text":"‹title›"), %({"text":"#{JSON_EVENT[:title]}") ],
+    "a key without quotes" => [ "{‹user.login›: 1}", "{mina: 1}" ],
+    "a field against a number" => [ %({"n":1‹title›}), %({"n":1#{JSON_EVENT[:title]}}) ],
+    "a field inside of an escape" => [ %({"n":"\\‹title›n"}), %({"n":"\\#{JSON_EVENT[:title]}n"}) ],
+    "JSON on each of two lines" => [ %({"n":‹number›}\n{"t":"‹title›"}), %({"n":7}\n{"t":"#{JSON_EVENT[:title]}"}) ],
+    "JSON without a field" => [ %({ "a": 1.0,\n"b": [ ] }), %({ "a": 1.0,\n"b": [ ] }) ]
+  }.each do |what, (typed, body)|
+    test "a body of #{what} goes out as it is, byte for byte, also of a large event" do
+      [ false, true ].each { |large| assert_equal body, body_of(typing(typed), JSON_EVENT, large:) }
+    end
+  end
+
+  test "a value with a format is what the format makes of it, and what a person typed for an empty one goes as they typed it" do
+    formats = { "labels" => { fn: "count" }, "digits" => { fn: "first", n: 2 }, "missing" => { fn: "fallback", value: "0" }, "none" => { fn: "fallback", value: "say \"none\"" }, "object" => { fn: "fallback", value: "0" } }
+    parts = formats.flat_map { |path, format| [ text(","), value("body.#{path}", format) ] }.drop(1)
+
+    assert_equal '[2,"20",0,"say \"none\"","{\"$ne\":null}"]', body_of([ text("["), *parts, text("]") ], JSON_EVENT)
+  end
+
+  test "For each stays JSON in a list and in quotes, and counts the rest only where a text can say it" do
+    say = [ text('{"n":'), value("n"), text(',"say":"'), value("say"), text('"}') ]
+    rows = { t: "each", list: { path: "body.items", fns: [] }, sep: ", ", most: 2, parts: say }
+    lines = { t: "each", list: { path: "body.items", fns: [] }, sep: "\n", most: 2, parts: [ text("• "), value("say") ] }
+
+    [ false, true ].each do |large|
+      assert_equal '{"rows":[{"n":1,"say":"\"hi\""}, {"n":2,"say":"a\tb"}],"text":"• \"hi\"\n• a\tb\n…and 1 more"}', body_of([ text('{"rows":['), rows, text('],"text":"'), lines, text('"}') ], JSON_EVENT, large:)
+    end
+  end
+
+  test "For each writes a comma between the items of a JSON list where only white space stands, and nowhere else" do
+    each = ->(sep, *parts) { { t: "each", list: { path: "body.items", fns: [] }, sep:, parts: } }
+    n, say = value("n"), [ text('{"say":"'), value("say"), text('"}') ]
+
+    {
+      "a line break" => [ [ text("["), each.("\n", *say), text("]") ], %([{"say":"\\"hi\\""},\n{"say":"a\\tb"},\n{"say":"é"}]) ],
+      "nothing" => [ [ text("["), each.("", n), text("]") ], "[1,2,3]" ],
+      "members of an object" => [ [ text("{"), each.("\n", text('"'), n, text('":'), value("say")), text("}") ], %({"1":"\\"hi\\"",\n"2":"a\\tb",\n"3":"é"}) ],
+      "a comma before each item" => [ [ text("[0"), each.("\n", text(","), value("say")), text("]") ], %([0,"\\"hi\\""\n,"a\\tb"\n,"é"]) ],
+      "a comma after each item" => [ [ text("["), each.("\n", value("say"), text(", ")), text("0]") ], %(["\\"hi\\"", \n"a\\tb", \n"é", 0]) ],
+      "items that are still empty" => [ [ text("["), value("body.title"), text(",["), each.("\n", text("")), text("]]") ], %([#{JSON_EVENT[:title].to_json},[\n\n]]) ],
+      "a list in quotes" => [ [ text('["'), each.("\n", n), text('"]') ], '["1\n2\n3"]' ],
+      "JSON on each line" => [ [ each.("\n", *say) ], %({"say":""hi""}\n{"say":"a\tb"}\n{"say":"é"}) ],
+      "a list that is no JSON" => [ [ text("[mina] "), each.("\n", n) ], "[mina] 1\n2\n3" ]
+    }.each do |what, (parts, body)|
+      [ false, true ].each { |large| assert_equal body, body_of(parts, JSON_EVENT, large:), what }
+    end
+  end
+
+  test "a list without items leaves no comma behind in a body of JSON" do
+    items = { t: "each", list: { path: "body.items", fns: [] }, sep: ",", parts: [ value("") ] }
+
+    { "[#]" => "[]", "[1, #]" => "[1]", "[#, 2]" => "[ 2]", "[1, #, 2]" => "[1, 2]", "[#, #]" => "[ ]", "[1,#,#,2]" => "[1,2]", '{"a":[#],"b":"#"}' => '{"a":[],"b":""}', '{"a":[#],"b":"a, #"}' => '{"a":[],"b":"a, "}' }.each do |typed, body|
+      assert_equal body, body_of(typed.split(/(#)/).map { it == "#" ? items : text(it) }, { items: [] }), typed
+    end
+    assert_equal "a, , b", body_of([ text("a, "), items, text(", b") ], { items: [] }), "no JSON"
+  end
+
+  test "a list without items leaves the comma that is not its own, where its items bring theirs or are still empty" do
+    list = ->(*parts) { { t: "each", list: { path: "body.items", fns: [] }, sep: "\n", parts: } }
+
+    {
+      "[1,2]" => [ [ text("[1,"), list.(value(""), text(",")), text("2]") ], [ text("[1"), list.(text(","), value("")), text(",2]") ], [ text("[1,"), list.(text(" ")), text("2]") ] ],
+      '{"a":1,"b":2}' => [ [ text('{"a":1,'), list.(text('"k":true,')), text('"b":2}') ] ]
+    }.each { |body, typed| typed.each { |parts| assert_equal body, body_of(parts, { items: [] }), parts.to_s } }
+  end
+
+  test "a large text and a large list stay JSON in a body of JSON, without all of the memory that they need" do
+    event = { log: "say \"no\"\t\\ é\n" * 100_000, items: Array.new(20_000) { { "sku" => "SKU-\"#{it}\"", "price" => 1.0 } } }
+    typed = [ text('{"log":"'), value("body.log"), text('","bare":'), value("body.log"), text(',"items":'), value("body.items"), text(',"as text":"'), value("body.items"), text('"}') ]
+    items = event[:items].map { it.merge("price" => 1) }
+
+    body = stub_const(Transform, :LARGE_EVENT_MEMORY_LIMIT, 4.megabytes) { body_of(typed, event, large: true) }
+    assert JSON.parse(body) == { "log" => event[:log], "bare" => event[:log], "items" => items, "as text" => items.to_json }, "the endpoint reads something else"
+  end
+
   test "a run that takes too long stops" do
     items = Array.new(100_000) { { id: it } }
 
@@ -392,6 +493,13 @@ class TransformTest < ActiveSupport::TestCase
       lines = messages.map { |body, *parts| Transform.run(send_flow(*parts), envelope(body), "slack", line: true).line }
 
       Transform.bundle(lines, "slack", source: "git<!here>hub", seconds:)["text"]
+    end
+
+    # The parts of a text with ‹fields› of the body.
+    def typing(string) = string.split(/(‹.*?›)/).map { it.start_with?("‹") ? value("body.#{it[1..-2]}") : text(it) }
+
+    def body_of(parts, body, large: false)
+      run_flow({ steps: [ { id: "s1", type: "send", fields: { body: parts } } ] }, envelope(body), "http", large:).payload["body"]
     end
 
     def run_flow(flow, envelope, kind = "slack", large: false) = Transform.run(flow, envelope, kind, large:)
