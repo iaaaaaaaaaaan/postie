@@ -31,7 +31,7 @@
         // The kinds that a person reads in a chat, as Source::GithubEvent has them. Only a webhook of an organization has events
         // of no repository.
         starter: {
-          kinds: [ "ping", "push", "pull_request · opened", "pull_request · merged", "pull_request · closed", "issues · opened", "issues · closed", "issue_comment · created", "pull_request_review · submitted", "release · published", "workflow_run · failed" ],
+          kinds: [ "ping", "push", "pull_request · opened", "pull_request · merged", "pull_request · closed", "pull_request · reopened", "issues · opened", "issues · closed", "issues · reopened", "issue_comment · created", "pull_request_review · submitted", "release · published", "workflow_run · failed" ],
           format: "{what} · {repo}", values: { what: told, repo: pill("body.repository.full_name", { fn: "fallback", value: "the whole organization" }) }
         },
         cases: [ "event.kind", "headers.x-github-event", "body.action" ]

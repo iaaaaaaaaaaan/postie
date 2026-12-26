@@ -846,8 +846,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     within(".flow-otherwise") { click_on "Delete this step" }
     click_on "+ Case"
     within(".editor-popover") do
-      assert_selector ".menu-item", text: "push", count: 1
-      find(".menu-item", text: "push").click
+      assert_selector ".menu-item", text: "event.kind is pull_request · closed"
+      find(".menu-item", exact_text: "event.kind is push").click
     end
     send_keys :escape
     assert_selector ".flow-kinds", exact_text: "takes push"
@@ -868,7 +868,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
     send_keys " pushed to main"
 
-    find(".editor-event", text: "push").click
+    find(".editor-event-name", exact_text: "push").click
     assert_selector ".flow-mark-ok", count: 1
     assert_selector ".flow-send", text: "Sends this event"
     assert_selector ".output-status", text: "Send · push ##{push.id}"
@@ -1395,6 +1395,30 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-send .field-error", text: "has to be a whole number, 1 or more"
     find_field("at most").send_keys :backspace
     assert_selector ".output-message-body", exact_text: [ "Round prices", "Sell out", *(3..12).map { "Commit #{it}" } ].join("\n")
+
+    emulate(scheme: "light", width: 390, touch: true)
+    show_pane "Transform", 390
+    rows = "[ ...document.querySelectorAll('.flow-each-head') ].map((head) => new Set([ ...head.children ].map((child) => Math.round(child.getBoundingClientRect().y + child.offsetHeight / 2))).size)"
+    assert_equal [ 1, 1 ], evaluate_script(rows), "on a phone, the list with its buttons is one row, and its settings are another"
+  end
+
+  test "a person adds a kind of event that came to the list, or types it without the dot that few keyboards have" do
+    %w[ push star ].each { |event| sources(:github).receive(Webhook.new(headers: { "x-github-event" => event }, body: (event == "star" ? { action: "created" } : {}).to_json)) }
+    connection = connect_github(Transform.starter("slack", "github"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".flow-kinds", exact_text: "push passes"
+    click_on "Add a value"
+    assert_equal [ "star · created" ], all(".menu-item").map(&:text)
+    find(".menu-item").click
+    assert_text "The list has every value that came."
+    send_keys :escape
+    assert_selector ".flow-kinds", exact_text: "everything here passes"
+
+    find("[aria-label=Value]").set "Star created, pull_request.labeled, issues - opened, fork\t"
+    assert_equal [ "star · created", "pull_request · labeled", "issues · opened", "fork" ], JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 0, "rules", 0, "right")
+    assert_equal "star · created, pull_request · labeled, issues · opened, fork", find("[aria-label=Value]").value.tr("\u00a0", " ")
   end
 
   test "an endpoint gets every item of a list, until a person says how many" do

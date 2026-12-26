@@ -19,13 +19,18 @@ class Source::GithubEventTest < ActiveSupport::TestCase
     [ "push", { **PUSH, commits: [ COMMIT ] * 2048 } ] => [ "push", "mina pushed at least 2048 commits to main: Round prices", PUSH[:compare] ],
     [ "push", { **PUSH, ref: "refs/heads/fix/heads/refs", forced: true, commits: [] } ] => [ "push", "mina force-pushed to fix/heads/refs: Round prices", PUSH[:compare] ],
     [ "push", { **PUSH, ref: "refs/heads/lock", created: true, commits: [] } ] => [ "push", "mina created the branch lock", PUSH[:compare] ],
-    [ "push", { **PUSH, ref: "refs/tags/v1.4.0", created: true, commits: [] } ] => [ "push", "mina pushed the tag v1.4.0", PUSH[:compare] ],
+    [ "push", { **PUSH, ref: "refs/tags/v1.4.0", created: true, commits: [] } ] => [ "push · tag", "mina pushed the tag v1.4.0", PUSH[:compare] ],
+    [ "push", { **PUSH, ref: nil } ] => [ "push", "mina pushed: Round prices", COMMIT[:url] ],
     [ "push", { **PUSH, ref: "refs/heads/lock", deleted: true, commits: [], head_commit: nil } ] => [ "push · deleted", "mina deleted the branch lock", nil ],
     [ "push", { **PUSH, ref: "refs/tags/v1.4.0", deleted: true, commits: [], head_commit: nil } ] => [ "push · deleted", "mina deleted the tag v1.4.0", nil ],
 
     [ "pull_request", { action: "opened", pull_request: PULL } ] => [ "pull_request · opened", "mina opened pull request #418: Charge each invoice once", PULL[:html_url] ],
+    [ "pull_request", { action: "opened", pull_request: { **PULL, draft: true } } ] => [ "pull_request · opened", "mina opened draft pull request #418: Charge each invoice once", PULL[:html_url] ],
+    [ "pull_request", { action: "reopened", pull_request: PULL } ] => [ "pull_request · reopened", "mina reopened pull request #418: Charge each invoice once", PULL[:html_url] ],
     [ "pull_request", { action: "closed", pull_request: PULL } ] => [ "pull_request · closed", "mina closed pull request #418: Charge each invoice once", PULL[:html_url] ],
     [ "pull_request", { action: "closed", pull_request: { **PULL, merged: true } } ] => [ "pull_request · merged", "mina merged pull request #418: Charge each invoice once", PULL[:html_url] ],
+    [ "pull_request", { action: "closed", pull_request: { **PULL, merged: "yes" } } ] => [ "pull_request · closed", "mina closed pull request #418: Charge each invoice once", PULL[:html_url] ],
+    [ "pull_request", { action: "opened", pull_request: { **PULL, title: "Charge \u202eonce\u2066 #5" } } ] => [ "pull_request · opened", "mina opened pull request #418: Charge once #5", PULL[:html_url] ],
     [ "pull_request", { action: "labeled", pull_request: { **PULL, merged: true }, label: { name: "urgent" } } ] => [ "pull_request · labeled", "mina: pull request labeled #418: Charge each invoice once", PULL[:html_url] ],
 
     [ "issues", { action: "opened", issue: ISSUE } ] => [ "issues · opened", "mina opened issue #51: The invoice mail arrives twice", ISSUE[:html_url] ],
@@ -34,6 +39,8 @@ class Source::GithubEventTest < ActiveSupport::TestCase
     [ "issue_comment", { action: "created", issue: ISSUE, comment: COMMENT } ] => [ "issue_comment · created", "mina commented on #51: Does it also cover a refund?", COMMENT[:html_url] ],
     [ "issue_comment", { action: "created", issue: ISSUE, comment: { **COMMENT, body: "<!-- a bot\nreads this -->\n> Does it?\r\n>\r\n\r\nIt does.\r\n" } } ] => [ "issue_comment · created", "mina commented on #51: It does.", COMMENT[:html_url] ],
     [ "issue_comment", { action: "created", issue: ISSUE, comment: { **COMMENT, body: "> Does it?" } } ] => [ "issue_comment · created", "mina commented on #51", COMMENT[:html_url] ],
+
+    [ "issue_comment", { action: "created", comment: COMMENT } ] => [ "issue_comment · created", "mina commented: Does it also cover a refund?", COMMENT[:html_url] ],
 
     [ "pull_request_review", { action: "submitted", pull_request: PULL, review: REVIEW } ] => [ "pull_request_review · submitted", "mina approved pull request #418: Charge each invoice once", REVIEW[:html_url] ],
     [ "pull_request_review", { action: "submitted", pull_request: PULL, review: { **REVIEW, state: "changes_requested" } } ] => [ "pull_request_review · submitted", "mina asked for changes in pull request #418: Charge each invoice once", REVIEW[:html_url] ],
@@ -45,7 +52,8 @@ class Source::GithubEventTest < ActiveSupport::TestCase
     [ "workflow_run", { action: "completed", workflow: { html_url: "#{URL}/blob/main/ci.yml" }, workflow_run: RUN } ] => [ "workflow_run · failed", "CI failed on main: Round prices", RUN[:html_url] ],
     [ "workflow_run", { action: "completed", workflow_run: { **RUN, conclusion: "timed_out", name: "", head_branch: nil } } ] => [ "workflow_run · failed", "A workflow failed: Round prices", RUN[:html_url] ],
     [ "workflow_run", { action: "completed", workflow_run: { **RUN, head_repository: { full_name: "jun/shop" } } } ] => [ "workflow_run · failed", "CI failed on jun:main: Round prices", RUN[:html_url] ],
-    [ "workflow_run", { action: "completed", workflow_run: { **RUN, conclusion: "success" } } ] => [ "workflow_run · completed", "mina: workflow run completed", RUN[:html_url] ],
+    [ "workflow_run", { action: "completed", workflow_run: { **RUN, conclusion: "startup_failure" } } ] => [ "workflow_run · failed", "CI failed on main: Round prices", RUN[:html_url] ],
+    [ "workflow_run", { action: "completed", workflow_run: { **RUN, conclusion: "cancelled" } } ] => [ "workflow_run · completed", "mina: workflow run completed", RUN[:html_url] ],
 
     [ "deployment", { action: "created", deployment: { id: 1 } } ] => [ "deployment · created", "mina: deployment created", URL ]
   }
@@ -56,14 +64,14 @@ class Source::GithubEventTest < ActiveSupport::TestCase
     end
   end
 
-  test "the first message of a new connection is for the kinds that say it in words of their own, but for what is only undone" do
-    own = EXAMPLES.values.reject { |_, what, _| what.start_with?("mina: ") }.map(&:first).uniq - [ "push · deleted", "issues · reopened" ]
+  test "the first message of a new connection is for the kinds that say it in words of their own, but for what a release or a merge tells already" do
+    own = EXAMPLES.values.reject { |_, what, _| what.start_with?("mina: ") }.map(&:first).uniq - [ "push · deleted", "push · tag" ]
 
     assert_equal own.sort, Transform.starter("slack", "github")["steps"].first["rules"].sole["right"].sort
   end
 
   test "an event of an organization has no repository, and one of GitHub itself no sender" do
-    assert_equal [ "ping", { what: "mina connected GitHub", link: nil } ], told("ping", { sender: { login: "mina" }, organization: { login: "acme" } })
+    assert_equal [ "ping", { what: "mina connected GitHub for acme", link: nil } ], told("ping", { sender: { login: "mina" }, organization: { login: "acme" } })
     assert_equal [ "security_advisory · published", { what: "security advisory published", link: nil } ], told("security_advisory", { action: "published" })
   end
 

@@ -537,7 +537,7 @@
     align-items: start;
     gap: var(--gap-part) var(--gap-item);
 
-    & > .button {
+    & > .flow-tools {
       grid-row: 1;
       grid-column: -2;
       justify-self: end;

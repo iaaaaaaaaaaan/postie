@@ -124,6 +124,9 @@ class FirstRunTest < ActiveSupport::TestCase
     skipped = run.deliveries.create!(connection:, status: :skipped)
     assert_equal [ :message, ping, nil ], FirstRun.new.then { [ it.step, it.event, it.delivery ] }
 
+    ping.deliveries.create!(connection:, status: :skipped)
+    assert_equal [ :message, ping, true ], FirstRun.new.then { [ it.step, it.event, it.stuck? ] }, "what had a delivery is not sent as if it had none"
+
     ping.delete
     assert_equal [ :message, run, skipped, true ], FirstRun.new.then { [ it.step, it.event, it.delivery, it.stuck? ] }
   end

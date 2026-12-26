@@ -41,7 +41,11 @@ class HookLoggingTest < ActionDispatch::IntegrationTest
 
   test "the log has no token and no payload" do
     log = capture_log do
-      post hook_path(@token), params: { note: "a private note" }.to_json, headers: { "CONTENT_TYPE" => "application/json" }
+      post hook_path(@token), params: { title: "a private note", note: "a private note" }.to_json, headers: { "CONTENT_TYPE" => "application/json" }
+      assert_response :accepted
+
+      push = { compare: "https://github.com/a-private-note", commits: [], head_commit: { message: "a private note" } }.to_json
+      post hook_path(@token), params: push, headers: { "CONTENT_TYPE" => "application/json", "X-GitHub-Event" => "push" }
       assert_response :accepted
 
       post "http://www.example.com//hooks/#{@token}", params: { note: "a private note" }.to_json
@@ -61,6 +65,6 @@ class HookLoggingTest < ActionDispatch::IntegrationTest
 
     assert_match new_session_path, log
     assert_no_match @token, log
-    assert_no_match "private note", log
+    assert_no_match(/private.note/, log)
   end
 end

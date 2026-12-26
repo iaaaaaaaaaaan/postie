@@ -55,7 +55,7 @@ class Source::Kind
   # The topic, and what the payload says in words, as in "order.paid: Order 1042".
   def said(webhook)
     payload = webhook.reading.payload if webhook.reading.is_a?(Webhook::Reading)
-    [ topic(webhook), self.class.told_in(payload) ].compact.join(": ").presence
+    [ topic(webhook), self.class.told_in(payload) ].compact.uniq(&:downcase).join(": ").presence
   end
 
   def sender_id(webhook)
@@ -208,8 +208,8 @@ class Source::Kind
       label Array(parts.call(webhook)).grep(String).compact_blank.join(" · ")
     end
 
-    # PostgreSQL stores no null character. The limit comes before squish, which takes 100 bytes for each space of a run.
+    # PostgreSQL stores no null character, and one that turns the direction of a text turns what stands after it too. The limit comes before squish, which takes 100 bytes for each space of a run.
     def label(value, most: 255)
-      value.first(READ).delete("\0").squish.truncate(most).presence if value.is_a?(String)
+      value.first(READ).delete("\0\u202a-\u202e\u2066-\u2069").squish.truncate(most).presence if value.is_a?(String)
     end
 end

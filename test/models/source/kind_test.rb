@@ -48,6 +48,7 @@ class Source::KindTest < ActiveSupport::TestCase
     "an event with a text beside its data" => [ "monitor.down: No answer for 5 minutes", nil, { type: "monitor.down", timestamp: "2026-12-27T09:30:00Z", message: "No answer for 5 minutes", data: { hostname: "web-3" } } ],
     "a secret in an event" => [ "password.reset", nil, { type: "password.reset", timestamp: "2026-12-27T09:30:00Z", data: { token: "k7mQ2vXp", email: "one@example.com" } } ],
     "a title" => [ "Disk almost full", nil, { host: "web-3", title: "Disk almost full\nSince 10:00", message: "93%" } ],
+    "an event whose name is its type" => [ "user_create", nil, { event_name: "user_create", user_id: 7 } ],
     "an event with nothing in words" => [ "stock.low", nil, { title: "", message: { text: 1 }, name: nil, event: "stock.low", sku: "MUG-01" } ],
     "a body that follows no convention" => [ nil, nil, { token: "k7mQ2vXp", email: "one@example.com" } ],
     "a text" => [ "Disk almost full", nil, "Disk almost full\nSince 10:00" ],

@@ -36,11 +36,11 @@ class WireTest < ActiveSupport::TestCase
     assert_equal [ retrying, failed ], Wire.new(attention: "1").lines
   end
 
-  test "find looks in the body, in the name of the event and in the name of the source" do
-    push = receive_event(@github, body: '{"ref":"Refs/heads/100%_main"}', name: "push")
+  test "find looks in the body, in the name of the event, in what happened and in the name of the source" do
+    push = receive_event(@github, body: '{"ref":"Refs/heads/100%_main"}', name: "push", what: "mina pushed to main")
     order = receive_event(@shop, body: '{"total":100}')
 
-    { "refs/HEADS" => [ push ], "push" => [ push ], "SHOP" => [ order ], "100" => [ order, push ], "100%_m" => [ push ], "%" => [ push ], "nothing" => [], "  " => [ order, push ] }.each do |find, events|
+    { "refs/HEADS" => [ push ], "push" => [ push ], "Mina pushed" => [ push ], "SHOP" => [ order ], "100" => [ order, push ], "100%_m" => [ push ], "%" => [ push ], "nothing" => [], "  " => [ order, push ] }.each do |find, events|
       assert_equal events, Wire.new(find:).lines, find
     end
   end

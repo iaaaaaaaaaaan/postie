@@ -44,7 +44,8 @@ class FirstRun
 
       own = deliveries.where(connection: connections).order(:id)
       find_ends deliveries.delivered.order(:delivered_at, :id).first || own.where.not(status: :skipped).last
-      find_ends own.last unless delivery || event
+      skipped = own.last unless delivery || event
+      find_ends skipped if skipped
       return if torn?
 
       if delivery&.delivered? then :done

@@ -16,7 +16,8 @@ class Event::Summary
   def detail
     return unless @body.is_a?(Hash)
 
-    parts = [ @body, *@body.values.first(12).grep(Hash) ]
+    # The name says what happened, and sometimes better than the action, which calls a failed workflow completed.
+    parts = [ @body.except("action"), *@body.values.first(12).grep(Hash) ]
     title_in(parts) || parts.lazy.flat_map { short_texts(it) }.find { telling?(it) }
   end
 

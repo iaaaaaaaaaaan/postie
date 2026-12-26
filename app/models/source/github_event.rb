@@ -12,16 +12,17 @@ class Source::GithubEvent
     @webhook = webhook
   end
 
-  # As in "pull_request · merged". GitHub calls that closed, and a workflow that failed completed.
+  # As in "pull_request · merged". GitHub calls that closed, and a workflow that failed completed. A push of a tag is a kind of its own,
+  # since a release tells of it too.
   def kind = [ event, done ]
 
   def sentence
     case kind
-    in "ping", _ then "#{who} connected GitHub"
+    in "ping", _ then "#{who} connected GitHub#{" for #{organization}" if organization && !repository}"
     in "push", _ then push
-    in "pull_request", "opened" | "closed" | "reopened" | "merged" then "#{who} #{done} pull request #{subject}"
+    in "pull_request", "opened" | "closed" | "reopened" | "merged" then "#{who} #{done} #{"draft " if done == "opened" && dig("pull_request", "draft") == true}pull request #{subject}"
     in "issues", "opened" | "closed" | "reopened" then "#{who} #{done} issue #{subject}"
-    in "issue_comment", "created" then said "#{who} commented on ##{text "issue", "number"}", own_words
+    in "issue_comment", "created" then said "#{who} commented#{text("issue", "number")&.then { " on ##{it}" }}", own_words
     in "pull_request_review", "submitted" then "#{who} #{REVIEWED.fetch(text("review", "state"), "reviewed")} pull request #{subject}"
     in "release", "published" then "#{who} released #{text("release", "name") || text("release", "tag_name")}"
     in "workflow_run", "failed" then said "#{text("workflow_run", "name") || "A workflow"} failed#{branch_of_run}", text("workflow_run", "display_title")
@@ -43,12 +44,16 @@ class Source::GithubEvent
       if event == "pull_request" && action == "closed" && dig("pull_request", "merged") == true then "merged"
       elsif event == "workflow_run" && action == "completed" && text("workflow_run", "conclusion").in?(FAILED) then "failed"
       elsif event == "push" && fields["deleted"] == true then "deleted"
+      elsif event == "push" && tag? then "tag"
       else action
       end
     end
 
     def action = (fields["action"] if fields["action"].is_a?(String))
+    def tag? = text("ref").to_s.start_with?("refs/tags/")
     def who = text("sender", "login") || "Somebody"
+    def repository = text("repository", "full_name")
+    def organization = text("organization", "login")
     def commits = Array.wrap(fields["commits"])
 
     # Anybody who has the URL can send anything in these fields, also 25 MB of it.
@@ -64,11 +69,10 @@ class Source::GithubEvent
     end
 
     def push
-      ref = text("ref").to_s
-      thing, name = ref.start_with?("refs/tags/") ? "tag" : "branch", ref.sub(%r{\Arefs/(heads|tags)/}, "")
+      thing, name = tag? ? "tag" : "branch", text("ref").to_s.sub(%r{\Arefs/(heads|tags)/}, "")
 
       if done == "deleted" then "#{who} deleted the #{thing} #{name}"
-      elsif thing == "tag" then "#{who} pushed the tag #{name}"
+      elsif tag? then "#{who} pushed the tag #{name}"
       elsif commits.empty? && fields["created"] == true then "#{who} created the branch #{name}"
       else
         many = " #{"at least " if commits.size == MOST_COMMITS}#{commits.size} commits" if commits.many?
@@ -84,6 +88,6 @@ class Source::GithubEvent
     # GitHub writes the branch of a fork as mina:main, and it has the name of one here.
     def branch_of_run
       branch, home = text("workflow_run", "head_branch"), text("workflow_run", "head_repository", "full_name")
-      " on #{"#{home.split("/").first}:" if home && home != text("repository", "full_name")}#{branch}" if branch
+      " on #{"#{home.split("/").first}:" if home && home != repository}#{branch}" if branch
     end
 end
