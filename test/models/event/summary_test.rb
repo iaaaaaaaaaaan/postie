@@ -5,7 +5,7 @@ class Event::SummaryTest < ActiveSupport::TestCase
     "a name" => [ "pull_request · opened", { action: "opened", pull_request: { title: "Add the wire" } }, "pull_request · opened", "Add the wire" ],
     "a title after its state" => [ "pull_request · synchronize", { pull_request: { node_id: "PR_kwDOWiRA0M8", state: "open", title: "Add the wire" } }, "pull_request · synchronize", "Add the wire" ],
     "a title in a later part" => [ "pull_request_review · submitted", { review: { state: "commented" }, pull_request: { title: "Add the wire" } }, "pull_request_review · submitted", "Add the wire" ],
-    "a long title" => [ "issues · opened", { issue: { title: "The export of a store with more than 10,000 orders stops" } }, "issues · opened", "The export of a store with more than..." ],
+    "a long title, with a long name in it" => [ "issues · opened", { issue: { title: "Bump github.com/acme/orders-export-for-large-stores from 1.4 to 1.5" } }, "issues · opened", "Bump github.com/acme/orders-export-fo..." ],
     "an ID that only the API of its sender knows" => [ "star · created", { repository: { node_id: "R_kgDOWiRA0M", owner_node_id: "U_kgDOWiRA0M", name: "web" } }, "star · created", "web" ],
     "a name and a type" => [ "push", { type: "commit" }, "push", "commit" ],
     "a long name" => [ "a" * 100, {}, "#{"a" * 77}...", nil ],

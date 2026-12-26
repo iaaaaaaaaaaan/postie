@@ -290,17 +290,22 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item [role=status]", "The check failed in the same way at 14:03 UTC. Nothing else went out."
   end
 
-  test "what is on its way says how it goes" do
-    2.times { receive_event(@github, { @deploys => :failed }) }
-    first, second = Delivery.failed.order(:id).to_a
-    Delivery.failed.update_all(status: "pending")
-    get root_path
-    assert_equal [ "Sending 2 to #deploys again 2 on the way These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
+  { "the destination refused" => nil, "the connection made no message of" => "The transform stopped: no text." }.each do |failed, error|
+    test "what #{failed} says how it goes once it is on its way again" do
+      first, second = 2.times.map do
+        receive_event(@github, { @deploys => error ? :queued : :failed }).deliveries.sole.tap { |delivery| delivery.update!(status: :failed, last_error: error).then { find_cause(delivery) } }
+      end
+      assert_equal error ? @deploys : @deploys.destination, Cause.sole.place
 
-    first.update!(status: :delivered)
-    get root_path
-    assert_equal [ "Sending 1 to #deploys again 1 on the way This one goes out next." ], rows.map { it.text.squish }
-    assert second.reload.pending?
+      Delivery.failed.update_all(status: "pending")
+      get root_path
+      assert_equal [ "Sending 2 to #deploys again 2 on the way These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
+
+      first.update!(status: :delivered)
+      get root_path
+      assert_equal [ "Sending 1 to #deploys again 1 on the way This one goes out next." ], rows.map { it.text.squish }
+      assert second.reload.pending?
+    end
   end
 
   test "what waits for a paused connection is in its row, and in no row that says it goes out" do

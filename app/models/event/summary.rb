@@ -45,7 +45,7 @@ class Event::Summary
     end
 
     def title_in(parts)
-      parts.map { it["title"] }.grep(String).find { telling?(it.first(LONGEST)) }&.truncate(LONGEST, separator: " ")
+      parts.map { it["title"] }.grep(String).find { telling?(it.first(LONGEST)) }&.truncate(LONGEST)
     end
 
     # Without the node_id that GitHub gives each thing, which no person knows it by.
