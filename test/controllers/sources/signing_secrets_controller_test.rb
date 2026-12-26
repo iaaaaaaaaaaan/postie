@@ -43,6 +43,15 @@ class Sources::SigningSecretsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "update takes no text that cannot be a secret of Standard Webhooks" do
+    @source.update!(signature_check: "generic")
+
+    assert_no_changes -> { @source.reload.signing_secret } do
+      patch source_signing_secret_path(@source), params: { source: { signing_secret: "a secret" }, keep: "none" }
+    end
+    assert_equal StandardWebhooks::NOT_A_SECRET, flash[:alert]
+  end
+
   test "update without a secret" do
     patch source_signing_secret_path(@source), params: { source: { signing_secret: " " }, keep: "none" }
 

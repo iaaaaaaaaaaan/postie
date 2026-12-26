@@ -182,6 +182,23 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select "button", "Send one with a wrong signature"
   end
 
+  test "show says what a sender of Standard Webhooks does with the secret, and what to do when it has another one, or signs in another way" do
+    shop = sources(:shop).tap { it.update!(signature_check: "generic") }
+    refused = -> { get(source_path(shop)) && css_select(".list-item").find { it.text.include?("Refused requests") }.text.squish }
+
+    shop.receive(shop.sample(shop.sender, forged: true))
+    assert_match(/The signature did not match\. It cannot come in now\. If the sender signs with a secret of its own, paste it/, refused.call)
+    assert_select "a[href=?]", "https://www.standardwebhooks.com", "Standard Webhooks"
+
+    shop.receive(Webhook.new(body: "{}"))
+    shop.paste_signing_secret(StandardWebhooks.new_secret)
+    assert_match(/The webhook-id header is missing\. None of them can come in now\. The sender may not follow Standard Webhooks\. If it does not, turn the signature check off\. See all 2/, refused.call)
+    assert_select "a[href=?]", "https://www.standardwebhooks.com", "Standard Webhooks"
+
+    shop.receive(Webhook.new(headers: StandardWebhooks.headers(id: "msg_1", body: "{}", secret: shop.signing_secret, at: 1.hour.ago), body: "{}"))
+    assert_match(/before the webhook came\. None of them can come in now\. See all 3/, refused.call)
+  end
+
   test "show says what keeps strangers out: the URL, or the signature check" do
     get source_path(@source)
     assert_select ".list-item", /Signature check\s+Off\s+Anyone who has the URL can send events, so keep it secret\./

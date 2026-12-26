@@ -4,7 +4,7 @@
 #   setup         what to set at the sender besides the URL, or nil
 #   signature     how the sender signs a webhook, or nil when it does not
 #   check         the name of that check, where it is not the title
-#   secret_hint   where the sender takes the secret that postie made
+#   secret_hint   where the sender takes the secret that postie made, and `guide` the page that says more, or nil
 #   sends         whether a webhook looks like one of this kind
 #   names         what to call a webhook, in one or two parts
 #   topic         which webhooks look alike, when their names tell more than that
@@ -19,14 +19,14 @@ class Source::Kind
   # A header that says what happened, such as x-event-key, and ce-type of CloudEvents.
   NAMES_EVENT = /(?:\A|-)(?:event|topic)(?:-(?:key|type|name))?\z|\Ace-type\z/
 
-  attr_reader :key, :title, :setup, :signature, :check, :secret_hint, :handshake
+  attr_reader :key, :title, :setup, :signature, :check, :secret_hint, :guide, :handshake
 
   def initialize(
-    key:, title:, sends:, sample:, setup: nil, signature: nil, check: title, secret_hint: nil,
+    key:, title:, sends:, sample:, setup: nil, signature: nil, check: title, secret_hint: nil, guide: nil,
     names: ->(_) { }, topic: names, identifies: ->(_) { }, handshake: nil
   )
     @key, @title, @setup, @handshake = key, title, setup, handshake
-    @signature, @check, @secret_hint = signature, check, secret_hint
+    @signature, @check, @secret_hint, @guide = signature, check, secret_hint, guide
     @sends, @names, @topic, @identifies, @sample = sends, names, topic, identifies, sample
   end
 
@@ -48,12 +48,11 @@ class Source::Kind
   ALL = [
     # https://docs.github.com/en/webhooks/webhook-events-and-payloads#delivery-headers
     # https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks#creating-a-repository-webhook
-    # https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
     new(
       key: "github",
       title: "GitHub",
       setup: "In the settings of a repository on GitHub, open Webhooks and click Add webhook. Paste this URL as the Payload URL. GitHub sends a ping at once.",
-      signature: Source::Signature.new(header: "x-hub-signature-256", prefix: "sha256="),
+      signature: Source::GithubSignature,
       secret_hint: "In GitHub, paste it as the Secret of the webhook.",
       sends: ->(webhook) { webhook.headers.key?("x-github-event") },
       names: ->(webhook) { [ webhook.headers["x-github-event"], webhook.fields["action"] ] },
@@ -118,16 +117,22 @@ class Source::Kind
     new(
       key: "generic",
       title: "Generic webhook",
-      signature: Source::Signature.new(header: "x-signature"),
-      check: "Shared secret",
-      secret_hint: "Give it to the sender. The sender puts the HMAC-SHA256 of the body, made with this secret, in x-signature as hexadecimal digits.",
+      signature: StandardWebhooks,
+      check: "Standard Webhooks",
+      secret_hint: "Give it to the sender. It signs webhook-id, webhook-timestamp and the body of each webhook, and sends the signature as webhook-signature.",
+      guide: "https://www.standardwebhooks.com",
       sends: ->(_) { true },
       topic: ->(webhook) {
         header = webhook.headers.find { |name, _| NAMES_EVENT.match?(name) }&.last
         [ header || webhook.fields.values_at(*%w[ type event event_type eventType event_name webhookEvent object_kind kind topic ]).find { it.is_a?(String) }, webhook.fields["action"] ]
       },
+      identifies: ->(webhook) { webhook.headers["webhook-id"] },
       sample: -> {
-        { name: "Any JSON", headers: {}, payload: { app: "hello-world", stage: "production", version: "1.2.0", by: "octocat" } }
+        {
+          name: "Any JSON",
+          headers: { "webhook-id" => StandardWebhooks.new_id, "webhook-timestamp" => Time.current.to_i.to_s },
+          payload: { type: "deploy.finished", timestamp: Time.current.utc.iso8601(3), data: { app: "hello-world", stage: "production", version: "1.2.0", by: "octocat" } }
+        }
       }
     )
   ].freeze

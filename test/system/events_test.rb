@@ -25,7 +25,7 @@ class EventsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       sources(:github).update!(name: LONG_NAME)
-      event = sources(:github).events.create!(body: LONG_PAYLOAD, headers: { "x-signature" => "sha256=#{"ab" * 100}" })
+      event = sources(:github).events.create!(body: LONG_PAYLOAD, headers: { "webhook-signature" => "v1,#{"ab" * 100}" })
       Delivery.statuses.each_key { |status| create_delivery event, ATTEMPTS.fetch(status, []), status:, last_error: ("Slack answered 404 #{LONG_NAME}" if status == "failed"), skip_reason: ("The #{LONG_NAME} case took this event and had no Send, so postie sent nothing." if status == "skipped") }
       event.deliveries.failed.each { it.update!(cause: Cause.behind(:setup, it.destination)) }
       sources(:shop).events.create!(name: LONG_NAME, body: { list: [ "a" * 300 ] * 1000 }.to_json, headers: {})

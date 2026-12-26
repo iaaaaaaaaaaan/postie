@@ -29,10 +29,10 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the headers of a webhook are stored with lowercase names" do
-    send_webhook "{}", "CONTENT_TYPE" => "application/json", "X-GitHub-Event" => "push", "HTTP_X_SIGNATURE" => "sha256=ab"
+    send_webhook "{}", "CONTENT_TYPE" => "application/json", "X-GitHub-Event" => "push", "HTTP_X_HUB_SIGNATURE_256" => "sha256=ab"
 
-    assert_equal({ "content-type" => "application/json", "content-length" => "2", "x-github-event" => "push", "x-signature" => "sha256=ab" },
-      Event.sole.headers.slice("content-type", "content-length", "x-github-event", "x-signature"))
+    assert_equal({ "content-type" => "application/json", "content-length" => "2", "x-github-event" => "push", "x-hub-signature-256" => "sha256=ab" },
+      Event.sole.headers.slice("content-type", "content-length", "x-github-event", "x-hub-signature-256"))
   end
 
   test "credentials are not stored" do

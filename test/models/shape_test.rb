@@ -208,7 +208,7 @@ class ShapeTest < ActiveSupport::TestCase
     assert_includes @source.shapes.find_by!(topic: "sms").fields, "body.From"
 
     topics = Source::Kind::ALL.to_h { |kind| [ kind.key, kind.sample.then { |sample| kind.topic(Webhook.new(headers: sample.headers, body: sample.body)) } ] }
-    assert_equal({ "github" => "push", "sns" => "Notification", "generic" => nil }, topics)
+    assert_equal({ "github" => "push", "sns" => "Notification", "generic" => "deploy.finished" }, topics)
   end
 
   test "a sender that postie does not know names its topics in a header or in the body" do

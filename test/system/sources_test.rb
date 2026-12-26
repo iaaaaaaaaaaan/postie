@@ -66,7 +66,7 @@ class SourcesTest < ApplicationSystemTestCase
 
       visit source_path(source)
       find("summary", exact_text: "Change").click
-      select "GitHub", from: "Check each webhook"
+      select "Standard Webhooks", from: "Check each webhook"
       click_on "Save"
       assert_text(/Signature checks turned on .+ by one@example\.com/)
       find("[aria-label='Replace the signing secret']").click
@@ -133,8 +133,7 @@ class SourcesTest < ApplicationSystemTestCase
     fill_in "Secret of the sender", with: "wrong"
     click_on "Save secret"
     assert_text(/Signing secret replaced .+ by one@example\.com/)
-    signature = Source::Kind.find("github").signature.write("{}", secret: "right")
-    source.reload.receive(Webhook.new(headers: { "x-github-event" => "push", "x-hub-signature-256" => signature }, body: "{}"))
+    source.reload.receive(Source::GithubSignature.sign(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"), "right"))
     assert_text "1 in the last 7 days"
     assert_text "It cannot come in now."
 
