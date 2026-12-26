@@ -43,7 +43,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "[aria-current=step]", /First event/
     assert_equal hook_url(@github.token), css_select(".code-block code").first.text
     assert_select ".beacon", /open Webhooks and click Add webhook\. Paste this URL as the Payload URL/
-    assert_match "curl -X POST '#{hook_url(@github.token)}'", css_select(".code-block code").last.text
+    assert_equal [ "curl", "-X", "POST", hook_url(@github.token), "-H", "content-type: application/json", "-d", %({"hello":"postie"}) ], Shellwords.split(css_select(".code-block code").last.text)
     assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
   end
 

@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
-// A JSON body or a curl command that a person pastes anywhere on the page, outside a field, goes into the field and is
-// sent. What is too large for postie to read stays here, and the field says so.
+// What a person pastes anywhere on the page, outside a field, goes into the field and is sent. What is too large for postie
+// to read stays here, and the field says so.
 export default class extends Controller {
   static targets = [ "field", "tooLarge" ]
   static values = { largest: Number }

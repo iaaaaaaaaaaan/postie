@@ -9,21 +9,16 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     @source = sources(:github)
   end
 
-  test "create makes an event of a pasted command, as of the webhook that it sends, and it says what sends" do
+  test "create makes an event of a pasted body, as of a webhook with it, and leaves it to the first webhook to say what sends" do
     @source.update_columns(kind: nil, name: Source::FIRST_NAME)
 
-    post source_pastes_path(@source), params: { paste: { text: <<~CURL } }, headers: { "Referer" => "http://#{host}#{root_path}" }
-      curl -X POST '#{hook_url(@source.token)}' \\
-        -H 'X-GitHub-Event: push' \\
-        -H 'Content-Type: application/json' \\
-        -d '{"ref": "refs/heads/main", "pusher": {"name": "ada"}}'
-    CURL
+    post source_pastes_path(@source), params: { paste: { text: %({"ref": "refs/heads/main", "pusher": {"name": "ada"}}) } }, headers: { "Referer" => "http://#{host}#{root_path}" }
 
     event = Event.sole
     assert_redirected_to root_path
     assert_equal "postie made event #{event.id} of what you pasted.", flash[:notice]
-    assert_equal [ "github", "GitHub" ], [ @source.reload.kind, @source.name ]
-    assert_equal [ "refs/heads/main", "push", users(:one) ], [ event.payload["ref"], event.headers["x-github-event"], event.pasted_by ]
+    assert_equal [ nil, Source::FIRST_NAME ], [ @source.reload.kind, @source.name ]
+    assert_equal [ "refs/heads/main", users(:one) ], [ event.payload["ref"], event.pasted_by ]
     assert_nil event.answered_at, "No sender waited for an answer."
 
     get event_path(event)
@@ -40,24 +35,19 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", /Pasted by one@example\.com \(two@example\.com\), and stored at/
   end
 
-  test "create signs a paste for a source that checks signatures, unless it brings a signature of its own" do
+  test "create signs a paste for a source that checks signatures" do
     @source.update!(signature_check: "github")
 
     post source_pastes_path(@source), params: { paste: { text: %({"zen": "Keep it simple."}) } }
-    assert_equal "Keep it simple.", Event.sole.payload["zen"]
 
-    post source_pastes_path(@source), params: { paste: { text: %(curl #{hook_url(@source.token)} -H 'X-Hub-Signature-256: sha256=0000' --json '{"zen": "Forged."}') } }, headers: TURBO
-    assert_response :unprocessable_content
-    assert_select "turbo-stream[action=update][target=?] #paste_text_error", "paste_source_#{@source.id}", "The signature did not match."
-    assert_equal 1, Event.count
-    assert_empty @source.refused_requests
+    assert_equal "Keep it simple.", Event.sole.payload["zen"]
+    assert Source::GithubSignature.signed?(Webhook.new(headers: Event.sole.headers, body: Event.sole.body), @source.signing_secret)
   end
 
   test "create says why there is no event, and keeps nothing" do
     {
-      " \n " => "Paste a JSON body or a curl command first.",
-      "Deploy is done" => "That is neither JSON nor a curl command.",
-      %(curl -X GET #{hook_url(@source.token)} --data-raw '{}') => "Send the webhook with POST.",
+      " \n " => "Paste a JSON body first.",
+      "Deploy is done" => "That is not JSON.",
       %({"a": 1,}) => "That is not JSON: expected object key, got: '}' at line 1 column 9."
     }.each do |text, reason|
       post source_pastes_path(@source), params: { paste: { text: } }, headers: TURBO
@@ -71,15 +61,6 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_empty Event.all
     assert_empty RefusedRequest.all
     assert_equal "github", @source.reload.kind
-  end
-
-  test "create answers no check of the URL with a paste" do
-    @source.update!(kind: "sns")
-
-    post source_pastes_path(@source), params: { paste: { text: %(curl #{hook_url(@source.token)} -H 'X-Amz-Sns-Message-Type: SubscriptionConfirmation' -d '{}') } }, headers: TURBO
-
-    assert_select "#paste_text_error", "That is Amazon SNS's check of the URL. postie answers it when Amazon SNS sends it, and makes no event of it."
-    assert_empty @source.url_checks
   end
 
   test "create says that the source is gone, when another tab deleted it" do

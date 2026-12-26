@@ -6,24 +6,20 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
   test "the log has nothing of a paste, as it has nothing of the webhook: not when postie makes an event of it, or refuses it" do
     source = sources(:github)
     sign_in_as users(:one)
-    command = "curl '#{hook_url(source.token)}' -u ada:a-private-password -H 'Authorization: Bearer a-private-bearer' -H 'Cookie: sid=a-private-cookie'"
 
     log = capture_log do
-      assert_difference -> { source.events.count }, 2 do
-        post source_pastes_path(source), params: { paste: { text: %(#{command} --json '{"note": "a private note"}') } }
-        post source_pastes_path(source), params: { paste: { text: "#{command} -d 'note=a private note'" } }
+      assert_difference -> { source.events.count } do
+        post source_pastes_path(source), params: { paste: { text: %({"note": "a private note"}) } }
       end
 
-      post source_pastes_path(source), params: { paste: { text: "#{command} -X PUT -d 'note=a private note'" } }, headers: TURBO
-      assert_response :unprocessable_content
-      post source_pastes_path(source), params: { paste: { text: "#{command} -H $'X-Note: a\\x00b' --json '{}'" } }, headers: TURBO
+      post source_pastes_path(source), params: { paste: { text: %({"note": a private note}) } }, headers: TURBO
       assert_response :unprocessable_content
       post source_pastes_path(source), params: { paste: { text: "a private note" } }
-      assert_equal "postie made no event of what you pasted. That is neither JSON nor a curl command.", flash[:alert]
+      assert_equal "postie made no event of what you pasted. That is not JSON.", flash[:alert]
     end
 
     assert_match source_pastes_path(source), log
-    assert_no_match(/a-private|private note|#{source.token}/, log)
+    assert_no_match(/private note|#{source.token}/, log)
   end
 
   test "the log has nothing of a paste in a shape that the form never sends, and filters one in the URL by its name" do
@@ -49,15 +45,15 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
   end
 
   test "a paste leaves no more than its event: nothing in a job, the change log or the refused requests" do
-    source = sources(:github).tap { it.update_columns(kind: nil) }
+    source = sources(:github)
     Connection.create!(source:, destination: destinations(:deploys), transform: sending("Hello"))
     sign_in_as users(:one)
 
-    post source_pastes_path(source), params: { paste: { text: %(curl '#{hook_url(source.token)}' -u ada:a-private-password -H 'X-GitHub-Event: push' --json '{"note": "a private note"}') } }
-    post source_pastes_path(source), params: { paste: { text: "curl -X PUT '#{hook_url(source.token)}' -d 'note=a private note'" } }
+    post source_pastes_path(source), params: { paste: { text: %({"note": "a private note"}) } }
+    post source_pastes_path(source), params: { paste: { text: "a private note" } }
 
-    assert_equal [ "github", 1 ], [ source.reload.kind, enqueued_jobs.size ]
-    assert_no_match(/a-private|private note|#{source.token}/, [ enqueued_jobs, Change.all.map(&:aspects) ].inspect)
+    assert_equal 1, enqueued_jobs.size
+    assert_no_match(/private note|#{source.token}/, [ enqueued_jobs, Change.all.map(&:aspects) ].inspect)
     assert_empty RefusedRequest.all
   end
 end
