@@ -3,7 +3,7 @@
 // its cases and "Everything else", and Send.
 import "transform/core"
 import { h, icon, badge, mark, fault, warning, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
-import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey } from "editor/model"
+import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey, startsWord } from "editor/model"
 import { passing, taking } from "editor/kinds"
 
 const { PostieCore: Core } = globalThis
@@ -570,7 +570,9 @@ export class FlowPane {
     const i = at && at.i != null && parts[at.i] && parts[at.i].t === "text" ? at.i : parts.length - 1
     const text = parts[i].text
     const offset = at && at.offset >= 0 && at.i === i ? Math.min(Math.max(at.offset, 0), text.length) : text.length
-    parts.splice(i, 1, { t: "text", text: text.slice(0, offset) }, part, { t: "text", text: text.slice(offset) })
+    const before = { t: "text", text: text.slice(0, offset) }
+    if (part.t === "token" && !startsWord([ ...parts.slice(0, i), before ])) before.text += " "
+    parts.splice(i, 1, before, part, { t: "text", text: text.slice(offset) })
     this.editor.changed({ rerender: true })
     this.focusGap(row, i + 2, 0)
     return { parts, index: i + 1 }

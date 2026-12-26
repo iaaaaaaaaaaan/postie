@@ -1,7 +1,7 @@
 // The Output pane: what the flow does with the selected event, and what the destination would get, in
 // the frame of its kind.
 import { h, alert, tag, meanwhile, after } from "editor/dom"
-import { localTime } from "editor/model"
+import { localTime, forSteps, typedCalls } from "editor/model"
 
 const { PostieCore: Core } = globalThis
 
@@ -88,10 +88,18 @@ export class OutputPane {
       h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, state.asking ? meanwhile("Updating…", why) : why))
     ]
     const { obstacle } = this.editor.chosen.dataset
-    if (obstacle) out.push(alert("warning", obstacle))
+    const warnings = [ obstacle, ...(result.status === "send" ? this.plainCalls(result) : []) ].filter(Boolean)
+    if (warnings.length) out.push(h("div", { class: "output-warnings" }, warnings.map((text) => alert("warning", text))))
     if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
     if (result.logs && result.logs.length) out.push(heading("console.log"), h("pre", { class: "surface output-payload", tabindex: "0", text: result.logs.join("\n") }))
     return out
+  }
+
+  // A call that a person typed in the message of this event looks like one, and calls nobody.
+  plainCalls({ trace }) {
+    const { state: { flow }, destination, isCode } = this.editor, calls = []
+    if (!isCode) forSteps(flow, ({ id, fields }) => { if (id === trace.stop.step) calls.push(...typedCalls(fields[destination.main], destination.tokens)) })
+    return calls.map((call) => `${call} is plain text in this message, so it notifies nobody. Insert it with @ to notify people.`)
   }
 
   // Why many events can fail at once after a correct change.
