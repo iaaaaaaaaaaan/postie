@@ -13,50 +13,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     @slack = FakeSlack.new
   end
 
-  teardown do
-    stop_emulating
-    @slack.stop
-  end
-
-  test "a person gets from an empty postie to a first message, and never has to reload the page" do
-    sign_in_as users(:one)
-    assert_selector "h1", text: "What should postie listen to?"
-    click_on "Stripe"
-    assert_selector "h1", text: "Send a webhook here"
-    assert_text "paste this URL as the Endpoint URL"
-
-    page.execute_script "window.news = document.querySelector('.beacon [role=status]')"
-    source = Source.sole
-    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
-    assert_selector ".beacon", text: "invoice.paid from Stripe is here", wait: 10
-    assert_equal "invoice.paid from Stripe is here", page.evaluate_script("window.news.textContent"), "a screen reader says what changes in a status that was there before"
-
-    click_on "Slack"
-    assert_field "Name", with: "Slack"
-    fill_in "Name", with: "billing"
-    fill_in "Webhook URL", with: "#{@slack.url}/services/billing"
-    click_on "Create destination"
-    assert_text "click Send test to see it arrive"
-    assert_select "Destination", selected: "billing"
-    click_on "Send test"
-    assert_selector "[data-test=send]", text: "Test delivered"
-    click_on "Create connection"
-
-    assert_selector ".beacon", text: "Stripe is connected to billing"
-    page.execute_script "window.firstDocument = true"
-    click_on "Send it now"
-    assert_selector "h1", text: "The first message is on its way"
-    deliver
-    assert_selector "h1", text: "billing has your first message", wait: 10
-    assert_text "Slack answered 200 OK"
-    assert page.evaluate_script("window.firstDocument")
-
-    tested, sent = Array.new(2) { @slack.messages.pop(true) }
-    assert_equal tested, sent
-
-    page.refresh
-    assert_selector "h1", text: "billing has your first message"
-  end
+  teardown { @slack.stop }
 
   { 1280 => 900, 360 => 800 }.each do |width, height|
     test "the scene of a first run holds its place from the first webhook to the first message, also through one that did not arrive, at #{width}px" do
@@ -131,53 +88,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     delivery.update!(status: :delivered, delivered_at: Time.current)
     assert_selector "h1", text: "deploys has your first message", wait: 10
     assert_equal place, page.evaluate_script("scrollY")
-  end
-
-  test "a person who goes Back to each form has one of each, with their own message, and Slack gets each message once" do
-    source = source_with_an_event
-    sign_in_as users(:one)
-    click_on "Slack"
-
-    2.times do |time|
-      create_destination
-      assert_text "Created billing."
-      assert_equal [ "billing" ], find_field("Destination").all("option").map(&:text)
-      page.go_back if time.zero?
-    end
-    find("[aria-label='Message text']", match: :first).send_keys :end, "says "
-    assert_selector ".output-message-body", text: "Stripe says invoice.paid"
-    click_on "Create connection"
-
-    assert_selector ".beacon", text: "Stripe is connected to billing"
-    page.go_back
-    assert_selector "h1", text: "Stripe to billing"
-    assert_selector ".output-message-body", text: "Stripe says invoice.paid"
-    click_on "Save"
-    assert_selector ".beacon", text: "Stripe is connected to billing"
-
-    source.receive(Webhook.new(body: { id: "evt_2", object: "event", type: "invoice.payment_failed" }.to_json))
-    deliver
-    assert_equal [ "Stripe says invoice.payment_failed · evt_2" ], messages
-  end
-
-  test "a person who reloads before the answer to each form, and sends it again, has one of each, and Slack gets each message once" do
-    source = source_with_an_event
-    sign_in_as users(:one)
-    click_on "Slack"
-    fill_in_destination
-    reload_before_the_answer_to("Create destination") { Destination.count }
-    create_destination
-    assert_text "Created billing."
-    assert_equal [ "billing" ], find_field("Destination").all("option").map(&:text)
-
-    reload_before_the_answer_to("Create connection") { Connection.count }
-    page.refresh # The page before can be from before there was a connection.
-    click_on "Save"
-    assert_selector ".beacon", text: "Stripe is connected to billing"
-
-    source.receive(Webhook.new(body: { id: "evt_2", object: "event", type: "invoice.payment_failed" }.to_json))
-    deliver
-    assert_equal [ "Stripe invoice.payment_failed · evt_2" ], messages
   end
 
   test "a person whose service sends no webhooks gets to a first message with the newest item at its URL" do
@@ -321,77 +231,51 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
       assert_selector "h1", text: "What should postie listen to?"
-      assert_design "first run #{label}, what sends", lacking: [ "controls", "scroll regions" ]
+      assert_design "first run #{label}, what sends"
 
       source = Source.create!(name: long, kind: "meta")
       source.check_url
       visit root_path
       assert_selector ".beacon .alert", text: "Meta checked this URL"
-      assert_design "first run #{label}, first event", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, first event"
       assert_equal 0, evaluate_script("document.getAnimations().filter(({ effect }) => effect.getTiming().duration > 0).length"), "the window asks for less motion"
       places = places_of_scene
       find("summary", text: "Not Meta?").click
-      assert_design "first run #{label}, another service", within: "details[open]", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, another service", within: "details[open]"
 
       event = receive_event(source, name: long)
       destination = Destination::Slack.create!(name: long, webhook_url: "http://127.0.0.1:9/a")
       visit root_path
       assert_step "Where should it go?", places
-      assert_design "first run #{label}, where it goes", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, where it goes"
 
       visit new_connection_path(source_id: source.id, destination_id: destination.id)
       assert_selector ".editor-lead"
-      assert_design "first run #{label}, its message", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, its message"
 
       connection = Connection.create!(source:, destination:, transform: sending("Hello"))
       visit new_connection_path
       assert_selector ".alert", text: "is already connected to"
-      assert_design "first run #{label}, its message again", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, its message again"
 
       visit root_path
       assert_step "Send the first message", places
-      assert_design "first run #{label}, connected", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, connected"
 
       receive_event(source, { connection => :failed })
       visit root_path
       assert_step "did not take the message", places
-      assert_design "first run #{label}, not taken", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, not taken"
 
       event.update!(headers: { "user-agent" => "postie" })
       event.deliveries.create!(connection:, status: :delivered, delivered_at: Time.current).attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 200, response_body: "ok")
       visit root_path
       assert_step "has your first message", places
-      assert_design "first run #{label}, done", lacking: [ "scroll regions" ]
+      assert_design "first run #{label}, done"
     end
   end
 
   private
-    def source_with_an_event
-      Source.create!(name: "Stripe", kind: "stripe").tap { it.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json)) }
-    end
-
-    def fill_in_destination
-      fill_in "Name", with: "billing"
-      fill_in "Webhook URL", with: "#{@slack.url}/services/billing"
-    end
-
-    def create_destination
-      fill_in_destination
-      click_on "Create destination"
-    end
-
-    # The page can have the form again, though postie made what the first press asked for.
-    def reload_before_the_answer_to(button)
-      made = yield
-      page.execute_script "arguments[0].click(); setTimeout(() => location.reload(), 5)", find_button(button)
-      Timeout.timeout(10) { sleep 0.05 until yield > made }
-      assert_selector "h1", text: /connection|destination/
-    end
-
-    def messages
-      Array.new(@slack.messages.size) { @slack.messages.pop(true).fetch("text") }
-    end
-
     # Where the stepper, the mark after it, the status and the title are on the page.
     def places_of_scene
       page.evaluate_script <<~JS

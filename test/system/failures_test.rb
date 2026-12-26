@@ -5,7 +5,6 @@ require "test_helpers/live_page_test_helper"
 require "test_helpers/slack_test_helper"
 
 class FailuresTest < ApplicationSystemTestCase
-  include ActiveJob::TestHelper
   include SlackTestHelper
   include DeliveryTestHelper # last, for its connect
   include DesignAudit
@@ -17,7 +16,6 @@ class FailuresTest < ApplicationSystemTestCase
     Event.delete_all
     @github = sources(:github)
   end
-  teardown { stop_emulating }
 
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
@@ -39,14 +37,14 @@ class FailuresTest < ApplicationSystemTestCase
       visit root_path
       assert_selector ".panel:has(#needs) .list-item", count: 5
       find("summary", text: "2 more need you").execute_script "this.parentElement.open = true"
-      assert_design "what needs a person #{label}", lacking: [ "scroll regions" ]
+      assert_design "what needs a person #{label}"
 
       open_more "#deploys"
       read_again # so that the page holds the row that a person is in
-      assert_design "the dots of a row #{label}", within: "details[open].menu", lacking: [ "scroll regions" ]
+      assert_design "the dots of a row #{label}", within: "details[open].menu"
       click_on "Mark as not needed"
       assert_selector "dialog[open]", text: "Mark these 2 as not needed?"
-      assert_design "the question #{label}", within: "dialog[open]", lacking: [ "scroll regions" ]
+      assert_design "the question #{label}", within: "dialog[open]"
 
       Delivery.where(connection: eng).update_all(status: "delivered", delivered_at: Time.current)
       Delivery.where(connection: deploys).update_all(status: "pending")
@@ -54,16 +52,16 @@ class FailuresTest < ApplicationSystemTestCase
       visit root_path
       assert_selector ".list-item", text: "#eng delivers again"
       assert_selector ".list-item", text: "Sending 2 to #deploys again"
-      assert_design "what goes and what arrived #{label}", lacking: [ "scroll regions" ]
+      assert_design "what goes and what arrived #{label}"
 
       visit root_path(choose: 1)
       check "All on this page"
-      assert_design "the choice #{label}", lacking: [ "scroll regions" ]
+      assert_design "the choice #{label}"
 
       Delivery.where(connection: deploys).update_all(status: "failed")
       visit new_resend_path(event_ids: events)
       assert_selector ".list-item", count: 2
-      assert_design "the page before sending #{label}", lacking: [ "scroll regions" ]
+      assert_design "the page before sending #{label}"
     end
   end
 
@@ -79,9 +77,9 @@ class FailuresTest < ApplicationSystemTestCase
     assert_selector "#needs:focus", visible: :all
     find(".button-primary", text: "Edit #deploys").click
     fill_in "Name", with: "#builds"
+    fill_in "Webhook URL", with: "#{slack.url}/services/a"
     click_on "Save"
     assert_text "Updated #builds."
-    connection.destination.reload.tap { it.webhook_url = "#{slack.url}/services/a" }.save!(validate: false)
     assert_selector ".button-primary", text: "Send all 3 again", wait: CATCH_UP
     place = ->(row) { row.evaluate_script("(({ top, height }) => [ top, height ])(this.getBoundingClientRect())").map(&:round) }
     first = place.(row = find("#cause_#{Cause.sole.id}"))

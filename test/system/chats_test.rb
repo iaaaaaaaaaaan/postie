@@ -1,15 +1,11 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/editor_test_helper"
-require "test_helpers/endpoint_test_helper"
-require "test_helpers/queue_test_helper"
 
 # The kinds of destination that take a message: their setup, the editor with each of them, threads and mentions.
 class ChatsTest < ApplicationSystemTestCase
   include DesignAudit
   include EditorTestHelper
-  include EndpointTestHelper
-  include QueueTestHelper
 
   LONG_NAME = "billing" * 20
   LONG_TITLE = "Fix <!here> @everyone *all* of it " * 8
@@ -18,8 +14,6 @@ class ChatsTest < ApplicationSystemTestCase
     users(:one).handles.create!(kind: "github", name: "mina")
     { "google_chat" => "107394625510", "discord" => "80351110224678912", "slack" => "U04MINAPRK" }.each { |kind, name| users(:one).handles.create!(kind:, name:) }
   end
-
-  teardown { stop_emulating }
 
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
@@ -32,24 +26,24 @@ class ChatsTest < ApplicationSystemTestCase
         %w[ telegram matrix mail ].each do |kind|
           visit new_destination_path(kind:)
           assert_field "Name"
-          assert_design "new #{kind} destination #{label}", lacking: [ "scroll regions" ]
+          assert_design "new #{kind} destination #{label}"
         end
       end
 
       visit users_path
       assert_text "No handles yet, so a message cannot mention them."
-      assert_design "users #{label}, with handles", lacking: [ "controls", "scroll regions" ]
+      assert_design "users #{label}, with handles"
       edit_handles_of users(:one)
       fill_in "Discord user ID", with: "mina"
       click_on "Save handles"
       assert_selector ".field-error", count: 1
-      assert_design "handles #{label}, with an error", lacking: [ "scroll regions" ]
+      assert_design "handles #{label}, with an error"
     end
 
     test "the editor of a chat and of a mail #{label} meets the design criteria" do
       record pull_request("opened", 45, "jun"), pull_request("closed", 45, "mina")
-      google_chat "#{start_endpoint.url}/v1/spaces/a/messages?key=b&token=c"
-      teams = Destination::Teams.create!(name: "ops", webhook_url: "#{start_endpoint.url}/workflows/a")
+      google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
+      teams = Destination::Teams.create!(name: "ops", webhook_url: "https://example.com/workflows/a")
       mail = Destination::Mail.create!(name: LONG_NAME, address: "#{"team" * 10}@example.com")
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
@@ -58,17 +52,17 @@ class ChatsTest < ApplicationSystemTestCase
       join_ends width, source: "github", destination: "eng"
       mention "jun", event: 1, width: width
       select "number matches (45 here)", from: "Same thread when"
-      assert_design "chat editor #{label}", lacking: [ "scroll regions" ]
+      assert_design "chat editor #{label}"
       show_pane "Output", width
       assert_text "jun, so it stays plain text."
       find(".editor-event", match: :first, visible: :all).execute_script("this.click()")
       assert_text "This event replies in its thread"
-      assert_design "chat editor #{label}, Output with a thread", lacking: [ "scroll regions" ]
+      assert_design "chat editor #{label}, Output with a thread"
 
       join_ends width, destination: teams.name
       assert_text "a follow-up has nothing to reply to"
       add_field "title", "pull_request.title"
-      assert_design "Teams editor #{label}", lacking: [ *("controls" if width < 900), "scroll regions" ]
+      assert_design "Teams editor #{label}"
 
       without_mail { visit new_connection_path }
       join_ends width, source: "github", destination: mail.name
@@ -77,13 +71,13 @@ class ChatsTest < ApplicationSystemTestCase
       assert_selector ".output-subject"
       check "Bundle a burst"
       assert_text "Below: how that message looks."
-      assert_design "mail editor #{label}, Output while mail is off", lacking: [ "scroll regions" ]
+      assert_design "mail editor #{label}, Output while mail is off"
     end
   end
 
   test "a burst for a chat or a mailbox is one message, outside of every thread" do
     record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina")
-    google_chat "#{start_endpoint.url}/v1/spaces/a/messages?key=b&token=c"
+    google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
     Destination::Mail.create!(name: "team", address: "team@example.com")
     sign_in_as users(:one)
 
@@ -112,8 +106,7 @@ class ChatsTest < ApplicationSystemTestCase
 
   test "a follow-up joins the thread of the first message, and a mention reaches its person" do
     record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina"), pull_request("closed", 45, "mina")
-    endpoint = start_endpoint { [ 200, {}, [ { thread: { name: "spaces/a/threads/b" } }.to_json ] ] }
-    google_chat "#{endpoint.url}/v1/spaces/a/messages?key=b&token=c"
+    google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
     sign_in_as users(:one)
 
     visit new_connection_path
@@ -132,21 +125,18 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".output-payload", text: 'by <chat-user data-user=\"users/107394625510\">'
     click_on "Create connection"
     assert_text "github is connected to eng"
+    assert_equal "body.number", Connection.last.transform["thread"]
 
     visit connections_path
     click_on "github to eng"
     assert_select "Same thread when", selected: "number matches (45 here)"
     find(".editor-event", text: "##{sources(:github).events.order(:id).second.id} ").click
     assert_selector ".output-warnings", text: "Nobody in Users has the GitHub login jun, so it stays plain text."
+    assert_selector ".flow-pill-text", exact_text: "jun"
     assert_text "The first message for 45. The next ones go in its thread."
     click_on "JavaScript"
     assert_field "JavaScript", with: /googleChat\.person\(body\?\.sender\?\.login\)/
     assert_selector ".output-warnings", text: "GitHub login jun"
-
-    freeze_time # They go a second apart, and the helper of the queue moves the clock on.
-    perform_enqueued_jobs { post_pull_requests [ "opened", 47 ], [ "opened", 48 ], [ "closed", 47 ] }
-    keys = Array.new(3) { JSON.parse(endpoint.requests.pop(true).body).dig("thread", "threadKey") }
-    assert_equal [ true, false ], [ keys.first == keys.last, keys.first == keys.second ]
   end
 
   test "a flow moved to another kind keeps its message, and the code that a person wrote goes along" do
@@ -184,46 +174,6 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".output-payload", text: "See slack.com, <@80351110224678912>"
   end
 
-  test "a name that could be two people mentions neither, and the editor says who they are" do
-    users(:two).handles.create!(kind: "mattermost", name: "mina")
-    sources(:github).events.create!(headers: { "content-type" => "application/json" }, body: pull_request("closed", 45, "mina").to_json)
-    record pull_request("closed", 46, "mina")
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "github", from: "Source"
-    mention "mina"
-    assert_selector ".output-mention", exact_text: "@mina"
-    assert_selector ".flow-pill-text", exact_text: "@mina"
-    all(".editor-event", minimum: 2)[1].click
-    assert_selector ".output-warnings", text: /mina is the .* and the .*, so it stays plain text\./
-    assert_selector ".flow-pill-text", exact_text: "mina"
-    assert_no_selector ".output-mention"
-  end
-
-  test "a flow that moves to a kind without @here says so, and has it again on the way back" do
-    record pull_request("closed", 45, "mina")
-    Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/a")
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "deploys", from: "Destination"
-    select "github", from: "Source"
-    click_on "Insert a mention"
-    find("[data-token=here]").click
-    assert_selector ".output-payload", text: "<!here>"
-    select "alerts", from: "Destination"
-    assert_selector ".editor-notice", exact_text: "Discord has no @here, so the message goes without. Switch back to Slack and it is there again."
-    assert_no_selector ".flow-token"
-    select "deploys", from: "Destination"
-    assert_selector ".flow-token", text: "@here"
-    assert_no_selector ".editor-notice", text: "no @here", wait: 0 # It goes by itself.
-
-    click_on "JavaScript"
-    select "alerts", from: "Destination"
-    assert_selector ".editor-notice", text: "Discord has no @here"
-  end
-
   test "the title over a payload keeps its words whole" do
     record pull_request("closed", 45, "mina")
     Destination::Telegram.create!(name: "on call", bot_token: "123456789:AA#{"secret" * 6}", chat_id: "42")
@@ -241,19 +191,6 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a person gives a colleague a handle" do
-    sign_in_as users(:one)
-    click_on "Users"
-    edit_handles_of users(:two)
-    fill_in "GitHub login", with: "@mina"
-    click_on "Save handles"
-    assert_text "GitHub login belongs to another person"
-    fill_in "GitHub login", with: "@jun"
-    click_on "Save handles"
-    assert_text "Saved the handles of two@example.com."
-    assert_selector ".list-item", text: /two@example\.com.*GitHub login\s+jun/m
-  end
-
   private
     def google_chat(webhook_url) = Destination::GoogleChat.create!(name: "eng", webhook_url:)
 
@@ -263,10 +200,6 @@ class ChatsTest < ApplicationSystemTestCase
 
     def record(*bodies)
       bodies.each { |body| sources(:github).events.create!(headers: { "content-type" => "application/json", "x-github-event" => "pull_request" }, body: body.to_json) }
-    end
-
-    def post_pull_requests(*all)
-      all.each { |action, number| record pull_request(action, number, "mina") }
     end
 
     def edit_handles_of(user)

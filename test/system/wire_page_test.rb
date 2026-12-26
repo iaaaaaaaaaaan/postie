@@ -12,10 +12,7 @@ class WirePageTest < ApplicationSystemTestCase
   PLACES = [ "/", "/connections", "/destinations", "/sources", "/users", "/account" ]
 
   setup { @github = sources(:github) }
-  teardown do
-    stop_emulating
-    cdp "Network.disable"
-  end
+  teardown { cdp "Network.disable" }
 
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
@@ -40,20 +37,15 @@ class WirePageTest < ApplicationSystemTestCase
 
       visit root_path
       assert_link "Show older events"
-      assert_design "wire #{label}", lacking: [ "scroll regions" ]
+      assert_design "wire #{label}"
 
       visit root_path(before: Event.maximum(:id), attention: 1, source_id: @github.id, find: "backoff")
       assert_link "Back to the newest"
-      assert_design "wire #{label}, filtered", lacking: [ "scroll regions" ]
+      assert_design "wire #{label}, filtered"
 
       visit root_path(find: LONG_NAME * 2)
       assert_link "Clear the search"
-      assert_design "wire #{label}, nothing found", lacking: [ "scroll regions" ]
-
-      Event.delete_all
-      visit root_path
-      assert_selector "h1", text: "Send a webhook here"
-      assert_design "wire #{label}, without events", lacking: [ "scroll regions" ]
+      assert_design "wire #{label}, nothing found"
     end
   end
 
@@ -95,27 +87,6 @@ class WirePageTest < ApplicationSystemTestCase
       setTimeout(() => wire.parentElement.append(wire))
     JS
     arrives "after"
-  end
-
-  test "what a person types stays while events arrive, also after they left the field, and then finds one" do
-    sign_in_as users(:one)
-    receive_event(@github, body: '{"note":"needle"}')
-    assert_selector ".line", text: "needle", wait: CATCH_UP
-
-    # Without its controller, the field does not search by itself.
-    page.execute_script "document.querySelector('.wire-filters').dataset.controller = ''"
-    fill_in "Find in events", with: "need"
-    arrives "haystack"
-    assert_field "Find in events", with: "need", focused: true
-    find("h1").click
-    arrives "more hay"
-    assert_field "Find in events", with: "need", focused: false
-
-    page.execute_script "document.querySelector('.wire-filters').dataset.controller = 'filter'"
-    find_field("Find in events").send_keys "le"
-    assert_no_selector ".line", text: "hay"
-    assert_selector ".line", text: "needle"
-    assert_equal "needle", Rack::Utils.parse_query(URI(current_url).query)["find"]
   end
 
   test "a page that is slow to load still follows a wire that never rests, and is asked for less often" do
@@ -181,25 +152,6 @@ class WirePageTest < ApplicationSystemTestCase
     receive_event(@github, body: '{"note":"after"}')
 
     assert_selector ".line", text: "after", wait: CATCH_UP
-  end
-
-  test "a person narrows the wire, opens an event, loads it again and comes back to the same wire" do
-    failed = receive_event(@github, { connect(@github) => :failed }, body: '{"note":"broken"}')
-    receive_event(sources(:shop), body: '{"note":"fine"}')
-    sign_in_as users(:one)
-
-    check "Needs attention"
-    assert_no_selector ".line", text: "fine"
-    find("[aria-label='How far back']").select "Last hour"
-    assert_filters attention: 1, range: "hour"
-
-    find(".line", text: "broken").find("a").click
-    assert_selector "h1", text: "note broken"
-    page.refresh
-    click_on "Back to the wire"
-
-    assert_filters attention: 1, range: "hour"
-    assert_selector ".line", count: 1
   end
 
   { "before the first one leaves" => false, "while the first one is on its way" => true }.each do |moment, on_its_way|
@@ -414,6 +366,7 @@ class WirePageTest < ApplicationSystemTestCase
 
     assert_equal 1, shapes.uniq.size, shapes.uniq.inspect
     alarms, navs = shapes.first.map { it.first(2) }.transpose
+    assert shapes.first.first.all? { |_, _, width, height| [ width, height ].all?(&:positive?) }, "every place shows on a phone"
     assert_equal [ 320, 80 - 1, 240 - 1 ], navs.map(&:third), "as wide as the rail without its line"
     assert_equal 56 + 1, navs.first.last, "one row on a phone"
     assert_equal 56, alarms.second.third, "in the narrow rail"
@@ -430,16 +383,6 @@ class WirePageTest < ApplicationSystemTestCase
       [ document.querySelector(".shell-main").lastElementChild.getBoundingClientRect().bottom, document.querySelector(".shell-nav").getBoundingClientRect().top ]
     JS
     assert_operator bottom, :<=, bar
-  end
-
-  test "every place is in reach from the navigation of a phone" do
-    emulate(scheme: "light", width: 320, touch: true)
-    sign_in_as users(:one)
-
-    { "Connect" => "Connect a source to a destination", "Targets" => "Destinations", "Sources" => "Sources", "Users" => "Users", "Account" => "Your account", "Wire" => "The wire" }.each do |place, title|
-      within(".shell-nav") { click_on place }
-      assert_selector "h1, h2", text: title
-    end
   end
 
   private

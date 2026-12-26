@@ -23,38 +23,38 @@ class WatchesTest < ApplicationSystemTestCase
       click_on "Watch a URL"
       select "User and password", from: "Sign in"
       assert_field "Password"
-      assert_design "new watch #{label}", lacking: [ "scroll regions" ]
+      assert_design "new watch #{label}"
 
       fill_in "Name", with: "Every deploy of the shop and of its warehouse " * 3
       fill_in "URL", with: "#{@site.url}/#{"long-path-" * 12}"
       select "No sign-in", from: "Sign in"
       click_on "See what is there"
       assert_text "postie found a list inside the answer."
-      assert_design "new watch #{label}, with a list that postie found", lacking: [ "scroll regions" ]
+      assert_design "new watch #{label}, with a list that postie found"
 
       fill_in "Path to the items", with: "data.deploys"
       click_on "Look again"
       assert_text "postie found 2 items."
-      assert_design "new watch #{label}, with what postie found", lacking: [ "scroll regions" ]
+      assert_design "new watch #{label}, with what postie found"
 
       click_on "Watch it"
       assert_text "Found 2 items. postie will send only new ones."
       find("summary", text: "What postie asks").click
-      assert_design "watched source #{label}", lacking: [ "controls", "scroll regions" ]
+      assert_design "watched source #{label}"
 
       Watch.sole.change(url: "#{@site.url}/gone")
       click_on "Check now"
       assert_text "Cannot read it"
-      assert_design "watched source #{label}, that cannot be read", lacking: [ "controls", "scroll regions" ]
+      assert_design "watched source #{label}, that cannot be read"
 
       visit root_path
       assert_selector ".list-item", text: "Cannot read it"
-      assert_design "wire #{label}, with a watched URL that cannot be read", lacking: [ "scroll regions" ]
+      assert_design "wire #{label}, with a watched URL that cannot be read"
 
       Event.delete_all
       visit root_path(source_id: Watch.sole.source_id)
       assert_text "The next new item shows up here"
-      assert_design "wire #{label}, before the first item", lacking: [ "controls", "scroll regions" ]
+      assert_design "wire #{label}, before the first item"
     end
   end
 

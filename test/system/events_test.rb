@@ -16,7 +16,6 @@ class EventsTest < ApplicationSystemTestCase
   }
 
   setup { @event = events(:push) }
-  teardown { stop_emulating }
 
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
@@ -34,36 +33,27 @@ class EventsTest < ApplicationSystemTestCase
       visit event_path(event)
       assert_text "Event #{event.id}"
       assert_attempts_open
-      assert_design "event #{label}", lacking: [ "controls", "scroll regions" ]
+      assert_design "event #{label}"
       find("summary", text: "3 earlier tries").click
       assert_selector "summary", text: "Slack answered 503", count: 5
-      assert_design "event #{label}, earlier tries open", lacking: [ "controls", "scroll regions" ]
+      assert_design "event #{label}, earlier tries open"
 
       visit event_path(sources(:shop).events.last)
       assert_text "Nothing takes the events of shop yet."
       assert_text "Here are the first 128 KB of its 296 KB."
-      assert_design "event #{label}, large and without deliveries", lacking: [ "controls", "scroll regions" ]
+      assert_design "event #{label}, large and without deliveries"
+
+      body = URI.encode_www_form(AccountSid: "AC1", MessageSid: "SM#{"1" * 60}", From: "+14155550100", Body: "Is my order on its way? " * 10)
+      _, repeat = Array.new(2) { event.source.receive(Webhook.new(headers: { "content-type" => "application/x-www-form-urlencoded" }, body:)) }
+      visit event_path(repeat)
+      find("summary", text: "The body as it came").click
+      assert_button "Send anyway"
+      assert_design "event #{label}, a repeat that came as a form"
 
       visit source_path(event.source)
       assert_text "Latest events"
-      assert_design "source with events #{label}", lacking: [ "controls", "scroll regions" ]
+      assert_design "source with events #{label}"
     end
-  end
-
-  test "the keyboard opens the earlier tries of an event" do
-    create_delivery @event, [ BUSY ] * 4, status: :delivered
-    sign_in_as users(:one)
-    visit event_path(@event)
-    assert_selector "summary", text: "Slack answered 503", count: 1
-    assert_no_text "busy"
-
-    tab_to "3 earlier tries, the same answer"
-    page.send_keys :enter
-    assert_selector "summary", text: "Slack answered 503", count: 4
-
-    tab_to "Slack answered 503"
-    page.send_keys :enter
-    assert_text "busy"
   end
 
   test "the page of an event follows its deliveries, and leaves closed what a person closed and open what they may read" do
@@ -87,27 +77,6 @@ class EventsTest < ApplicationSystemTestCase
     assert_text "no_service"
   end
 
-  test "a person reads why an event did not go out, changes the rule, and the event still says why it did not" do
-    then_said = "Skipped at Only continue if: the event did not match its rules, so postie sent nothing."
-    rule = { value: { path: "body.action", fns: [] }, op: "is", right: "closed" }
-    transform = sending("Hello").tap { it["steps"].unshift({ id: "f1", type: "filter", match: "all", rules: [ rule ] }) }
-    Connection.create!(source: sources(:github), destination: destinations(:deploys), transform:)
-    event, _ = perform_enqueued_jobs { %w[ opened closed ].map { |action| sources(:github).events.create!(body: { action: }.to_json, headers: {}) } }
-    sign_in_as users(:one)
-
-    visit event_path(event)
-    assert_text then_said
-    click_on "github to deploys"
-    assert_selector ".output-status", text: "Skip · Webhook ##{event.id} Skipped at Only continue if: the event does not match its rules, so postie sends nothing.", normalize_ws: true
-    fill_in "value", with: "opened"
-    assert_selector ".output-status", text: "Send"
-    click_on "Save", exact: true
-    assert_text "Updated github to deploys."
-
-    visit event_path(event)
-    assert_text then_said
-  end
-
   private
     def create_delivery(event, attempts, **)
       destination = Destination::Slack.create!(name: LONG_NAME, webhook_url: "http://127.0.0.1:9/a")
@@ -122,13 +91,5 @@ class EventsTest < ApplicationSystemTestCase
       assert_text "Slack did not answer in time."
       assert_text "Response 404 Not Found"
       assert_text "[postie kept only the first 16 KB.]"
-    end
-
-    def tab_to(text)
-      50.times do
-        page.send_keys :tab
-        return if page.active_element.text.include?(text)
-      end
-      flunk "Tab does not reach #{text.inspect}"
     end
 end

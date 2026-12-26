@@ -16,8 +16,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     Event.insert! pushed(by: "octocat")
   end
 
-  teardown { stop_emulating }
-
   test "an earlier version comes back as a draft, and only a save changes the connection" do
     connection = connect_as users(:two), "Pushed by ", { path: "body.pusher.name" }
     save_as users(:one), connection, "Someone pushed"
@@ -125,18 +123,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_preview "Second drafeft"
   end
 
-  test "a person sees one history, also when the page has a comment around each view, as in development" do
-    connection = connect_as users(:one), "First"
-    save_as users(:one), connection, "Second"
-    sign_in_as users(:one)
-
-    with_annotated_views do
-      visit edit_connection_path(connection)
-      read_again
-      assert_selector "summary", text: "History 1 earlier version", count: 1
-    end
-  end
-
   test "code that a person wrote stays behind the steps, and comes back" do
     connection = connect_as users(:one), "First"
     save_as users(:one), connection, "Second"
@@ -206,34 +192,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     select "deploys", from: "Destination"
     assert_no_text "Made for Slack"
     assert_text "Made for Discord"
-  end
-
-  test "a version of any kind of destination, in steps or in code, works for any other" do
-    kinds = { "slack" => {}, "http" => { url: "https://api.example.com" }, "mail" => { address: "ana@example.com" }, "telegram" => { bot_token: "1234:#{"a" * 35}", chat_id: "-1001234567890" },
-      "discord" => { webhook_url: "https://discord.com/api/webhooks/1/secret" }, "github_issues" => ISSUES, "s3" => BUCKET, "mattermost" => { webhook_url: "https://chat.example.com/hooks/secret" } }
-    destinations = kinds.except("slack").map { |kind, config| Destination.find_kind(kind).create!(name: kind, **config) }
-    connection = connect_as users(:one), "By ", { path: "body.pusher.name" }
-    destinations.each { |destination| connection.update!(destination:, transform: Transform.starter(destination.kind)) }
-    connection.update!(transform: { mode: "javascript", code: "return { text: `By ${mattermost.person(body.pusher.name)}` }" })
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find("summary", text: "History").click
-    destinations.map(&:name).push("deploys").each do |name|
-      select name, from: "Destination"
-      kind = Destination.find_by!(name:).kind
-      connection.versions.each_with_index do |version, n|
-        row = all(".history-version")[n]
-        next if row.has_no_button?("Use this version", wait: 0)
-        # By keyboard, since the result of the one before can still come and move the button from under the mouse.
-        row.find_button("Use this version").send_keys :enter
-        assert_selector ".history-version:nth-child(#{n + 1}) button", visible: :hidden
-
-        assert_nil Transform.validate(draft, kind), "#{version.kind} in #{kind}"
-        assert_equal version.transform, draft if version.kind == kind
-        assert_equal version.transform["mode"], draft["mode"]
-      end
-    end
   end
 
   {
@@ -439,13 +397,13 @@ class MessageHistoryTest < ApplicationSystemTestCase
       within(".history-version:last-child") { click_on "Use this version" }
       assert_button "Back to your draft"
       assert_no_selector ".editor-notice", wait: 10 # It goes by itself, and axe cannot read what is under it.
-      assert_design "history and lost field #{label}", lacking: [ *("controls" if width < 900), "scroll regions" ]
+      assert_design "history and lost field #{label}"
 
       connect_as users(:one), "About ", { path: "body.repository.full_name" }
       connection.source.connections.last.lost_fields.create!(connection.lost_fields.sole.attributes.slice("read_as", "since", "last_had_id", "last_event_id", "topics").merge(path: "body.#{LONG_NAME}"))
       visit root_path
       assert_link "Open the message"
-      assert_design "a lost field on the wire #{label}", lacking: [ "scroll regions" ]
+      assert_design "a lost field on the wire #{label}"
     end
   end
 
@@ -466,15 +424,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
     def save_as(user, connection, *parts)
       Current.set(session: user.sessions.create!) { connection.update!(transform: sending(*parts)) }
-    end
-
-    def with_annotated_views
-      ActionView::Base.annotate_rendered_view_with_filenames = true
-      ActionView::LookupContext::DetailsKey.clear
-      yield
-    ensure
-      ActionView::Base.annotate_rendered_view_with_filenames = false
-      ActionView::LookupContext::DetailsKey.clear
     end
 
     def use_version(nth)

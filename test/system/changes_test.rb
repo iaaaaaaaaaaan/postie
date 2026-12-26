@@ -8,8 +8,6 @@ class ChangesTest < ApplicationSystemTestCase
   LONG_NAME = "billing" * 20
   COUNTDOWN = /in \d+ s\b|any moment now/
 
-  teardown { stop_emulating }
-
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
 
@@ -20,7 +18,7 @@ class ChangesTest < ApplicationSystemTestCase
 
       visit changes_path
       assert_selector "h1", text: "No change yet"
-      assert_design "changes #{label}, empty", lacking: [ "controls", "scroll regions" ]
+      assert_design "changes #{label}, empty"
 
       source, destination = sources(:github), Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
       connection = Connection.create!(source:, destination:, transform: { "mode" => "javascript", "code" => "return {}" })
@@ -34,12 +32,12 @@ class ChangesTest < ApplicationSystemTestCase
 
       visit changes_path
       assert_selector ".change", count: 9
-      assert_design "changes #{label}", lacking: [ "scroll regions" ]
+      assert_design "changes #{label}"
 
       { sources_path => ".going", connections_path => ".last-change", destinations_path => ".list-item", users_path => ".list-item" }.each do |path, row|
         visit path
         assert_selector row
-        assert_design "#{path} #{label}, with what is about to go", lacking: [ "controls", "scroll regions" ]
+        assert_design "#{path} #{label}, with what is about to go"
       end
     end
   end

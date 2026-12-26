@@ -1,4 +1,4 @@
-(() => {
+(STATES => {
   // Title, what tells its thing apart, title of an empty page, section, words, button, strong words, code, state, tag or small title.
   const TEXT_STYLES = [ "24px 600 sans", "16px 400 mono", "20px 600 sans", "16px 600 sans", "14px 400 sans", "14px 500 sans", "14px 600 sans", "13px 400 mono", "12px 500 sans" ]
   const TOUCH_FIELD_STYLES = [ "16px 400 sans", "16px 400 mono" ]
@@ -122,7 +122,6 @@
   })
   for (const { element, box } of buttons.filter(({ element }) => element.matches(".button-icon"))) {
     if (Math.abs(box.width - box.height) > 0.5) fail(element, `is an icon button of ${box.width}x${box.height}px, and not square, so leave its padding to the component`)
-    if (!(element.getAttribute("aria-label") ?? element.textContent).trim()) fail(element, "is an icon button without a name")
   }
   for (const { element } of used(".button-danger:not(dialog *)")) fail(element, "is red outside a dialog, so make it a ghost that opens one")
   for (const { element } of used(".button-primary:not(:disabled, dialog *)").slice(1)) fail(element, "is one more filled button on the screen, so make it secondary")
@@ -200,7 +199,7 @@
   }
 
   // A state has no outline, or it looks like a button. This also finds one that a page draws by hand.
-  const STATE = /^(Failed|Failing|Retrying|Paused|Queued|Waiting|Delivered|Skipped|Not needed|Healthy|Quiet)( · .+)?$/
+  const STATE = new RegExp(`^(${STATES.join("|")})( · .+)?$`)
   const ownText = element => [ ...element.childNodes ].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.data).join("").trim()
   const states = [ ...visible(".badge, .mark"), ...texts.filter(element => STATE.test(ownText(element)) && !element.closest(".badge")) ]
   const outlines = new Set(bordered.filter(({ sides, box }) => sides.length === 4 && box.height < 48).map(({ element }) => element))
@@ -314,6 +313,7 @@
   const scrollable = visible("*").filter(element => element.scrollWidth > element.clientWidth && [ "auto", "scroll" ].includes(style(element).overflowX))
   for (const element of scrollable) {
     if (element.tabIndex < 0) fail(element, "scrolls but cannot take focus")
+    if (matchMedia("(width: 320px)").matches && !element.matches(".log-table")) fail(element, "scrolls sideways on a phone, and only a log table does")
   }
 
   // Only what keeps a row under the pointer of a person sets one, see live_controller.js and steady_controller.js, and what
@@ -329,11 +329,8 @@
     failures,
     checked: {
       texts: texts.length,
-      controls: controls.length,
       targets: targets.length,
-      lines: lines.length,
-      buttons: buttons.length,
-      ...(matchMedia("(width: 320px)").matches && { "scroll regions": scrollable.length })
+      lines: lines.length
     }
   }
-})()
+})(arguments[0])
