@@ -36,7 +36,7 @@ class Destination::Http < Destination
 
   validates :most_per_second, allow_blank: true, format: { with: /\A([1-9]\d{0,2}|1000)\z/, message: "must be a whole number from 1 to 1000, or empty for no limit" }
 
-  before_create { self.signing_secret = new_signing_secret }
+  before_create { self.signing_secret = StandardWebhooks.new_secret }
 
   def self.title = "HTTP endpoint"
   def self.who = "the endpoint"
@@ -47,15 +47,10 @@ class Destination::Http < Destination
   def sign_in = super || "none"
 
   def replace_signing_secret
-    update!(signing_secret: new_signing_secret)
+    update!(signing_secret: StandardWebhooks.new_secret)
   end
 
   private
-    # 24 random bytes in base64, as the libraries that check these headers read a secret.
-    def new_signing_secret
-      "whsec_#{SecureRandom.base64(24)}"
-    end
-
     # A transform can be JavaScript of a person, so this takes nothing for granted that edges.js checked.
     def request_for(message)
       payload = message.payload
@@ -63,23 +58,16 @@ class Destination::Http < Destination
       method = payload.fetch("method", "POST")
       raise Destination::Unsendable, "The method is POST, PUT, PATCH or DELETE." unless METHODS.include?(method)
 
-      timestamp = Time.current.to_i
       headers = {
         "content-type" => type_of(body, message.event),
         "user-agent" => "postie/1.0",
         "x-postie-event" => message.event.id.to_s,
         "x-postie-source" => message.event.source.name.squish,
         **headers_of(payload), **sign_in_headers,
-        "webhook-id" => message.id, "webhook-timestamp" => timestamp.to_s, "webhook-signature" => sign("#{message.id}.#{timestamp}.#{body}")
+        **StandardWebhooks.headers(id: message.id, body:, secret: signing_secret)
       }
 
       Request.new(method, uri_under(payload["path"]), headers, body)
-    end
-
-    def sign(content)
-      key = signing_secret.delete_prefix("whsec_").unpack1("m")
-
-      "v1,#{[ OpenSSL::HMAC.digest("SHA256", key, content) ].pack("m0")}"
     end
 
     def sign_in_headers

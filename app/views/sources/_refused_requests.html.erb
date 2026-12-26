@@ -7,7 +7,7 @@
      body << ui_warning("postie cannot tell which ones are forged. They pass only because the signature check is off.") if source.checker.nil? && source.refused_requests.kept.passing.unsigned.any?
    else
      body = counted + newest.reason
-     note = [ total == 1 ? "It cannot come in now." : "None of them can come in now.", *refusal_advice(newest) ].join(" ")
+     note = safe_join([ total == 1 ? "It cannot come in now." : "None of them can come in now.", *refusal_advice(newest) ], " ")
    end %>
 <% see = total == 1 ? ui_button("See it", href: source_refused_request_path(source, newest)) : ui_button("See all #{kept}", href: source_refused_requests_path(source)) %>
 <%= render "ui/list_item", id: dom_id(source, :refused_requests), title: tag.h2("Refused requests"), data: WireHelper::STEADY_ROW, body:, note:,

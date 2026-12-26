@@ -152,8 +152,6 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
 
   private
     def signed_webhook
-      signature = Source::Kind.find("github").signature.write("{}", secret: "right")
-
-      Webhook.new(headers: { "x-hub-signature-256" => signature }, body: "{}")
+      Source::GithubSignature.sign(Webhook.new(body: "{}"), "right")
     end
 end

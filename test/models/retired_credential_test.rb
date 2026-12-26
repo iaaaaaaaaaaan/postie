@@ -119,7 +119,7 @@ class RetiredCredentialTest < ActiveSupport::TestCase
   test "a request that was refused before the secret changed can pass with the old one, until that stops" do
     @source.update!(signature_check: "github")
     @source.paste_signing_secret("wrong")
-    webhook = Webhook.new(headers: { "x-hub-signature-256" => Source::Kind.find("github").signature.write("{}", secret: "right") }, body: "{}")
+    webhook = signed_with("right")
     @source.receive(webhook)
     refused = @source.refused_requests.sole
 
@@ -134,7 +134,7 @@ class RetiredCredentialTest < ActiveSupport::TestCase
   test "a job drops an old secret when its time is over, so that no request counts as passing with it any longer" do
     @source.update!(signature_check: "github")
     @source.paste_signing_secret("wrong")
-    @source.receive(Webhook.new(headers: { "x-hub-signature-256" => Source::Kind.find("github").signature.write("{}", secret: "right") }, body: "{}"))
+    @source.receive(signed_with("right"))
     @source.paste_signing_secret("right")
 
     assert_enqueued_with(job: ExpireRetiredCredentialsJob, at: 1.hour.from_now) { freeze_time { @source.paste_signing_secret("new", keep: 1.hour) } }
@@ -177,6 +177,6 @@ class RetiredCredentialTest < ActiveSupport::TestCase
 
   private
     def signed_with(secret)
-      Webhook.new(headers: { "x-hub-signature-256" => Source::Kind.find("github").signature.write("{}", secret:) }, body: "{}")
+      Source::GithubSignature.sign(Webhook.new(body: "{}"), secret)
     end
 end

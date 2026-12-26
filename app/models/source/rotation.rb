@@ -42,7 +42,7 @@ module Source::Rotation
       next false unless signing_secret_made?
 
       retire({ signing_secret: }, keep)
-      update!(signing_secret: new_signing_secret)
+      update!(signing_secret: checker.signature.new_secret)
     end
   end
 
@@ -58,9 +58,5 @@ module Source::Rotation
   private
     def retire(credential, keep)
       retired_credentials.create!(works_until: keep.from_now, **credential) if keep
-    end
-
-    def new_signing_secret
-      SecureRandom.base58(32)
     end
 end

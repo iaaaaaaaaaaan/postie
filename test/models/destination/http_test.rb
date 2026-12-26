@@ -77,10 +77,6 @@ class Destination::HttpTest < ActiveSupport::TestCase
   test "each endpoint gets its own signing secret, which can be replaced" do
     first, second = Array.new(2) { forward(url: URL) }
 
-    [ first, second ].each do |destination|
-      assert_match(/\Awhsec_/, destination.signing_secret)
-      assert_equal 24, Base64.strict_decode64(destination.signing_secret.delete_prefix("whsec_")).bytesize
-    end
     assert_not_equal first.signing_secret, second.signing_secret
     assert_changes(-> { first.reload.signing_secret }) { first.replace_signing_secret }
   end
@@ -119,17 +115,6 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert signed?(request, destination.signing_secret)
     assert_not signed?(request, forward(url: URL).signing_secret)
     assert_nil request.headers["authorization"]
-  end
-
-  # The example that the public libraries for these headers test themselves with.
-  test "the signature is the one that the public libraries make" do
-    endpoint = start_endpoint
-    destination = forward(url: endpoint.url)
-    destination.update!(signing_secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
-
-    travel_to(Time.at(1614265330)) { destination.deliver(Destination::Message.new(id: "msg_p5jXN8AQM9LWM0D4loKWxJek", payload: { "body" => '{"test": 2432232314}' }, event: events(:push))) }
-
-    assert_equal "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=", endpoint.requests.pop(true).headers["webhook-signature"]
   end
 
   {

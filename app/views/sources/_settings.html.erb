@@ -7,7 +7,7 @@
     <%= refused if refused_first %>
     <%= render "sources/signature_check", source: %>
     <% if source.signing_secret_made? %>
-      <%= render "ui/value", title: "Signing secret", value: source.signing_secret, note: source.checker.secret_hint, lead: lead == :copy_secret, other: render("sources/replace_signing_secret_dialog", source:) %>
+      <%= render "ui/value", title: "Signing secret", value: source.signing_secret, note: where_the_secret_goes(source.checker), lead: lead == :copy_secret, other: render("sources/replace_signing_secret_dialog", source:) %>
     <% end %>
     <%= render "sources/old_credentials", source:, thing: "secret", old_credentials: old_ones.secrets.to_a %>
     <%= render "sources/old_credentials", source:, thing: "URL", old_credentials: old_ones.urls.to_a %>

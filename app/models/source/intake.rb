@@ -3,6 +3,9 @@ module Source::Intake
   # What the sender gets instead of an event. postie keeps the reason with the request, so it has to stay true.
   Refusal = Data.define(:status, :reason)
 
+  # The one reason to look for another secret.
+  MISMATCH = "The signature did not match."
+
   # The user agent of a webhook that postie sends to itself.
   SAMPLED_BY = "postie"
 
@@ -24,7 +27,7 @@ module Source::Intake
     headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => SAMPLED_BY, **example.headers }
     webhook = Webhook.new(headers:, body:, sample: true)
 
-    signing_secret ? signed(webhook, secret: forged ? SecureRandom.hex : signing_secret) : webhook
+    checker ? checker.signature.sign(webhook, forged ? checker.signature.new_secret : signing_secret) : webhook
   end
 
   # Makes an event of what a person pasted, as it makes one of a webhook: a JSON body, or what a curl command sends. One
@@ -35,7 +38,7 @@ module Source::Intake
     in Webhook::Unreadable(status:, reason:)
       Refusal.new(status, reason)
     in webhook
-      webhook = signed(webhook) if signing_secret && webhook.headers[checker.signature.header].nil?
+      webhook = checker.signature.sign(webhook, signing_secret) if checker && webhook.headers[checker.signature.header].nil?
 
       if kind = checked_by(webhook)
         Refusal.new(400, "That is #{kind.title}'s check of the URL. postie answers it when #{kind.title} sends it, and makes no event of it.")
@@ -64,10 +67,6 @@ module Source::Intake
   end
 
   private
-    def signed(webhook, secret: signing_secret)
-      webhook.with_header(checker.signature.header, checker.signature.write(webhook.body, secret:))
-    end
-
     def refusal_of(webhook)
       if webhook.request_method != "POST"
         Refusal.new(405, "Send the webhook with POST.")
@@ -87,29 +86,24 @@ module Source::Intake
     def signature_fault(webhook)
       return unless checker
 
-      header = checker.signature.header
-
-      if webhook.headers[header].blank? then "The #{header} header is missing."
-      elsif !signed_with?(signing_secret, webhook) && old_secret_of(webhook).nil? then "The signature did not match."
-      end
+      checker.signature.flaw_in(webhook) || (MISMATCH unless signed_with?(signing_secret, webhook) || old_secret_of(webhook))
     end
 
-    def signed_with?(secret, webhook)
-      checker.signature.proves?(webhook.headers[checker.signature.header], webhook.body, secret:)
-    end
+    def signed_with?(secret, webhook) = checker.signature.signed?(webhook, secret)
 
     # The old secret that the signature was made with, while it works.
     def old_secret_of(webhook)
       retired_credentials.working.secrets.find { signed_with?(it.signing_secret, webhook) }
     end
 
-    # The webhook lets go of the fields of its body before the event is stored, which takes a while for a large one.
+    # The webhook lets go of the fields of its body before the event is stored, which takes a while for a large one. The id is
+    # that of the sender whose signature it has, because the headers that name another one are not signed.
     def accept(webhook, refused_at: nil, pasted_by: nil)
       settle_kind webhook unless webhook.sample?
       kind = Source::Kind.of(webhook)
       attributes = {
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
-        name: kind.event_name(webhook), topic: kind.topic(webhook), sender_id: kind.sender_id(webhook),
+        name: kind.event_name(webhook), topic: kind.topic(webhook), sender_id: (checker || kind).sender_id(webhook),
         signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && !signed_with?(signing_secret, webhook)),
         refused_at:, pasted_by:
       }

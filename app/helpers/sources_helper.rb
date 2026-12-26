@@ -46,6 +46,15 @@ module SourcesHelper
     safe_join [ "postie answers 401 to a webhook whose ", tag.code(source.checker.signature.header), " does not match. It makes no event, and keeps the request for 7 days." ]
   end
 
+  # What to do with the secret that postie made.
+  def where_the_secret_goes(checker)
+    return checker.secret_hint unless checker.guide
+
+    safe_join [ checker.secret_hint, " See ", guide_to(checker), "." ]
+  end
+
+  def guide_to(checker) = link_to(checker.check, checker.guide, target: "_blank", rel: "noreferrer")
+
   def signing_secret_hint(source)
     if source.signing_secret_made? then "When the sender has a secret already, paste it here. It replaces the one that postie made."
     else "postie has one, and does not show it again. Paste another one to replace it."
@@ -114,9 +123,18 @@ module SourcesHelper
     return "It was a check of the URL, not a webhook." if refused_request.check_of
 
     case refused_request.status
-    when 401 then "If the sender signs with a secret of its own, paste it in the signature check."
+    when 401 then signature_advice(refused_request)
     when 413 then "postie keeps only the headers of a body this large."
     when 415 then "Ask the sender for JSON, form fields or plain text."
+    end
+  end
+
+  def signature_advice(refused_request)
+    checker = refused_request.source.checker
+
+    if refused_request.reason == Source::Intake::MISMATCH then "If the sender signs with a secret of its own, paste it in the signature check."
+    elsif checker&.guide && checker.signature.missing_from(refused_request.headers)
+      safe_join [ "The sender may not follow ", guide_to(checker), ". If it does not, turn the signature check off." ]
     end
   end
 

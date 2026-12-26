@@ -19,8 +19,10 @@ class Source < ApplicationRecord
   validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
   validate on: :signing_secret do
-    errors.add(:base, "Turn on a signature check first.") if checker.nil?
-    errors.add(:base, "Paste the secret first.") if signing_secret.nil?
+    if checker.nil? then errors.add(:base, "Turn on a signature check first.")
+    elsif signing_secret.nil? then errors.add(:base, "Paste the secret first.")
+    elsif flaw = checker.signature.flaw_in_secret(signing_secret) then errors.add(:base, flaw)
+    end
   end
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
@@ -93,7 +95,7 @@ class Source < ApplicationRecord
     def words_for(name, value)
       case name
       when "kind" then Kind.find(value)&.title || super
-      when "signature_check" then Kind.find(value)&.title || super
+      when "signature_check" then Kind.find(value)&.check || super
       else super
       end
     end
@@ -101,7 +103,7 @@ class Source < ApplicationRecord
     # Another check has another secret, and no old one.
     def replace_signing_secret
       self.signing_secret_made = checker.present?
-      self.signing_secret = (new_signing_secret if checker)
+      self.signing_secret = checker&.signature&.new_secret
       retired_credentials.secrets.each(&:destroy!)
     end
 end

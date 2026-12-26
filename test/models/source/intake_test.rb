@@ -56,6 +56,63 @@ class Source::IntakeTest < ActiveSupport::TestCase
     end
   end
 
+  # The payloads are those of the specification. The thin one has only the id of what it is about.
+  test "a service that follows Standard Webhooks is a source like any other: its signature counts, and a webhook that it sends again is a repeat" do
+    thin = { type: "contact.created", timestamp: "2022-11-03T20:26:10.344522Z", data: { id: "1f81eb52-5198-4599-803e-771906343485" } }
+    full = thin.deep_merge(data: { type: "contact", fullName: "John Smith", phoneNumber: "(281) 332-2575" })
+    service, source = StandardWebhooks.new_secret, sources(:shop)
+    source.update!(signature_check: "generic")
+    assert source.paste_signing_secret(service)
+    send = ->(id, payload, secret: service, at: Time.current) { source.receive(Webhook.new(headers: StandardWebhooks.headers(id:, body: payload.to_json, secret:, at:), body: payload.to_json)) }
+
+    first, second = send.("msg_1", thin), send.("msg_2", full)
+    assert_equal [ [ "msg_1", "contact.created", nil ], [ "msg_2", "contact.created", nil ] ], [ first, second ].map { [ it.sender_id, it.topic, it.repeat_of_id ] }
+
+    travel(5.seconds) { assert_equal first.id, send.("msg_1", thin).repeat_of_id }
+    assert_equal "The signature did not match.", send.("msg_3", thin, secret: StandardWebhooks.new_secret).reason
+    assert_equal "The webhook-timestamp is more than 5 minutes before the webhook came.", send.("msg_3", thin, at: 6.minutes.ago).reason
+  end
+
+  test "a sender that replaces its secret signs with both, and either is enough" do
+    source, body = sources(:shop), "{}"
+    source.update!(signature_check: "generic")
+    signed = ->(secret) { StandardWebhooks.headers(id: "msg_1", body:, secret:) }
+    signatures = [ StandardWebhooks.new_secret, source.signing_secret ].map { signed.(it)["webhook-signature"] }
+
+    assert_instance_of Event, source.receive(Webhook.new(headers: signed.("whsec_").merge("webhook-signature" => signatures.join(" ")), body:))
+  end
+
+  test "a signed webhook that somebody else sends again is a repeat, whatever sender its other headers name" do
+    source = sources(:shop).tap { it.update!(signature_check: "generic") }
+    headers = StandardWebhooks.headers(id: "msg_1", body: "{}", secret: source.signing_secret)
+    first, again = [ {}, { "x-github-event" => "push", "x-github-delivery" => "72d3162e" } ].map { source.receive(Webhook.new(headers: { **headers, **it }, body: "{}")) }
+
+    assert_equal [ "msg_1", first.id ], [ again.sender_id, again.repeat_of_id ]
+  end
+
+  test "a paste keeps its webhook-id when postie signs it" do
+    source = sources(:shop).tap { it.update!(signature_check: "generic") }
+
+    assert_equal "msg_7", source.paste("curl https://postie.example.com -H 'webhook-id: msg_7' --json '{}'", by: users(:one)).sender_id
+  end
+
+  test "a webhook that nobody signs is a repeat too, by its webhook-id" do
+    first, again = Array.new(2) { sources(:shop).receive(Webhook.new(headers: { "webhook-id" => "msg_1" }, body: "{}")) }
+
+    assert_equal first.id, again.repeat_of_id
+  end
+
+  test "the timestamp of a refused webhook counts from when it came, however late the right secret is there" do
+    source, secret = sources(:shop), StandardWebhooks.new_secret
+    source.update!(signature_check: "generic")
+    source.receive(Webhook.new(headers: StandardWebhooks.headers(id: "msg_1", body: "{}", secret:), body: "{}"))
+
+    travel 1.day do
+      source.paste_signing_secret(secret)
+      assert_equal 1, source.let_in_refused_requests
+    end
+  end
+
   test "a source keeps its last 200 refused requests, and those of no other source" do
     other = sources(:shop)
     other.receive(Webhook.new(body: "other"))
