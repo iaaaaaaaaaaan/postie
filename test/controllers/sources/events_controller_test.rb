@@ -40,14 +40,6 @@ class Sources::EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "No events in the last 90 days", response.parsed_body["none"]
   end
 
-  test "index gives no webhook URL of a source that watches a URL" do
-    watch = Watch.for_new_source(name: "Deploys", url: "https://deploys.example.com").tap(&:save!)
-
-    get source_events_path(watch.source)
-
-    assert_nil response.parsed_body.fetch("hook_url")
-  end
-
   test "index has the deepest event that postie takes, and leaves out one from before that limit" do
     deepest, deeper = [ 90, 100 ].map { |levels| "[" * levels + "1" + "]" * levels }
     event = sources(:github).receive(Webhook.new(body: deepest))

@@ -13,9 +13,6 @@ development:
   recover_deliveries: &recover_deliveries
     command: "Delivery.recover"
     schedule: every 5 minutes
-  look_at_watches: &look_at_watches
-    command: "Watch.look_at_due"
-    schedule: every minute
   expire_refused_requests: &expire_refused_requests
     command: "RefusedRequest.expire"
     schedule: every hour at minute 42
@@ -37,7 +34,6 @@ development:
 
 production:
   recover_deliveries: *recover_deliveries
-  look_at_watches: *look_at_watches
   expire_refused_requests: *expire_refused_requests
   expire_retired_credentials: *expire_retired_credentials
   judge_shapes: *judge_shapes

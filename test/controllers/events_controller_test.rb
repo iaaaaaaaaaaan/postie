@@ -125,12 +125,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_includes facts, "2026-12-11 09:00:01 UTC"
   end
 
-  test "show does not say how an event arrived before postie kept it" do
-    get event_path(create_event)
-
-    assert_select "main p", text: /Stored at/, count: 0
-  end
-
   test "show has the deliveries of the event, with what went wrong" do
     event = create_event
     create_delivery event, :delivered, name: "deploys"

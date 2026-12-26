@@ -208,7 +208,7 @@
     if (around.some(one => outlines.has(one)) || boxShadow !== "none" || outlineStyle !== "none") fail(element, "is a state with an outline, so make it with ui_status, or in the editor with badge")
   }
 
-  const BROKEN = /^(Failed|Failing|Fails|Cannot read it)( · .+)?$/
+  const BROKEN = /^(Failed|Failing|Fails)( · .+)?$/
   for (const element of states.filter(element => element.matches(".badge.tone-danger") || BROKEN.test(ownText(element)))) {
     const ground = hex(style(element).backgroundColor)
     if (ground !== token("--color-danger-solid")) fail(element, `is broken and stands on ${ground}, and not on --color-danger-solid`)

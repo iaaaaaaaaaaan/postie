@@ -188,7 +188,7 @@ postie keeps SCIM requests out of its log, so the reason for a refusal is only a
 
 | Variable | Value |
 | --- | --- |
-| `SOLID_QUEUE_IN_PUMA` | Any value, `false` and an empty one included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event, watches no URL, and sends no mail. |
+| `SOLID_QUEUE_IN_PUMA` | Any value, `false` and an empty one included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event and sends no mail. |
 | `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | The owner, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the owner](#create-the-owner) says what the owner is, and how to create it later. |
 | `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
 | `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
@@ -198,7 +198,7 @@ postie keeps SCIM requests out of its log, so the reason for a refusal is only a
 | `RAILS_LOG_LEVEL` | `info` when not set. |
 | `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |
 | `JOB_CONCURRENCY` | Job processes, `1` when not set. |
-| `http_proxy`, `no_proxy` | An HTTP proxy for the requests that postie sends, such as deliveries and watched URLs, and the hosts that go around it. postie sends no request to the metadata service of a cloud, such as `169.254.169.254`. Behind a proxy, postie still refuses a URL whose host is such an address, but the proxy looks up and connects to a name, so the proxy has to refuse a name that leads to one. |
+| `http_proxy`, `no_proxy` | An HTTP proxy for the requests that postie sends, such as deliveries, and the hosts that go around it. postie sends no request to the metadata service of a cloud, such as `169.254.169.254`. Behind a proxy, postie still refuses a URL whose host is such an address, but the proxy looks up and connects to a name, so the proxy has to refuse a name that leads to one. |
 
 ### Empty variables
 

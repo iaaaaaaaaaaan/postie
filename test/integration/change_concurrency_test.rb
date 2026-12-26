@@ -59,18 +59,6 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
     assert_empty Change.leaving
   end
 
-  test "an undo waits for a person who saves a watched URL at that moment, and throws nothing of that away" do
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
-
-    { { every: 30 } => [ "It changed again since.", 30, "Releases" ], { name: "Deploys" } => [ nil, 15, "Deploys" ] }.each do |saved, after|
-      watch.change(every: 60)
-      refusal = undo_during(Change.last, watch) { Watch.find(watch.id).change(saved) }
-
-      assert_equal after, [ refusal, *watch.reload.then { [ it.every, it.name ] } ]
-      watch.change(every: 15)
-    end
-  end
-
   test "an undo waits for a person who saves a handle at that moment, and throws nothing of that away" do
     person = users(:one)
     person.update_handles([ { kind: "github", name: "mina" } ])

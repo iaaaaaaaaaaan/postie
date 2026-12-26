@@ -50,23 +50,6 @@ class DeletableTest < ActiveSupport::TestCase
     end
   end
 
-  test "a watched URL goes with its source in one line, and stays whole when the deletion is taken back" do
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml", sign_in: "bearer", token: "a-demo-token").tap(&:save!)
-    source = watch.source
-    source.delete_later
-    assert_nil Change::Undo.new(Change.last, by: @person).run
-    assert_equal [ "https://status.example.com/feed.xml", 15, "bearer", "a-demo-token" ], watch.reload.then { [ it.url, it.every, it.sign_in, it.token ] }
-
-    source.delete_later
-    travel 31.seconds
-    perform_enqueued_jobs only: DeletionJob
-    assert_not Watch.exists?(watch.id)
-
-    changes = Change.where(subject: source).order(:id)
-    assert_equal %w[ created deleted kept deleted ], changes.map(&:action)
-    assert_equal [ "Name", "Kind", "URL", "Minutes between checks", "Sign in", "Token" ], changes.last.aspects.map(&:label)
-  end
-
   test "a second press gives no more time" do
     @source.delete_later
     at = Change.last.deletes_at

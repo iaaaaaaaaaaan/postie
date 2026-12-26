@@ -55,7 +55,6 @@ module ComponentsHelper
   FIELD_KINDS = {
     md: {
       "Text" => [ :text_field, "ledger" ],
-      "Number" => [ :number_field, 10, { placeholder: "No limit" } ],
       "Password" => [ :password_field, "whsec_sample", { autocomplete: "off" } ],
       "Search" => [ :search_field, "push", { placeholder: "Find in events" } ],
       "Select" => [ :select, "github" ],
@@ -67,7 +66,6 @@ module ComponentsHelper
     sm: {
       "Text" => [ :text_field, "Push", { placeholder: "Case 1" } ],
       "Value" => [ :text_field, "acme/", { placeholder: "value", class: "input-code" } ],
-      "Number" => [ :number_field, 7, { class: "input-code" } ],
       "Search" => [ :search_field, "name", { placeholder: "Search fields" } ],
       "Select" => [ :select, "is not" ]
     }

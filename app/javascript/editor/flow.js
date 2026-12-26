@@ -52,7 +52,7 @@ export class FlowPane {
       h("div", { class: "surface flow-node flow-webhook" },
         h("div", { class: "flow-head" },
           h("span", { class: "flow-icon" }, icon("sources")),
-          h("h3", { text: state.hookUrl === null ? "On new item" : "On webhook" }),
+          h("h3", { text: "On webhook" }),
           h("span", { class: "note", text: `${state.sourceName} · every event starts here` })),
         this.end("webhook")),
       ...this.steps(this.flow.steps, null),

@@ -42,7 +42,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
   test "a second line says what the sentence does not, and nothing where that is all" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary")
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
     connection, mail = connect(@source, @destination), Destination::Mail.create!(name: "On call", address: "ops@example.com")
     mina = User.create!(email_address: "mina@example.com", full_name: "Mina Park")
 
@@ -59,7 +58,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       -> { http.update!(token: "canary-2") } => "changed the setup of orders Token",
       -> { mail.update!(address: "dev@example.com") } => "changed the setup of On call To changed, at example.com",
       -> { http.update!(sign_in: "none", url: "https://api.example.com/in") } => "changed the setup of orders Endpoint URL changed, at example.com Sign in Bearer token No sign-in Token removed",
-      -> { watch.change(every: 60) } => "changed how often postie checks Releases Minutes between checks 15 60",
       -> { connection.update!(source: sources(:shop)) } => "moved shop to deploys Source GitHub main shop",
       -> { connection.pause } => "paused shop to deploys",
       -> { connection.resume } => "resumed shop to deploys",
@@ -99,11 +97,10 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
   test "what is about to go says so, and the one that goes first has the button to press now" do
     connect(@source, @destination)
-    Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
-    [ @source, @destination, Source.find_by!(name: "Releases") ].each(&:delete_later)
+    [ @source, @destination, Source.create!(name: "Releases") ].each(&:delete_later)
     get changes_path
 
-    assert_equal [ "one@example.com deleted the source Releases Watched URL at example.com Goes in n s It is still there, and works as before.",
+    assert_equal [ "one@example.com deleted the source Releases Generic webhook Goes in n s It is still there, and works as before.",
       "one@example.com deleted the destination deploys Slack Goes in n s It is still there, and works as before. Goes with it github to deploys",
       "one@example.com deleted the source github GitHub Goes in n s It is still there, and works as before. Goes with it github to deploys" ],
       lines.first(3).map { it.sub(/\d+ s/, "n s") }
@@ -257,17 +254,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to changes_path(at: connection.change_place)
     follow_redirect!
 
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
-    watch.source.destroy!
-    [ edit_watch_path(watch), source_path(watch.source) ].each do |page|
-      get page
-      assert_redirected_to changes_path(at: watch.source.change_place)
-      follow_redirect!
-      assert_select ".alert", "This source is deleted."
-    end
-    get edit_watch_path(0)
-    assert_response :not_found
-
     get edit_destination_path(@destination)
     assert_response :ok
     get source_path(0)
@@ -298,10 +284,10 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "more connections that moved, and more watched URLs, take no more queries" do
+  test "more connections that moved, and more people with handles, take no more queries" do
     queries = [ 2, 6 ].map do |count|
       count.times do |i|
-        Watch.for_new_source(name: "watch #{i}", url: "https://status.example.com/feed.xml").tap(&:save!).change(every: 60)
+        User.create!(email_address: "person-#{count}-#{i}@example.com").update_handles([ { kind: "github", name: "person-#{count}-#{i}" } ])
         connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
         connection.update!(source: Source.create!(name: "shop #{i}"), destination: Destination::Slack.create!(name: "team #{i}", webhook_url: "https://hooks.slack.com/services/T00000000/B00000000/secret"))
       end

@@ -91,9 +91,9 @@ export function iconButton(name, label, { variant = "ghost", class: extra = "", 
   return h("button", { type: "button", "aria-label": label, title: label, class: `button button-icon button-${variant} button-sm ${extra}`.trim(), ...rest }, iconFor("iconButton", name))
 }
 
-// One of a few, as ui/tabs looks, with what each one stands for and its name. A press calls `choose` with the first.
+// One of a few, with what each one stands for and its name. A press calls `choose` with the first.
 export function tabs(attributes, options, chosen, choose) {
-  return h("div", { class: "tabs tabs-sm", role: "group", ...attributes }, options.map(([ value, name ]) =>
+  return h("div", { class: "tabs", role: "group", ...attributes }, options.map(([ value, name ]) =>
     h("button", { type: "button", class: "tab", "data-tab": value, "aria-pressed": String(value === chosen), onclick: () => choose(value), text: name })))
 }
 

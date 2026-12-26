@@ -368,7 +368,7 @@ export default class extends Controller {
   }
 
   describe(input) {
-    return this.nameOf(input) || (this.state.hookUrl === null ? "New item" : "Webhook")
+    return this.nameOf(input) || "Webhook"
   }
 
   // What the sender calls an event, or nothing.

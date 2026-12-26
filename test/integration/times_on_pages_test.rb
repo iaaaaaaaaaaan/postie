@@ -74,18 +74,14 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
       source.retired_credentials.sole.destroy!
       source.replace_token(keep: 1.day)
       refused = source.receive(Webhook.new(body: "{")) && source.refused_requests.sole
-      watch = Watch.create!(source: Source.new(name: "Releases"), url: "https://example.com/feed.xml", looked_at: Time.current, next_look_at: 1.hour.from_now)
-      watch.looks.create!(status: 200, passed: true, note: "Nothing is new.")
-      receive_event(watch.source)
       source.url_checks.create!(kind: "github", request_method: "POST", status: 200, passed: true, note: "It worked.")
 
       {
         "root" => [ root_path, root_path(choose: 1) ], "event" => Event.ids.map { event_path(it) }, "new_resend" => new_resend_path(event_ids: Event.ids),
         "connections" => connections_path, "new_connection" => new_connection_path, "edit_connection" => edit_connection_path(connection),
         "destinations" => destinations_path, "new_destination" => new_destination_path, "edit_destination" => edit_destination_path(connection.destination),
-        "sources" => sources_path, "new_source" => new_source_path, "edit_source" => edit_source_path(source), "source" => [ source_path(source), source_path(watch.source) ],
+        "sources" => sources_path, "new_source" => new_source_path, "edit_source" => edit_source_path(source), "source" => source_path(source),
         "source_refused_requests" => source_refused_requests_path(source), "source_refused_request" => source_refused_request_path(source, refused),
-        "new_watch" => new_watch_path, "edit_watch" => edit_watch_path(watch),
         "changes" => changes_path, "users" => users_path, "new_user" => new_user_path, "edit_user_handles" => edit_user_handles_path(users(:one)), "account" => account_path,
         "new_password" => new_password_path, "edit_password" => edit_password_path(users(:one).password_reset_token)
       }

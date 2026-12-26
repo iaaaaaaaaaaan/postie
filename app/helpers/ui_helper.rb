@@ -72,7 +72,6 @@ module UiHelper
     failed: { label: "Failed", look: :loud, tone: :danger, icon: :x_circle },
     failing: { label: "Failing", look: :loud, tone: :danger, icon: :x_circle },
     fails: { label: "Fails", look: :loud, tone: :danger, icon: :x_circle },
-    unreadable: { label: "Cannot read it", look: :loud, tone: :danger, icon: :x_circle },
 
     retrying: { label: "Retrying", look: :soft, tone: :warning, icon: :refresh },
     down: { label: "Retrying", look: :soft, tone: :warning, icon: :refresh },
@@ -87,8 +86,6 @@ module UiHelper
     delivered: { label: "Delivered", look: :calm, tone: :success, icon: :check_circle },
     sends: { label: "Sends this event", look: :calm, tone: :success, icon: :check_circle },
     healthy: { label: "Healthy", look: :calm, tone: :success, icon: :check_circle },
-    works: { label: "Works", look: :calm, tone: :success, icon: :check_circle },
-    worked: { label: "Worked", look: :calm, tone: :success, icon: :check_circle },
     passes: { label: "Passes", look: :calm, tone: :success, icon: :check_circle },
     passed: { label: "Passed", look: :calm, tone: :success, icon: :check_circle },
     signature_checked: { label: "Signature checked", look: :calm, tone: :success, icon: :check_circle },
@@ -101,7 +98,6 @@ module UiHelper
     throttled: { label: "Waiting", look: :calm, tone: :info, icon: :clock },
     in_line: { label: "Waiting", look: :calm, tone: :info, icon: :clock },
     confirming: { label: "Waits", look: :calm, tone: :info, icon: :clock },
-    not_checked: { label: "Not checked yet", look: :calm, tone: :info, icon: :clock },
     catching_up: { label: "Catching up", look: :calm, tone: :info, icon: :refresh },
 
     skipped: { label: "Skipped", look: :calm, tone: :neutral, icon: :minus_circle },
@@ -152,7 +148,7 @@ module UiHelper
 
   # The panes of one page. A person sees the one whose tab they press.
   def ui_tablist(name, **attrs, &)
-    tag.div role: "tablist", aria: { label: name }, **attrs, class: token_list("tabs", "tabs-sm", attrs[:class]), &
+    tag.div role: "tablist", aria: { label: name }, **attrs, class: token_list("tabs", attrs[:class]), &
   end
 
   def ui_tab(label, **attrs)

@@ -6,14 +6,12 @@ class SourcesController < ApplicationController
   before_action :set_source, only: %i[ show edit update destroy ]
 
   def index
-    @sources = Source.includes(:watch).order(:name)
+    @sources = Source.order(:name)
     @deletions = Change.deletions_of(@sources)
   end
 
   def show
     @events = Wire.newest_of(@source, LATEST)
-    return render "watches/show" if @source.watch
-
     @refusal = Wire::Refusal.of(@source)
     @url_checks = @source.url_checks.newest_first.limit(5).to_a
   end
@@ -33,7 +31,6 @@ class SourcesController < ApplicationController
   end
 
   def edit
-    redirect_to edit_watch_path(@source.watch) if @source.watch
   end
 
   def update

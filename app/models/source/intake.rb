@@ -22,15 +22,6 @@ module Source::Intake
     end
   end
 
-  # Makes an event of an item that postie found itself. No request brought it, and postie wrote its JSON from an answer that
-  # it read within its limits, so the brackets in its strings do not count. One that is still no JSON for postie is text.
-  def add(item)
-    json = Webhook::Reading.new("json", item.body)
-    reading = json.json? ? json : Webhook::Reading.new("text", JSON.generate(item.body))
-
-    accept Webhook.new(request_method: nil, query_string: nil, body: item.body, reading:), kind: sender
-  end
-
   # A webhook as a sender of this kind sends it, signed with the secret of the source when it has one.
   def sample(kind, forged: false)
     example = kind.sample
@@ -134,8 +125,9 @@ module Source::Intake
     end
 
     # The webhook lets go of the fields of its body before the event is stored, which takes a while for a large one.
-    def accept(webhook, kind: Source::Kind.of(webhook), refused_at: nil, pasted_by: nil)
+    def accept(webhook, refused_at: nil, pasted_by: nil)
       settle_kind webhook unless webhook.sample?
+      kind = Source::Kind.of(webhook)
       attributes = {
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers_to_keep,
         name: kind.event_name(webhook), topic: kind.topic(webhook), sender_id: kind.sender_id(webhook),

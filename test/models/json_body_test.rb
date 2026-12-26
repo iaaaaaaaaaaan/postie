@@ -40,18 +40,6 @@ class JsonBodyTest < ActiveSupport::TestCase
     end
   end
 
-  test "every watched item becomes an event" do
-    source = sources(:shop)
-
-    each_body(200) do |body, random|
-      item = { "id" => random.rand(1_000), "text" => body, "number" => random.rand(10**random.rand(1..1_100)), "list" => [ body[0, 20] ] }
-      event = source.add(Watch::Item.new("1", JSON.generate(item)))
-
-      assert event.persisted?, body.inspect.truncate(400)
-      parses event, body.inspect.truncate(400)
-    end
-  end
-
   private
     def parses(body, message)
       body.payload

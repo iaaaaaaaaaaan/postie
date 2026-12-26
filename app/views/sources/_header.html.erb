@@ -1,12 +1,11 @@
-<%# locals: (source:, last_event:, failing: false) -%>
-<%# On a phone, what else there is to do is behind the dots, but not what repairs it. -%>
-<% edit = { href: source.watch ? edit_watch_path(source.watch) : edit_source_path(source) } %>
+<%# locals: (source:, last_event:) -%>
+<%# On a phone, what else there is to do is behind the dots. -%>
 <% actions = render("sources/delete_dialog", source:, trigger: safe_join([
      delete_button(source, class: "wide-only"),
      another_event_control(source, class: "wide-only"),
      render("ui/menu", title: "More for #{source.name}", more: true, align: :end, class: "narrow-only", items: [
-       ({ label: "Edit", **edit } unless failing), one_more_event(source), { label: "Delete", **to_delete(source, in_menu: true) }
+       { label: "Edit", href: edit_source_path(source) }, one_more_event(source), { label: "Delete", **to_delete(source, in_menu: true) }
      ].compact),
-     ui_button("Edit", variant: failing ? :primary : :secondary, class: ("wide-only" unless failing), **edit)
+     ui_button("Edit", href: edit_source_path(source), class: "wide-only")
    ])) %>
 <%= render "ui/page_header", title: source.name, actions:, facts: [ last_event_in_words(source, last_event) ], aside: last_change_link(source) %>

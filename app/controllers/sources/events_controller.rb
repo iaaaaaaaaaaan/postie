@@ -9,7 +9,7 @@ class Sources::EventsController < ApplicationController
       render json: group_json(source.examples_before(source.events.find(params[:before]), params[:count].to_i.clamp(1, OLDER)))
     else
       render json: {
-        hook_url: (hook_url(source.token) unless source.watch), none: "No events #{helpers.so_far source}",
+        hook_url: hook_url(source.token), none: "No events #{helpers.so_far source}",
         groups: source.examples(also: params[:event_id]).map { group_json(it) }
       }
     end

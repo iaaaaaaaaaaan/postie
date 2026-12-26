@@ -153,7 +153,6 @@
           <%= form.text_field :name, hint: "Appears in the event list." %>
           <%= form.password_field :signing_secret, value: source.signing_secret, autocomplete: "off", hint: "Postie signs each request with it.", more: [ "When it changes", "The endpoint refuses each request until it has the new one too." ] %>
           <%= form.search_field :channel, label: "Slack channel", placeholder: "Search channels" %>
-          <%= form.number_field :every, label: "Minutes between checks", in: 5..60, value: 15 %>
           <%= form.select :connection, [ "GitHub to #deploys", "Sentry to #incidents" ], prompt: "Choose a connection" %>
           <%= form.textarea :notes, hint: "Only your team sees the notes." %>
           <%= form.checkbox :verified, label: "Verify the signature", hint: "Reject events that the source did not sign." %>
@@ -193,13 +192,8 @@
   <% end %>
 
   <%= render "components/section", title: "Tabs" do %>
-    <%= render "ui/tabs", title: "Event views", items: [
-          { label: "Events", href: "#", current: true },
-          { label: "By source", href: "#" },
-          { label: "By destination", href: "#" }
-        ] %>
-    <p>In the editor they are as small as its buttons. A press there changes what the page shows.</p>
-    <div class="tabs tabs-sm" role="group" aria-label="Transform with">
+    <p>They are as small as the buttons of the editor. A press changes what the page shows.</p>
+    <div class="tabs" role="group" aria-label="Transform with">
       <button type="button" class="tab" aria-pressed="true">Visual</button>
       <button type="button" class="tab" aria-pressed="false">JavaScript</button>
     </div>

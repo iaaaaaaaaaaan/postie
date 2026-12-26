@@ -15,7 +15,6 @@ class Change::UndoTest < ActiveSupport::TestCase
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     mina = User.create!(email_address: "mina@example.com")
     mina.update_handles([ { kind: "github", name: "mina" }, { kind: "slack", name: "U024BE7LH" } ])
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml").tap(&:save!)
 
     {
       -> { @source.update!(name: "GitHub main") } => @source,
@@ -26,10 +25,6 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { http.update!(sign_in: "bearer", token: "canary") } => http,
       -> { http.update!(sign_in: "header", header_name: "x-api-key", header_value: "canary") } => http,
       -> { bucket.update!(region: "eu-central-1") } => bucket,
-      -> { watch.change(every: 60, name: "Deploys") } => watch,
-      -> { watch.change(sign_in: "basic", user: "canary", password: "canary") } => watch,
-      -> { watch.change(sign_in: "header", header_name: "x-api-key", header_value: "canary", items_path: "data.deploys") } => watch,
-      -> { watch.change(id_path: "number") } => watch,
       -> { @connection.update!(destination: other) } => @connection,
       -> { @connection.update!(source: sources(:shop)) } => @connection,
       -> { @connection.pause } => @connection,
@@ -52,24 +47,12 @@ class Change::UndoTest < ActiveSupport::TestCase
     end
   end
 
-  test "an undo of what a watched URL lists begins with a first check, as a save does" do
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.json").tap(&:save!)
-    watch.change(items_path: "data.deploys")
-    made = Change.last
-    watch.update!(looked_at: 1.minute.ago, next_look_at: 1.hour.from_now, failures: 3)
-    watch.seen_items.create!(key: "1")
-
-    assert_nil Change::Undo.new(made, by: @person).run
-    assert_equal [ nil, nil, 0, 0, true ], watch.reload.then { [ it.items_path, it.looked_at, it.failures, it.seen_items.count, it.next_look_at.past? ] }
-  end
-
-  test "an undo of a watched URL keeps the rules of its form" do
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.json").tap(&:save!)
-    watch.source.update_columns(name: "n" * 151) # from before a name had a limit
-    watch.change(name: "Releases", every: 60)
+  test "an undo keeps the rules of the form" do
+    @source.update_columns(name: "n" * 151) # from before a name had a limit
+    @source.update!(name: "Releases")
 
     assert_equal "Name is too long (maximum is 150 characters).", Change::Undo.new(Change.last, by: @person).run
-    assert_equal [ "Releases", 60 ], watch.reload.then { [ it.name, it.every ] }
+    assert_equal "Releases", @source.reload.name
   end
 
   test "a person who comes back by an undo, and goes by one" do
@@ -111,7 +94,6 @@ class Change::UndoTest < ActiveSupport::TestCase
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary-1")
     matrix = Destination::Matrix.create!(name: "room", homeserver: "https://matrix.example.org", room_id: "!abc:example.org", access_token: "canary")
     sqs = Destination::Sqs.create!(name: "queue", queue_url: "https://sqs.us-east-1.amazonaws.com/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "canary" * 5)
-    watch = Watch.for_new_source(name: "Releases", url: "https://status.example.com/feed.xml", sign_in: "bearer", token: "canary").tap(&:save!)
     mina = User.create!(email_address: "mina@example.com")
     fresh = Source.create!(name: "fresh").tap { it.update_columns(kind: nil) }.reload
     checked = Source.create!(name: "checked", kind: "stripe", signature_check: "stripe").tap { it.paste_signing_secret("whsec_one") }
@@ -137,8 +119,6 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { http.update!(url: "https://api.example.com/in", name: "orders in") } => typed["Endpoint URL"],
       -> { matrix.update!(room_id: "!def:example.org") } => typed["Room ID"],
       -> { sqs.update!(access_key_id: "AKIAI44QH8DHBEXAMPLE") } => typed["Access key ID"],
-      -> { watch.change(url: "https://status.example.com/other.xml", every: 60) } => typed["URL"],
-      -> { watch.change(sign_in: "none") } => secret["Token"],
       -> { mina.update!(email_address: "mina.park@example.com") } => "The address comes from your identity provider. Change it there.",
       -> { mina.update!(password: "a long password") } => "postie never keeps a password.",
       -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "canary") } => "Their next sign-in with SSO would link it again.",
@@ -258,10 +238,10 @@ class Change::UndoTest < ActiveSupport::TestCase
   private
     # All that a person set, and nothing that postie keeps for itself.
     def state(thing)
-      thing.class.find(thing.id).then { [ it.attributes.except("updated_at", "deactivated_at", "next_look_at").deep_transform_values(&:presence).then { |all| all.merge("config" => all["config"]&.compact) }, it.try(:deactivated_at?), (it.name if it.is_a?(Watch)), it.try(:handles)&.map { |handle| [ handle.kind, handle.name ] }&.sort ] }
+      thing.class.find(thing.id).then { [ it.attributes.except("updated_at", "deactivated_at").deep_transform_values(&:presence).then { |all| all.merge("config" => all["config"]&.compact) }, it.try(:deactivated_at?), it.try(:handles)&.map { |handle| [ handle.kind, handle.name ] }&.sort ] }
     end
 
     def everything
-      [ Source, Watch, Destination, Connection, User, Handle, RetiredCredential, Change ].map { |model| model.order(:id).map(&:attributes) }
+      [ Source, Destination, Connection, User, Handle, RetiredCredential, Change ].map { |model| model.order(:id).map(&:attributes) }
     end
 end

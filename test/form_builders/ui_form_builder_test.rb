@@ -15,7 +15,6 @@ class UiFormBuilderTest < ActionView::TestCase
     text: ->(form, **options) { form.text_field :name, options },
     email: ->(form, **options) { form.email_field :name, options },
     url: ->(form, **options) { form.url_field :name, options },
-    number: ->(form, **options) { form.number_field :name, options },
     password: ->(form, **options) { form.password_field :name, options },
     search: ->(form, **options) { form.search_field :name, options },
     textarea: ->(form, **options) { form.textarea :name, options },

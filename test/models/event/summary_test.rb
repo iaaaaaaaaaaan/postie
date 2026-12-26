@@ -11,6 +11,7 @@ class Event::SummaryTest < ActiveSupport::TestCase
     "a long name" => [ "a" * 100, {}, "#{"a" * 77}...", nil ],
     "a long key" => [ nil, { "k" * 100 => 1 }, "#{"k" * 37}... 1", nil ],
     "a type" => [ nil, { id: "evt_1", type: "invoice.paid" }, "invoice.paid", "evt_1" ],
+    "a title that is its type" => [ nil, { type: "deploy", title: "Deploy", by: "ana" }, "deploy", "ana" ],
     "a type that is no text" => [ nil, { type: 3, level: nil }, "type 3 · level null", nil ],
     "values" => [ nil, { check: { name: "api", up: false }, region: "eu" }, "check.name api · check.up false", "eu" ],
     "a long value" => [ nil, { note: "a" * 30 }, "note #{"a" * 15}...", nil ],
@@ -37,18 +38,5 @@ class Event::SummaryTest < ActiveSupport::TestCase
   test "an event whose body is too large to read has its name" do
     assert_equal [ "push", nil ], Event::Summary.new("push", nil).then { [ it.title, it.detail ] }
     assert_equal "event", Event::Summary.new(nil, nil).title
-  end
-
-  test "the id of an item says nothing, so what comes after it does" do
-    body = { id: "post-2", title: "Version 2", link: "https://example.com/v2", summary: "Faster." }.to_json
-
-    assert_equal "post-2", Event::Summary.new("Version 2", body).detail
-    assert_equal "Faster.", Event::Summary.new("Version 2", body, item: true).detail
-  end
-
-  test "a title that is the name already is not said again, however long it is" do
-    title = "Version 2 #{"reads the title of an event " * 4}"
-
-    assert_equal "Faster.", Event::Summary.new(title, { title:, summary: "Faster." }.to_json, item: true).detail
   end
 end

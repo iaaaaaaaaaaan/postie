@@ -3,7 +3,6 @@ require "test_helper"
 class NameableTest < ActiveSupport::TestCase
   RECORDS = {
     "a source" => -> { Source.new(name: it) },
-    "a watched URL" => -> { Watch.for_new_source(name: it, url: "https://example.com/feed.xml") },
     "a destination" => -> { Destination::Slack.new(name: it, webhook_url: "https://hooks.slack.com/services/T0/B0/a") }
   }
 
