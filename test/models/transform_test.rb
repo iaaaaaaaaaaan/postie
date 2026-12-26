@@ -57,8 +57,15 @@ class TransformTest < ActiveSupport::TestCase
     assert_equal Destination.kinds.map(&:kind) - %w[ github_issues linear sqs s3 http ], Destination.kinds.map(&:kind).select { Transform.bundles?(it) }
   end
 
-  test "the starter tells where an event came from and links to it" do
-    assert_equal sent("New event from *GitHub*: <https://postie.example.com/events/1801|View>"), run_flow(Transform.starter("slack"), EVENTS.first)
+  test "the first message says what happened, with a link to its page, and where, for the kinds that people read" do
+    first = ->(name, body, **event) { run_flow(Transform.starter("slack", name), { body:, headers: {}, event: { url: "https://postie.example.com/events/1", **event }, source: { name: "Ops <b>" } }) }
+    merged = { kind: "pull_request · merged", what: "mina merged pull request #418: <!channel> Charge > twice", link: "https://github.com/acme/shop/pull/418" }
+    ping = { kind: "ping", what: "mina connected GitHub", link: "https://postie.example.com/events/1" }
+
+    assert_equal sent("<#{merged[:link]}|mina merged pull request #418: &lt;!channel&gt; Charge &gt; twice> · acme/shop"), first.("github", { repository: { full_name: "acme/shop" } }, **merged)
+    assert_equal sent("<#{ping[:link]}|mina connected GitHub> · the whole organization"), first.("github", { organization: {} }, **ping)
+    assert_instance_of Transform::Skipped, first.("github", {}, **merged, kind: "pull_request · labeled")
+    %w[ sns generic ].each { assert_equal sent("<#{ping[:link]}|Backup finished> · Ops &lt;b&gt;"), first.(it, {}, kind: nil, what: "Backup finished", link: ping[:link]) }
   end
 
   # Four flows built in the editor, run on 22 GitHub events, with the text each event should give.
@@ -216,7 +223,7 @@ class TransformTest < ActiveSupport::TestCase
     "a format postie does not know" => [ Build.send_flow(Build.value("body.text", { fn: "eval" })), '"eval" is not a format for Slack.' ],
     "a format after a Slack format" => [ Build.send_flow(Build.value("body.url", { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "upper" })), "Slack formats come last: UPPER CASE cannot follow one." ],
     "For each three deep" => [ Build.send_flow(Build.each("body.items", Build.each("items", Build.each("items", Build.value("id"))))), '"For each" goes 2 levels deep at most.' ],
-    "For each of at most no item" => [ Build.send_flow({ **Build.each("body.items", Build.value("")), most: 0 }), '"at most" takes a whole number from 1. Leave it empty for all items.' ],
+    "For each of at most no item" => [ Build.send_flow({ **Build.each("body.items", Build.value("")), most: 0 }), '"at most" has to be a whole number, 1 or more. Leave it empty for all items.' ],
     "a Slack format on the list of For each" => [
       Build.send_flow({ t: "each", list: { path: "body.url", fns: [ { fn: "link", url: { path: "body.url", fns: [] } } ] }, sep: "", parts: [ Build.value("", { fn: "replace", find: "https://example.com", with: "!channel" }) ] }),
       "Link cannot format the list of a For each."

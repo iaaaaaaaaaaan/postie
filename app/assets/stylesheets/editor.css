@@ -955,6 +955,18 @@
     gap: var(--gap-item);
     font-size: var(--text-md);
     line-height: var(--line-md);
+
+    /* A button for a finger has room around its sign. On a phone, the text beside it and the edge of the block take a part of that,
+       so that the list and its buttons are one row. */
+    @media (pointer: coarse) {
+      & > .flow-head-tools {
+        gap: 0;
+      }
+
+      & > :is(.note, .flow-head-tools) {
+        margin-inline-end: calc(-1 * var(--space-8));
+      }
+    }
   }
 
   .flow-each-title {

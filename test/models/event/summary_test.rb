@@ -23,7 +23,7 @@ class Event::SummaryTest < ActiveSupport::TestCase
     "null" => [ nil, nil, "event", nil ]
   }.each do |content, (name, body, title, detail)|
     test "an event with #{content}" do
-      summary = Event::Summary.new(name, body.to_json)
+      summary = Event::Summary.new(name, body.as_json)
 
       assert_equal [ title, detail ], [ summary.title, summary.detail ]
     end
@@ -32,7 +32,7 @@ class Event::SummaryTest < ActiveSupport::TestCase
   test "the detail is a value that tells the event from others" do
     body = { url: "https://example.com", sha: "a1" * 20, at: "2026-12-11T12:00:00Z", text: "long " * 20, event: "Deploy", nested: { deep: { name: "too deep" }, name: "web" } }
 
-    assert_equal "web", Event::Summary.new("deploy", body.to_json).detail
+    assert_equal "web", Event::Summary.new("deploy", body.as_json).detail
   end
 
   test "an event whose body is too large to read has its name" do

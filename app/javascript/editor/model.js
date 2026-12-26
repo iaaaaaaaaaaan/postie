@@ -68,7 +68,7 @@ export function compact(flow) {
 // The same flow for another destination: each Send keeps its text, in the new one's main field, without
 // the formats and the mentions that the new one lacks, and any other field that both have. A title or a subject
 // goes over the text when the new one has no place for it. `lost` are the names of the mentions that it had to
-// leave out, such as @here.
+// leave out, such as @here. A program reads all items of a list, where a message counts those over its limit.
 export function convert(flow, from, to) {
   const lost = new Set()
   const keeps = ({ t, token }) => {
@@ -78,7 +78,7 @@ export function convert(flow, from, to) {
   }
   const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })
   const parts = (list) => normText(without(list, (part) => !keeps(part))
-    .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, list: value(part.list), parts: parts(part.parts) } : part)))
+    .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, most: to.bundle.cannot ? undefined : part.most, list: value(part.list), parts: parts(part.parts) } : part)))
   forSteps(flow, (step) => {
     if (step.type === "send") {
       const heading = parts(step.fields[from.heading] || []), main = parts(step.fields[from.main])
@@ -177,9 +177,12 @@ export function show(value, destination, max) {
 
 // The values of "is one of" as a person writes them, with a comma or a line for each. One that would not read back as it is, such
 // as "Doe, Jane", stands in quotes, and a quote in it stands there twice.
+// The name of a kind, such as "pull_request · opened", stays on one line, unless it is too long for that on a phone.
 const PLAIN = /^[^\s,"]([^,\n]*[^\s,])?$/
-export const listed = (values) => values.map((value) => (PLAIN.test(value) ? value : `"${value.replaceAll('"', '""')}"`)).join(", ")
-export const valuesIn = (text) => [ ...text.matchAll(/"((?:[^"]|"")*)"\s*(?=[,\n]|$)|[^\s,][^,\n]*/g) ].map(([ value, quoted ]) => quoted?.replaceAll('""', '"') ?? value.trimEnd())
+const firm = (value) => value.replaceAll(" · ", value.length > 26 ? "\u00a0· " : "\u00a0·\u00a0")
+export const listed = (values) => values.map((value) => firm(PLAIN.test(value) ? value : `"${value.replaceAll('"', '""')}"`)).join(", ")
+export const typed = (text) => text.replace(/\u00a0·[\u00a0 ]/g, " · ")
+export const valuesIn = (text) => [ ...typed(text).matchAll(/"((?:[^"]|"")*)"\s*(?=[,\n]|$)|[^\s,][^,\n]*/g) ].map(([ value, quoted ]) => quoted?.replaceAll('""', '"') ?? value.trimEnd())
 
 // A path joins its keys with dots, so a flow cannot read a key that has a dot or no name, nor any
 // field under it. The editor offers none of them.

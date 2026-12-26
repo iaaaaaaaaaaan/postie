@@ -3,7 +3,7 @@
 // its cases and "Everything else", and Send.
 import "transform/core"
 import { h, icon, badge, mark, fault, warning, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
-import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey } from "editor/model"
+import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, typed, valuesIn, fieldsOf, readableKey } from "editor/model"
 import { passing, taking } from "editor/kinds"
 
 const { PostieCore: Core } = globalThis
@@ -220,7 +220,7 @@ export class FlowPane {
         selectField({ "aria-label": "Check", onchange: (e) => this.setOp(rule, e.target.value) }, ops.map((op) => h("option", { value: op, selected: op === rule.op, text: op }))),
         unary ? null : rule.op === "is one of" ? h("textarea", { class: "input input-sm input-code flow-right", rows: "1", spellcheck: "false", "aria-label": "Value", placeholder: "a, b, c",
           text: Array.isArray(rule.right) ? listed(rule.right) : rule.right, oninput: (e) => { rule.right = valuesIn(e.target.value); this.editor.changed() } })
-          : [ textField({ class: "input-code flow-right", value: rule.right ?? "", "aria-label": "Value", list: listId, placeholder: "value", oninput: (e) => { rule.right = e.target.value; this.editor.changed() } }),
+          : [ textField({ class: "input-code flow-right", value: rule.right ?? "", "aria-label": "Value", list: listId, placeholder: "value", oninput: (e) => { rule.right = typed(e.target.value); this.editor.changed() } }),
             h("datalist", { id: listId }, this.seenValues(rule.value).map((value) => h("option", { value }))) ]),
       left,
       iconButton("close", "Delete this rule", { onclick: () => { owner.rules.splice(owner.rules.indexOf(rule), 1); this.editor.changed({ rerender: true }) } }))
@@ -710,7 +710,7 @@ export class FlowPane {
       if (Array.isArray(v) || v === undefined) return
       ;(distinct[path] ||= new Set()).add(Core.text(v))
     }
-    for (const input of this.state.events) { walk(input.body, "body", 1); walk(input.headers, "headers", 1) }
+    for (const input of this.state.events) { walk(input.body, "body", 1); walk(input.headers, "headers", 1); walk(input.event.kind, "event.kind", 1) }
     // Few values make cases, and so does a field that names the kind of each event, however many kinds there are.
     const names = (path) => this.state.groups.every(({ topic, events }) => !topic || events.every((input) => topic.split(" · ").includes(Core.text(Core.read(input, path)))))
     const others = Object.keys(distinct).filter((path) => !hinted.includes(path) && distinct[path].size > 1 && (distinct[path].size <= 12 || names(path)))
@@ -886,14 +886,14 @@ export class FlowPane {
     return h("div", { class: "editor-menu-applied", "data-applied": f.fn }, args, iconButton("close", "Remove this format", { onclick: () => change(() => value.fns.splice(j, 1)) }))
   }
 
-  // URL fields near a pill: its siblings first, then the rest, html_url before url.
+  // URL fields near a pill: its siblings first, then the rest, those for a person before url.
   urlCandidates(path, ctx) {
     const event = this.sampleEvent(ctx) || this.editor.selectedEvent()
     if (!event) return []
     const root = ctx.item ? ctx.scope(event) : event
     const all = fieldsOf(root).filter((row) => typeof row.value === "string" && /^https?:\/\//.test(row.value)).map((row) => row.path)
     const parent = Core.segments(path).slice(0, -1).join(".")
-    const rank = (p) => (Core.segments(p).slice(0, -1).join(".") === parent ? 0 : 2) + (/html_url$/.test(p) ? 0 : /(^|\.)url$/.test(p) ? 0.5 : 1)
+    const rank = (p) => (Core.segments(p).slice(0, -1).join(".") === parent ? 0 : 2) + (/html_url$|^event\.link$/.test(p) ? 0 : /(^|\.)url$/.test(p) ? 0.5 : 1)
     return all.sort((a, b) => rank(a) - rank(b) || a.length - b.length)
   }
 

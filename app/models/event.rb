@@ -84,7 +84,7 @@ class Event < ApplicationRecord
     def envelope_around_body
       {
         headers: headers.transform_keys(&:downcase),
-        event: { id:, url:, received_at: (refused_at || created_at).utc.iso8601(3) },
+        event: { id:, url:, received_at: (refused_at || created_at).utc.iso8601(3), kind: topic, what:, link: link || url },
         source: { name: source.name }
       }
     end

@@ -107,12 +107,25 @@ class FirstRunTest < ActiveSupport::TestCase
     source = Source.create!(name: "GitHub")
     connection = connect(source)
 
-    { queued: false, retrying: true, failed: true, skipped: true }.each do |outcome, stuck|
+    { queued: false, retrying: true, failed: true }.each do |outcome, stuck|
       event = receive_event(source, { connection => outcome })
 
       first_run = FirstRun.new
       assert_equal [ :message, stuck, event, connection ], [ first_run.step, first_run.stuck?, first_run.event, first_run.connection ], outcome
     end
+  end
+
+  test "an event that the flow leaves out is the first message only when it leaves out all of them" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    ping, run = { "ping" => {}, "workflow_run" => { action: "requested" } }.map { |event, body| source.receive(Webhook.new(headers: { "x-github-event" => event }, body: body.to_json)) }
+    connection = connect(source).tap { it.update!(transform: Transform.starter("slack", "github")) }
+    assert_equal [ :message, ping, nil ], FirstRun.new.then { [ it.step, it.event, it.delivery ] }
+
+    skipped = run.deliveries.create!(connection:, status: :skipped)
+    assert_equal [ :message, ping, nil ], FirstRun.new.then { [ it.step, it.event, it.delivery ] }
+
+    ping.delete
+    assert_equal [ :message, run, skipped, true ], FirstRun.new.then { [ it.step, it.event, it.delivery, it.stuck? ] }
   end
 
   test "before a delivery, it is about the newest event of the connection's source" do

@@ -632,28 +632,28 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit new_connection_path
     select "deploys", from: "Destination"
     select "github", from: "Source"
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font · acme/rd-site"
     click_on "JavaScript"
     assert_text "This flow became code."
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font · acme/rd-site"
 
     # Code that nobody changed follows the flow to another kind of destination.
     select "billing", from: "Destination"
-    assert_field "JavaScript", with: /\Areturn \{ body: `/
+    assert_field "JavaScript", with: /^return \{ body: `/
     select "deploys", from: "Destination"
-    assert_field "JavaScript", with: /\Areturn \{ text: `/
+    assert_field "JavaScript", with: /^return \{ text: `/
 
     fill_in "JavaScript", with: "return { text: 'Mine' }"
     assert_selector ".output-message-body", text: "Mine"
     click_on "Back to the flow"
-    assert_selector ".output-message-body", text: "pull_request by mina"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font"
     click_on "JavaScript"
     assert_field "JavaScript", with: "return { text: 'Mine' }"
 
     click_on "Visual"
     all(".flow-gap").last.send_keys("!")
     click_on "JavaScript"
-    assert_field "JavaScript", with: /full_name\)\}!`/
+    assert_field "JavaScript", with: /full_name, "the whole organization"\)\)\}!`/
   end
 
   test "each kind of destination gives back what the user made for it" do
@@ -813,7 +813,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_text "Updating…"
 
     click_on "Visual"
-    assert_selector ".output-message-body", text: "New event from github"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font · github"
     click_on "JavaScript"
     execute_script "window.fetch = window.asked"
     fill_in "JavaScript", with: "return { text: 'Third' }"
@@ -832,14 +832,15 @@ class ConnectionsTest < ApplicationSystemTestCase
     select "github", from: "Source"
     assert_events
     assert_selector ".output-status", text: "Send · pull_request · closed ##{newest.id}"
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font · acme/rd-site"
 
     # A Route takes the starter's Send into Everything else, and gives it back when it goes. Without it, other events are skipped.
+    within(".flow-filter") { click_on "Delete this step" }
     click_on "Add a step here", match: :first
     click_on "Route"
     within(".flow-route") { click_on "Delete this step" }
     assert_no_selector ".flow-route"
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font · acme/rd-site"
     click_on "Add a step here", match: :first
     click_on "Route"
     within(".flow-otherwise") { click_on "Delete this step" }
@@ -1390,8 +1391,8 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     fill_in "at most", with: "2"
     assert_selector ".output-message-body", exact_text: "Round prices\nSell out\n…and 10 more"
-    fill_in "at most", with: "0"
-    assert_selector ".flow-send .field-error", text: "takes a whole number from 1"
+    find_field("at most").send_keys :backspace, "-"
+    assert_selector ".flow-send .field-error", text: "has to be a whole number, 1 or more"
     find_field("at most").send_keys :backspace
     assert_selector ".output-message-body", exact_text: [ "Round prices", "Sell out", *(3..12).map { "Commit #{it}" } ].join("\n")
   end
@@ -1424,7 +1425,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body a[href='#{sender[:html_url]}']", exact_text: "mina"
     find("[aria-label=URL]").select "sender.url"
     assert_selector ".output-message-body a[href='#{sender[:url]}']", exact_text: "mina"
-    assert_equal [ "sender.url", %w[ sender.html_url sender.url event.url ] ], find("[aria-label=URL]").then { |url| [ url.find("option:checked").text, url.all("option").map(&:text) ] }
+    assert_equal [ "sender.url", %w[ sender.html_url sender.url event.link event.url ] ], find("[aria-label=URL]").then { |url| [ url.find("option:checked").text, url.all("option").map(&:text) ] }
     find("[aria-label='Link text']").set "the sender"
     assert_selector ".output-message-body a[href='#{sender[:url]}']", exact_text: "the sender"
   end
@@ -1790,10 +1791,10 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     select "deploys", from: "Destination"
     assert_no_selector ".field-error"
-    assert_selector ".output-message-body", text: "pull_request by mina"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font"
     click_on "Create connection"
     assert_text "github is connected to deploys"
-    assert_equal %w[ filter send ], Connection.sole.transform["steps"].pluck("type")
+    assert_equal %w[ filter filter send ], Connection.sole.transform["steps"].pluck("type")
   end
 
   test "a transform far over its limit gets the words of the server, and stays in the editor" do
@@ -1945,8 +1946,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     alarm, push = receive_alarm, events(:push)
     sign_in_as users(:one)
 
-    { { "Destination" => "ops" } => [ alarm, "Disk full: db-1 has 2 GB left" ], { "Source" => "github" } => [ push, "New event from *github*: <#{push.url}|View>" ],
-      { "Source" => "github", "Destination" => "ops" } => [ push, "New event from <b>github</b>: <a href=\"#{push.url}\">View</a>" ] }.each do |picks, (event, text)|
+    { { "Destination" => "ops" } => [ alarm, "<a href=\"#{alarm.url}\">Disk full: db-1 has 2 GB left</a> · shop" ], { "Source" => "github" } => [ push, "<#{push.url}|octocat pushed to main> · github" ],
+      { "Source" => "github", "Destination" => "ops" } => [ push, "<a href=\"#{push.url}\">octocat pushed to main</a> · github" ] }.each do |picks, (event, text)|
       with_events_held do
         visit new_connection_path(source_id: sources(:shop), destination_id: destinations(:deploys))
         assert_text "Loading the recent events…"
@@ -2002,11 +2003,11 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit new_connection_path(source_id: sources(:shop))
     assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left"
     select "github", from: "Source"
-    assert_selector ".output-message-body", text: /\Apush by/
+    assert_selector ".output-message-body", text: /\Aoctocat pushed to main/
     all(".flow-gap").last.send_keys("!")
     select "shop", from: "Source"
-    assert_selector ".output-status", text: "Send · Disk full"
-    assert_selector ".output-message-body", text: /\A\s*by\s+in !\z/
+    assert_selector ".output-status", text: "Skip · Disk full"
+    assert_selector ".flow-gap", exact_text: "!"
   end
 
   test "a phone shows one pane at a time" do
@@ -2242,8 +2243,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     def record_events
       Event.delete_all
       EVENTS.each do |event|
-        headers, body = event["headers"], event["body"].to_json
-        sources(:github).events.create!(headers:, body:, topic: Source::Kind.find("github").topic(Webhook.new(headers:, body:)), created_at: event["event"]["received_at"])
+        webhook, kind = Webhook.new(headers: event["headers"], body: event["body"].to_json), Source::Kind.find("github")
+        sources(:github).events.create!(headers: webhook.headers, body: webhook.body, topic: kind.topic(webhook), **kind.tells(webhook), created_at: event["event"]["received_at"])
       end
     end
 

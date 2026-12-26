@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_145015) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_153443) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -176,6 +176,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_145015) do
     t.bigint "old_secret_id"
     t.bigint "pasted_by_id"
     t.string "topic"
+    t.text "what"
+    t.text "link"
     t.index ["created_at"], name: "index_events_on_created_at"
     t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "(old_secret_id IS NOT NULL)"
     t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "(old_url_id IS NOT NULL)"

@@ -14,11 +14,11 @@ class DeliveryTest < ActionDispatch::IntegrationTest
   test "a webhook arrives in Slack" do
     connect_with Transform.starter("slack")
 
-    receive
+    receive({ type: "order.paid", timestamp: "2026-12-27T09:30:00Z", data: { id: "ord_1042", name: "Order 1042" } })
 
     assert_empty @slack.messages
     run_due_jobs
-    assert_equal [ "New event from *github*: <http://example.com/events/#{Event.last.id}|View>" ], texts_sent_to(@slack)
+    assert_equal [ "<http://example.com/events/#{Event.last.id}|order.paid: Order 1042> · github" ], texts_sent_to(@slack)
     assert Delivery.sole.delivered?
   end
 
