@@ -56,9 +56,9 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a preview says that the end of a message is cut" do
-    preview destinations(:deploys), { mode: "javascript", code: "return { text: 'a'.repeat(40_001) }" }
+    preview destinations(:deploys), { mode: "javascript", code: "return { text: 'a'.repeat(4_001) }" }
 
-    assert_equal "Slack takes at most 40,000 characters, so the end is cut. The whole message has 40,001.", response.parsed_body["results"].last["cut"]
+    assert_equal "Slack takes at most 4,000 characters in one message, so the end is cut. The whole message has 4,001.", response.parsed_body["results"].last["cut"]
   end
 
   test "the preview of a mail has its sender, also while mail is off" do

@@ -213,9 +213,9 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
   # ---------- limits ----------
 
-  LIMITS = { "slack" => 40_000, "discord" => 2000, "telegram" => 4096, "google_chat" => 32_000, "mattermost" => 16_383 }
+  LIMITS = { "slack" => 4000, "discord" => 2000, "telegram" => 4096, "google_chat" => 32_000, "mattermost" => 16_383 }
 
-  { "slack" => "Slack takes at most 40,000 characters", "discord" => "Discord takes at most 2,000 characters", "telegram" => "Telegram takes at most 4,096 characters", "google_chat" => "Google Chat takes at most 32,000 bytes",
+  { "slack" => "Slack takes at most 4,000 characters in one message", "discord" => "Discord takes at most 2,000 characters", "telegram" => "Telegram takes at most 4,096 characters", "google_chat" => "Google Chat takes at most 32,000 bytes",
     "mattermost" => "Mattermost takes at most 16,383 characters" }.each do |kind, words|
     test "#{words}, and the end of a longer message is cut" do
       most = LIMITS[kind]
@@ -244,8 +244,9 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_includes 31_900..32_000, text_of(send_to("google_chat", sending(lines), event)).bytesize
   end
 
-  test "Telegram counts what a reader sees, not its markup" do
+  test "Telegram counts what a reader sees, not its markup, and for Slack the markup counts" do
     assert_nil send_to("telegram", sending(value("body.text")), envelope("text" => "&" * 4096)).cut
+    assert_equal "#{"&amp;" * 799}…", text_of(send_to("slack", sending(value("body.text")), envelope("text" => "&" * 801)))
   end
 
   # What is left of each of these as the room for it grows. Whom the rest mentions is still told, behind the "…".

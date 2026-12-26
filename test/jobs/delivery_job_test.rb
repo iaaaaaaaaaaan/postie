@@ -169,15 +169,17 @@ class DeliveryJobTest < ActiveJob::TestCase
   end
 
   test "a delivery keeps its newest 12 tries, and 16 KB of each body" do
-    slack = start_slack { [ 429, { "retry-after" => "2" }, [ "✓✗" * 10_000 ] ] }
-    delivery = deliver_to "#{slack.url}/services/deploys", transform: sending("←→" * 10_000)
+    site = start_endpoint { [ 429, { "retry-after" => "2" }, [ "✓✗" * 10_000 ] ] }
+    connection = Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
+    perform_enqueued_jobs(at: Time.current) { sources(:github).events.create!(headers: {}, body: { text: "←→" * 10_000 }.to_json) }
+    delivery = connection.deliveries.sole
 
     14.times do
       travel 2.seconds
       run_due_jobs
     end
 
-    assert_equal 15, slack.messages.size
+    assert_equal 15, site.requests.size
     assert_equal (3..14).map { delivery.created_at + (2 * it).seconds }, delivery.attempts.map(&:sent_at)
     delivery.attempts.each do |attempt|
       assert_match(/\A{"text":"(←→)+←?\n\[postie kept only the first 16 KB\.\]\z/, attempt.request_body)

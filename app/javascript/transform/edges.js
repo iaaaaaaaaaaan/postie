@@ -250,9 +250,8 @@
     },
     helpers: slackHelpers,
 
-    // Slack itself cuts a text after 40,000 characters, wherever that is. It makes several messages of one with more than
-    // about 4,000, and a bundle stays one. https://docs.slack.dev/reference/methods/chat.postMessage#truncating
-    most: 40_000,
+    // Slack makes several messages of a text with more than about 4,000 characters, where code and styles break, and drops the
+    // end of a very long one without a word. https://docs.slack.dev/reference/methods/chat.postMessage#truncating
     bundle: {
       most: 4000,
       message(pieces) {
@@ -269,8 +268,8 @@
       const string = text(output.text), whole = string.length <= 2 * MOST
       const out = (whole ? string : slackStart(string, nonce)).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
       if (out.trim() === "") return { error: "Slack needs text, and the text is empty." }
-      const size = whole ? out.length : Infinity
-      return size > slack.most ? shortened(slack.read(out), slack.bundle.message, slack, size) : { payload: { text: out } }
+      const size = whole ? out.length : Infinity, { most, message } = slack.bundle
+      return size > most ? shortened(slack.read(out), message, { title: "Slack", most, unit: "characters in one message" }, size) : { payload: { text: out } }
     },
 
     // Its markup as a reader would see it, in pieces the editor turns into elements:
