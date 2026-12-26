@@ -6,7 +6,7 @@ class Destination::FaultTest < ActiveSupport::TestCase
 
   {
     "Http" => [ [ 401, "", :credential ], [ 403, "", :credential ], [ 407, "", :credential ], [ 400, "", :message ], [ 413, "", :message ], [ 422, "", :message ], [ 404, "", :setup ], [ 410, "", :setup ], [ 302, "", :setup ], [ nil, nil, :setup ] ],
-    "Slack" => [ [ 404, "no_service", :setup ], [ 400, "invalid_blocks", :message ], [ 403, "invalid_token", :credential ] ],
+    "Slack" => [ [ 404, "no_service", :setup ], [ 400, "invalid_blocks", :message ], [ 403, "invalid_token", :credential ], [ 403, "action_prohibited", :setup ], [ 400, "channel_not_found", :setup ] ],
     "Discord" => [ [ 400, '{"code":220001}', :setup ], [ 400, '{"code":50035}', :message ], [ 404, '{"code":10015}', :setup ] ],
     "GoogleChat" => [ [ 403, "{}", :setup ], [ 401, "{}", :credential ], [ 400, "{}", :message ] ],
     "Telegram" => [ [ 401, "{}", :credential ], [ 404, "{}", :credential ], [ 403, "{}", :setup ], [ 400, '{"description":"Bad Request: chat not found"}', :setup ], [ 400, '{"parameters":{"migrate_to_chat_id":-100}}', :setup ], [ 400, '{"description":"Bad Request: message is too long"}', :message ] ],

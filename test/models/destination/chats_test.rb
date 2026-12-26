@@ -156,6 +156,17 @@ class Destination::ChatsTest < ActiveSupport::TestCase
   # ---------- the answer ----------
 
   {
+    "Slack" => {
+      [ 404, "no_service" ] => "Slack answered 404 Not Found. Nothing is at this URL. Someone removed the webhook, or a part of the URL is wrong. Open your app at api.slack.com/apps. Under Incoming Webhooks, copy the URL again or add a new webhook. Then paste the URL here.",
+      [ 403, "invalid_token" ] => "Slack answered 403 Forbidden. The last part of this URL is wrong or does not work any more. Open your app at api.slack.com/apps. Under Incoming Webhooks, copy the URL again or add a new webhook. Then paste the URL here.",
+      [ 302, "" ] => "Slack answered 302 Found. This URL is not complete. Open your app at api.slack.com/apps. Under Incoming Webhooks, copy the URL again or add a new webhook. Then paste the URL here.",
+      [ 410, "channel_is_archived" ] => "Slack answered 410 Gone. The channel of this webhook is archived. Unarchive the channel in Slack, or add a webhook for another channel at api.slack.com/apps and paste its URL here.",
+      [ 404, "channel_not_found" ] => "Slack answered 404 Not Found. The channel of this webhook does not exist any more. Add a webhook for another channel at api.slack.com/apps and paste its URL here.",
+      [ 403, "posting_to_general_channel_denied" ] => "Slack answered 403 Forbidden. The person who made this webhook is not allowed to post in this channel. Ask an admin of your Slack workspace, or add a webhook for another channel at api.slack.com/apps and paste its URL here.",
+      [ 403, "action_prohibited" ] => "Slack answered 403 Forbidden. An admin of your Slack workspace does not allow this webhook to post. Ask the admin to allow it.",
+      [ 403, "team_disabled" ] => "Slack answered 403 Forbidden. This Slack workspace is not active any more. Use a webhook from another workspace.",
+      [ 400, "invalid_payload" ] => "Slack answered 400 Bad Request. It does not take this message."
+    },
     "Discord" => {
       [ 404, '{"message":"Unknown Webhook","code":10015}' ] => "Discord answered 404 Not Found. Someone deleted this webhook or its channel. Make a new webhook.",
       [ 400, '{"message":"…","code":220001}' ] => "Discord answered 400 Bad Request. This webhook posts to a forum. Add ?thread_id= and the ID of one of its posts to the URL.",
