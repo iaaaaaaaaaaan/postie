@@ -214,7 +214,7 @@ class ChatsTest < ApplicationSystemTestCase
     assert_no_selector ".flow-token"
     select "deploys", from: "Destination"
     assert_selector ".flow-token", text: "@here"
-    assert_no_selector ".editor-notice", text: "no @here"
+    assert_no_selector ".editor-notice", text: "no @here", wait: 0 # It goes by itself.
 
     click_on "JavaScript"
     select "alerts", from: "Destination"

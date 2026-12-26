@@ -695,7 +695,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_selector ".output-message-body"
     select "deploys", from: "Destination"
     assert_selector ".output-message-body", exact_text: message
-    assert_no_text "This is the transform you had"
+    assert_no_text "This is the transform you had", wait: 0 # A notice goes by itself.
 
     select "billing", from: "Destination"
     all(".flow-gap").last.send_keys(" for billing")
@@ -1215,7 +1215,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys [ command_key, "a" ]
     assert_not_equal plain, background_of(".flow-send .flow-text")
     send_keys "N"
-    assert_equal [ [ "N" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "N" ], 0 ], [ message_texts, message_pills.size ]
     assert_equal plain, background_of(".flow-send .flow-text")
     row = find(".flow-send .flow-text")
     row.click(x: row.evaluate_script("this.clientWidth") / 2 - 8, y: row.evaluate_script("this.clientHeight") / 2 - 8)
@@ -1230,7 +1230,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal [ "N" ], message_texts
     # All is selected again after an undo, as in any text.
     send_keys [ command_key, "z" ], "M"
-    assert_equal [ [ "M" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "M" ], 0 ], [ message_texts, message_pills.size ]
     send_keys [ command_key, "z" ]
     assert_selector ".flow-send .flow-pill", count: 2
 
@@ -1264,7 +1264,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_equal [ "A ", "N" ], message_texts
     # The new field ended the undo.
     click_on "Back to your draft"
-    assert_equal [ [ "Push by " ], 1 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "Push by " ], 1 ], [ message_texts, message_pills.size ]
 
     all(".flow-gap").last.click
     send_keys [ command_key, "a" ], :enter, "New"
@@ -1274,15 +1274,15 @@ class ConnectionsTest < ApplicationSystemTestCase
     send_keys :backspace
     assert_equal [], message_texts
     send_keys [ command_key, "z" ]
-    assert_equal [ [ "\nNew" ], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [ "\nNew" ], 0 ], [ message_texts, message_pills.size ]
     send_keys [ command_key, :shift, "z" ]
-    assert_equal [ [], 0 ], [ message_texts, all(".flow-send .flow-pill").size ]
+    assert_equal [ [], 0 ], [ message_texts, message_pills.size ]
   end
 
   test "an undo tells the old message from the new one when the user typed the same in both" do
     record_events
     connection = connect_github(sending("Push by ", { path: "body.sender.login" }))
-    message = -> { [ message_texts, all(".flow-send .flow-pill").size ] }
+    message = -> { [ message_texts, message_pills.size ] }
     back, again = [ command_key, "z" ], [ command_key, :shift, "z" ]
     sign_in_as users(:one)
 
@@ -1404,6 +1404,72 @@ class ConnectionsTest < ApplicationSystemTestCase
     before, after = message_texts
     assert_match(/\ATitle\na{5,11}\z/, before)
     assert_match(/\Aa{5,11}\nend\z/, after)
+  end
+
+  test "a person writes a line for each item of a list, and shapes what stands in it" do
+    commits = [ { id: "6dcb09b5b57875f3", author: { username: "mina" } }, { id: "a1b2c3d4e5f60718", author: {} } ]
+    sources(:github).events.create!(headers: {}, body: { commits: }.to_json)
+    connection = connect_github(sending("Pushed", { path: "body.commits" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-pill", text: "2 items").click
+    find(".menu-item", text: "For each item, one line").click
+    click_on "+ Item field"
+    find(".menu-item[data-field=id]").click
+    send_keys " by "
+    click_on "+ Item field"
+    find(".menu-item[data-field='author.username']").click
+    assert_selector ".output-message-body", exact_text: "Pushed\n6dcb09b5b57875f3 by mina\na1b2c3d4e5f60718 by "
+
+    find("[aria-label='Between lines']").select "comma"
+    { "6dcb09b5b57875f3" => [ "First 7 characters", "Characters", 4 ], "mina" => [ "If empty, use…", "Text if empty", "someone" ] }.each do |value, (format, setting, to)|
+      find(".flow-pill", text: value).click
+      find(".menu-item", text: format).click
+      find("[aria-label='#{setting}']").set to
+      send_keys :escape
+    end
+    assert_selector ".output-message-body", exact_text: "Pushed\n6dcb by mina, a1b2 by someone"
+  end
+
+  test "a person makes a field a link, and changes where it leads and what it says" do
+    sender = { login: "mina", url: "https://api.example.com/users/mina", html_url: "https://example.com/mina" }
+    sources(:github).events.create!(headers: {}, body: { sender: }.to_json)
+    connection = connect_github(sending({ path: "body.sender.login" }))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find(".flow-pill", text: "mina").click
+    find(".menu-item", text: "Link to sender.html_url").click
+    assert_selector ".output-message-body a[href='#{sender[:html_url]}']", exact_text: "mina"
+    find("[aria-label=URL]").select "sender.url"
+    assert_selector ".output-message-body a[href='#{sender[:url]}']", exact_text: "mina"
+    assert_equal [ "sender.url", %w[ sender.html_url sender.url event.url ] ], find("[aria-label=URL]").then { |url| [ url.find("option:checked").text, url.all("option").map(&:text) ] }
+    find("[aria-label='Link text']").set "the sender"
+    assert_selector ".output-message-body a[href='#{sender[:url]}']", exact_text: "the sender"
+  end
+
+  test "a person builds a case and its message by dragging fields, and takes one away again" do
+    route = { mode: "visual", steps: [ { id: "s1", type: "route", cases: [ { id: "c1", label: "", match: "all", rules: [], steps: [] } ], otherwise: [] } ] }
+    connection = connect_github(route)
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("button[aria-label='Expand body.pusher']").click
+    find(".tree-key", exact_text: "ref").drag_to find(".flow-case", text: "No rules yet")
+    assert_selector ".output-status", text: "The Case 1 case took this event and has no Send"
+    find("[aria-label='Case name']").set "Main"
+    assert_selector ".output-status", text: "The Main case took this event and has no Send"
+
+    within(".flow-branch:not(.flow-otherwise)") { click_on "Add a step here" }
+    click_on "Send to Slack"
+    find(".tree-key", exact_text: "ref").drag_to find(".flow-send .flow-text")
+    all(".flow-send .flow-gap").last.send_keys " moved"
+    find(".tree-key", exact_text: "name").drag_to find(".flow-send .flow-pill")
+    assert_selector ".output-message-body", text: %r{\A(octocat|refs/heads/main){2} moved\z}
+    find(".flow-send .flow-pill", text: "refs/heads/main").click
+    click_on "Remove this pill"
+    assert_selector ".output-message-body", exact_text: "octocat moved"
   end
 
   test "a new word goes on the line of the one that the user took away" do
@@ -1803,11 +1869,28 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_no_text "Webhook URL"
       assert_no_selector "code"
     end
+    within("#editor-output") { assert_text "postie could not load the recent events" }
     select "github", from: "Source"
 
     assert_events
     assert_selector ".output-status", text: "Send · pull_request"
     assert_no_text "postie could not load the recent events"
+  end
+
+  test "a person tries the flow on an event that is older than those that Input starts with" do
+    oldest, * = Array.new(5) { sources(:github).receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}")) }
+    connection = connect_github(sending("Pushed"))
+    sign_in_as users(:one)
+
+    stub_const(Source::Examples, :RECENT, 1) do
+      visit edit_connection_path(connection)
+      assert_selector ".editor-event[data-event]", count: 4
+      click_on "Show older"
+      assert_selector ".editor-event[data-event]", count: 6
+      find(".editor-event[data-event='#{oldest.id}']").click
+      assert_selector ".output-status", text: "Send · push ##{oldest.id}"
+      assert_no_button "Show older"
+    end
   end
 
   test "the list of events shows the time of the viewer, with the date of an earlier day and the year of an earlier one, and breaks no name" do
@@ -1838,6 +1921,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit new_connection_path
     select "shop", from: "Source"
     assert_text "No events yet"
+    assert_selector "figcaption", text: "Webhook URL"
     assert_selector "code", text: "/hooks/#{sources(:shop).token}"
     click_on "Fields"
     assert_selector ".flow-pill", text: "source.name"
@@ -1907,6 +1991,17 @@ class ConnectionsTest < ApplicationSystemTestCase
       Transform.run(connection.transform, event.envelope, connection.destination.kind) => Transform::Sent(payload:)
       assert_equal [ event.source.name, text ], [ connection.source.name, payload["text"] ]
     end
+  end
+
+  test "the first message is one that the chosen kind of destination takes" do
+    forward(url: "https://api.example.com/hooks")
+    sign_in_as users(:one)
+
+    visit new_connection_path(source_id: sources(:github), destination_id: destinations(:deploys))
+    assert_selector ".output-message-body", text: "push"
+    select "billing", from: "Destination"
+    assert_selector ".output-body", text: '"name": "octocat"'
+    assert_equal events(:push).payload, JSON.parse(find(".output-body").text)
   end
 
   test "the first message keeps what the person types while the recent events load" do
@@ -2300,6 +2395,9 @@ class ConnectionsTest < ApplicationSystemTestCase
     def message_texts
       JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 0, "fields", "text").filter_map { it["text"] }
     end
+
+    # A message can have no fields, so this does not wait for one.
+    def message_pills = all(".flow-send .flow-pill", wait: 0)
 
     def scroll_flow(to)
       execute_script "document.querySelector('.flow').scrollTop = arguments[0]", to

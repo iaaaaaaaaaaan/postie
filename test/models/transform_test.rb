@@ -10,7 +10,7 @@ class TransformTest < ActiveSupport::TestCase
     def value(path, *fns) = { t: "value", value: { path:, fns: } }
     def each(path, *parts) = { t: "each", list: { path:, fns: [] }, sep: "\n", parts: }
     def send_flow(*parts) = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: parts } } ] }
-    def filter_flow(op:, right: "a") = { mode: "visual", steps: [ { id: "s1", type: "filter", match: "all", rules: [ { value: { path: "body.text", fns: [] }, op:, right: } ] } ] }
+    def filter_flow(op:, right: "a") = { mode: "visual", steps: [ { id: "s1", type: "filter", match: "all", rules: [ { value: { path: "body.text", fns: [] }, op:, right: }.compact ] } ] }
 
     # A case takes every event with a text other than "a", unless its op says otherwise.
     def route_flow(*cases)
@@ -114,10 +114,11 @@ class TransformTest < ActiveSupport::TestCase
     assert_equal sent("<!here> &lt;!channel&gt; &amp; &lt;https://example.com|View&gt; *bold*"), run_flow(flow, envelope)
   end
 
-  test "a body that is not an object, and a value that is missing" do
+  test "a body that is not an object, and a value that is missing or empty" do
     assert_equal sent("[1,2]"), run_flow(send_flow(value("body")), envelope.merge(body: [ 1, 2 ]))
     assert_equal sent("a"), run_flow(send_flow(value("body")), envelope.merge(body: "a"))
     assert_equal sent("ab"), run_flow(send_flow(text("a"), value("body.missing.value"), text("b")), envelope)
+    assert_equal sent("a-b"), run_flow(send_flow(text("a"), value("body.text", { fn: "fallback", value: "-" }), text("b")), envelope(text: ""))
   end
 
   test "a marker made by a webhook stays text, even with the nonce of an earlier run" do
@@ -131,6 +132,34 @@ class TransformTest < ActiveSupport::TestCase
 
   test "First characters counts characters, so it never cuts an emoji in half" do
     assert_equal sent("Ship 🎉"), run_flow(send_flow(value("body.text", { fn: "first", n: 6 })), envelope(text: "Ship 🎉 release"))
+  end
+
+  # Each check of a rule, with values that pass it and values that do not.
+  {
+    [ "is", "7" ] => [ [ 7, "7" ], [ 70, nil ] ],
+    [ "is not", "7" ] => [ [ 70, nil, :missing ], [ 7, "7" ] ],
+    [ "is one of", [ "ada", "a, b" ] ] => [ [ "ada", "a, b" ], [ "a", nil ] ],
+    [ "is one of", "ada, 7" ] => [ [ "ada", 7 ], [ "ada, 7", nil ] ],
+    [ "contains", "da" ] => [ [ "Idaho", [ "ada", "da" ] ], [ "IDA", [ "ada" ], nil ] ],
+    [ "starts with", "ad" ] => [ [ "ada" ], [ "mad", nil ] ],
+    [ "ends with", "da" ] => [ [ "ada" ], [ "dad", nil ] ],
+    [ "greater than", "6" ] => [ [ 7, "10" ], [ 6, "ada", :missing ] ],
+    [ "less than", "7" ] => [ [ 6, "-10" ], [ 7, "ada", :missing ] ],
+    "is empty" => [ [ nil, :missing, "", [], {} ], [ 0, false, "ada", [ nil ], { id: nil } ] ],
+    "is not empty" => [ [ 0, false, "ada", [ nil ], { id: nil } ], [ nil, :missing, "", [], {} ] ],
+    "is true" => [ [ true ], [ false, "true", 1, :missing ] ],
+    "is false" => [ [ false ], [ true, 0, "", :missing ] ]
+  }.each do |(op, right), (passing, stopped)|
+    test "a rule that a value #{[ op, right&.inspect ].compact.join(" ")}" do
+      flow = { mode: "visual", steps: [ *filter_flow(op:, right:)[:steps], { id: "s2", type: "send", fields: { text: [ text("Hi") ] } } ] }
+
+      assert_equal passing, (passing + stopped).select { |value| run_flow(flow, envelope(value == :missing ? {} : { text: value })) == sent("Hi") }
+    end
+  end
+
+  test "a date without a time is the start of that day" do
+    assert_equal [ "2026-12-01 00:00 UTC", "2026-12-01", "10 days ago" ],
+      %w[ datetime date relative ].map { |style| run_flow(send_flow(value("body.due", { fn: "date", style: })), envelope(due: "2026-12-01")).payload["text"] }
   end
 
   test "only http and https values become links" do

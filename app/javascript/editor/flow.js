@@ -176,7 +176,7 @@ export class FlowPane {
     const kinds = (extra) => this.kindsNote(taking, (trace) => Object.values(trace.cases).includes(c.id), extra)
     const remove = iconButton("close", "Delete this case", { onclick: () => { route.cases.splice(route.cases.indexOf(c), 1); this.editor.changed({ rerender: true }) } })
     const label = textField({ class: "flow-case-name", value: c.label || "", placeholder: `Case ${k + 1}`, "aria-label": "Case name",
-      oninput: (e) => { c.label = e.target.value; this.editor.save() } })
+      oninput: (e) => { c.label = e.target.value; this.editor.changed() } })
     const box = h("div", { class: "surface flow-node flow-case", "data-step": c.id, "data-drop": "rules" },
       h("div", { class: "flow-head" }, tag(k ? "Else if" : "If"), label, this.matchSelect(c), kinds("flow-beside"), this.headTools(this.addRuleButton(c, "flow-beside"), remove)),
       c.rules.length ? this.rules(c) : h("p", { class: "note", text: "No rules yet, so this case takes no event. Add a rule, or drop a field from Input here." }),

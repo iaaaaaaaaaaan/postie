@@ -678,6 +678,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a line of an event that waits while its connection moved says how it goes at the new place" do
+    freeze_time
     connection = Connection.create!(source: @github, destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
     receive_event(@github, { connection => :retrying })
     connection.update!(destination: destinations(:deploys), transform: sending("Paid"))
