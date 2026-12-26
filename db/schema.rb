@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_143249) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_145015) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -170,7 +170,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_143249) do
     t.datetime "answered_at"
     t.string "read_as", default: "json", null: false
     t.text "raw_body"
-    t.integer "answer_status", default: 202, null: false
     t.bigint "repeat_of_id"
     t.datetime "sent_anyway_at"
     t.bigint "old_url_id"
@@ -228,7 +227,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_143249) do
     t.binary "body"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.text "url"
     t.bigint "old_url_id"
     t.string "check_of"
     t.index ["source_id"], name: "index_refused_requests_on_source_id"

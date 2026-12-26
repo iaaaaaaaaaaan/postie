@@ -17,7 +17,7 @@ class TransformLoggingTest < ActionDispatch::IntegrationTest
       get connection_version_path(connection, connection.versions.last), as: :json
       assert_includes response.body, "a-secret"
 
-      stream_to(sources(:github), :github, 60, random: Random.new(1)) { |payload, n| n < 50 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+      stream_to(sources(:github), 60, random: Random.new(1)) { |payload, n| n < 50 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
       Shape.judge
       assert connection.lost_fields.any?
     end

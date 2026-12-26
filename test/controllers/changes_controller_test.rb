@@ -48,13 +48,13 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     {
       -> { } => "added the user Mina Park Email address mina@example.com",
       -> { Destination::Http.create!(name: "ledger", url: "https://api.example.com/in", sign_in: "none") } => "added the destination ledger HTTP endpoint at example.com",
-      -> { Source.create!(name: "Stripe", kind: "stripe") } => "added the source Stripe",
-      -> { @source.update!(kind: "stripe") } => "changed the kind of github GitHub Stripe",
-      -> { @source.update!(kind: "github", name: "GitHub main") } => "changed the kind of GitHub main Name github GitHub main Kind Stripe GitHub",
+      -> { Source.create!(name: "Amazon SNS", kind: "sns") } => "added the source Amazon SNS",
+      -> { @source.update!(kind: "sns") } => "changed the kind of github GitHub Amazon SNS",
+      -> { @source.update!(kind: "github", name: "GitHub main") } => "changed the kind of GitHub main Name github GitHub main Kind Amazon SNS GitHub",
       -> { connect(@source, @destination) } => "connected GitHub main to deploys",
-      -> { sources(:shop).update!(signature_check: "stripe") } => "turned on signature checks for shop Stripe",
-      -> { sources(:shop).paste_signing_secret("whsec_1") } => "saved the signing secret of shop",
-      -> { sources(:shop).update!(signature_check: nil) } => "turned off signature checks for shop Signature check Stripe none Signing secret removed",
+      -> { sources(:shop).update!(signature_check: "github") } => "turned on signature checks for shop Signature check GitHub Signing secret added",
+      -> { sources(:shop).paste_signing_secret("a secret") } => "replaced the signing secret of shop",
+      -> { sources(:shop).update!(signature_check: nil) } => "turned off signature checks for shop Signature check GitHub none Signing secret removed",
       -> { http.update!(token: "canary-2") } => "changed the setup of orders Token",
       -> { mail.update!(address: "dev@example.com") } => "changed the setup of On call To changed, at example.com",
       -> { http.update!(sign_in: "none", url: "https://api.example.com/in") } => "changed the setup of orders Endpoint URL changed, at example.com Sign in Bearer token No sign-in Token removed",
@@ -138,7 +138,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     @source.update!(name: "GitHub main")
     sources(:shop).update!(name: "Store")
     Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
-    Current.set(actor: "postie") { @source.update!(kind: "stripe") }
+    Current.set(actor: "postie") { @source.update!(kind: "sns") }
 
     { {} => 5, { by: users(:two).id } => 1, { by: "postie" } => 1, { by: "Okta" } => 0, { at: "source" } => 3, { at: "source:#{@source.id}" } => 3,
       { at: "destination:#{@destination.id}" } => 2, { at: connection.change_place } => 1, { at: "source", by: users(:one).id } => 2,
@@ -323,7 +323,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
   test "a person who lets in the first request of a source has set its kind, and one who lets in another one changed nothing" do
     source = Source.create!(name: Source::FIRST_NAME).tap { it.update_columns(kind: nil) }
-    2.times { source.refused_requests.create!(status: 401, reason: "Refused.", request_method: "POST", url: "http://www.example.com", query_string: "", headers: { "content-type" => "application/json", "x-github-event" => "push" }, size: 2, body: "{}", passes: true) }
+    2.times { source.refused_requests.create!(status: 401, reason: "Refused.", request_method: "POST", query_string: "", headers: { "content-type" => "application/json", "x-github-event" => "push" }, size: 2, body: "{}", passes: true) }
 
     assert_difference(-> { Change.count }, 1) { post source_admission_path(source) }
     assert_equal 2, source.events.count

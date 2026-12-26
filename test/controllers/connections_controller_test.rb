@@ -263,17 +263,19 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get new_connection_path(source_id: shop)
     assert_equal Transform.starter("slack"), transform_in_form, "shop has no event, so its message is for any"
 
-    { { object: "event", type: "invoice.paid", id: "evt_1" } => "Stripe invoice.paid · evt_1", { monitor: "api", status: "down" } => "api is down" }.each do |payload, text|
-      event = shop.receive(Webhook.new(body: payload.to_json))
+    push = Webhook.new(headers: { "x-github-event" => "push" }, body: { sender: { login: "octocat" }, repository: { full_name: "octocat/hello-world" } }.to_json)
+    notification = Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: { Subject: "Deploy finished", Message: "api is live" }.to_json)
+    { push => "push by octocat in octocat/hello-world", notification => "Deploy finished: api is live" }.each do |webhook, text|
+      event = shop.receive(webhook)
       get new_connection_path(source_id: shop)
       assert_equal text, first_message(event)
     end
 
     # The form shows the first source in place of one that is about to go.
-    event = Source.create!(name: "a first one").receive(Webhook.new(body: { object: "event", type: "refund.created", id: "evt_2" }.to_json))
+    event = Source.create!(name: "a first one").receive(push)
     shop.delete_later
     get new_connection_path(source_id: shop)
-    assert_equal "Stripe refund.created · evt_2", first_message(event)
+    assert_equal "push by octocat in octocat/hello-world", first_message(event)
   end
 
   test "new offers nothing that is about to be deleted, because a connection to it would be refused" do

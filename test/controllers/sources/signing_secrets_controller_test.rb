@@ -4,37 +4,37 @@ class Sources::SigningSecretsControllerTest < ActionDispatch::IntegrationTest
   setup do
     sign_in_as users(:one)
     @source = sources(:github)
-    @source.update!(signature_check: "stripe")
+    @source.update!(signature_check: "github")
   end
 
   test "update keeps the old secret working for a time" do
-    @source.paste_signing_secret("whsec_old")
+    old = @source.signing_secret
 
-    patch source_signing_secret_path(@source), params: { source: { signing_secret: "whsec_new" } }
+    patch source_signing_secret_path(@source), params: { source: { signing_secret: "new" } }
     assert_response :bad_request
 
-    patch source_signing_secret_path(@source), params: { source: { signing_secret: "whsec_new" }, keep: "day" }
+    patch source_signing_secret_path(@source), params: { source: { signing_secret: "new" }, keep: "day" }
     assert_equal "Saved the secret. The old one works for 1 day more.", flash[:notice]
-    assert_equal [ "whsec_new", "whsec_old" ], [ @source.reload.signing_secret, @source.retired_credentials.sole.signing_secret ]
+    assert_equal [ "new", old ], [ @source.reload.signing_secret, @source.retired_credentials.sole.signing_secret ]
   end
 
   test "create makes another secret in place of one that postie made" do
-    post source_signing_secret_path(@source), params: { keep: "none" }
-    assert_equal "postie did not make the secret of this source.", flash[:alert]
-
-    @source.update!(signature_check: "github")
     assert_changes -> { @source.reload.signing_secret } do
       post source_signing_secret_path(@source), params: { keep: "none" }
     end
     assert_redirected_to source_path(@source)
     assert_equal "Made a new secret. The old one stopped working.", flash[:notice]
     assert_empty @source.retired_credentials
+
+    @source.paste_signing_secret("a secret of the sender")
+    post source_signing_secret_path(@source), params: { keep: "none" }
+    assert_equal "postie did not make the secret of this source.", flash[:alert]
   end
 
   test "update without a check keeps no secret, and the source still opens" do
     @source.update!(signature_check: nil)
 
-    patch source_signing_secret_path(@source), params: { source: { signing_secret: "whsec_test" } }
+    patch source_signing_secret_path(@source), params: { source: { signing_secret: "a secret" }, keep: "none" }
 
     assert_redirected_to source_path(@source)
     assert_equal "Turn on a signature check first.", flash[:alert]
@@ -44,7 +44,7 @@ class Sources::SigningSecretsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update without a secret" do
-    patch source_signing_secret_path(@source), params: { source: { signing_secret: " " } }
+    patch source_signing_secret_path(@source), params: { source: { signing_secret: " " }, keep: "none" }
 
     assert_redirected_to source_path(@source)
     assert_equal "Paste the secret first.", flash[:alert]

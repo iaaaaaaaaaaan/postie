@@ -53,7 +53,7 @@ class FirstRunTest < ActiveSupport::TestCase
     source = Source.create!(name: "GitHub")
     receive_event(source, { connect(source, "eng") => :delivered }).deliveries.sole.update!(delivered_at: 1.day.ago)
     receive_event(source, { connect(source, "deploys") => :failed })
-    Source.create!(name: "Stripe")
+    Source.create!(name: "Shop")
 
     assert_predicate FirstRun.new, :over?
     assert_not_predicate FirstRun.new, :stuck?
@@ -116,9 +116,9 @@ class FirstRunTest < ActiveSupport::TestCase
   end
 
   test "before a delivery, it is about the newest event of the connection's source" do
-    github, stripe = Source.create!(name: "GitHub"), Source.create!(name: "Stripe")
+    github, shop = Source.create!(name: "GitHub"), Source.create!(name: "Shop")
     event = receive_event(github)
-    newest = receive_event(stripe)
+    newest = receive_event(shop)
     assert_equal newest, FirstRun.new.event
 
     connect(github)
@@ -126,9 +126,9 @@ class FirstRunTest < ActiveSupport::TestCase
   end
 
   test "a connection that goes while a page reads the first run stays what the page is about" do
-    github, stripe = Source.create!(name: "GitHub"), Source.create!(name: "Stripe")
+    github, shop = Source.create!(name: "GitHub"), Source.create!(name: "Shop")
     event = receive_event(github)
-    receive_event(stripe)
+    receive_event(shop)
     connection = connect(github)
 
     first_run = FirstRun.new

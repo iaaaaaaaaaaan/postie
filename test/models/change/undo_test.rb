@@ -18,9 +18,8 @@ class Change::UndoTest < ActiveSupport::TestCase
 
     {
       -> { @source.update!(name: "GitHub main") } => @source,
-      -> { @source.update!(kind: "stripe", name: "Stripe") } => @source,
+      -> { @source.update!(kind: "sns", name: "Amazon SNS") } => @source,
       -> { @source.update!(signature_check: "github") } => @source,
-      -> { @source.update!(signature_check: "stripe") } => @source,
       -> { @destination.update!(name: "releases") } => @destination,
       -> { http.update!(sign_in: "bearer", token: "canary") } => http,
       -> { http.update!(sign_in: "header", header_name: "x-api-key", header_value: "canary") } => http,
@@ -96,7 +95,7 @@ class Change::UndoTest < ActiveSupport::TestCase
     sqs = Destination::Sqs.create!(name: "queue", queue_url: "https://sqs.us-east-1.amazonaws.com/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "canary" * 5)
     mina = User.create!(email_address: "mina@example.com")
     fresh = Source.create!(name: "fresh").tap { it.update_columns(kind: nil) }.reload
-    checked = Source.create!(name: "checked", kind: "stripe", signature_check: "stripe").tap { it.paste_signing_secret("whsec_one") }
+    checked = Source.create!(name: "checked", kind: "github", signature_check: "github")
     secret = ->(label) { "postie never keeps a secret, so it cannot put the old one back (#{label})." }
     typed = ->(label) { "postie did not keep the old one, because it is long or can have a key in it (#{label})." }
 
@@ -108,8 +107,8 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { @source.replace_token } => "postie never keeps an old URL, because whoever has it can send events.",
       -> { @source.replace_token(keep: 1.hour) } => "postie never keeps an old URL, because whoever has it can send events.",
       -> { @source.retired_credentials.sole.destroy! } => "What stopped cannot work again.",
-      -> { fresh.update!(kind: "stripe") } => "Its next webhook would say again what sends to it.",
-      -> { checked.paste_signing_secret("whsec_two") } => secret["Signing secret"],
+      -> { fresh.update!(kind: "github") } => "Its next webhook would say again what sends to it.",
+      -> { checked.paste_signing_secret("a secret") } => secret["Signing secret"],
       -> { checked.update!(signature_check: nil) } => secret["Signing secret"],
       -> { @connection.update!(transform: sending("Another push")) } => "the log keeps no message, because its code can have a key in it. The page of the connection has the last #{Connection::History::KEPT} under History.",
       -> { @destination.update!(webhook_url: "https://hooks.slack.com/services/T0/B0/y") } => secret["Webhook URL"],
@@ -135,16 +134,6 @@ class Change::UndoTest < ActiveSupport::TestCase
     end
   end
 
-  test "a secret that was not there before goes again with an undo, but not the only thing that changed" do
-    @source.update!(signature_check: "stripe")
-    turned_on = Change.last
-    @source.paste_signing_secret("whsec_first")
-
-    assert_equal "postie does not take a secret away (Signing secret).", Change::Undo.new(Change.last, by: @person).obstacle
-    assert_equal "It would also undo a later change (Signing secret).", Change::Undo.new(turned_on, by: @person).run
-    assert_equal [ "stripe", "whsec_first" ], @source.reload.then { [ it.signature_check, it.signing_secret ] }
-  end
-
   test "an undo does not throw away what somebody changed later" do
     @source.update!(name: "a")
     first = Change.last
@@ -153,10 +142,10 @@ class Change::UndoTest < ActiveSupport::TestCase
     assert_equal "It changed again since.", Change::Undo.new(first, by: @person).run
     assert_equal "b", @source.reload.name
 
-    @source.update!(kind: "stripe")
+    @source.update!(kind: "sns")
     @source.update!(name: "a")
     assert_nil Change::Undo.new(first, by: @person).run
-    assert_equal [ "github", "stripe" ], @source.reload.then { [ it.name, it.kind ] }
+    assert_equal [ "github", "sns" ], @source.reload.then { [ it.name, it.kind ] }
   end
 
   test "a hidden value that changed later stops an undo, though it looks the same" do

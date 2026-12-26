@@ -22,7 +22,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
   test "the page of a source shows what is new or other there" do
     assert_shown("Created web shop.", /web shop.*Added just now by one@example\.com/) { post sources_path(source: { name: "web shop", kind: "github" }) }
     assert_shown("Saved web store.", /web store.*Renamed just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "github" }) }
-    assert_shown("Saved web store.", /Kind changed just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "trello" }) }
+    assert_shown("Saved web store.", /Kind changed just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "sns" }) }
     assert_shown("Replaced the URL of github. The old one works for 1 day more.", /URL replaced just now by one@example\.com.*Old URL.*Works until/) { patch source_token_path(@github), params: { keep: "day" } }
     assert_shown("The old URL stopped working.", /Old URL stopped just now by one@example\.com/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
 
@@ -31,11 +31,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_shown("The old secret stopped working.", /Old secret stopped just now by one@example\.com/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
     assert_shown("postie does not check signatures now.", /Signature checks turned off just now by one@example\.com/) { patch source_signature_check_path(@github), params: { source: { signature_check: "" } } }
 
-    shop = sources(:shop).tap { it.update!(signature_check: "stripe") }
-    assert_shown("Saved the secret.", /Signing secret saved just now by one@example\.com/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "whsec_1" } } }
-    assert_shown("Saved the secret. The old one stopped working.", /Signing secret replaced just now by one@example\.com/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "whsec_2" }, keep: "none" } }
-
-    assert_shown("Sent Trello's check. postie answered 200.", /URL check.*Passed.*The check came just now, and postie answered 200\./) { post source_url_checks_path(Source.create!(name: "Board", kind: "trello")) }
+    shop = sources(:shop).tap { it.update!(signature_check: "github") }
+    assert_shown("Saved the secret. The old one stopped working.", /Signing secret replaced just now by one@example\.com/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "a secret" }, keep: "none" } }
 
     assert_undo_shown shop, source_path(shop)
   end
@@ -52,7 +49,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     @github.update!(signature_check: "github")
     @github.receive(Webhook.new(body: "{}"))
 
-    assert_notice("postie has this secret already.") { 2.times { patch source_signing_secret_path(sources(:shop).tap { it.update!(signature_check: "stripe") }), params: { source: { signing_secret: "whsec_1" }, keep: "none" } } }
+    assert_notice("postie has this secret already.") { 2.times { patch source_signing_secret_path(sources(:shop).tap { it.update!(signature_check: "github") }), params: { source: { signing_secret: "a secret" }, keep: "none" } } }
     assert_notice(/\ASent a sample\. It is event \d+\.\z/) { post source_samples_path(@github) }
     assert_notice("Sent one with a wrong signature. postie answered 401 and kept no event.") { post source_samples_path(@github, forged: 1) }
     @github.update!(signature_check: nil)
@@ -143,7 +140,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     # The first source goes with its events, so the wire has no scene for the new one.
     Delivery.delete_all
     Source.staying.each(&:delete_later)
-    assert_notice("Created Stripe.") { post sources_path(source: { name: "Stripe", kind: "stripe" }) }
+    assert_notice("Created GitHub.") { post sources_path(source: { name: "GitHub", kind: "github" }) }
     assert_equal root_path, path
     assert_select ".beacon", false
   end
@@ -152,17 +149,17 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     [ Event, Connection, Destination, Source ].each(&:delete_all)
 
     assert_notice("Created billing.") { post destinations_path(kind: "slack", destination: { name: "billing", webhook_url: "http://127.0.0.1:9/a" }) }
-    assert_said("Created Stripe.", "Listening for the first webhook from Stripe") { post sources_path(source: { name: "Stripe", kind: "stripe" }) }
-    stripe = Source.sole
+    assert_said("Created GitHub.", "Listening for the first webhook from GitHub") { post sources_path(source: { name: "GitHub", kind: "github" }) }
+    github = Source.sole
     assert_notice("Created ops.") { post destinations_path(kind: "slack", destination: { name: "ops", webhook_url: "http://127.0.0.1:9/c" }) }
-    stripe.update!(signature_check: "stripe")
-    assert_notice("postie checks no signatures now, because that check was for another service.") { patch source_kind_path(stripe, source: { kind: "github" }), headers: from(root_path) }
-    patch source_kind_path(stripe, source: { kind: "stripe" }), headers: from(root_path)
-    assert_said("of what you pasted", "invoice.paid from Stripe is here") { post source_pastes_path(stripe), params: { paste: { text: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json } }, headers: from(root_path) }
+    github.update!(signature_check: "github")
+    assert_notice("postie checks no signatures now, because that check was for another service.") { patch source_kind_path(github, source: { kind: "sns" }), headers: from(root_path) }
+    patch source_kind_path(github, source: { kind: "github" }), headers: from(root_path)
+    assert_said("of what you pasted", "deploy.finished from GitHub is here") { post source_pastes_path(github), params: { paste: { text: { type: "deploy.finished" }.to_json } }, headers: from(root_path) }
     assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/b" }) }
     assert_select "h1", "New connection"
-    assert_said("Created Stripe to billing.", "Stripe is connected to billing") { post connections_path(connection: { source_id: stripe.id, destination_id: Destination.first.id, transform: sending("Paid").to_json }) }
-    assert_said("Sent event", "postie sends invoice.paid to billing") { post event_release_path(Event.sole), headers: from(root_path) }
+    assert_said("Created GitHub to billing.", "GitHub is connected to billing") { post connections_path(connection: { source_id: github.id, destination_id: Destination.first.id, transform: sending("Paid").to_json }) }
+    assert_said("Sent event", "postie sends deploy.finished to billing") { post event_release_path(Event.sole), headers: from(root_path) }
   end
 
   test "the scene of a message that is on its way, arrived or failed says that of its own event and delivery" do

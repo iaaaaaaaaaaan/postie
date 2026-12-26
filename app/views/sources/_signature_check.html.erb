@@ -1,22 +1,19 @@
-<%# locals: (source:, lead:) -%>
-<% checker = source.checker %>
-<% needs_secret = source.admits == :nothing %>
+<%# locals: (source:) -%>
 <%= render "ui/list_item", id: dom_id(source, :signature_check), title: tag.h2("Signature check"), data: WireHelper::STEADY_ROW,
-      status: ui_status(needs_secret ? :needs_secret : checker ? :on : :off), body: signature_check_in_words(source) do %>
-  <%= render "sources/signing_secret_form", source:, lead: true if lead %>
-  <%= render "ui/disclosure", title: lead ? "Change the check" : "Change", id: dom_id(source, :change_signature_check), button: true do %>
+      status: ui_status(source.checker ? :on : :off), body: signature_check_in_words(source) do %>
+  <%= render "ui/disclosure", title: "Change", id: dom_id(source, :change_signature_check), button: true do %>
     <div class="stack">
       <%= form_with model: source, url: source_signature_check_path(source), class: "form-narrow" do |form| %>
-        <%= form.select :signature_check, signature_check_options(source), label: "Check each webhook", hint: signature_check_warning(source) %>
+        <%= form.select :signature_check, signature_check_options, label: "Check each webhook", hint: signature_check_warning(source) %>
         <%= form.submit "Save", variant: :secondary %>
       <% end %>
-      <% if source.signing_secret && checker.brings_secret? %>
-        <p>postie has the secret from the check of the URL, and takes no other one. To take the secret of another webhook, turn the signature check off first.</p>
-      <% elsif source.signing_secret %>
-        <%= render "sources/signing_secret_form", source:, lead: false %>
-      <% end %>
-      <% if source.signing_secret %>
-        <div><%= ui_button "Send one with a wrong signature", href: source_samples_path(source, kind: checker.key, forged: true), method: :post %></div>
+      <% if source.checker %>
+        <%= form_with model: source, url: source_signing_secret_path(source), class: "form-narrow" do |form| %>
+          <%= form.password_field :signing_secret, label: "Secret of the sender", required: true, autocomplete: "off", hint: signing_secret_hint(source) %>
+          <%= render "sources/keep_field", thing: "secret", namespace: "pasted" %>
+          <%= form.submit "Save secret", variant: :secondary %>
+        <% end %>
+        <div><%= ui_button "Send one with a wrong signature", href: source_samples_path(source, kind: source.checker.key, forged: true), method: :post %></div>
       <% end %>
     </div>
   <% end %>

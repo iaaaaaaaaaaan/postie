@@ -4,8 +4,7 @@
 <%= shows dom_id(source, :url_check) if last %>
 <%= render "ui/list_item", id: dom_id(source, :url_check), title: tag.h2("URL check"), data: WireHelper::STEADY_ROW,
       status: (ui_status(url_check_status(last)) if last),
-      body: last ? last_url_check(last) : "No check has come yet. #{handshake.says}",
-      actions: (ui_button("Send #{kind.title}'s check", href: source_url_checks_path(source), method: :post) if handshake&.sample?) do %>
+      body: last ? last_url_check(last) : "No check has come yet. #{handshake.says}" do %>
   <% if last && (handshake || earlier.any?) %>
     <%= render "ui/disclosure", id: dom_id(source, :url_checks), title: [ ("How #{kind.title} checks it" if handshake), ("#{pluralize earlier.size, "earlier check"}" if earlier.any?) ].compact.join(", and ").upcase_first do %>
       <div class="stack">

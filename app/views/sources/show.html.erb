@@ -8,7 +8,7 @@
   <%= render "sources/address", source: @source, waits: @events.none?, url_checks: @url_checks, lead: %>
   <%# What needs a person comes before what came. %>
   <% settings = render("sources/settings", source: @source, refusal: @refusal, lead:) %>
-  <% urgent = lead.in?(%i[ save_secret let_in change_kind copy_secret ]) || @source.admits == :nothing %>
+  <% urgent = lead.in?(%i[ let_in change_kind copy_secret ]) %>
   <%= settings if urgent %>
   <%= render "sources/events", source: @source, events: @events %>
   <%= settings unless urgent %>

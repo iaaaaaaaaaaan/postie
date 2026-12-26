@@ -1,12 +1,7 @@
 # What a source does with a webhook: it makes an event of it, or refuses it and keeps the request.
 module Source::Intake
-  # What the sender gets instead of an event. postie keeps the reason with the request, so it has to stay true. The advice is what a
-  # person can do about it now.
-  Refusal = Data.define(:status, :reason, :advice) do
-    def initialize(advice: nil, **) = super
-
-    def words = [ reason, advice ].compact.join(" ")
-  end
+  # What the sender gets instead of an event. postie keeps the reason with the request, so it has to stay true.
+  Refusal = Data.define(:status, :reason)
 
   # The user agent of a webhook that postie sends to itself.
   SAMPLED_BY = "postie"
@@ -15,7 +10,7 @@ module Source::Intake
   def receive(webhook)
     if kind = checked_by(webhook)
       answer_check webhook, kind
-    elsif refusal = refusal_of(webhook, at: Time.current)
+    elsif refusal = refusal_of(webhook)
       refusal.tap { keep webhook, refusal }
     else
       transaction { accept webhook }
@@ -27,7 +22,7 @@ module Source::Intake
     example = kind.sample
     body = example.body
     headers = { "content-type" => "application/json", "content-length" => body.bytesize.to_s, "user-agent" => SAMPLED_BY, **example.headers }
-    webhook = Webhook.new(url: hook_url, headers:, body:, sample: true)
+    webhook = Webhook.new(headers:, body:, sample: true)
 
     signing_secret ? signed(webhook, secret: forged ? SecureRandom.hex : signing_secret) : webhook
   end
@@ -36,7 +31,7 @@ module Source::Intake
   # without a signature gets the signature of the source, as a sample does. postie keeps no paste that it refuses, and
   # answers no check of the URL with it. Returns the Event, or a Refusal that says why there is none.
   def paste(text, by:)
-    case Webhook::Paste.read(text, url: hook_url)
+    case Webhook::Paste.read(text)
     in Webhook::Unreadable(status:, reason:)
       Refusal.new(status, reason)
     in webhook
@@ -45,7 +40,7 @@ module Source::Intake
       if kind = checked_by(webhook)
         Refusal.new(400, "That is #{kind.title}'s check of the URL. postie answers it when #{kind.title} sends it, and makes no event of it.")
       else
-        refusal_of(webhook, at: Time.current) || transaction { accept webhook, pasted_by: by }
+        refusal_of(webhook) || transaction { accept webhook, pasted_by: by }
       end
     end
   end
@@ -69,59 +64,43 @@ module Source::Intake
   end
 
   private
-    def hook_url
-      Rails.application.routes.url_helpers.hook_url(token)
-    end
-
     def signed(webhook, secret: signing_secret)
-      webhook.with_header(checker.signature.header, checker.signature.write(webhook.body, url: webhook.url, secret:))
+      webhook.with_header(checker.signature.header, checker.signature.write(webhook.body, secret:))
     end
 
-    # Without at, the age of a signature does not count.
-    def refusal_of(webhook, at: nil)
+    def refusal_of(webhook)
       if webhook.request_method != "POST"
-        Refusal.new(405, unanswered_check(webhook) || "Send the webhook with POST.")
+        Refusal.new(405, "Send the webhook with POST.")
       elsif webhook.size > Webhook::MAX_BODY_SIZE
         over = ActiveSupport::NumberHelper.number_to_human_size(webhook.size - Webhook::MAX_BODY_SIZE)
         Refusal.new(413, "The body is #{over} over the limit of #{Webhook::MAX_BODY_SIZE / 1.megabyte} MiB.")
-      # An event of it would send the secret or the token of the check on.
-      elsif reason = unanswered_check(webhook)
-        Refusal.new(400, reason)
+      # An event of it would send the token of the check on.
+      elsif kind = Source::Kind.checking(webhook)
+        Refusal.new(400, "This looks like #{kind.title}'s check of the URL, which only an #{kind.title} source answers.")
       elsif webhook.reading in Webhook::Unreadable(status:, reason:)
         Refusal.new(status, reason)
-      elsif fault = signature_fault(webhook, at:)
-        Refusal.new(401, fault, (checker.secret_advice if signing_secret.nil?))
+      elsif fault = signature_fault(webhook)
+        Refusal.new(401, fault)
       end
     end
 
-    def unanswered_check(webhook)
-      kind = Source::Kind.checking(webhook)
-      "This looks like #{kind.title}'s check of the URL, which only #{kind.with_article} source answers." if kind
-    end
-
-    def signature_fault(webhook, at: nil)
+    def signature_fault(webhook)
       return unless checker
 
-      signature = checker.signature
+      header = checker.signature.header
 
-      if signing_secret.nil?
-        "postie had no secret to check #{signature.header} with."
-      elsif webhook.headers[signature.header].blank?
-        "The #{signature.header} header is missing."
-      else
-        fault = fault_with(signing_secret, webhook, at:)
-        fault unless fault && old_secret_of(webhook, at:)
+      if webhook.headers[header].blank? then "The #{header} header is missing."
+      elsif !signed_with?(signing_secret, webhook) && old_secret_of(webhook).nil? then "The signature did not match."
       end
     end
 
-    def fault_with(secret, webhook, at: nil)
-      signature = checker.signature
-      signature.fault(webhook.headers[signature.header], webhook.body, secret:, urls: webhook.urls, at:)
+    def signed_with?(secret, webhook)
+      checker.signature.proves?(webhook.headers[checker.signature.header], webhook.body, secret:)
     end
 
     # The old secret that the signature was made with, while it works.
-    def old_secret_of(webhook, at: nil)
-      retired_credentials.working.secrets.find { fault_with(it.signing_secret, webhook, at:).nil? }
+    def old_secret_of(webhook)
+      retired_credentials.working.secrets.find { signed_with?(it.signing_secret, webhook) }
     end
 
     # The webhook lets go of the fields of its body before the event is stored, which takes a while for a large one.
@@ -129,10 +108,10 @@ module Source::Intake
       settle_kind webhook unless webhook.sample?
       kind = Source::Kind.of(webhook)
       attributes = {
-        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers_to_keep,
+        request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
         name: kind.event_name(webhook), topic: kind.topic(webhook), sender_id: kind.sender_id(webhook),
-        signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && fault_with(signing_secret, webhook)),
-        refused_at:, answer_status: kind.receipt.status, pasted_by:
+        signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && !signed_with?(signing_secret, webhook)),
+        refused_at:, pasted_by:
       }
       webhook.forget_fields
       reading = webhook.reading
@@ -145,8 +124,8 @@ module Source::Intake
     def keep(webhook, refusal)
       with_lock("FOR NO KEY UPDATE", requires_new: true) do
         refused_requests.create!(
-          status: refusal.status, reason: refusal.reason, request_method: webhook.request_method, url: webhook.url, old_url_id: webhook.old_url_id,
-          query_string: webhook.query_string, headers: webhook.headers_to_keep, size: webhook.size, body: webhook.body,
+          status: refusal.status, reason: refusal.reason, request_method: webhook.request_method, old_url_id: webhook.old_url_id,
+          query_string: webhook.query_string, headers: webhook.headers, size: webhook.size, body: webhook.body,
           passes: refusal_of(webhook).nil?, check_of: Source::Kind.checking(webhook)&.key
         )
         refused_requests.newest_first.offset(RefusedRequest::KEPT).delete_all

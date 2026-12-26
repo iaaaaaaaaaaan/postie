@@ -78,7 +78,7 @@ module ChangesHelper
     [ [ (aspect.label unless change.mentions?(aspect) && !aspect.was.until?), change_in_words(aspect) ] ]
   end
 
-  # As "Stripe is deleted in 30 s, with 2 connections and 14 events."
+  # As "GitHub is deleted in 30 s, with 2 connections and 14 events."
   def going_words(change)
     along = going_along(change.subject)
 

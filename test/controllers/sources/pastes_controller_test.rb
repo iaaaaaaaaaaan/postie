@@ -74,12 +74,11 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create answers no check of the URL with a paste" do
-    @source.update!(kind: "asana")
+    @source.update!(kind: "sns")
 
-    post source_pastes_path(@source), params: { paste: { text: %(curl #{hook_url(@source.token)} -H 'X-Hook-Secret: abc' -d '{}') } }, headers: TURBO
+    post source_pastes_path(@source), params: { paste: { text: %(curl #{hook_url(@source.token)} -H 'X-Amz-Sns-Message-Type: SubscriptionConfirmation' -d '{}') } }, headers: TURBO
 
-    assert_select "#paste_text_error", "That is Asana's check of the URL. postie answers it when Asana sends it, and makes no event of it."
-    assert_nil @source.reload.signature_check
+    assert_select "#paste_text_error", "That is Amazon SNS's check of the URL. postie answers it when Amazon SNS sends it, and makes no event of it."
     assert_empty @source.url_checks
   end
 

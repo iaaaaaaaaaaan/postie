@@ -67,9 +67,9 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     old_token = @source.token
 
     log = capture_log do
-      patch source_signature_check_path(@source), params: { source: { signature_check: "stripe" } }
-      patch source_signing_secret_path(@source), params: { source: { signing_secret: "whsec_canary1" } }
-      patch source_signing_secret_path(@source), params: { source: { signing_secret: "whsec_canary2" }, keep: "hour" }
+      patch source_signature_check_path(@source), params: { source: { signature_check: "github" } }
+      patch source_signing_secret_path(@source), params: { source: { signing_secret: "canary1" }, keep: "none" }
+      patch source_signing_secret_path(@source), params: { source: { signing_secret: "canary2" }, keep: "hour" }
       patch source_token_path(@source), params: { keep: "day" }
       without_sso { patch password_path(users(:two).password_reset_token), params: { user: { password: "canary password", password_confirmation: "canary password" } } }
       User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "id-of-a-person", email_address: "no-password@example.com", email_verified: true)
@@ -85,7 +85,7 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     assert_no_match secrets, log
     assert_no_match(/example\.com"/, log.lines.grep(/"changes"/).join, "the log of postie has no address of a person")
     assert_match(/INSERT INTO "changes"/, log)
-    assert_no_match(/whsec|canary/, Change.connection.select_values("SELECT changes::text FROM changes").join)
+    assert_no_match(/canary/, Change.connection.select_values("SELECT changes::text FROM changes").join)
   end
 
   test "a transform and an event stay out of the change log" do

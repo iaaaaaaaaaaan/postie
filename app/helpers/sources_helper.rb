@@ -3,11 +3,8 @@ module SourcesHelper
     Source::Kind::ALL.map { |kind| [ kind.title, kind.key ] }
   end
 
-  # A check whose secret comes with the check of the URL is only for a source that answers that.
-  def signature_check_options(source)
-    kinds = Source::Kind.signing.reject { |kind| kind.brings_secret? && [ source.sender, source.checker ].exclude?(kind) }
-
-    [ [ "Off: only the URL", "" ], *kinds.map { |kind| [ kind.check, kind.key ] } ]
+  def signature_check_options
+    [ [ "Off: only the URL", "" ], *Source::Kind.signing.map { |kind| [ kind.check, kind.key ] } ]
   end
 
   def keep_options
@@ -16,8 +13,7 @@ module SourcesHelper
 
   # What a person does first on the page of a source, or nil when nothing there waits for them. Its button is the one to press.
   def source_lead(source, last_event:, refusal:)
-    if source.admits == :nothing && !source.checker.brings_secret? then :save_secret
-    elsif refusal&.passing.to_i.positive? then :let_in
+    if refusal&.passing.to_i.positive? then :let_in
     elsif refusal && other_sender(source) && source.last_from_sender.nil? then :change_kind
     elsif last_event.nil? then :copy_url
     elsif source.signing_secret_made? && !source.sender_has_secret? then :copy_secret
@@ -43,28 +39,17 @@ module SourcesHelper
     [ "Send JSON, form fields or plain text to this URL with POST.", *("The first webhook that postie accepts tells it what sends to this source." if source.sender.nil?) ].join(" ")
   end
 
-  # What to expect on the page of a source without an event.
-  def what_comes_next_at(source)
-    if source.admits == :nothing then "The first webhook after postie has the secret shows up here by itself."
-    else "The next webhook shows up here by itself. A sample is an event like any other, so the connections of this source send it on."
-    end
-  end
-
   # What keeps strangers out.
   def signature_check_in_words(source)
-    case source.admits
-    when :anything then "Anyone who has the URL can send events, so keep it secret."
-    when :nothing then [ "postie answers 401 to every webhook until it has the secret, and keeps the request.", *(source.checker.secret_advice if source.checker.brings_secret?) ].join(" ")
-    when :signed then safe_join([ "postie answers 401 to a webhook whose ", tag.code(source.checker.signature.header), " does not match. It makes no event, and keeps the request for 7 days." ])
-    end
+    return "Anyone who has the URL can send events, so keep it secret." unless source.checker
+
+    safe_join [ "postie answers 401 to a webhook whose ", tag.code(source.checker.signature.header), " does not match. It makes no event, and keeps the request for 7 days." ]
   end
 
   def signing_secret_hint(source)
-    [
-      ("When the sender has a secret already, paste it here. It replaces the one that postie made." if source.signing_secret_made?),
-      ("postie has one, and does not show it again. Paste another one to replace it." if source.signing_secret && !source.signing_secret_made?),
-      (source.checker.secret_hint if source.checker.makes_secret?)
-    ].compact.join(" ").presence
+    if source.signing_secret_made? then "When the sender has a secret already, paste it here. It replaces the one that postie made."
+    else "postie has one, and does not show it again. Paste another one to replace it."
+    end
   end
 
   def old_credential_in_words(old_one)
@@ -79,9 +64,9 @@ module SourcesHelper
 
     unsigned = source.refused_requests.kept.unsigned.count
     safe_join([
-      ("Another choice, also Off, drops the secret for good." if source.signing_secret),
+      "Another choice, also Off, drops the secret for good.",
       ("Off lets in #{unsigned == 1 ? "the request" : "all #{unsigned} requests"} that the check refused, even when forged." if unsigned.positive?)
-    ].compact, " ").presence
+    ].compact, " ")
   end
 
   # The question of the first step again, for a person who picked the wrong service.
@@ -124,21 +109,12 @@ module SourcesHelper
     safe_join [ url_check.note, " The check came ", time_ago(url_check.created_at), ", and postie answered #{url_check.status}." ]
   end
 
-  # Why postie refused it, and what to do about that for as long as its source has no secret.
-  def refusal_in_words(refused_request)
-    source = refused_request.source
-
-    [ refused_request.reason, *(source.checker.secret_advice if refused_request.status == 401 && source.admits == :nothing) ].join(" ")
-  end
-
   # What to do about it, where its reason does not say that.
   def refusal_advice(refused_request)
     return "It was a check of the URL, not a webhook." if refused_request.check_of
 
     case refused_request.status
-    when 401
-      checker = refused_request.source.checker
-      checker&.brings_secret? ? checker.secret_advice : "If the sender signs with a secret of its own, paste it in the signature check."
+    when 401 then "If the sender signs with a secret of its own, paste it in the signature check."
     when 413 then "postie keeps only the headers of a body this large."
     when 415 then "Ask the sender for JSON, form fields or plain text."
     end

@@ -6,19 +6,15 @@ class HooksController < ActionController::Metal
     source, old_url = Source.at(request.path_parameters[:token])
 
     if source
-      webhook = received_webhook(old_url_id: old_url&.id)
-      receipt = Source::Kind.of(webhook).receipt # while the webhook has the fields of its body
-
-      case source.receive(webhook)
+      case source.receive(received_webhook(old_url_id: old_url&.id))
       in Event => event
         @event = event
-        reply(**receipt.to_h)
-      in Source::Handshake::Answer(status:, body:, headers: answered)
-        headers.merge!(answered)
-        reply status:, body:
-      in Source::Intake::Refusal(status:) => refusal
+        reply status: :accepted, body: "Accepted.\n"
+      in Source::Handshake::Answer(status:)
+        reply status:, body: ""
+      in Source::Intake::Refusal(status:, reason:)
         headers["allow"] = "POST" if status == 405
-        reply status:, body: "#{refusal.words}\n"
+        reply status:, body: "#{reason}\n"
       end
     else
       reply status: :not_found, body: "No source has this URL.\n"
@@ -37,9 +33,9 @@ class HooksController < ActionController::Metal
       ApplicationRecord.drop_buffers if request.content_length.to_i > Transform::LARGE_EVENT
     end
 
-    def reply(status:, body:, content_type: "text/plain")
+    def reply(status:, body:)
       self.status = status
-      self.content_type = content_type
+      self.content_type = "text/plain"
       self.response_body = body
     end
 
@@ -48,8 +44,7 @@ class HooksController < ActionController::Metal
       size = request.content_length
 
       Webhook.new(
-        request_method: request.request_method, url: utf8(request.original_url).scrub,
-        query_string: utf8(request.query_string).scrub, headers: received_headers,
+        request_method: request.request_method, query_string: utf8(request.query_string).scrub, headers: received_headers,
         size:, body: (utf8(request.raw_post.to_s) unless size > Webhook::MAX_BODY_SIZE), **
       )
     end

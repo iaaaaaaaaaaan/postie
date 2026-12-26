@@ -25,15 +25,14 @@ class ChangeTest < ActiveSupport::TestCase
 
     {
       -> { Source.create!(name: "Shop") } => "added the source",
-      -> { @source.update!(kind: "stripe") } => "changed the kind of",
+      -> { @source.update!(kind: "sns") } => "changed the kind of",
       -> { @source.replace_token } => "replaced the URL of",
       -> { @source.replace_token(keep: 1.hour) } => "replaced the URL of",
       -> { @source.retired_credentials.sole.destroy! } => "stopped the old URL of",
-      -> { @source.update!(signature_check: "stripe") } => "turned on signature checks for",
-      -> { @source.paste_signing_secret("whsec_first") } => "saved the signing secret of",
-      -> { @source.paste_signing_secret("whsec_second", keep: 1.hour) } => "replaced the signing secret of",
+      -> { @source.update!(signature_check: "github") } => "turned on signature checks for",
+      -> { @source.paste_signing_secret("a secret", keep: 1.hour) } => "replaced the signing secret of",
       -> { @source.retired_credentials.sole.destroy! } => "stopped the old secret of",
-      -> { @source.update!(signature_check: "github") } => "changed the signature check of",
+      -> { @source.update!(signature_check: "generic") } => "changed the signature check of",
       -> { @source.update!(signature_check: nil) } => "turned off signature checks for",
       -> { @source.update!(name: "Both", kind: "generic") } => "changed the kind of",
       -> { http.update!(name: "Orders") } => "renamed",
@@ -74,9 +73,8 @@ class ChangeTest < ActiveSupport::TestCase
   end
 
   test "an old secret that stops with the signature check is in the same change" do
-    @source.update!(signature_check: "stripe")
-    @source.paste_signing_secret("whsec_first")
-    @source.paste_signing_secret("whsec_second", keep: 1.hour)
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("a secret", keep: 1.hour)
 
     assert_difference(-> { Change.count }, 1) { @source.update!(signature_check: nil) }
     assert_equal "turned off signature checks for", Change.last.did
@@ -134,9 +132,9 @@ class ChangeTest < ActiveSupport::TestCase
   test "a first webhook that says what the source is, is a change by postie" do
     Current.session = nil
     source = Source.create!(name: Source::FIRST_NAME, kind: nil).tap { it.update_columns(kind: nil) }
-    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+    source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
 
-    assert_equal [ "postie", nil, "set the kind of", "Stripe" ], Change.last.then { [ it.actor_name, it.actor_id, it.did, it.subject_name ] }
+    assert_equal [ "postie", nil, "set the kind of", "GitHub" ], Change.last.then { [ it.actor_name, it.actor_id, it.did, it.subject_name ] }
   end
 
   test "a change shows at everything that it touches, and at both ends of a move" do

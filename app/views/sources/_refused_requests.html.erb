@@ -5,8 +5,6 @@
 <% if passing.positive?
      body = [ "#{passing} of #{kept} can come in now. #{passing == 1 ? "It becomes an event." : "They become events, oldest first."}#{" The ones that still fail stay here." if passing < total}" ]
      body << ui_warning("postie cannot tell which ones are forged. They pass only because the signature check is off.") if source.checker.nil? && source.refused_requests.kept.passing.unsigned.any?
-   elsif source.admits == :nothing && newest.status == 401
-     body = counted + "postie checks #{total == 1 ? "it" : "them"} again once it has the secret."
    else
      body = counted + newest.reason
      note = [ total == 1 ? "It cannot come in now." : "None of them can come in now.", *refusal_advice(newest) ].join(" ")
@@ -16,7 +14,7 @@
       actions: safe_join([ see, *(ui_button("Let #{passing} in", href: source_admission_path(source), method: :post, variant: lead == :let_in ? :primary : :secondary) if passing.positive?) ]) do %>
   <% if kind = other_sender(source) %>
     <%= render "ui/alert", tone: :warning, title: "#{kind.title} seems to check this URL.",
-          body: "postie answers that check only for #{kind.with_article} source. Check the URL again in #{kind.title} once this is one.",
-          actions: ui_button("Make it #{kind.with_article} source", href: source_path(source, source: { kind: kind.key }), method: :patch, variant: lead == :change_kind ? :primary : :secondary) %>
+          body: "postie answers that check only for an #{kind.title} source. Check the URL again in #{kind.title} once this is one.",
+          actions: ui_button("Switch to #{kind.title}", href: source_path(source, source: { kind: kind.key }), method: :patch, variant: lead == :change_kind ? :primary : :secondary) %>
   <% end %>
 <% end %>

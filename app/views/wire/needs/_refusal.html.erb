@@ -1,5 +1,5 @@
 <%# locals: (refusal:) -%>
 <% source = refusal.newest.source %>
 <%= need_row refusal, title: link_to(source.name, source_path(source)),
-      body: refusal.passing.positive? ? "#{refusal.passing} can come in now." : refusal_in_words(refusal.newest), note: "The newest came #{ago refusal.newest.created_at}.",
+      body: refusal.passing.positive? ? "#{refusal.passing} can come in now." : refusal.newest.reason, note: "The newest came #{ago refusal.newest.created_at}.",
       actions: ui_button("See the requests", href: source_path(source)) %>

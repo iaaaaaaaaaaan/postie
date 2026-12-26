@@ -38,7 +38,7 @@ class SourcesTest < ApplicationSystemTestCase
       find("summary", text: "Send a sample").click
       assert_selector "details[open]"
       assert_design "source #{label}, sample menu open", within: "details[open]"
-      click_on "A Stripe payment"
+      click_on "An Amazon SNS message"
       assert_text "Sent a sample."
 
       in_header_menu(width)
@@ -80,13 +80,9 @@ class SourcesTest < ApplicationSystemTestCase
       assert_field "Secret of the sender"
       assert_design "source #{label}, with a secret that postie made, and old URLs and an old secret"
 
-      source.reload.update!(signature_check: "stripe")
+      source.reload
       source.receive(Webhook.new(request_method: "PUT", query_string: LONG_NAME, headers: { "x-name" => LONG_NAME }, body: "\"#{LONG_NAME * 5}\""))
-      5.times { source.receive(source.sample(source.sender)) }
-      visit source_path(source)
-      assert_text "Needs a secret"
-      assert_design "source #{label}, without a secret"
-
+      5.times { source.receive(source.sample(source.sender, forged: true)) }
       source.update!(signature_check: nil)
       visit source_path(source)
       assert_text "5 of 6 can come in now."
@@ -107,12 +103,16 @@ class SourcesTest < ApplicationSystemTestCase
       assert_text "No refused requests"
       assert_design "refused requests #{label}, empty"
 
-      source.update!(kind: "meta")
-      source.check_url
-      source.receive(Webhook.new(request_method: "GET", query_string: "hub.mode=subscribe"))
-      source.receive(Webhook.new(request_method: "HEAD"))
+      checks = %w[ UnsubscribeConfirmation SubscriptionConfirmation ].map { |type| Webhook.new(headers: { "x-amz-sns-message-type" => type }, body: "{}") }
+      source.receive(checks.last)
       visit source_path(source)
-      assert_text "Trello seems to check this URL."
+      assert_text "Amazon SNS seems to check this URL."
+      assert_design "source #{label}, with a check of another sender"
+
+      source.update!(kind: "sns")
+      checks.each { source.receive(it) }
+      visit source_path(source)
+      assert_text "How Amazon SNS checks it, and 1 earlier check"
       assert_design "source #{label}, with checks of its URL"
     end
   end
@@ -122,31 +122,32 @@ class SourcesTest < ApplicationSystemTestCase
     source = sources(:shop)
     visit source_path(source)
     find("summary", exact_text: "Change").click
-    select "Stripe", from: "Check each webhook"
+    select "GitHub", from: "Check each webhook"
     find("h1").click # What has the focus stays anyway.
     source.receive(Webhook.new(body: '{"note":"meanwhile"}'))
     assert_selector ".line", text: "meanwhile", wait: CATCH_UP
     click_on "Save"
-    assert_text "Needs a secret"
+    assert_text(/Signature checks turned on .+ by one@example\.com/)
 
-    fill_in "The endpoint's signing secret", with: "whsec_wrong"
+    find("summary", exact_text: "Change").click
+    fill_in "Secret of the sender", with: "wrong"
     click_on "Save secret"
-    assert_text(/Signing secret saved .+ by one@example\.com/)
-    assert_no_text "Needs a secret"
-    send_signed_webhook source, "whsec_right", type: "invoice.paid"
+    assert_text(/Signing secret replaced .+ by one@example\.com/)
+    signature = Source::Kind.find("github").signature.write("{}", secret: "right")
+    source.reload.receive(Webhook.new(headers: { "x-github-event" => "push", "x-hub-signature-256" => signature }, body: "{}"))
     assert_text "1 in the last 7 days"
     assert_text "It cannot come in now."
 
     find("summary", exact_text: "Change").click
-    fill_in "The endpoint's signing secret", with: "whsec_right"
+    fill_in "Secret of the sender", with: "right"
     click_on "Save secret"
     assert_text "1 of 1 can come in now."
     page.refresh
     click_on "Let 1 in"
     assert_text "Let 1 request in, oldest first."
     assert_no_text "Refused requests"
-    find(".line", text: "invoice.paid").click
-    assert_text(/Refused at [\d:.]+, then let in and stored at [\d:.]+\. The signature matched \(Stripe\)\./)
+    find(".line", text: "push").click
+    assert_text(/Refused at [\d:.]+, then let in and stored at [\d:.]+\. The signature matched \(GitHub\)\./)
   end
 
   test "a person replaces the URL of a source, and stops the old one" do
@@ -195,12 +196,5 @@ class SourcesTest < ApplicationSystemTestCase
     # On a phone, what else there is to do stands behind the dots.
     def in_header_menu(width)
       find(".page-header summary", text: "More for").click if width < 768
-    end
-
-    def send_signed_webhook(source, secret, **payload)
-      body = { object: "event", **payload }.to_json
-      signature = Source::Kind.find("stripe").signature.write(body, secret:)
-
-      source.reload.receive(Webhook.new(headers: { "stripe-signature" => signature }, body:))
     end
 end

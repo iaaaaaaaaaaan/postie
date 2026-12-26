@@ -22,17 +22,17 @@ class SourceTest < ActiveSupport::TestCase
   end
 
   test "a source after the first has a kind, generic unless a person picks another" do
-    assert_equal [ "generic", "stripe" ], [ nil, "stripe" ].map { |kind| Source.create!(name: "new", kind:).kind }
+    assert_equal [ "generic", "github" ], [ nil, "github" ].map { |kind| Source.create!(name: "new", kind:).kind }
     Source.delete_all
     assert_nil Source.create!(name: "first", kind: "").kind
   end
 
   test "a source has only a kind and a check that postie knows" do
     assert_equal [ :kind ], Source.new(name: "a", kind: "other").tap(&:validate).errors.attribute_names
-    assert_equal [ :signature_check ], Source.new(name: "a", signature_check: "uptime").tap(&:validate).errors.attribute_names
+    assert_equal [ :signature_check ], Source.new(name: "a", signature_check: "sns").tap(&:validate).errors.attribute_names
   end
 
-  test "postie makes the secret of a check, unless the sender makes it" do
+  test "postie makes a secret of its own for each check" do
     source = sources(:github)
 
     secrets = %w[ github generic ].map do |check|
@@ -42,11 +42,6 @@ class SourceTest < ActiveSupport::TestCase
     end
     assert_operator secrets.map(&:size).min, :>=, 32
     assert_equal secrets.uniq, secrets
-
-    %w[ stripe shopify ].each do |check|
-      source.update!(signature_check: check)
-      assert_equal [ nil, false ], [ source.signing_secret, source.signing_secret_made? ]
-    end
   end
 
   test "a pasted secret replaces the one that postie made, and goes when the check goes" do
@@ -66,9 +61,8 @@ class SourceTest < ActiveSupport::TestCase
 
   test "the database has no readable signing secret" do
     source = sources(:github)
-    source.update!(signature_check: "stripe")
-    source.paste_signing_secret("whsec_readable")
+    source.update!(signature_check: "github")
 
-    assert_no_match "whsec_readable", Source.connection.select_value("SELECT signing_secret FROM sources WHERE id = #{source.id}")
+    assert_no_match source.signing_secret, Source.connection.select_value("SELECT signing_secret FROM sources WHERE id = #{source.id}")
   end
 end

@@ -125,7 +125,7 @@ class SignInTest < ApplicationSystemTestCase
   test "Back and a reload after a sign-in with a password keep a person on the first screen" do
     [ Event, Source ].each(&:delete_all)
     sign_in_as users(:one)
-    click_on "Stripe"
+    click_on "GitHub"
     assert_selector "h1", text: "Send a webhook here"
 
     page.go_back

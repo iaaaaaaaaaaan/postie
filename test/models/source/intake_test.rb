@@ -8,12 +8,12 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
   test "an event keeps how the webhook arrived, what it is called, its topic and the id of its sender" do
     freeze_time
-    webhook = Webhook.new(query_string: "a=1", headers: { "x-shopify-topic" => "orders/create", "x-shopify-webhook-id" => "72d3162e" }, body: '{"name":"#1003"}')
+    webhook = Webhook.new(query_string: "a=1", headers: { "x-amz-sns-message-type" => "Notification", "x-amz-sns-message-id" => "72d3162e" }, body: '{"Subject":"Deploy finished"}')
 
     event = @source.receive(webhook)
 
     assert_equal Event.sole, event
-    assert_equal [ "POST", "a=1", "orders/create · #1003", "orders/create", "72d3162e", nil, nil ],
+    assert_equal [ "POST", "a=1", "Deploy finished", "Notification", "72d3162e", nil, nil ],
       event.values_at(:request_method, :query_string, :name, :topic, :sender_id, :signature_check, :refused_at)
     assert_empty RefusedRequest.all
   end
@@ -56,39 +56,6 @@ class Source::IntakeTest < ActiveSupport::TestCase
     end
   end
 
-  test "a source that waits for the secret of its sender refuses every request" do
-    @source.update!(signature_check: "stripe")
-
-    refusal = @source.receive(@source.sample(Source::Kind.find("stripe")))
-
-    assert_equal [ 401, "postie had no secret to check stripe-signature with. Paste the endpoint's signing secret in the signature check of this source." ], [ refusal.status, refusal.words ]
-    assert_equal "postie had no secret to check stripe-signature with.", @source.refused_requests.sole.reason
-  end
-
-  test "an old signature is refused, and a person can still let the request in" do
-    @source.update!(signature_check: "stripe")
-    @source.paste_signing_secret("whsec_test")
-    webhook = travel_to(6.minutes.ago) { @source.sample(Source::Kind.find("stripe")) }
-
-    assert_equal [ 401, "The signature is more than 5 minutes old." ], @source.receive(webhook).then { [ it.status, it.reason ] }
-    assert @source.refused_requests.sole.passes
-  end
-
-  test "a refused request keeps its URL, which the right secret can need" do
-    @source.update!(signature_check: "trello")
-    @source.paste_signing_secret("right")
-    webhook = @source.sample(Source::Kind.find("trello"))
-    @source.paste_signing_secret("wrong")
-    @source.receive(webhook)
-    refused = @source.refused_requests.sole
-    assert_equal webhook.url, refused.url
-    assert_no_match @source.token, refused.ciphertext_for(:url)
-    assert_not refused.passes
-
-    @source.paste_signing_secret("right")
-    assert refused.reload.passes
-  end
-
   test "a source keeps its last 200 refused requests, and those of no other source" do
     other = sources(:shop)
     other.receive(Webhook.new(body: "other"))
@@ -110,15 +77,15 @@ class Source::IntakeTest < ActiveSupport::TestCase
   end
 
   test "the right secret lets refused requests in, oldest first, each one once" do
-    @source.update!(signature_check: "stripe")
-    @source.paste_signing_secret("whsec_right")
-    webhooks = Array.new(2) { @source.sample(Source::Kind.find("stripe")) }
-    @source.paste_signing_secret("whsec_wrong")
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("right")
+    webhooks = Array.new(2) { @source.sample(Source::Kind.find("github")) }
+    @source.paste_signing_secret("wrong")
     [ webhooks.first, Webhook.new(body: "{}"), Webhook.new(body: "hello"), webhooks.second ].each { @source.receive(it) }
     assert_empty @source.refused_requests.passing
     refused = @source.refused_requests.order(:id).to_a
 
-    @source.paste_signing_secret("whsec_right")
+    @source.paste_signing_secret("right")
     assert_equal refused.values_at(0, 3), @source.refused_requests.passing.order(:id)
 
     travel 1.hour do
@@ -129,7 +96,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal webhooks.map(&:body), events.map(&:body)
     assert_equal refused.values_at(0, 3).map(&:created_at), events.map(&:refused_at)
     assert events.all?(&:let_in?)
-    assert_equal [ "stripe" ], events.map(&:signature_check).uniq
+    assert_equal [ "github" ], events.map(&:signature_check).uniq
     assert_equal refused.values_at(1, 2), @source.refused_requests.order(:id)
   end
 
@@ -167,7 +134,6 @@ class Source::IntakeTest < ActiveSupport::TestCase
   test "every kind can send a sample that passes, and one that does not" do
     Source::Kind.signing.each do |checker|
       @source.update!(signature_check: checker.key)
-      @source.paste_signing_secret("a secret") if checker.makes_secret?
 
       Source::Kind::ALL.each do |kind|
         assert_instance_of Event, @source.receive(@source.sample(kind)), "#{kind.key}, signed as #{checker.key}"
@@ -182,11 +148,11 @@ class Source::IntakeTest < ActiveSupport::TestCase
     first.receive(Webhook.new(body: "hello"))
     assert_nil first.reload.sender
 
-    first.receive(Webhook.new(headers: { "x-shopify-topic" => "orders/create" }, body: "{}"))
-    assert_equal [ "shopify", "Shopify" ], [ first.reload.kind, first.name ]
+    first.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: "{}"))
+    assert_equal [ "sns", "Amazon SNS" ], [ first.reload.kind, first.name ]
 
     first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
-    assert_equal "shopify", first.reload.kind
+    assert_equal "sns", first.reload.kind
   end
 
   test "the first source has its name before its first event goes to a connection" do
@@ -223,9 +189,9 @@ class Source::IntakeTest < ActiveSupport::TestCase
     Source.delete_all
     first = Source.create!(name: "billing")
 
-    first.receive(Webhook.new(body: '{"object":"event"}'))
+    first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
 
-    assert_equal [ "stripe", "billing" ], [ first.reload.kind, first.name ]
+    assert_equal [ "github", "billing" ], [ first.reload.kind, first.name ]
   end
 
   test "a request that a person lets in says what sends to the first source too" do
@@ -240,10 +206,10 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
   test "a webhook does not change the kind that a person picked" do
     Source.delete_all
-    first = Source.create!(name: Source::FIRST_NAME, kind: "uptime")
+    first = Source.create!(name: Source::FIRST_NAME, kind: "generic")
 
     first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
 
-    assert_equal [ "uptime", Source::FIRST_NAME ], [ first.reload.kind, first.name ]
+    assert_equal [ "generic", Source::FIRST_NAME ], [ first.reload.kind, first.name ]
   end
 end
