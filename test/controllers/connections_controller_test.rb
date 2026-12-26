@@ -129,7 +129,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     post cause_dismissal_path(Cause.sole), params: { failed_until: Time.current.iso8601(6) }
     get connections_path
     assert_select ".list-item .badge, .list-item p", false
-    assert_select ".shell-place", /2 connections, no trouble/
   end
 
   {
@@ -194,7 +193,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     ActiveSupport::Notifications.subscribed(late, "render_partial.action_view") { get connections_path }
     assert_equal 1, Delivery.failed.count
     assert_select ".list-item .badge, .shell-alarm", false
-    assert_select ".shell-place", /1 connection, no trouble/
 
     get connections_path
     assert_select ".list-item .badge", "Failing · 1 failed"

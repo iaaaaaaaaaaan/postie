@@ -19,13 +19,12 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
     "Asia/Calcutta" => [ "00:00:00", "Dec 19", "20:30:00", "20:29:59", "10:30:00", "10:29:59" ],
     nil => [ "18:30:00", "15:00:00", "14:59:59", "05:00:00", "04:59:59" ]
   }.each do |zone, expected|
-    test "the wire has the times and the days of #{zone || "UTC, and says so, without a zone"}" do
+    test "the wire has the times and the days of #{zone || "UTC, without a zone"}" do
       [ [ 4, 59, 59 ], [ 5 ], [ 14, 59, 59 ], [ 15 ], [ 18, 30 ] ].each { receive_event(@github, at: Time.utc(2026, 12, 19, *it)) }
 
       from(zone) { get root_path }
 
       assert_equal expected, css_select(".lines-day, .line-time").map(&:text)
-      assert_equal (zone ? [] : [ "Times are UTC." ]), css_select(".wire-footer p").map(&:text)
     end
   end
 
@@ -35,7 +34,7 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
     "Asia/Calcutta" => [ "2026-12-20 00:00:00", "Sunday, December 20, 2026 at 12:00:00 AM IST", "00:01", "18 Dec 17:30", "20:30 on December 26" ],
     nil => [ "2026-12-19 18:30:00 UTC", "Saturday, December 19, 2026 at 6:30:00 PM UTC", "18:31 UTC", "18 Dec 12:00 UTC", "15:00 UTC on December 26" ]
   }.each do |zone, (received, full, today, earlier, works_until)|
-    test "sentences and tables have the times of #{zone || "UTC, and say so, without a zone"}, and the full time on hover" do
+    test "sentences have the times of #{zone || "UTC, and say so, without a zone"}, and the full time on hover" do
       connection = connect(@github, "#deploys")
       event, = 2.times.map { receive_event(@github, { connection => :failed }, at: Time.utc(2026, 12, 19, 18, 30)) }
       event.deliveries.sole.update!(resent_at: Time.utc(2026, 12, 19, 18, 31), resent_by: users(:one))
@@ -51,7 +50,6 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
         get event_path(event)
         assert_equal [ received, full, "2026-12-19T18:30:00Z" ], css_select(".facts time").sole.then { [ it.text, it["title"], it["datetime"] ] }
         assert_select ".list-item", /sent it again at #{today}\./
-        assert_equal zone.nil?, css_select(".panel-footer").text.include?("Times are UTC.")
 
         get source_path(@github)
         assert_select ".list-item", /Old URL\s+Quiet\s+Works until #{works_until}\./
@@ -102,7 +100,7 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
 
     [ "", "Moon/Tranquility", "x" * 3000, "../../etc/passwd", "\xFF", "Asia/Seoul\0", "+09:00" ].each do |name|
       from(name) { get root_path }
-      assert_select ".wire-footer p", "Times are UTC."
+      assert_select ".line-time[title$=' PM UTC']"
     end
   end
 

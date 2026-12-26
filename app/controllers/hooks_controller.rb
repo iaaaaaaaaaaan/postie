@@ -7,8 +7,7 @@ class HooksController < ActionController::Metal
 
     if source
       case source.receive(received_webhook(old_url_id: old_url&.id))
-      in Event => event
-        @event = event
+      in Event
         reply status: :accepted, body: "Accepted.\n"
       in Source::Handshake::Answer(status:)
         reply status:, body: ""
@@ -19,20 +18,11 @@ class HooksController < ActionController::Metal
     else
       reply status: :not_found, body: "No source has this URL.\n"
     end
-  end
-
-  # The server closes the body once it has sent the answer.
-  def to_a
-    status, headers, body = super
-    [ status, headers, Rack::BodyProxy.new(body) { answered } ]
+  ensure
+    ApplicationRecord.drop_buffers if request.content_length.to_i > Transform::LARGE_EVENT
   end
 
   private
-    def answered
-      Rails.error.handle { @event.answered } if @event
-      ApplicationRecord.drop_buffers if request.content_length.to_i > Transform::LARGE_EVENT
-    end
-
     def reply(status:, body:)
       self.status = status
       self.content_type = "text/plain"

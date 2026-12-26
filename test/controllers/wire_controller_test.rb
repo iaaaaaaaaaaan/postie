@@ -18,7 +18,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "h1", "What should postie listen to?"
     assert_select "[aria-current=step]", /What sends/
-    assert_select ".shell-place", /No source yet/
     forms = css_select(".beacon-choices form").to_h { [ it.text.squish, it["action"] ] }
     assert_equal Source::Kind::ALL.map(&:title) - [ "Generic webhook" ], forms.keys - [ "Something else" ]
 
@@ -624,6 +623,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".shell-place", /Connections\s+Connect\s+1 of 2 paused/
     assert_empty alarms
+
+    receive_event(@github, { connect(@github, "eng") => :failed })
+    get users_path
+    assert_select ".shell-place", /1 of 3 paused/, "also while something fails"
   end
 
   test "a line says in one sentence why there was no answer" do
@@ -682,7 +685,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     oldest = Event.order(:id).ids[60]
 
     get root_path(source_id: @github.id, limit: 200)
-    assert_equal [ root_path(source_id: @github.id, before: oldest, anchor: "events") ], css_select(".wire-footer a").pluck("href")
+    assert_select "a[href=?]", root_path(source_id: @github.id, before: oldest, anchor: "events"), "Show older events"
 
     get root_path(source_id: @github.id, before: oldest)
     assert_select "a[href=?]", root_path(source_id: @github.id, anchor: "events"), "Back to the newest"
@@ -898,7 +901,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       get users_path
 
       assert_equal [ [ root_path(anchor: "needs"), words ] ], alarms
-      assert_equal "Connections Connect 3 connections", css_select(".shell-place")[1].text.squish
     end
 
     get root_path
@@ -1022,15 +1024,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "summary", "3 more need you"
   end
 
-  test "the navigation says what is happening in each place" do
-    connection = connect(@github)
-    receive_event(@github, { connection => :failed })
-
+  test "the navigation leads to each place, and says who is signed in" do
     get users_path
 
     assert_equal [
-      [ root_path, "The wire Wire 1 in the last hour" ], [ connections_path, "Connections Connect 1 connection" ], [ destinations_path, "Destinations Targets 2 destinations" ],
-      [ sources_path, "Sources Sources shop goes nowhere yet" ], [ users_path, "Users Users 3 people" ], [ account_path, "Your account Account one@example.com" ]
+      [ root_path, "The wire Wire" ], [ connections_path, "Connections Connect" ], [ destinations_path, "Destinations Targets" ],
+      [ sources_path, "Sources Sources" ], [ users_path, "Users Users" ], [ account_path, "Your account Account one@example.com" ]
     ], css_select(".shell-place").map { [ it["href"], it.text.squish ] }
     assert_select ".shell-place[aria-current=page]", count: 1, text: /Users/
   end
@@ -1041,7 +1040,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_empty rows + alarms
-    assert_select ".shell-place", /1 connection, no trouble/
   end
 
   test "an event is at home on the wire" do

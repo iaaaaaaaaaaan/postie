@@ -12,5 +12,4 @@
   <%= settings if urgent %>
   <%= render "sources/events", source: @source, events: @events %>
   <%= settings unless urgent %>
-  <%= tag.p utc_note, class: "note" if utc_note %>
 <% end %>

@@ -234,16 +234,13 @@
     }
 
     .shell-place {
-      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-columns: auto auto minmax(0, 1fr);
+      align-items: center;
       justify-items: start;
       gap: 0 var(--gap-item);
+      min-block-size: var(--space-44);
       padding-inline: var(--space-12);
       text-align: start;
-    }
-
-    .shell-place:has(.shell-place-live) > .icon {
-      grid-row: span 2;
-      align-self: center;
     }
 
     .shell-place-label {
@@ -254,15 +251,32 @@
       display: none;
     }
 
+    /* At the end of its line, so that the places keep their distance also while one of them says something. */
     .shell-place-live {
       position: static;
-      grid-column: 2;
+      justify-self: end;
       inline-size: auto;
-      max-inline-size: 100%;
       block-size: auto;
       color: var(--color-text-muted);
+      text-align: end;
       clip-path: none;
       white-space: normal;
+    }
+
+    /* Who is signed in takes a line of its own, because an address is long. */
+    .shell-foot .shell-place {
+      grid-template-columns: auto minmax(0, 1fr);
+      min-block-size: var(--space-56);
+
+      .icon {
+        grid-row: span 2;
+      }
+
+      .shell-place-live {
+        grid-column: 2;
+        justify-self: start;
+        text-align: start;
+      }
     }
 
     .shell-sign-out {

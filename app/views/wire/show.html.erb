@@ -51,11 +51,10 @@
       <%= render "wire/lines", lines: @wire.lines %>
     <% end %>
 
-    <footer class="wire-footer">
-      <% if !@wire.choosing? && older = @wire.older %>
+    <% if !@wire.choosing? && older = @wire.older %>
+      <div class="actions">
         <%= ui_button "Show older events", href: root_path(**older, anchor: "events"), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
-      <% end %>
-      <%= tag.p utc_note, class: "note" if utc_note && @wire.lines.any? %>
-    </footer>
+      </div>
+    <% end %>
   <% end %>
 <% end %>

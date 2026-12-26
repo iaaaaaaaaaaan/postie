@@ -3,11 +3,11 @@ module ShellHelper
   # most 8 letters, so that all of them fit side by side on a phone.
   def places
     [
-      { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events resends ]), live: wire_now },
-      { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), live: connections_now },
-      { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path), live: how_many(Destination) },
-      { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path), live: sources_now },
-      { label: "Users", href: users_path, icon: :users, current: at?(users_path), live: pluralize(User.active.count, "person", plural: "people") },
+      { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events resends ]) },
+      { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), live: paused_now },
+      { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path) },
+      { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path) },
+      { label: "Users", href: users_path, icon: :users, current: at?(users_path) },
       { label: "Your account", short: "Account", href: account_path, icon: :person, current: at?(account_path), live: Current.user.full_name || Current.user.email_address, foot: true }
     ]
   end
@@ -50,22 +50,10 @@ module ShellHelper
       request.path.start_with?(path)
     end
 
-    def wire_now
-      count = Event.where(created_at: 1.hour.ago..).count
-
-      count.positive? ? "#{number_with_delimiter count} in the last hour" : "Quiet this hour"
-    end
-
-    # What is in trouble stands on top, and only here that nothing is.
-    def connections_now
-      total, paused = Connection.count, Connection.paused.count
-      connections = pluralize(total, "connection")
-
-      if total.zero? then "No connection yet"
-      elsif alarm then connections
-      elsif paused.positive? then "#{paused} of #{total} paused"
-      else "#{connections}, no trouble"
-      end
+    # The alarm says nothing of a pause, because a person chose it.
+    def paused_now
+      paused = Connection.paused.count
+      "#{paused} of #{Connection.count} paused" if paused.positive?
     end
 
     def lost_by_connection
@@ -74,22 +62,5 @@ module ShellHelper
 
     def gone_count(lost)
       "#{pluralize lost.size, "field"} gone"
-    end
-
-    def how_many(model)
-      count = model.count
-      name = model.model_name.human.downcase
-
-      count.positive? ? pluralize(count, name) : "No #{name} yet"
-    end
-
-    def sources_now
-      idle = Source.where.missing(:connections).limit(2).pluck(:name)
-
-      case idle.size
-      when 0 then how_many(Source)
-      when 1 then "#{idle.first} goes nowhere yet"
-      else "Some go nowhere yet"
-      end
     end
 end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_173445) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_182907) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -156,8 +156,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_173445) do
     t.string "sender_id"
     t.string "signature_check"
     t.datetime "refused_at"
-    t.datetime "stored_at"
-    t.datetime "answered_at"
     t.string "read_as", default: "json", null: false
     t.text "raw_body"
     t.bigint "repeat_of_id"

@@ -19,7 +19,6 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "postie made event #{event.id} of what you pasted.", flash[:notice]
     assert_equal [ nil, Source::FIRST_NAME ], [ @source.reload.kind, @source.name ]
     assert_equal [ "refs/heads/main", users(:one) ], [ event.payload["ref"], event.pasted_by ]
-    assert_nil event.answered_at, "No sender waited for an answer."
 
     get event_path(event)
     assert_select "p", /POST, no query\. Pasted by one@example\.com, and stored at/

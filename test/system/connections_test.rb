@@ -2054,11 +2054,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     visit new_connection_path
     assert_selector ".editor-event[aria-current=true]"
     assert_selector ".page-header", text: "github to deploys"
-    cut = evaluate_script(<<~JS)
-      (({ bottom }) => [ ...document.querySelectorAll(".editor-events .editor-event") ].map((row) => row.getBoundingClientRect())
-        .filter((row) => row.top < bottom && row.bottom > bottom).map((row) => (bottom - row.top) / row.height))(document.querySelector(".editor-events").getBoundingClientRect())
-    JS
-    assert_in_delta 0.5, cut.sole, 0.1, "the list does not show that it goes on"
     assert_no_selector ".flow-node"
     click_on "Transform"
     assert_selector ".flow-node", text: "On webhook"

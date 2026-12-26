@@ -24,11 +24,11 @@ class TimeZoneTest < ApplicationSystemTestCase
     assert_selector ".line-time[title$=' 1:30:00 PM EST']", text: "13:30:00"
   end
 
-  test "any other page keeps its times until the next visit, and says so when they are UTC" do
+  test "any other page keeps its times until the next visit" do
     sign_in_as users(:one)
     forget_zone
     visit source_refused_request_path(@source, @refused)
-    assert_text "Received (UTC)\n#{received_in "UTC"}"
+    assert_text "Received\n#{received_in "UTC"}"
     page.refresh
     assert_text "Received\n#{received_in "Asia/Seoul"}"
 

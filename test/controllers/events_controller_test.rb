@@ -69,12 +69,11 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "show says how and when the webhook arrived" do
-    at, answered_at = [ 120_000, 135_000 ].map { Time.utc(2026, 12, 11, 12, 0, 1, it) }
+    at = Time.utc(2026, 12, 11, 12, 0, 1, 120_000)
     {
-      { query_string: "", stored_at: at, answered_at: } => "POST, no query. Stored at 12:00:01.120, then answered 202 at 12:00:01.135.",
-      { query_string: "a=<b>" } => "POST ?a=<b>. Stored at 12:00:01.120. postie has no record of its answer.",
+      { query_string: "a=<b>" } => "POST ?a=<b>. Stored at 12:00:01.120.",
       { query_string: "", refused_at: at - 3600, signature_check: "generic" } => "POST, no query. Refused at 11:00:01.120, then let in and stored at 12:00:01.120. The signature matched (Standard Webhooks).",
-      { query_string: "", signature_check: "generic", old_secret_id: 1, old_url_id: 2 } => "POST, no query. Stored at 12:00:01.120. postie has no record of its answer. The signature matched (Standard Webhooks), made with a secret that was replaced. It came by a URL that was replaced, while that one still worked."
+      { query_string: "", signature_check: "generic", old_secret_id: 1, old_url_id: 2 } => "POST, no query. Stored at 12:00:01.120. The signature matched (Standard Webhooks), made with a secret that was replaced. It came by a URL that was replaced, while that one still worked."
     }.each do |attributes, text|
       get event_path(create_event(created_at: at, request_method: "POST", **attributes))
 
@@ -258,7 +257,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer was 200 OK, without a body." ],
       [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "There was no answer." ]
     ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
-    assert_select ".panel-footer", "Times are UTC. postie keeps the last 12 tries of each delivery."
+    assert_select ".panel-footer", "postie keeps the last 12 tries of each delivery."
   end
 
   test "what a person sent again stands with its next try, and while it goes, its row has the buttons and the words that it had" do
