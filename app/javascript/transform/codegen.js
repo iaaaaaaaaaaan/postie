@@ -36,6 +36,10 @@
     ifEmpty: [ [ "isEmpty" ], function ifEmpty(value, other) {
       return isEmpty(value) ? other : value
     } ],
+    items: [ [ "list" ], function items(value, most, separator, write) {
+      const all = list(value), rest = all.length - most
+      return [ ...all.slice(0, most).map(write), ...(rest > 0 ? [ `…and ${rest} more` ] : []) ].join(separator)
+    } ],
     first: [ [], function first(value, n) {
       return Array.from(value).slice(0, n).join("")
     } ],
@@ -108,6 +112,7 @@
 
     const FORMATS = {
       first: (x, f) => call("first", asText(x), Math.max(0, Math.floor(Number(f.n)))),
+      line: (x) => `${asText(x)}.trimStart().split(/[\\r\\n]/, 1)[0].trimEnd()`,
       after: (x, f) => (f.find === "" ? asText(x) : call("after", asText(x), json(f.find))),
       before: (x, f) => (f.find === "" ? asText(x) : call("before", asText(x), json(f.find))),
       replace: (x, f) => (f.find === "" ? asText(x) : `${asText(x)}.split(${json(f.find)}).join(${json(f.with)})`),
@@ -151,7 +156,8 @@
         if (part.t === "text") return { text: part.text }
         if (part.t === "token") return { code: edge.tokens[part.token].js }
         if (part.t === "value") return { code: written(value(part.value, from)) }
-        return { code: `${call("list", value(part.list, from).code)}.map((item) => ${string(part.parts, "item")}).join(${json(part.sep)})` }
+        const listed = value(part.list, from).code, write = `(item) => ${string(part.parts, "item")}`
+        return { code: part.most ? call("items", listed, part.most, json(part.sep), write) : `${call("list", listed)}.map(${write}).join(${json(part.sep)})` }
       })
       if (pieces.every((piece) => piece.text !== undefined)) return json(pieces.map((piece) => piece.text).join(""))
       if (pieces.length === 1) return pieces[0].code
