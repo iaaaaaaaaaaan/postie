@@ -42,4 +42,12 @@ class Destination::Discord < Destination
     def fault(code, body)
       value_in(body, "code") == 220001 ? :setup : super
     end
+
+    # One value of an answer, or nil when that is no JSON, or JSON of another shape.
+    def value_in(body, name)
+      answer = JSON.parse(body.to_s)
+      answer[name] if answer.is_a?(Hash)
+    rescue JSON::ParserError, EncodingError
+      nil
+    end
 end

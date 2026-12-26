@@ -15,7 +15,7 @@ class Destination::Slack < Destination
   def rate = 1
 
   private
-    def accepts?(response, _)
+    def accepts?(response)
       response.is_a?(Net::HTTPOK)
     end
 end

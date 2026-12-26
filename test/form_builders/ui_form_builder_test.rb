@@ -51,16 +51,6 @@ class UiFormBuilderTest < ActionView::TestCase
     assert_equal "Team must exist", description_of(field, form)
   end
 
-  test "what a hint has no room for opens below it, and is no part of the description" do
-    [ :text_field, :select ].each do |control|
-      form = render_form(Source.new) { |builder| builder.public_send(control, :name, *([ [] ] if control == :select), hint: "Shown in the list.", more: [ "When it changes", "Every list has the new one." ]) }
-
-      assert_equal "Shown in the list.", description_of(form.at_css("#source_name"), form)
-      assert_equal "When it changes Every list has the new one.", form.at_css(".field > details").text.squish
-      assert_nil form.at_css("#source_name")["more"]
-    end
-  end
-
   test "a control without a hint or an error has no description" do
     form = render_form(Source.new) { |builder| builder.text_field :name }
 

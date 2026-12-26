@@ -1,10 +1,8 @@
 # One event through a transform to a destination, now, as a delivery sends it. Each has an id of its own, so the other
-# side does not take it for a repeat. postie keeps nothing of it but the issue that it opens in a tracker, since the next
-# event with the same value belongs there.
+# side does not take it for a repeat. postie keeps nothing of it.
 class TestDelivery
   # A person waits for the answer, and the proxy in front of postie ends a request after 30 seconds.
   TIME_LIMIT = 20.seconds
-  TURN_LIMIT = 3.seconds # for the messages that are on their way to the same issue
 
   Result = Data.define(:status, :title, :text, :answer) do
     def initialize(status:, title:, text:, answer: nil) = super
@@ -28,15 +26,13 @@ class TestDelivery
 
   private
     def post(payload)
-      message = Destination::Message.new(id: "postie-test-#{SecureRandom.hex(8)}", payload:, event: @event, since: Time.current)
-      outcome = join(payload["key"]) { |conversation| send_out(message.with(conversation:)) }
+      message = Destination::Message.new(id: "postie-test-#{SecureRandom.hex(8)}", payload:, event: @event)
+      outcome = send_out(message)
       exchange = outcome.exchange
       answer = exchange.response_body.presence&.truncate(500)
 
       if outcome.is_a?(Destination::Delivered)
         Result.new(status: "send", title: "Test #{@destination.class.taken}", text: @destination.explain(exchange.response_code, exchange.response_body), answer:)
-      elsif @destination.has_event?(message, exchange)
-        Result.new(status: "skip", title: "Nothing #{@destination.class.taken}", text: "#{@destination.who.upcase_first} let postie in. It has this event at the same key already, and postie writes over nothing.")
       elsif exchange.error
         Result.new(status: "error", title: "The test failed", text: exchange.error)
       else
@@ -48,17 +44,5 @@ class TestDelivery
     # left, and the next try would send it again. Here a person waits.
     def send_out(message)
       @destination.is_a?(Destination::Mail) ? Deadline.enforce { @destination.deliver(message) } : @destination.deliver(message)
-    end
-
-    def join(value, &)
-      return yield(nil) unless @destination.class.tracker?
-
-      connection = Connection.new(source: @event.source, destination: @destination)
-      Conversation.transaction do
-        Conversation.lease_connection.execute "SET LOCAL lock_timeout = #{TURN_LIMIT.in_milliseconds.to_i}"
-        Conversation.join(connection, value, &)
-      end
-    rescue ActiveRecord::LockWaitTimeout
-      raise Destination::Unsendable, "Another message is on its way to the same issue. Try again in a moment."
     end
 end

@@ -33,7 +33,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     "throttled" => [ -> { destination.update!(health: "throttled", next_turn_at: 2.minutes.from_now) }, 2, "Waiting · 2 held", "deploys asked postie to wait. 2 waiting, sending again in 2 minutes.", "Pause" ],
     "catching up" => [ -> { destination.update!(health: "catching_up", next_turn_at: Time.current) }, 2, "Catching up · 2 held", "deploys answers again. Sending the 2 held, oldest first, up to 1 a second.", "Pause" ],
     "in line" => [ -> { destination.update!(next_turn_at: Time.current) }, 12, "Waiting · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ],
-    "in line for a slow destination" => [ -> { update!(destination: Destination::Telegram.create!(name: "ops", bot_token: "1:#{"a" * 35}", chat_id: "-1")) }, 12, "Waiting · 12 held", "12 waiting, sending up to 20 a minute.", "Pause" ],
     "waiting for another try" => [ -> { tried(1) && destination.update!(failing_since: Time.current, last_answer: "500 Internal Server Error") }, 1, "Retrying · 1 held",
       "1 waiting for another try. Last answer 500 Internal Server Error.", "Pause" ],
     "waiting for another try, next to events on their way" => [ -> { tried(2) }, 3, "Retrying · 3 held", "2 waiting for another try.", "Pause" ],

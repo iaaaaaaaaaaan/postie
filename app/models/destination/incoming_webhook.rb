@@ -9,10 +9,9 @@ module Destination::IncomingWebhook
   class_methods do
     def ids? = false
 
-    def takes_webhook_url(format, hint:, message:, guide: nil, placeholder: nil)
+    def takes_webhook_url(format, hint:, message:, guide:, placeholder: nil)
       setup(:webhook_url, as: :url, label: "Webhook URL", secret: true, guide:, placeholder:, hint: "#{hint} Anyone who has the URL can post to it.")
       validates :webhook_url, format: { with: /\A(?:#{Regexp.union([ format, STAND_IN ].compact)})\z/, message: }
-      validates :webhook_url, web_url: true, unless: -> { errors.include?(:webhook_url) }
     end
   end
 

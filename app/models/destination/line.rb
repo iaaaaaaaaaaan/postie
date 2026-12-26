@@ -56,11 +56,6 @@ module Destination::Line
   # The most requests a second that this destination may get, or nil. A kind says what its platform allows.
   def rate = nil
 
-  # How long its pace takes for that many messages, with a second for each in which a busy queue starts its job.
-  def seconds_for(messages)
-    rate ? messages * (gap + 1) : 0
-  end
-
   def line?
     rate.present? || next_turn_at.present? || !up?
   end

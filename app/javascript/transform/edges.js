@@ -98,12 +98,12 @@
   })
   const TEXT = { name: "text", label: "Text", required: true }
   const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",")
-  const limitOf = ({ title, most, unit = "characters" }) => `${title} takes at most ${grouped(most)} ${unit}`
+  const limitOf = ({ title, most }) => `${title} takes at most ${grouped(most)} characters`
 
   const tooLong = (limit) => ({ error: `The message is too long. ${limitOf(limit)}, and First characters shortens a long value.` })
 
-  // What goes out of a chat message whose `size` is over the limit: its start, and in `cut` why. Or an error, where a title
-  // or whom it mentions leave no room for that. `message` makes the payload of pieces, with the size that counts.
+  // What goes out of a chat message whose `size` is over the limit: its start, and in `cut` why. Or an error, where whom
+  // it mentions leave no room for that. `message` makes the payload of pieces, with the size that counts.
   function shortened(pieces, message, limit, size) {
     const whole = size === Infinity ? `more than ${grouped(MOST)}` : grouped(size)
     // Whom the rest mentions takes room of the start, and so does markup that counts only where two pieces meet.
@@ -164,7 +164,6 @@
     helper: "slack", // the name of its helpers in JavaScript, and what they are called with
     calls: [ "slack.link(url, label)", 'slack.mention("here")', "slack.person(login)", "slack.date(value)" ],
     frame: "chat",
-    tag: "App",
     mentions: "Slack member ID", // what Users calls the id that it mentions people by
     fields: [ TEXT ],
     fns: formats("Slack", { localTime: true, mentions: true }),
@@ -233,65 +232,39 @@
     }
   }
 
-  // ---------- the other kinds of chat, and mail ----------
+  // ---------- Discord and mail ----------
 
   // A kind whose `body` makes the payload of the pieces of its text (rich_text.js), and says the size that counts
-  // against `most`. The other fields are one line each: `extra` over the text, where typed styles say nothing, and
-  // `after` under it.
-  function messenger({ title, helper, body, most, unit, frame = "chat", localTime = false, mentions, extra = [], main = TEXT, after = [], ...kind }) {
-    const fields = [ ...extra, main, ...after ]
-    const message = (pieces, heads, lines = []) => ({ shown: heads[0] ? [ { t: "text", text: `${heads[0]}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, ...heads, ...lines) })
+  // against `most`. A `heading` is one line over the text, where typed styles say nothing.
+  function messenger({ title, helper, body, most, frame = "chat", localTime = false, mentions, heading, ...kind }) {
+    const fields = [ heading, TEXT ].filter(Boolean), limit = { title, most }
+    const message = (pieces, head) => ({ shown: head ? [ { t: "text", text: `${head}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, head) })
     return {
-      title, helper, fields, mentions, words: wordsOf(title), frame, tokens: {},
+      title, helper, fields, heading: heading && heading.name, mentions, words: wordsOf(title), frame, tokens: {},
       calls: [ "text(value)", "link(url, label)", ...(mentions ? [ "person(login)" ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
       fns: formats(title, { localTime, mentions: Boolean(mentions) }),
       literal: true,
       helpers: RichText.helpers,
       read: (markup) => [ JSON.parse(markup) ],
       finalize(output, nonce) {
-        const more = Object.keys(output).filter((name) => !fields.some((field) => field.name === name))
-        if (more.length) return { error: `${title} takes ${listed(fields.map((field) => field.name))}. Remove ${more.join(", ")}.` }
-        const { pieces, whole } = RichText.parse(output[main.name], nonce, most)
-        if (RichText.visible(pieces).trim() === "") return { error: `${title} needs ${main.name === "text" ? "text" : `a ${main.name}`}, and the ${main.name} is empty.` }
-        const heads = extra.map((field) => RichText.visible(RichText.parse(output[field.name], nonce).pieces).replace(/\s+/g, " ").trim())
-        const lines = after.map(({ name, list }) => (list ? listOf : RichText.line)(output[name], nonce))
-        const done = whole ? message(pieces, heads, lines) : { size: Infinity }, limit = { title, most, unit }
-        if (done.error || done.size <= most) return done
-        return frame === "chat" ? shortened(pieces, (some) => message(some, heads), limit, done.size) : tooLong(limit)
+        const names = fields.map((field) => field.name), more = Object.keys(output).filter((name) => !names.includes(name))
+        if (more.length) return { error: `${title} takes ${names.join(" and ")}. Remove ${more.join(", ")}.` }
+        const { pieces, whole } = RichText.parse(output.text, nonce, most)
+        if (RichText.visible(pieces).trim() === "") return { error: `${title} needs text, and the text is empty.` }
+        const head = heading && RichText.visible(RichText.parse(output[heading.name], nonce).pieces).replace(/\s+/g, " ").trim()
+        const done = whole ? message(pieces, head) : { size: Infinity }
+        if (done.size <= most) return done
+        return frame === "chat" ? shortened(pieces, message, limit, done.size) : tooLong(limit)
       },
       bundle: { most, message },
       ...kind
     }
   }
 
-  // The names that a text has with commas between them, or a list of JavaScript. A list of the event is in a text as JSON,
-  // and an item of it can be an object with a name, as GitHub sends its labels.
-  function listOf(value, nonce) {
-    const named = (items) => [ items ].flat(Infinity).map((item) => text(item && item.name ? item.name : item)).join(",")
-    const read = (string) => {
-      try { return /^[[{]/.test(string) ? named(JSON.parse(string)) : string } catch (e) { return string }
-    }
-    return RichText.line(typeof value === "object" ? named(value) : value, nonce, read).split(",").map((name) => name.trim()).filter(Boolean)
-  }
-
-  const listed = (names) => (names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and "))
-
-  // The first line of a text, for a kind that has a title where the flow has none.
-  function headline(typed, string, most) {
-    const first = [ ...(typed || string.trim().split("\n", 1)[0].replace(/\s+/g, " ")) ]
-    return first.length > most ? `${first.slice(0, most - 1).join("")}…` : first.join("")
-  }
-
-  function bytes(string) {
-    let n = 0
-    for (const c of string) n += c < "\u0080" ? 1 : c < "\u0800" ? 2 : c.length === 1 ? 3 : 4
-    return n
-  }
-
-  // Markdown with a backslash before every character that it could read. A line that starts like a heading, a
-  // quote or a list starts with something else, and a link after a ! would be an image.
+  // A backslash before every character that Discord could read. A line that starts like a heading, a quote or a list starts
+  // with something else, and a link after a ! would be an image.
   const JOINER = "\u2060" // shows nothing, and keeps the characters around it from being read together
-  const markdown = (string) => string.replace(/[\\*_~`|[\]]/g, "\\$&").replace(/^([ \t]*)([#>+-])/gm, "$1\\$2").replace(/^([ \t]*\d+)([.)])/gm, "$1\\$2")
+  const discordText = (string) => string.replace(/[\\*_~`|[\]<@]/g, "\\$&").replace(/^([ \t]*)([#>+-])/gm, "$1\\$2").replace(/^([ \t]*\d+)([.)])/gm, "$1\\$2")
     .replace(/^([ \t]*)=/gm, `$1${JOINER}=`).replace(/!$/, "\\!").replace(/w(?=ww\.)/gi, `$&${JOINER}`)
   // Whatever no URL has as it is could end a link early, and the rest of a webhook's text would be out of it. So could a
   // * or ~~ that closes the style around the link.
@@ -299,262 +272,46 @@
   const encoded = (url) => url.replace(/[^\w.~:/?#[\]@!$&'()+,;=%\u0080-\uffff-]|~(?=~)/g, percent)
   // An address or a link in the label of a link could be a link of its own, and end the first one early.
   const labelled = (string) => string.replace(/:(?=\/\/)|@|\](?=\()/g, `$&${JOINER}`)
-  const markdownSyntax = (escape, address = encoded) => ({
-    text: ({ text: string }) => escape(string),
-    link: ({ href, text: label }) => (label === href ? `<${address(href)}>` : `[${escape(labelled(label))}](${address(href).replace(/[()]/g, percent)})`),
-    date: (piece) => piece.text,
-    code: (string) => (/[`\n]/.test(string) ? null : `\`${string}\``),
-    bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
-  })
-  // Four spaces or a tab at the start of a line are code too, so those are spaces of another kind.
-  const inMarkdown = (pieces, syntax) => RichText.write(pieces, syntax).replace(/(^|\n)( *\t[ \t]*| {4,})/g, (match, start, space) => start + "\u00a0".repeat(space.length))
 
   // Discord pings only whom allowed_mentions names, so it names the people that the flow mentions and no one else.
   // <> around a URL keeps Discord from unfolding the page under the message. Its limit is 2,000 characters, and it does not
   // say how it counts an emoji. Here one is two or more, which can only cut a message too early.
   // https://docs.discord.com/developers/resources/webhook#execute-webhook
-  const discordText = (string) => markdown(string).replace(/[<@]/g, "\\$&")
   const DISCORD = {
-    ...markdownSyntax(discordText),
+    text: ({ text: string }) => discordText(string),
     link: ({ href, text: label }) => (label === href ? `<${encoded(href)}>` : `[${discordText(labelled(label))}](<${encoded(href).replace(/[()]/g, percent)}>)`),
     date: ({ at }) => `<t:${at}:f>`,
-    mention: ({ id }) => `<@${id}>`
+    mention: ({ id }) => `<@${id}>`,
+    code: (string) => (/[`\n]/.test(string) ? null : `\`${string}\``),
+    bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
   }
   const discord = messenger({
-    title: "Discord", helper: "discord", tag: "App", localTime: true, mentions: "Discord user ID", most: 2000,
+    title: "Discord", helper: "discord", localTime: true, mentions: "Discord user ID", most: 2000,
     body(pieces) {
-      const content = inMarkdown(pieces, DISCORD)
+      // Four spaces or a tab at the start of a line are code too, so those are spaces of another kind.
+      const content = RichText.write(pieces, DISCORD).replace(/(^|\n)( *\t[ \t]*| {4,})/g, (match, start, space) => start + "\u00a0".repeat(space.length))
       const users = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ].slice(0, 100)
       return { payload: { content, allowed_mentions: users.length ? { users } : { parse: [] } }, size: content.length }
     }
   })
 
-  // A card of plain runs of text: a TextRun knows no Markdown, so nothing that a webhook writes is read as markup.
-  // https://learn.microsoft.com/adaptive-cards/authoring-cards/text-features
-  const teams = messenger({
-    title: "Teams", helper: "teams", tag: "Workflow", most: 28 * 1024, unit: "bytes",
-    extra: [ { name: "title", label: "Title", heading: true, hint: "A title over the text, when it needs one." } ],
-    body(pieces, title) {
-      const run = (piece) => ({
-        type: "TextRun", text: piece.text,
-        ...(piece.bold && { weight: "Bolder" }), ...(piece.italic && { italic: true }), ...(piece.strike && { strikethrough: true }), ...(piece.code && { fontType: "Monospace" }),
-        ...(piece.t === "link" && { selectAction: { type: "Action.OpenUrl", url: piece.href } })
-      })
-      // Each line is a block of its own, and an empty line is the space above the next one.
-      const lines = RichText.lines(pieces).map((line) => line.map(run))
-      const blocks = lines.map((inlines, k) => ({ type: "RichTextBlock", spacing: k && lines[k - 1].length ? "None" : "Medium", inlines })).filter(({ inlines }) => inlines.length)
-      if (title) blocks.unshift({ type: "RichTextBlock", inlines: [ { type: "TextRun", text: title, weight: "Bolder", size: "Medium" } ] })
-      const content = { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4", msteams: { width: "Full" }, body: blocks }
-      const payload = { type: "message", attachments: [ { contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content } ] }
-      return { payload, size: bytes(JSON.stringify(payload)) }
-    }
-  })
-
-  // Google Chat reads Markdown when a message asks for it, and only Markdown can escape what it reads. The joiner
-  // after < also keeps <users/all> a text in the older syntax, which webhooks have unless a message says otherwise.
-  // https://developers.google.com/workspace/chat/format-messages
-  const GOOGLE_CHAT = {
-    ...markdownSyntax((string) => markdown(string).replace(/</g, `\\<${JOINER}`).replace(/&/g, "\\&")),
-    mention: ({ id }) => `<chat-user data-user="users/${id}">`
-  }
-  const googleChat = messenger({
-    title: "Google Chat", helper: "googleChat", tag: "App", mentions: "Google Chat user ID", most: 32_000, unit: "bytes",
-    body(pieces) {
-      // Two spaces before a new line keep it a new line.
-      const string = inMarkdown(pieces, GOOGLE_CHAT).replace(/([^\n])\n(?=[^\n])/g, "$1  \n")
-      return { payload: { text: string, markupSyntax: "MARKUP_SYNTAX_MARKDOWN" }, size: bytes(string) }
-    }
-  })
-
-  const html = (string) => string.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-
-  // Telegram's HTML. It finds an @username in any text, so a joiner keeps the @ of a webhook apart from its word.
-  // https://core.telegram.org/bots/api#html-style
-  const telegramText = (string) => html(string).replace(/@(?=\w|$)/g, `@${JOINER}`)
-  const TELEGRAM = {
-    text: (piece) => telegramText(piece.text),
-    link: ({ href, text: label }) => `<a href="${html(href)}">${telegramText(label)}</a>`,
-    date: ({ at, text: fallback }) => `<tg-time unix="${at}" format="Dt">${fallback}</tg-time>`,
-    mention: ({ id, text: name }) => `<a href="tg://user?id=${id}">${telegramText(name)}</a>`,
-    code: (string) => `<code>${html(string)}</code>`,
-    bold: [ "<b>", "</b>" ], italic: [ "<i>", "</i>" ], strike: [ "<s>", "</s>" ]
-  }
-  const telegram = messenger({
-    title: "Telegram", helper: "telegram", tag: "Bot", localTime: true, mentions: "Telegram user ID", most: 4096,
-    sends: "POST body. postie adds the chat ID",
-    // The limit counts the text that a reader sees, not its HTML.
-    body: (pieces) => ({ payload: { text: RichText.write(pieces, TELEGRAM), parse_mode: "HTML", link_preview_options: { is_disabled: true } }, size: RichText.visible(pieces).length })
-  })
-
-  // Matrix takes the same message twice, as plain text and as HTML. With m.mentions in it, clients ping only whom
-  // that names, and no longer look for @room and names in the text.
-  // https://spec.matrix.org/latest/client-server-api/#user-and-room-mentions
-  const matrixText = (string) => html(string.replace(/@(?=room)/gi, `@${JOINER}`)).replace(/\n/g, "<br>")
-  const MATRIX = {
-    text: (piece) => matrixText(piece.text),
-    link: ({ href, text: label }) => `<a href="${html(href)}">${matrixText(label)}</a>`,
-    date: (piece) => piece.text,
-    mention: ({ id, text: name }) => `<a href="https://matrix.to/#/${html(encodeURI(id))}">${html(name)}</a>`,
-    code: (string) => `<code>${matrixText(string)}</code>`,
-    bold: [ "<strong>", "</strong>" ], italic: [ "<em>", "</em>" ], strike: [ "<del>", "</del>" ]
-  }
-  const matrix = messenger({
-    title: "Matrix", helper: "matrix", tag: "Bot", mentions: "Matrix user ID",
-    most: 60_000, unit: "bytes", // of the 65,536 that an event takes with what the homeserver adds to it
-    sends: "PUT body",
-    body(pieces) {
-      const ids = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ]
-      const payload = {
-        msgtype: "m.text", body: RichText.plain(pieces).replace(/@(?=room)/gi, `@${JOINER}`),
-        format: "org.matrix.custom.html", formatted_body: RichText.write(pieces, MATRIX), "m.mentions": ids.length ? { user_ids: ids } : {}
-      }
-      return { payload, size: bytes(JSON.stringify(payload)) }
-    }
-  })
-
-  // Mattermost finds @names, #tags and ~channels in any text, and in a URL that it does not take for a link. It also
-  // reads <!channel> as Slack does, and makes a link of any <a|b>, even with a backslash before the |. A joiner keeps
-  // each apart from its word, and no | goes out as it is. Its Markdown takes a backslash before a word as it is.
-  // https://developers.mattermost.com/integrate/webhooks/incoming/
-  const mattermostText = (string) => markdown(string).replace(/\\\\(?=\w)/g, "\\").replace(/(?:\\[~#]|[<@#&])(?=\S|$)/g, `$&${JOINER}`).replace(/\\\|/g, "&#124;")
-  const mattermostSyntax = markdownSyntax(mattermostText, (url) => encoded(url).replace(/@/g, percent))
-  const MATTERMOST = {
-    ...mattermostSyntax,
-    code: (string) => (string.includes("|") ? null : mattermostSyntax.code(string)),
-    mention: ({ id }) => `${JOINER}@${id}${JOINER}` // else the text before or after it could make it another name
-  }
-  const mattermost = messenger({
-    title: "Mattermost", helper: "mattermost", tag: "Bot", mentions: "Mattermost username", most: 16_383,
-    body(pieces) {
-      const string = inMarkdown(pieces, MATTERMOST)
-      return { payload: { text: string }, size: string.length }
-    }
-  })
-
   // Mail is plain text, so nothing in it is ever markup.
+  const SUBJECT = 200 // characters
   const mail = messenger({
     title: "Mail", helper: "mail", frame: "mail", most: MOST,
     words: { ...wordsOf("Mail"), gets: "the mail that goes out", becomes: "postie would send this mail.", send: "Send a mail, which ends the run.", part: "mail", returns: '{ subject: "…", text: "…" }' },
-    extra: [ { name: "subject", label: "Subject", heading: true, hint: "Without a subject, the first line of the text is the subject." } ],
-    body(pieces, subject) {
-      const string = RichText.plain(pieces)
-      return { payload: { subject: headline(subject, string, 200), text: string }, size: string.length }
+    heading: { name: "subject", label: "Subject", hint: "Without a subject, the first line of the text is the subject." },
+    body(pieces, typed) {
+      const string = RichText.plain(pieces), subject = [ ...(typed || string.trim().split("\n", 1)[0].replace(/\s+/g, " ")) ]
+      return { payload: { subject: subject.length > SUBJECT ? `${subject.slice(0, SUBJECT - 1).join("")}…` : subject.join(""), text: string }, size: string.length }
     }
   })
 
-  // ---------- issue trackers ----------
-
-  // One issue for each value of `key`. Later events with the same value comment on it, or close it.
-  function tracker({ title, labels, write, ...kind }) {
-    const words = {
-      ...wordsOf(title), gets: `the issue ${title} would get`, becomes: "This event goes to the issue below.", send: "Open an issue or comment on one, which ends the run.",
-      part: "issue", preview: "Issue", returns: `{ title: "…", body: "…", ${labels ? 'labels: ["…"], ' : ""}key: "…", state: "open" }`
-    }
-    return messenger({
-      title, words, frame: "record", most: MOST, main: { name: "body", label: "Body", required: true },
-      bundle: { cannot: "No bundles here: each event opens an issue or comments on one. Events with the same value in “Same issue for” share one." },
-      extra: [ { name: "title", label: "Title", heading: true, hint: "Without a title, the first line of the body is the title." } ],
-      after: [
-        ...(labels ? [ { name: "labels", label: "Labels", list: true, hint: "With commas, or as a list. Only a new issue gets them." } ] : []),
-        { name: "key", label: "Same issue for", hint: "A value that events share, such as an order number." },
-        { name: "state", label: "State", hint: "closed closes the issue, without a comment." }
-      ],
-      body(pieces, typed, ...lines) {
-        const [ names, key, state ] = labels ? lines : [ [], ...lines ], string = write(pieces)
-        if (![ "", "open", "closed" ].includes(state.toLowerCase())) return { error: `The state of an issue is open or closed, and not ${state.slice(0, 60)}.` }
-        const payload = { title: headline(typed, RichText.visible(pieces), 256), body: string, state: state.toLowerCase() || "open" }
-        if (names.length > 100) return { error: `${title} takes at most 100 labels.` }
-        if (names.length) payload.labels = names
-        if (key) payload.key = key.slice(0, 1000)
-        return { payload, size: string.length, shown: pieces }
-      },
-      ...kind
-    })
-  }
-
-  // GitHub notifies every @name, and leaves a note on every issue that it finds: by its number, also after a backslash, by
-  // a path such as acme/billing/issues/5, and by its URL, also under a label. So a joiner keeps the @ and the number of a
-  // webhook apart from what is next to them, also after a mention, and a URL goes to the address that GitHub has for a
-  // link without a note. Two $ make a formula, which can hold a link of its own, and only a tag around each keeps them
-  // apart. A backslash before < and & leaves no HTML of a webhook, so none can write the comment that postie knows its own
-  // issues by. A bare URL would take the backslash along, so a joiner keeps GitHub from reading ftp:// as one. Nothing of
-  // this holds in a title: GitHub tells of mentions in a body and of references in a conversation, and a title makes
-  // neither.
-  // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls
-  // https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
-  // https://docs.github.com/en/rest/using-the-rest-api/issue-event-types#mentioned
-  const githubText = (string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/ftp:(?=\/\/)/gi, `$&${JOINER}`).replace(/(^|\W)@(?=\w|$)/g, `$1@${JOINER}`)
-    .replace(/(?:#|\bGH-|\/(?:issues|pull|discussions)\/)(?=\d|$)/gi, `$&${JOINER}`)
-  // Both trackers also read &#49; in a URL as a 1.
-  const addressed = (url) => encoded(url).replace(/&(?=#?\w+;)/g, "&amp;")
-  const withoutNote = (url) => url.replace(/^https?:\/\/(?:www\.)?github\.com(?=(?:\/[^/]+){2}\/(?:issues|pull|discussions)\/\d)/i, "https://redirect.github.com")
-  const githubSyntax = (escape) => {
-    const syntax = markdownSyntax(escape, addressed)
-    return { ...syntax, mention: ({ id }) => `@${id}${JOINER}`, link: ({ href, text: label }) => syntax.link({ href: withoutNote(href), text: label === href ? withoutNote(href) : label }) }
-  }
-  const GITHUB = githubSyntax(githubText), GITHUB_WITH_DOLLARS = githubSyntax((string) => githubText(string).replace(/\$/g, "<span>$$</span>"))
-  const githubIssues = tracker({
-    title: "GitHub Issues", helper: "github", mentions: "GitHub login", handle: "github", labels: true,
-    write: (pieces) => inMarkdown(pieces, RichText.visible(pieces).split("$").length > 2 ? GITHUB_WITH_DOLLARS : GITHUB)
-  })
-
-  // Linear makes a mention of every URL of its own: it notifies the person whose page that is, and relates the issue to
-  // the one that it leads to. So such a URL of a webhook stays a text, and so does one whose host could be Linear's in
-  // another writing. https://linear.app/developers/graphql#adding-mentions-in-markdown https://linear.app/docs/editor
-  const LINEARS = /^https?:\/\/(?:(?:[^/?#]*[.@])?linear\.app\.?(?![\w.-])|[^/?#]*[%\u0080-\uffff])/i
-  const linearText = markdownSyntax((string) => markdown(string).replace(/[<&]/g, "\\$&").replace(/https?:(?=\/\/)|\blinear\.(?=app(?![\w-]|\.\w))/gi, `$&${JOINER}`), addressed)
-  const LINEAR = {
-    ...linearText,
-    link: (piece) => (LINEARS.test(piece.href) ? linearText.text({ text: piece.text === piece.href ? piece.href : `${piece.text} ${piece.href}` }) : linearText.link(piece))
-  }
-  const linear = tracker({
-    title: "Linear", helper: "linear",
-    // Two spaces before a new line keep it a new line.
-    write: (pieces) => inMarkdown(pieces, LINEAR).replace(/([^\n])\n(?=[^\n])/g, "$1  \n")
-  })
-
-  // ---------- a queue, a bucket and any endpoint ----------
-
-  // A text goes as it is, and as JSON when it reads as JSON. Anything else is written as JSON.
-  const empty = (body) => body == null || (typeof body === "string" && body.trim() === "")
-
-  // A kind that takes the event itself, and one line of text beside it. What is checked here is checked again where
-  // the request is made, in the Ruby class.
-  function store({ title, beside, check, words, ...kind }) {
-    const fields = [ { name: "body", label: "Body", required: true, hint: "The text of it, or a field such as body for the whole event." }, beside ]
-    return {
-      title, fields, words: { ...words, returns: `{ body, ${beside.name} }` }, calls: [], frame: "record", fns: {}, tokens: {}, helpers: () => ({}),
-      starter: { format: "{body}", values: { body: pill("body") } },
-      finalize(output) {
-        const more = Object.keys(output).filter((name) => !fields.some((field) => field.name === name))
-        if (more.length) return { error: `${title} takes a body and a ${beside.name}. Remove ${more.join(", ")}.` }
-        if (empty(output.body)) return { error: "The body is empty." }
-        const line = text(output[beside.name]).trim(), error = line && check(line)
-        return error ? { error } : { payload: { body: output.body, ...(line && { [beside.name]: line }) } }
-      },
-      ...kind
-    }
-  }
-
-  const sqs = store({
-    title: "SQS queue",
-    words: { gets: "the message the queue would get", becomes: "This event becomes the queue message below.", send: "Put a message in the queue, which ends the run.", part: "body", preview: "Queue message" },
-    bundle: { cannot: "No bundles here: your consumer reads one event from each message." },
-    beside: { name: "group", label: "Group", hint: "A value such as a customer ID. A FIFO queue keeps the order within one group." },
-    check: (group) => !/^[!-~]{1,128}$/.test(group) && "A group is at most 128 letters, digits and marks, without spaces."
-  })
-
-  const s3 = store({
-    title: "S3 bucket",
-    words: { gets: "the object the bucket would get", becomes: "This event becomes the object below.", send: "Store an object, which ends the run.", part: "body", preview: "Object" },
-    bundle: { cannot: "No bundles here: each event is an object of its own." },
-    beside: { name: "key", label: "Key", hint: "Without a key, postie makes one of the source, the day and the event." },
-    check: (key) => (key.endsWith("/") ? "The key ends with /, so the name of the object is missing." : key.split("/").some((part) => part === "." || part === "..") && "A key has no . or .. between its slashes, and no control characters.")
-  })
+  // ---------- any endpoint ----------
 
   // Any URL that takes a request. A connection forwards the body of the event, until its flow says
-  // otherwise. Only JavaScript sets the fields with `code`. What is checked here is checked again
-  // where the request is made, in the Ruby class.
+  // otherwise. A text goes as it is, and anything else as JSON. Only JavaScript sets the fields with `code`. What is checked
+  // here is checked again where the request is made, in the Ruby class.
   const METHODS = [ "POST", "PUT", "PATCH", "DELETE" ]
   const http = {
     title: "HTTP endpoint",
@@ -576,7 +333,7 @@
       if (more.length) return { error: `An endpoint takes a body, a method, a path and headers. Remove ${more.join(", ")}.` }
 
       const { body } = output
-      if (empty(body)) return { error: "The body is empty." }
+      if (body == null || (typeof body === "string" && body.trim() === "")) return { error: "The body is empty." }
 
       const payload = { body }
       if (output.method != null) {
@@ -596,13 +353,10 @@
     }
   }
 
-  const destinations = { slack, discord, teams, google_chat: googleChat, telegram, matrix, mattermost, mail, github_issues: githubIssues, linear, sqs, s3, http }
+  const destinations = { slack, discord, mail, http }
   for (const [ name, d ] of Object.entries(destinations)) {
-    d.name = name
-    d.sends = d.sends || "POST body"
-    d.handle = d.handle || name // what Users keeps the names by that it mentions people with
+    d.name = name // Users keeps the names by it that the kind mentions people with
     d.main = d.fields.find((f) => f.required).name
-    d.heading = (d.fields.find((f) => f.heading) || {}).name
   }
 
   // The first flow of a new connection: one Send with the starter of the destination, or the source's message.
@@ -651,7 +405,7 @@
         ...listed.map((one) => [ say("• "), ...one ]),
         ...(rest.length ? [ [ say(andMore(rest.length)), ...RichText.mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
       ]
-      const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading ? [ title ] : [])
+      const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading && title)
       if (size <= most || count === 0) return { payload, shown }
     }
   }
@@ -661,10 +415,8 @@
   // Finds the id that a destination mentions a person by, from a value that names them: an address, or a handle in
   // Users. `people` has their names by kind. A handle is one person's only within its kind, so where the source says
   // of which kind its values are, no other counts, and where two people fit, neither is mentioned. A deactivated person
-  // still has their names, and nobody mentions them. Why a value stays plain text is said in `missing`. GitHub has no
-  // IDs of its own here, and a name that a person has elsewhere can be someone else's login there, so for GitHub every
-  // value is a login.
-  function finder(people, d, missing, { people: own = d.handle === "github" ? sources.github.people : undefined } = {}) {
+  // still has their names, and nobody mentions them. Why a value stays plain text is said in `missing`.
+  function finder(people, d, missing, { people: own } = {}) {
     const bare = (name) => name.replace(/^@/, "").toLowerCase()
     const called = (kind) => (kind === "email" ? "address" : kind === sources.github.people.kind ? sources.github.people.called : destinations[kind].mentions)
     let known = null // who has a name, and as what
@@ -682,7 +434,7 @@
       }
       const found = known.get(bare(name)) || [], { person } = found[0] || {}, shown = name.length > 60 ? `${name.slice(0, 59)}…` : name
       const doubtful = found.some((one) => one.person !== person)
-      if (d.mentions && person && !doubtful && !person.deactivated && person[d.handle]) return person[d.handle]
+      if (d.mentions && person && !doubtful && !person.deactivated && person[d.name]) return person[d.name]
       missing.add(!d.mentions ? `${d.title} has no mentions here, so ${shown} stays plain text.`
         : doubtful ? `${shown} is ${found.map((one) => `the ${called(one.kind)} of ${one.person.email}`).join(" and ")}, so it stays plain text.`
         : person && person.deactivated ? `${shown} is deactivated in Users, so it stays plain text.`

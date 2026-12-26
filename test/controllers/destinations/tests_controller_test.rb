@@ -42,15 +42,6 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a chat says in its answer what is wrong" do
-    endpoint = start_endpoint { [ 400, {}, [ '{"ok":false,"description":"Bad Request: chat not found"}' ] ] }
-    destination = Destination::Telegram.create!(name: "on call", bot_token: "123456789:#{"a" * 35}", chat_id: "-100123")
-
-    stub_const(Destination::Telegram, :API, endpoint.url) { send_test destination, sending("Hello") }
-
-    assert_equal "Telegram answered 400 Bad Request. The bot cannot find this chat. Check the chat ID, and add the bot to the chat.", response.parsed_body["text"]
-  end
-
   test "an endpoint that never finishes its answer holds nobody for long" do
     endpoint = RawServer.new { |client| client.write("HTTP/1.1 200 OK\r\n") && RawServer.drip(client, "x-a: 1\r\n") }
 

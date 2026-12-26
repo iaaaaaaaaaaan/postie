@@ -53,8 +53,8 @@ class TransformTest < ActiveSupport::TestCase
     end
   end
 
-  test "every chat and mail take a burst as one message. An issue, a queue, a bucket and an endpoint get each event by itself" do
-    assert_equal Destination.kinds.map(&:kind) - %w[ github_issues linear sqs s3 http ], Destination.kinds.map(&:kind).select { Transform.bundles?(it) }
+  test "a chat and a mailbox take a burst as one message, and an endpoint gets each event by itself" do
+    assert_equal %w[ slack discord mail ], Destination.kinds.map(&:kind).select { Transform.bundles?(it) }
   end
 
   test "the starter tells where an event came from and links to it" do

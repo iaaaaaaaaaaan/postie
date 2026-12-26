@@ -99,15 +99,6 @@ class Transform::ReadsTest < ActiveSupport::TestCase
       "{ body: JSON.stringify(body.customer ? { person: body.customer.name } : { n: 1 }) }" => nil,
       "{ body: { rows: [ body.total && { total: body.total }, { n: 1 } ].filter(Boolean) } }" => nil,
       "{ body: { ...body, n: 1 } }" => nil
-    },
-    github_issues: {
-      "{ title: `Order of ${body.customer?.name}`, body: 'Paid' }" => "customer.name",
-      "{ title: 'Order', body: 'Paid', key: body.customer?.id }" => "customer.id",
-      "{ title: 'Order', body: 'Paid', labels: [ 'order', ...(body.tags ?? []) ] }" => nil
-    },
-    s3: {
-      "{ body: { person: body.customer?.name }, key: 'a.json' }" => "customer.name",
-      "{ body, key: `${body.customer?.id}/a.json` }" => "customer.id"
     }
   }.each do |kind, outputs|
     outputs.each do |output, path|
@@ -118,13 +109,6 @@ class Transform::ReadsTest < ActiveSupport::TestCase
         assert_equal({ "body.#{path}" => "text" }.slice("body.#{path.presence || "*"}"), missed(transform, kind.to_s, ORDER))
       end
     end
-  end
-
-  test "each text of a step goes without its own fields" do
-    flow = Transform.starter("github_issues")
-    flow["steps"][0]["fields"] = { title: "total", body: "paid_at", labels: "tags", key: "customer.id", state: "note" }.transform_values { [ self.class.value("body.#{it}") ] }
-
-    assert_equal %w[ total paid_at tags customer.id note ].to_h { [ "body.#{it}", "text" ] }, missed(flow, "github_issues", ORDER)
   end
 
   test "code that a flow became goes without the same fields" do

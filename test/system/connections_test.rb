@@ -1941,12 +1941,12 @@ class ConnectionsTest < ApplicationSystemTestCase
   end
 
   test "the first message fits what the person picks while the recent events load" do
-    Destination::Telegram.create!(name: "ops", bot_token: "1:#{"a" * 35}", chat_id: "-1")
+    Destination::Discord.create!(name: "ops", webhook_url: "https://discord.com/api/webhooks/1/a")
     alarm, push = receive_alarm, events(:push)
     sign_in_as users(:one)
 
     { { "Destination" => "ops" } => [ alarm, "Disk full: db-1 has 2 GB left" ], { "Source" => "github" } => [ push, "New event from *github*: <#{push.url}|View>" ],
-      { "Source" => "github", "Destination" => "ops" } => [ push, "New event from <b>github</b>: <a href=\"#{push.url}\">View</a>" ] }.each do |picks, (event, text)|
+      { "Source" => "github", "Destination" => "ops" } => [ push, "New event from **github**: [View](<#{push.url}>)" ] }.each do |picks, (event, text)|
       with_events_held do
         visit new_connection_path(source_id: sources(:shop), destination_id: destinations(:deploys))
         assert_text "Loading the recent events…"
@@ -1957,7 +1957,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       connection = Connection.last
       Transform.run(connection.transform, event.envelope, connection.destination.kind) => Transform::Sent(payload:)
-      assert_equal [ event.source.name, text ], [ connection.source.name, payload["text"] ]
+      assert_equal [ event.source.name, text ], [ connection.source.name, payload["content"] || payload["text"] ]
     end
   end
 

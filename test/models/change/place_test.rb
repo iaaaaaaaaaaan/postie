@@ -6,7 +6,7 @@ class Change::PlaceTest < ActiveSupport::TestCase
       "https://example.com" => "example.com",
       "https://api.example.com:8443/v2/orders" => "example.com",
       "https://hooks.example.co.kr/in" => "example.co.kr",
-      "https://sqs.us-east-1.amazonaws.com/123456789012/orders" => "amazonaws.com",
+      "https://hooks.us-east-1.amazonaws.com/123456789012/orders" => "amazonaws.com",
       "http://10.0.0.12:9000/events" => "10.0.0.12",
       "http://[::1]:9000/events" => "::1",
       "team@mail.example.com" => "example.com"

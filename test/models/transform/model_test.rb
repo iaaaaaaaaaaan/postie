@@ -47,17 +47,9 @@ class Transform::ModelTest < ActiveSupport::TestCase
     end
   end
 
-  test "a flow that moves to another tracker keeps every field that both have" do
-    fields = { title: "reason", body: "status", key: "dispute", state: "state" }.transform_values { |path| [ { t: "value", value: { path: "body.#{path}", fns: [] } } ] }
-    flow = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { **fields, labels: [ { t: "text", text: "billing" } ] } } ] }
-
-    assert_equal({ mode: "visual", steps: [ { id: "s1", type: "send", fields: } ] }.as_json, moved(flow, "github_issues", "linear")[:flow])
-  end
-
-  test "a flow that moves takes along its title, and what the new kind has no place for goes into the text or away" do
+  test "a flow that moves takes along the subject of a mail in its text, and leaves away what the new kind does not have" do
     title, text = [ { "t" => "value", "value" => { "path" => "body.title", "fns" => [] } } ], [ { "t" => "text", "text" => "Merged" } ]
     mail = sending.tap { it["steps"][0]["fields"] = { "subject" => title, "text" => text } }
-    assert_equal({ "title" => title, "text" => text }, fields_of(moved(mail, "mail", "teams")))
     assert_equal({ "text" => [ *title, { "t" => "text", "text" => "\nMerged" } ] }, fields_of(moved(mail, "mail", "discord")))
 
     # In the editor, a text starts and ends with words, which can be none.

@@ -54,7 +54,7 @@ class DeadlineTest < ActiveJob::TestCase
 
   test "a burst to a chat whose answer never ends is over in time, and each of its events goes out again later" do
     @server = RawServer.new { |client| client.readpartial(10_000) && client.write(OK) && RawServer.drip(client, "x-a: 1\r\n") }
-    destination = Destination::Mattermost.create!(name: "ops", webhook_url: "#{@server.url}/hooks/a")
+    destination = Destination::Discord.create!(name: "ops", webhook_url: "#{@server.url}/hooks/a")
     first = delivery_of(destination, { "mode" => "javascript", "code" => "return { text: body.text }" }, text: "one")
     second = sources(:github).events.create!(headers: {}, body: { text: "two" }.to_json).deliveries.find_by!(connection: first.connection)
     first.connection.update!(bundle_over: 3)
@@ -62,7 +62,7 @@ class DeadlineTest < ActiveJob::TestCase
 
     in_time { first.reload.deliver }
 
-    [ first, second ].each { assert_tried_again it, "Mattermost did not answer in time." }
+    [ first, second ].each { assert_tried_again it, "Discord did not answer in time." }
     assert_match "2 events from github", second.attempts.sole.request_body
   end
 
@@ -107,15 +107,6 @@ class DeadlineTest < ActiveJob::TestCase
 
     assert check.reload.confirm_url
     assert_enqueued_jobs 1
-  end
-
-  test "requests that share a deadline have only what is left of it" do
-    Deadline.within(0.3) do
-      assert_equal :answer, Deadline.enforce { :answer }
-      assert_raises(Timeout::Error) { in_time(limit: 10) { Deadline.enforce { sleep } } }
-      assert_raises(Timeout::Error) { Deadline.enforce { flunk "It asks once more after the time is over." } }
-    end
-    assert_equal :answer, Deadline.enforce { :answer }
   end
 
   private

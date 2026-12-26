@@ -66,9 +66,8 @@ export function compact(flow) {
 }
 
 // The same flow for another destination: each Send keeps its text, in the new one's main field, without
-// the formats and the mentions that the new one lacks, and any other field that both have. A title or a subject
-// goes over the text when the new one has no place for it. `lost` are the names of the mentions that it had to
-// leave out, such as @here.
+// the formats and the mentions that the new one lacks. The subject of a mail goes over the text, since no other kind has a
+// place for it. `lost` are the names of the mentions that it had to leave out, such as @here.
 export function convert(flow, from, to) {
   const lost = new Set()
   const keeps = ({ t, token }) => {
@@ -82,9 +81,8 @@ export function convert(flow, from, to) {
   forSteps(flow, (step) => {
     if (step.type === "send") {
       const heading = parts(step.fields[from.heading] || []), main = parts(step.fields[from.main])
-      const over = !to.heading && heading.some((part) => part.t !== "text" || part.text.trim())
-      const kept = ({ name, label }) => from.fields.some((field) => field.name === name && field.label === label) && step.fields[name]
-      step.fields = { ...Object.fromEntries(shownFields(to).map((field) => [ field.name, parts(kept(field) || []) ])), [to.main]: over ? normText([ ...heading, { t: "text", text: "\n" }, ...main ]) : main, ...(to.heading && { [to.heading]: heading }) }
+      const over = heading.some((part) => part.t !== "text" || part.text.trim())
+      step.fields = { ...Object.fromEntries(shownFields(to).map(({ name }) => [ name, normText([]) ])), [to.main]: over ? normText([ ...heading, { t: "text", text: "\n" }, ...main ]) : main }
     }
     for (const rule of rulesOf(step)) rule.value = value(rule.value)
   })

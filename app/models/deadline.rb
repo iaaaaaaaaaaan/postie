@@ -3,21 +3,15 @@
 module Deadline
   LIMIT = 30.seconds
 
-  # All that the block asks of others shares one deadline, however many requests that takes.
-  def self.within(limit = LIMIT, &)
-    Current.set(deadline: now + limit, &)
-  end
+  # What the block asks of others has this limit instead.
+  def self.within(limit, &) = Current.set(time_limit: limit, &)
 
   # Ends the block with a Timeout::Error when its time is over, wherever it is. So the block works with a socket alone, and
-  # never with the database. Without a deadline around it, it has a limit of its own.
-  def self.enforce(limit = LIMIT)
-    left = Current.deadline ? Current.deadline - now : limit
-    raise Timeout::Error, "The time is over." unless left.positive?
+  # never with the database.
+  def self.enforce(&)
+    limit = Current.time_limit || LIMIT
 
     # Net::HTTP can wait for the rest of a chunk before it lets go, and the second timeout ends that wait.
-    Timeout.timeout(left + 1) { Timeout.timeout(left) { yield } }
+    Timeout.timeout(limit + 1) { Timeout.timeout(limit, &) }
   end
-
-  def self.now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  private_class_method :now
 end
