@@ -10,7 +10,13 @@
     <%= render "ui/disclosure", id: dom_id(source, :url_checks), title: [ ("How #{kind.title} checks it" if handshake), ("#{pluralize earlier.size, "earlier check"}" if earlier.any?) ].compact.join(", and ").upcase_first do %>
       <div class="stack">
         <%= tag.p "#{handshake.says} A check is never an event." if handshake %>
-        <%= render "sources/checks", checks: earlier.map { |check| [ check.created_at, url_check_status(check), "#{check.sender.title}: #{check.request_method}, answered #{check.status}. #{check.note}" ] } if earlier.any? %>
+        <% if earlier.any? %>
+          <ul class="checks">
+            <% earlier.each do |check| %>
+              <li><%= shown_time check.created_at, today?(check.created_at) ? :second : :day_and_second, class: "note line-time" %> <%= ui_mark url_check_status(check) %> <span><%= check.sender.title %>: <%= check.request_method %>, answered <%= check.status %>. <%= check.note %></span></li>
+            <% end %>
+          </ul>
+        <% end %>
       </div>
     <% end %>
   <% end %>

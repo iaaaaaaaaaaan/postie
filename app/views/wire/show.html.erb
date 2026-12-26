@@ -23,7 +23,7 @@
     <%= render "wire/needs", needs: %>
   <% elsif waiting %>
     <% source = staying.find { it == @wire.source } || staying.max_by(&:id) %>
-    <%= render source.watch ? "wire/first_item" : "wire/first_event", source: %>
+    <%= render "wire/first_event", source: %>
     <%= render "wire/needs", needs: needs(refusals: Wire::Refusal.all) %>
   <% else %>
     <%# The guide speaks for its message, so the count in the navigation leads to it when nothing else failed. %>

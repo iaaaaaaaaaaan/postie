@@ -161,13 +161,8 @@ export class InputPane {
     return h("div", { class: "note editor-empty" },
       h("p", null, h("strong", { text: missed ? "No events to show" : state.none })),
       missed && h("p", { text: missed }),
-      h("p", { text: `${this.howToGetOne(missed)} Its events will appear here, and the flow runs on each of them.` }),
-      state.hookUrl && codeBlock("Webhook URL", state.hookUrl))
-  }
-
-  howToGetOne(smaller) {
-    const { hookUrl, sourceName } = this.editor.state
-    return hookUrl ? `Send a ${smaller ? "smaller " : ""}webhook to the URL of ${sourceName}.` : `postie watches a URL for ${sourceName}. Send the newest item from the page of the source, or wait for a new one.`
+      h("p", { text: `Send a ${missed ? "smaller " : ""}webhook to the URL of ${state.sourceName}. Its events will appear here, and the flow runs on each of them.` }),
+      codeBlock("Webhook URL", state.hookUrl))
   }
 
   // A toggle that had the keyboard goes by the field it opens.

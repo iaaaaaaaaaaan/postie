@@ -1,4 +1,4 @@
-/* The page of a source, and of a URL that postie watches. */
+/* The page of a source. */
 @layer components {
   /* As wide as its URL and its words need, with the buttons near them. */
   .shell-main:has(> .source) {
@@ -55,7 +55,7 @@
     }
   }
 
-  /* When postie or a sender checked a URL, how that went, and what came of it. */
+  /* The checks of the URL, a line each: when, how it went, and what came of it. */
   .checks {
     display: grid;
     grid-template-columns: minmax(calc(var(--space-56) + var(--space-16)), max-content) var(--space-24) minmax(0, 1fr);

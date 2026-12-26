@@ -7,10 +7,12 @@ module DestinationsHelper
     ok = signature.split(" ").includes("v1," + mac)
   CODE
 
+  SAVED = "Saved. Paste to replace it."
+
   # A field of the setup of a destination.
   def setup_field(form, field, autofocus: false)
     options = { hint: hint_of(form.object, field), required: !field.optional, placeholder: field.placeholder }
-    options = secret_options(form.object, field.name, **options) if field.secret
+    options = secret_options(form.object, field, **options) if field.secret
     options.merge!(more: field.more, autofocus:, autocomplete: "off", spellcheck: "false")
 
     case field.as
@@ -24,6 +26,14 @@ module DestinationsHelper
   end
 
   private
+    # The secret is never in the page, only whether it is saved.
+    def secret_options(destination, field, hint:, placeholder:, required:)
+      kept = destination.keeps?(field.name)
+      again = "Nothing was saved, so paste it again." if destination.pasted?(field.name)
+
+      { value: nil, required: required && !kept, placeholder: kept ? SAVED : placeholder, hint: safe_join([ again, hint ].compact, " ").presence }
+    end
+
     # The guide is in a tab of its own, because a person comes back from it with a value for this form.
     def hint_of(destination, field)
       return field.hint unless field.guide

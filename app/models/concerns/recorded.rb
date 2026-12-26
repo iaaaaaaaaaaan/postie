@@ -1,11 +1,9 @@
 # Writes every change of a record into the change log, in the transaction that makes it. A model says what of it is setup:
 #
-#   records_changes names: %i[ name ], shows: %i[ kind ], types: %i[ region ], hides: %i[ token ], skips: %i[ health ]
+#   records_changes names: %i[ name ], shows: %i[ kind ], hides: %i[ token ], skips: %i[ health ]
 #
 #   names   the log keeps the text, so an undo can put it back. A person types it, but to show it to everybody.
 #   shows   the log keeps the value: an entry of a list, a number, a time or another record, so there is no key in it
-#   types   any other text that a person types. A key can be there by mistake, and the log lives longer than the page, so it
-#           says only that the text changed.
 #   hides   a secret. The log says only that it changed.
 #   skips   no setup: postie keeps it for itself, or it follows from the rest
 #   of      what it is a part of, as a handle is of a user. A change of the part is a change of that.
@@ -18,7 +16,7 @@ module Recorded
   OWN_COLUMNS = %w[ id created_at updated_at ]
 
   included do
-    class_attribute :columns_named, :columns_shown, :columns_typed, :columns_hidden, :columns_skipped, default: []
+    class_attribute :columns_named, :columns_shown, :columns_hidden, :columns_skipped, default: []
     class_attribute :part_of
 
     # This copy can be older than the row, when two people save at the same moment. The log says what was really there.
@@ -32,10 +30,10 @@ module Recorded
   end
 
   class_methods do
-    def records_changes(names: [], shows: [], types: [], hides: [], skips: [], of: nil)
+    def records_changes(names: [], shows: [], hides: [], skips: [], of: nil)
       self.part_of = of
-      self.columns_named, self.columns_shown, self.columns_typed, self.columns_hidden, self.columns_skipped =
-        [ names, shows, types, hides, skips ].map { |columns| columns.map(&:to_s) }
+      self.columns_named, self.columns_shown, self.columns_hidden, self.columns_skipped =
+        [ names, shows, hides, skips ].map { |columns| columns.map(&:to_s) }
     end
 
     # What the change log calls it: "source", or "destination" for each kind of them.
@@ -66,8 +64,6 @@ module Recorded
       Change::Side::NOTHING
     elsif name.in?(columns_named) || name.in?(columns_shown)
       Change::Side.whole(value, words_for(name, value))
-    elsif name.in?(columns_typed)
-      Change::Side::TYPED
     else
       Change::Side::SECRET
     end

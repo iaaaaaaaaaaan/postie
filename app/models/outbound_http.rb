@@ -51,10 +51,10 @@ class OutboundHttp < Net::HTTP
   end
 
   private
-    # A host that is the address of a metadata service gets no connection, and nor does such an address that postie chose
-    # for a host. This holds behind a proxy too, which would get the address as it is.
+    # A host that is the address of a metadata service gets no connection. This holds behind a proxy too, which would get the
+    # address as it is.
     def connect
-      metadata = self.class.metadata_at(conn_address) || self.class.metadata_at(address)
+      metadata = self.class.metadata_at(address)
       raise Refused, refusal(metadata) if metadata
 
       super

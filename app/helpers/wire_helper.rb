@@ -60,8 +60,6 @@ module WireHelper
   # What postie waits for in the second step of a first run. Its room is kept in each step after it, so that a name that
   # breaks this line moves no title. A name that came with the first event was not in it.
   def first_wait(source)
-    return safe_join([ "Watching for the first new item of ", tag.strong(source.name) ]) if source.watch
-
     named = source.given_name || (source.sender && !named_by_first_event?(source))
     safe_join([ "Listening for the first webhook", *([ " from ", tag.strong(source.name) ] if named) ])
   end
@@ -112,7 +110,6 @@ module WireHelper
   def need_id(need)
     case need
     in Wire::Problem | Wire::Recovery then dom_id(need.cause)
-    in Watch then dom_id(need)
     in Wire::Health | Wire::Resumed then dom_id(need.connection, :wire)
     in Wire::ChangedShape then dom_id(need.source, :changed_shape)
     in Wire::Refusal then dom_id(need.newest.source, :refusal)
@@ -124,7 +121,7 @@ module WireHelper
   def need_name(need)
     case need
     in Wire::Problem | Wire::Recovery then need.cause.place.name
-    in Watch | Wire::Over then need.name
+    in Wire::Over then need.name
     in Wire::Health | Wire::Resumed then need.connection.name
     in Wire::ChangedShape then need.source.name
     in Wire::Refusal then need.newest.source.name
@@ -153,7 +150,6 @@ module WireHelper
     in Wire::Problem then problem_status(need)
     in Wire::Recovery then ui_status(:healthy)
     in Wire::Over then (ui_status(need.status) if need.status)
-    in Watch then ui_status(:unreadable)
     in Wire::Health then hold_status(need.connection, need.backlog)&.then { ui_status(it[:status], it[:label]) } || ui_status(need.state)
     in Wire::Resumed then need_status(need.health)
     in Wire::ChangedShape then need.gone.any? ? ui_status(:field_gone, gone_count(need.gone)) : ui_status(:healthy)
@@ -165,7 +161,6 @@ module WireHelper
   def need_link(need)
     name, path = case need
     in Wire::Problem then [ problem_title(need), root_path(cause_id: need.cause, anchor: dom_id(need.cause)) ]
-    in Watch then [ need.name, source_path(need.source) ]
     in Wire::Health then [ need.connection.name, edit_connection_path(need.connection) ]
     in Wire::ChangedShape then [ need.source.name, edit_connection_path(need.lost.first.connection) ]
     in Wire::Refusal then [ need.newest.source.name, source_path(need.newest.source) ]
@@ -367,7 +362,7 @@ module WireHelper
     elsif wire.cause # such as an outage, whose deliveries wait and do not fail
       { title: "No event #{failed_where(wire.cause).downcase_first}.", action: ui_button("Show every event", href: root_path(wire.with(cause_id: nil)), data: { turbo_action: "replace" }) }
     elsif wire.source
-      { title: "No event from this source #{so_far wire.source}.", action: ui_button(wire.source.watch ? "See its checks" : "See its URL", href: source_path(wire.source)) }
+      { title: "No event from this source #{so_far wire.source}.", action: ui_button("See its URL", href: source_path(wire.source)) }
     else
       { title: "No event in the last #{Event::KEPT_FOR.inspect}", body: "The next one shows up here by itself. The page of a source has its URL and can send a sample.",
         action: ui_button("See the sources", href: sources_path, variant: bare ? :primary : :secondary) }

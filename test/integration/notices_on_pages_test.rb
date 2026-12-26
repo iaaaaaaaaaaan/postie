@@ -1,11 +1,10 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
-require "test_helpers/endpoint_test_helper"
 
 # What a person sees and hears after each click that postie answers with a notice. A page that shows what came of it has
 # the notice only for a screen reader.
 class NoticesOnPagesTest < ActionDispatch::IntegrationTest
-  include DeliveryTestHelper, EndpointTestHelper
+  include DeliveryTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -61,15 +60,6 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice(/\ASent event \d+ to 1 connection\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }
     connect(@github, "ops")
     assert_notice(/\ASent event \d+ to 2 connections\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }
-  end
-
-  test "the page of a watched URL shows its setup, and not at once the event of its newest item" do
-    site = start_endpoint { [ 200, {}, [ [ { id: 1, title: "Deploy 1" } ].to_json ] ] }
-
-    assert_shown("Created Releases.", /Releases.*Added just now by one@example\.com/) { post watches_path, params: { watch: { name: "Releases", url: site.url, every: "30", sign_in: "none" } } }
-    assert_shown("Saved Releases.", /Time between checks changed just now by one@example\.com/) { patch watch_path(Watch.sole), params: { watch: { every: "15" } } }
-    assert_notice(/\AMade an event of the newest item\. It is event \d+\.\z/) { post watch_newest_item_path(Watch.sole) }
-    assert_undo_shown Watch.sole.source, source_path(Watch.sole.source)
   end
 
   test "the page of a destination shows its new secret, and not that it was saved for the first time" do
@@ -160,16 +150,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
   test "each scene of a first run says its one thing itself, once, and all else has a notice" do
     [ Event, Connection, Destination, Source ].each(&:delete_all)
-    site = start_endpoint { [ 200, {}, [ [ { id: 1, title: "Deploy 1" } ].to_json ] ] }
 
     assert_notice("Created billing.") { post destinations_path(kind: "slack", destination: { name: "billing", webhook_url: "http://127.0.0.1:9/a" }) }
-    assert_said("Created Deploys.", "Watching for the first new item of Deploys") { post watches_path, params: { watch: { name: "Deploys", url: site.url, every: "30", sign_in: "none" } } }
-    assert_notice("Saved Deploys.") { patch watch_path(Watch.sole), params: { watch: { every: "15" } } }
-    assert_said("Made an event", "Deploy 1 from Deploys is here") { post watch_newest_item_path(Watch.sole), headers: from(root_path) }
-    assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/b" }) }
-    assert_select "h1", "New connection"
-
-    [ Event, Source ].each(&:delete_all)
     assert_said("Created Stripe.", "Listening for the first webhook from Stripe") { post sources_path(source: { name: "Stripe", kind: "stripe" }) }
     stripe = Source.sole
     assert_notice("Created ops.") { post destinations_path(kind: "slack", destination: { name: "ops", webhook_url: "http://127.0.0.1:9/c" }) }
@@ -177,6 +159,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice("postie checks no signatures now, because that check was for another service.") { patch source_kind_path(stripe, source: { kind: "github" }), headers: from(root_path) }
     patch source_kind_path(stripe, source: { kind: "stripe" }), headers: from(root_path)
     assert_said("of what you pasted", "invoice.paid from Stripe is here") { post source_pastes_path(stripe), params: { paste: { text: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json } }, headers: from(root_path) }
+    assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/b" }) }
+    assert_select "h1", "New connection"
     assert_said("Created Stripe to billing.", "Stripe is connected to billing") { post connections_path(connection: { source_id: stripe.id, destination_id: Destination.first.id, transform: sending("Paid").to_json }) }
     assert_said("Sent event", "postie sends invoice.paid to billing") { post event_release_path(Event.sole), headers: from(root_path) }
   end

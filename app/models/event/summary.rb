@@ -4,9 +4,8 @@ class Event::Summary
   UNTELLING = %r{\Ahttps?:|\A\h{20,}\z|\A\d{4}-\d\d-\d\dT}i
   LONGEST = 40 # characters of the detail. A longer text says little, unless it is a title, which is cut.
 
-  def initialize(name, body, item: false)
+  def initialize(name, body)
     @name = name
-    @item = item
     @body = JSON.parse(body, allow_duplicate_key: true) if body
   end
 
@@ -17,8 +16,7 @@ class Event::Summary
   def detail
     return unless @body.is_a?(Hash)
 
-    body = @item ? @body.except("id") : @body # An item of a watched URL begins with it.
-    parts = [ body, *body.values.first(12).grep(Hash) ]
+    parts = [ @body, *@body.values.first(12).grep(Hash) ]
     title_in(parts) || parts.lazy.flat_map { short_texts(it) }.find { telling?(it) }
   end
 
@@ -45,7 +43,7 @@ class Event::Summary
     end
 
     def title_in(parts)
-      parts.map { it["title"] }.grep(String).find { telling?(it.first(LONGEST)) }&.truncate(LONGEST)
+      parts.map { it["title"] }.grep(String).find { telling?(it) }&.truncate(LONGEST)
     end
 
     # Without the node_id that GitHub gives each thing, which no person knows it by.

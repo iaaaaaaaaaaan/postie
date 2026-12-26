@@ -13,8 +13,6 @@ class RecordedTest < ActiveSupport::TestCase
     "cause_checks" => "what went out",
     "conversations" => "what went out",
     "sessions" => "who is signed in",
-    "watch_looks" => "what came in",
-    "watch_seen_items" => "what came in",
     "shapes" => "what came in",
     "lost_fields" => "what came in, until a person closes it",
     "connection_versions" => "what the message of a connection was, which its page keeps, and the log says when it changed"
@@ -30,7 +28,7 @@ class RecordedTest < ActiveSupport::TestCase
 
   test "every column of the setup has its place in records_changes, and only one" do
     columns = SetupWatch.models.to_h { [ it.name, (it.column_names - Recorded::OWN_COLUMNS).sort ] }
-    said = SetupWatch.models.to_h { [ it.name, (it.columns_named + it.columns_shown + it.columns_typed + it.columns_hidden + it.columns_skipped).sort ] }
+    said = SetupWatch.models.to_h { [ it.name, (it.columns_named + it.columns_shown + it.columns_hidden + it.columns_skipped).sort ] }
 
     assert_equal columns, said, "each model says it in records_changes"
   end
@@ -46,7 +44,7 @@ class RecordedTest < ActiveSupport::TestCase
       (model.columns_shown - [ model.inheritance_column ]).each do |column|
         next if model.type_for_attribute(column).cast("canary") != "canary" # a number, a time or another record
 
-        assert model.validators_on(column).grep(ActiveModel::Validations::InclusionValidator).any?, "#{model}##{column} is in no list, so it belongs in types"
+        assert model.validators_on(column).grep(ActiveModel::Validations::InclusionValidator).any?, "#{model}##{column} is in no list, so it belongs in hides"
       end
     end
   end

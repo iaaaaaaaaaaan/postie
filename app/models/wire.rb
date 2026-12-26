@@ -11,7 +11,7 @@ class Wire
   def self.sources
     counted = Event.where("events.source_id = sources.id").limit(COUNTED + 1).select("1")
 
-    Source.includes(:watch).order(:name).select("sources.*", "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
+    Source.order(:name).select("sources.*", "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
       "EXISTS (SELECT 1 FROM connections WHERE connections.source_id = sources.id) AS connected")
   end
 

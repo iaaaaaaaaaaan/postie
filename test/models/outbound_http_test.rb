@@ -43,14 +43,6 @@ class OutboundHttpTest < ActiveSupport::TestCase
     end
   end
 
-  test "an address that postie chose for a name is looked at before it connects" do
-    http = OutboundHttp.new("feeds.example.com", 80)
-    http.ipaddr = "169.254.169.254"
-
-    error = assert_raises(OutboundHttp::Refused) { without_connections { http.start } }
-    assert_equal "postie sends no request to feeds.example.com, which is at 169.254.169.254, the metadata service of a cloud.", error.message
-  end
-
   test "behind a proxy, postie asks the proxy for the name, and looks nothing up itself" do
     asked = Queue.new
     proxy = RawServer.new { |client| asked << client.gets("\r\n\r\n") && client.write("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n") }

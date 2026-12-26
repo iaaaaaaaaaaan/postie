@@ -19,11 +19,5 @@
     <%= render "ui/bar_chart", title: "Events received every 30 minutes", bars: ComponentsHelper::SAMPLE_BARS, x_label_every: 8 %>
   <% end %>
 
-  <%= render "ui/tabs", title: "Event views", items: [
-        { label: "Events", href: components_explorer_path, current: true },
-        { label: "By source", href: "#" },
-        { label: "By destination", href: "#" }
-      ] %>
-
   <%= render "components/event_table", events: ComponentsHelper::SAMPLE_EVENTS %>
 <% end %>

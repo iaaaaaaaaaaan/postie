@@ -7,8 +7,8 @@ class Wire::Needs
 
   # The guide of a first run speaks for the delivery `guided`, from its failure until it arrived: a row for that one alone would say
   # it again, but one for more of them can send them all.
-  def initialize(problems: [], recoveries: [], watches: [], healths: [], resumed: [], shapes: [], refusals: [], guided: nil)
-    @problems, @recoveries, @watches, @healths, @resumed, @shapes, @refusals, @guided = problems, recoveries, watches, healths, resumed, shapes, refusals, guided
+  def initialize(problems: [], recoveries: [], healths: [], resumed: [], shapes: [], refusals: [], guided: nil)
+    @problems, @recoveries, @healths, @resumed, @shapes, @refusals, @guided = problems, recoveries, healths, resumed, shapes, refusals, guided
     @staying = []
   end
 
@@ -46,7 +46,6 @@ class Wire::Needs
   def counts
     {
       failed: @problems.select { it.state == :failing }.sum(&:failed),
-      unreadable: @watches.size,
       retrying: held.sum { it.trouble&.retrying.to_i },
       down: held.select { it.state == :down }.uniq { it.connection.destination }.size,
       gone: @shapes.sum { it.gone.size }
@@ -61,7 +60,7 @@ class Wire::Needs
         down, failed = untold.sort_by { it.cause.id }.partition { it.is_a?(Wire::Recovery) ? it.back : it.state == :down }
         paused, waiting = @healths.select(&:needy?).partition { it.connection.paused? }
 
-        [ *failed, *@watches, *down, *uncovered(waiting), *@shapes, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
+        [ *failed, *down, *uncovered(waiting), *@shapes, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
       end
     end
 

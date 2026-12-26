@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_142823) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_143249) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -306,41 +306,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_142823) do
     t.index ["owner"], name: "index_users_on_owner", unique: true, where: "owner"
   end
 
-  create_table "watch_looks", force: :cascade do |t|
-    t.bigint "watch_id", null: false
-    t.integer "status"
-    t.boolean "passed", null: false
-    t.string "note", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["watch_id"], name: "index_watch_looks_on_watch_id"
-  end
-
-  create_table "watch_seen_items", force: :cascade do |t|
-    t.bigint "watch_id", null: false
-    t.string "key", null: false
-    t.index ["watch_id", "key"], name: "index_watch_seen_items_on_watch_id_and_key", unique: true
-  end
-
-  create_table "watches", force: :cascade do |t|
-    t.bigint "source_id", null: false
-    t.text "url", null: false
-    t.integer "every", default: 15, null: false
-    t.string "items_path"
-    t.string "id_path"
-    t.string "sign_in", default: "none", null: false
-    t.text "credentials"
-    t.string "etag"
-    t.string "last_modified"
-    t.datetime "looked_at"
-    t.datetime "next_look_at", null: false
-    t.integer "failures", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["next_look_at"], name: "index_watches_on_next_look_at"
-    t.index ["source_id"], name: "index_watches_on_source_id", unique: true
-  end
-
   add_foreign_key "attempts", "deliveries", on_delete: :cascade
   add_foreign_key "cause_checks", "causes", on_delete: :cascade
   add_foreign_key "cause_checks", "deliveries", on_delete: :nullify
@@ -368,7 +333,4 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_142823) do
   add_foreign_key "sessions", "users"
   add_foreign_key "shapes", "sources", on_delete: :cascade
   add_foreign_key "url_checks", "sources", on_delete: :cascade
-  add_foreign_key "watch_looks", "watches", on_delete: :cascade
-  add_foreign_key "watch_seen_items", "watches", on_delete: :cascade
-  add_foreign_key "watches", "sources", on_delete: :cascade
 end

@@ -20,7 +20,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "[aria-current=step]", /What sends/
     assert_select ".shell-place", /No source yet/
     forms = css_select(".beacon-choices form").to_h { [ it.text.squish, it["action"] ] }
-    assert_select ".beacon a[href=?]", new_watch_path, "Watch a URL"
     assert_equal Source::Kind::ALL.map(&:title) - [ "Generic webhook" ], forms.keys - [ "Something else" ]
 
     post forms["Stripe"]
@@ -395,63 +394,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", /postie sends event to deploys/
     assert_select ".line-end", /deploys\s+On its way/
     assert_equal [ delivery ], Delivery.pending
-  end
-
-  test "without an event, the wire says when a watched URL brings one, and sends the newest item" do
-    watch = watching "A feed"
-
-    get root_path(source_id: watch.source.id)
-
-    assert_select "h1", "The next new item shows up here"
-    assert_select "[role=status]", "Watching for the first new item of A feed"
-    assert_select "[aria-current=step]", /First event/
-    assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
-    assert_select ".beacon a[href=?]", source_path(watch.source), "URL, checks and more"
-    assert_select ".code-block", 0
-  end
-
-  test "a first message of a watched URL has the newest item for another try" do
-    watch = watching "A feed"
-    Event.delete_all
-    receive_event(@shop)
-    connection = connect(watch.source)
-
-    get root_path
-    assert_select ".beacon", /The next event from A feed goes there by itself/
-    assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
-    assert_select ".beacon a[href=?]", source_path(watch.source), "See its checks"
-
-    receive_event(watch.source, { connection => :retrying })
-    get root_path
-    assert_select ".beacon", /deploys did not take the message/
-    assert_select ".beacon form[action=?]", watch_newest_item_path(watch), "Send the newest item"
-  end
-
-  test "a line of an item says what it is called and what it says" do
-    body = { id: "post-2", title: "Version 2", link: "https://example.com/v2", summary: "Faster." }.to_json
-    watching("A feed").source.add Watch::Item.new(id: "post-2", body:)
-
-    get root_path
-
-    assert_select ".line-words", /\AA feed\s+Version 2\s+Faster\.\z/
-  end
-
-  test "a watched URL that cannot be read is on the wire and in the navigation" do
-    freeze_time
-    receive_event(@github)
-    watch = watching("Releases", failures: 1, next_look_at: 24.minutes.from_now)
-    watch.looks.create!(status: 404, passed: false, note: "Nothing is at this URL. It moved or is gone.")
-
-    get root_path
-    assert_equal [ [ "Releases", "Cannot read it", [ "Nothing is at this URL. It moved or is gone.", "postie checks the URL again in 24 min." ], [ [ "See its checks", source_path(watch.source) ] ] ] ], rows
-
-    get sources_path
-    assert_equal [ [ root_path(anchor: "needs"), "1 unreadable Show it" ] ], alarms
-    assert_select ".shell-place", /Some go nowhere yet/, "the count is on top"
-
-    watch.update!(failures: 0)
-    get root_path
-    assert_equal [ [], [] ], [ rows, alarms ]
   end
 
   test "a line says what the event was, where it came from and what became of it" do
@@ -959,7 +901,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       -> { } => "2 fields gone Show them",
       -> { failing.destination.update_columns(health: "down", failing_since: 1.hour.ago) } => "1 down Show it",
       -> { receive_event(@github, { missing => :retrying }) } => "1 retrying Show it",
-      -> { watching("Releases", failures: 1) } => "1 unreadable Show it",
       -> { receive_event(@github, { failing => :failed }) } => "1 failed Show it"
     }.each do |change, words|
       change.call
@@ -971,7 +912,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
     assert_select "h2#needs", "Needs you"
-    assert_equal [ "1 failed", "Cannot read it", "Retrying · 1 held", "2 fields gone" ], rows.map(&:second)
+    assert_equal [ "1 failed", "Retrying · 1 held", "2 fields gone" ], rows.map(&:second)
   end
 
   test "whatever state a connection is in, the navigation counts only what has a row on the wire, on every page" do
@@ -1038,7 +979,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     cause.deliveries.update_all(status: "delivered", dismissed_by_id: nil)
     assert_equal [ "eng", nil, [ "Another row says more: github to eng." ], [] ], rows_in(row).first
 
-    gone = { id: "watch_0", name: "<Status>", at: 9 }
+    gone = { id: "refusal_source_0", name: "<Status>", at: 9 }
     assert_equal [ "<Status>", nil, [ "Nothing here needs you any more." ], [] ], rows_in(gone).last
   end
 
@@ -1076,15 +1017,17 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a row that a person is in stays one of the five, however many come before it" do
-    deploys, watches = connect(@github, "deploys"), 6.times.map { watching("Feed #{it}", failures: 1) }
+    deploys, failing = connect(@github, "deploys"), 6.times.map { connect(@github, "ops #{it}") }
     receive_event(@github, { deploys => :delivered }) # past the first message
-    receive_event(@github, { deploys => :retrying })
+    receive_event(@github, { deploys => :retrying, **failing.index_with(:failed) })
     get root_path
-    assert_equal watches.first(5).map(&:name), rows.map(&:first)
+    names = rows.map(&:first)
+    assert_equal 5, names.size
+    assert_not_includes names, "github to deploys"
 
-    assert_equal [ *watches.first(4).map(&:name), "github to deploys" ], rows_in(id: "wire_connection_#{deploys.id}", name: "github to deploys", at: 4).map(&:first)
+    assert_equal [ *names.first(4), "github to deploys" ], rows_in(id: "wire_connection_#{deploys.id}", name: "github to deploys", at: 4).map(&:first)
     assert_select "summary", "2 more need you"
-    assert_equal [ *watches.first(2).map(&:name), "Gone", *watches[2, 2].map(&:name) ], rows_in(id: "watch_0", name: "Gone", at: 2).map(&:first)
+    assert_equal [ *names.first(2), "Gone", *names[2, 2] ], rows_in(id: "cause_0", name: "Gone", at: 2).map(&:first)
     assert_select "summary", "3 more need you"
   end
 
@@ -1121,10 +1064,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       follow_redirect!
       assert_select ".beacon", /#{Regexp.escape words}/
       assert_select "[id^=flash-]", 0
-    end
-
-    def watching(name, **attributes)
-      Watch.for_new_source(name:, url: "https://example.com/feed.xml", **attributes).tap(&:save!)
     end
 
     # What the box says that needs a person: a name, a state, the sentences, and what can be pressed.

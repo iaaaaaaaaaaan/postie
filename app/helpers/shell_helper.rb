@@ -21,11 +21,6 @@ module ShellHelper
     @problems ||= Wire::Problem.all
   end
 
-  # The watches whose URL postie cannot read.
-  def failing_watches
-    @failing_watches ||= Watch.failing.includes(:source).order(:id).select(&:source)
-  end
-
   def changed_shapes
     @changed_shapes ||= Wire::ChangedShape.all
   end
@@ -33,11 +28,11 @@ module ShellHelper
   # What needs a person, a row each on the wire. The wire asks first, with what else it shows there, and then the navigation
   # counts these same ones.
   def needs(healths: nil, **others)
-    @needs ||= Wire::Needs.new(problems:, watches: failing_watches, healths: healths || Wire::Health.needy(troubles), shapes: changed_shapes, **others)
+    @needs ||= Wire::Needs.new(problems:, healths: healths || Wire::Health.needy(troubles), shapes: changed_shapes, **others)
   end
 
   ALARMS = {
-    failed: { tone: :danger, icon: :x_circle }, unreadable: { tone: :danger, icon: :x_circle },
+    failed: { tone: :danger, icon: :x_circle },
     retrying: { tone: :warning, icon: :refresh }, down: { tone: :warning, icon: :refresh }, gone: { tone: :warning, icon: :alert }
   }.freeze
 

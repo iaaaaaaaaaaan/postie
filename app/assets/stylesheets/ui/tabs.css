@@ -1,50 +1,35 @@
 @layer components {
-  /* One of a few: links to pages, or buttons and tabs that change what this page shows. */
+  /* One of a few: buttons and tabs that change what this page shows. They share a box, so each one belongs to the others and
+     not to the words beside them. The chosen one lies over the line of the box and has none of its own. */
   .tabs {
     display: flex;
     flex-wrap: wrap;
     inline-size: fit-content;
-  }
-
-  /* Among other words, these share a box, so each one belongs to the others and not to the words beside them. The chosen
-     one lies over the line of the box and has none of its own. */
-  .tabs-sm {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-raised);
-
-    & > .tab {
-      margin: -1px;
-    }
   }
 
   .tab {
     display: flex;
     align-items: center;
-    min-block-size: var(--control-md);
-    padding: 0 var(--inset-12);
+    min-block-size: var(--control-sm);
+    margin: -1px;
+    padding: 0 var(--inset-8);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text);
-    text-decoration: none;
     cursor: pointer;
 
     &:hover {
       background: var(--color-hover);
     }
 
-    &:is([aria-current], [aria-pressed="true"], [aria-selected="true"]) {
-      border-color: var(--color-accent-text);
+    &:is([aria-pressed="true"], [aria-selected="true"]) {
       background: var(--color-selected);
       color: var(--color-accent-text);
       font-weight: 600;
-    }
-
-    .tabs-sm > & {
-      min-block-size: var(--control-sm);
-      padding-inline: var(--inset-8);
-      border-color: transparent;
     }
   }
 }

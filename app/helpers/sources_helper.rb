@@ -45,8 +45,7 @@ module SourcesHelper
 
   # What to expect on the page of a source without an event.
   def what_comes_next_at(source)
-    if source.watch then "The next new item at the URL becomes an event."
-    elsif source.admits == :nothing then "The first webhook after postie has the secret shows up here by itself."
+    if source.admits == :nothing then "The first webhook after postie has the secret shows up here by itself."
     else "The next webhook shows up here by itself. A sample is an event like any other, so the connections of this source send it on."
     end
   end
@@ -107,9 +106,7 @@ module SourcesHelper
 
   # The one press that makes an event, or nil where a person picks a service for it first.
   def one_more_event(source)
-    if source.watch then { label: "Send the newest item", href: watch_newest_item_path(source.watch), method: :post }
-    elsif source.sender then { label: "Send a sample", href: source_samples_path(source), method: :post }
-    end
+    { label: "Send a sample", href: source_samples_path(source), method: :post } if source.sender
   end
 
   def refused_request_status(refused_request)

@@ -5,11 +5,11 @@ class Webhook
   attr_reader :request_method, :url, :old_url_id, :query_string, :headers, :body, :size
 
   # The names of the headers are in lower case. A body over MAX_BODY_SIZE is nil, and size says how large it was. A webhook
-  # to a URL that its source replaced has the id of that RetiredCredential. One that postie made itself can come with its
-  # reading. A sample is one that postie made as a sender of some kind would, so it does not say what sends to a source.
-  def initialize(request_method: "POST", url: nil, old_url_id: nil, query_string: "", headers: {}, body: nil, size: body.to_s.bytesize, reading: nil, sample: false)
+  # to a URL that its source replaced has the id of that RetiredCredential. A sample is one that postie made as a sender of
+  # some kind would, so it does not say what sends to a source.
+  def initialize(request_method: "POST", url: nil, old_url_id: nil, query_string: "", headers: {}, body: nil, size: body.to_s.bytesize, sample: false)
     @request_method, @url, @old_url_id, @query_string = request_method, url, old_url_id, query_string
-    @headers, @body, @size, @reading, @sample = headers, body, size, reading, sample
+    @headers, @body, @size, @sample = headers, body, size, sample
   end
 
   def sample?

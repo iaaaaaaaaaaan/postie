@@ -4,10 +4,6 @@
       title: "Delete #{source.name}?",
       trigger:,
       action: ui_button("Delete source", href: source_path(source), method: :delete, variant: :danger) do %>
-  <% if source.watch %>
-    <p>This also deletes its connections and all of its events. postie does not look at the URL again.</p>
-  <% else %>
-    <p>This also deletes its connections, all of its events, and the requests that it refused. Whoever sends webhooks to its URL gets a 404 error.</p>
-  <% end %>
+  <p>This also deletes its connections, all of its events, and the requests that it refused. Whoever sends webhooks to its URL gets a 404 error.</p>
   <p>You have <%= Deletable::TIME_TO_TAKE_BACK.inspect %> to take it back. Until then it works as before.</p>
 <% end %>

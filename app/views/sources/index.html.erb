@@ -8,8 +8,7 @@
     <ul class="list">
       <% @sources.each do |source| %>
         <% status =
-             if source.watch&.failing? then watch_status(source.watch)
-             elsif source.signing_secret then :signature_checked
+             if source.signing_secret then :signature_checked
              elsif source.checker then :needs_secret
              end %>
         <%= render "ui/list_item", title: link_to(source.name, source_path(source)), subtitle: source.sender&.title || "Waits for its first webhook", status: (ui_status(status) if status) do %>

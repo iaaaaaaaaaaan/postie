@@ -35,7 +35,6 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get sources_path
     assert_select "h1", "What should postie listen to?"
     assert_select ".beacon-choices form"
-    assert_select "main a[href=?]", new_watch_path, "Watch a URL"
     assert_select ".empty-state a[href=?]", changes_path(at: "source"), "Changes"
   end
 

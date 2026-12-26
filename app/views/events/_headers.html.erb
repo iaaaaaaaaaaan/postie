@@ -1,32 +1,24 @@
 <%# locals: (event:) -%>
-<%# An event from before postie kept how it came has only its headers, and one of a watched URL came with none. -%>
-<% found = event.source.sender == Source::Kind::WATCHED %>
-<% if event.headers.any? || event.request_method || found %>
-  <%= render "ui/panel", title: event.headers.any? ? "Headers" : "How it came", id: dom_id(event, :headers), data: { live_target: "line" } do %>
-    <div class="stack">
-      <% if event.request_method %>
-        <p class="note">
-          <%= request_line event %><%= ", no query" if event.query_string.blank? %>.
-          <% if event.pasted_by %>
-            Pasted by <%= event.pasted_by.name %>, and stored at <%= shown_time event.created_at, :millisecond %>.
-          <% elsif event.let_in? %>
-            Refused at <%= shown_time event.refused_at, :millisecond %>, then let in and stored at <%= shown_time event.created_at, :millisecond %>.
-          <% elsif event.answered_at %>
-            Stored at <%= shown_time event.stored_at, :millisecond %>, then answered <%= event.answer_status %> at <%= shown_time event.answered_at, :millisecond %>.
-          <% else %>
-            Stored at <%= shown_time event.created_at, :millisecond %>. postie has no record of its answer.
-          <% end %>
-          <% if event.signature_check && !event.pasted_by %>
-            The signature matched (<%= Source::Kind.find(event.signature_check).check %>)<%= ", made with a secret that was replaced" if event.old_secret_id %>.
-          <% end %>
-          <% if event.old_url_id %>
-            It came by a URL that was replaced, while that one still worked.
-          <% end %>
-        </p>
-      <% elsif found %>
-        <p class="note">postie found it at the URL that it watches, and stored it at <%= shown_time event.created_at, :millisecond %>.</p>
+<%= render "ui/panel", title: "Headers", id: dom_id(event, :headers), data: { live_target: "line" } do %>
+  <div class="stack">
+    <p class="note">
+      <%= request_line event %><%= ", no query" if event.query_string.blank? %>.
+      <% if event.pasted_by %>
+        Pasted by <%= event.pasted_by.name %>, and stored at <%= shown_time event.created_at, :millisecond %>.
+      <% elsif event.let_in? %>
+        Refused at <%= shown_time event.refused_at, :millisecond %>, then let in and stored at <%= shown_time event.created_at, :millisecond %>.
+      <% elsif event.answered_at %>
+        Stored at <%= shown_time event.stored_at, :millisecond %>, then answered <%= event.answer_status %> at <%= shown_time event.answered_at, :millisecond %>.
+      <% else %>
+        Stored at <%= shown_time event.created_at, :millisecond %>. postie has no record of its answer.
       <% end %>
-      <%= render "ui/attributes", items: event.headers.sort if event.headers.any? %>
-    </div>
-  <% end %>
+      <% if event.signature_check && !event.pasted_by %>
+        The signature matched (<%= Source::Kind.find(event.signature_check).check %>)<%= ", made with a secret that was replaced" if event.old_secret_id %>.
+      <% end %>
+      <% if event.old_url_id %>
+        It came by a URL that was replaced, while that one still worked.
+      <% end %>
+    </p>
+    <%= render "ui/attributes", items: event.headers.sort %>
+  </div>
 <% end %>

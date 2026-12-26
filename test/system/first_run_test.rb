@@ -1,12 +1,11 @@
 require "application_system_test_case"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
-require "test_helpers/endpoint_test_helper"
 require "test_helpers/fake_slack"
 require "test_helpers/live_page_test_helper"
 
 class FirstRunSystemTest < ApplicationSystemTestCase
-  include DeliveryTestHelper, DesignAudit, EndpointTestHelper, LivePageTestHelper
+  include DeliveryTestHelper, DesignAudit, LivePageTestHelper
 
   setup do
     [ Event, Connection, Destination, Source ].each(&:delete_all)
@@ -88,32 +87,6 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     delivery.update!(status: :delivered, delivered_at: Time.current)
     assert_selector "h1", text: "deploys has your first message", wait: 10
     assert_equal place, page.evaluate_script("scrollY")
-  end
-
-  test "a person whose service sends no webhooks gets to a first message with the newest item at its URL" do
-    site = start_endpoint { [ 200, {}, [ JSON.generate([ { id: 2, title: "Version 2" }, { id: 1, title: "Version 1" } ]) ] ] }
-    sign_in_as users(:one)
-    click_on "Watch a URL"
-    fill_in "URL", with: site.url
-    fill_in "Name", with: "Releases"
-    click_on "See what is there"
-    click_on "Watch it"
-
-    assert_selector "h1", text: "The next new item shows up here"
-    assert_text "Found 2 items. postie will send only new ones."
-    click_on "Send the newest item"
-    assert_selector ".beacon", text: "Version 2 from Releases is here"
-
-    click_on "Slack"
-    fill_in "Webhook URL", with: "#{@slack.url}/services/releases"
-    click_on "Create destination"
-    assert_select "Source", selected: "Releases"
-    click_on "Create connection"
-    click_on "Send it now"
-    assert_selector "h1", text: "The first message is on its way"
-    deliver
-    assert_selector "h1", text: "Slack has your first message", wait: 10
-    assert_no_text "This event was a sample."
   end
 
   test "a person who picked the wrong service picks another at the same URL, which Back and a reload keep, and the keyboard goes on from there" do

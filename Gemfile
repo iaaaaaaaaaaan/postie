@@ -18,10 +18,6 @@ gem "stimulus-rails"
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 gem "bcrypt", "~> 3.1.7"
 
-# Reads the feeds that postie watches. Rails has both too.
-gem "nokogiri", "~> 1.19"
-gem "loofah", "~> 2.25"
-
 gem "omniauth_openid_connect", ">= 0.8.2"
 gem "omniauth-rails_csrf_protection", "~> 2.0"
 

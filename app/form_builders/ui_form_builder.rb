@@ -2,7 +2,7 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
   # A field is md. In the flow of the editor and in its menus it is sm, as a button there is.
   SIZES = { sm: "input input-sm", md: "input" }.freeze
 
-  %i[ text_field email_field url_field number_field password_field search_field textarea ].each do |control|
+  %i[ text_field email_field url_field password_field search_field textarea ].each do |control|
     define_method(control) do |method, options = {}|
       field(method, options) { |attributes| super(method, attributes) }
     end
