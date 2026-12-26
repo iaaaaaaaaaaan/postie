@@ -80,9 +80,6 @@ GEM
     aes_key_wrap (1.1.0)
     ast (2.4.3)
     attr_required (1.0.2)
-    aws-eventstream (1.4.1)
-    aws-sigv4 (1.12.1)
-      aws-eventstream (~> 1, >= 1.0.2)
     axe-core-api (4.14.0)
       dumb_delegator
     base64 (0.3.0)
@@ -474,7 +471,6 @@ PLATFORMS
   x86_64-linux-musl
 
 DEPENDENCIES
-  aws-sigv4 (~> 1.12)
   axe-core-api
   bcrypt (~> 3.1.7)
   bootsnap

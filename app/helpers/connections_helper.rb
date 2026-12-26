@@ -171,8 +171,6 @@ module ConnectionsHelper
     end
 
     def pace(destination)
-      rate = destination.rate || Destination::CATCH_UP_RATE
-
-      rate < 1 ? "up to #{(rate * 60).round} a minute" : "up to #{rate} a second"
+      "up to #{destination.rate || Destination::CATCH_UP_RATE} a second"
     end
 end

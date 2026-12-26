@@ -11,8 +11,8 @@ class Transform::CodegenTest < ActiveSupport::TestCase
   ]
   LINK_FORMATS = [ { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "link", url: { path: "url", fns: [ { fn: "lower" } ] }, text: "View \"it\"" } ]
   SLACK_FORMATS = [ { fn: "localTime" }, { fn: "person" }, *LINK_FORMATS ]
-  KINDS = { "slack" => SLACK_FORMATS, "http" => [], "discord" => SLACK_FORMATS, "telegram" => SLACK_FORMATS, "teams" => LINK_FORMATS, "mattermost" => [ { fn: "person" }, *LINK_FORMATS ], "mail" => LINK_FORMATS }
-  PEOPLE = [ { email: "a@example.com", github: "opened", slack: "U01", discord: "80351110224678912", telegram: "531027746", mattermost: "o.p" } ]
+  KINDS = { "slack" => SLACK_FORMATS, "http" => [], "discord" => SLACK_FORMATS, "mail" => LINK_FORMATS }
+  PEOPLE = [ { email: "a@example.com", github: "opened", slack: "U01", discord: "80351110224678912" } ]
   OPS = [ "is", "is not", "is one of", "contains", "starts with", "ends with", "greater than", "less than", "is empty", "is not empty", "is true", "is false" ]
 
   test "a flow of every kind of step reads well as code" do
@@ -147,10 +147,9 @@ class Transform::CodegenTest < ActiveSupport::TestCase
           end
         end.then { |list| kind == "slack" && depth.zero? && random.rand(4).zero? ? list << { t: "token", token: "here" } : list }
       end
-      heading = { "teams" => :title, "mail" => :subject }[kind]
       send = -> do
         fields = { (kind == "http" ? :body : :text) => [ { t: "text", text: "-" }, *parts.call(PATHS, 0) ] }
-        fields[heading] = parts.call(PATHS, 0) if heading && random.rand(2).zero?
+        fields[:subject] = parts.call(PATHS, 0) if kind == "mail" && random.rand(2).zero?
         { id: one.call, type: "send", fields: }
       end
       filter = -> { { id: one.call, type: "filter", match: %w[ all any ].sample(random:), rules: rules.call } }

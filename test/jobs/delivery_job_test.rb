@@ -500,24 +500,6 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal csv, site.requests.pop(true).body
   end
 
-  test "a flow that sends the event as it is to a queue sends the JSON that it writes, which fits where the body as it came would not" do
-    endpoint = start_endpoint
-    queue = Destination::Sqs.create!(name: "orders", queue_url: "#{endpoint.url}/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")
-    Connection.create!(source: sources(:github), destination: queue, transform: Transform.starter("sqs"))
-    order = { "id" => "ord_1", "items" => Array.new(24_000) { { "sku" => "SKU-#{it}", "name" => "Café crème" } } }
-
-    [ JSON.pretty_generate(order), JSON.generate(order, ascii_only: true) ].each do |body|
-      assert_operator body.bytesize, :>, Destination::Sqs::SIZE
-      assert_operator JSON.generate(order).bytesize, :<, Destination::Sqs::SIZE - 1.kilobyte
-
-      event = sources(:github).events.create!(headers: {}, body:)
-      run_due_jobs
-
-      assert_equal "delivered", event.deliveries.sole.status, event.deliveries.sole.last_error
-      assert_equal JSON.generate(order), JSON.parse(endpoint.requests.pop(true).body)["MessageBody"]
-    end
-  end
-
   test "a large event in the line of a destination waits while another large event is on its way" do
     slack = start_slack
     connect sources(:github), "#{slack.url}/services/deploys"

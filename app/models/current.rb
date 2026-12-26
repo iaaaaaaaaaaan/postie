@@ -1,5 +1,5 @@
 class Current < ActiveSupport::CurrentAttributes
-  attribute :session, :deadline, :actor, :undoing, :open_changes
+  attribute :session, :time_limit, :actor, :undoing, :open_changes
   delegate :user, to: :session, allow_nil: true
 
   # Who changes the setup now, for the change log: a User, or the name of a program. Nobody else asks, so a request that

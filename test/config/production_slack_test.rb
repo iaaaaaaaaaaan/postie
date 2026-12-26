@@ -16,20 +16,9 @@ class ProductionSlackTest < ActiveSupport::TestCase
     assert_equal urls.first(1), JSON.parse(output.lines.last)
   end
 
-  test "no chat takes a server on this machine for its platform" do
+  test "nor does it take a server on this machine for Discord" do
     output = run_in_production(<<~RUBY)
-      accepted = {
-        Discord: "http://127.0.0.1:3901/api/webhooks/1/a", Teams: "http://127.0.0.1:3901/workflows/a", GoogleChat: "http://127.0.0.1:3901/v1/spaces/a/messages?key=a&token=b"
-      }.select { |kind, webhook_url| Destination.const_get(kind).new(name: "deploys", webhook_url:).valid? }
-      puts accepted.to_json
-    RUBY
-
-    assert_empty JSON.parse(output.lines.last)
-  end
-
-  test "no queue takes a server on this machine for its platform" do
-    output = run_in_production(<<~RUBY)
-      puts Destination::Sqs.new(name: "orders", queue_url: "http://127.0.0.1:3901/123456789012/orders", access_key_id: "AKIAIOSFODNN7EXAMPLE", secret_access_key: "secretsecret").valid?
+      puts Destination::Discord.new(name: "deploys", webhook_url: "http://127.0.0.1:3901/api/webhooks/1/a").valid?
     RUBY
 
     assert_equal "false\n", output.lines.last

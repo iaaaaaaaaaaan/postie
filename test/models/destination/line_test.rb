@@ -239,11 +239,8 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal [ 0, 0.25, 0.5, 0.75, 1, 10 ], @got.map(&:last)
   end
 
-  test "each kind has the pace that its platform documents, and the others have none" do
-    paced = { "Slack" => 1, "Teams" => 5 / 60.0, "GoogleChat" => 1, "Telegram" => 1, "GithubIssues" => 1 }
-
-    assert_equal paced, Destination::KINDS.index_with { Destination.const_get(it).new(config: { chat_id: "42" }).rate }.compact
-    [ "-1001234567890", "@deploys" ].each { |chat_id| assert_equal 20 / 60.0, Destination::Telegram.new(chat_id:).rate }
+  test "Slack has the pace that it documents, and the others have none of their own" do
+    assert_equal({ "Slack" => 1 }, Destination::KINDS.index_with { Destination.const_get(it).new.rate }.compact)
   end
 
   test "a line of one a second holds no thread while it waits for its next turn, however many events come in" do

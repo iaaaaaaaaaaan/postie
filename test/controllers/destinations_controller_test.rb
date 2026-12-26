@@ -124,13 +124,6 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form#destination-kind[method=get] [name]", false, "what a person types goes into no URL"
   end
 
-  test "what a hint has no room for opens below it" do
-    get new_destination_path(kind: "s3")
-
-    assert_select "#destination_access_key_id_hint", "Of a user that may do s3:PutObject in this bucket."
-    assert_select ".field .disclosure", /When it needs more permissions\s+When a flow sets its own keys, s3:GetObject too/
-  end
-
   test "edit has the name of the destination as its title, with its kind and its last change, also after a refusal" do
     @destination.update!(name: "releases")
 
@@ -174,10 +167,10 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the URL of a webhook comes with a link to where its service shows how to make one" do
-    { "slack" => "https://docs.slack.dev/", "discord" => "https://support.discord.com/", "teams" => "https://support.microsoft.com/" }.each do |kind, site|
+    { "slack" => "https://docs.slack.dev/", "discord" => "https://support.discord.com/" }.each do |kind, site|
       get new_destination_path(kind:)
 
-      assert_select "#destination_webhook_url_hint a[target=_blank][href^=?]", site, /\AHow to make a webhook in (Slack|Discord|Teams)\z/
+      assert_select "#destination_webhook_url_hint a[target=_blank][href^=?]", site, /\AHow to make a webhook in (Slack|Discord)\z/
     end
   end
 
@@ -197,10 +190,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "each kind has a form with the fields of its setup" do
-    {
-      "discord" => [ "Name", "Webhook URL" ], "teams" => [ "Name", "Webhook URL" ], "google_chat" => [ "Name", "Webhook URL" ], "mattermost" => [ "Name", "Webhook URL" ],
-      "telegram" => [ "Name", "Bot token", "Chat ID" ], "matrix" => [ "Name", "Homeserver URL", "Room ID", "Access token" ], "mail" => [ "Name", "To" ]
-    }.each do |kind, labels|
+    { "slack" => [ "Name", "Webhook URL" ], "discord" => [ "Name", "Webhook URL" ], "mail" => [ "Name", "To" ] }.each do |kind, labels|
       get new_destination_path(kind:)
 
       assert_equal [ "Where it sends", *labels ], css_select(".field-label").map(&:text), kind

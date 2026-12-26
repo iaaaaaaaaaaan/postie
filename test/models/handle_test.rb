@@ -2,18 +2,14 @@ require "test_helper"
 
 class HandleTest < ActiveSupport::TestCase
   test "each kind that mentions people has a handle, and a login that events have comes first" do
-    assert_equal %w[ github slack discord google_chat telegram matrix mattermost ], Handle.kinds.keys
+    assert_equal %w[ github slack discord ], Handle.kinds.keys
     Handle.kinds.each { |kind, definition| assert_match definition.format, definition.example, kind }
   end
 
   {
     "github" => [ %w[ mina mina-kim M1 ], [ "", "-mina", "mina--kim", "mi na", "a" * 80 ], "GitHub login is letters, digits and single dashes" ],
     "slack" => [ %w[ U024BE7LH W1A2B3 ], [ "mina", "u024be7lh", "U024>" ], "Slack member ID starts with U or W, like U024BE7LH" ],
-    "discord" => [ %w[ 80351110224678912 ], [ "mina", "123", "&80351110224678912" ], "Discord user ID is 15 to 20 digits" ],
-    "google_chat" => [ %w[ 107394625510 ], [ "users/107394625510", "all" ], "Google Chat user ID is digits" ],
-    "telegram" => [ %w[ 531027746 ], [ "mina" ], "Telegram user ID is digits" ],
-    "matrix" => [ %w[ @mina:example.org @mina:example.org:8448 ], [ "mina", "@room", "@mi na:example.org" ], "Matrix user ID looks like @mina:example.org" ],
-    "mattermost" => [ %w[ mina mina.p allan channel.ops ], [ "Mi na", "mina)", "channel", "all", "@here", "channel.", "here-_" ], "Mattermost username is lowercase letters, digits, dots, dashes and underscores, and not all, channel or here" ]
+    "discord" => [ %w[ 80351110224678912 ], [ "mina", "123", "&80351110224678912" ], "Discord user ID is 15 to 20 digits" ]
   }.each do |kind, (accepted, refused, message)|
     test "a #{kind} handle is what a message can mention a person by" do
       accepted.each { |name| assert handle(kind, name).valid?, name }
@@ -24,16 +20,15 @@ class HandleTest < ActiveSupport::TestCase
     end
   end
 
-  test "a name written with an @ in front is the same name, and Matrix keeps its own" do
+  test "a name written with an @ in front is the same name" do
     assert_equal "mina", handle("github", " @mina ").tap(&:save!).name
-    assert_equal "@mina:example.org", handle("matrix", "@mina:example.org").tap(&:save!).name
   end
 
   test "two people cannot have the same handle, whatever its case" do
-    handle("github", "mina").save!
+    handle("github", "u024be7lh").save!
 
-    assert_equal [ "GitHub login belongs to another person" ], handle("github", "Mina", users(:two)).tap(&:validate).errors.full_messages
-    assert handle("mattermost", "mina", users(:two)).valid?
+    assert_equal [ "GitHub login belongs to another person" ], handle("github", "U024BE7LH", users(:two)).tap(&:validate).errors.full_messages
+    assert handle("slack", "U024BE7LH", users(:two)).valid?
   end
 
   test "a handle that another request saves at the same moment is changed, and not added twice" do
@@ -46,7 +41,7 @@ class HandleTest < ActiveSupport::TestCase
   end
 
   test "no handle is of a kind that mentions nobody" do
-    [ "mail", "teams", "http", nil ].each { |kind| assert handle(kind, "mina").invalid?, kind.inspect }
+    [ "mail", "http", nil ].each { |kind| assert handle(kind, "mina").invalid?, kind.inspect }
   end
 
   test "the directory has the handles and the address of everyone, and says who is deactivated" do

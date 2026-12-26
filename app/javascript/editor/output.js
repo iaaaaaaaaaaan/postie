@@ -1,6 +1,6 @@
 // The Output pane: what the flow does with the selected event, and what the destination would get, in
 // the frame of its kind.
-import { h, alert, badge, tag, meanwhile, after } from "editor/dom"
+import { h, alert, tag, meanwhile, after } from "editor/dom"
 import { localTime } from "editor/model"
 
 const { PostieCore: Core } = globalThis
@@ -122,11 +122,10 @@ export class OutputPane {
 
   // A message in a chat, and the exact JSON that postie would post.
   chat(payload, input, result) {
-    const { words, sends } = this.editor.destination
     return [
-      heading(words.preview),
+      heading(this.editor.destination.words.preview),
       this.message(input, result),
-      heading("Payload", h("span", { text: sends })),
+      heading("Payload", h("span", { text: "POST body" })),
       h("pre", { class: "surface output-payload", tabindex: "0", text: JSON.stringify(payload, null, 2) })
     ]
   }
@@ -136,7 +135,7 @@ export class OutputPane {
     return h("div", { class: "surface output-message" },
       h("span", { class: "output-avatar", "aria-hidden": "true", text: "p" }),
       h("div", null,
-        h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), tag(destination.tag), h("time", { class: "note", datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
+        h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), tag("App"), h("time", { class: "note", datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
         h("p", { class: "output-message-body" }, this.preview(shown || destination.read(payload.text)))))
   }
 
@@ -150,25 +149,6 @@ export class OutputPane {
       this.letter({ From: headers.from, To: request.request_line.replace(/^To: /, ""), subject, text: request.request_body }),
       h("p", { class: "note" }, "Plain text, with the Message-ID ", h("code", { text: headers["message-id"] }))
     ]
-  }
-
-  // An issue, a message in a queue or an object in a bucket, as it will be there, and the request that makes it.
-  // The server says what is about it, such as the issue that this event comments on, which keeps its title and labels.
-  record(payload, input, { shown }) {
-    const { state: { request }, destination } = this.editor
-    if (!request || request.id !== input.event.id) return [ h("p", { class: "note editor-note", text: "Preparing the request…" }) ]
-    const body = typeof payload.body === "string" ? payload.body : JSON.stringify(payload.body), closed = payload.state === "closed"
-    return [
-      heading(destination.words.preview),
-      h("div", { class: "surface output-request" },
-        h("dl", { class: "output-headers" }, Object.entries(request.about).map(([ name, value ]) => entry(name, value))),
-        request.opens && h("p", { class: "output-subject", text: payload.title }),
-        request.opens && h("p", { class: "actions output-tags" }, badge(closed ? "issue_closed" : "issue_open"), (payload.labels || []).map(tag)),
-        !shown ? h("pre", { class: "output-body", tabindex: "0", text: pretty(body) }) : (request.opens || !closed) && h("p", { class: "output-message-body" }, this.preview(shown))),
-      heading("Request"),
-      h("p", { class: "output-request-line", text: request.request_line }),
-      request.request_body !== body && h("pre", { class: "surface output-payload", tabindex: "0", text: pretty(request.request_body) })
-    ].filter(Boolean)
   }
 
   letter({ subject, text, ...headers }) {

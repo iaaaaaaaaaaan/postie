@@ -12,7 +12,7 @@ class ChatsTest < ApplicationSystemTestCase
 
   setup do
     users(:one).handles.create!(kind: "github", name: "mina")
-    { "google_chat" => "107394625510", "discord" => "80351110224678912", "slack" => "U04MINAPRK" }.each { |kind, name| users(:one).handles.create!(kind:, name:) }
+    { "discord" => "80351110224678912", "slack" => "U04MINAPRK" }.each { |kind, name| users(:one).handles.create!(kind:, name:) }
   end
 
   [ 320, 1440 ].each do |width|
@@ -23,7 +23,7 @@ class ChatsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       without_mail do
-        %w[ telegram matrix mail ].each do |kind|
+        %w[ discord mail ].each do |kind|
           visit new_destination_path(kind:)
           assert_field "Name"
           assert_design "new #{kind} destination #{label}"
@@ -42,8 +42,7 @@ class ChatsTest < ApplicationSystemTestCase
 
     test "the editor of a chat and of a mail #{label} meets the design criteria" do
       record pull_request("opened", 45, "jun"), pull_request("closed", 45, "mina")
-      google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
-      teams = Destination::Teams.create!(name: "ops", webhook_url: "https://example.com/workflows/a")
+      discord "eng"
       mail = Destination::Mail.create!(name: LONG_NAME, address: "#{"team" * 10}@example.com")
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
@@ -56,12 +55,11 @@ class ChatsTest < ApplicationSystemTestCase
       assert_text "jun, so it stays plain text."
       assert_design "chat editor #{label}, Output with a warning"
 
-      join_ends width, destination: teams.name
-      add_field "title", "pull_request.title"
-      assert_design "Teams editor #{label}"
-
       without_mail { visit new_connection_path }
       join_ends width, source: "github", destination: mail.name
+      show_pane "Transform", width
+      add_field "subject", "pull_request.title"
+      assert_design "mail editor #{label}"
       show_pane "Output", width
       assert_text "postie cannot send mail yet."
       assert_selector ".output-subject"
@@ -73,7 +71,7 @@ class ChatsTest < ApplicationSystemTestCase
 
   test "a burst for a chat or a mailbox is one message" do
     record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina")
-    google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
+    discord "eng"
     Destination::Mail.create!(name: "team", address: "team@example.com")
     sign_in_as users(:one)
 
@@ -100,7 +98,7 @@ class ChatsTest < ApplicationSystemTestCase
 
   test "a mention reaches its person, in steps and in code" do
     record pull_request("opened", 45, "jun"), pull_request("closed", 45, "mina")
-    google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
+    discord "eng"
     sign_in_as users(:one)
 
     visit new_connection_path
@@ -109,7 +107,7 @@ class ChatsTest < ApplicationSystemTestCase
     mention "mina"
     assert_selector ".flow-pill", text: "@mina"
     assert_selector ".output-mention", exact_text: "@mina"
-    assert_selector ".output-payload", text: 'by <chat-user data-user=\"users/107394625510\">'
+    assert_selector ".output-payload", text: "by <@80351110224678912>"
     click_on "Create connection"
     assert_text "github is connected to eng"
 
@@ -119,14 +117,13 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".output-warnings", text: "Nobody in Users has the GitHub login jun, so it stays plain text."
     assert_selector ".flow-pill-text", exact_text: "jun"
     click_on "JavaScript"
-    assert_field "JavaScript", with: /googleChat\.person\(body\?\.sender\?\.login\)/
+    assert_field "JavaScript", with: /discord\.person\(body\?\.sender\?\.login\)/
     assert_selector ".output-warnings", text: "GitHub login jun"
   end
 
   test "a flow moved to another kind keeps its message, and the code that a person wrote goes along" do
     record pull_request("closed", 44, "mina" * 500), pull_request("closed", 45, "mina")
-    Destination::Discord.create!(name: "alerts", webhook_url: "https://discord.com/api/webhooks/1/a")
-    Destination::Teams.create!(name: "ops", webhook_url: "https://example.com/workflows/a")
+    discord "alerts"
     Destination::Mail.create!(name: "team", address: "team@example.com")
     sign_in_as users(:one)
 
@@ -138,9 +135,6 @@ class ChatsTest < ApplicationSystemTestCase
     mention = "pull_request by mina in acme/site"
     assert_selector ".output-message-body", text: mention
 
-    select "ops", from: "Destination"
-    assert_selector ".output-message-body strong", text: LONG_TITLE.squish
-    assert_selector ".output-message-body", text: mention
     select "alerts", from: "Destination"
     assert_selector ".output-message-body", text: /\A#{Regexp.escape(LONG_TITLE.squish)}\s+#{mention}\z/
     assert_selector ".output-payload", text: "Fix \\\\<!here> \\\\@everyone \\\\*all\\\\*"
@@ -158,25 +152,8 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".output-payload", text: "See slack.com, <@80351110224678912>"
   end
 
-  test "the title over a payload keeps its words whole" do
-    record pull_request("closed", 45, "mina")
-    Destination::Telegram.create!(name: "on call", bot_token: "123456789:AA#{"secret" * 6}", chat_id: "42")
-    sign_in_as users(:one)
-
-    [ 320, 1440 ].each do |width|
-      emulate(scheme: "light", width:, touch: false)
-      visit new_connection_path
-      join_ends width, source: "github", destination: "on call"
-      show_pane "Output", width
-      title = find(".output-title", text: /payload/i)
-      lines = title.evaluate_script("(() => { const range = document.createRange(); range.selectNodeContents(this.firstChild); return range.getClientRects().length })()")
-
-      assert_equal 1, lines, "Payload at #{width}px"
-    end
-  end
-
   private
-    def google_chat(webhook_url) = Destination::GoogleChat.create!(name: "eng", webhook_url:)
+    def discord(name) = Destination::Discord.create!(name:, webhook_url: "https://discord.com/api/webhooks/1/a")
 
     def pull_request(action, number, login)
       { action:, number:, pull_request: { title: LONG_TITLE, html_url: "https://example.com/#{number}" }, sender: { login: }, repository: { full_name: "acme/site" } }

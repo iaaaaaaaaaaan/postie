@@ -11,7 +11,7 @@ class Users::HandlesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".field-label", text: "GitHub login"
     assert_select "form[action=?] [name=_method][value=patch]", user_handles_path(users(:two))
     assert_equal Handle.kinds.values.map(&:label), css_select(".field-label").map(&:text)
-    assert_equal [ "jun", *[ nil ] * 6 ], css_select("input[type=text]").map { it["value"] }
+    assert_equal [ "jun", nil, nil ], css_select("input[type=text]").map { it["value"] }
   end
 
   test "the form names the person by name with the email address under it, and its notice apart from others" do

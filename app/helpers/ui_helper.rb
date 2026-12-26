@@ -111,9 +111,7 @@ module UiHelper
     owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
     no_password: { label: "No password", look: :calm, tone: :neutral, icon: :info },
     deactivated: { label: "Deactivated", look: :calm, tone: :neutral, icon: :minus_circle },
-    in_draft: { label: "In the draft", look: :calm, tone: :neutral, icon: :info },
-    issue_open: { label: "Open", look: :calm, tone: :info, icon: :clock },
-    issue_closed: { label: "Closed", look: :calm, tone: :neutral, icon: :check }
+    in_draft: { label: "In the draft", look: :calm, tone: :neutral, icon: :info }
   }.freeze
 
   def ui_icon(name, label: nil)
