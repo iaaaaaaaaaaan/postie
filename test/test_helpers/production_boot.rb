@@ -11,22 +11,23 @@ module ProductionBoot
   BUILD = { "SECRET_KEY_BASE_DUMMY" => "1", "BASE_URL" => nil, "RAILS_MASTER_KEY" => nil }
 
   private
-    # Rails reads the credentials of production from config/, where a test must leave no file, so each boot reads its own.
     def boot(script, variables = {}, credentials: {})
       Dir.mktmpdir do |dir|
-        content_path, key_path = "#{dir}/credentials.yml.enc", "#{dir}/master.key"
-        key = encrypt(CREDENTIALS.deep_merge(credentials), content_path)
-
-        rails = <<~RUBY
-          require "./config/application"
-          Rails.application.config.credentials.content_path = #{content_path.dump}
-          Rails.application.config.credentials.key_path = #{key_path.dump}
-          load "bin/rails"
-        RUBY
+        key = encrypt(CREDENTIALS.deep_merge(credentials), "#{dir}/credentials.yml.enc")
 
         shell = ENV.select { |name, _| name.in?(%w[PATH HOME TMPDIR]) || name.start_with?("BUNDLE_", "GEM_") }
-        Open3.capture2e({ **shell, **VARIABLES, "RAILS_MASTER_KEY" => key, **variables }, RbConfig.ruby, "-e", rails, "runner", script, chdir: Rails.root.to_s, unsetenv_others: true)
+        Open3.capture2e({ **shell, **VARIABLES, "RAILS_MASTER_KEY" => key, **variables }, *rails_with_credentials_in(dir), "runner", script, chdir: Rails.root.to_s, unsetenv_others: true)
       end
+    end
+
+    # Rails reads the credentials of production from config/, where a test must leave no file, so each boot reads its own.
+    def rails_with_credentials_in(dir)
+      [ RbConfig.ruby, "-e", <<~RUBY ]
+        require "./config/application"
+        Rails.application.config.credentials.content_path = "#{dir}/credentials.yml.enc"
+        Rails.application.config.credentials.key_path = "#{dir}/master.key"
+        load "bin/rails"
+      RUBY
     end
 
     def encrypt(credentials, content_path)

@@ -10,7 +10,7 @@ class RunningPostie
 
   def initialize
     at_exit { stop } # An interrupted run has no teardown.
-    @name = "postie_e2e_#{SecureRandom.hex(4)}"
+    @name = "#{ActiveRecord::Base.connection_db_config.database}_#{SecureRandom.hex(4)}" # beside the database of the tests
     @directory = Dir.mktmpdir(@name)
     @slack = FakeSlack.new
     @port = Addrinfo.tcp("127.0.0.1", 0).bind { it.local_address.ip_port }
@@ -18,8 +18,7 @@ class RunningPostie
 
     start "db:prepare"
     Process.wait(@process) && $?.success? || fail_with("bin/rails db:prepare failed")
-    start "server", "--binding=127.0.0.1", "--pid=#{@directory}/server.pid"
-    wait_until_up
+    start_server
   end
 
   def stop
@@ -50,10 +49,17 @@ class RunningPostie
   end
 
   private
+    def start_server
+      start "server", "--binding=127.0.0.1", "--pid=#{@directory}/server.pid"
+      wait_until_up
+    end
+
     # Each command leads a process group, so what it forks, as the job workers, ends with it.
     def start(*command)
-      @process = spawn(environment, "bin/rails", *command, [ :out, :err ] => [ log, "a" ], pgroup: true, chdir: Rails.root.to_s)
+      @process = spawn(environment, *rails, *command, [ :out, :err ] => [ log, "a" ], pgroup: true, chdir: Rails.root.to_s)
     end
+
+    def rails = [ "bin/rails" ]
 
     def stop_process
       Process.kill :TERM, @process
@@ -100,9 +106,11 @@ class RunningPostie
       PG.connect({ host: DATABASE_SERVER.hostname, port: DATABASE_SERVER.port || 5433, user:, password:, dbname: database, gssencmode: "disable" }.compact) # The port of config/database.yml
     end
 
+    def databases = [ @name, "#{@name}_queue", "#{@name}_cable" ]
+
     def drop_databases
       connection = connect_to("postgres")
-      [ @name, "#{@name}_queue", "#{@name}_cable" ].each { connection.exec "DROP DATABASE IF EXISTS #{it} WITH (FORCE)" }
+      databases.each { connection.exec "DROP DATABASE IF EXISTS #{connection.quote_ident(it)} WITH (FORCE)" }
     ensure
       connection&.close
     end

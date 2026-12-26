@@ -7,10 +7,10 @@ class FakeEndpoint
 
   attr_reader :url, :requests
 
-  def initialize(&answer)
+  def initialize(**server, &answer)
     @answer = answer || ->(_) { [ 200, {}, [ "ok" ] ] }
     @requests = Queue.new
-    @server = Puma::Server.new(method(:receive), nil, log_writer: Puma::LogWriter.null)
+    @server = Puma::Server.new(method(:receive), nil, log_writer: Puma::LogWriter.null, **server)
     @url = "http://127.0.0.1:#{@server.add_tcp_listener("127.0.0.1", 0).local_address.ip_port}"
     @server.run
   end
