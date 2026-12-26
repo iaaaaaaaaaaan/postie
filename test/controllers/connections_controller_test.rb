@@ -265,8 +265,9 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
     push = Webhook.new(headers: { "x-github-event" => "push" }, body: { sender: { login: "octocat" }, repository: { full_name: "octocat/hello-world" } }.to_json)
     notification = Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: { Subject: "Deploy finished", Message: "api is live" }.to_json)
-    { push => "push by octocat in octocat/hello-world", notification => "Deploy finished: api is live" }.each do |webhook, text|
+    { push => "octocat pushed> · octocat/hello-world", notification => "Deploy finished: api is live> · shop" }.each do |webhook, text|
       event = shop.receive(webhook)
+      text = "<#{event.url}|#{text}"
       get new_connection_path(source_id: shop)
       assert_equal text, first_message(event)
     end
@@ -275,7 +276,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     event = Source.create!(name: "a first one").receive(push)
     shop.delete_later
     get new_connection_path(source_id: shop)
-    assert_equal "push by octocat in octocat/hello-world", first_message(event)
+    assert_equal "<#{event.url}|octocat pushed> · octocat/hello-world", first_message(event)
   end
 
   test "new offers nothing that is about to be deleted, because a connection to it would be refused" do

@@ -154,7 +154,7 @@ class ShapeTest < ActiveSupport::TestCase
 
   test "a save of code that does not end settles nothing, and takes the offer for the message before away" do
     connection = connect("sender.login")
-    stream_to(@source, 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : RENAMED.call(payload, n) }
+    stream_to(@source, 60, random: Random.new(1), only: %w[ push ]) { |payload, n| n < 54 ? payload : RENAMED.call(payload, n) }
     judge
     assert_predicate connection.lost_fields.sole.fix, :present?
 
@@ -208,7 +208,7 @@ class ShapeTest < ActiveSupport::TestCase
     assert_includes @source.shapes.find_by!(topic: "sms").fields, "body.From"
 
     topics = Source::Kind::ALL.to_h { |kind| [ kind.key, kind.sample.then { |sample| kind.topic(Webhook.new(headers: sample.headers, body: sample.body)) } ] }
-    assert_equal({ "github" => "push", "sns" => "Notification", "generic" => "deploy.finished" }, topics)
+    assert_equal({ "github" => "push", "sns" => "Notification", "generic" => "order.paid" }, topics)
   end
 
   test "a sender that postie does not know names its topics in a header or in the body" do
@@ -497,7 +497,7 @@ class ShapeTest < ActiveSupport::TestCase
 
   test "a save that reads the field from its new place settles it, and a save that misses it again does not" do
     connection = connect("sender.login")
-    stream_to(@source, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+    stream_to(@source, 110, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
     judge
 
     connection.update!(transform: reading("actor.login"))

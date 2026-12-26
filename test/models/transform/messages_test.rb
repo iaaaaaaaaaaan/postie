@@ -322,6 +322,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_equal [ "Deploy failed", "Body" ], send_to("mail", sending(text("Body"), subject: [ value("body.title") ]), event).payload.values_at("subject", "text")
     assert_equal "*Not* bold", send_to("mail", sending(text("\n"), value("body.literal"), text("\nmore")), envelope("literal" => "*Not* bold")).payload["subject"]
     assert_equal "#{"é" * 199}…", send_to("mail", sending(value("body.long")), event).payload["subject"]
+    assert_equal [ "Deploy failed now", "Deploy failed (https://example.com) now" ], send_to("mail", sending(value("body.title", link("body.url")), text(" now")), envelope("title" => "Deploy failed", "url" => "https://example.com")).payload.values_at("subject", "text")
   end
 
   # ---------- bursts ----------

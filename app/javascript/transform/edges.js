@@ -1,8 +1,8 @@
 // What is particular to a source or a destination. The core (core.js) knows none of it.
 //
-// A source is chosen per event by `match`. It names events in the editor (`describe`), gives hints, which are
-// the first message of a new connection and the fields to suggest cases on, and says whose handles its values
-// are (`people`), where they are always of one kind.
+// A source is chosen per event by `match`. It names events in the editor (`describe`), where their kind says too
+// little, gives hints, which are the first message of a new connection and the fields to suggest cases on, and says
+// whose handles its values are (`people`), where they are always of one kind.
 // A destination names the Send fields, adds formats (link, local time, mention) and tokens (@here), turns
 // an output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
 // shows it (`frame`). Its `bundle` makes one message of a burst of events, or says why it cannot. Its name here
@@ -19,41 +19,34 @@
 
   // ---------- sources ----------
 
+  const told = pill("event.what", { fn: "link", url: pill("event.link") }) // what happened, which leads to the page about it
+  const sentence = { format: "{what} · {source}", values: { what: told, source: pill("source.name") } }
+
   const sources = {
     github: {
       title: "GitHub",
       match: (input) => typeof input.headers["x-github-event"] === "string",
-      describe: (input) => {
-        const kind = input.headers["x-github-event"]
-        const action = input.body && typeof input.body.action === "string" ? input.body.action : null
-        return action ? `${kind} · ${action}` : kind
-      },
       people: { kind: "github", called: "GitHub login" },
       hints: {
-        starter: { format: "{event} by {user} in {repo}", values: { event: pill("headers.x-github-event"), user: pill("body.sender.login"), repo: pill("body.repository.full_name") } },
-        cases: [ "headers.x-github-event", "body.action" ]
+        // The kinds that a person reads in a chat, as Source::GithubEvent has them. Only a webhook of an organization has events
+        // of no repository.
+        starter: {
+          kinds: [ "ping", "push", "pull_request · opened", "pull_request · merged", "pull_request · closed", "pull_request · reopened", "issues · opened", "issues · closed", "issues · reopened", "issue_comment · created", "pull_request_review · submitted", "release · published", "workflow_run · failed" ],
+          format: "{what} · {repo}", values: { what: told, repo: pill("body.repository.full_name", { fn: "fallback", value: "the whole organization" }) }
+        },
+        cases: [ "event.kind", "headers.x-github-event", "body.action" ]
       }
     },
     sns: {
       title: "Amazon SNS",
       match: ({ headers }) => typeof headers["x-amz-sns-message-type"] === "string",
-      describe: ({ headers, body }) => {
-        const name = body?.Subject || headers["x-amz-sns-message-type"]
-        return typeof name === "string" ? name : null
-      },
-      hints: {
-        starter: { format: "{subject}: {message}", values: { subject: pill("body.Subject"), message: pill("body.Message") } },
-        cases: [ "body.Subject", "body.TopicArn" ]
-      }
+      describe: ({ body }) => (typeof body?.Subject === "string" ? body.Subject : null),
+      hints: { starter: sentence, cases: [ "body.Subject", "body.TopicArn" ] }
     },
     generic: {
       title: "Webhook",
       match: () => true,
-      describe: () => null,
-      hints: {
-        starter: { format: "New event from *{source}*: {view}", values: { source: pill("source.name"), view: pill("event.url", { fn: "link", url: pill("event.url"), text: "View" }) } },
-        cases: []
-      }
+      hints: { starter: sentence, cases: [] }
     }
   }
   const sourceOf = (input) => Object.values(sources).find((source) => source.match(input))
@@ -438,7 +431,7 @@
     extra: [ { name: "subject", label: "Subject", heading: true, hint: "Without a subject, the first line of the text is the subject." } ],
     body(pieces, subject) {
       const string = RichText.plain(pieces)
-      return { payload: { subject: headline(subject, string, 200), text: string }, size: string.length }
+      return { payload: { subject: headline(subject, RichText.visible(pieces), 200), text: string }, size: string.length }
     }
   })
 
@@ -605,16 +598,18 @@
     d.heading = (d.fields.find((f) => f.heading) || {}).name
   }
 
-  // The first flow of a new connection: one Send with the starter of the destination, or the source's message.
+  // The first flow of a new connection: one Send with the starter of the destination, or the source's message for the
+  // kinds of event that people read.
   function starter(destination, source) {
-    const { format, values } = destinations[destination].starter || source.hints.starter
+    const { kinds, format, values } = destinations[destination].starter || source.hints.starter
     const parts = []
     for (const piece of format.split(/(\{\w+\})/)) {
       const name = /^\{(\w+)\}$/.exec(piece)
       if (name && values[name[1]]) parts.push({ t: "value", value: JSON.parse(JSON.stringify(values[name[1]])) })
       else if (piece) parts.push({ t: "text", text: piece })
     }
-    return { mode: "visual", steps: [ { id: "s1", type: "send", fields: { [destinations[destination].main]: parts } } ] }
+    const send = { id: kinds ? "s2" : "s1", type: "send", fields: { [destinations[destination].main]: parts } }
+    return { mode: "visual", steps: [ ...(kinds ? [ { id: "s1", type: "filter", match: "all", rules: [ { value: pill("event.kind"), op: "is one of", right: [ ...kinds ] } ] } ] : []), send ] }
   }
 
   // ---------- bursts ----------

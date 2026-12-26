@@ -373,7 +373,7 @@ export default class extends Controller {
 
   // What the sender calls an event, or nothing.
   nameOf(input) {
-    return Edges.sourceOf(input).describe(input) || this.groupOf(input)?.topic
+    return Edges.sourceOf(input).describe?.(input) || input.event.kind
   }
 
   select(input) {

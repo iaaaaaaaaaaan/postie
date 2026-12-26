@@ -3,7 +3,7 @@
 <% answer, meaning = answer_in_parts(delivery) %>
 <%= render layout: "wire/guide", locals: { title: "#{delivery.destination.name} has your first message", news: answer, says: [ event, delivery ], source:, done: 4, there: :taken } do %>
   <% if meaning.present? || first_run.goes_on? %>
-    <p><%= meaning %> <% if first_run.goes_on? %>Each new event from <strong><%= source.name %></strong> goes <%= delivery.moved? ? safe_join([ "to ", tag.strong(delivery.target.name) ]) : "there" %> by itself from now on.<% end %></p>
+    <p><%= meaning %> <% if first_run.goes_on? %>Each new event from <strong><%= source.name %></strong> that the connection lets through goes <%= delivery.moved? ? safe_join([ "to ", tag.strong(delivery.target.name) ]) : "there" %> by itself from now on.<% end %></p>
   <% end %>
   <% if (made = ("a sample" if event.sample?) || ("pasted" if event.pasted_by_id)) %>
     <p>This event was <%= made %>. For real ones, the sender needs the URL of <strong><%= source.name %></strong>.</p>

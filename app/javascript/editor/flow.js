@@ -3,13 +3,14 @@
 // its cases and "Everything else", and Send.
 import "transform/core"
 import { h, icon, badge, mark, fault, warning, tag, tabs, button, iconButton, textField, selectField, menuHead, menuRow, keepFocus } from "editor/dom"
-import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, valuesIn, fieldsOf, readableKey } from "editor/model"
+import { normText, shownFields, nextId, isEnd, kindOf, isDate, norm, shortPath, show, listed, typed, valuesIn, fieldsOf, readableKey } from "editor/model"
 import { passing, taking } from "editor/kinds"
 
 const { PostieCore: Core } = globalThis
 const ROOTS = [ "body", "headers", "event", "source" ]
 const FN_SHORT = { first: (f) => `first ${f.n}`, line: () => "first line", after: () => "text after", before: () => "text before", replace: () => "replace", upper: () => "upper", lower: () => "lower", count: () => "count", fallback: () => "if empty", date: () => "date" }
 const SEPARATORS = [ [ "\n", "new line" ], [ ", ", "comma" ], [ " ", "space" ], [ "", "nothing" ] ]
+const MANY = 100 // values, to find one and to offer them
 const STYLES = [ [ "datetime", "Date and time in UTC" ], [ "date", "Date only" ], [ "relative", "Relative to when postie got it" ] ]
 
 export class FlowPane {
@@ -213,17 +214,20 @@ export class FlowPane {
     if (!ops.includes(rule.op)) ops.push(rule.op)
     const unary = Core.OPS[rule.op] && Core.OPS[rule.op].unary
     const listId = `seen-${key.replace(/\W/g, "-")}`
-    const left = h("span", { class: "note flow-left-box" })
+    const left = h("span", { class: "note flow-left-box" }), kind = this.kindFinder(rule.value), isList = rule.op === "is one of"
     const element = h("li", { class: "flow-rule", "data-rule": menuKey(rule), "data-path": norm(rule.value.path) },
       h("span", { class: "flow-rule-check" },
         this.pill(rule.value, { where: "rule", scope: (e) => e, path: norm(rule.value.path) }),
         selectField({ "aria-label": "Check", onchange: (e) => this.setOp(rule, e.target.value) }, ops.map((op) => h("option", { value: op, selected: op === rule.op, text: op }))),
-        unary ? null : rule.op === "is one of" ? h("textarea", { class: "input input-sm input-code flow-right", rows: "1", spellcheck: "false", "aria-label": "Value", placeholder: "a, b, c",
-          text: Array.isArray(rule.right) ? listed(rule.right) : rule.right, oninput: (e) => { rule.right = valuesIn(e.target.value); this.editor.changed() } })
-          : [ textField({ class: "input-code flow-right", value: rule.right ?? "", "aria-label": "Value", list: listId, placeholder: "value", oninput: (e) => { rule.right = e.target.value; this.editor.changed() } }),
+        unary || isList ? null
+          : [ textField({ class: "input-code flow-right", value: rule.right ?? "", "aria-label": "Value", list: listId, placeholder: "value", oninput: (e) => { rule.right = kind(typed(e.target.value)); this.editor.changed() }, onchange: (e) => { e.target.value = rule.right } }),
             h("datalist", { id: listId }, this.seenValues(rule.value).map((value) => h("option", { value }))) ]),
+      isList && h("textarea", { class: "input input-sm input-code flow-right", rows: "1", spellcheck: "false", "aria-label": "Value", placeholder: "a, b, c",
+        text: Array.isArray(rule.right) ? listed(rule.right) : rule.right, oninput: (e) => { rule.right = valuesIn(e.target.value).map(kind); this.editor.changed() }, onchange: (e) => { e.target.value = listed(rule.right) } }),
       left,
-      iconButton("close", "Delete this rule", { onclick: () => { owner.rules.splice(owner.rules.indexOf(rule), 1); this.editor.changed({ rerender: true }) } }))
+      h("span", { class: "actions flow-tools" },
+        isList && iconButton("plus", "Add a value", { "data-menu": menuKey(rule), onclick: (e) => this.openValuesMenu(e.currentTarget, rule) }),
+        iconButton("close", "Delete this rule", { onclick: () => { owner.rules.splice(owner.rules.indexOf(rule), 1); this.editor.changed({ rerender: true }) } })))
     this.reg.rules.push({ key, left })
     return element
   }
@@ -240,15 +244,36 @@ export class FlowPane {
     this.editor.changed({ rerender: true })
   }
 
-  seenValues(value) {
+  seenValues(value, most = 12) {
     const out = []
     for (const input of this.state.events) {
       const v = this.valueFor(value, input, input)
       if (v == null || typeof v === "object") continue
       if (!out.includes(String(v))) out.push(String(v))
-      if (out.length >= 12) break
+      if (out.length >= most) break
     }
     return out
+  }
+
+  // Few keyboards have the "·" of "star · created". So what a person types for the kind of an event finds the one that has these
+  // words. A kind of GitHub that has not come yet has its action after the first of them.
+  kindFinder({ path }) {
+    if (path !== "event.kind") return (words) => words
+    const { kinds } = this.editor.sourceOf().hints.starter, known = [ ...this.seenValues({ path, fns: [] }, MANY), ...(kinds || []) ]
+    const bare = (words) => words.toLowerCase().split(/[\s·._-]+/).join(" ").trim()
+    return (words) => known.find((one) => one === words) ?? known.find((one) => bare(one) === bare(words)) ?? (kinds ? words.replace(/^(\w+)[\s.-]+(\w.*)$/, "$1 · $2") : words)
+  }
+
+  // The values that the recent events have, but for those of the rule, for a list that a person makes longer.
+  openValuesMenu(anchor, rule) {
+    this.editor.popover.open(anchor, "Add a value", () => {
+      const more = this.seenValues(rule.value, MANY).filter((value) => !rule.right.includes(value))
+      return [
+        menuHead(h("strong", { text: "Add a value" }), h("span", { class: "note", text: "From your recent events" })),
+        ...more.map((value) => menuRow({ "data-value": value, onclick: () => { this.addValue(rule, value); this.editor.popover.refresh() } }, h("span", { class: "editor-mono", text: value || '""' }))),
+        !more.length && h("p", { class: "note", text: "The list has every value that came." })
+      ].filter(Boolean)
+    }, { focus: anchor.matches(":focus-visible") })
   }
 
   // A rule from a field: "<field> is <its value in the selected event>", by the kind of the value.
@@ -271,10 +296,10 @@ export class FlowPane {
 
   // No field has two values at once, so a second one joins the first. The browser writes it, so an undo takes it away, and it is
   // selected, so the next key replaces it. One that is there already leaves room for another.
-  addValue(rule) {
+  addValue(rule, own = Core.text(this.valueFor(rule.value, this.editor.selectedEvent()))) {
     if (rule.op === "is") this.setOp(rule, "is one of")
     const field = this.element.querySelector(`[data-rule="${menuKey(rule)}"] .flow-right`)
-    const own = Core.text(this.valueFor(rule.value, this.editor.selectedEvent())), value = valuesIn(field.value).includes(own) ? "" : listed([ own ])
+    const value = valuesIn(field.value).includes(own) ? "" : listed([ own ])
     field.focus()
     field.setSelectionRange(field.value.length, field.value.length)
     document.execCommand("insertText", false, `${field.value && ", "}${value}`)
@@ -710,7 +735,7 @@ export class FlowPane {
       if (Array.isArray(v) || v === undefined) return
       ;(distinct[path] ||= new Set()).add(Core.text(v))
     }
-    for (const input of this.state.events) { walk(input.body, "body", 1); walk(input.headers, "headers", 1) }
+    for (const input of this.state.events) { walk(input.body, "body", 1); walk(input.headers, "headers", 1); walk(input.event.kind, "event.kind", 1) }
     // Few values make cases, and so does a field that names the kind of each event, however many kinds there are.
     const names = (path) => this.state.groups.every(({ topic, events }) => !topic || events.every((input) => topic.split(" · ").includes(Core.text(Core.read(input, path)))))
     const others = Object.keys(distinct).filter((path) => !hinted.includes(path) && distinct[path].size > 1 && (distinct[path].size <= 12 || names(path)))
@@ -886,14 +911,14 @@ export class FlowPane {
     return h("div", { class: "editor-menu-applied", "data-applied": f.fn }, args, iconButton("close", "Remove this format", { onclick: () => change(() => value.fns.splice(j, 1)) }))
   }
 
-  // URL fields near a pill: its siblings first, then the rest, html_url before url.
+  // URL fields near a pill: its siblings first, then the rest, those for a person before url.
   urlCandidates(path, ctx) {
     const event = this.sampleEvent(ctx) || this.editor.selectedEvent()
     if (!event) return []
     const root = ctx.item ? ctx.scope(event) : event
     const all = fieldsOf(root).filter((row) => typeof row.value === "string" && /^https?:\/\//.test(row.value)).map((row) => row.path)
     const parent = Core.segments(path).slice(0, -1).join(".")
-    const rank = (p) => (Core.segments(p).slice(0, -1).join(".") === parent ? 0 : 2) + (/html_url$/.test(p) ? 0 : /(^|\.)url$/.test(p) ? 0.5 : 1)
+    const rank = (p) => (Core.segments(p).slice(0, -1).join(".") === parent ? 0 : 2) + (/html_url$|^event\.link$/.test(p) ? 0 : /(^|\.)url$/.test(p) ? 0.5 : 1)
     return all.sort((a, b) => rank(a) - rank(b) || a.length - b.length)
   }
 

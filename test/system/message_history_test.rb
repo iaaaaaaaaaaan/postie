@@ -410,12 +410,12 @@ class MessageHistoryTest < ApplicationSystemTestCase
   private
     # A sender that calls the sender an actor since its last events.
     def lose_sender
-      stream_to(sources(:github), 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+      stream_to(sources(:github), 60, random: Random.new(1), only: %w[ push ]) { |payload, n| n < 54 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
         .tap { Shape::Judge.new(sources(:github)).judge }
     end
 
     def pushed(by:)
-      { source_id: sources(:github).id, headers: { "x-github-event" => "push" }, body: { pusher: { name: by } }.to_json, created_at: 1.minute.ago, updated_at: 1.minute.ago }
+      { source_id: sources(:github).id, headers: { "x-github-event" => "push" }, body: { pusher: { name: by } }.to_json, topic: "push", what: "#{by} pushed", created_at: 1.minute.ago, updated_at: 1.minute.ago }
     end
 
     def connect_as(user, *parts)

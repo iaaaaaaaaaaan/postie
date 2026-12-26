@@ -103,7 +103,7 @@ module Source::Intake
       kind = Source::Kind.of(webhook)
       attributes = {
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
-        name: kind.event_name(webhook), topic: kind.topic(webhook), sender_id: (checker || kind).sender_id(webhook),
+        name: kind.event_name(webhook), topic: kind.topic(webhook), sender_id: (checker || kind).sender_id(webhook), **kind.tells(webhook),
         signature_check:, old_url_id: webhook.old_url_id, old_secret_id: (old_secret_of(webhook)&.id if checker && !signed_with?(signing_secret, webhook)),
         refused_at:, pasted_by:
       }

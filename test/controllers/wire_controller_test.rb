@@ -152,7 +152,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     Current.set(actor: users(:one)) { connection.destroy! }
     connection = connect(@github)
     get root_path
-    assert_select ".beacon", /The next event from github goes there by itself\./, "that one may have arrived"
+    assert_select ".beacon", /The next event from github that the connection lets through goes there by itself\./, "that one may have arrived"
     assert_select ".beacon form[action=?]", event_release_path(event), count: 0
 
     delivery = event.deliveries.create!(connection:)
@@ -256,7 +256,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select ".beacon", /The next event from github goes there by itself/
+    assert_select ".beacon", /The next event from github that the connection lets through goes there by itself/
     assert_select ".beacon a[href=?]", source_path(@github), "See its URL"
   end
 
@@ -328,7 +328,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
     assert_select ".progress-step.is-done", 4
-    assert_select ".beacon", /Slack answered 200 OK.*deploys has your first message.*Each new event from github goes there by itself/m
+    assert_select ".beacon", /Slack answered 200 OK.*deploys has your first message.*Each new event from github that the connection lets through goes there by itself/m
     assert_select ".beacon a[href=?]", event_path(event), "See what was sent"
     assert_select ".beacon a", text: "See the URL", count: 0
 
@@ -361,7 +361,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     connection.update!(destination: destinations(:deploys))
 
     get root_path
-    assert_select ".beacon", /#ops has your first message.*Each new event from github goes to deploys by itself from now on\./m
+    assert_select ".beacon", /#ops has your first message.*Each new event from github that the connection lets through goes to deploys by itself from now on\./m
     assert_select ".line-end", /#ops\s+Delivered/
   end
 

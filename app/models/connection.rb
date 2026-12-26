@@ -78,6 +78,13 @@ class Connection < ApplicationRecord
     Backlog.all(deliveries)[id]
   end
 
+  # Of the events that came before it, the newest that its flow does not leave out, or nil.
+  def newest_to_send
+    events = source.events.where.missing(:deliveries).fitting(1.megabyte).first(20)
+
+    events.zip(Transform.run_events(transform, events, destination.kind)).find { |_, outcome| !outcome.is_a?(Transform::Skipped) }&.first
+  end
+
   # Why its backlog waits, the first that holds: all of it (see #hold), then deliveries that wait for a try of their own
   # (:retrying), then the rest of a burst or a turn (:in_line). Or nil when its deliveries go out as they come.
   def wait(backlog, retrying: 0)

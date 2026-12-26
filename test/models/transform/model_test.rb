@@ -47,6 +47,13 @@ class Transform::ModelTest < ActiveSupport::TestCase
     end
   end
 
+  test "a limit on a list goes along to another message, and not to an endpoint, where a program reads every item" do
+    flow = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: [ { t: "each", list: { path: "body.commits", fns: [] }, sep: ", ", most: 5, parts: [] } ] } } ] }
+    most = ->(to, field) { moved(flow, "slack", to)[:flow]["steps"].sole["fields"][field].find { it["t"] == "each" }["most"] }
+
+    assert_equal [ 5, nil ], [ most.("mail", "text"), most.("http", "body") ]
+  end
+
   test "a flow that moves to another tracker keeps every field that both have" do
     fields = { title: "reason", body: "status", key: "dispute", state: "state" }.transform_values { |path| [ { t: "value", value: { path: "body.#{path}", fns: [] } } ] }
     flow = { mode: "visual", steps: [ { id: "s1", type: "send", fields: { **fields, labels: [ { t: "text", text: "billing" } ] } } ] }
@@ -78,7 +85,8 @@ class Transform::ModelTest < ActiveSupport::TestCase
   end
 
   test "the values of a rule read back as they are, whatever is in them" do
-    { %w[ a b ] => "a, b", [ "Doe, Jane", "Smith" ] => '"Doe, Jane", Smith', [ '5" pipe', '"a, b" or c' ] => %(5" pipe, """a, b"" or c"), [ "", " a", "b\nc" ] => %("", " a", "b\nc") }.each do |values, text|
+    { %w[ a b ] => "a, b", [ "Doe, Jane", "Smith" ] => '"Doe, Jane", Smith', [ '5" pipe', '"a, b" or c' ] => %(5" pipe, """a, b"" or c"), [ "", " a", "b\nc" ] => %("", " a", "b\nc"),
+      [ "issues · opened", "ping", "pull_request_review · submitted" ] => "issues\u00a0·\u00a0opened, ping, pull_request_review\u00a0· submitted" }.each do |values, text|
       assert_equal [ text, values ], [ js("listed(#{values.to_json})"), js("valuesIn(#{text.to_json})") ]
     end
     assert_equal %w[ a b c "d ], js("valuesIn(#{"a,\n b\n\nc , , \"d,".to_json})"), "a person can write one on each line, and stop in the middle"
