@@ -17,7 +17,7 @@ class Change::Aspect < Data.define(:name, :label, :was, :is)
 
   NAMES = 10
 
-  # The name of all of its kind: "handle" for "handle.slack".
+  # The name of all of its kind: "retired_credential" for "retired_credential.url".
   def self.group(name) = name[/\A[^.]+/]
 
   # The connections that go with a source or a destination, and how many more when they are many.

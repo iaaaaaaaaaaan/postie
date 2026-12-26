@@ -36,11 +36,10 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // JavaScript, since the page lets no text run as code, and makes the request that Output shows.
 export default class extends Controller {
   static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview", "going" ]
-  static values = { new: Boolean, starter: Boolean, people: Array, lost: Number, moved: Object, away: Object, refused: Boolean }
+  static values = { new: Boolean, starter: Boolean, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
     useParts(this.partsTarget)
-    this.people = this.peopleValue // read from the page once, since every pill asks for them
     const { work, past, event, ...rest } = (this.refusedValue && submitted) || this.awayValue
     submitted = null
     this.useDestination(work?.kind)
@@ -112,20 +111,8 @@ export default class extends Controller {
   // While none is chosen, the draft stays one for the kind that it was made for.
   useDestination(made = this.kind) {
     this.kind = this.chosen.dataset.kind || made || this.destinationTarget.options[1].dataset.kind
-    this.edge = Edges.edge(this.kind, NONCE, this.people)
-    const destination = Edges.destinations[this.kind]
-    this.destination = { ...destination, read: (markup) => destination.read?.(markup).map((piece) => this.named(piece)) }
-  }
-
-  // The edge for the values of one event, since whom a name means depends on where the event comes from.
-  edgeFor(input) {
-    return Edges.edge(this.kind, NONCE, this.people, input)
-  }
-
-  // A mention shows the person, since markup can hold only their id.
-  named(piece) {
-    const person = piece.t === "mention" && this.people.find((one) => one[this.kind] === piece.id)
-    return person ? { ...piece, text: `@${person.github || person.email.split("@")[0]}` } : piece
+    this.edge = Edges.edge(this.kind, NONCE)
+    this.destination = Edges.destinations[this.kind]
   }
 
   // The first in the list is none, when the one that a person had chosen is gone.
@@ -148,7 +135,7 @@ export default class extends Controller {
   // leave out come back.
   use({ kind, transform: stored }) {
     const from = Edges.destinations[kind]
-    const shown = Array.isArray(stored.steps) && !Core.validate(stored, Edges.edge(kind, NONCE, this.peopleValue))
+    const shown = Array.isArray(stored.steps) && !Core.validate(stored, Edges.edge(kind, NONCE))
     const own = shown ? stored : Edges.starter(this.kind, Edges.sources.generic)
     const { flow, lost } = shown && kind !== this.kind ? convert(own, from, this.destination) : { flow: normalize(own, this.destination), lost: [] }
     const code = stored.mode === "javascript" && typeof stored.code === "string" ? this.renameHelper(stored.code, from) : null
@@ -190,7 +177,7 @@ export default class extends Controller {
   // The helpers that every kind has go by the name of the kind.
   renameHelper(code, from) {
     const { helper } = this.destination
-    return from.helper && helper && from.helper !== helper ? code.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|person|date)\\()`, "g"), `${helper}.`) : code
+    return from.helper && helper && from.helper !== helper ? code.replace(new RegExp(`\\b${from.helper}\\.(?=(text|link|date)\\()`, "g"), `${helper}.`) : code
   }
 
   // ---------- fields that the source stopped sending ----------
@@ -403,7 +390,7 @@ export default class extends Controller {
     const { saved } = this.history, { outdated } = this
     if (saved?.source !== Number(this.sourceTarget.value)) return []
     const sends = saved.transform.mode === "javascript" ? ({ event }) => this.sent.includes(event.id)
-      : (input) => Edges.deliver(saved.kind, saved.transform, input, NONCE, { people: this.people }).status === "send"
+      : (input) => Edges.deliver(saved.kind, saved.transform, input, NONCE).status === "send"
     return this.state.events.filter((input) => sends(input) && !outdated.includes(input))
   }
 
@@ -502,7 +489,7 @@ export default class extends Controller {
 
   run(wait) {
     const { state } = this
-    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { people: this.people, preview: true }))
+    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { preview: true }))
     if (this.choosing && !this.isCode) this.choose()
     this.askServer(wait)
     this.renderTest()

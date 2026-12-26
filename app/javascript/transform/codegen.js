@@ -154,7 +154,7 @@
     const string = (parts, from) => {
       const pieces = parts.filter((part) => part.t !== "text" || part.text !== "").map((part) => {
         if (part.t === "text") return { text: part.text }
-        if (part.t === "token") return { code: edge.tokens[part.token].js }
+        if (part.t === "token") return { code: `${edge.helper}.mention(${json(part.token)})` }
         if (part.t === "value") return { code: written(value(part.value, from)) }
         const listed = value(part.list, from).code, write = `(item) => ${string(part.parts, "item")}`
         return { code: part.most ? call("items", listed, part.most, json(part.sep), write) : `${call("list", listed)}.map(${write}).join(${json(part.sep)})` }

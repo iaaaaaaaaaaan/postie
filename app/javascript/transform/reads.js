@@ -21,8 +21,8 @@
   //   unsure  the same, but only for some values, and nobody knows the one that this event would have had
   //
   // A text to use when the field is empty, or words that the code leaves out with it, miss nothing.
-  function missed(kind, transform, input, lost, moves, nonce, people) {
-    const deliver = (event) => root.PostieEdges.deliver(kind, transform, event, nonce, { people })
+  function missed(kind, transform, input, lost, moves, nonce) {
+    const deliver = (event) => root.PostieEdges.deliver(kind, transform, event, nonce)
     const whole = asBefore(input, lost, moves)
     const before = deliver(whole), now = deliver(input)
     if (before.status === "error") return {} // for a reason of its own
@@ -32,7 +32,7 @@
     const values = Object.fromEntries(Object.keys(lost).map((path) => [ path, valueAt(whole, path) ]))
     const sure = new Set(Object.keys(moves).filter((path) => has(input, moves[path])))
     const found = isCode(transform)
-      ? missedByCode(transform, (event) => root.PostieCode.run(transform, event, root.PostieEdges.edge(kind, nonce, people, event)), base, values, sure)
+      ? missedByCode(transform, (event) => root.PostieCode.run(transform, event, root.PostieEdges.edge(kind, nonce)), base, values, sure)
       : missedByFlow(transform, deliver, base, values, sure, (sent ? now : before).trace)
     // No field alone stops or starts the message, so all of them do.
     if (before.status !== now.status && !Object.keys(found).length) for (const path of outermost(Object.keys(lost))) found[path] = "rule"
@@ -45,10 +45,10 @@
   // A blank is what opened the alarm, measured on the same output: a hole where the value was, next to what the other
   // message made of the event while it had the field. So no message that postie counted as a blank is whole after a save
   // that still leaves one, however the code writes a value that is not there.
-  function compare(kind, transform, earlier, input, old, lost, moves, nonce, people) {
+  function compare(kind, transform, earlier, input, old, lost, moves, nonce) {
     const [ was, is ] = old ? [ input, asNow(input, lost, moves) ] : [ asBefore(input, lost, moves), input ]
     const [ before, now ] = markingBlanks(() => [ [ earlier, was ], [ { kind, transform }, is ] ]
-      .map(([ message, event ]) => root.PostieEdges.deliver(message.kind, message.transform, event, nonce, { people })))
+      .map(([ message, event ]) => root.PostieEdges.deliver(message.kind, message.transform, event, nonce)))
     const holes = before.status === "send" && now.status === "send" && hole(before.output, now.output, Object.keys(lost).map((path) => valueAt(was, path)))
 
     return { now: now.status, before: before.status, same: now.status === before.status && stringify(now.payload) === stringify(before.payload), blank: holes || blanks(now) > blanks(before) }

@@ -35,7 +35,7 @@ class RecordedTest < ActiveSupport::TestCase
   test "of all that a person types, the change log keeps only names, which every page shows" do
     names = SetupWatch.models.to_h { [ it.name, it.columns_named ] }.compact_blank
 
-    assert_equal({ "Source" => %w[ name ], "Destination" => %w[ name ], "User" => %w[ email_address ], "Handle" => %w[ name ] }, names)
+    assert_equal({ "Source" => %w[ name ], "Destination" => %w[ name ], "User" => %w[ email_address ] }, names)
   end
 
   test "no text that a person makes up can be a value that the change log shows" do

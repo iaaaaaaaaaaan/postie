@@ -158,7 +158,7 @@ class Change < ApplicationRecord
     did.downcase.include?(aspect.label.downcase)
   end
 
-  # Words about one thing: those for handle.slack, or else those for any handle.
+  # Words about one thing: those for retired_credential.url, or else those for any retired credential.
   def phrase(scope, name)
     [ name, Aspect.group(name) ].uniq.filter_map { I18n.t(it, scope: [ :changes, type, scope ], default: nil) }.first
   end

@@ -13,7 +13,6 @@ class Change::UndoTest < ActiveSupport::TestCase
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "none")
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     mina = User.create!(email_address: "mina@example.com")
-    mina.update_handles([ { kind: "github", name: "mina" }, { kind: "slack", name: "U024BE7LH" } ])
 
     {
       -> { @source.update!(name: "GitHub main") } => @source,
@@ -26,7 +25,6 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { @connection.update!(source: sources(:shop)) } => @connection,
       -> { @connection.pause } => @connection,
       -> { @connection.update!(bundle_over: 5, bundle_within: 300) } => @connection,
-      -> { mina.update_handles([ { kind: "github", name: "mina-park" }, { kind: "slack", name: "" } ]) } => mina,
       -> { mina.deactivate } => mina
     }.each do |change, thing|
       before = state(thing.reload)
@@ -175,18 +173,6 @@ class Change::UndoTest < ActiveSupport::TestCase
     assert_equal before, state(http)
   end
 
-  test "a name that somebody else has now" do
-    mina, ravi = %w[ mina ravi ].map { User.create!(email_address: "#{it}@example.com") }
-    mina.update_handles([ { kind: "github", name: "octo" } ])
-    mina.update_handles([ { kind: "github", name: "mina" } ])
-    renamed = Change.last
-    ravi.update_handles([ { kind: "github", name: "octo" } ])
-
-    assert_equal "GitHub login belongs to another person.", Change::Undo.new(renamed, by: @person).run
-    assert_equal "mina", mina.handles.sole.name
-    assert_equal ravi.id, Change.last.subject_id
-  end
-
   test "an end that is gone, and a thing that is gone" do
     other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
     @connection.update!(destination: other)
@@ -223,10 +209,10 @@ class Change::UndoTest < ActiveSupport::TestCase
   private
     # All that a person set, and nothing that postie keeps for itself.
     def state(thing)
-      thing.class.find(thing.id).then { [ it.attributes.except("updated_at", "deactivated_at").deep_transform_values(&:presence).then { |all| all.merge("config" => all["config"]&.compact) }, it.try(:deactivated_at?), it.try(:handles)&.map { |handle| [ handle.kind, handle.name ] }&.sort ] }
+      thing.class.find(thing.id).then { [ it.attributes.except("updated_at", "deactivated_at").deep_transform_values(&:presence).then { |all| all.merge("config" => all["config"]&.compact) }, it.try(:deactivated_at?) ] }
     end
 
     def everything
-      [ Source, Destination, Connection, User, Handle, RetiredCredential, Change ].map { |model| model.order(:id).map(&:attributes) }
+      [ Source, Destination, Connection, User, RetiredCredential, Change ].map { |model| model.order(:id).map(&:attributes) }
     end
 end

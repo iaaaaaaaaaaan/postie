@@ -88,8 +88,7 @@ export class OutputPane {
       h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, state.asking ? meanwhile("Updating…", why) : why))
     ]
     const { obstacle } = this.editor.chosen.dataset
-    const warnings = [ obstacle, ...(result.status === "send" ? result.missing || [] : []) ].filter(Boolean)
-    if (warnings.length) out.push(h("div", { class: "output-warnings" }, warnings.map((text) => alert("warning", text))))
+    if (obstacle) out.push(alert("warning", obstacle))
     if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
     if (result.logs && result.logs.length) out.push(heading("console.log"), h("pre", { class: "surface output-payload", tabindex: "0", text: result.logs.join("\n") }))
     return out

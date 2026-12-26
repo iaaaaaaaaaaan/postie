@@ -1,12 +1,11 @@
 // What is particular to a source or a destination. The core (core.js) knows none of it.
 //
 // A source is chosen per event by `match`. It names events in the editor (`describe`), gives hints, which are
-// the first message of a new connection and the fields to suggest cases on, and says whose handles its values
-// are (`people`), where they are always of one kind.
-// A destination names the Send fields, adds formats (link, local time, mention) and tokens (@here), turns
-// an output into the payload it posts (`finalize`), and says how the editor talks about it (`words`) and
-// shows it (`frame`). Its `bundle` makes one message of a burst of events, or says why it cannot. Its name here
-// is the kind of its Ruby class, which sends the payload.
+// the first message of a new connection and the fields to suggest cases on.
+// A destination names the Send fields, adds formats (link, local time) and whom a message can call (`tokens` such
+// as @here, and `ids`), turns an output into the payload it posts (`finalize`), and says how the editor talks about
+// it (`words`) and shows it (`frame`). Its `bundle` makes one message of a burst of events, or says why it cannot.
+// Its name here is the kind of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
@@ -28,7 +27,6 @@
         const action = input.body && typeof input.body.action === "string" ? input.body.action : null
         return action ? `${kind} · ${action}` : kind
       },
-      people: { kind: "github", called: "GitHub login" },
       hints: {
         starter: { format: "{event} by {user} in {repo}", values: { event: pill("headers.x-github-event"), user: pill("body.sender.login"), repo: pill("body.repository.full_name") } },
         cases: [ "headers.x-github-event", "body.action" ]
@@ -65,7 +63,7 @@
   // What every kind that takes a message offers for a value, so a flow that moves between them loses none.
   // `offer` is what the editor suggests for a value, from its type and the URLs near it. `js` writes the
   // format as code (codegen.js), with the name of the kind's helpers.
-  function formats(title, { localTime, mentions }) {
+  function formats(title, { localTime }) {
     return {
       localTime: {
         title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
@@ -80,13 +78,6 @@
         offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
         run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v),
         js: (x, f, value, helper) => `${helper}.link(${value(f.url)}, ${f.text ? JSON.stringify(f.text) : x.code})`
-      },
-      person: {
-        title: "Mention in chat", short: "mention", out: "text", on: [ "text", "number" ], args: {},
-        label: () => "Mention in chat",
-        offer: ({ type }) => mentions && (type === "text" || type === "number") && { title: "Mention in chat" },
-        run: (v, f, ctx) => ctx.helpers.person(v),
-        js: (x, f, value, helper) => `${helper}.person(${x.code})`
       }
     }
   }
@@ -125,12 +116,12 @@
     text: (piece) => slackEscape(piece.text),
     link: ({ href, text: label }) => `<${slackEscape(href).replace(/\|/g, "%7C")}${label === href ? "" : `|${slackEscape(label)}`}>`,
     date: ({ at, text: fallback }) => `<!date^${at}^{date_short_pretty} at {time}|${slackEscape(fallback)}>`,
-    mention: ({ id }) => `<${/^[UW][A-Z0-9]+$/.test(id) ? "@" : "!"}${slackEscape(id)}>`,
+    mention: ({ id }) => `<${{ U: "@", W: "@", S: "!subteam^" }[id[0]] || "!"}${slackEscape(id)}>`, // a person, a group, or a word such as here
     code: (string) => (/[`\n]/.test(string) ? `\`\`\`${slackEscape(string)}\`\`\`` : `\`${slackEscape(string)}\``),
     bold: [ "*" ], italic: [ "_" ], strike: [ "~" ]
   }
 
-  function slackHelpers(nonce, find) {
+  function slackHelpers(nonce) {
     return {
       text: clean, // what the other kinds need around a value, so that code moved from them still runs
       link(url, label) {
@@ -138,13 +129,7 @@
         if (!web(href)) return shown || href
         return slackMark(nonce, "<" + slackEscape(href).replace(/\|/g, "%7C") + (shown ? "|" + slackEscape(shown) : "") + ">")
       },
-      mention(who) {
-        return slackMark(nonce, `<!${who}>`)
-      },
-      person(value) {
-        const name = clean(value).trim(), id = find(name)
-        return id == null ? name : slackMark(nonce, `<@${id}>`)
-      },
+      mention: (id) => slackMark(nonce, SLACK.mention({ id: text(id) })),
       date(value) {
         const at = seconds(value)
         return at == null ? clean(value) : slackMark(nonce, `<!date^${at}^{date_short_pretty} at {time}|${utc(at)}>`)
@@ -162,14 +147,17 @@
     title: "Slack",
     words: wordsOf("Slack"),
     helper: "slack", // the name of its helpers in JavaScript, and what they are called with
-    calls: [ "slack.link(url, label)", 'slack.mention("here")', "slack.person(login)", "slack.date(value)" ],
+    calls: [ "slack.link(url, label)", 'slack.mention("here")', 'slack.mention("U04MINAPRK")', "slack.date(value)" ],
     frame: "chat",
-    mentions: "Slack member ID", // what Users calls the id that it mentions people by
     fields: [ TEXT ],
-    fns: formats("Slack", { localTime: true, mentions: true }),
+    fns: formats("Slack", { localTime: true }),
     tokens: {
-      here: { label: "@here", hint: "Notifies everyone active in the channel", run: (ctx) => ctx.helpers.mention("here"), js: 'slack.mention("here")' },
-      channel: { label: "@channel", hint: "Notifies everyone in the channel", run: (ctx) => ctx.helpers.mention("channel"), js: 'slack.mention("channel")' }
+      here: { label: "@here", hint: "Notifies everyone active in the channel" },
+      channel: { label: "@channel", hint: "Notifies everyone in the channel" }
+    },
+    ids: {
+      name: "Slack ID", form: /^[UWS][A-Z0-9]{8,}$/, like: "U04MINAPRK", rule: "It starts with U, W or S", whose: "A person or a group",
+      where: "In Slack, open their profile and select More, then Copy member ID. For a group, open Slack in a browser: the address of the group ends with its ID."
     },
     helpers: slackHelpers,
 
@@ -204,7 +192,7 @@
         const date = /^!date\^(-?\d+)\^[^|]*\|(.*)$/.exec(body)
         if (date) return { t: "date", at: Number(date[1]), text: decode(date[2]) }
         if (/^[!@]/.test(body)) {
-          const id = decode(body.slice(1).split("|")[0])
+          const id = decode(body.slice(1).split("|")[0]).replace(/^subteam\^/, "")
           return { t: "mention", id, text: `@${id}` }
         }
         const [ url, ...label ] = body.split("|")
@@ -236,13 +224,13 @@
 
   // A kind whose `body` makes the payload of the pieces of its text (rich_text.js), and says the size that counts
   // against `most`. A `heading` is one line over the text, where typed styles say nothing.
-  function messenger({ title, helper, body, most, frame = "chat", localTime = false, mentions, heading, ...kind }) {
+  function messenger({ title, helper, body, most, frame = "chat", localTime = false, ids, heading, ...kind }) {
     const fields = [ heading, TEXT ].filter(Boolean), limit = { title, most }
     const message = (pieces, head) => ({ shown: head ? [ { t: "text", text: `${head}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, head) })
     return {
-      title, helper, fields, heading: heading && heading.name, mentions, words: wordsOf(title), frame, tokens: {},
-      calls: [ "text(value)", "link(url, label)", ...(mentions ? [ "person(login)" ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
-      fns: formats(title, { localTime, mentions: Boolean(mentions) }),
+      title, helper, fields, heading: heading && heading.name, words: wordsOf(title), frame, tokens: {}, ids,
+      calls: [ "text(value)", "link(url, label)", ...(ids ? [ `mention("${ids.like}")` ] : []), "date(value)" ].map((call) => `${helper}.${call}`),
+      fns: formats(title, { localTime }),
       literal: true,
       helpers: RichText.helpers,
       read: (markup) => [ JSON.parse(markup) ],
@@ -286,7 +274,11 @@
     bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
   }
   const discord = messenger({
-    title: "Discord", helper: "discord", localTime: true, mentions: "Discord user ID", most: 2000,
+    title: "Discord", helper: "discord", localTime: true, most: 2000,
+    ids: {
+      name: "Discord user ID", form: /^\d{15,20}$/, like: "80351110224678912", rule: "It is 15 to 20 digits", whose: "A person",
+      where: "In Discord, turn on Developer Mode in your settings. Then right-click their name and select Copy User ID."
+    },
     body(pieces) {
       // Four spaces or a tab at the start of a line are code too, so those are spaces of another kind.
       const content = RichText.write(pieces, DISCORD).replace(/(^|\n)( *\t[ \t]*| {4,})/g, (match, start, space) => start + "\u00a0".repeat(space.length))
@@ -355,8 +347,10 @@
 
   const destinations = { slack, discord, mail, http }
   for (const [ name, d ] of Object.entries(destinations)) {
-    d.name = name // Users keeps the names by it that the kind mentions people with
+    d.name = name
     d.main = d.fields.find((f) => f.required).name
+    // How the editor shows a token, which is a word such as here or an ID. Or null, when it calls nobody here.
+    d.call = (token) => (Object.hasOwn(d.tokens, token) ? d.tokens[token] : d.ids && d.ids.form.test(token) ? { label: `@${token}`, hint: d.ids.name } : null)
   }
 
   // The first flow of a new connection: one Send with the starter of the destination, or the source's message.
@@ -412,43 +406,11 @@
 
   // ---------- running ----------
 
-  // Finds the id that a destination mentions a person by, from a value that names them: an address, or a handle in
-  // Users. `people` has their names by kind. A handle is one person's only within its kind, so where the source says
-  // of which kind its values are, no other counts, and where two people fit, neither is mentioned. A deactivated person
-  // still has their names, and nobody mentions them. Why a value stays plain text is said in `missing`.
-  function finder(people, d, missing, { people: own } = {}) {
-    const bare = (name) => name.replace(/^@/, "").toLowerCase()
-    const called = (kind) => (kind === "email" ? "address" : kind === sources.github.people.kind ? sources.github.people.called : destinations[kind].mentions)
-    let known = null // who has a name, and as what
-    return (name) => {
-      if (!name) return null
-      if (!known) {
-        known = new Map()
-        for (const person of people) {
-          const { deactivated, ...names } = person
-          for (const kind of Object.keys(names)) {
-            const key = bare(names[kind])
-            if (!own || kind === own.kind || kind === "email") known.set(key, [ ...(known.get(key) || []), { person, kind } ])
-          }
-        }
-      }
-      const found = known.get(bare(name)) || [], { person } = found[0] || {}, shown = name.length > 60 ? `${name.slice(0, 59)}…` : name
-      const doubtful = found.some((one) => one.person !== person)
-      if (d.mentions && person && !doubtful && !person.deactivated && person[d.name]) return person[d.name]
-      missing.add(!d.mentions ? `${d.title} has no mentions here, so ${shown} stays plain text.`
-        : doubtful ? `${shown} is ${found.map((one) => `the ${called(one.kind)} of ${one.person.email}`).join(" and ")}, so it stays plain text.`
-        : person && person.deactivated ? `${shown} is deactivated in Users, so it stays plain text.`
-        : person ? `${shown} has no ${d.mentions} in Users, so it stays plain text.`
-        : `Nobody in Users has the ${own ? own.called : "handle"} ${shown}, so it stays plain text.`)
-      return null
-    }
-  }
-
-  // `input` is the event whose values go through the helpers, if any do.
-  function edge(name, nonce, people = [], input = null) {
-    const d = destinations[name], missing = new Set()
-    const find = finder(people, d, missing, input ? sourceOf(input) : undefined)
-    return { name, title: d.title, fields: d.fields, fns: d.fns, tokens: d.tokens, helpers: d.helpers(nonce, find), helper: d.helper, literal: d.literal, returns: d.words.returns, missing }
+  function edge(name, nonce) {
+    const d = destinations[name]
+    // Code from before a mention took an ID still calls it.
+    const person = () => { throw new Error(`${d.helper}.person is gone. Write ${d.ids ? `${d.helper}.mention("${d.ids.like}") with the ID of the person` : `${d.helper}.text with the name`}.`) }
+    return { name, title: d.title, fields: d.fields, fns: d.fns, call: d.call, helpers: { ...d.helpers(nonce), person }, helper: d.helper, literal: d.literal, returns: d.words.returns }
   }
 
   // PostieCode (code.js) is only on the server.
@@ -460,14 +422,14 @@
   }
 
   // One event through a transform to the payload the destination would post. `shown` is its text in pieces, for
-  // a preview, `cut` says that its end is missing, and `missing` is why a mention stays plain text.
-  function deliver(name, transform, input, nonce, { people, ...options } = {}) {
-    const e = edge(name, nonce, people, input)
+  // a preview, and `cut` says that its end is missing.
+  function deliver(name, transform, input, nonce, options) {
+    const e = edge(name, nonce)
     const result = isCode(transform) ? root.PostieCode.run(transform, input, e, options) : run(transform, input, e, options)
     if (result.status !== "send") return result
     const done = destinations[name].finalize(result.output, nonce)
     if (done.error) return Object.assign({}, result, { status: "error", message: done.error, step: result.trace && result.trace.stop.step })
-    return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut, missing: [ ...e.missing ].slice(0, 5) })
+    return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut })
   }
 
   root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, line, bundle, shortPath }
