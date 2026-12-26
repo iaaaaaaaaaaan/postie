@@ -99,7 +99,7 @@ module Destination::OverHttp
       [ exchange.response_code, Rack::Utils::HTTP_STATUS_CODES[exchange.response_code] ].compact.join(" ")
     end
 
-    # What a follow-up needs to join the thread of the message that was just taken.
+    # What the answer says, for a tracker.
     def root_in(body) = nil
 
     # One value of a JSON answer, or nil when the answer has another shape.

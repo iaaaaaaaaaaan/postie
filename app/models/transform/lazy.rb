@@ -209,7 +209,6 @@ module Transform
       def projected(flow, uncut)
         reads, firsts = Reads.new, {}
         collect(flow["steps"], reads, uncut)
-        reads.at(flow["thread"]).whole = true if flow["thread"].is_a?(String)
         %w[ headers event source ].each { reads.at(it).whole = true } # a destination tells the source by its headers
 
         steps = move(flow["steps"], reads, firsts)

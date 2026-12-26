@@ -10,7 +10,6 @@ import { InputPane } from "editor/input"
 import { FlowPane } from "editor/flow"
 import { CodePane } from "editor/code"
 import { OutputPane } from "editor/output"
-import { ThreadSetting } from "editor/thread"
 import { History } from "editor/history"
 import { Popover } from "editor/menus"
 import { ask } from "editor/server"
@@ -56,7 +55,6 @@ export default class extends Controller {
       Object.assign(this, rest)
     }
     this.popover = new Popover(this.popoverTarget)
-    this.thread = new ThreadSetting(this)
     this.history = new History(this, this.historyTarget, past)
     this.inputPane = new InputPane(this, this.inputTarget)
     this.flowPane = new FlowPane(this, this.flowTarget)
@@ -148,13 +146,13 @@ export default class extends Controller {
   // Puts a transform into the editor. A flow that the editor cannot show, from a request that did not come from it, gives
   // way to the starter. One for another kind of destination keeps what this one can send, and the mentions that it had to
   // leave out come back.
-  use({ kind, transform: { thread, ...stored } }) {
+  use({ kind, transform: stored }) {
     const from = Edges.destinations[kind]
     const shown = Array.isArray(stored.steps) && !Core.validate(stored, Edges.edge(kind, NONCE, this.peopleValue))
     const own = shown ? stored : Edges.starter(this.kind, Edges.sources.generic)
     const { flow, lost } = shown && kind !== this.kind ? convert(own, from, this.destination) : { flow: normalize(own, this.destination), lost: [] }
     const code = stored.mode === "javascript" && typeof stored.code === "string" ? this.renameHelper(stored.code, from) : null
-    Object.assign(this.state, { mode: code === null ? "visual" : "javascript", code, thread: typeof thread === "string" ? thread : "", flow, converted: false, writtenFrom: code === null ? null : compact(flow), results: [], request: null })
+    Object.assign(this.state, { mode: code === null ? "visual" : "javascript", code, flow, converted: false, writtenFrom: code === null ? null : compact(flow), results: [], request: null })
     return lost
   }
 
@@ -170,8 +168,8 @@ export default class extends Controller {
 
   // All that the user made here, also the code behind the steps.
   work() {
-    const { mode, flow, code, thread, writtenFrom, converted } = this.state
-    return structuredClone({ kind: this.kind, mode, flow, code, thread, writtenFrom, converted })
+    const { mode, flow, code, writtenFrom, converted } = this.state
+    return structuredClone({ kind: this.kind, mode, flow, code, writtenFrom, converted })
   }
 
   // Work for another kind of destination keeps what this one can send.
@@ -211,7 +209,7 @@ export default class extends Controller {
     const written = state.converted && state.code === Codegen.generate(state.writtenFrom, this.edge)
     Object.assign(state, {
       flow: normalize(moved(compact(state.flow)), this.destination), writtenFrom: state.writtenFrom && moved(state.writtenFrom),
-      code: state.code === null ? null : moved({ mode: "javascript", code: state.code }).code, thread: moved({ ...this.threading, steps: [] }).thread ?? state.thread,
+      code: state.code === null ? null : moved({ mode: "javascript", code: state.code }).code,
       results: [], request: null
     })
     if (written) this.write()
@@ -418,7 +416,6 @@ export default class extends Controller {
       this.inputPane.render()
       if (stays) this.pane.paint()
       else this.pane.render()
-      this.thread.render()
       this.renderDraft()
       this.outputPane.render()
     })
@@ -477,7 +474,6 @@ export default class extends Controller {
     this.hold(() => {
       this.inputPane.paintResults()
       this.pane.paint()
-      this.thread.render()
       this.outputPane.render()
     })
   }
@@ -490,7 +486,6 @@ export default class extends Controller {
       this.run()
       if (rerender) this.pane.render()
       else this.pane.paint()
-      this.thread.render()
       this.renderDraft()
       this.inputPane.paintResults()
       this.outputPane.render()
@@ -507,19 +502,14 @@ export default class extends Controller {
 
   run(wait) {
     const { state } = this
-    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, { ...state.flow, ...this.threading }, input, NONCE, { people: this.people, preview: true }))
+    if (!this.isCode) state.results = state.events.map((input) => Edges.deliver(this.kind, state.flow, input, NONCE, { people: this.people, preview: true }))
     if (this.choosing && !this.isCode) this.choose()
     this.askServer(wait)
     this.renderTest()
   }
 
-  // The value that keeps one thread, for a destination that has threads.
-  get threading() {
-    return this.state.thread && this.destination.threads?.by ? { thread: this.state.thread } : {}
-  }
-
   draft() {
-    return JSON.stringify({ ...(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow)), ...this.threading })
+    return JSON.stringify(this.isCode ? { mode: "javascript", code: this.state.code } : compact(this.state.flow))
   }
 
   save() {

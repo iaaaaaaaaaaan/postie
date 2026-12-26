@@ -24,7 +24,7 @@ export class CodePane {
           "A function body. Return an object such as ", word(destination.words.returns), " to send, or ", word("null"), " to skip. You have ",
           [ "body", "headers", "event", "source", ...destination.calls ].flatMap((name, k) => [ k ? ", " : "", word(name) ]),
           ". Drop a field from Input to insert its path. Tab indents, and Escape then Tab leaves the code."),
-        this.editor.thread.element, this.editor.history.element))
+        this.editor.history.element))
     this.paint()
     this.editor.popover.follow(this.element)
   }

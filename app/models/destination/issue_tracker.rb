@@ -11,7 +11,6 @@ module Destination::IssueTracker
 
   class_methods do
     def tracker? = true
-    def threads? = true
   end
 
   def deliver(message)

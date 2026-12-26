@@ -1,14 +1,13 @@
 // The transform: one received webhook (the envelope) through a flow of steps to an output, or a skip.
 //
 //   Envelope = { body, headers: { lowercase name: text }, event: { id, url, received_at }, source: { name } }
-//   Flow     = { mode: "visual", steps: Step[], thread? }, or { mode: "javascript", code, thread? }, which code.js runs
+//   Flow     = { mode: "visual", steps: Step[] }, or { mode: "javascript", code }, which code.js runs
 //   Step     = filter { id, match, rules } | route { id, cases, otherwise } | send { id, fields }
 //   Case     = { id, label, match, rules, steps: (filter | send)[] }
 //   Rule     = { value: Value, op, right? }       Value = { path, fns: Fn[] }       Text = Part[]
 //   Part     = text { text } | value { value } | token { token } | each { list, sep, parts, most? }
 //
 // `most` is how many items an each writes. It counts the others, and without a `most` it writes them all.
-// `thread` is the path of a value, and messages with the same value belong together. The edge reads it.
 // An edge with `literal` gets the values of the event through its text helper, so typed markup can differ from theirs.
 //
 // Steps run top to bottom. A send sends and ends the run. A filter that fails skips; one without rules
@@ -347,7 +346,6 @@
       return null
     }
 
-    if (isObject(flow) && flow.thread !== undefined && !isText(flow.thread)) return fault(null, "The thread is not the path of a value.")
     if (isObject(flow) && flow.mode === "javascript" && isText(flow.code)) return null
     if (!isObject(flow) || flow.mode !== "visual") return fault(null, 'A transform is { "mode": "visual", "steps": [...] } or { "mode": "javascript", "code": "..." }.')
     return steps(flow.steps, false)

@@ -46,8 +46,6 @@ class Transform::ReadsTest < ActiveSupport::TestCase
     "a field of each item" => [ each_commit("message"), { "body.commits.*.message" => "text" } ],
     "a field of one item" => [ sending({ path: "body.commits.0.message" }), { "body.commits.*.message" => "text" } ],
     "the whole object" => [ sending({ path: "body.sender" }), { "body.sender" => "text" } ],
-    "the value that keeps a thread of messages that it does not send" => [ checking("is", "closed", path: "body.action").merge("thread" => "body.number"), {} ],
-    "the value that keeps a thread" => [ sending("Hello").merge("thread" => "body.number"), { "body.number" => "thread" } ],
 
     "code that writes undefined" => [ code("return { text: `By ${body.sender?.login}` }"), { "body.sender.login" => "text" } ],
     "code that writes nothing" => [ code("return { text: 'By ' + (body.sender?.login || '') + ', ' + body.title }"), { "body.sender.login" => "text" } ],
@@ -148,14 +146,14 @@ class Transform::ReadsTest < ActiveSupport::TestCase
   end
 
   {
-    "a rule, the list and the item of a For each, a link and the thread" => [
-      { mode: "visual", thread: "body.sender.id", steps: [
+    "a rule, the list and the item of a For each, and a link" => [
+      { mode: "visual", steps: [
         { id: "f1", type: "filter", match: "all", rules: [ { value: { path: "body.sender.login", fns: [] }, op: "is", right: "a" } ] },
         { id: "s1", type: "send", fields: { text: [
           { t: "each", list: { path: "body.commits", fns: [] }, sep: "", parts: [ { t: "value", value: { path: "author.name", fns: [ { fn: "link", url: { path: "url", fns: [] } } ] } } ] },
           { t: "value", value: { path: "body.commits.1.author.name", fns: [] } } ] } } ] },
-      { "body.sender.login" => "body.actor.login", "body.sender.id" => "body.actor.id", "body.commits" => "body.changes", "body.commits.*.author.name" => "body.changes.*.committer.name", "body.commits.*.url" => "body.changes.*.link" },
-      { "body.sender.login" => "body.actor.login", "body.sender.id" => "body.actor.id", "body.commits.1.author.name" => "body.changes.1.committer.name", "body.commits" => "body.changes", "author.name" => "committer.name", '"url","fns"' => '"link","fns"' }
+      { "body.sender.login" => "body.actor.login", "body.commits" => "body.changes", "body.commits.*.author.name" => "body.changes.*.committer.name", "body.commits.*.url" => "body.changes.*.link" },
+      { "body.sender.login" => "body.actor.login", "body.commits.1.author.name" => "body.changes.1.committer.name", "body.commits" => "body.changes", "author.name" => "committer.name", '"url","fns"' => '"link","fns"' }
     ]
   }.each do |case_name, (flow, moves, words)|
     test "#{case_name} move" do

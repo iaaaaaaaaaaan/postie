@@ -18,7 +18,9 @@ class Destination::Discord < Destination
 
   private
     # Without wait, Discord answers before it keeps the message, and says nothing when it does not.
-    def uri_for(message) = uri_with(wait: true)
+    def uri
+      super.tap { it.query = [ it.query, "wait=true" ].compact.join("&") }
+    end
 
     # The body counts in seconds. Retry-After counts in milliseconds when the URL names no version of the API, and the URL
     # that Discord gives out names none. Cloudflare, in front of Discord, answers with a text and a Retry-After in seconds.

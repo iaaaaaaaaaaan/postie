@@ -18,15 +18,10 @@ module Destination::IncomingWebhook
 
   private
     def request_for(message)
-      Destination::OverHttp::Request.new("POST", uri_for(message), { "content-type" => "application/json", "user-agent" => "postie/1.0" }, body_for(message).to_json)
+      Destination::OverHttp::Request.new("POST", uri, { "content-type" => "application/json", "user-agent" => "postie/1.0" }, message.payload.to_json)
     end
 
-    def uri_for(message) = uri_of(webhook_url)
-    def body_for(message) = message.payload
-
-    def uri_with(**parameters)
-      uri_of(webhook_url).tap { |uri| uri.query = [ uri.query, parameters.to_query ].compact_blank.join("&") }
-    end
+    def uri = uri_of(webhook_url)
 
     def secrets
       uri = uri_of(webhook_url)

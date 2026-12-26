@@ -2,7 +2,7 @@ require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/editor_test_helper"
 
-# The kinds of destination that take a message: their setup, the editor with each of them, threads and mentions.
+# The kinds of destination that take a message: their setup, the editor with each of them, bursts and mentions.
 class ChatsTest < ApplicationSystemTestCase
   include DesignAudit
   include EditorTestHelper
@@ -51,16 +51,12 @@ class ChatsTest < ApplicationSystemTestCase
       visit new_connection_path
       join_ends width, source: "github", destination: "eng"
       mention "jun", event: 1, width: width
-      select "number matches (45 here)", from: "Same thread when"
       assert_design "chat editor #{label}"
       show_pane "Output", width
       assert_text "jun, so it stays plain text."
-      find(".editor-event", match: :first, visible: :all).execute_script("this.click()")
-      assert_text "This event replies in its thread"
-      assert_design "chat editor #{label}, Output with a thread"
+      assert_design "chat editor #{label}, Output with a warning"
 
       join_ends width, destination: teams.name
-      assert_text "a follow-up has nothing to reply to"
       add_field "title", "pull_request.title"
       assert_design "Teams editor #{label}"
 
@@ -75,7 +71,7 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a burst for a chat or a mailbox is one message, outside of every thread" do
+  test "a burst for a chat or a mailbox is one message" do
     record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina")
     google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
     Destination::Mail.create!(name: "team", address: "team@example.com")
@@ -87,8 +83,6 @@ class ChatsTest < ApplicationSystemTestCase
     mention "mina"
     check "Bundle a burst"
     assert_text "go to eng one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
-    select "number matches (46 here)", from: "Same thread when"
-    assert_text "That message joins no thread. Below: how that message looks."
     within(".bursts") do
       assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• push by.*\n• pull_request by .*jun.*\n• pull_request by .*\z/
       assert_selector ".output-mention", exact_text: "@mina", count: 1
@@ -104,36 +98,26 @@ class ChatsTest < ApplicationSystemTestCase
     assert_equal 5, Connection.last.bundle_over
   end
 
-  test "a follow-up joins the thread of the first message, and a mention reaches its person" do
-    record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina"), pull_request("closed", 45, "mina")
+  test "a mention reaches its person, in steps and in code" do
+    record pull_request("opened", 45, "jun"), pull_request("closed", 45, "mina")
     google_chat "https://chat.googleapis.com/v1/spaces/a/messages?key=b&token=c"
     sign_in_as users(:one)
 
     visit new_connection_path
     select "eng", from: "Destination"
     select "github", from: "Source"
-    assert_no_text "replies in its thread"
     mention "mina"
     assert_selector ".flow-pill", text: "@mina"
-    select "number matches (45 here)", from: "Same thread when"
-    assert_text "The first message for 45, from event ##{sources(:github).events.order(:id).second.id}"
-    select "deploys", from: "Destination"
-    assert_text "a follow-up has nothing to reply to"
-    select "eng", from: "Destination"
-    assert_select "Same thread when", selected: "number matches (45 here)"
-    assert_selector ".output-reply .output-mention", exact_text: "@mina"
+    assert_selector ".output-mention", exact_text: "@mina"
     assert_selector ".output-payload", text: 'by <chat-user data-user=\"users/107394625510\">'
     click_on "Create connection"
     assert_text "github is connected to eng"
-    assert_equal "body.number", Connection.last.transform["thread"]
 
     visit connections_path
     click_on "github to eng"
-    assert_select "Same thread when", selected: "number matches (45 here)"
     find(".editor-event", text: "##{sources(:github).events.order(:id).second.id} ").click
     assert_selector ".output-warnings", text: "Nobody in Users has the GitHub login jun, so it stays plain text."
     assert_selector ".flow-pill-text", exact_text: "jun"
-    assert_text "The first message for 45. The next ones go in its thread."
     click_on "JavaScript"
     assert_field "JavaScript", with: /googleChat\.person\(body\?\.sender\?\.login\)/
     assert_selector ".output-warnings", text: "GitHub login jun"

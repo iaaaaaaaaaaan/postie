@@ -11,11 +11,9 @@ module Transform
   extend self
 
   # `shown` is the text of the message in pieces, `cut` says that its end is missing, and `missing` why a mention stays plain
-  # text, all for the editor.
-  # `thread` is the value that a conversation is about. `line` is the message as one line of a bundle, for a run that
-  # asks for it.
-  Sent = Data.define(:payload, :logs, :thread, :shown, :cut, :missing, :line) do
-    def initialize(payload:, logs: [], thread: nil, shown: nil, cut: nil, missing: [], line: nil) = super
+  # text, all for the editor. `line` is the message as one line of a bundle, for a run that asks for it.
+  Sent = Data.define(:payload, :logs, :shown, :cut, :missing, :line) do
+    def initialize(payload:, logs: [], shown: nil, cut: nil, missing: [], line: nil) = super
   end
   Skipped = Data.define(:reason, :logs) { def initialize(reason:, logs: []) = super }
   Failed = Data.define(:message, :logs) { def initialize(message:, logs: []) = super }
@@ -50,10 +48,10 @@ module Transform
     function postieRun(kind, transform, input, nonce, people, lined) {
       const flow = JSON.parse(transform)
       const result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce, { people: JSON.parse(people) })
-      const { status, payload, message, logs, thread, shown, cut, missing } = result
+      const { status, payload, message, logs, shown, cut, missing } = result
       const line = lined && status === "send" ? PostieEdges.line(kind, result) : undefined
       const reason = status === "skip" ? PostieCore.whyNothing(flow, result, true) : undefined
-      return JSON.stringify({ status, payload, message, logs, thread, shown, cut, missing, line, reason })
+      return JSON.stringify({ status, payload, message, logs, shown, cut, missing, line, reason })
     }
     function postieValidate(kind, transform) {
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
@@ -201,11 +199,11 @@ module Transform
       transform.is_a?(Hash) && transform["mode"] == "javascript"
     end
 
-    # A valid flow of one Send whose body is the body of the event, with no format, no other field and no thread, and a body
-    # that is an object or a list. The flow would write the same JSON, but in its own way: without spaces, with 1.0 as 1,
-    # with one of two keys of the same name, and with a large integer rounded.
+    # A valid flow of one Send whose body is the body of the event, with no format and no other field, and a body that is an
+    # object or a list. The flow would write the same JSON, but in its own way: without spaces, with 1.0 as 1, with one of
+    # two keys of the same name, and with a large integer rounded.
     def as_it_came?(transform, kind, body)
-      steps = transform["steps"] if transform.is_a?(Hash) && transform["mode"] == "visual" && !transform.key?("thread")
+      steps = transform["steps"] if transform.is_a?(Hash) && transform["mode"] == "visual"
       fields = steps.sole["fields"] if steps.is_a?(Array) && steps.one? && steps.sole.is_a?(Hash) && steps.sole["type"] == "send"
 
       kind.in?(AS_IT_CAME_TO) && fields.is_a?(Hash) && fields.reject { |_, parts| parts == [] } == AS_IT_CAME && body.match?(/\A\s*[\[{]/) &&
@@ -268,7 +266,7 @@ module Transform
       logs = Array(result["logs"]).map(&:to_s)
 
       case result["status"]
-      when "send" then Sent.new(payload: result["payload"], logs:, thread: result["thread"].to_s.presence, shown: result["shown"], cut: result["cut"], missing: Array(result["missing"]).map(&:to_s), line: result["line"])
+      when "send" then Sent.new(payload: result["payload"], logs:, shown: result["shown"], cut: result["cut"], missing: Array(result["missing"]).map(&:to_s), line: result["line"])
       when "skip" then Skipped.new(reason: result["reason"].to_s.truncate(500), logs:)
       else Failed.new(message: evaluated[:refused] ? needed_more(evaluated[:memory_limit]) : result["message"].to_s.truncate(500), logs:)
       end

@@ -586,7 +586,7 @@ class Destination::IssueTrackersTest < ActiveJob::TestCase
     def a_message(**body)
       event = sources(:github).events.build(id: 1, headers: {}, body: body.to_json, created_at: Time.current)
       sent = Transform.run(@connection.transform, event.envelope, @connection.destination.kind)
-      Destination::Message.new(id: "postie-0", payload: sent.payload, event:, conversation: Conversation.peek(@connection, sent.thread))
+      Destination::Message.new(id: "postie-0", payload: sent.payload, event:, conversation: Conversation.peek(@connection, sent.payload["key"]))
     end
 
     def issues(tracker) = (tracker == :github ? @github : @linear).issues

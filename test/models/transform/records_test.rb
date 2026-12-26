@@ -10,7 +10,7 @@ class Transform::RecordsTest < ActiveSupport::TestCase
     sent = send_to("github_issues", flow, "id" => "dp_1_2", "charge" => "ch_1", "label" => "needs_response")
 
     assert_equal({ "title" => "Dispute dp_1_2 now", "body" => "**Charge** ch\\_1", "labels" => [ "billing", "needs_response" ], "key" => "dp_1_2", "state" => "closed" }, sent.payload)
-    assert_equal [ "dp_1_2", "Charge ch_1" ], [ sent.thread, sent.shown.sum("") { it["text"] } ]
+    assert_equal "Charge ch_1", sent.shown.sum("") { it["text"] }
   end
 
   test "an issue without a title has the first line of its body, and no value and no labels when the event has none" do
@@ -19,7 +19,6 @@ class Transform::RecordsTest < ActiveSupport::TestCase
 
       assert_equal [ "#{"é" * 255}…", "open" ], sent.payload.values_at("title", "state"), kind
       assert_equal %w[ title body state ].sort, sent.payload.keys.sort
-      assert_nil sent.thread
     end
   end
 

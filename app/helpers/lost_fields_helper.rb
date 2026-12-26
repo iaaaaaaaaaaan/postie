@@ -88,8 +88,7 @@ module LostFieldsHelper
       ended = statuses.fetch(connection, []).select { |_, id| reads.key?(id) }.group_by(&:first).transform_values { |some| some.map { |_, id| [ id, reads[id] ] } }
       blank = ->(status) { ended.fetch(status, []).select { |_, how| how.include?("text") } }
 
-      others = ended.fetch("delivered", []) - blank.("delivered")
-      apart, without = others.partition { |_, how| how == [ "thread" ] }
+      without = ended.fetch("delivered", []) - blank.("delivered")
       nowhere = ended.fetch("skipped", [])
       unsure = nowhere.any? { |_, how| how.include?("unsure") }
       not_taken, failed = blank.("failed").partition { |id, _| refused.include?(id) }
@@ -98,7 +97,6 @@ module LostFieldsHelper
       words = [
         ("#{pluralize blank.("delivered").size, "message"} went out with #{blanks}" if blank.("delivered").any?),
         ("#{pluralize without.size, "message"} went out without #{many ? "them" : "it"}" if without.any?),
-        ("#{pluralize apart.size, "message"} went out on #{apart.one? ? "its" : "their"} own, outside a thread" if apart.any?),
         ("#{"up to " if unsure}#{pluralize nowhere.size, "event"} went nowhere" if nowhere.any?),
         ("#{pluralize failed.size, "message"} failed" if failed.any?)
       ].compact

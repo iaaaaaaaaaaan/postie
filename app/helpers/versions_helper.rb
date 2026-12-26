@@ -8,7 +8,6 @@ module VersionsHelper
     if version.kind != older.kind then "moved it to #{title_of(version)}"
     elsif mode != older.transform["mode"] then "switched it to #{mode == "visual" ? "steps" : "JavaScript"}"
     elsif mode == "javascript" && version.transform["code"] != older.transform["code"] then "changed the code"
-    elsif version.transform.except("thread") == older.transform.except("thread") then "changed what keeps a thread"
     elsif steps.positive? then "added #{steps == 1 ? "a step" : "#{steps} steps"}"
     elsif steps.negative? then "removed #{steps == -1 ? "a step" : "#{-steps} steps"}"
     else "changed the message"

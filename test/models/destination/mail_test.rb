@@ -42,17 +42,6 @@ class Destination::MailTest < ActiveSupport::TestCase
     assert_equal [ "Hi Bcc: evil@example.com body", nil, [ "team@example.com" ] ], [ mail.subject, mail.bcc, mail.destinations ]
   end
 
-  test "a follow-up answers the first mail and keeps its subject" do
-    root = send_through({ "text" => "Opened", "subject" => "PR #45" }).root
-    assert_equal({ message_id: "postie-7@example.com", subject: "PR #45" }, root)
-    @smtp.mails.clear
-
-    send_through({ "text" => "by mina", "subject" => "Merged" }, conversation: Conversation.new(root: root.as_json), id: "postie-8")
-    mail = @smtp.mails.pop(true)
-
-    assert_equal [ "Re: PR #45", "postie-7@example.com", "postie-7@example.com", "postie-8@example.com", "Merged\n\nby mina" ], [ mail.subject, mail.in_reply_to, mail.references, mail.message_id, mail.decoded.gsub("\r\n", "\n").chomp ]
-  end
-
   {
     { "RCPT" => "550 5.1.1 No such user" } => [ Destination::Rejected, 550, "It refused this mail for good." ],
     { "." => "554 5.7.1 Spam" } => [ Destination::Rejected, 554, "It refused this mail for good." ],
@@ -114,8 +103,8 @@ class Destination::MailTest < ActiveSupport::TestCase
       Connection.create!(source: sources(:github), destination: destination.tap(&:save!), transform:)
     end
 
-    def deliver(payload, conversation: nil, id: "postie-7")
-      destination.deliver(Destination::Message.new(id:, payload:, event: events(:push), conversation:))
+    def deliver(payload)
+      destination.deliver(Destination::Message.new(id: "postie-7", payload:, event: events(:push)))
     end
 
     def send_through(payload, answers: {}, **options)

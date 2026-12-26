@@ -6,8 +6,6 @@
 class Destination::Matrix < Destination
   include OverHttp
 
-  EVENT_ID = /\A\$[^\s\0]{1,254}\z/
-
   setup :homeserver, as: :url, label: "Homeserver URL", placeholder: "https://matrix.example.org",
     hint: "Use http:// only inside your own network, where nobody can read the access token on its way."
   setup :room_id, as: :text, label: "Room ID",
@@ -21,7 +19,6 @@ class Destination::Matrix < Destination
 
   def self.title = "Matrix"
   def self.who = "the homeserver"
-  def self.threads? = true
   def self.handle = Handle::Kind.new("Matrix user ID", "@mina:example.org", /\A@[^:\s]+:[^\s]+\z/, "looks like @mina:example.org")
 
   private
@@ -30,18 +27,7 @@ class Destination::Matrix < Destination
       path = [ "rooms", room_id, "send", "m.room.message", message.id ].map { ERB::Util.url_encode(it) }.join("/")
       headers = { "content-type" => "application/json", "user-agent" => "postie/1.0", "authorization" => "Bearer #{access_token}" }
 
-      Request.new("PUT", uri_of("#{homeserver.chomp("/")}/_matrix/client/v3/#{path}"), headers, { **message.payload, **in_thread(message.conversation&.root) }.to_json)
-    end
-
-    # https://spec.matrix.org/latest/client-server-api/#threading
-    def in_thread(event_id)
-      return {} unless event_id
-
-      { "m.relates_to" => { rel_type: "m.thread", event_id:, is_falling_back: true, "m.in_reply_to" => { event_id: } } }
-    end
-
-    def root_in(body)
-      value_in(body, "event_id").then { it if it.is_a?(String) && it.match?(EVENT_ID) }
+      Request.new("PUT", uri_of("#{homeserver.chomp("/")}/_matrix/client/v3/#{path}"), headers, message.payload.to_json)
     end
 
     def secrets

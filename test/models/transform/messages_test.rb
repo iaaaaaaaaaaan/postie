@@ -471,7 +471,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     assert_no_match(/<https:..evil/, bundle_to("slack", sending(value("body.text")), [ envelope("text" => "#{"a" * 290} <https://evil.example|Click>") ] * 2)["text"])
   end
 
-  # ---------- people and threads ----------
+  # ---------- people ----------
 
   test "a mention finds a person by any handle or their address, and says why it stays plain text" do
     mention_mina
@@ -551,18 +551,6 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
     assert_equal kinds.keys.sort, labels.keys.sort
     assert_equal kinds.transform_values { it.handle&.label }.merge("github_issues" => Handle::GITHUB.label), labels.to_h { |kind, entry| [ kind, entry["mentions"] ] }
-    assert_equal kinds.select { |_, kind| kind.threads? && !kind.tracker? }.keys.sort, labels.select { |_, entry| entry.dig("threads", "by") }.keys.sort
-  end
-
-  test "a transform names the value that keeps one thread, in steps and in code" do
-    event = envelope("number" => 45)
-
-    [ sending(text("a")), code("return { text: 'a' }") ].each do |transform|
-      assert_equal "45", send_to("telegram", transform.merge("thread" => "body.number"), event).thread
-      assert_nil send_to("telegram", transform.merge("thread" => "body.missing"), event).thread
-      assert_nil send_to("telegram", transform, event).thread
-    end
-    assert_equal "The thread is not the path of a value.", Transform.validate(sending(text("a")).merge("thread" => 5), "telegram")
   end
 
   private
