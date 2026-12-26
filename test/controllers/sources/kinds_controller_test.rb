@@ -85,6 +85,10 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
 
     post change_undo_path(Change.last)
     assert_equal [ "GitHub", "github" ], source.values_at(:name, :kind)
+
+    [ "sns", "github" ].each { change_to it }
+    post change_undo_path(Change.last)
+    assert_equal [ "Amazon SNS", "sns", nil ], source.values_at(:name, :kind, :signing_secret)
   end
 
   test "update leads back to the wire that a person came from" do

@@ -49,7 +49,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       -> { Destination::Http.create!(name: "ledger", url: "https://api.example.com/in", sign_in: "none") } => "added the destination ledger HTTP endpoint at example.com",
       -> { Source.create!(name: "Amazon SNS", kind: "sns") } => "added the source Amazon SNS",
       -> { @source.update!(kind: "sns") } => "changed the kind of github GitHub Amazon SNS",
-      -> { @source.update!(kind: "github", name: "GitHub main") } => "changed the kind of GitHub main Name github GitHub main Kind Amazon SNS GitHub",
+      -> { @source.update!(kind: "github", name: "GitHub main") } => "changed the kind of GitHub main Name github GitHub main Kind Amazon SNS GitHub Signing secret added",
       -> { connect(@source, @destination) } => "connected GitHub main to deploys",
       -> { sources(:shop).update!(signature_check: "generic") } => "turned on signature checks for shop Signature check Standard Webhooks Signing secret added",
       -> { sources(:shop).paste_signing_secret(StandardWebhooks.new_secret) } => "replaced the signing secret of shop",

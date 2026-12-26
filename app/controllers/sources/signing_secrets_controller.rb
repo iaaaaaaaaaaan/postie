@@ -6,7 +6,7 @@ class Sources::SigningSecretsController < ApplicationController
   # postie makes the secret.
   def create
     if @source.remake_signing_secret(keep:)
-      redirect_to @source, status: :see_other, notice: "Made a new secret. #{old_one_works}", about: helpers.dom_id(@source, :change)
+      redirect_to @source, status: :see_other, notice: [ "Made a new secret.", *(old_one_works if @source.checker) ].join(" "), about: helpers.dom_id(@source, :change)
     else
       redirect_to @source, status: :see_other, alert: "postie did not make the secret of this source."
     end

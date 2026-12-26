@@ -236,6 +236,70 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_nil first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}")).signature_check
   end
 
+  test "a GitHub source has a secret from the start, and refuses an unsigned webhook from the first signed one on" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    secret = source.signing_secret
+    { "none" => nil, "another secret" => "x" }.each { |what, with| assert_equal [ Event, nil ], receive_ping(source, with), what }
+    source.receive(source.sample(source.sender))
+    source.paste("{}", by: users(:one))
+    assert_nil source.reload.signature_check, "postie made these for a person, so they say nothing about GitHub"
+
+    assert_equal [ Event, "github" ], receive_ping(source, secret)
+    assert_equal [ Source::Kind.find("github"), secret ], source.reload.then { [ it.checker, it.signing_secret ] }
+    assert_equal [ Source::Intake::Refusal, Source::Intake::Refusal, Event ], [ nil, "x", secret ].map { receive_ping(source, it).first }
+  end
+
+  test "a person who turns the check on or off is right, whatever came before" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    secret = source.signing_secret
+
+    source.change_check("github")
+    assert_equal secret, source.signing_secret, "GitHub can have it already"
+
+    [ source, Source.create!(name: "Shop", kind: "github") ].each do |one|
+      secret = one.signing_secret
+      one.change_check("")
+      assert_equal [ Event, nil ], receive_ping(one, secret)
+      assert_equal [ nil, nil, false ], one.reload.values_at(:signature_check, :signing_secret, :signing_secret_made)
+    end
+  end
+
+  test "an undo of the start of the check turns it off for good" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    secret = source.signing_secret
+    receive_ping(source, secret)
+
+    assert_nil Change::Undo.new(Change.where(subject: source).last, by: users(:one)).run
+    assert_equal [ Event, nil ], receive_ping(source, secret)
+    assert_equal [ nil, nil ], source.reload.values_at(:signature_check, :signing_secret)
+  end
+
+  test "what the check refused passes only while it is off" do
+    source = Source.create!(name: "Shop", kind: "generic", signature_check: "generic")
+    receive_ping(source, nil)
+
+    source.change_setup(kind: "github")
+    assert_equal 1, source.refused_requests.passing.count
+    receive_ping(source, source.signing_secret)
+    assert_equal 0, source.refused_requests.passing.count
+  end
+
+  test "the secret goes with the sender, and a source from before has none until a person turns the check on" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    secret = source.signing_secret
+
+    source.change_sender("sns")
+    assert_nil source.signing_secret
+    source.change_sender("github")
+    assert_not_includes [ nil, secret ], source.signing_secret
+
+    receive_ping(source, source.signing_secret)
+    source.change_setup(kind: "sns")
+    assert_equal [ nil, nil ], source.reload.values_at(:signature_check, :signing_secret), "Amazon SNS does not sign as GitHub does"
+    assert_equal [ Event, nil ], receive_ping(@source, "a secret of GitHub's own")
+    assert_nil @source.reload.signing_secret
+  end
+
   test "the first webhook keeps a name that a person gave" do
     Source.delete_all
     first = Source.create!(name: "billing")
@@ -263,4 +327,15 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
     assert_equal [ "generic", Source::FIRST_NAME ], [ first.reload.kind, first.name ]
   end
+
+  private
+    def signed_ping(secret)
+      ping = Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}")
+      secret ? Source::GithubSignature.sign(ping, secret) : ping
+    end
+
+    # What postie makes of it, read anew as for each request, and which check the event has passed.
+    def receive_ping(source, secret)
+      Source.find(source.id).receive(signed_ping(secret)).then { [ it.class, (it.signature_check if it.is_a?(Event)) ] }
+    end
 end

@@ -2,6 +2,9 @@
 <% ends = ->(destination) { new_connection_path(source_id: event.source_id, destination_id: destination) } %>
 <% news = safe_join([ tag.strong(event.summary.title), " from ", tag.strong(event.source.name), " is here" ]) %>
 <%= render layout: "wire/guide", locals: { title: "Where should it go?", news:, says: event, source: event.source, done: 2 } do %>
+  <% if event.source.signed_with_another? %>
+    <p>It was signed with another secret, so copy the <%= link_to "signing secret", source_path(event.source), class: "link" %> to <%= event.source.signer.title %> again.</p>
+  <% end %>
   <p>Pick a place, and postie makes a message of the event. Nothing goes out before you have seen it.</p>
   <% if (destinations = Destination.staying.order(:name).limit(6).to_a).any? %>
     <div class="actions beacon-choices">

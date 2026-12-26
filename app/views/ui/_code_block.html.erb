@@ -1,8 +1,8 @@
-<%# locals: (title:, code:) -%>
+<%# locals: (title:, code:, of: title) -%>
 <figure class="surface code-block" data-controller="clipboard" data-action="turbo:before-cache@window->clipboard#clear">
   <figcaption class="code-block-header">
     <%= title %>
-    <%= render "ui/copy" %>
+    <%= render "ui/copy", of: %>
   </figcaption>
   <pre><code data-clipboard-target="source"><%= code %></code></pre>
 </figure>
