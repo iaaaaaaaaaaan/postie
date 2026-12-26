@@ -128,28 +128,6 @@
     justify-content: start;
   }
 
-  /* What is known of an item: short names and values that share a line where they fit. */
-  .list-facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--gap-part) var(--gap-group);
-    color: var(--color-text-muted);
-    overflow-wrap: anywhere;
-
-    dt,
-    dd {
-      display: inline;
-    }
-
-    dd {
-      margin-inline-start: var(--space-4);
-      color: var(--color-text);
-      font-family: var(--font-mono);
-      font-size: var(--text-code);
-      line-height: var(--line-code);
-    }
-  }
-
   /* A menu is so small that it stays beside the name, and takes no more room there than the name. */
   @media (width < 768px) {
     .list-item:has(.list-actions > .menu:only-child, .list-actions > .dialog-host:only-child > .menu) {
@@ -183,7 +161,7 @@
     }
 
     /* Words that end a row are as far from its line as the name is. So is all that ends a row that is news of its own. */
-    .list-item:not(:last-child):is(:has(.list-facts), :has(.list-body):not(:has(> .list-details)), :has(.list-title > :is(h2, h3))) {
+    .list-item:not(:last-child):is(:has(.list-body):not(:has(> .list-details)), :has(.list-title > :is(h2, h3))) {
       padding-block-end: calc(var(--inset-12) + var(--below-words));
     }
   }

@@ -82,7 +82,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
         "destinations" => destinations_path, "new_destination" => new_destination_path, "edit_destination" => edit_destination_path(connection.destination),
         "sources" => sources_path, "new_source" => new_source_path, "edit_source" => edit_source_path(source), "source" => source_path(source),
         "source_refused_requests" => source_refused_requests_path(source), "source_refused_request" => source_refused_request_path(source, refused),
-        "changes" => changes_path, "users" => users_path, "new_user" => new_user_path, "edit_user_handles" => edit_user_handles_path(users(:one)), "account" => account_path,
+        "changes" => changes_path, "users" => users_path, "new_user" => new_user_path, "account" => account_path,
         "new_password" => new_password_path, "edit_password" => edit_password_path(users(:one).password_reset_token)
       }
     end

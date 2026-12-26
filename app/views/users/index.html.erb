@@ -7,18 +7,7 @@
   <ul class="list">
     <% @users.each do |user| %>
       <%= render "ui/list_item", title: user.full_name || user.email_address, subtitle: (user.email_address if user.name != user.email_address),
-            status: ui_status(user_status(user)),
-            actions: render("ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items: user_actions(user)) do %>
-        <% if user.handles.any? %>
-          <dl class="list-facts">
-            <% user.handles.sort_by(&:position).each do |handle| %>
-              <div><dt><%= handle.definition.label %></dt> <dd><%= handle.name %></dd></div>
-            <% end %>
-          </dl>
-        <% else %>
-          <p class="list-facts">No handles yet, so a message cannot mention them.</p>
-        <% end %>
-      <% end %>
+            status: ui_status(user_status(user)), actions: user_menu(user) %>
     <% end %>
   </ul>
 <% end %>

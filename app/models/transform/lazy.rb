@@ -40,15 +40,15 @@ module Transform
     end
 
     # What Transform::Engine#call gives for postieRun. `uncut` says whether the kind sends text as the transform writes it.
-    def run(engine, kind:, transform:, nonce:, people:, line:, uncut:)
+    def run(engine, kind:, transform:, nonce:, line:, uncut:)
       flow = JSON.parse(transform)
 
       if flow.is_a?(Hash) && flow["mode"] == "javascript"
         functions = { "postieLevel" => method(:level), "postiePage" => method(:page), "postieText" => method(:long_text) }
-        engine.call("postieRunLazy", kind, transform, nonce, people, line, (@mark if uncut), functions:).tap { it[:json] &&= referred(it[:json]) }
+        engine.call("postieRunLazy", kind, transform, nonce, line, (@mark if uncut), functions:).tap { it[:json] &&= referred(it[:json]) }
       else
         input, moved = projected(flow.is_a?(Hash) ? flow : {}, uncut)
-        engine.call("postieRun", kind, moved || transform, input, nonce, people, line).tap { it[:json] &&= filled(it[:json]) }
+        engine.call("postieRun", kind, moved || transform, input, nonce, line).tap { it[:json] &&= filled(it[:json]) }
       end
     end
 

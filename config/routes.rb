@@ -66,7 +66,6 @@ Rails.application.routes.draw do
   resources :users, only: %i[ index new create ] do
     scope module: :users do
       resource :deactivation, only: %i[ create destroy ]
-      resource :handles, only: %i[ edit update ]
     end
   end
 

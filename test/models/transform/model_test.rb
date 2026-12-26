@@ -21,22 +21,22 @@ class Transform::ModelTest < ActiveSupport::TestCase
       assert_equal sent, js(<<~JS), name
         (() => {
           const flow = normalize(#{flow.to_json}, destinations.slack)
-          return #{EVENTS.to_json}.map((event) => deliver("slack", flow, event, NONCE, { people: [], preview: true })).map(({ status, payload }) => [ status, payload ?? null ])
+          return #{EVENTS.to_json}.map((event) => deliver("slack", flow, event, NONCE, { preview: true })).map(({ status, payload }) => [ status, payload ?? null ])
         })()
       JS
     end
   end
 
   test "a flow for any kind of destination becomes one that any other kind takes" do
-    formats = [ { fn: "person" }, { fn: "localTime" }, { fn: "link", url: { path: "event.url", fns: [] } } ]
+    formats = [ { fn: "localTime" }, { fn: "link", url: { path: "event.url", fns: [] } } ]
     KINDS.each do |from|
       # Each field has whatever formats and mentions the kind has, and so has a rule.
       flow = js(<<~JS)
         (() => {
-          const { fns, tokens, fields } = destinations.#{from}, formats = #{formats.to_json}.filter(({ fn }) => fns[fn])
+          const { fns, tokens, ids, fields } = destinations.#{from}, formats = #{formats.to_json}.filter(({ fn }) => fns[fn])
           const values = [ [], ...formats.map((format) => [ format ]) ].map((more) => ({ t: "value", value: { path: "body.title", fns: [ { fn: "first", n: 7 }, ...more ] } }))
           const list = { t: "each", list: { path: "body.commits", fns: [] }, sep: ", ", parts: values }
-          const text = [ ...values, ...Object.keys(tokens).map((token) => ({ t: "token", token })), list ]
+          const text = [ ...values, ...[ ...Object.keys(tokens), ...(ids ? [ ids.like ] : []) ].map((token) => ({ t: "token", token })), list ]
           const filter = { id: "f1", type: "filter", match: "all", rules: values.map(({ value }) => ({ value, op: "is not empty" })) }
           return { mode: "visual", steps: [ filter, { id: "s1", type: "send", fields: Object.fromEntries(fields.filter((field) => !field.code).map(({ name }) => [ name, text ])) } ] }
         })()
@@ -54,10 +54,12 @@ class Transform::ModelTest < ActiveSupport::TestCase
 
     # In the editor, a text starts and ends with words, which can be none.
     { [ "Pushed ", " by someone" ] => "Pushed by someone", [ "", " Pushed" ] => "Pushed", [ "Pushed ", ", at last" ] => "Pushed, at last", [ "Pushed ", "" ] => "Pushed" }.each do |(before, after), left|
-      flow = sending.tap { it["steps"][0]["fields"]["text"] = [ { "t" => "text", "text" => before }, { "t" => "token", "token" => "here" }, { "t" => "text", "text" => after } ] }
-      result = moved(flow, "slack", "discord")
+      { "here" => %w[ slack discord ], "U04MINAPRK" => %w[ slack discord ], "80351110224678912" => %w[ discord slack ] }.each do |token, (from, to)|
+        flow = sending.tap { it["steps"][0]["fields"]["text"] = [ { "t" => "text", "text" => before }, { "t" => "token", "token" => token }, { "t" => "text", "text" => after } ] }
+        result = moved(flow, from, to)
 
-      assert_equal [ { "text" => [ { "t" => "text", "text" => left } ] }, [ "@here" ] ], [ fields_of(result), result[:lost] ]
+        assert_equal [ { "text" => [ { "t" => "text", "text" => left } ] }, [ "@#{token}" ] ], [ fields_of(result), result[:lost] ]
+      end
     end
   end
 

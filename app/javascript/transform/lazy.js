@@ -8,7 +8,7 @@
   const PAGE = 1024 // items of a list, as Transform::Lazy#page gives them
   const { deliver } = root.PostieEdges
 
-  root.postieRunLazy = function (kind, transform, nonce, people, lined, mark) {
+  root.postieRunLazy = function (kind, transform, nonce, lined, mark) {
     const level = root.postieLevel, page = root.postiePage, longText = root.postieText
     delete root.postieLevel // code reads the event through the objects, never by these
     delete root.postiePage
@@ -132,10 +132,10 @@
       }
     }
 
-    const result = deliver(kind, JSON.parse(transform), node(0, "o", 0, null), nonce, { people: JSON.parse(people), replacer: mark ? references() : undefined })
-    const { status, payload, message, logs, shown, cut, missing } = result
+    const result = deliver(kind, JSON.parse(transform), node(0, "o", 0, null), nonce, { replacer: mark ? references() : undefined })
+    const { status, payload, message, logs, shown, cut } = result
     const line = lined && status === "send" ? root.PostieEdges.line(kind, result) : undefined
     const reason = status === "skip" ? root.PostieCore.whyNothing(null, result, true) : undefined
-    return JSON.stringify({ status, payload, message, logs, shown, cut, missing, line, reason })
+    return JSON.stringify({ status, payload, message, logs, shown, cut, line, reason })
   }
 })(globalThis)

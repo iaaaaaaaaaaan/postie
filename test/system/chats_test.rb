@@ -10,15 +10,10 @@ class ChatsTest < ApplicationSystemTestCase
   LONG_NAME = "billing" * 20
   LONG_TITLE = "Fix <!here> @everyone *all* of it " * 8
 
-  setup do
-    users(:one).handles.create!(kind: "github", name: "mina")
-    { "discord" => "80351110224678912", "slack" => "U04MINAPRK" }.each { |kind, name| users(:one).handles.create!(kind:, name:) }
-  end
-
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
 
-    test "the setup of each kind and the handles of a person #{label} meet the design criteria" do
+    test "the setup of each kind and the list of users #{label} meet the design criteria" do
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
@@ -31,13 +26,8 @@ class ChatsTest < ApplicationSystemTestCase
       end
 
       visit users_path
-      assert_text "No handles yet, so a message cannot mention them."
-      assert_design "users #{label}, with handles"
-      edit_handles_of users(:one)
-      fill_in "Discord user ID", with: "mina"
-      click_on "Save handles"
-      assert_selector ".field-error", count: 1
-      assert_design "handles #{label}, with an error"
+      assert_text "deactivated@example.com"
+      assert_design "users #{label}"
     end
 
     test "the editor of a chat and of a mail #{label} meets the design criteria" do
@@ -49,11 +39,12 @@ class ChatsTest < ApplicationSystemTestCase
 
       visit new_connection_path
       join_ends width, source: "github", destination: "eng"
-      mention "jun", event: 1, width: width
+      show_pane "Transform", width
+      mention "80351110224678912"
       assert_design "chat editor #{label}"
       show_pane "Output", width
-      assert_text "jun, so it stays plain text."
-      assert_design "chat editor #{label}, Output with a warning"
+      assert_selector ".output-mention"
+      assert_design "chat editor #{label}, Output with a mention"
 
       without_mail { visit new_connection_path }
       join_ends width, source: "github", destination: mail.name
@@ -78,12 +69,12 @@ class ChatsTest < ApplicationSystemTestCase
     visit new_connection_path
     select "eng", from: "Destination"
     select "github", from: "Source"
-    mention "mina"
+    mention "80351110224678912"
     check "Bundle a burst"
     assert_text "go to eng one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
     within(".bursts") do
       assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• push by.*\n• pull_request by .*jun.*\n• pull_request by .*\z/
-      assert_selector ".output-mention", exact_text: "@mina", count: 1
+      assert_selector ".output-mention", exact_text: "@80351110224678912", count: 3
     end
 
     select "team", from: "Destination"
@@ -96,29 +87,36 @@ class ChatsTest < ApplicationSystemTestCase
     assert_equal 5, Connection.last.bundle_over
   end
 
-  test "a mention reaches its person, in steps and in code" do
-    record pull_request("opened", 45, "jun"), pull_request("closed", 45, "mina")
+  test "a person types the ID of whom a message mentions, in steps and in code, and another kind of chat goes without" do
+    record pull_request("opened", 45, "jun")
     discord "eng"
     sign_in_as users(:one)
 
     visit new_connection_path
-    select "eng", from: "Destination"
+    select "deploys", from: "Destination"
     select "github", from: "Source"
     mention "mina"
-    assert_selector ".flow-pill", text: "@mina"
-    assert_selector ".output-mention", exact_text: "@mina"
-    assert_selector ".output-payload", text: "by <@80351110224678912>"
+    assert_selector ".field-error", exact_text: "This is not a Slack ID. It starts with U, W or S, like U04MINAPRK."
+    fill_in "Slack ID", with: " S0614TZR7 "
+    send_keys :enter
+    assert_selector ".flow-token", exact_text: "@S0614TZR7"
+    send_keys " and "
+    mention "U04MINAPRK"
+    assert_equal [ "@S0614TZR7", "@U04MINAPRK" ], all(".output-mention").map(&:text)
+    assert_selector ".output-payload", text: "<!subteam^S0614TZR7> and <@U04MINAPRK>"
+
+    select "eng", from: "Destination"
+    assert_text "Discord has no @S0614TZR7 and no @U04MINAPRK, so the message goes without. Switch back to Slack and it is there again."
+    assert_no_selector ".flow-token"
+    find("button[aria-label='Insert a mention']").send_keys :enter
+    send_keys "80351110224678912", :enter
+    assert_selector ".output-payload", text: "<@80351110224678912>"
+    click_on "JavaScript"
+    assert_field "JavaScript", with: /\$\{discord\.mention\("80351110224678912"\)\}/
+    assert_selector ".output-mention", exact_text: "@80351110224678912"
+
     click_on "Create connection"
     assert_text "github is connected to eng"
-
-    visit connections_path
-    click_on "github to eng"
-    find(".editor-event", text: "##{sources(:github).events.order(:id).second.id} ").click
-    assert_selector ".output-warnings", text: "Nobody in Users has the GitHub login jun, so it stays plain text."
-    assert_selector ".flow-pill-text", exact_text: "jun"
-    click_on "JavaScript"
-    assert_field "JavaScript", with: /discord\.person\(body\?\.sender\?\.login\)/
-    assert_selector ".output-warnings", text: "GitHub login jun"
   end
 
   test "a flow moved to another kind keeps its message, and the code that a person wrote goes along" do
@@ -145,11 +143,11 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
 
     click_on "JavaScript"
-    fill_in "JavaScript", with: 'return { text: `See slack.com, ${slack.person("mina")}` }'
-    assert_selector ".output-mention", exact_text: "@mina"
+    fill_in "JavaScript", with: 'return { text: `See slack.com, ${slack.text("*mina*")}` }'
+    assert_selector ".output-payload", text: "See slack.com, *mina*"
     select "alerts", from: "Destination"
-    assert_field "JavaScript", with: 'return { text: `See slack.com, ${discord.person("mina")}` }'
-    assert_selector ".output-payload", text: "See slack.com, <@80351110224678912>"
+    assert_field "JavaScript", with: 'return { text: `See slack.com, ${discord.text("*mina*")}` }'
+    assert_selector ".output-payload", text: "See slack.com, \\\\*mina\\\\*"
   end
 
   private
@@ -163,18 +161,10 @@ class ChatsTest < ApplicationSystemTestCase
       bodies.each { |body| sources(:github).events.create!(headers: { "content-type" => "application/json", "x-github-event" => "pull_request" }, body: body.to_json) }
     end
 
-    def edit_handles_of(user)
-      find("summary[title='Actions for #{user.name}']").click
-      click_on "Edit handles"
-    end
-
-    def mention(login, event: 0, width: 1440)
-      show_pane "Input", width
-      all(".editor-event", minimum: event + 1)[event].click
-      show_pane "Transform", width
-      find(".flow-pill", exact_text: login).click
-      find(".menu-item", text: "Mention in chat").click
-      send_keys :escape
+    def mention(id)
+      click_on "Insert a mention"
+      find(".flow-id input").fill_in with: id
+      click_on "Insert", exact: true
     end
 
     def add_field(part, path)

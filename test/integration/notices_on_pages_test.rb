@@ -85,7 +85,6 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
     assert_notice("Added zoe@example.com.") { post users_path, params: { user: { email_address: "zoe@example.com" } } }
     zoe = User.find_by!(email_address: "zoe@example.com")
-    assert_notice("Saved the handles of zoe@example.com.") { patch user_handles_path(zoe), params: { user: { handles_attributes: { 0 => { kind: "slack", name: "U012AB3CD" } } } } }
     assert_notice("Deactivated zoe@example.com.") { post user_deactivation_path(zoe) }
     assert_notice("Reactivated zoe@example.com.") { delete user_deactivation_path(zoe) }
   end

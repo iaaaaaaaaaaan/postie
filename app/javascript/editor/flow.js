@@ -138,7 +138,7 @@ export class FlowPane {
       this.textRow(step.fields[name], { key, step: step.id, scope: (e) => e, path: "", hint, label }),
       h("span", { class: "actions flow-tools" },
         iconButton("plus", `Add a field to the ${part}`, { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: `Add a field to the ${part}`, step: step.id, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
-        name === this.destination.main && Object.keys(this.destination.tokens).length > 0 && this.mentionButton(step), ...tools))
+        name === this.destination.main && this.destination.ids && this.mentionButton(step), ...tools))
   }
 
   // The kinds of event that pass a filter or take a case, where `holds` says so for the trace of an event.
@@ -284,7 +284,7 @@ export class FlowPane {
   // ---------- values ----------
 
   valueFor(value, scope, input = this.editor.selectedEvent()) {
-    try { return Core.value(value, scope, this.editor.edgeFor(input), input) } catch { return undefined }
+    try { return Core.value(value, scope, this.edge, input) } catch { return undefined }
   }
 
   // The kind of a value: in the selected event, else in the first event that has it.
@@ -474,8 +474,7 @@ export class FlowPane {
   }
 
   token(parts, i, ctx) {
-    const name = parts[i].token
-    const info = this.destination.tokens[name]
+    const info = this.destination.call(parts[i].token)
     return h("button", { type: "button", class: "flow-pill flow-token", title: info.hint, onmousedown: (e) => e.preventDefault(),
       onclick: (e) => this.editor.popover.open(e.currentTarget, info.label, () => [
         menuHead(h("strong", { text: info.label }), h("span", { class: "note", text: info.hint })),
@@ -483,16 +482,29 @@ export class FlowPane {
       ]) }, info.label)
   }
 
+  // The calls that a destination has a word for, and a box for the ID of anybody else there.
   mentionButton(step) {
-    const names = Object.keys(this.destination.tokens)
+    const { tokens, ids } = this.destination, { popover } = this.editor
     const row = `${step.id}.${this.destination.main}`
     return button("@", { "aria-label": "Insert a mention", title: "Insert a mention", variant: "ghost", class: "flow-mention", onmousedown: (e) => e.preventDefault(), onclick: (e) => {
       const at = this.lastGapIn(row)
-      this.editor.popover.open(e.currentTarget, "Insert a mention", () => [
+      const put = (token) => { popover.close(); this.insertAt(row, { t: "token", token }, at) }
+      const box = textField({ class: "input-code", "aria-label": ids.name, "aria-describedby": "flow-id-help", placeholder: ids.name, autocomplete: "off", autocapitalize: "off", onkeydown: (e) => { if (e.key === "Enter") insert() } })
+      const wrong = h("div", { class: "field-error", role: "alert", hidden: true })
+      const insert = () => {
+        const id = box.value.trim()
+        if (ids.form.test(id)) return put(id)
+        wrong.replaceChildren(...fault(`This is not a ${ids.name}. ${ids.rule}, like ${ids.like}.`))
+        wrong.hidden = false
+        box.setAttribute("aria-invalid", "true")
+        box.focus()
+      }
+      popover.open(e.currentTarget, "Insert a mention", () => [
         menuHead(h("strong", { text: "Insert a mention" })),
-        ...names.map((name) => menuRow({ "data-token": name, onclick: () => { this.editor.popover.close(); this.insertAt(row, { t: "token", token: name }, at) } },
-          twoLines(this.destination.tokens[name].label, this.destination.tokens[name].hint)))
-      ])
+        ...Object.entries(tokens).map(([ name, { label, hint } ]) => menuRow({ "data-token": name, onclick: () => put(name) }, twoLines(label, hint))),
+        h("div", { class: "flow-id" }, twoLines(ids.whose, `Notifies only them, by their ${ids.name}`), h("div", { class: "editor-menu-field" }, box, button("Insert", { onclick: insert })),
+          wrong, h("p", { class: "note", id: "flow-id-help", text: ids.where }))
+      ], { focus: e.currentTarget.matches(":focus-visible") })
     } })
   }
 

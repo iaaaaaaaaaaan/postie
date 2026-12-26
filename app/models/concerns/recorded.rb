@@ -6,7 +6,7 @@
 #   shows   the log keeps the value: an entry of a list, a number, a time or another record, so there is no key in it
 #   hides   a secret. The log says only that it changed.
 #   skips   no setup: postie keeps it for itself, or it follows from the rest
-#   of      what it is a part of, as a handle is of a user. A change of the part is a change of that.
+#   of      what it is a part of, as an old URL is of a source. A change of the part is a change of that.
 #
 # A column that is in none of them is hidden, and a test asks where it belongs. Only what goes through a save is seen:
 # test/test_helpers/setup_watch.rb fails a test in which a request or a job changes the setup in another way.
@@ -105,7 +105,7 @@ module Recorded
       end
     end
 
-    # Such as handle.slack, for a handle of a user.
+    # Such as retired_credential.url, for an old URL of a source.
     def change_name(name)
       change_subject == self ? name : "#{self.class.change_type}.#{name}"
     end
