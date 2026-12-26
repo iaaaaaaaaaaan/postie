@@ -10,10 +10,10 @@
 module Transform
   extend self
 
-  # `shown` is the text of the message in pieces, `cut` says that its end is missing, and `missing` why a mention stays plain
-  # text, all for the editor. `line` is the message as one line of a bundle, for a run that asks for it.
-  Sent = Data.define(:payload, :logs, :shown, :cut, :missing, :line) do
-    def initialize(payload:, logs: [], shown: nil, cut: nil, missing: [], line: nil) = super
+  # `shown` is the text of the message in pieces, and `cut` says that its end is missing, both for the editor. `line` is the
+  # message as one line of a bundle, for a run that asks for it.
+  Sent = Data.define(:payload, :logs, :shown, :cut, :line) do
+    def initialize(payload:, logs: [], shown: nil, cut: nil, line: nil) = super
   end
   Skipped = Data.define(:reason, :logs) { def initialize(reason:, logs: []) = super }
   Failed = Data.define(:message, :logs) { def initialize(message:, logs: []) = super }
@@ -43,13 +43,13 @@ module Transform
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
 
   SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
-    function postieRun(kind, transform, input, nonce, people, lined) {
+    function postieRun(kind, transform, input, nonce, lined) {
       const flow = JSON.parse(transform)
-      const result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce, { people: JSON.parse(people) })
-      const { status, payload, message, logs, shown, cut, missing } = result
+      const result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce)
+      const { status, payload, message, logs, shown, cut } = result
       const line = lined && status === "send" ? PostieEdges.line(kind, result) : undefined
       const reason = status === "skip" ? PostieCore.whyNothing(flow, result, true) : undefined
-      return JSON.stringify({ status, payload, message, logs, shown, cut, missing, line, reason })
+      return JSON.stringify({ status, payload, message, logs, shown, cut, line, reason })
     }
     function postieValidate(kind, transform) {
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
@@ -72,11 +72,11 @@ module Transform
   CODE = script("code")
   LAZY = [ CODE, script("lazy") ].join(";\n")
   READS = [ CODE, script("reads"), <<~JS ].join(";\n")
-    function postieMissed(kind, transform, input, lost, moves, nonce, people) {
-      return JSON.stringify(PostieReads.missed(kind, JSON.parse(transform), JSON.parse(input), JSON.parse(lost), JSON.parse(moves), nonce, JSON.parse(people)))
+    function postieMissed(kind, transform, input, lost, moves, nonce) {
+      return JSON.stringify(PostieReads.missed(kind, JSON.parse(transform), JSON.parse(input), JSON.parse(lost), JSON.parse(moves), nonce))
     }
-    function postieCompare(kind, transform, earlier, input, old, lost, moves, nonce, people) {
-      return JSON.stringify(PostieReads.compare(kind, JSON.parse(transform), JSON.parse(earlier), JSON.parse(input), JSON.parse(old), JSON.parse(lost), JSON.parse(moves), nonce, JSON.parse(people)))
+    function postieCompare(kind, transform, earlier, input, old, lost, moves, nonce) {
+      return JSON.stringify(PostieReads.compare(kind, JSON.parse(transform), JSON.parse(earlier), JSON.parse(input), JSON.parse(old), JSON.parse(lost), JSON.parse(moves), nonce))
     }
     function postieMove(transform, moves) {
       return JSON.stringify(PostieReads.move(JSON.parse(transform), JSON.parse(moves)))
@@ -119,8 +119,7 @@ module Transform
   # The outcome of a transform for each envelope.
   def run_all(transform, envelopes, kind, line: false)
     json = json_of(transform)
-    people = people_for(json)
-    calls = envelopes.map { [ "postieRun", kind, json, it.is_a?(String) ? it : it.to_json, SecureRandom.hex(8), people, line ] }
+    calls = envelopes.map { [ "postieRun", kind, json, it.is_a?(String) ? it : it.to_json, SecureRandom.hex(8), line ] }
 
     evaluate(calls, code: code?(transform)).map { |result| outcome_of(result) }
   rescue Fault => fault
@@ -160,14 +159,14 @@ module Transform
   # and where they went, { path: new path }. Code runs several times for each.
   def missed(transform, cases, kind)
     json = json_of(transform)
-    analyse cases.map { |envelope, lost, moves = {}| [ "postieMissed", kind, json, envelope.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8), people_for(json) ] }, code: code?(transform)
+    analyse cases.map { |envelope, lost, moves = {}| [ "postieMissed", kind, json, envelope.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8) ] }, code: code?(transform)
   end
 
   # What the message does for each case, next to what another one, { kind:, transform: }, did for the same event in its old
   # shape. A case has in its second place whether the event has that shape. Gives what reads.js has for each, or nil.
   def compare(transform, earlier, cases, kind)
     json, other = json_of(transform), json_of(earlier)
-    calls = cases.map { |envelope, old, lost, moves| [ "postieCompare", kind, json, other, envelope.to_json, old.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8), people_for(json + other) ] }
+    calls = cases.map { |envelope, old, lost, moves| [ "postieCompare", kind, json, other, envelope.to_json, old.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8) ] }
 
     analyse(calls, code: [ transform, earlier[:transform] ].any? { code?(it) }).map { it&.symbolize_keys }
   end
@@ -210,10 +209,10 @@ module Transform
 
     def run_large(transform, envelope, kind, line:)
       json = json_of(transform)
-      run = { kind:, transform: json, nonce: SecureRandom.hex(8), people: people_for(json), line:, uncut: kind == UNCUT }
+      run = { kind:, transform: json, nonce: SecureRandom.hex(8), line:, uncut: kind == UNCUT }
 
       if code?(transform) && envelope.bytesize <= CODE_READS_WHOLE
-        whole = evaluate([ [ "postieRun", *run.values_at(:kind, :transform), envelope, *run.values_at(:nonce, :people, :line) ] ], code: true, memory_limit: LARGE_EVENT_MEMORY_LIMIT).sole
+        whole = evaluate([ [ "postieRun", *run.values_at(:kind, :transform), envelope, *run.values_at(:nonce, :line) ] ], code: true, memory_limit: LARGE_EVENT_MEMORY_LIMIT).sole
         return outcome_of(whole) unless whole[:memory_limit]
       end
 
@@ -229,11 +228,6 @@ module Transform
         raise Fault, "The transform is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE
         raise Fault, "The transform has a null character, which postie cannot store." if json.match?(NULL)
       end
-    end
-
-    # Only a mention needs them.
-    def people_for(json)
-      json.include?("person") ? Handle.directory.to_json : "[]"
     end
 
     def analyse(calls, code:)
@@ -264,7 +258,7 @@ module Transform
       logs = Array(result["logs"]).map(&:to_s)
 
       case result["status"]
-      when "send" then Sent.new(payload: result["payload"], logs:, shown: result["shown"], cut: result["cut"], missing: Array(result["missing"]).map(&:to_s), line: result["line"])
+      when "send" then Sent.new(payload: result["payload"], logs:, shown: result["shown"], cut: result["cut"], line: result["line"])
       when "skip" then Skipped.new(reason: result["reason"].to_s.truncate(500), logs:)
       else Failed.new(message: evaluated[:refused] ? needed_more(evaluated[:memory_limit]) : result["message"].to_s.truncate(500), logs:)
       end

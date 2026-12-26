@@ -293,7 +293,7 @@
           const bad = value(part.value, step)
           if (bad) return bad
         } else if (part.t === "token") {
-          if (!isText(part.token) || !has(edge.tokens, part.token)) return fault(step, `@${text(part.token)} has no ${where} version. Remove it from the Send.`)
+          if (!isText(part.token) || !edge.call(part.token)) return fault(step, `@${text(part.token)} has no ${where} version. Remove it from the Send.`)
         } else if (part.t === "each") {
           if (depth >= MAX_EACH_DEPTH) return fault(step, `"For each" goes ${MAX_EACH_DEPTH} levels deep at most.`)
           if (!isText(part.sep)) return fault(step, `"For each" has no text between its lines.`)
@@ -401,7 +401,7 @@
           const v = evalValue(part.value, scope, ctx)
           rec.value(k, v, item)
           out += edge.literal ? ctx.helpers.text(v) : text(v)
-        } else if (part.t === "token") out += edge.tokens[part.token].run(ctx)
+        } else if (part.t === "token") out += ctx.helpers.mention(part.token)
         else {
           const items = list(evalValue(part.list, scope, ctx))
           if (item == null) rec.count(k, items.length)

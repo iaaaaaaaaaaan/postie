@@ -41,8 +41,7 @@
 
   // ---------- the helpers ----------
 
-  // `find` gives the id of the person who has a name, or null.
-  function helpers(nonce, find) {
+  function helpers(nonce) {
     const put = (piece) => `\u0001${nonce}:${JSON.stringify(piece)}\u0002`
     const literal = (value) => split(text(value), nonce).map((part) => put(typeof part === "string" ? { t: "text", text: part } : part)).join("")
     const plain = (value) => split(text(value), nonce).map((part) => (typeof part === "string" ? part : part.text)).join("")
@@ -56,9 +55,9 @@
         const at = seconds(value)
         return at == null ? literal(value) : put({ t: "date", at, text: utc(at) })
       },
-      person(value) {
-        const name = plain(value).trim(), id = find(name)
-        return id == null ? literal(name) : put({ t: "mention", id, text: `@${name.replace(/^@/, "")}` })
+      mention(value) {
+        const id = plain(value).trim()
+        return put({ t: "mention", id, text: `@${id}` })
       }
     }
   }

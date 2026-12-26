@@ -10,9 +10,9 @@ class Transform::CodegenTest < ActiveSupport::TestCase
     { fn: "upper" }, { fn: "lower" }, { fn: "count" }, { fn: "fallback", value: "none" }, { fn: "fallback", value: "" }, { fn: "date", style: "datetime" }, { fn: "date", style: "date" }, { fn: "date", style: "relative" }
   ]
   LINK_FORMATS = [ { fn: "link", url: { path: "body.url", fns: [] } }, { fn: "link", url: { path: "url", fns: [ { fn: "lower" } ] }, text: "View \"it\"" } ]
-  SLACK_FORMATS = [ { fn: "localTime" }, { fn: "person" }, *LINK_FORMATS ]
-  KINDS = { "slack" => SLACK_FORMATS, "http" => [], "discord" => SLACK_FORMATS, "mail" => LINK_FORMATS }
-  PEOPLE = [ { email: "a@example.com", github: "opened", slack: "U01", discord: "80351110224678912" } ]
+  CHAT_FORMATS = [ { fn: "localTime" }, *LINK_FORMATS ]
+  KINDS = { "slack" => CHAT_FORMATS, "http" => [], "discord" => CHAT_FORMATS, "mail" => LINK_FORMATS }
+  CALLS = { "slack" => %w[ here U04MINAPRK S0614TZR7 ], "discord" => %w[ 80351110224678912 ] }
   OPS = [ "is", "is not", "is one of", "contains", "starts with", "ends with", "greater than", "less than", "is empty", "is not empty", "is true", "is false" ]
 
   test "a flow of every kind of step reads well as code" do
@@ -52,7 +52,7 @@ class Transform::CodegenTest < ActiveSupport::TestCase
     ends = [ { id: "s9", type: "send", fields: { text: [ { t: "text", text: "yes" } ] } } ]
     rules = OPS.product(TEXTS + [ "a, opened, 5", "[]" ]).map { |op, right| { op:, right: }.then { op.match?(/empty|true|false/) ? it.except(:right) : it } }.uniq
     flows = rules.map { |rule| { mode: "visual", steps: [ { id: "s1", type: "filter", match: "all", rules: [ { value: { path: "body", fns: [] }, **rule } ] }, *ends ] } }
-    flows += (FORMATS + SLACK_FORMATS).map { |format| { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: [ { t: "text", text: "-" }, { t: "value", value: { path: "body", fns: [ format ] } } ] } } ] } }
+    flows += (FORMATS + CHAT_FORMATS).map { |format| { mode: "visual", steps: [ { id: "s1", type: "send", fields: { text: [ { t: "text", text: "-" }, { t: "value", value: { path: "body", fns: [ format ] } } ] } } ] } }
     dates = [ 20, 100, 2_000, 5_000, 80_000, 900_000, -100 ].map { Time.utc(2026, 12, 11, 9, 37).to_i - it }
 
     differences = flows.each_slice(40).flat_map { |some| evaluate(<<~JS) }
@@ -109,7 +109,7 @@ class Transform::CodegenTest < ActiveSupport::TestCase
     def compare(flow, code, envelope, kind)
       evaluate(<<~JS)
         [ #{flow.to_json}, { mode: "javascript", code: #{code.to_json} } ].map((transform) => {
-          const { status, payload, message } = PostieEdges.deliver(#{kind.to_json}, transform, JSON.parse(#{json(envelope).to_json}), "0123456789abcdef", { people: #{PEOPLE.to_json} })
+          const { status, payload, message } = PostieEdges.deliver(#{kind.to_json}, transform, JSON.parse(#{json(envelope).to_json}), "0123456789abcdef")
           return { status, payload, message }
         })
       JS
@@ -145,7 +145,7 @@ class Transform::CodegenTest < ActiveSupport::TestCase
           when 1, 2 then { t: "value", value: value.call(paths, true) }
           else { t: "each", list: value.call(depth.zero? ? PATHS : [ "", "tags", "name" ], false), sep: [ "\n", ", ", "" ].sample(random:), most: [ nil, 1, 3 ].sample(random:), parts: parts.call([ "", "name", "url", "tags", "0" ], depth + 1) }.compact
           end
-        end.then { |list| kind == "slack" && depth.zero? && random.rand(4).zero? ? list << { t: "token", token: "here" } : list }
+        end.then { |list| CALLS[kind] && depth.zero? && random.rand(4).zero? ? list << { t: "token", token: CALLS[kind].sample(random:) } : list }
       end
       send = -> do
         fields = { (kind == "http" ? :body : :text) => [ { t: "text", text: "-" }, *parts.call(PATHS, 0) ] }

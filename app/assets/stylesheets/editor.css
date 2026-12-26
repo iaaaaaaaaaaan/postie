@@ -1051,11 +1051,6 @@
     font-weight: 600;
   }
 
-  .output-warnings {
-    display: grid;
-    gap: var(--gap-item);
-  }
-
   .output-message-body {
     white-space: pre-wrap;
   }
@@ -1247,6 +1242,17 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-item);
+  }
+
+  /* The box for an ID, under the other calls of the @ menu. */
+  .flow-id {
+    display: grid;
+    gap: var(--gap-item);
+    max-inline-size: var(--space-240);
+
+    & .input {
+      flex: 1;
+    }
   }
 
   .flow-result {

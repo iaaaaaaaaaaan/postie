@@ -9,7 +9,6 @@ class Destination::Slack < Destination
 
   def self.title = "Slack"
   def self.who = "Slack"
-  def self.handle = Handle::Kind.new("Slack member ID", "U024BE7LH", /\A[UW][A-Z0-9]{2,}\z/, "starts with U or W, like U024BE7LH")
 
   # "1 per second" for an incoming webhook: https://docs.slack.dev/apis/web-api/rate-limits
   def rate = 1

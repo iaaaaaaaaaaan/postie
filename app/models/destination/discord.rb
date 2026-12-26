@@ -14,7 +14,6 @@ class Destination::Discord < Destination
 
   def self.title = "Discord"
   def self.who = "Discord"
-  def self.handle = Handle::Kind.new("Discord user ID", "80351110224678912", /\A\d{15,20}\z/, "is 15 to 20 digits")
 
   private
     # Without wait, Discord answers before it keeps the message, and says nothing when it does not.

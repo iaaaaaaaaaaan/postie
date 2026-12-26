@@ -7,12 +7,13 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_equal [
-      [ "deactivated@example.com", "Deactivated", [ "Edit handles", "Reactivate" ] ],
-      [ "no-password@example.com", "Active", [ "Edit handles", "Deactivate" ] ],
-      [ "one@example.com", "Owner", [ "Edit handles" ] ],
-      [ "two@example.com", "Active", [ "Edit handles", "Deactivate" ] ]
+      [ "deactivated@example.com", "Deactivated", [ "Reactivate" ] ],
+      [ "no-password@example.com", "Active", [ "Deactivate" ] ],
+      [ "one@example.com", "Owner", [] ],
+      [ "two@example.com", "Active", [ "Deactivate" ] ]
     ], listed_users
     assert_select ".list-item .badge svg", 4
+    assert_select ".list-item .menu", 3
     assert_select "a", "Add user"
   end
 
@@ -47,19 +48,16 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_equal [
-      "Edit handles of Alex Kim (no-password@example.com)", "Deactivate Alex Kim (no-password@example.com)",
-      "Edit handles of Alex Kim (two@example.com)", "Deactivate Alex Kim (two@example.com)",
-      "Edit handles of one@example.com (deactivated@example.com)", "Reactivate one@example.com (deactivated@example.com)",
-      "Edit handles of one@example.com"
+      "Deactivate Alex Kim (no-password@example.com)", "Deactivate Alex Kim (two@example.com)", "Reactivate one@example.com (deactivated@example.com)"
     ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
-    assert_select "[aria-label='Edit handles of Alex Kim (two@example.com)'][href=?]", edit_user_handles_path(users(:two))
+    assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", user_deactivation_path(users(:two))
   end
 
   test "with SSO on, a user other than the owner adds and deactivates nobody, and sees no button for it" do
     sign_in_as users(:two)
 
     get users_path
-    assert_equal [ [ "Edit handles" ] ], listed_users.map(&:last).uniq
+    assert_equal [ [] ], listed_users.map(&:last).uniq
     assert_select "a", text: "Add user", count: 0
 
     get new_user_path
@@ -77,8 +75,8 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
     without_sso { get users_path }
 
-    assert_includes listed_users, [ "one@example.com", "Owner", [ "Edit handles" ] ]
-    assert_includes listed_users, [ "no-password@example.com", "No password", [ "Edit handles", "Deactivate" ] ]
+    assert_includes listed_users, [ "one@example.com", "Owner", [] ]
+    assert_includes listed_users, [ "no-password@example.com", "No password", [ "Deactivate" ] ]
     assert_select "a", "Add user"
   end
 
@@ -87,7 +85,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
     get users_path
 
-    assert_includes listed_users, [ "two@example.com", "Cannot sign in", [ "Edit handles", "Deactivate" ] ]
+    assert_includes listed_users, [ "two@example.com", "Cannot sign in", [ "Deactivate" ] ]
   end
 
   test "new" do
