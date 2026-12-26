@@ -297,7 +297,7 @@
         } else if (part.t === "each") {
           if (depth >= MAX_EACH_DEPTH) return fault(step, `"For each" goes ${MAX_EACH_DEPTH} levels deep at most.`)
           if (!isText(part.sep)) return fault(step, `"For each" has no text between its lines.`)
-          if (part.most !== undefined && !(Number.isInteger(part.most) && part.most > 0)) return fault(step, `"at most" takes a whole number from 1. Leave it empty for all items.`)
+          if (part.most !== undefined && !(Number.isInteger(part.most) && part.most > 0)) return fault(step, `"at most" has to be a whole number, 1 or more. Leave it empty for all items.`)
           const bad = value(part.list, step, "the list of a For each") || parts(part.parts, step, depth + 1)
           if (bad) return bad
         } else {

@@ -7,6 +7,7 @@ class Event::SummaryTest < ActiveSupport::TestCase
     "a title in a later part" => [ "pull_request_review · submitted", { review: { state: "commented" }, pull_request: { title: "Add the wire" } }, "pull_request_review · submitted", "Add the wire" ],
     "a long title, with a long name in it" => [ "issues · opened", { issue: { title: "Bump github.com/acme/orders-export-for-large-stores from 1.4 to 1.5" } }, "issues · opened", "Bump github.com/acme/orders-export-fo..." ],
     "an ID that only the API of its sender knows" => [ "star · created", { repository: { node_id: "R_kgDOWiRA0M", owner_node_id: "U_kgDOWiRA0M", name: "web" } }, "star · created", "web" ],
+    "a name that says more than its action" => [ "workflow_run · failed", { action: "completed", workflow_run: { name: "CI" } }, "workflow_run · failed", "CI" ],
     "a name and a type" => [ "push", { type: "commit" }, "push", "commit" ],
     "a long name" => [ "a" * 100, {}, "#{"a" * 77}...", nil ],
     "a long key" => [ nil, { "k" * 100 => 1 }, "#{"k" * 37}... 1", nil ],

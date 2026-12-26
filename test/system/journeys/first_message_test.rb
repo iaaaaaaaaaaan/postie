@@ -28,11 +28,11 @@ class FirstMessageTest < ApplicationSystemTestCase
     assert_text "GitHub is connected to engineering"
 
     click_on "Send it now"
-    assert_message "ping by ada in acme/shop"
+    assert_message "ada connected GitHub · acme/shop"
     assert_selector "h1", text: "engineering has your first message"
 
     @github.push "Round prices to the cent", by: "ben"
-    assert_message "push by ben in acme/shop"
+    assert_message "ben pushed to main: Round prices to the cent · acme/shop"
     assert_no_other_message
   end
 

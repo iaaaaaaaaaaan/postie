@@ -9,8 +9,8 @@ class FirstRun
   # is :done for a while, and then the first run is :over.
   attr_reader :step
 
-  # The first message that its destination took, or else the newest delivery. Without one, no event has come since there is a
-  # connection.
+  # The first message that its destination took, or else the newest delivery. One that the flow left out counts only while no
+  # event is there that the connection would send. Without a delivery, no event has come since there is a connection.
   attr_reader :delivery
   attr_reader :connection
 
@@ -42,9 +42,10 @@ class FirstRun
     def read
       return :over if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) || sources.exists?(created_at: ...Event::KEPT_FOR.ago)
 
-      @delivery = deliveries.delivered.order(:delivered_at, :id).first || deliveries.where(connection: connections).order(:id).last
-      @connection = delivery ? delivery.connection : connections.includes(:source, :destination).order(:id).last
-      @event = find_event
+      own = deliveries.where(connection: connections).order(:id)
+      find_ends deliveries.delivered.order(:delivered_at, :id).first || own.where.not(status: :skipped).last
+      skipped = own.last unless delivery || event
+      find_ends skipped if skipped
       return if torn?
 
       if delivery&.delivered? then :done
@@ -55,10 +56,16 @@ class FirstRun
       end
     end
 
+    def find_ends(delivery)
+      @delivery = delivery
+      @connection = delivery ? delivery.connection : connections.includes(:source, :destination).order(:id).last
+      @event = find_event
+    end
+
     # After all else of a delivery, since that goes with its event.
     def find_event
       if delivery then Event.described.includes(:source).find_by(id: delivery.event_id)
-      elsif connection then events.find_by(source_id: connection.source_id)
+      elsif connection then events.find_by(id: connection.newest_to_send)
       else events.first
       end
     end

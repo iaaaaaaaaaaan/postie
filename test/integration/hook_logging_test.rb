@@ -10,7 +10,8 @@ class HookLoggingTest < ActionDispatch::IntegrationTest
     log = capture_log do
       patch source_signature_check_path(source), params: { source: { signature_check: "github" } }
       patch source_signing_secret_path(source), params: { source: { signing_secret: "a-private-secret" }, keep: "none" }
-      post hook_path(@token, a: "a-private-query"), params: { note: "a private note" }.to_json, headers: { "X-Hub-Signature-256" => "sha256=a-private-signature" }
+      push = { compare: "https://github.com/a-private-page", head_commit: { message: "a private note" } }
+      post hook_path(@token, a: "a-private-query"), params: push.to_json, headers: { "X-GitHub-Event" => "push", "X-Hub-Signature-256" => "sha256=a-private-signature" }
       assert_response :unauthorized
       get source_refused_request_path(source, source.refused_requests.sole)
       assert_select "code", /a private note/

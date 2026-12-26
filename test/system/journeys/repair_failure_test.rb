@@ -57,14 +57,14 @@ class RepairFailureTest < ApplicationSystemTestCase
     assert_text "Updated engineering."
 
     click_on "Send all 3 again"
-    assert_message "push by ben in acme/shop"
-    assert_message "push by cleo in acme/shop"
-    assert_message "push by dan in acme/shop"
+    assert_message "ben pushed to main: Round prices to the cent · acme/shop"
+    assert_message "cleo pushed to main: Keep the cart after a sign-in · acme/shop"
+    assert_message "dan pushed to main: Say when an item is sold out · acme/shop"
     assert_selector ".list-item", text: "engineering delivers again"
     assert_no_selector ".shell-alarm"
 
     @github.push "Show prices with tax", by: "eve"
-    assert_message "push by eve in acme/shop"
+    assert_message "eve pushed to main: Show prices with tax · acme/shop"
     assert_no_other_message
   end
 

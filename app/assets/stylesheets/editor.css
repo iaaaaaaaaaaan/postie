@@ -521,7 +521,8 @@
     gap: var(--gap-group);
   }
 
-  /* In a narrow Transform pane the check of a rule wraps, before its delete button, and so does what the event has. */
+  /* In a narrow Transform pane the check of a rule wraps, before its buttons. A list of values has the whole width under it, and
+     so has what the event has. */
   .flow-rule {
     display: grid;
     grid-column: 1 / -1;
@@ -529,15 +530,19 @@
     align-items: start;
     gap: var(--gap-part) var(--gap-item);
 
-    & > .button {
+    & > .flow-tools {
+      flex-wrap: nowrap;
       grid-row: 1;
       grid-column: -2;
       justify-self: end;
     }
 
-    & > .flow-left-box {
-      grid-row: 2;
+    & > :is(.flow-right, .flow-left-box) {
       grid-column: 1 / -1;
+    }
+
+    & > .flow-right {
+      margin-block-start: calc(var(--gap-item) - var(--gap-part));
     }
 
     &.is-linked {
@@ -563,7 +568,7 @@
   /* The fields of all rules stand in columns, where most names have room in theirs. */
   @container (width >= 520px) {
     .flow-rules {
-      grid-template-columns: minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(var(--control-sm), 1fr);
+      grid-template-columns: minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(max-content, 1fr);
       gap: var(--gap-item);
     }
 
@@ -594,6 +599,14 @@
       .input {
         inline-size: 100%;
       }
+    }
+  }
+
+  /* A list stands in the columns too where its longest names stay on one line, since a line is a value. */
+  @container (width >= 600px) {
+    .flow-rule > .flow-right {
+      grid-column: 3;
+      margin-block-start: 0;
     }
   }
 
@@ -943,6 +956,18 @@
     gap: var(--gap-item);
     font-size: var(--text-md);
     line-height: var(--line-md);
+
+    /* A button for a finger has room around its sign. On a phone, the text beside it and the edge of the block take a part of that,
+       so that the list and its buttons are one row. */
+    @media (pointer: coarse) {
+      & > .flow-head-tools {
+        gap: 0;
+      }
+
+      & > :is(.note, .flow-head-tools) {
+        margin-inline-end: calc(-1 * var(--space-8));
+      }
+    }
   }
 
   .flow-each-title {

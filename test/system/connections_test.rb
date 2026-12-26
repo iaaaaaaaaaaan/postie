@@ -51,7 +51,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       click_on "Route"
       click_on "+ Case"
       assert_design "new connection #{label}, case menu", within: ".editor-popover"
-      find(".menu-item", text: "push").click
+      find(".menu-item", exact_text: "event.kind is push").click
       send_keys :escape
       find(".flow-pill", text: "mina", match: :first).click
       assert_design "new connection #{label}, format menu", within: ".editor-popover"
@@ -235,7 +235,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "dd", text: "Bearer ••••••••"
     assert_no_text "a-secret"
 
-    find(".editor-event", text: "push").click
+    find(".editor-event-name", exact_text: "push").click
     click_on "Add a step here", match: :first
     click_on "Only continue if"
     find("[data-add-rule]", match: :first).click
@@ -270,7 +270,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     find(".flow-rule [aria-label=Value]").set("nothing")
     assert_marks "push" => "Skips"
     click_on "Save"
-    assert_selector "dialog", text: "Now push goes to billing."
+    assert_selector "dialog", text: "Now push and push · tag go to billing."
     click_on "Save anyway"
     assert_text "Updated github to billing."
   end
@@ -751,21 +751,22 @@ class ConnectionsTest < ApplicationSystemTestCase
     select "github", from: "Source"
     assert_events
     assert_selector ".output-status", text: "Send · pull_request · closed ##{newest.id}"
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font · acme/rd-site"
 
     # A Route takes the starter's Send into Everything else, and gives it back when it goes. Without it, other events are skipped.
+    within(".flow-filter") { click_on "Delete this step" }
     click_on "Add a step here", match: :first
     click_on "Route"
     within(".flow-route") { click_on "Delete this step" }
     assert_no_selector ".flow-route"
-    assert_selector ".output-message-body", text: "pull_request by mina in acme/rd-site"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font · acme/rd-site"
     click_on "Add a step here", match: :first
     click_on "Route"
     within(".flow-otherwise") { click_on "Delete this step" }
     click_on "+ Case"
     within(".editor-popover") do
-      assert_selector ".menu-item", text: "push", count: 1
-      find(".menu-item", text: "push").click
+      assert_selector ".menu-item", text: "event.kind is pull_request · closed"
+      find(".menu-item", exact_text: "event.kind is push").click
     end
     send_keys :escape
     assert_selector ".flow-kinds", exact_text: "takes push"
@@ -786,7 +787,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     end
     send_keys " pushed to main"
 
-    find(".editor-event", text: "push").click
+    find(".editor-event-name", exact_text: "push").click
     assert_selector ".flow-mark-ok", count: 1
     assert_selector ".flow-send", text: "Sends this event"
     assert_selector ".output-status", text: "Send · push ##{push.id}"
@@ -828,10 +829,10 @@ class ConnectionsTest < ApplicationSystemTestCase
     find(".editor-event[data-event='#{invoice.id}']").click
     click_on "+ Rule"
     find(".menu-item", text: /\Atype\b/).click
-    assert_equal "charge.succeeded, invoice.paid", find("[aria-label=Value]").value
+    assert_equal "charge.succeeded\ninvoice.paid", find("[aria-label=Value]").value
     assert_selector ".flow-kinds", exact_text: "everything here passes"
     send_keys "x"
-    assert_equal "charge.succeeded, x", find("[aria-label=Value]").value
+    assert_equal "charge.succeeded\nx", find("[aria-label=Value]").value
     2.times { send_keys [ command_key, "z" ] }
     assert_equal "charge.succeeded", find("[aria-label=Value]").value
     send_keys ", refund.created"
@@ -899,7 +900,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     visit edit_connection_path(connection)
     assert_events
-    find(".editor-event", text: "push").click
+    find(".editor-event-name", exact_text: "push").click
     find(".flow-each + .flow-gap").click
     send_keys "Pushed with postie"
     assert_selector ".output-message-body", text: /\S\s*Pushed with postie\z/
@@ -1339,10 +1340,52 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     fill_in "at most", with: "2"
     assert_selector ".output-message-body", exact_text: "Round prices\nSell out\n…and 10 more"
-    fill_in "at most", with: "0"
-    assert_selector ".flow-send .field-error", text: "takes a whole number from 1"
+    find_field("at most").send_keys :backspace, "-"
+    assert_selector ".flow-send .field-error", text: "has to be a whole number, 1 or more"
     find_field("at most").send_keys :backspace
     assert_selector ".output-message-body", exact_text: [ "Round prices", "Sell out", *(3..12).map { "Commit #{it}" } ].join("\n")
+
+    emulate(scheme: "light", width: 390, touch: true)
+    show_pane "Transform", 390
+    rows = "[ ...document.querySelectorAll('.flow-each-head') ].map((head) => new Set([ ...head.children ].map((child) => Math.round(child.getBoundingClientRect().y + child.offsetHeight / 2))).size)"
+    assert_equal [ 1, 1 ], evaluate_script(rows), "on a phone, the list with its buttons is one row, and its settings are another"
+  end
+
+  test "a person adds a kind of event that came to the list, or types it without the dot that few keyboards have" do
+    %w[ push star watch ].each { |event| sources(:github).receive(Webhook.new(headers: { "x-github-event" => event }, body: (event == "push" ? {} : { action: "created" }).to_json)) }
+    connection = connect_github(Transform.starter("slack", "github"))
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    assert_selector ".flow-kinds", exact_text: "push passes"
+    find_button("Add a value").send_keys :enter
+    assert_equal [ "watch · created", "star · created" ], all(".menu-item").map(&:text)
+    2.times { send_keys :enter }
+    assert_text "The list has every value that came."
+    assert_equal "Value", evaluate_script("document.activeElement.ariaLabel")
+    send_keys :escape
+    assert_selector ".flow-kinds", exact_text: "everything here passes"
+
+    right = -> { JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 0, "rules", 0, "right") }
+    typed = "Star created, pull_request.labeled, issues - opened, fork"
+    find("[aria-label=Value]").set "#{typed}\t"
+    assert_equal [ "star · created", "pull_request · labeled", "issues · opened", "fork" ], right.call
+    assert_equal typed, find("[aria-label=Value]").value, "the field is as the person left it, so an undo knows it"
+
+    find("[aria-label=Check]").select "contains"
+    find("[aria-label=Value]").set "pull request"
+    assert_equal "pull request", right.call
+  end
+
+  test "what a person types for any other field stays as it is" do
+    record_events
+    rule = { value: { path: "body.sender.login", fns: [] }, op: "is one of", right: [ "mina" ] }
+    connection = connect_github({ steps: [ { id: "s0", type: "filter", match: "all", rules: [ rule ] }, *sending("Hello")["steps"] ] })
+    sign_in_as users(:one)
+
+    visit edit_connection_path(connection)
+    find("[aria-label=Value]").set "jane doe, Mina"
+    assert_equal [ "jane doe", "Mina" ], JSON.parse(find("#connection_transform", visible: :all).value).dig("steps", 0, "rules", 0, "right")
   end
 
   test "an endpoint gets every item of a list, until a person says how many" do
@@ -1373,7 +1416,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body a[href='#{sender[:html_url]}']", exact_text: "mina"
     find("[aria-label=URL]").select "sender.url"
     assert_selector ".output-message-body a[href='#{sender[:url]}']", exact_text: "mina"
-    assert_equal [ "sender.url", %w[ sender.html_url sender.url event.url ] ], find("[aria-label=URL]").then { |url| [ url.find("option:checked").text, url.all("option").map(&:text) ] }
+    assert_equal [ "sender.url", %w[ sender.html_url sender.url event.link event.url ] ], find("[aria-label=URL]").then { |url| [ url.find("option:checked").text, url.all("option").map(&:text) ] }
     find("[aria-label='Link text']").set "the sender"
     assert_selector ".output-message-body a[href='#{sender[:url]}']", exact_text: "the sender"
   end
@@ -1741,10 +1784,10 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     select "deploys", from: "Destination"
     assert_no_selector ".field-error"
-    assert_selector ".output-message-body", text: "pull_request by mina"
+    assert_selector ".output-message-body", text: "mina closed pull request #45: Try a new font"
     click_on "Create connection"
     assert_text "github is connected to deploys"
-    assert_equal %w[ filter send ], Connection.sole.transform["steps"].pluck("type")
+    assert_equal %w[ filter filter send ], Connection.sole.transform["steps"].pluck("type")
   end
 
   test "a flow far over its limit gets the words of the server, and stays in the editor" do
@@ -1805,7 +1848,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     stub_const(Source::Examples, :RECENT, 1) do
       visit edit_connection_path(connection)
-      assert_selector ".editor-event[data-event]", count: 4
+      assert_selector ".editor-event[data-event]", count: 3
       click_on "Show older"
       assert_selector ".editor-event[data-event]", count: 6
       find(".editor-event[data-event='#{oldest.id}']").click
@@ -1852,7 +1895,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_events wait: CATCH_UP
     assert_equal "Fields", page.active_element.text
     click_on "Values"
-    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left"
+    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop"
 
     empty_shop = -> { Event.delete_all; refresh; select "shop", from: "Source"; assert_text "No events yet" }
     empty_shop.call
@@ -1890,7 +1933,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "h1", text: "The first message is on its way"
     2.times { perform_enqueued_jobs }
 
-    assert_equal [ "Disk full: db-1 has 2 GB left" ], texts_sent_to(slack)
+    assert_equal [ "<#{Event.sole.url}|Disk full: db-1 has 2 GB left> · shop" ], texts_sent_to(slack)
   end
 
   test "the first message fits what the person picks while the recent events load" do
@@ -1898,8 +1941,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     alarm, push = receive_alarm, events(:push)
     sign_in_as users(:one)
 
-    { { "Destination" => "ops" } => [ alarm, "Disk full: db-1 has 2 GB left" ], { "Source" => "github" } => [ push, "New event from *github*: <#{push.url}|View>" ],
-      { "Source" => "github", "Destination" => "ops" } => [ push, "New event from **github**: [View](<#{push.url}>)" ] }.each do |picks, (event, text)|
+    { { "Destination" => "ops" } => [ alarm, "[Disk full: db-1 has 2 GB left](<#{alarm.url}>) · shop" ], { "Source" => "github" } => [ push, "<#{push.url}|octocat pushed to main> · github" ],
+      { "Source" => "github", "Destination" => "ops" } => [ push, "[octocat pushed to main](<#{push.url}>) · github" ] }.each do |picks, (event, text)|
       with_events_held do
         visit new_connection_path(source_id: sources(:shop), destination_id: destinations(:deploys))
         assert_text "Loading the recent events…"
@@ -1934,9 +1977,9 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       all(".flow-gap").last.send_keys("!", :left)
       execute_script "window.release()"
-      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left!"
+      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop!"
       send_keys "?"
-      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left?!"
+      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop?!"
     end
   end
 
@@ -1949,17 +1992,17 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       execute_script "window.release(Promise.reject())"
       assert_text "postie could not load the recent events"
-      assert_selector ".flow-pill", text: "Subject"
+      assert_selector ".flow-pill", text: "event.what"
     end
 
     visit new_connection_path(source_id: sources(:shop))
-    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left"
+    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop"
     select "github", from: "Source"
-    assert_selector ".output-message-body", text: /\Apush by/
+    assert_selector ".output-message-body", text: /\Aoctocat pushed to main/
     all(".flow-gap").last.send_keys("!")
     select "shop", from: "Source"
-    assert_selector ".output-status", text: "Send · Disk full"
-    assert_selector ".output-message-body", text: /\A\s*by\s+in !\z/
+    assert_selector ".output-status", text: "Skip · Disk full"
+    assert_selector ".flow-gap", exact_text: "!"
   end
 
   test "a phone shows one pane at a time" do
@@ -1978,7 +2021,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-status", text: "Send · pull_request"
     assert_no_selector ".flow-node"
     click_on "Input"
-    find(".editor-event", text: "push").click
+    find(".editor-event-name", exact_text: "push").click
     click_on "Output"
     assert_selector ".output-status", text: "Send · push"
     click_on "Input"
@@ -2186,8 +2229,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     def record_events
       Event.delete_all
       EVENTS.each do |event|
-        headers, body = event["headers"], event["body"].to_json
-        sources(:github).events.create!(headers:, body:, topic: Source::Kind.find("github").topic(Webhook.new(headers:, body:)), created_at: event["event"]["received_at"])
+        webhook, kind = Webhook.new(headers: event["headers"], body: event["body"].to_json), Source::Kind.find("github")
+        sources(:github).events.create!(headers: webhook.headers, body: webhook.body, topic: kind.topic(webhook), **kind.tells(webhook), created_at: event["event"]["received_at"])
       end
     end
 

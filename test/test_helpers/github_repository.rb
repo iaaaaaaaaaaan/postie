@@ -35,6 +35,11 @@ class GithubRepository
     send_webhook "pull_request", by:, action: "synchronize", number:, before:, after:, pull_request: pull_request(number, title)
   end
 
+  # GitHub has no action for a merge. It closes the pull request.
+  def merge_pull_request(number, title, by:)
+    send_webhook "pull_request", by:, action: "closed", number:, pull_request: { **pull_request(number, title), state: "closed", merged: true }
+  end
+
   private
     # postie answers a webhook that it made an event of with 202.
     def send_webhook(event, by:, **payload)
@@ -63,6 +68,6 @@ class GithubRepository
 
     def pull_request(number, title)
       id = 279147396 + number
-      { id:, node_id: [ "011:PullRequest#{id}" ].pack("m0"), html_url: "https://github.com/acme/shop/pull/#{number}", number:, state: "open", title: }
+      { id:, node_id: [ "011:PullRequest#{id}" ].pack("m0"), html_url: "https://github.com/acme/shop/pull/#{number}", number:, state: "open", title:, merged: false }
     end
 end

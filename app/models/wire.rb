@@ -106,6 +106,7 @@ class Wire
       matching.where(id: last_searched..).where(<<~SQL, text: "%#{Event.sanitize_sql_like(find)}%", described: Event::Wired::DESCRIBED)
         events.source_id IN (SELECT id FROM sources WHERE name ILIKE :text)
           OR events.name ILIKE :text
+          OR events.what ILIKE :text
           OR CASE WHEN octet_length(events.body) <= :described THEN events.body ILIKE :text END
       SQL
     end

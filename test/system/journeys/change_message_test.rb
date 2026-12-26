@@ -8,9 +8,8 @@ class ChangeMessageTest < ApplicationSystemTestCase
   setup do
     connect_github_to_slack "#{@slack.url}/services/engineering", events: %w[ pull_request ]
     @github.open_pull_request 41, "Let guests check out", by: "ada"
-    assert_message "pull_request by ada in acme/shop"
-    @github.push_to_pull_request 38, "Send a receipt by mail", by: "ben"
-    assert_message "pull_request by ben in acme/shop"
+    assert_message "ada opened pull request #41: Let guests check out · acme/shop"
+    @github.push_to_pull_request 38, "Send a receipt by mail", by: "ben" # which brings no message
     @postie.wait_a_day
   end
 
@@ -18,19 +17,16 @@ class ChangeMessageTest < ApplicationSystemTestCase
     visit "/"
     open_connection
     find(".editor-event", text: "pull_request · opened").click
-    assert_preview "pull_request by ada in acme/shop"
+    assert_preview "ada opened pull request #41: Let guests check out · acme/shop"
 
     find("[aria-label='Message text']:last-child").click
-    send_keys(*[ :backspace ] * 11) # Three fields, and the text between them.
+    send_keys(*[ :backspace ] * 5) # Two fields, and the text between them.
     send_keys "New pull request: "
     click_on "Add a field to the message"
     click_on "pull_request.title"
     assert_preview "New pull request: Let guests check out"
 
-    click_on "Add a step here", match: :first
-    click_on "Only continue if"
-    click_on "+ Rule"
-    find(".menu-item", text: /\Aaction\b/).click
+    find("[aria-label=Value]").set "pull_request · opened" # The list had all kinds that people read.
     assert_only_new_pull_requests_pass
 
     click_on "Connections"
@@ -49,11 +45,11 @@ class ChangeMessageTest < ApplicationSystemTestCase
 
     @github.open_pull_request 42, "Show prices with tax", by: "cleo"
     assert_message "New pull request: Show prices with tax"
-    @github.push_to_pull_request 42, "Show prices with tax", by: "cleo"
+    @github.merge_pull_request 42, "Show prices with tax", by: "cleo"
     assert_no_other_message
 
     click_on "The wire"
-    assert_selector ".line", text: /synchronize.*Skipped/m
+    assert_selector ".line", text: /merged.*Skipped/m
     assert_selector ".line", text: /opened.*Delivered/m, count: 2 # The other one is from yesterday.
   end
 
