@@ -43,9 +43,6 @@ class ChangeTest < ActiveSupport::TestCase
       -> { @connection.update!(destination: @destination, transform: sending("A third one")) } => "changed the setup of",
       -> { @connection.pause } => "paused",
       -> { @connection.resume } => "resumed",
-      -> { @connection.update!(bundle_over: 5) } => "switched on bursts for",
-      -> { @connection.update!(bundle_over: 10, bundle_within: 300) } => "changed the bursts of",
-      -> { @connection.update!(bundle_over: nil) } => "switched off bursts for",
       -> { person.update!(password: "a long password") } => "set the password of",
       -> { person.reload.update!(password: "another long password") } => "changed the password of",
       -> { person.deactivate } => "deactivated",
@@ -59,16 +56,6 @@ class ChangeTest < ActiveSupport::TestCase
       assert_difference -> { Change.count }, 1, words, &change
       assert_equal words, Change.last.did
     end
-  end
-
-  test "the time of a burst is in the log only with bursts on" do
-    assert_equal %w[ Source Destination Message ], Change.at("connection:#{@connection.id}").sole.aspects.map(&:label)
-
-    @connection.update!(bundle_over: 5, bundle_within: 300)
-    assert_equal [ [ "Bundle a burst of", "none", "more than 5 events" ], [ "Burst within", "none", "5 minutes" ] ], read(Change.last)
-
-    @connection.update!(bundle_over: nil)
-    assert_equal [ [ "Bundle a burst of", "more than 5 events", "none" ], [ "Burst within", "5 minutes", "none" ] ], read(Change.last)
   end
 
   test "an old secret that stops with the signature check is in the same change" do

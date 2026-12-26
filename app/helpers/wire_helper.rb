@@ -174,12 +174,11 @@ module WireHelper
 
   # What a connection that does well waits for, after its state, in the few words that fit under its name.
   def brief_hold(health)
-    destination, backlog = health.connection.destination, health.backlog
+    destination = health.connection.destination
 
     case health.hold
     when :throttled then "sends again in #{span destination.next_turn_at - Time.current}"
-    when :catching_up then pace(destination)
-    when :in_line then backlog.burst_at ? safe_join([ ("in one message " if health.connection.bundles?), "at ", clock(backlog.burst_at) ]) : pace(destination)
+    when :catching_up, :in_line then pace(destination)
     end
   end
 
@@ -289,8 +288,6 @@ module WireHelper
       wait_reason(delivery)
     when :failed
       [ delivery.last_error&.delete_suffix("."), (answer_in_words(delivery.last_attempt) if delivery.last_attempt) ].compact.join(" · ").presence
-    when :delivered
-      "in one message with others" if delivery.bundle_at
     end
   end
 
@@ -303,7 +300,6 @@ module WireHelper
     when :down then safe_join [ "down since ", clock(destination.failing_since) ]
     when :throttled then safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
     when :turn then "waits its turn, #{pace(destination)}"
-    when :burst then safe_join [ "goes out at ", clock(delivery.next_attempt_at), (" with its burst" if delivery.connection.bundles?) ]
     else next_try(delivery) if delivery.last_attempt
     end
   end

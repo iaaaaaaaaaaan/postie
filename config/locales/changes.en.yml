@@ -66,8 +66,6 @@ en:
         destination_id: "Destination"
         transform: "Message"
         paused_at: "Sending"
-        bundle_over: "Bundle a burst of"
-        bundle_within: "Burst within"
       aspects:
         paused_at:
           leads: true
@@ -79,14 +77,6 @@ en:
           changed: { did: "moved", done: "Moved" }
         transform:
           changed: { did: "changed the message of", done: "Message changed" }
-        bundle_over:
-          set: { did: "switched on bursts for", done: "Bursts switched on" }
-          cleared: { did: "switched off bursts for", done: "Bursts switched off" }
-          changed: { did: "changed the bursts of", done: "Bursts changed" }
-        bundle_within:
-          set: { did: "switched on bursts for", done: "Bursts switched on" }
-          cleared: { did: "switched off bursts for", done: "Bursts switched off" }
-          changed: { did: "changed the bursts of", done: "Bursts changed" }
       no_undo:
         created: "It may have sent by now. Delete it on its page instead."
         deleted: "Its deliveries went with it."

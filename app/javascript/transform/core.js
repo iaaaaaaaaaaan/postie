@@ -155,9 +155,6 @@
     return base >= at ? `${span} ago` : `in ${span}`
   }
 
-  // What stands for the rest of a list, in a message and in a bundle.
-  const andMore = (n) => `…and ${n} more`
-
   const segments = (path) => text(path).split(".").filter((key) => key !== "")
 
   function read(value, path) {
@@ -408,7 +405,7 @@
           const written = part.parts.reduce((n, p) => n + (p.t === "text" ? p.text.length : 0), part.sep.length)
           charge(shown.length * (PART_COST * (1 + part.parts.length) + written))
           if (!shown.length) out += part.none || ""
-          else out += [ ...shown.map((one, j) => render(part.parts, write, one, rec, k, j)), ...(rest && !part.bare ? [ andMore(rest) ] : []) ].join(part.sep)
+          else out += [ ...shown.map((one, j) => render(part.parts, write, one, rec, k, j)), ...(rest && !part.bare ? [ `…and ${rest} more` ] : []) ].join(part.sep)
         }
       })
       return out
@@ -518,5 +515,5 @@
     return evalValue(v, scope, ctx)
   }
 
-  root.PostieCore = { OPS, FNS, fnOf, text, list, andMore, seconds, read, segments, testRule, validate, run, whyNothing, value }
+  root.PostieCore = { OPS, FNS, fnOf, text, list, seconds, read, segments, testRule, validate, run, whyNothing, value }
 })(globalThis)

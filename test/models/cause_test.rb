@@ -2,14 +2,12 @@ require "test_helper"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/endpoint_test_helper"
 require "test_helpers/queue_test_helper"
-require "test_helpers/slack_test_helper"
 
 class CauseTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
   include DeliveryTestHelper
   include EndpointTestHelper
   include QueueTestHelper
-  include SlackTestHelper
 
   BROKEN = posting({ path: "body.missing" })
 
@@ -287,24 +285,6 @@ class CauseTest < ActiveSupport::TestCase
     run_jobs_for 10.seconds
     assert_equal [ 2, 1, 3 ], @got
     assert_equal [ 0, 1, 2 ], times
-  end
-
-  test "the rest goes in the bundles of its connection" do
-    slack = start_slack { [ @answer, {}, [ "ok" ] ] }
-    @connection = Connection.create!(source: sources(:shop), destination: Destination::Slack.new(name: "deploys", webhook_url: "#{slack.url}/a").tap { it.save!(validate: false) },
-      transform: sending("Hello"), bundle_over: 3)
-    @answer = 404
-    20.times { sources(:shop).events.create!(body: "{}", headers: {}) }
-    run_jobs_for 1.minute
-    assert_equal 20, Delivery.failed.count
-
-    slack.messages.clear
-    @answer = 200
-    check
-    run_jobs_for 10.minutes
-
-    assert_equal 20, Delivery.delivered.count
-    assert_equal 4, slack.messages.size, "three one by one, and the others together"
   end
 
   test "to repair comes before to send again while the next try gets the same answer" do

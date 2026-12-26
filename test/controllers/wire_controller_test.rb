@@ -531,7 +531,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     {
       -> { } => [ nil, nil ],
       -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ nil, "Waiting · 2 held up to 1 a second" ],
-      -> { eng.update!(bundle_over: 3) && eng.deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) } => [ nil, "Waiting · 2 held in one message at 14:03 UTC" ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") } =>
         [ "Retrying · 2 held eng down since 09:00 UTC. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", nil ],
       -> { destination.update_columns(health: "catching_up") } => [ nil, "Catching up · 2 held up to 1 a second" ],
@@ -562,10 +561,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal "The endpoint did not answer in time. Tried 8 s ago.", rows.sole.third.first
   end
 
-  test "a line says why its event waits, and that it went out with others" do
+  test "a line says why its event waits" do
     travel_to Time.utc(2026, 12, 19, 14)
     eng = connect(@github, "eng")
-    eng.update!(bundle_over: 3)
     queued, retrying = receive_event(@github, { eng => :queued }), receive_event(@github, { eng => :retrying })
     destination = eng.destination
 
@@ -575,13 +573,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
       -> { destination.update_columns(next_turn_at: 1.second.ago) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
       -> { destination.update_columns(next_turn_at: Destination::TURN.from_now) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
-      -> { Delivery.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 3), bundle_at: Time.utc(2026, 12, 19, 14, 3)) } =>
-        [ "eng Queued goes out at 14:03 UTC with its burst", "eng Retrying goes out at 14:03 UTC with its burst" ],
       -> { destination.update_columns(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 17)) } => [ "eng Queued asked postie to wait until 14:17 UTC", "eng Retrying asked postie to wait until 14:17 UTC" ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) } => [ "eng Queued down since 09:00 UTC", "eng Retrying down since 09:00 UTC" ],
       -> { destination.update_columns(health: "catching_up", next_turn_at: 1.second.from_now) && Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
       -> { eng.pause } => [ "eng Paused", "eng Paused" ],
-      -> { Delivery.update_all(status: "delivered") } => [ "eng Delivered in one message with others", "eng Delivered in one message with others" ]
+      -> { Delivery.update_all(status: "delivered") } => [ "eng Delivered", "eng Delivered" ]
     }.each do |change, words|
       change.call
       get root_path
@@ -624,18 +620,18 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal one, three
   end
 
-  test "the wire asks the database as often for 5 connections that hold a burst as for 1" do
+  test "the wire asks the database as often for 5 connections that hold something as for 1" do
     one, five = [ 1, 4 ].map do |count|
       Array.new(count) { |number| connect(@github, "channel #{number}") }.each do |connection|
-        connection.update!(bundle_over: 3)
-        receive_event(@github, { connection => :queued }).deliveries.sole.update!(bundle_at: 1.minute.from_now)
+        connection.destination.update_columns(next_turn_at: 1.minute.from_now)
+        2.times { receive_event(@github, { connection => :queued }) }
       end
       get root_path
 
       queries_of { get root_path }
     end
 
-    assert_select ".healthy-hold", text: /in one message at/, count: 5
+    assert_select ".healthy-hold", text: /2 held/, count: 5
     assert_equal one, five
   end
 

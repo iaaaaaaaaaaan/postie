@@ -4,14 +4,14 @@
 // little, and gives hints, which are the first message of a new connection and the fields to suggest cases on.
 // A destination names the Send fields, adds formats (link, local time) and whom a message can call (`tokens` such
 // as @here, and `ids`), writes the values of an event into a text (`fill`), turns an output into the payload it posts
-// (`finalize`), and says how the editor talks about it (`words`) and shows it (`frame`). Its `bundle` makes one message
-// of a burst of events, or says why it cannot. Its name here is the kind of its Ruby class, which sends the payload.
+// (`finalize`), and says how the editor talks about it (`words`) and shows it (`frame`). With `forProgram`, no person
+// reads it, so a For each gets no limit there. Its name here is the kind of its Ruby class, which sends the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
 
-  const { text, andMore, seconds, segments, run, validate: coreValidate } = root.PostieCore
-  const RichText = root.PostieRichText, { MOST, say, utc } = RichText
+  const { text, seconds, segments, run, validate: coreValidate } = root.PostieCore
+  const RichText = root.PostieRichText, { MOST, utc } = RichText
   const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
   const web = (url) => /^https?:\/\//i.test(url)
   const pill = (path, ...fns) => ({ path, fns })
@@ -132,6 +132,14 @@
     return start + (start.split("```").length % 2 ? "" : "```") + mentions.join("")
   }
 
+  // Slack makes several messages of a text with more than about 4,000 characters, where code and styles break, and drops the
+  // end of a very long one without a word. https://docs.slack.dev/reference/methods/chat.postMessage#truncating
+  const SLACK_LIMIT = { title: "Slack", most: 4000 }
+  function slackMessage(pieces) {
+    const string = RichText.write(pieces, SLACK)
+    return { payload: { text: string }, size: string.length }
+  }
+
   const slack = {
     title: "Slack",
     words: wordsOf("Slack"),
@@ -149,24 +157,14 @@
     helpers: slackHelpers,
     fill: (parts) => ({ parts, write: text }),
 
-    // Slack makes several messages of a text with more than about 4,000 characters, where code and styles break, and drops the
-    // end of a very long one without a word. https://docs.slack.dev/reference/methods/chat.postMessage#truncating
-    bundle: {
-      most: 4000,
-      message(pieces) {
-        const string = RichText.write(pieces, SLACK)
-        return { payload: { text: string }, size: string.length }
-      }
-    },
-
     finalize(output, nonce) {
       const pattern = new RegExp("\u0001" + nonce + ":([^\u0001\u0002]*)\u0002|[&<>\u0001\u0002]", "g")
       const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
       const string = output.text, whole = string.length <= 2 * MOST
       const out = (whole ? string : slackStart(string, nonce)).replace(pattern, (match, markup) => (markup !== undefined ? markup : escapes[match] || ""))
       if (out.trim() === "") return { error: "Slack needs text, and the text is empty." }
-      const size = whole ? out.length : Infinity, { most, message } = slack.bundle
-      return size > most ? shortened(slack.read(out), message, { title: "Slack", most }, size) : { payload: { text: out } }
+      const size = whole ? out.length : Infinity
+      return size > SLACK_LIMIT.most ? shortened(slack.read(out), slackMessage, SLACK_LIMIT, size) : { payload: { text: out } }
     },
 
     // Its markup as a reader would see it, in pieces the editor turns into elements:
@@ -226,7 +224,6 @@
         if (done.size <= most) return done
         return frame === "chat" ? shortened(pieces, message, limit, done.size) : tooLong(limit)
       },
-      bundle: { most, message },
       ...kind
     }
   }
@@ -348,7 +345,7 @@
       return parts ? { parts, write: writeJson, end: withoutNone } : { parts: typed, write: text }
     },
     starter: { format: "{body}", values: { body: pill("body") } },
-    bundle: { cannot: "No bundles here: the endpoint reads one event from each request. “Most requests a second” in the destination slows a burst down." },
+    forProgram: true,
 
     finalize: ({ body }) => (body.trim() === "" ? { error: "The body is empty." } : { payload: { body } })
   }
@@ -375,45 +372,6 @@
     return { steps: [ ...(kinds ? [ { id: "s1", type: "filter", match: "all", rules: [ { value: pill("event.kind"), op: "is one of", right: [ ...kinds ] } ] } ] : []), send ] }
   }
 
-  // ---------- bursts ----------
-
-  // A burst of events as one message: a title, and a line for each of the first events, as many as fit. In the `bundle`
-  // of a kind, `message` makes the payload of its pieces, with the size that counts against `most`.
-  //
-  // It mentions everyone whom its events mention, also where a line has no room for that, since nothing else would
-  // tell them. Those of the events that are not listed stand at the end, up to a number that fits every kind.
-  const LISTED = 10, LINE = 300, NAMED = 20
-
-  // What `deliver` sends, as one line of a bundle: its first line that says something, and whom the rest mentions.
-  function line(name, { payload, shown }) {
-    const pieces = shown || destinations[name].read(payload.text)
-    const first = RichText.trim(RichText.lines(pieces).find((one) => RichText.visible(one).trim() !== "") || [])
-    const short = RichText.plain(first).length > LINE ? RichText.shorten(first, LINE) : first
-    return [ ...short, ...RichText.mentioned(pieces, short) ]
-  }
-
-  function took(seconds) {
-    const minutes = Math.max(1, Math.round(seconds / 60))
-    if (minutes < 120) return `${minutes} min`
-    return minutes < 48 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} d`
-  }
-
-  // The one message for these lines, oldest first: its payload, and its pieces for the preview.
-  function bundle(name, all, { source, seconds }) {
-    const { heading, bundle: { most, message } } = destinations[name]
-    const title = `${all.length} events from ${RichText.cut(clean(source).replace(/\s+/g, " "), 100)} in ${took(seconds)}`
-    for (let count = Math.min(all.length, LISTED); ; count--) {
-      const listed = all.slice(0, count), rest = all.slice(count)
-      const rows = [
-        ...(heading ? [] : [ [ say(`${title}:`) ] ]),
-        ...listed.map((one) => [ say("• "), ...one ]),
-        ...(rest.length ? [ [ say(andMore(rest.length)), ...RichText.mentioned(rest.flat(), listed.flat()).slice(0, 2 * NAMED) ] ] : [])
-      ]
-      const { payload, shown, size } = message(rows.flatMap((row, k) => (k ? [ say("\n"), ...row ] : row)), heading && title)
-      if (size <= most || count === 0) return { payload, shown }
-    }
-  }
-
   // ---------- running ----------
 
   function edge(name, nonce) {
@@ -433,5 +391,5 @@
     return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut })
   }
 
-  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, line, bundle, shortPath }
+  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, shortPath }
 })(globalThis)

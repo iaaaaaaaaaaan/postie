@@ -1,10 +1,6 @@
 class Connection < ApplicationRecord
   include Deletable, History, MadeOnce, ReadsFields, Recorded
 
-  # "More than 5 within a minute" goes as one message.
-  BUNDLE_OVER = [ 3, 5, 10, 20 ]
-  BUNDLE_WITHIN = { 60 => "a minute", 300 => "5 minutes", 900 => "15 minutes" }
-
   belongs_to :source
   belongs_to :destination
   has_many :deliveries
@@ -13,12 +9,10 @@ class Connection < ApplicationRecord
   scope :paused, -> { where.not(paused_at: nil) }
 
   # A person can type a key into a message, so the log has no transform.
-  records_changes shows: %i[ source_id destination_id paused_at bundle_over bundle_within ], hides: %i[ transform ]
+  records_changes shows: %i[ source_id destination_id paused_at ], hides: %i[ transform ]
 
   validate :transform_runs, if: :destination
   validate :ends_stay
-  validates :bundle_over, inclusion: { in: BUNDLE_OVER }, allow_nil: true
-  validates :bundle_within, inclusion: { in: BUNDLE_WITHIN.keys }
 
   # What waited for the destination before goes to this one, and so does what failed there, once a person sends it again.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?
@@ -41,7 +35,7 @@ class Connection < ApplicationRecord
   # One that sends the same message, also when it is paused. One that is about to be deleted does not count, so a person
   # who deletes a connection can make it again at once.
   def twin
-    beside.where(bundle_over:, bundle_within:).find { it.transform == transform }
+    beside.find { it.transform == transform }
   end
 
   def goes_with = [ self, source, destination ]
@@ -74,8 +68,9 @@ class Connection < ApplicationRecord
     paused? ? :paused : (destination.health.to_sym unless destination.up?)
   end
 
+  # How many of its deliveries wait.
   def backlog
-    Backlog.all(deliveries)[id]
+    deliveries.pending.count
   end
 
   # Of the events that came before it, the newest that its flow does not leave out, or nil.
@@ -85,14 +80,14 @@ class Connection < ApplicationRecord
   end
 
   # Why its backlog waits, the first that holds: all of it (see #hold), then deliveries that wait for a try of their own
-  # (:retrying), then the rest of a burst or a turn (:in_line). Or nil when its deliveries go out as they come.
+  # (:retrying), then a turn (:in_line). Or nil when its deliveries go out as they come.
   def wait(backlog, retrying: 0)
     hold || (:retrying if retrying.positive?) || (:in_line if in_line?(backlog))
   end
 
-  # Whether its backlog waits for the rest of a burst, or for its turn. One alone in a line is on its way.
+  # Whether its backlog waits for its turn. One alone in a line is on its way.
   def in_line?(backlog)
-    backlog.burst_at.present? || (backlog.count > 1 && destination.next_turn_at?)
+    backlog > 1 && destination.next_turn_at?
   end
 
   # postie still takes every event, and its deliveries wait here. Neither of these two may lock this row FOR UPDATE:
@@ -114,36 +109,20 @@ class Connection < ApplicationRecord
     destination.line_up
   end
 
-  # The log knows that a connection is paused, and since when from its own line. The time of a burst says something only with
-  # bursts on.
+  # The log knows that a connection is paused, and since when from its own line.
   def setup_values
-    { **super, "paused_at" => paused? || nil, "bundle_within" => (bundle_within if bundle_over) }
+    { **super, "paused_at" => paused? || nil }
   end
 
   def side_of(name, value)
     name == "paused_at" ? Change::Side.whole(value || nil, value ? "paused" : "on") : super
   end
 
-  # To take back a pause resumes, so what waited goes out. Where the log had no time of a burst, the usual one comes back.
+  # To take back a pause resumes, so what waited goes out.
   def put_back(values)
     (values["paused_at"] ? pause : resume) if values.key?("paused_at")
     values = values.except("paused_at")
-    values["bundle_within"] ||= self.class.column_defaults["bundle_within"] if values.key?("bundle_within")
     values.empty? || super(values)
-  end
-
-  def bundles?
-    bundle_over? && Transform.bundles?(destination.kind)
-  end
-
-  # When the next message may go, if a burst is on: as many as a person wants to see one by one went out a short
-  # time ago. What comes until then goes together.
-  def next_bundle_at
-    return unless bundles?
-
-    within = bundle_within.seconds
-    deliveries.pending.where(bundle_at: Time.current..).minimum(:bundle_at) ||
-      deliveries.where(delivered_at: within.ago..).order(delivered_at: :desc).offset(bundle_over - 1).pick(:delivered_at)&.+(within)
   end
 
   private
@@ -151,8 +130,6 @@ class Connection < ApplicationRecord
       case name
       when "source_id" then Source.find_by(id: value)&.name || "a deleted source"
       when "destination_id" then Destination.find_by(id: value)&.name || "a deleted destination"
-      when "bundle_over" then "more than #{value} events"
-      when "bundle_within" then BUNDLE_WITHIN.fetch(value, "#{value} seconds")
       else super
       end
     end

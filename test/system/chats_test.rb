@@ -2,7 +2,7 @@ require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/editor_test_helper"
 
-# The kinds of destination that take a message: their setup, the editor with each of them, bursts and mentions.
+# The kinds of destination that take a message: their setup, the editor with each of them, and mentions.
 class ChatsTest < ApplicationSystemTestCase
   include DesignAudit
   include EditorTestHelper
@@ -54,37 +54,8 @@ class ChatsTest < ApplicationSystemTestCase
       show_pane "Output", width
       assert_text "postie cannot send mail yet."
       assert_selector ".output-subject"
-      check "Bundle a burst"
-      assert_text "Below: how that message looks."
       assert_design "mail editor #{label}, Output while mail is off"
     end
-  end
-
-  test "a burst for a chat or a mailbox is one message" do
-    record pull_request("opened", 45, "jun"), pull_request("closed", 46, "mina")
-    discord "eng"
-    Destination::Mail.create!(name: "team", address: "team@example.com")
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "eng", from: "Destination"
-    select "github", from: "Source"
-    mention "80351110224678912"
-    check "Bundle a burst"
-    assert_text "go to eng one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
-    within(".bursts") do
-      assert_selector ".output-message-body", text: /\A3 events from github in 1 min:\n• octocat pushed.*\n• jun opened pull request.*\n• mina closed pull request.*\z/
-      assert_selector ".output-mention", exact_text: "@80351110224678912", count: 3
-    end
-
-    select "team", from: "Destination"
-    within(".bursts") do
-      assert_selector ".output-subject", exact_text: "3 events from github in 1 min"
-      assert_selector ".output-message-body", text: /\A• octocat pushed.*\n• jun opened pull request.*\n• mina closed pull request.*\z/
-    end
-    click_on "Create connection"
-    assert_text "github is connected to team"
-    assert_equal 5, Connection.last.bundle_over
   end
 
   test "a person types the ID of whom a message mentions, and another kind of chat goes without" do
@@ -128,6 +99,7 @@ class ChatsTest < ApplicationSystemTestCase
     select "github", from: "Source"
     add_field "subject", "pull_request.title"
     add_field "text", "sender.login"
+    assert_equal %w[ From postie@example.com To team@example.com ], find(".output-headers").text.split
     assert_selector ".output-subject", exact_text: LONG_TITLE.squish.truncate(200, omission: "…")
     closed = /mina closed pull request #45: .* · acme\/sitemina\z/
     assert_selector ".output-message-body", text: closed

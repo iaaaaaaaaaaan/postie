@@ -946,11 +946,11 @@ export class FlowPane {
     return all.sort((a, b) => rank(a) - rank(b) || a.length - b.length)
   }
 
-  // A list pill becomes "For each item, one line" on a line of its own. A person reads the first items of a long list, and
-  // what takes no bundle has a program that reads them all.
+  // A list pill becomes "For each item, one line" on a line of its own. A person reads the first items of a long list, and a
+  // program reads them all.
   toEach(ctx) {
     const { parts, index: i } = ctx
-    parts[i] = { t: "each", list: parts[i].value, sep: "\n", ...(this.destination.bundle.cannot ? {} : { most: 10 }), parts: [ { t: "text", text: "" } ] }
+    parts[i] = { t: "each", list: parts[i].value, sep: "\n", ...(this.destination.forProgram ? {} : { most: 10 }), parts: [ { t: "text", text: "" } ] }
     const before = parts.slice(0, i).some((part) => part.t !== "text" || part.text !== "")
     if (before && parts[i - 1].t === "text" && !parts[i - 1].text.endsWith("\n")) parts[i - 1].text += "\n"
     this.editor.inputPane.expandTo(ctx.path)

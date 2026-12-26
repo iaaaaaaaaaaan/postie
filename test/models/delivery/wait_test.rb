@@ -10,14 +10,11 @@ class Delivery::WaitTest < ActiveSupport::TestCase
     @delivery = receive_event(sources(:github), { @connection => :retrying }).deliveries.sole
   end
 
-  test "a delivery waits for its next try, for the rest of its burst, or for its turn, and is on its way when none holds it" do
+  test "a delivery waits for its next try, or for its turn, and is on its way when none holds it" do
     assert_equal :retry, @delivery.wait
 
-    @delivery.update!(bundle_at: @delivery.next_attempt_at)
-    assert_equal :burst, @delivery.wait
-
     @delivery.update!(next_attempt_at: Time.current)
-    assert_nil @delivery.wait, "a burst that was made due goes now"
+    assert_nil @delivery.wait
 
     @connection.destination.update_columns(next_turn_at: 1.second.from_now)
     assert_equal :turn, @delivery.wait

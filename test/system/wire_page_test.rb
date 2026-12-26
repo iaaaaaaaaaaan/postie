@@ -28,7 +28,6 @@ class WirePageTest < ApplicationSystemTestCase
       receive_event(@github, { eng => :delivered, deploys => :retrying }, name:, refused_at: 1.hour.ago, body: { action: "opened", pull_request: { title: "Retry with backoff" } }.to_json)
       receive_event(@github, { eng => :queued, deploys => :skipped }, name:)
       receive_event(sources(:shop), { ops => :failed }, body: { LONG_NAME => LONG_NAME, name: "x" * 40 }.to_json)
-      Delivery.delivered.update_all(bundle_at: Time.current)
       eng.pause
       deploys.destination.update!(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable")
       50.times { receive_event(@github, at: 1.day.ago) }

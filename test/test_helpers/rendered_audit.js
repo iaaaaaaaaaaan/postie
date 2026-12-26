@@ -130,7 +130,7 @@
   }
 
   // A field is one of a family, in a form, over the wire and in the editor, whichever browser draws it. A message is one field
-  // with its text and its pills, and a chip is none. Of a checkbox or a switch a person sees its ::before.
+  // with its text and its pills, and a chip is none. Of a checkbox a person sees its ::before.
   const paint = document.createElement("canvas").getContext("2d")
   const hex = color => Object.assign(paint, { fillStyle: color }).fillStyle
   const token = name => hex(style(document.documentElement).getPropertyValue(name))

@@ -52,7 +52,7 @@ class OpenPagesTest < ActionCable::TestCase
 
     assert_broadcasts("wire", 1) { connection.pause }
     assert_broadcasts("wire", 1) { connection.resume }
-    assert_broadcasts("wire", 1) { connection.update!(bundle_over: 3) }
+    assert_broadcasts("wire", 1) { connection.update!(transform: sending("Another push")) }
     assert_broadcasts("wire", 1) { connection.destroy! }
   end
 

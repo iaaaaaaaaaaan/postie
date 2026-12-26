@@ -8,7 +8,7 @@
     <%= render "ui/panel" do %>
       <ul class="list">
         <% @connections.each do |connection| %>
-          <% backlog = @backlogs[connection.id] %>
+          <% backlog = @backlogs.fetch(connection.id, 0) %>
           <% status = list_status(connection, backlog) %>
           <%= render "ui/list_item", id: dom_id(connection, :row), frame: connection,
                 title: link_to(connection.name, edit_connection_path(connection), data: { turbo_frame: "_top", controller: ("focus-on-connect" if turbo_frame_request? && !connection.paused?) }),

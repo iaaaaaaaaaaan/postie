@@ -16,19 +16,6 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
     end
   end
 
-  def checkbox(method, options = {}, checked_value = "1", unchecked_value = "0")
-    control_class = options[:role] == "switch" ? "switch" : "checkbox"
-
-    field(method, options, field_class: "field field-check", control_class:) do |attributes|
-      super(method, attributes, checked_value, unchecked_value)
-    end
-  end
-  alias_method :check_box, :checkbox
-
-  def switch(method, options = {}, checked_value = "1", unchecked_value = "0")
-    checkbox(method, { **options, role: "switch" }, checked_value, unchecked_value)
-  end
-
   def submit(value = nil, options = {})
     value, options = nil, value if value.is_a?(Hash)
 
@@ -38,7 +25,7 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
   private
     # An error can come in the options, for a form without a model. A field in a row of filters has label: false, and its
     # name in aria-label.
-    def field(method, options, field_class: "field", control_class: SIZES.fetch(options.fetch(:size, :md)))
+    def field(method, options)
       hint = options[:hint]
       hint_id = field_id(method, :hint) if hint
       error = options[:error] || error_for(method)
@@ -46,7 +33,7 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
 
       control = yield options.except(:label, :hint, :error, :size).merge(
         autofocus: refused? || options[:error] ? first_error?(error) : options[:autofocus],
-        class: @template.token_list(control_class, options[:class]),
+        class: @template.token_list(SIZES.fetch(options.fetch(:size, :md)), options[:class]),
         aria: {
           describedby: [ error_id, hint_id ].compact.join(" ").presence,
           invalid: (true if error)
@@ -60,7 +47,7 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
         (@template.tag.p(@template.safe_join([ @template.ui_icon(:alert), error ]), id: error_id, class: "field-error") if error)
       ].compact
 
-      parts.one? ? control : @template.tag.div(@template.safe_join(parts), class: field_class)
+      parts.one? ? control : @template.tag.div(@template.safe_join(parts), class: "field")
     end
 
     def refused?

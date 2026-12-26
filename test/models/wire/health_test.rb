@@ -23,20 +23,18 @@ class Wire::HealthTest < ActiveSupport::TestCase
   end
 
   test "the connections that need a person come first, then those that hold what came" do
-    names = %i[ quiet healthy one_on_its_way gathering in_line catching_up throttled paused retrying down failing ]
+    names = %i[ quiet healthy one_on_its_way in_line catching_up throttled paused retrying down failing ]
     all = names.index_with { connect(@github, it.to_s) }
-    all => { quiet:, healthy:, one_on_its_way:, gathering:, in_line:, catching_up:, throttled:, paused:, retrying:, down:, failing: }
-    receive_event(@github, { healthy => :delivered, one_on_its_way => :queued, gathering => :queued, paused => :retrying, retrying => :retrying, down => :queued, failing => :failed })
+    all => { quiet:, healthy:, one_on_its_way:, in_line:, catching_up:, throttled:, paused:, retrying:, down:, failing: }
+    receive_event(@github, { healthy => :delivered, one_on_its_way => :queued, paused => :retrying, retrying => :retrying, down => :queued, failing => :failed })
     2.times { receive_event(@github, { in_line => :queued }) }
     [ one_on_its_way, in_line ].each { it.destination.update_columns(next_turn_at: Time.current) }
-    gathering.update!(bundle_over: 3)
-    gathering.deliveries.update_all(bundle_at: 1.minute.from_now)
     { catching_up:, throttled:, down: }.each { |health, connection| connection.destination.update_columns(health:, next_turn_at: 1.minute.from_now) }
     [ paused, failing ].each(&:pause)
 
     assert_equal [
       [ failing, :failing, :paused ], [ down, :down, :down ], [ retrying, :retrying, nil ], [ paused, :paused, :paused ], [ throttled, :throttled, :throttled ],
-      [ catching_up, :catching_up, :catching_up ], [ gathering, :in_line, :in_line ], [ in_line, :in_line, :in_line ], [ healthy, :healthy, nil ], [ one_on_its_way, :healthy, nil ], [ quiet, :quiet, nil ]
+      [ catching_up, :catching_up, :catching_up ], [ in_line, :in_line, :in_line ], [ healthy, :healthy, nil ], [ one_on_its_way, :healthy, nil ], [ quiet, :quiet, nil ]
     ], healths.map { [ it.connection, it.state, it.hold ] }
   end
 

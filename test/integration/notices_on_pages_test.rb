@@ -71,7 +71,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/a" }) }
     assert_notice("Updated alerts.") { patch destination_path(Destination.last), params: { destination: { name: "alerts" } } }
     assert_notice("Created shop to deploys.") { post connections_path(connection: { source_id: sources(:shop).id, destination_id: @deploys.id, transform: sending("Paid").to_json }) }
-    assert_notice("Updated shop to deploys.") { patch connection_path(Connection.last), params: { connection: { bundle_over: "5", bundle_within: "60" } } }
+    assert_notice("Updated shop to deploys.") { patch connection_path(Connection.last), params: { connection: { transform: sending("Paid again").to_json } } }
 
     { @github => sources_path, @deploys => destinations_path, @connection => connections_path }.each do |thing, list|
       assert_notice("Deleting #{thing.name}.") { delete polymorphic_path(thing) }
@@ -122,7 +122,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
     assert_notice("Updated deploys.") { patch destination_path(@deploys), params: { destination: { name: "deploys" } } }
     assert_equal root_path, path
-    assert_notice("Updated github to deploys.") { patch connection_path(@connection), params: { connection: { bundle_over: "" } } }
+    assert_notice("Updated github to deploys.") { patch connection_path(@connection), params: { connection: { transform: @connection.transform.to_json } } }
     assert_equal root_path, path
 
     assert_notice("Sending 1 delivery again.") { post resends_path, params: { again: failed.first.id } }

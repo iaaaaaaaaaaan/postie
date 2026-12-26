@@ -36,10 +36,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     "waiting for another try" => [ -> { tried(1) && destination.update!(failing_since: Time.current, last_answer: "500 Internal Server Error") }, 1, "Retrying · 1 held",
       "1 waiting for another try. Last answer 500 Internal Server Error.", "Pause" ],
     "waiting for another try, next to events on their way" => [ -> { tried(2) }, 3, "Retrying · 3 held", "2 waiting for another try.", "Pause" ],
-    "in line with one that waits for another try" => [ -> { tried(1) && destination.update!(next_turn_at: Time.current) }, 12, "Retrying · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ],
-    "gathering a bundle" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 35, "Waiting · 35 held", "35 waiting, to go as one message at 14:03 UTC.", "Pause" ],
-    "gathering a bundle that has one event so far" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 1, "Waiting · 1 held", "1 waiting, to go as one message at 14:03 UTC.", "Pause" ],
-    "gathering no more since a person switched bursts off" => [ -> { deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3)) }, 2, "Waiting · 2 held", "2 waiting, to go at 14:03 UTC.", "Pause" ]
+    "in line with one that waits for another try" => [ -> { tried(1) && destination.update!(next_turn_at: Time.current) }, 12, "Retrying · 12 held", "12 waiting, sending up to 1 a second.", "Pause" ]
   }.each do |state, (change, held, label, words, button)|
     test "the list and the page of a connection say that it is #{state}, and why" do
       travel_to Time.utc(2026, 12, 19, 14)
@@ -463,23 +460,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get edit_connection_path(@connection)
 
     assert_equal JSON.generate(@connection.reload.transform), css_select("#connection_transform").sole["value"]
-  end
-
-  test "update bundles a burst, and stops to" do
-    patch connection_path(@connection), params: { connection: { bundle_over: "10", bundle_within: "300" } }
-    assert_equal [ 10, 300 ], @connection.reload.values_at(:bundle_over, :bundle_within)
-
-    get edit_connection_path(@connection)
-    assert_select "input[role=switch][checked]"
-    assert_select "#connection_bundle_over [selected]", "10"
-    assert_select "#connection_bundle_within [selected]", "5 minutes"
-
-    patch connection_path(@connection), params: { connection: { bundle_over: "" } }
-    assert_nil @connection.reload.bundle_over
-
-    get edit_connection_path(@connection)
-    assert_select "input[role=switch][checked]", false
-    assert_select "#connection_bundle_over[disabled] [selected]", "5"
   end
 
   test "destroy deletes one connection, and neither of its ends" do
