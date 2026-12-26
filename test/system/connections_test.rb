@@ -1300,6 +1300,36 @@ class ConnectionsTest < ApplicationSystemTestCase
     cdp "Emulation.setUserAgentOverride", userAgent: ""
   end
 
+  test "Output says that a call which a person types is only text, and one from the menu stands as a word of its own" do
+    record_events
+    calling, quiet = [ "@here", "Quiet" ].map.with_index(2) { |text, n| { id: "s#{n}", type: "send", fields: { text: [ { t: "text", text: } ] } } }
+    connection = connect_github({ mode: "visual", steps: [ { id: "s1", type: "route", cases: [ { id: "c1", label: "", match: "all", rules: [], steps: [ calling ] } ], otherwise: [ quiet ] } ] })
+    sign_in_as users(:one)
+    said = "@here is plain text in this message, so it notifies nobody. Insert it with @ to notify people."
+
+    visit edit_connection_path(connection)
+    assert_selector ".output-message-body", exact_text: "Quiet"
+    assert_no_selector ".output-warnings"
+
+    connection.update!(transform: sending("*", { path: "body.sender.login" }))
+    visit edit_connection_path(connection)
+    assert_events
+    all(".flow-gap").last.click
+    send_keys " @here"
+    assert_selector ".output-warnings", exact_text: said
+    send_keys "by"
+    assert_no_selector ".output-warnings"
+
+    send_keys [ command_key, "a" ], "*"
+    2.times do
+      click_on "Insert a mention"
+      find(".menu-item", text: "@here").click
+      send_keys " go"
+    end
+    assert_equal [ "*", " go ", " go" ], message_texts
+    assert_no_selector ".output-warnings"
+  end
+
   test "a key that comes while a letter of an input method is open does its work once" do
     record_events
     connection = connect_github(sending("Push by ", { path: "body.sender.login" }))

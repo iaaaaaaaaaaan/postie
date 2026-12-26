@@ -8,7 +8,7 @@ class Transform::ModelTest < ActiveSupport::TestCase
   setup do
     @vm = Quickjs::VM.new(features: [ Quickjs::POLYFILL_CRYPTO ], timeout_msec: 10_000)
     @vm.eval_code(Transform::SOURCE)
-    @vm.import(%w[ NONCE normalize compact convert nextId listed valuesIn fieldsOf ], from: Rails.root.join("app/javascript/editor/model.js").read)
+    @vm.import(%w[ NONCE normalize compact convert nextId startsWord typedCalls listed valuesIn fieldsOf ], from: Rails.root.join("app/javascript/editor/model.js").read)
     @vm.eval_code("const { destinations, deliver } = PostieEdges")
   end
 
@@ -69,6 +69,20 @@ class Transform::ModelTest < ActiveSupport::TestCase
 
     assert_equal "main", kept.call("convert(#{flow.to_json}, destinations.slack, destinations.http).flow")
     assert_nil kept.call("compact(#{flow.to_json})")
+  end
+
+  # What a value says is not in here, since the editor has only its path.
+  test "a call that a person types is only text where it is a word of the message, and not in code or in an address" do
+    calls = ->(*parts, kind: "slack") { js("typedCalls(#{parts.map { it.is_a?(String) ? { t: "text", text: it } : it }.to_json}, destinations.#{kind}.tokens)") }
+    field, here = { t: "value", value: { path: "body.user", fns: [] } }, { t: "token", token: "here" }
+
+    [ "@here", "Done @here", "Done\n@here!", "(@here)", "*@here*", "_@here_", "@hereя", "It`s @here", "`a` @here" ].each { |text| assert_equal [ "@here" ], calls.(text), text }
+    [ "mina@here.example.com", "@here.example.com", "@hereby", "@here-1", "@here_team", "`@here`", "`say @here`", "```\n@here\n```", "<https://example.com|@here>" ].each { |text| assert_empty calls.(text), text }
+    assert_equal %w[ @here @channel ], calls.("@channel and ", field, " @here and @here")
+    assert_equal [ "@here" ], calls.({ t: "each", list: { path: "body.items", fns: [] }, sep: "\n", parts: [ { t: "text", text: "@here" } ] })
+    assert_empty calls.(field, "@here"), "right behind a field, it can be an address"
+    assert_empty calls.("Look ", here, " now")
+    assert_empty calls.("@here", kind: "discord")
   end
 
   test "the values of a rule read back as they are, whatever is in them" do

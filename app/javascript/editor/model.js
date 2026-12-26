@@ -105,6 +105,19 @@ function without(list, drops) {
   return kept
 }
 
+// Where a word can start: after a space, and after what opens something, such as a quote or a *.
+const WORD = `(?<=^|[\\s\\p{Ps}\\p{Pi}"'*_~:,;])`
+const said = (parts) => parts.map((part) => (part.t === "text" ? part.text : part.t === "each" ? `\n${said(part.parts)}\n` : "x")).join("")
+
+export const startsWord = (parts) => new RegExp(`${WORD}$`, "u").test(said(parts))
+
+// The calls, such as @here, that a person typed as words of a text. They are text for the other side too. In code, in an address
+// or in a longer word, nobody means one.
+export function typedCalls(parts, tokens) {
+  const string = said(parts).replace(/```[^]*?```|`[^`\n]+`/g, "x")
+  return Object.values(tokens).map(({ label }) => label).filter((label) => new RegExp(`${WORD}${label}(?![A-Za-z0-9-]|[._]\\w)`, "u").test(string))
+}
+
 // The same flow, whatever the order of its keys.
 export function sameFlow(a, b) {
   const sorted = (value) => (Array.isArray(value) ? value.map(sorted)

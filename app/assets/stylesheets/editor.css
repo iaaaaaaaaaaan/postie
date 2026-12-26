@@ -1051,6 +1051,11 @@
     font-weight: 600;
   }
 
+  .output-warnings {
+    display: grid;
+    gap: var(--gap-item);
+  }
+
   .output-message-body {
     white-space: pre-wrap;
   }
