@@ -28,19 +28,6 @@
     }
   }
 
-  .log-sort {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--gap-part);
-    min-block-size: var(--target-min);
-    color: var(--color-text);
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-
   .log-row {
     background: var(--color-raised);
 

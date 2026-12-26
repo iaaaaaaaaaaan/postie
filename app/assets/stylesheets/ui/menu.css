@@ -29,10 +29,6 @@
       inset-inline: var(--space-16);
       margin-block-start: var(--space-4);
     }
-
-    &:has(.menu-item > .icon) .menu-item > :only-child {
-      margin-inline-start: var(--space-24);
-    }
   }
 
   /* It takes no room in its line, so the words stay where they are. */
@@ -93,7 +89,7 @@
     }
 
     /* What comes of it, or what is so already, at the end of the row. */
-    & > :not(.icon) + :last-child {
+    & > * + :last-child {
       flex: none;
       margin-inline-start: auto;
       white-space: nowrap;

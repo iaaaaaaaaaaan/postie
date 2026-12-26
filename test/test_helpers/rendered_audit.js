@@ -109,10 +109,10 @@
     if (style(element).boxShadow.split(/,(?![^(]*\))/).some(lifts) && !floats(element)) fail(element, "has a shadow, and does not float over the page")
   }
 
-  // A person tells by its look what a button is for. The gallery shows the looks side by side, so there only the shape counts.
+  // A person tells by its look what a button is for.
   const placed = element => ({ element, box: element.getBoundingClientRect(), region: nearest(element, parent => floats(parent) || scrolls(parent)) })
   const buttons = visible(".button").map(element => ({ ...placed(element), size: style(element).minBlockSize }))
-  const used = selector => buttons.filter(({ element }) => element.matches(selector) && !element.closest(".gallery-section"))
+  const used = selector => buttons.filter(({ element }) => element.matches(selector))
   const between = (a, b) => ({ across: Math.max(a.left, b.left) - Math.min(a.right, b.right), down: Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom) })
   const near = (a, b) => a !== b && a.region === b.region && Object.values(between(a.box, b.box)).every(gap => gap <= BESIDE)
 
@@ -156,7 +156,7 @@
       if (!heights.some(right => Math.abs(height - right) <= 0.5)) fail(element, `is a field ${height}px high, and a field is ${heights.join(" or ")}px`)
     }
 
-    const off = element.matches(":disabled"), wrong = !off && element.matches("[aria-invalid=true], :has(> [aria-invalid=true])")
+    const off = element.matches(":disabled"), wrong = !off && element.matches("[aria-invalid=true]")
     const line = off ? "--color-border" : wrong ? "--color-danger-border" : "--color-border-control"
     if (look.borderTopWidth !== "1px" || hex(look.borderTopColor) !== token(line)) fail(element, `is a field with a line of ${look.borderTopWidth} in ${hex(look.borderTopColor)}, and not of 1px in ${line}`)
     if (wrong && !look.boxShadow.endsWith("0px 0px 0px 1px inset")) fail(element, "is a wrong field without a line of double width, so only a color says it")

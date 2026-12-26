@@ -73,8 +73,7 @@
     }
 
     /* Its line is twice as wide, so what is wrong does not rest on a color alone. */
-    &[aria-invalid="true"],
-    &:has(> [aria-invalid="true"]) {
+    &[aria-invalid="true"] {
       border-color: var(--color-danger-border);
       box-shadow: inset 0 0 0 1px var(--color-danger-border);
     }
@@ -194,10 +193,6 @@
     cursor: pointer;
   }
 
-  :is(:disabled, [readonly])::-webkit-search-cancel-button {
-    display: none;
-  }
-
   .field-check {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -245,20 +240,6 @@
     &:checked::before {
       background: var(--color-accent);
     }
-
-    &[aria-invalid="true"]::before {
-      border-color: var(--color-danger-border);
-      box-shadow: inset 0 0 0 1px var(--color-danger-border);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-    }
-
-    &:disabled::before {
-      border-color: var(--color-border);
-      background: var(--color-sunken);
-    }
   }
 
   .checkbox {
@@ -284,10 +265,6 @@
       margin-inline-start: var(--space-4);
       border-block-start: 2px solid var(--color-text);
     }
-
-    &:checked:disabled::after {
-      background: var(--color-text-muted);
-    }
   }
 
   .switch {
@@ -311,10 +288,6 @@
     &:checked::after {
       justify-self: end;
       background: var(--color-on-accent);
-    }
-
-    &:checked:disabled::after {
-      background: var(--color-text-muted);
     }
   }
 

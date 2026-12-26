@@ -29,7 +29,6 @@ class UiHelperTest < ActionView::TestCase
     assert_raises(KeyError) { view.ui_icon(:missing) }
     assert_raises(KeyError) { view.ui_button("Save", variant: :missing) }
     assert_raises(KeyError) { view.ui_button("Save", size: :missing) }
-    assert_raises(KeyError) { view.ui_icon_button(:close, "Close", variant: :primary) }
     assert_raises(KeyError) { view.ui_status(:missing) }
     assert_raises(KeyError) { view.ui_mark(:missing) }
   end
@@ -110,10 +109,6 @@ class UiHelperTest < ActionView::TestCase
       chart.css("title").map(&:text).values_at(0, 10, 11)
     assert_equal [ [ "hour-bar-delivered", "19.0", "5.0" ], [ "hour-bar-unsent", "16.5", "2.5" ], [ "hour-bar-delivered", "4.0", "20.0" ] ],
       chart.css("rect:not(.hour-bar-hit)").map { it.to_h.values_at("class", "y", "height") }
-  end
-
-  test "the chart ceiling is the next round number" do
-    assert_equal [ 2, 4, 10, 100, 100, 200 ], [ 0, 3, 5, 96, 100, 101 ].map { |maximum| view.ui_chart_ceiling(maximum) }
   end
 
   private

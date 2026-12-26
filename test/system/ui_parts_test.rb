@@ -95,9 +95,10 @@ class UiPartsTest < ApplicationSystemTestCase
     connection = connect(sources(:github))
     sign_in_as users(:one)
     visit edit_connection_path(connection)
+    assert_selector ".flow-node" # by a script
 
     find_button("Delete").send_keys :escape, :tab
-    assert_selector "#pause-hint"
+    assert_selector "#pause-hint", wait: 0 # The page reads itself again, and would show it then in any case.
 
     find_button("Pause").send_keys :escape
     assert_no_selector "#pause-hint"
