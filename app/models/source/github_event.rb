@@ -71,8 +71,8 @@ class Source::GithubEvent
       elsif thing == "tag" then "#{who} pushed the tag #{name}"
       elsif commits.empty? && fields["created"] == true then "#{who} created the branch #{name}"
       else
-        many = "#{"at least " if commits.size == MOST_COMMITS}#{commits.size} commits " if commits.many?
-        said "#{who} #{fields["forced"] == true ? "force-pushed" : "pushed"} #{many}to #{name}", Source::Kind.first_line(text("head_commit", "message"))
+        many = " #{"at least " if commits.size == MOST_COMMITS}#{commits.size} commits" if commits.many?
+        said "#{who} #{fields["forced"] == true ? "force-pushed" : "pushed"}#{many}#{" to #{name}" if name.present?}", Source::Kind.first_line(text("head_commit", "message"))
       end
     end
 

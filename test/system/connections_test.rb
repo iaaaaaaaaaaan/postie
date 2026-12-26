@@ -1853,7 +1853,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     stub_const(Source::Examples, :RECENT, 1) do
       visit edit_connection_path(connection)
-      assert_selector ".editor-event[data-event]", count: 4
+      assert_selector ".editor-event[data-event]", count: 3
       click_on "Show older"
       assert_selector ".editor-event[data-event]", count: 6
       find(".editor-event[data-event='#{oldest.id}']").click
@@ -1900,7 +1900,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_events wait: CATCH_UP
     assert_equal "Fields", page.active_element.text
     click_on "Values"
-    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left"
+    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop"
 
     empty_shop = -> { Event.delete_all; refresh; select "shop", from: "Source"; assert_text "No events yet" }
     empty_shop.call
@@ -1938,7 +1938,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "h1", text: "The first message is on its way"
     2.times { perform_enqueued_jobs }
 
-    assert_equal [ "Disk full: db-1 has 2 GB left" ], texts_sent_to(slack)
+    assert_equal [ "<#{Event.sole.url}|Disk full: db-1 has 2 GB left> · shop" ], texts_sent_to(slack)
   end
 
   test "the first message fits what the person picks while the recent events load" do
@@ -1982,9 +1982,9 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       all(".flow-gap").last.send_keys("!", :left)
       execute_script "window.release()"
-      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left!"
+      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop!"
       send_keys "?"
-      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left?!"
+      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop?!"
     end
   end
 
@@ -1997,11 +1997,11 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       execute_script "window.release(Promise.reject())"
       assert_text "postie could not load the recent events"
-      assert_selector ".flow-pill", text: "Subject"
+      assert_selector ".flow-pill", text: "event.what"
     end
 
     visit new_connection_path(source_id: sources(:shop))
-    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left"
+    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left · shop"
     select "github", from: "Source"
     assert_selector ".output-message-body", text: /\Aoctocat pushed to main/
     all(".flow-gap").last.send_keys("!")
