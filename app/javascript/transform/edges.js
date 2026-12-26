@@ -19,10 +19,6 @@
 
   // ---------- sources ----------
 
-  const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value)
-  const at = (value, ...path) => path.reduce((inner, key) => ((typeof key === "number" ? Array.isArray(inner) : isObject(inner)) ? inner[key] : undefined), value)
-  const named = (parts) => parts.filter((part) => typeof part === "string" && part).join(" · ") || null
-
   const sources = {
     github: {
       title: "GitHub",
@@ -38,88 +34,16 @@
         cases: [ "headers.x-github-event", "body.action" ]
       }
     },
-    stripe: {
-      title: "Stripe",
-      match: (input) => Boolean(input.body) && [ "event", "v2.core.event" ].includes(input.body.object),
-      describe: (input) => (typeof input.body.type === "string" && input.body.type ? input.body.type : null),
-      hints: {
-        starter: { format: "Stripe {type} · {id}", values: { type: pill("body.type"), id: pill("body.id") } },
-        cases: [ "body.type" ]
-      }
-    },
-    shopify: {
-      title: "Shopify",
-      match: (input) => typeof input.headers["x-shopify-topic"] === "string",
-      describe: (input) => {
-        const topic = input.headers["x-shopify-topic"]
-        return input.body && typeof input.body.name === "string" && input.body.name ? `${topic} · ${input.body.name}` : topic
-      },
-      hints: {
-        starter: { format: "{topic} {name} · {total} {currency}", values: { topic: pill("headers.x-shopify-topic"), name: pill("body.name"), total: pill("body.total_price"), currency: pill("body.currency") } },
-        cases: [ "headers.x-shopify-topic" ]
-      }
-    },
-    trello: {
-      title: "Trello",
-      match: ({ body }) => typeof at(body, "action", "type") === "string" && isObject(at(body, "model")),
-      describe: ({ body }) => named([ body.action.type, at(body, "action", "data", "card", "name") ]),
-      hints: {
-        starter: { format: "{who} {action} on {card}", values: { who: pill("body.action.memberCreator.fullName"), action: pill("body.action.type"), card: pill("body.action.data.card.name") } },
-        cases: [ "body.action.type" ]
-      }
-    },
-    dropbox: {
-      title: "Dropbox",
-      match: ({ body }) => Array.isArray(at(body, "list_folder", "accounts")),
-      describe: ({ body }) => `files changed for ${body.list_folder.accounts.length} ${body.list_folder.accounts.length === 1 ? "account" : "accounts"}`,
-      hints: {
-        starter: { format: "Files changed in {source}", values: { source: pill("source.name") } },
-        cases: []
-      }
-    },
-    meta: {
-      title: "Meta",
-      match: ({ body }) => typeof at(body, "object") === "string" && Array.isArray(at(body, "entry")),
-      describe: ({ body }) => named([ body.object, at(body, "entry", 0, "changes", 0, "field") ]),
-      hints: {
-        starter: { format: "{object} changed: {field}", values: { object: pill("body.object"), field: pill("body.entry.0.changes.0.field") } },
-        cases: [ "body.object", "body.entry.0.changes.0.field" ]
-      }
-    },
-    asana: {
-      title: "Asana",
-      match: ({ body }) => typeof at(body, "events", 0, "action") === "string" && isObject(at(body, "events", 0, "resource")),
-      describe: ({ body }) => named([ at(body, "events", 0, "resource", "resource_type"), body.events[0].action ]),
-      hints: {
-        starter: { format: "A {type} was {action} in Asana", values: { type: pill("body.events.0.resource.resource_type"), action: pill("body.events.0.action") } },
-        cases: [ "body.events.0.action", "body.events.0.resource.resource_type" ]
-      }
-    },
     sns: {
       title: "Amazon SNS",
       match: ({ headers }) => typeof headers["x-amz-sns-message-type"] === "string",
-      describe: ({ headers, body }) => named([ at(body, "Subject") || headers["x-amz-sns-message-type"] ]),
+      describe: ({ headers, body }) => {
+        const name = body?.Subject || headers["x-amz-sns-message-type"]
+        return typeof name === "string" ? name : null
+      },
       hints: {
         starter: { format: "{subject}: {message}", values: { subject: pill("body.Subject"), message: pill("body.Message") } },
         cases: [ "body.Subject", "body.TopicArn" ]
-      }
-    },
-    twilio: {
-      title: "Twilio",
-      match: ({ body }) => typeof at(body, "AccountSid") === "string" && [ body.MessageSid, body.CallSid ].some((sid) => typeof sid === "string"),
-      describe: ({ body }) => named([ typeof body.From === "string" ? `${body.MessageSid ? "SMS" : "Call"} from ${body.From}` : null, body.MessageStatus ]),
-      hints: {
-        starter: { format: "SMS from {from}: {text}", values: { from: pill("body.From"), text: pill("body.Body") } },
-        cases: [ "body.MessageStatus" ]
-      }
-    },
-    uptime: {
-      title: "Uptime check",
-      match: (input) => Boolean(input.body) && typeof input.body.monitor === "string" && [ "down", "up" ].includes(input.body.status),
-      describe: (input) => `${input.body.monitor} · ${input.body.status}`,
-      hints: {
-        starter: { format: "{monitor} is {status}", values: { monitor: pill("body.monitor"), status: pill("body.status") } },
-        cases: [ "body.status" ]
       }
     },
     generic: {

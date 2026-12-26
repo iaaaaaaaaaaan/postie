@@ -410,7 +410,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
   private
     # A sender that calls the sender an actor since its last events.
     def lose_sender
-      stream_to(sources(:github), :github, 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+      stream_to(sources(:github), 60, random: Random.new(1)) { |payload, n| n < 54 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
         .tap { Shape::Judge.new(sources(:github)).judge }
     end
 

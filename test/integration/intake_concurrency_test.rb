@@ -9,15 +9,15 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
   setup do
     Event.delete_all
     @source = sources(:github)
-    @source.update!(signature_check: "stripe")
-    @source.paste_signing_secret("whsec_wrong")
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("wrong")
   end
 
   teardown { [ RefusedRequest, Event, Destination, Source ].each(&:delete_all) }
 
   test "two presses at the same moment let a request in once" do
     @source.receive(signed_webhook)
-    @source.paste_signing_secret("whsec_right")
+    @source.paste_signing_secret("right")
     presses = []
 
     RefusedRequest.transaction do
@@ -36,7 +36,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
 
     Source.transaction do
       stale = Source.find(@source.id)
-      Source.find(@source.id).paste_signing_secret("whsec_right")
+      Source.find(@source.id).paste_signing_secret("right")
       refusal = Thread.new { stale.receive(signed_webhook) }
       wait_until_blocked 1
     end
@@ -46,17 +46,17 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
   end
 
   test "a person who picks another service while the first webhook comes in changes nothing" do
-    waiting = Source.create!(name: "Stripe", kind: "stripe")
+    waiting = Source.create!(name: "GitHub", kind: "github")
     change = nil
 
     Source.transaction do
       waiting.receive(waiting.sample(waiting.sender))
-      change = Thread.new { Source.find(waiting.id).change_sender("github") }
+      change = Thread.new { Source.find(waiting.id).change_sender("sns") }
       wait_until_blocked 1
     end
 
     assert_not change.value
-    assert_equal "stripe", waiting.reload.kind
+    assert_equal "github", waiting.reload.kind
   end
 
   test "a webhook does not wait for a request that postie refuses at the same moment" do
@@ -86,7 +86,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
 
   test "two first webhooks at the same moment settle on one kind, and its name" do
     Source.delete_all
-    webhooks = [ { "x-github-event" => "push" }, { "x-shopify-topic" => "orders/create" } ].map { |headers| Webhook.new(headers:, body: "{}") }
+    webhooks = [ { "x-github-event" => "push" }, { "x-amz-sns-message-type" => "Notification" } ].map { |headers| Webhook.new(headers:, body: "{}") }
 
     10.times do
       first = Source.create!(name: Source::FIRST_NAME)
@@ -142,7 +142,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     Source.transaction do
       stale = Source.find(@source.id)
       Source.find(@source.id).update!(signature_check: nil)
-      paste = Thread.new { stale.paste_signing_secret("whsec_late") }
+      paste = Thread.new { stale.paste_signing_secret("late") }
       wait_until_blocked 1
     end
 
@@ -152,8 +152,8 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
 
   private
     def signed_webhook
-      signature = Source::Kind.find("stripe").signature.write("{}", secret: "whsec_right")
+      signature = Source::Kind.find("github").signature.write("{}", secret: "right")
 
-      Webhook.new(headers: { "stripe-signature" => signature }, body: "{}")
+      Webhook.new(headers: { "x-hub-signature-256" => signature }, body: "{}")
     end
 end

@@ -32,16 +32,16 @@ class Webhook::Paste
   # What curl would send, but HooksController never keeps.
   SKIPPED_HEADERS = %w[ authorization proxy-authorization cookie ]
 
-  def self.read(text, url:)
-    new(text, url).read
+  def self.read(text)
+    new(text).read
   end
 
-  def initialize(text, url)
+  def initialize(text)
     # A form sends each line break as two characters. A prompt can come along with a command.
-    @text, @url = text.to_s.delete_prefix("\uFEFF").gsub("\r\n", "\n").strip.sub(/\A[$%>][ \t]+(?=curl\b)/, ""), url
+    @text = text.to_s.delete_prefix("\uFEFF").gsub("\r\n", "\n").strip.sub(/\A[$%>][ \t]+(?=curl\b)/, "")
   end
 
-  # A Webhook as the sender would send it to url, or a Webhook::Unreadable with the reason why there is none.
+  # A Webhook as the sender would send it, or a Webhook::Unreadable with the reason why there is none.
   def read
     if @text.empty?
       unreadable "Paste a JSON body or a curl command first."
@@ -61,7 +61,7 @@ class Webhook::Paste
   private
     def webhook(body:, headers:, request_method: "POST", query: "")
       Webhook.new(
-        request_method:, url: [ @url, query.presence ].compact.join("?"), query_string: query,
+        request_method:, query_string: query,
         headers: { **headers, "content-length" => body.bytesize.to_s }, body:
       )
     end

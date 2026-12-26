@@ -13,7 +13,7 @@ class ShapeConcurrencyTest < ActiveSupport::TestCase
     @source = sources(:github)
     @slack = start_slack
     @connection = travel_to(1.week.ago) { connect(@source, "#{@slack.url}/services/deploys", transform: sending("By ", { path: "body.sender.login" })) }
-    stream_to(@source, :github, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
+    stream_to(@source, 100, random: Random.new(1)) { |payload, n| n < 95 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
   end
 
   teardown { [ Attempt, Delivery, Event, Connection, Source ].each(&:delete_all) }

@@ -7,7 +7,7 @@ class Sources::SignatureChecksControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update takes only a check that postie knows, and no secret" do
-    patch source_signature_check_path(@source), params: { source: { signature_check: "uptime" } }
+    patch source_signature_check_path(@source), params: { source: { signature_check: "sns" } }
     assert_response :unprocessable_content
     assert_nil @source.reload.signature_check
 

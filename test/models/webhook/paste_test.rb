@@ -8,7 +8,6 @@ class Webhook::PasteTest < ActiveSupport::TestCase
     webhook = read(%(  {"action": "opened", "number": 7}\n))
 
     assert_request webhook, body: %({"action": "opened", "number": 7}), headers: { "content-type" => "application/json" }
-    assert_equal URL, webhook.url
   end
 
   test "the command that the waiting wire gives sends what it says" do
@@ -44,10 +43,10 @@ class Webhook::PasteTest < ActiveSupport::TestCase
 
   test "the query of the URL comes along, and a GET puts the data in it" do
     webhook = read(%(curl '#{URL}?verify=1#top' -d '{}'))
-    assert_equal [ "POST", "verify=1", "#{URL}?verify=1" ], [ webhook.request_method, webhook.query_string, webhook.url ]
+    assert_equal [ "POST", "verify=1" ], [ webhook.request_method, webhook.query_string ]
 
-    webhook = read(%(curl -G '#{URL}?verify=1' -d challenge=abc))
-    assert_equal [ "GET", "verify=1&challenge=abc", "" ], [ webhook.request_method, webhook.query_string, webhook.body ]
+    webhook = read(%(curl -G '#{URL}?verify=1' -d note=abc))
+    assert_equal [ "GET", "verify=1&note=abc", "" ], [ webhook.request_method, webhook.query_string, webhook.body ]
   end
 
   test "headers that postie never keeps stay out, and a header can be sent empty or left out" do
@@ -103,7 +102,7 @@ class Webhook::PasteTest < ActiveSupport::TestCase
 
   private
     def read(text)
-      Webhook::Paste.read(text, url: URL)
+      Webhook::Paste.read(text)
     end
 
     def assert_request(webhook, body:, headers:)

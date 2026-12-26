@@ -9,9 +9,6 @@
   <div class="beacon-ways">
     <%= render "ui/code_block", title: "URL", code: url %>
     <p><%= kind&.setup || "In the settings of the service, look for webhooks, and paste this URL there." %></p>
-    <% if kind&.handshake&.verify_token? %>
-      <%= render "ui/code_block", title: "Verify token", code: source.verify_token %>
-    <% end %>
     <% if url_check = source.standing_url_check %>
       <%= render "ui/alert", title: "#{url_check.sender.title} checked this URL #{ago url_check.created_at}.", body: url_check.note, tone: url_check.passed? ? :success : :warning %>
     <% end %>
@@ -21,14 +18,10 @@
   </div>
   <p>The webhook shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
 
-  <% if source.admits == :nothing %>
-    <%= render "ui/alert", title: "postie refuses every webhook until the signature check has a secret, also a sample and a paste.", body: source.checker.secret_advice, tone: :warning %>
-  <% else %>
-    <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
-    <%= another_event_control source %>
-    <div id="<%= dom_id source, :paste %>" class="paste"><%= render "sources/pastes/form", source: %></div>
-  <% end %>
-  <% if source.admits == :anything %>
+  <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
+  <%= another_event_control source %>
+  <div id="<%= dom_id source, :paste %>" class="paste"><%= render "sources/pastes/form", source: %></div>
+  <% unless source.checker %>
     <div class="beacon-ways">
       <%= render "ui/code_block", title: "Or try it from a terminal", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
     </div>

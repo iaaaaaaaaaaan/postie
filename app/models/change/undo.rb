@@ -49,7 +49,6 @@ class Change::Undo
       aspects.filter_map { no_undo(it.name) }.first ||
         if lost&.was&.secret? then "postie never keeps a secret, so it cannot put the old one back (#{lost.label})."
         elsif lost then "postie did not keep the old one, because it is long or can have a key in it (#{lost.label})."
-        elsif values.empty? then "postie does not take a secret away (#{aspects.first.label})."
         end
     end
 
@@ -80,16 +79,9 @@ class Change::Undo
 
     def put_back(subject)
       return keep(subject) if change.deleted?
-
-      before = subject.setup_values
       return words_of(subject.errors) unless subject.put_back(values)
 
-      now = subject.reload.setup_values
-      other = (before.keys | now.keys).find { |name| before[name] != now[name] && aspects.none? { it.name == name } }
-
-      if other then "It would also undo a later change (#{subject.label_for(other)})."
-      elsif !all_at?(:was, subject, now) then "postie could not put all of it back."
-      end
+      "postie could not put all of it back." unless all_at?(:was, subject, subject.reload.setup_values)
     rescue ActiveRecord::RecordInvalid => invalid
       words_of(invalid.record.errors)
     end

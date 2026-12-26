@@ -24,9 +24,9 @@ class Source < ApplicationRecord
   end
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
-  before_save :replace_signing_secret, if: -> { signature_check_changed? && !signing_secret_changed? }
+  before_save :replace_signing_secret, if: :signature_check_changed?
   after_destroy_commit -> { Cause.settle } # its deliveries are gone
-  after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
+  after_update :recheck_refused_requests, if: :saved_change_to_signing_secret?
 
   def goes_along
     connections.includes(:source, :destination)
@@ -89,15 +89,6 @@ class Source < ApplicationRecord
     Kind.find(signature_check)
   end
 
-  # What gets in: :anything without a signature check, only what is :signed with a check that has its secret, as a sample
-  # is, and :nothing before the check has a secret.
-  def admits
-    if checker.nil? then :anything
-    elsif signing_secret then :signed
-    else :nothing
-    end
-  end
-
   private
     def words_for(name, value)
       case name
@@ -109,8 +100,8 @@ class Source < ApplicationRecord
 
     # Another check has another secret, and no old one.
     def replace_signing_secret
-      self.signing_secret_made = checker.present? && !checker.makes_secret?
-      self.signing_secret = (new_signing_secret if signing_secret_made)
+      self.signing_secret_made = checker.present?
+      self.signing_secret = (new_signing_secret if checker)
       retired_credentials.secrets.each(&:destroy!)
     end
 end

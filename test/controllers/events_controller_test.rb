@@ -72,7 +72,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     at, answered_at = [ 120_000, 135_000 ].map { Time.utc(2026, 12, 11, 12, 0, 1, it) }
     {
       { query_string: "", stored_at: at, answered_at: } => "POST, no query. Stored at 12:00:01.120, then answered 202 at 12:00:01.135.",
-      { query_string: "", stored_at: at, answered_at:, answer_status: 200 } => "POST, no query. Stored at 12:00:01.120, then answered 200 at 12:00:01.135.",
       { query_string: "a=<b>" } => "POST ?a=<b>. Stored at 12:00:01.120. postie has no record of its answer.",
       { query_string: "", refused_at: at - 3600, signature_check: "generic" } => "POST, no query. Refused at 11:00:01.120, then let in and stored at 12:00:01.120. The signature matched (Shared secret).",
       { query_string: "", signature_check: "generic", old_secret_id: 1, old_url_id: 2 } => "POST, no query. Stored at 12:00:01.120. postie has no record of its answer. The signature matched (Shared secret), made with a secret that was replaced. It came by a URL that was replaced, while that one still worked."

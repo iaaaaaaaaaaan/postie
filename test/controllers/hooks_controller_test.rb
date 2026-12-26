@@ -96,45 +96,11 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_refused :bad_request, "The body is not in UTF-8.\n"
   end
 
-  test "a webhook that came before the secret is refused, and the answer says what to do" do
-    @source.update!(signature_check: "stripe")
-
-    send_webhook "{}"
-
-    assert_refused :unauthorized, "postie had no secret to check stripe-signature with. Paste the endpoint's signing secret in the signature check of this source.\n"
-  end
-
   test "a form field cannot change the method of a webhook" do
     send_webhook "_method=delete&a=1", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
 
     assert_response :accepted
     assert_equal [ "POST", { "_method" => "delete", "a" => "1" } ], Event.sole.then { [ it.request_method, it.payload ] }
-  end
-
-  test "a text message gets an empty answer, because Twilio sends any text back to the person who wrote" do
-    send_webhook "AccountSid=AC1&MessageSid=SM1&From=%2B14155550100&Body=Hello", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
-
-    assert_response :ok
-    assert_equal [ "text/xml", "<Response/>" ], [ response.media_type, response.body ]
-    assert_equal [ 200, "SMS from +14155550100", "SM1" ], Event.sole.values_at(:answer_status, :name, :sender_id)
-  end
-
-  test "Dropbox gets a 200, because it sends a webhook again after any other answer" do
-    send_webhook '{"list_folder":{"accounts":["dbid:a"]}}'
-
-    assert_reply :ok, "Accepted.\n"
-  end
-
-  test "a signature over the URL matches behind a proxy that hides the address" do
-    @source.update!(signature_check: "twilio")
-    @source.paste_signing_secret("auth token")
-    signature = OpenSSL::HMAC.base64digest("SHA1", "auth token", "http://example.com/hooks/#{@source.token}?a=1Body2")
-
-    post "http://10.0.0.7:3000#{hook_path(@source.token)}?a=1", params: +"Body=2", headers: { "X-Twilio-Signature" => signature }
-    assert_response :accepted
-
-    post "http://10.0.0.7:3000#{hook_path(@source.token)}?a=2", params: +"Body=2", headers: { "X-Twilio-Signature" => signature }
-    assert_reply :unauthorized, "The signature did not match.\n"
   end
 
   %i[ get head put patch delete options ].each do |verb|
@@ -146,32 +112,13 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "Trello's check of the URL gets a 200" do
-    @source.update!(kind: "trello")
+  test "the check of a sender gets a 200, and makes no event" do
+    @source.update!(kind: "sns")
 
-    head hook_path(@source.token)
+    send_webhook "{}", "X-Amz-Sns-Message-Type" => "UnsubscribeConfirmation"
 
-    assert_response :ok
+    assert_reply :ok, ""
     assert_empty Event.all
-  end
-
-  test "Dropbox gets its challenge back as plain text, which no browser runs" do
-    @source.update!(kind: "dropbox")
-
-    get hook_path(@source.token, challenge: "<script>alert(1)</script>")
-
-    assert_response :ok
-    assert_equal [ "<script>alert(1)</script>", "text/plain", "nosniff" ], [ response.body, response.media_type, response.headers["x-content-type-options"] ]
-  end
-
-  test "Asana gets its secret back in the header" do
-    @source.update!(kind: "asana")
-
-    send_webhook "", "X-Hook-Secret" => "b537207f"
-
-    assert_response :ok
-    assert_equal [ "", "b537207f" ], [ response.body, response.headers["x-hook-secret"] ]
-    assert_equal "b537207f", @source.reload.signing_secret
   end
 
   test "an event keeps the method and the query, and when postie stored it and answered" do

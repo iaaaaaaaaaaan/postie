@@ -22,10 +22,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     forms = css_select(".beacon-choices form").to_h { [ it.text.squish, it["action"] ] }
     assert_equal Source::Kind::ALL.map(&:title) - [ "Generic webhook" ], forms.keys - [ "Something else" ]
 
-    post forms["Stripe"]
+    post forms["GitHub"]
     follow_redirect!
-    assert_equal [ "Stripe", "stripe" ], Source.sole.then { [ it.name, it.kind ] }
-    assert_select "[role=status]", "Listening for the first webhook from Stripe"
+    assert_equal [ "GitHub", "github" ], Source.sole.then { [ it.name, it.kind ] }
+    assert_select "[role=status]", "Listening for the first webhook from GitHub"
 
     Source.delete_all
     post forms["Something else"]
@@ -59,23 +59,21 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "without an event, the wire shows the source that a person made last" do
-    newest = Source.create!(name: "jobs", kind: "stripe") # neither the first nor the last by name
+    newest = Source.create!(name: "jobs", kind: "github") # neither the first nor the last by name
 
     get root_path
 
     assert_equal hook_url(newest.token), css_select(".code-block code").first.text
   end
 
-  test "the waiting wire has the verify token of a sender that asks for one, and says when the sender checked the URL" do
-    @github.update!(kind: "meta")
-
+  test "the waiting wire says when the sender checked the URL" do
+    @github.update!(kind: "sns")
     get root_path(source_id: @github.id)
-    assert_select ".code-block", /Verify token.*#{@github.verify_token}/m
     assert_select ".beacon .alert", 0
 
-    @github.check_url
+    @github.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "{}"))
     get root_path(source_id: @github.id)
-    assert_select ".beacon .alert", /Meta checked this URL now\..*The verify token was right/m
+    assert_select ".beacon .alert", /Amazon SNS checked this URL now\..*postie did not visit AWS/m
   end
 
   test "the waiting wire says when no service can reach postie" do
@@ -98,14 +96,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon .alert", /A sample or a paste works from here, because postie signs them with the secret of the check\./
     assert_select ".beacon", { text: /terminal/, count: 0 }
     assert_select ".beacon form[action=?]", source_samples_path(@github)
-
-    @github.update!(signature_check: "shopify")
-    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
-
-    assert_select ".beacon .alert", /postie refuses every webhook until the signature check has a secret, also a sample and a paste\./
-    assert_select ".beacon", { text: /terminal/, count: 0 }
-    assert_select ".beacon form[action=?]", source_samples_path(@github), count: 0
-    assert_select ".beacon form[action=?]", source_pastes_path(@github), count: 0
+    assert_select ".beacon form[action=?]", source_pastes_path(@github)
   end
 
   test "the first event asks where it goes, and each place leads on with it" do
@@ -132,10 +123,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the first event leaves the room of the line that waited for it, whichever name it gives the source" do
-    body = JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
+    body = JSON.generate(type: "deploy.finished")
     Source.destroy_all
 
-    [ { name: Source::FIRST_NAME }, { name: "Shop orders" }, { name: "Stripe", kind: "stripe" } ].each do |attributes|
+    [ { name: Source::FIRST_NAME }, { name: "Shop orders" }, { name: "GitHub", kind: "github" } ].each do |attributes|
       [ ->(source) { source.receive(Webhook.new(body:)) }, ->(source) { source.paste(body, by: users(:one)) } ].each do |arrive|
         source = Source.create!(attributes)
         get root_path

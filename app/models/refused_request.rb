@@ -5,9 +5,6 @@ class RefusedRequest < ApplicationRecord
 
   belongs_to :source
 
-  # The URL has the token of its source.
-  encrypts :url
-
   after_create_commit -> { OpenPages.refresh(:wire) }
 
   scope :kept, -> { where(created_at: KEPT_FOR.ago..) }
@@ -24,6 +21,6 @@ class RefusedRequest < ApplicationRecord
   end
 
   def webhook
-    Webhook.new(request_method:, url:, old_url_id:, query_string:, headers:, size:, body: body&.dup&.force_encoding(Encoding::UTF_8))
+    Webhook.new(request_method:, old_url_id:, query_string:, headers:, size:, body: body&.dup&.force_encoding(Encoding::UTF_8))
   end
 end

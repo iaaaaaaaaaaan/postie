@@ -11,7 +11,7 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create sends a sample of the kind of the source" do
-    post source_samples_path(@source, kind: "stripe")
+    post source_samples_path(@source, kind: "sns")
 
     event = Event.sole
     assert_redirected_to source_path(@source)
@@ -29,13 +29,13 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
   test "create sends the sample that a person picks for a first source, and leaves what sends to the first webhook" do
     @source.update_columns(kind: nil, name: Source::FIRST_NAME)
 
-    post source_samples_path(@source, kind: "stripe")
+    post source_samples_path(@source, kind: "sns")
 
-    assert_equal "payment_intent.succeeded", Event.sole.name
+    assert_equal "Deploy finished", Event.sole.name
     assert_equal [ nil, Source::FIRST_NAME ], [ @source.reload.kind, @source.name ]
 
-    @source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
-    assert_equal [ "stripe", "Stripe" ], [ @source.reload.kind, @source.name ]
+    @source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
+    assert_equal [ "github", "GitHub" ], [ @source.reload.kind, @source.name ]
   end
 
   test "create needs a kind that postie knows" do
@@ -59,13 +59,5 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     press "Send a sample"
     assert_equal "Sent a sample. It is event #{Event.sole.id}.", flash[:notice]
-  end
-
-  test "create says why postie refused a sample" do
-    @source.update!(signature_check: "shopify")
-
-    post source_samples_path(@source)
-
-    assert_match(/\Apostie answered 401 to the sample\. postie had no secret to check x-shopify-hmac-sha256 with\. Paste /, flash[:alert])
   end
 end

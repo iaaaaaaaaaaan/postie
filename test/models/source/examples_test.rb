@@ -71,16 +71,16 @@ class Source::ExamplesTest < ActiveSupport::TestCase
     @source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
     assert_equal "github", @source.recent_kind
 
-    @source.receive(Webhook.new(body: { object: "event", type: "invoice.paid" }.to_json))
-    assert_equal "stripe", @source.recent_kind
-    @source.events.create!(headers: {}, body: { monitor: "api", status: "down", pad: "x" * Source::Examples::LARGEST }.to_json)
-    assert_equal "stripe", @source.recent_kind
+    @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: "{}"))
+    assert_equal "sns", @source.recent_kind
+    @source.events.create!(headers: { "x-github-event" => "push" }, body: { pad: "x" * Source::Examples::LARGEST }.to_json)
+    assert_equal "sns", @source.recent_kind
     @source.receive(Webhook.new(body: { hello: "postie" }.to_json))
     assert_equal "generic", @source.recent_kind
   end
 
   test "the recent kind of an event that takes more memory than a transform has is unknown" do
-    event = @source.events.create!(headers: {}, body: { object: "event", items: [ {} ] * 600_000 }.to_json)
+    event = @source.events.create!(headers: {}, body: { items: [ {} ] * 600_000 }.to_json)
 
     assert_equal [ event ], @source.examples.sole.events
     assert_nil @source.recent_kind

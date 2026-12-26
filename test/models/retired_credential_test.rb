@@ -102,30 +102,29 @@ class RetiredCredentialTest < ActiveSupport::TestCase
   end
 
   test "the sender's secret can overlap too, and the same one again changes nothing" do
-    @source.update!(signature_check: "stripe")
-    assert @source.paste_signing_secret("whsec_old", keep: 1.day)
-    assert_empty @source.retired_credentials
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("old")
 
-    assert @source.paste_signing_secret("whsec_old", keep: 1.day)
+    assert @source.paste_signing_secret("old", keep: 1.day)
     assert_empty @source.retired_credentials
 
     assert_not @source.paste_signing_secret(" ", keep: 1.day)
     assert_empty @source.retired_credentials
 
-    assert @source.reload.paste_signing_secret("whsec_new", keep: 1.day)
-    assert_equal "whsec_old", @source.retired_credentials.sole.signing_secret
+    assert @source.reload.paste_signing_secret("new", keep: 1.day)
+    assert_equal "old", @source.retired_credentials.sole.signing_secret
     assert_not @source.remake_signing_secret
   end
 
   test "a request that was refused before the secret changed can pass with the old one, until that stops" do
-    @source.update!(signature_check: "stripe")
-    @source.paste_signing_secret("whsec_wrong")
-    webhook = Webhook.new(headers: { "stripe-signature" => Source::Kind.find("stripe").signature.write("{}", secret: "whsec_right") }, body: "{}")
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("wrong")
+    webhook = Webhook.new(headers: { "x-hub-signature-256" => Source::Kind.find("github").signature.write("{}", secret: "right") }, body: "{}")
     @source.receive(webhook)
     refused = @source.refused_requests.sole
 
-    @source.paste_signing_secret("whsec_right")
-    @source.paste_signing_secret("whsec_new", keep: 1.day)
+    @source.paste_signing_secret("right")
+    @source.paste_signing_secret("new", keep: 1.day)
     assert refused.reload.passes
 
     @source.retired_credentials.sole.destroy!
@@ -133,12 +132,12 @@ class RetiredCredentialTest < ActiveSupport::TestCase
   end
 
   test "a job drops an old secret when its time is over, so that no request counts as passing with it any longer" do
-    @source.update!(signature_check: "stripe")
-    @source.paste_signing_secret("whsec_wrong")
-    @source.receive(Webhook.new(headers: { "stripe-signature" => Source::Kind.find("stripe").signature.write("{}", secret: "whsec_right") }, body: "{}"))
-    @source.paste_signing_secret("whsec_right")
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("wrong")
+    @source.receive(Webhook.new(headers: { "x-hub-signature-256" => Source::Kind.find("github").signature.write("{}", secret: "right") }, body: "{}"))
+    @source.paste_signing_secret("right")
 
-    assert_enqueued_with(job: ExpireRetiredCredentialsJob, at: 1.hour.from_now) { freeze_time { @source.paste_signing_secret("whsec_new", keep: 1.hour) } }
+    assert_enqueued_with(job: ExpireRetiredCredentialsJob, at: 1.hour.from_now) { freeze_time { @source.paste_signing_secret("new", keep: 1.hour) } }
     assert_equal 1, @source.refused_requests.passing.count
 
     travel 1.hour + 1.second

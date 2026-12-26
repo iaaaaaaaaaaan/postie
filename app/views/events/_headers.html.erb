@@ -8,7 +8,7 @@
       <% elsif event.let_in? %>
         Refused at <%= shown_time event.refused_at, :millisecond %>, then let in and stored at <%= shown_time event.created_at, :millisecond %>.
       <% elsif event.answered_at %>
-        Stored at <%= shown_time event.stored_at, :millisecond %>, then answered <%= event.answer_status %> at <%= shown_time event.answered_at, :millisecond %>.
+        Stored at <%= shown_time event.stored_at, :millisecond %>, then answered 202 at <%= shown_time event.answered_at, :millisecond %>.
       <% else %>
         Stored at <%= shown_time event.created_at, :millisecond %>. postie has no record of its answer.
       <% end %>

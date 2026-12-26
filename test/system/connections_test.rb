@@ -885,7 +885,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   end
 
   test "a person writes a rule on a kind and on a value, sees what passes it and what does not, and saves it" do
-    receive = ->(type, **object) { sources(:shop).receive Webhook.new(body: { object: "event", type:, data: { object: } }.to_json) }
+    receive = ->(type, **object) { sources(:shop).receive Webhook.new(body: { type:, data: { object: } }.to_json) }
     invoice = receive["invoice.paid"]
     large, *, charge = [ 20_000, 100, 200, 300, 400 ].map { receive["charge.succeeded", amount: it] }
     rule = { value: { path: "body.type", fns: [] }, op: "is", right: "invoice.paid" }
@@ -1865,7 +1865,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     zone = "America/Los_Angeles"
     midnight = Time.current.in_time_zone(zone).beginning_of_day
     last_year, earlier, today = [ midnight.beginning_of_year - 1.day, midnight - 3.days, midnight + 1.minute ].map do |time|
-      sources(:shop).receive(Webhook.new(body: { monitor: "billing", status: "down" }.to_json)).tap { it.update_columns(created_at: time) }
+      sources(:shop).receive(Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: { Subject: "billing is down" }.to_json)).tap { it.update_columns(created_at: time) }
     end
     browser_in zone
     emulate(scheme: "light", width: 1280, touch: false)
@@ -1877,7 +1877,7 @@ class ConnectionsTest < ApplicationSystemTestCase
       time = event.created_at.in_time_zone(zone)
       date = "%b %-d#{", %Y" if time.year != midnight.year} " if event != today
       row = find("[data-event='#{event.id}']")
-      assert_equal "billing · down ##{event.id} #{time.strftime("#{date}%H:%M")}", row.text.squish
+      assert_equal "billing is down ##{event.id} #{time.strftime("#{date}%H:%M")}", row.text.squish
       assert_equal 20, evaluate_script("arguments[0].offsetHeight", row.find(".editor-event-name")), "the name is on several lines"
     end
     assert_equal earlier.created_at.in_time_zone(zone).strftime("%A, %B %-d, %Y at %-I:%M:%S %p %Z"), find(".editor-event-meta", text: "##{earlier.id}")[:title]
@@ -1895,25 +1895,25 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".flow-pill", text: "source.name"
     assert_text "When shop receives an event"
 
-    receive_payment
+    receive_alarm
     assert_events wait: CATCH_UP
     assert_equal "Fields", page.active_element.text
     click_on "Values"
-    assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1"
+    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left"
 
     empty_shop = -> { Event.delete_all; refresh; select "shop", from: "Source"; assert_text "No events yet" }
     empty_shop.call
     click_on "Copy"
     # postie does not answer at first, as while it restarts.
     execute_script "const ask = fetch; window.fetch = async () => { window.fetch = ask; return new Response(null, { status: 503 }) }"
-    receive_payment
+    receive_alarm
     assert_events wait: CATCH_UP
     assert_equal find(".editor-event[aria-current=true]", match: :first), page.active_element
 
     empty_shop.call
     text = all(".flow-gap").last
     text.send_keys "ab", :left
-    receive_payment
+    receive_alarm
     assert_events wait: CATCH_UP
     text.send_keys "!"
     assert_equal text, page.active_element
@@ -1924,7 +1924,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     Event.delete_all
     slack = start_slack
     destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
-    receive_payment
+    receive_alarm
     sign_in_as users(:one)
 
     with_events_held do
@@ -1937,15 +1937,15 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector "h1", text: "The first message is on its way"
     2.times { perform_enqueued_jobs }
 
-    assert_equal [ "Stripe invoice.paid · evt_1" ], texts_sent_to(slack)
+    assert_equal [ "Disk full: db-1 has 2 GB left" ], texts_sent_to(slack)
   end
 
   test "the first message fits what the person picks while the recent events load" do
     Destination::Telegram.create!(name: "ops", bot_token: "1:#{"a" * 35}", chat_id: "-1")
-    payment, push = receive_payment, events(:push)
+    alarm, push = receive_alarm, events(:push)
     sign_in_as users(:one)
 
-    { { "Destination" => "ops" } => [ payment, "Stripe invoice.paid · evt_1" ], { "Source" => "github" } => [ push, "New event from *github*: <#{push.url}|View>" ],
+    { { "Destination" => "ops" } => [ alarm, "Disk full: db-1 has 2 GB left" ], { "Source" => "github" } => [ push, "New event from *github*: <#{push.url}|View>" ],
       { "Source" => "github", "Destination" => "ops" } => [ push, "New event from <b>github</b>: <a href=\"#{push.url}\">View</a>" ] }.each do |picks, (event, text)|
       with_events_held do
         visit new_connection_path(source_id: sources(:shop), destination_id: destinations(:deploys))
@@ -1973,7 +1973,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   end
 
   test "the first message keeps what the person types while the recent events load" do
-    receive_payment
+    receive_alarm
     sign_in_as users(:one)
 
     with_events_held do
@@ -1981,14 +1981,14 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       all(".flow-gap").last.send_keys("!", :left)
       execute_script "window.release()"
-      assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1!"
+      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left!"
       send_keys "?"
-      assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1?!"
+      assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left?!"
     end
   end
 
   test "the first message follows the source until the person changes it, and stays when the recent events do not load" do
-    receive_payment
+    receive_alarm
     sign_in_as users(:one)
 
     with_events_held do
@@ -1996,16 +1996,16 @@ class ConnectionsTest < ApplicationSystemTestCase
       assert_text "Loading the recent events…"
       execute_script "window.release(Promise.reject())"
       assert_text "postie could not load the recent events"
-      assert_selector ".flow-pill", text: "type"
+      assert_selector ".flow-pill", text: "Subject"
     end
 
     visit new_connection_path(source_id: sources(:shop))
-    assert_selector ".output-message-body", exact_text: "Stripe invoice.paid · evt_1"
+    assert_selector ".output-message-body", exact_text: "Disk full: db-1 has 2 GB left"
     select "github", from: "Source"
     assert_selector ".output-message-body", text: /\Apush by/
     all(".flow-gap").last.send_keys("!")
     select "shop", from: "Source"
-    assert_selector ".output-status", text: "Send · invoice.paid"
+    assert_selector ".output-status", text: "Send · Disk full"
     assert_selector ".output-message-body", text: /\A\s*by\s+in !\z/
   end
 
@@ -2111,7 +2111,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     connect_github sending("Paid")
     sources(:github).events.create!(body: "{}", headers: {}).deliveries.sole.update!(status: :delivered, delivered_at: Time.current)
     Destination::Slack.create!(name: "billing", webhook_url: "http://127.0.0.1:9/a")
-    receive_payment
+    receive_alarm
     sign_in_as users(:one)
 
     { connections_path => "New connection", root_path => "Send it somewhere" }.each do |page, button|
@@ -2262,8 +2262,8 @@ class ConnectionsTest < ApplicationSystemTestCase
       rendered_audit["failures"]
     end
 
-    def receive_payment
-      sources(:shop).receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+    def receive_alarm
+      sources(:shop).receive(Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: { Subject: "Disk full", Message: "db-1 has 2 GB left" }.to_json))
     end
 
     def change_message

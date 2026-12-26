@@ -52,7 +52,6 @@ Rails.application.routes.draw do
       resources :retired_credentials, only: :destroy
       resources :samples, only: :create
       resources :pastes, only: :create
-      resources :url_checks, only: :create
       resources :refused_requests, only: %i[ index show ]
       resource :admission, only: :create
       resources :events, only: :index

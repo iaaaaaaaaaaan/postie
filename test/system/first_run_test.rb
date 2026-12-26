@@ -18,11 +18,11 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     test "the scene of a first run holds its place from the first webhook to the first message, also through one that did not arrive, at #{width}px" do
       cdp "Emulation.setDeviceMetricsOverride", width:, height:, deviceScaleFactor: 1, mobile: width < 500
       sign_in_as users(:one)
-      click_on "Stripe"
+      click_on "GitHub"
       assert_selector "h1", text: "Send a webhook here"
       places = places_of_scene
 
-      Source.sole.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+      Source.sole.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
       assert_step "Where should it go?", places
       page.refresh
       assert_step "Where should it go?", places
@@ -55,13 +55,13 @@ class FirstRunSystemTest < ApplicationSystemTestCase
   end
 
   test "the next step of a first run shows from its top, with the keyboard, to a person who was further down in the step before" do
-    source = Source.create!(name: "Shop orders", kind: "stripe")
+    source = Source.create!(name: "Shop orders", kind: "github")
     cdp "Emulation.setDeviceMetricsOverride", width: 390, height: 664, deviceScaleFactor: 1, mobile: true
     sign_in_as users(:one)
     within(".code-block", text: "Or try it from a terminal") { click_on "Copy" }
     assert_operator page.evaluate_script("scrollY"), :>, 0
 
-    source.receive(Webhook.new(body: { id: "evt_1", object: "event", type: "invoice.paid" }.to_json))
+    source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
 
     assert_selector "h1", text: "Where should it go?", wait: 10
     assert_equal [ 0, "Where should it go?" ], page.evaluate_script("[ scrollY, document.activeElement.textContent ]")
@@ -91,11 +91,11 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
   test "a person who picked the wrong service picks another at the same URL, which Back and a reload keep, and the keyboard goes on from there" do
     sign_in_as users(:one)
-    click_on "Stripe"
+    click_on "Amazon SNS"
     assert_selector "h1", text: "Send a webhook here"
     url = find(".code-block", text: "/hooks/", match: :first).find("code").text
 
-    find("summary", text: "Not Stripe?").send_keys :enter, :tab
+    find("summary", text: "Not Amazon SNS?").send_keys :enter, :tab
     page.active_element.send_keys :enter
     assert_text "Listening for the first webhook from GitHub"
     assert_no_selector ".menu-item"
@@ -112,14 +112,14 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
     choose_again "Not GitHub?", "Something else"
     assert_selector "[role=status]", exact_text: "Listening for the first webhook"
-    choose_again "Pick the service", "Meta"
-    assert_selector ".code-block", text: "Verify token"
+    choose_again "Pick the service", "Amazon SNS"
+    assert_text "In Amazon SNS, add a subscription to the topic"
     assert_equal url, find(".code-block", text: "/hooks/", match: :first).find("code").text
-    assert_equal "Meta", Source.sole.name
+    assert_equal "Amazon SNS", Source.sole.name
   end
 
   test "a double click on another service picks it, and presses nothing that comes under the mouse" do
-    Source.create!(name: "Stripe", kind: "stripe")
+    Source.create!(name: "GitHub", kind: "github")
     sign_in_as users(:one)
     find(".beacon-waits").click
     # What comes under the mouse, wherever the service stood. Between the two presses, the page can take longer here than the
@@ -135,11 +135,11 @@ class FirstRunSystemTest < ApplicationSystemTestCase
         document.documentElement.append(button)
       }, { once: true })
     JS
-    x, y = evaluate_script("(({ x, y, width, height }) => [ x + width / 2, y + height / 2 ])(arguments[0].getBoundingClientRect())", find_button("Uptime check"))
+    x, y = evaluate_script("(({ x, y, width, height }) => [ x + width / 2, y + height / 2 ])(arguments[0].getBoundingClientRect())", find_button("Amazon SNS"))
     press = ->(count) { %w[ mousePressed mouseReleased ].each { |type| page.driver.browser.execute_cdp("Input.dispatchMouseEvent", type:, x:, y:, button: "left", clickCount: count) } }
 
     press.(1)
-    assert_text "Listening for the first webhook from Uptime check"
+    assert_text "Listening for the first webhook from Amazon SNS"
     press.(2)
     assert_equal "0", evaluate_script("sessionStorage.presses")
 
@@ -172,7 +172,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     Source.create!(name: Source::FIRST_NAME)
     sign_in_as users(:one)
 
-    2.times { paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid") }
+    2.times { paste JSON.generate(type: "deploy.finished") }
 
     assert_selector "h1", text: "Where should it go?"
     assert_equal 1, Event.count
@@ -191,7 +191,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_no_selector "#paste_text_error"
 
     find("h1", text: "Send a webhook here").click
-    paste JSON.generate(id: "evt_1", object: "event", type: "invoice.paid")
+    paste JSON.generate(type: "deploy.finished")
     assert_selector "h1", text: "Where should it go?"
     assert_equal newest, Event.sole.source
   end
@@ -206,14 +206,14 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_selector "h1", text: "What should postie listen to?"
       assert_design "first run #{label}, what sends"
 
-      source = Source.create!(name: long, kind: "meta")
-      source.check_url
+      source = Source.create!(name: long, kind: "sns")
+      source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "{}"))
       visit root_path
-      assert_selector ".beacon .alert", text: "Meta checked this URL"
+      assert_selector ".beacon .alert", text: "Amazon SNS checked this URL"
       assert_design "first run #{label}, first event"
       assert_equal 0, evaluate_script("document.getAnimations().filter(({ effect }) => effect.getTiming().duration > 0).length"), "the window asks for less motion"
       places = places_of_scene
-      find("summary", text: "Not Meta?").click
+      find("summary", text: "Not Amazon SNS?").click
       assert_design "first run #{label}, another service", within: "details[open]"
 
       event = receive_event(source, name: long)

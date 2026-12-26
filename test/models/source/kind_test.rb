@@ -12,40 +12,11 @@ class Source::KindTest < ActiveSupport::TestCase
       [ "issues", { "x-github-event" => "issues" }, { action: 1 } ],
       [ "push", { "x-github-event" => "push" }, [ "action" ] ]
     ],
-    "stripe" => [
-      [ "invoice.paid", {}, { object: "event", type: "invoice.paid" } ],
-      [ "v1.billing.meter.error_report_triggered", {}, { object: "v2.core.event", type: "v1.billing.meter.error_report_triggered" } ],
-      [ nil, {}, { object: "event" } ]
-    ],
-    "shopify" => [
-      [ "orders/create · #1003", { "x-shopify-topic" => "orders/create" }, { name: "#1003" } ],
-      [ "app/uninstalled", { "x-shopify-topic" => "app/uninstalled" }, {} ]
-    ],
-    "trello" => [
-      [ "createCard · Rotate the keys", {}, { model: {}, action: { type: "createCard", data: { card: { name: "Rotate the keys" } } } } ],
-      [ "updateBoard", {}, { model: {}, action: { type: "updateBoard", data: [] } } ]
-    ],
-    "dropbox" => [
-      [ "files changed for 1 account", {}, { list_folder: { accounts: [ "dbid:a" ] } } ],
-      [ "files changed for 2 accounts", {}, { list_folder: { accounts: [ "dbid:a", "dbid:b" ] } } ]
-    ],
-    "meta" => [
-      [ "page · feed", {}, { object: "page", entry: [ { changes: [ { field: "feed" } ] } ] } ],
-      [ "instagram", {}, { object: "instagram", entry: [ { messaging: [] } ] } ],
-      [ "page", {}, { object: "page", entry: [] } ]
-    ],
-    "asana" => [ [ "task · changed", {}, { events: [ { action: "changed", resource: { resource_type: "task" } } ] } ] ],
     "sns" => [
       [ "Deploy finished", { "x-amz-sns-message-type" => "Notification" }, { Type: "Notification", Subject: "Deploy finished" } ],
       [ "Notification", { "x-amz-sns-message-type" => "Notification" }, [ "a raw message" ] ]
     ],
-    "twilio" => [
-      [ "SMS from +14155550100", {}, { AccountSid: "AC1", MessageSid: "SM1", From: "+14155550100" } ],
-      [ "SMS from +14155550199 · delivered", {}, { AccountSid: "AC1", MessageSid: "SM1", From: "+14155550199", MessageStatus: "delivered" } ],
-      [ "Call from +14155550100", {}, { AccountSid: "AC1", CallSid: "CA1", From: "+14155550100" } ]
-    ],
-    "uptime" => [ [ "api · down", {}, { monitor: "api", status: "down" } ] ],
-    "generic" => [ [ nil, {}, { monitor: "api", status: "slow" } ], [ nil, {}, { object: "charge" } ], [ nil, {}, "event" ], [ nil, {}, nil ], [ nil, {}, { events: [], action: { type: 1 }, list_folder: [], entry: 1, AccountSid: "AC1" } ] ]
+    "generic" => [ [ nil, {}, { monitor: "api", status: "slow" } ], [ nil, {}, { object: "charge" } ], [ nil, {}, "event" ], [ nil, {}, nil ], [ nil, {}, { action: { type: 1 }, Subject: "Deploy finished" } ] ]
   }.freeze
 
   NAMES.each do |key, examples|
@@ -60,27 +31,17 @@ class Source::KindTest < ActiveSupport::TestCase
   end
 
   test "a name is one line that the database can keep" do
-    webhook = Webhook.new(headers: {}, body: { object: "event", type: "a\0\n  #{"b" * 300}", id: "evt_\0 1" }.to_json)
-    kind = Source::Kind.find("stripe")
+    webhook = Webhook.new(headers: { "x-amz-sns-message-id" => "72d3\0 1" }, body: { Subject: "a\0\n  #{"b" * 300}" }.to_json)
+    kind = Source::Kind.find("sns")
 
     assert_equal "a #{"b" * 250}...", kind.event_name(webhook)
-    assert_equal "evt_ 1", kind.sender_id(webhook)
+    assert_equal "72d3 1", kind.sender_id(webhook)
   end
 
   test "the id of the sender" do
-    {
-      "github" => [ { "x-github-delivery" => "72d3162e" }, {} ],
-      "stripe" => [ {}, { id: "72d3162e" } ],
-      "shopify" => [ { "x-shopify-webhook-id" => "72d3162e", "x-shopify-event-id" => "another" }, {} ],
-      "trello" => [ {}, { action: { id: "72d3162e" } } ],
-      "sns" => [ { "x-amz-sns-message-id" => "72d3162e" }, {} ],
-      "twilio" => [ {}, { MessageSid: "72d3162e" } ]
-    }.each do |key, (headers, payload)|
-      assert_equal "72d3162e", Source::Kind.find(key).sender_id(Webhook.new(headers:, body: payload.to_json)), key
+    { "github" => "x-github-delivery", "sns" => "x-amz-sns-message-id" }.each do |key, header|
+      assert_equal "72d3162e", Source::Kind.find(key).sender_id(Webhook.new(headers: { header => "72d3162e" }, body: "{}")), key
     end
-    assert_equal "72d3162e delivered", Source::Kind.find("twilio").sender_id(Webhook.new(body: { MessageSid: "72d3162e", MessageStatus: "delivered" }.to_json))
-    assert_nil Source::Kind.find("twilio").sender_id(Webhook.new(body: { MessageStatus: "delivered" }.to_json))
-    assert_nil Source::Kind.find("stripe").sender_id(Webhook.new(body: '{"id":1}'))
     assert_nil Source::Kind::GENERIC.sender_id(Webhook.new(body: '{"id":"1"}'))
   end
 

@@ -32,7 +32,6 @@ en:
           changed: { did: "changed the signature check of", done: "Signature check changed" }
         signing_secret:
           leads: true
-          set: { did: "saved the signing secret of", done: "Signing secret saved" }
           changed: { did: "replaced the signing secret of", done: "Signing secret replaced" }
         retired_credential:
           url:

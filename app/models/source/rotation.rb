@@ -57,7 +57,7 @@ module Source::Rotation
 
   private
     def retire(credential, keep)
-      retired_credentials.create!(works_until: keep.from_now, **credential) if keep && credential.values.all?
+      retired_credentials.create!(works_until: keep.from_now, **credential) if keep
     end
 
     def new_signing_secret

@@ -7,11 +7,7 @@
   <%= render "ui/panel" do %>
     <ul class="list">
       <% @sources.each do |source| %>
-        <% status =
-             if source.signing_secret then :signature_checked
-             elsif source.checker then :needs_secret
-             end %>
-        <%= render "ui/list_item", title: link_to(source.name, source_path(source)), subtitle: source.sender&.title || "Waits for its first webhook", status: (ui_status(status) if status) do %>
+        <%= render "ui/list_item", title: link_to(source.name, source_path(source)), subtitle: source.sender&.title || "Waits for its first webhook", status: (ui_status(:signature_checked) if source.checker) do %>
           <% if (deletion = @deletions[source]) %>
             <%= render "changes/newest", thing: source, change: deletion %>
           <% end %>

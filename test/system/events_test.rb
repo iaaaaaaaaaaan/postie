@@ -43,8 +43,8 @@ class EventsTest < ApplicationSystemTestCase
       assert_text "Here are the first 128 KB of its 296 KB."
       assert_design "event #{label}, large and without deliveries"
 
-      body = URI.encode_www_form(AccountSid: "AC1", MessageSid: "SM#{"1" * 60}", From: "+14155550100", Body: "Is my order on its way? " * 10)
-      _, repeat = Array.new(2) { event.source.receive(Webhook.new(headers: { "content-type" => "application/x-www-form-urlencoded" }, body:)) }
+      body = URI.encode_www_form(from: "+14155550100", text: "Is my order on its way? " * 10)
+      _, repeat = Array.new(2) { event.source.receive(Webhook.new(headers: { "content-type" => "application/x-www-form-urlencoded", "x-github-event" => "push", "x-github-delivery" => "72d3162e" }, body:)) }
       visit event_path(repeat)
       find("summary", text: "The body as it came").click
       assert_button "Send anyway"
