@@ -20,8 +20,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     @source.paste_signing_secret("right")
     presses = []
 
-    RefusedRequest.transaction do
-      RefusedRequest.lock.load
+    while_nobody_else_writes do
       presses = Array.new(2) { Thread.new { Source.find(@source.id).let_in_refused_requests } }
       wait_until_blocked presses.size
     end
@@ -93,23 +92,6 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
-  test "a webhook does not wait for a request that postie refuses at the same moment" do
-    refusal = nil
-
-    # The table lock stops the refusal while it holds the lock of the source.
-    RefusedRequest.transaction do
-      RefusedRequest.lease_connection.execute "LOCK TABLE refused_requests IN SHARE MODE"
-      refusal = Thread.new { Source.find(@source.id).receive(Webhook.new(body: "hello")) }
-      wait_until_blocked 1
-      receipt = Thread.new { Source.find(@source.id).then { it.receive(it.sample(it.checker)) } }
-
-      assert receipt.join(5), "the webhook waits"
-      assert_instance_of Event, receipt.value
-    end
-
-    assert_equal 400, refusal.value.status
-  end
-
   test "requests that arrive at the same moment leave no more than the limit" do
     stub_const(RefusedRequest, :KEPT, 3) do
       Array.new(6) { Thread.new { Source.find(@source.id).receive(Webhook.new(body: "hello")) } }.each(&:value)
@@ -125,8 +107,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     10.times do
       first = Source.create!(name: Source::FIRST_NAME)
       receipts = []
-      Source.transaction do
-        Source.lock("FOR NO KEY UPDATE").find(first.id)
+      while_nobody_else_writes do
         receipts = webhooks.map { |webhook| Thread.new { Source.find(first.id).receive(webhook) } }
         wait_until_blocked receipts.size
       end
@@ -142,9 +123,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     Connection.create!(source: @source, destination: Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello"))
     copies = []
 
-    # The table lock stops both before either is in the database.
-    Event.transaction do
-      Event.lease_connection.execute "LOCK TABLE events IN SHARE MODE"
+    while_nobody_else_writes do
       copies = Array.new(2) { Thread.new { Source.find(@source.id).receive(Webhook.new(headers: { "x-github-event" => "push", "x-github-delivery" => "72d3162e" }, body: "{}")) } }
       wait_until_blocked copies.size
     end
@@ -160,8 +139,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     _, repeat = Array.new(2) { @source.receive(Webhook.new(headers: { "x-github-event" => "push", "x-github-delivery" => "72d3162e" }, body: "{}")) }
     presses = []
 
-    Event.transaction do
-      Event.lock.find(repeat.id)
+    while_nobody_else_writes do
       presses = Array.new(2) { Thread.new { Event.find(repeat.id).send_anyway } }
       wait_until_blocked presses.size
     end

@@ -2,7 +2,6 @@ class Delivery < ApplicationRecord
   GIVE_UP_AFTER = 3.days
   LOST_AFTER = 5.minutes
   GAVE_UP = "postie gave up after #{GIVE_UP_AFTER.inspect}."
-  LARGE_TURN = 0x706f7374 # the lock that a large event holds while it is delivered, see LargeDeliveryJob
 
   belongs_to :event
   belongs_to :connection
@@ -12,7 +11,7 @@ class Delivery < ApplicationRecord
   # One that failed waits for a person, who sends it again or dismisses it: nobody needs it any more.
   enum :status, %w[ pending delivered skipped failed dismissed ].index_by(&:itself)
 
-  include Wired, Again
+  include Claim, Wired, Again
 
   before_create -> { self.destination_id ||= connection.destination_id }
   after_update_commit -> { LostField.learn_from(self) }, if: -> { saved_change_to_status? && fields_found? }
@@ -36,7 +35,7 @@ class Delivery < ApplicationRecord
 
     # One that is on its way right now is left to its answer.
     def make_due(deliveries, **changes)
-      where(id: deliveries.pending.lock("FOR UPDATE SKIP LOCKED").select(:id)).update_all(next_attempt_at: Time.current, **changes)
+      deliveries.pending.unclaimed.update_all(next_attempt_at: Time.current, **changes)
     end
   end
 
@@ -92,10 +91,10 @@ class Delivery < ApplicationRecord
     end
   end
 
-  # Sends it, and gives the outcome and when it went out, or nil when there was no request. The lock on its row
-  # lasts until the answer is kept. So when another job sends it, or just did, this one does nothing.
+  # Sends it, and gives the outcome and when it went out, or nil when there was no request. When another job sends it, or
+  # just did, this one does nothing.
   def deliver
-    transaction { Delivery.waiting.lock("FOR UPDATE SKIP LOCKED").find_by(id:, next_attempt_at:)&.run }
+    claim_from(Delivery.waiting.where(next_attempt_at:)) { run }
   end
 
   # After a fault of postie.
@@ -103,45 +102,54 @@ class Delivery < ApplicationRecord
     update_columns(next_attempt_at: Time.current + backoff)
   end
 
-  protected
+  private
     def run
-      return fail_for(:outage, GAVE_UP) if give_up_at.past?
-
-      sent = settle(transformed) or return
-      post(sent)
+      if give_up_at.past?
+        finish { fail_for(:outage, GAVE_UP) }
+      else
+        result = transformed
+        result.is_a?(Transform::Sent) ? post(result) : finish { end_with(result) }
+      end
     end
 
-  private
     def before_in_line
       Delivery.waiting.due.where(connection: target.connections, id: ...id)
     end
 
     def transformed
       Transform.too_large(event_bytes) || begin
-        take_large_turn if Transform.large?(event_bytes)
-        Transform.run_event(connection.transform, event, target.kind).tap { self.fields_found = it.found if event.from_sender? }
+        result = Transform.run_event(connection.transform, event, target.kind)
+        self.fields_found = result.found if event.from_sender?
+        result
       end
     end
 
-    # What there is to send. Any other result of the transform ends the delivery.
-    def settle(result)
+    # There is no message.
+    def end_with(result)
       case result
-      in Transform::Sent then result
-      in Transform::Skipped(reason:) then end_as :skipped, skip_reason: reason
-      in Transform::TooLarge(message:) then fail_for :large, message
-      in Transform::Failed(message:) then fail_for :message, message
+      when Transform::Skipped
+        end_as :skipped, skip_reason: result.reason
+      when Transform::TooLarge
+        fail_for :large, result.message
+      when Transform::Failed
+        fail_for :message, result.message
+      else
+        raise "postie cannot end a delivery with #{result.class}."
       end
     end
 
     def post(sent)
-      outcome, sent_at = send_out(sent)
-      keep outcome
+      outcome, sent_at, duration = send_out(sent)
+      transaction do
+        record(outcome, sent_at, duration)
+        finish { keep outcome }
+      end
       [ outcome, sent_at ]
     rescue Destination::Unready => error
-      fail_for :setup, error.message
+      finish { fail_for :setup, error.message }
     end
 
-    # The request itself, which it keeps as a try. Gives the outcome and when it went out.
+    # The request itself. Gives the outcome, when it went out, and how many milliseconds it took.
     def send_out(sent)
       message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
       sent_at = Time.current
@@ -149,9 +157,7 @@ class Delivery < ApplicationRecord
       outcome = target.deliver(message)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
 
-      went_to target
-      record(sent_at:, duration:, **outcome.exchange.to_h)
-      [ outcome, sent_at ]
+      [ outcome, sent_at, duration ]
     end
 
     # Its tries until now keep the place that they went to.
@@ -190,19 +196,14 @@ class Delivery < ApplicationRecord
     end
 
     # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
-    def record(**attempt)
+    def record(outcome, sent_at, duration)
       transaction(requires_new: true) do
-        attempts.create!(attempt)
+        went_to target
+        attempts.create!(sent_at:, duration:, **outcome.exchange.to_h)
         attempts.reorder(id: :desc).offset(Attempt::KEPT).delete_all
       end
     rescue => error
       logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
-    end
-
-    # A large event waits until no other is delivered, also in the line of another destination, whose job cannot know
-    # before its turn whether its event is large. The lock ends with the transaction of the delivery, whatever happens.
-    def take_large_turn
-      self.class.lease_connection.execute("SELECT pg_advisory_xact_lock(#{LARGE_TURN})")
     end
 
     # A minute first, then as long as it waited so far, up to 30 minutes.

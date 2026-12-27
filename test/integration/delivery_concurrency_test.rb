@@ -22,20 +22,35 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     Connection.destroy_all
   end
 
-  test "a job leaves a delivery that another connection holds" do
-    Delivery.transaction do
-      Delivery.lock.find(@delivery.id)
+  test "a webhook does not wait for a message that is on its way" do
+    first = start_job_without_line
+    assert @slack.messages.pop(timeout: 5), "the job sends no message"
 
-      assert start_job.join(5), "the job waits for the other connection"
-    end
+    receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
+    assert receipt.join(5), "the webhook waits"
+    @gate.close
+    first.value
+  end
 
-    assert_empty @slack.messages
-    assert @delivery.reload.pending?
+  test "a message that takes too long goes to another job, and of the first one only the try is kept" do
+    first = start_job_without_line
+    assert @slack.messages.pop(timeout: 5), "the job sends no message"
+
+    travel Delivery::Claim::CLAIMED_FOR + 1.second
+    second = start_job
+    assert @slack.messages.pop(timeout: 5), "nobody takes over"
+
+    @gate << "ok"
+    first.value
+    assert_equal [ "pending", 1 ], [ @delivery.reload.status, @delivery.attempts.size ]
+
+    @gate << "ok"
+    second.value
+    assert_equal [ "delivered", 2 ], [ @delivery.reload.status, @delivery.attempts.reload.size ]
   end
 
   test "two jobs for the same delivery at the same moment send one message" do
-    connection = Connection.create!(source: sources(:github), destination: forward(url: "#{@slack.url}/hooks"), transform: Transform.starter("http"))
-    @delivery = Delivery.create!(event: events(:push), connection:)
+    leave_line
 
     assert_one_message { DeliveryJob.perform_now(@delivery.id) }
   end
@@ -74,6 +89,7 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
         Timeout.timeout(20) do
           while Delivery.where(event: events).pending.any?
             worker.even? ? LineJob.perform_now(destination.id) : DeliveryJob.perform_now(Delivery.where(event: events).ids.sample)
+            sleep 0.01
           end
         end
       end
@@ -107,53 +123,6 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     assert_empty endpoint.requests
   end
 
-  %i[ pause resume ].each do |change|
-    test "a webhook that arrives while a person clicks #{change} gets its delivery" do
-      connection = @delivery.connection
-      connection.pause if change == :resume
-      changed = Queue.new
-
-      click = Thread.new do
-        Connection.transaction do
-          Connection.find(connection.id).public_send(change)
-          changed << true
-          @gate.pop
-        end
-      end
-      changed.pop
-
-      receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
-
-      assert receipt.join(5), "the webhook waits for the click"
-      assert_equal [ connection ], receipt.value.deliveries.map(&:connection)
-    ensure
-      @gate.close
-      click.join
-    end
-  end
-
-  test "a webhook that arrives while a user deletes a connection goes through the other connections" do
-    other = connect(sources(:github), "#{@slack.url}/services/alerts")
-    deleted = Queue.new
-
-    deletion = Thread.new do
-      Connection.transaction do
-        @delivery.connection.destroy!
-        deleted << true
-        @gate.pop
-      end
-    end
-    deleted.pop
-
-    receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
-
-    assert receipt.join(5), "the webhook waits for the deletion"
-    assert_equal [ other ], receipt.value.deliveries.map(&:connection)
-  ensure
-    @gate.close
-    deletion.join
-  end
-
   test "a message that is on its way while a person moves its connection says where it really went" do
     old, eng = destination, connect(sources(:shop), "#{@slack.url}/services/eng").destination
     old.line_up
@@ -178,27 +147,20 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     Delivery.define_singleton_method(:waiting, waiting)
   end
 
-  test "an event that expires while its message is on its way goes once the answer is there, and no webhook waits for that" do
+  test "an event that expires while its message is on its way goes at once, and the answer changes nothing" do
     old = @delivery.event
     old.update_columns(created_at: 91.days.ago)
     destination.line_up
     job = Thread.new { LineJob.perform_now(destination.id) }
     assert @slack.messages.pop(timeout: 5), "the job sends no message"
 
-    expiry = Thread.new { Event.expire }
-    wait_until_blocked(1)
-    receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
-    assert receipt.join(5), "the webhook waits for the expiry"
-    assert_equal [ @delivery.connection ], receipt.value.deliveries.map(&:connection)
-    assert Delivery.exists?(@delivery.id)
+    Event.expire
+    assert_not Event.exists?(old.id)
 
     @gate.close
-    assert_nothing_raised { [ job, expiry ].each(&:value) }
-    assert_not Event.exists?(old.id)
+    assert_nothing_raised { job.value }
     assert_empty Attempt.where(delivery_id: @delivery.id)
     assert_empty @slack.messages
-  ensure
-    receipt&.value&.destroy!
   end
 
   private
@@ -215,6 +177,18 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
       [ first, second ].each(&:value)
       assert_empty @slack.messages
       assert @delivery.reload.delivered?
+    end
+
+    # An endpoint takes messages as they come.
+    def leave_line
+      endpoint = forward(url: "#{@slack.url}/hooks")
+      connection = Connection.create!(source: sources(:github), destination: endpoint, transform: Transform.starter("http"))
+      @delivery = Delivery.create!(event: events(:push), connection:)
+    end
+
+    def start_job_without_line
+      leave_line
+      start_job
     end
 
     def start_job

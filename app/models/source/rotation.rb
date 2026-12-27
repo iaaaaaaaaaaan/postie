@@ -9,15 +9,15 @@ module Source::Rotation
 
   class_methods do
     def at(token)
-      source = find_by(token:)
-      old_url = RetiredCredential.working.find_by(token:) unless source
+      source = working.find_by(token:)
+      old_url = RetiredCredential.working.find_by(token:, source: working) unless source
 
       [ source || old_url&.source, old_url ]
     end
   end
 
   def replace_token(keep: nil)
-    with_lock("FOR NO KEY UPDATE") do
+    with_lock do
       retire({ token: }, keep)
       regenerate_token
     end
@@ -25,7 +25,7 @@ module Source::Rotation
 
   # The lock waits for a person who turns the check off.
   def paste_signing_secret(secret, keep: nil)
-    with_lock("FOR NO KEY UPDATE") do
+    with_lock do
       assign_attributes(signing_secret: secret, signing_secret_made: false)
 
       if valid?(:signing_secret)
@@ -38,7 +38,7 @@ module Source::Rotation
   end
 
   def remake_signing_secret(keep: nil)
-    with_lock("FOR NO KEY UPDATE") do
+    with_lock do
       if signing_secret_made?
         retire({ signing_secret: }, keep) unless secret_waits?
         update!(signing_secret: signer.signature.new_secret)

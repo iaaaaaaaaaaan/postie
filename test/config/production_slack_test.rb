@@ -38,15 +38,9 @@ class ProductionSlackTest < ActiveSupport::TestCase
 
   private
     def run_in_production(script)
-      output, status = boot(script, { "DATABASE_URL" => database_url })
+      output, status = boot(script, { "PRIMARY_DATABASE_URL" => "sqlite3:#{Destination.connection_db_config.database}" })
       assert status.success?, output
 
       output
-    end
-
-    def database_url
-      Destination.connection_db_config.configuration_hash => { username:, password:, host:, port:, database: }
-
-      "postgresql://#{username}:#{password}@#{host}:#{port}/#{database}"
     end
 end

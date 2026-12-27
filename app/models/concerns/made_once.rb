@@ -6,8 +6,7 @@ module MadeOnce
     return unless valid?
 
     transaction do
-      # One that comes at the same moment waits here, and then it finds this one.
-      self.class.lease_connection.execute self.class.sanitize_sql([ "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", self.class.table_name ])
+      # Two transactions never write at the same time, so one that comes at the same moment finds this one.
       twin || tap { save!(validate: false) }
     end
   end

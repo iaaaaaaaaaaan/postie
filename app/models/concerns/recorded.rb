@@ -21,8 +21,8 @@ module Recorded
 
     # This copy can be older than the row, when two people save at the same moment. The log says what was really there.
     # A row that went meanwhile cannot change any more, and goes only once.
-    before_update -> { @setup_before = row(lock: Change::LOCK).setup_values }
-    before_destroy -> { @setup_before, @goes_along = self.class.unscoped.lock(Change::LOCK).find_by(id:)&.setup_values, goes_along.to_a }
+    before_update -> { @setup_before = row(lock: true).setup_values }
+    before_destroy -> { @setup_before, @goes_along = self.class.unscoped.lock.find_by(id:)&.setup_values, goes_along.to_a }
 
     after_create -> { record_change "created", {}, row.setup_values }
     after_update -> { record_change "updated", @setup_before, row.setup_values }
@@ -86,7 +86,9 @@ module Recorded
 
   private
     # Also when this runs in the scope of a query, such as of what is due.
-    def row(lock: false) = self.class.unscoped.lock(lock).find(id)
+    def row(lock: false)
+      self.class.unscoped.lock(lock).find(id)
+    end
 
     def announce_deletion(at:)
       record_change "deleted", setup_values, {}, along: goes_along.to_a, deletes_at: at

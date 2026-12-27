@@ -6,7 +6,7 @@ class SourcesController < ApplicationController
   before_action :set_source, only: %i[ show edit update destroy ]
 
   def index
-    @sources = Source.order(:name)
+    @sources = Source.by_name
     @deletions = Change.deletions_of(@sources)
   end
 
@@ -48,7 +48,7 @@ class SourcesController < ApplicationController
 
   private
     def set_source
-      @source = Source.find(params[:id])
+      @source = Source.working.find(params[:id])
     end
 
     def source_params

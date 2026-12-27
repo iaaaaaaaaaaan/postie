@@ -19,8 +19,7 @@ class LostFieldConcurrencyTest < ActiveSupport::TestCase
   test "of two deliveries that find the same lost field at the same moment, one keeps it" do
     looks = nil
 
-    Connection.transaction do
-      Connection.lock("FOR NO KEY UPDATE").find(@connection.id)
+    while_nobody_else_writes do
       looks = @deliveries.last(2).map { |delivery| Thread.new { LostField.learn_from(Delivery.find(delivery.id)) } }
       wait_until_blocked 2
     end

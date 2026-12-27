@@ -4,7 +4,7 @@ class DestinationsController < ApplicationController
   before_action :set_destination, only: %i[ edit update destroy ]
 
   def index
-    @destinations = Destination.order(:name)
+    @destinations = Destination.by_name
     @deletions = Change.deletions_of(@destinations)
   end
 
@@ -42,7 +42,7 @@ class DestinationsController < ApplicationController
 
   private
     def set_destination
-      @destination = Destination.find(params[:id])
+      @destination = Destination.working.find(params[:id])
     end
 
     # A signed destination shows its secret first. While nothing is connected, the way goes on to what is still missing.

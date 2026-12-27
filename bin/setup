@@ -20,9 +20,6 @@ FileUtils.chdir APP_ROOT do
   #   FileUtils.cp "config/database.yml.sample", "config/database.yml"
   # end
 
-  puts "\n== Starting PostgreSQL in Docker =="
-  system! "docker compose --file compose.dev.yaml up --detach --wait"
-
   email, password = "admin@example.com", "postie-development"
   development_user_env = { "POSTIE_OWNER_EMAIL" => email, "POSTIE_OWNER_PASSWORD" => password }
 

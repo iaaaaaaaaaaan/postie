@@ -10,13 +10,23 @@ module Deletable
     def staying
       where.not(id: Change.leaving.where(subject_type: polymorphic_name).select(:subject_id))
     end
+
+    # What a deletion takes is gone for everybody when its time is over, though it takes a while until all of it is.
+    def working
+      where.not(id: Change.due.where(subject_type: polymorphic_name).select(:subject_id))
+    end
   end
 
   # Gives the change that a person takes back. A second press gives no more time.
   def delete_later
-    with_lock(Change::LOCK) do
+    with_lock do
       Change.leaving.find_by(subject: self) || announce_deletion(at: TIME_TO_TAKE_BACK.from_now)
     end
+  end
+
+  # What goes with it, and what there can be much of.
+  def belongings
+    []
   end
 
   def going?

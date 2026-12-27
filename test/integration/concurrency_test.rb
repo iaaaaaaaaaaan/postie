@@ -99,8 +99,7 @@ class ConcurrencyTest < ActionDispatch::IntegrationTest
     requests = []
 
     # Each request finds no user with the address, then waits to insert one.
-    User.transaction do
-      User.lease_connection.execute "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"
+    while_nobody_else_writes do
       requests = 2.times.map { start_scim_create "same@example.com" }
       wait_until_blocked requests.size
     end

@@ -7,8 +7,8 @@ module Delivery::Wired
 
   included do
     has_one :last_attempt, -> {
-      select("DISTINCT ON (delivery_id) id, delivery_id, sent_at, duration, response_code, left(response_body, 100) AS response_body, error")
-        .order(:delivery_id, id: :desc)
+      select(:id, :delivery_id, :sent_at, :duration, :response_code, "substr(response_body, 1, 100) AS response_body", :error)
+        .where("attempts.id = (SELECT max(id) FROM attempts tries WHERE tries.delivery_id = attempts.delivery_id)")
     }, class_name: "Attempt"
 
     scope :retrying, -> {

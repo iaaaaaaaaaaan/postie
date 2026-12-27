@@ -5,12 +5,13 @@
 module Delivery::Again
   extend ActiveSupport::Concern
 
-  # The sender sent the event again, and another copy goes through the same connection.
+  # The sender sent the event again, and another copy goes through the same connection. A CROSS JOIN keeps SQLite to this
+  # order. By itself it reads all deliveries of the connection for each of these.
   COPIES = <<~SQL
     SELECT 1 FROM events mine
-    JOIN events copies ON copies.source_id = mine.source_id AND copies.sender_id = mine.sender_id AND copies.id <> mine.id
+    CROSS JOIN events copies ON copies.source_id = mine.source_id AND copies.sender_id = mine.sender_id AND copies.id <> mine.id
       AND coalesce(copies.repeat_of_id, copies.id) = coalesce(mine.repeat_of_id, mine.id)
-    JOIN deliveries others ON others.event_id = copies.id AND others.connection_id = deliveries.connection_id
+    CROSS JOIN deliveries others ON others.event_id = copies.id AND others.connection_id = deliveries.connection_id
     WHERE mine.id = deliveries.event_id
   SQL
 
@@ -24,7 +25,9 @@ module Delivery::Again
     scope :unsettled, -> { where(status: %i[ pending failed ]) }
 
     # The last one of each connection for an event. A person sees this one, and decides on it.
-    scope :newest, -> { where.not(Delivery.from("deliveries resends").where("resends.resend_of_id = deliveries.id").arel.exists) }
+    scope :newest, -> {
+      where.not(Delivery.from("deliveries resends").where("resends.resend_of_id = deliveries.id").select("1").arel.exists)
+    }
 
     # Those whose event is there as another copy, or on its way. Of two copies that go together, the first is the one.
     scope :as_copies, ->(together = none) {
@@ -56,7 +59,8 @@ module Delivery::Again
     def send_second_time(by:)
       now = Time.current
       rows = delivered.joins(:connection).order(:event_id, :id).pluck(:id, :event_id, :connection_id, "connections.destination_id").map do |id, event_id, connection_id, destination_id|
-        { resend_of_id: id, event_id:, connection_id:, destination_id:, resent_at: now, resent_by_id: by.id, next_attempt_at: now }
+        { resend_of_id: id, event_id:, connection_id:, destination_id:, resent_at: now, resent_by_id: by.id,
+          next_attempt_at: now, give_up_at: now + Delivery::GIVE_UP_AFTER }
       end
       return 0 if rows.empty?
 
@@ -91,7 +95,7 @@ module Delivery::Again
       # The page of each event hears of it too, as of a change to one delivery.
       def change(deliveries, **changes)
         transaction do
-          changing = deliveries.lock("FOR UPDATE SKIP LOCKED").pluck(:id, :event_id).to_h
+          changing = deliveries.unclaimed.lock.pluck(:id, :event_id).to_h
 
           unscoped { where(id: changing.keys).update_all(updated_at: Time.current, **changes) }.tap do |count|
             events = changing.values.uniq.map { Event.new(id: it) }
@@ -135,22 +139,31 @@ module Delivery::Again
   # there is no message, or nil when another job has it. Only a message that arrived changes more of it than where it went. The
   # block gets the first two in the same transaction.
   def check(by:, &)
-    transaction { Delivery.unsettled.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.run_check(by, &) }
+    claim_from(Delivery.unsettled) { run_check(by, &) }
   end
 
-  protected
+  private
     def run_check(user)
       result = transformed
-      settle result if result.is_a?(Transform::Skipped)
+      finish { end_with(result) } if result.is_a?(Transform::Skipped)
       return result unless result.is_a?(Transform::Sent)
 
-      outcome, sent_at = send_out(result)
-      if outcome.is_a?(Destination::Delivered) then update!(status: :delivered, delivered_at: Time.current, last_error: nil, resent_at: sent_at, resent_by: user)
-      else update_columns(destination_id:)
+      outcome, sent_at, duration = send_out(result)
+      transaction do
+        record(outcome, sent_at, duration)
+        finish { keep_check(outcome, sent_at, user) }
+        yield outcome, sent_at
       end
-      yield outcome, sent_at
       [ outcome, sent_at ]
     rescue Destination::Unready => error
       Transform::Failed.new(message: error.message)
+    end
+
+    def keep_check(outcome, sent_at, user)
+      if outcome.is_a?(Destination::Delivered)
+        update!(status: :delivered, delivered_at: Time.current, last_error: nil, resent_at: sent_at, resent_by: user)
+      else
+        update_columns(destination_id:)
+      end
     end
 end

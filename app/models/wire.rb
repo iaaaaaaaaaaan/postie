@@ -4,8 +4,6 @@ class Wire
   LONGEST = 200
   SEARCHED = 5_000
   COUNTED = 1_000
-  # PostgreSQL refuses the pattern of a text that is several times as long.
-  LONGEST_FIND = 1_000
   RANGES = { "hour" => 1.hour, "6_hours" => 6.hours, "day" => 1.day, "week" => 7.days }
 
   attr_reader :source, :find, :range, :cause, :limit, :before
@@ -13,8 +11,8 @@ class Wire
   def self.sources
     counted = Event.where("events.source_id = sources.id").limit(COUNTED + 1).select("1")
 
-    Source.order(:name).select("sources.*", "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
-      "EXISTS (SELECT 1 FROM connections WHERE connections.source_id = sources.id) AS connected")
+    Source.by_name.select("sources.*", "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
+      "(SELECT count(*) FROM connections WHERE connections.source_id = sources.id) AS connections_count")
   end
 
   # The newest events of one source, as the wire has them.
@@ -31,7 +29,7 @@ class Wire
   def initialize(source: nil, cause: nil, find: nil, range: nil, attention: nil, choose: nil, before: nil, limit: nil, newest: nil)
     @source = source
     @cause = cause
-    @find = find.to_s.squish.first(LONGEST_FIND).presence
+    @find = find.to_s.squish.presence
     @range = range if RANGES.key?(range)
     @attention = attention.present?
     @choosing = choose.present?
@@ -97,27 +95,32 @@ class Wire
       @found ||= Wire.drawn(events.newest_first.limit(limit + 1))
     end
 
+    # While SQLite reads, no other request goes on. So each filter finds its events in an index first.
     def matching
       events = source ? source.events : Event.all
-      events = events.where(created_at: RANGES.fetch(range).ago..) if range
+      events = events.where(id: Event.where(created_at: RANGES.fetch(range).ago..).select(:id)) if range
       events = events.where(id: ...before) if before
       events = events.where(id: ..@newest) if @newest
       events = events.where(id: cause.deliveries.select(:event_id)) if cause
-      events = events.where(Delivery.in_trouble.where("deliveries.event_id = events.id").arel.exists) if attention?
+      events = events.where(id: Delivery.in_trouble.select(:event_id)) if attention?
       events
     end
 
-    # No index finds a part of a word in JSON, so a search reads only the newest events and their smaller bodies.
+    # No index finds a part of a word in JSON, so a search reads only the newest events and their smaller bodies. Ruby looks
+    # for the text, because SQLite knows upper and lower case only of the English letters.
     def search
-      text = "%#{Event.sanitize_sql_like(find)}%"
-      in_json = Wire::JsonPattern.new(find).to_s
+      @search ||= matching.where(id: ids_with_text)
+    end
 
-      searched.where(<<~SQL, text:, in_json:, described: Event::Wired::DESCRIBED)
-        events.source_id IN (SELECT id FROM sources WHERE name ILIKE :text)
-          OR events.name ILIKE :text
-          OR events.what ILIKE :text
-          OR CASE WHEN octet_length(events.body) <= :described THEN events.body ~* :in_json END
-      SQL
+    def ids_with_text
+      pattern = Wire::JsonPattern.new(find).to_regexp
+      names = Source.pluck(:id, :name).to_h
+
+      with_text = searched.described.find_each.select do |event|
+        texts = [ names[event.source_id], event.name, event.what, event.described_body ]
+        texts.compact.any? { |text| text.match?(pattern) }
+      end
+      with_text.map(&:id)
     end
 
     def searched

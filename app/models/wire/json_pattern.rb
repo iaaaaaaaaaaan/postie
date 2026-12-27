@@ -1,14 +1,15 @@
-# A pattern for PostgreSQL that finds a text in JSON, however its sender escaped it.
+# A pattern that finds a text in JSON, however its sender escaped it, and in plain text.
 class Wire::JsonPattern
-  SPACE = '([\s\u00a0\u202f]|\\\\[nrt]|\\\\u(00a0|202f|2028|3000))+'
-  I = '(i|İ|\\\\u0130)' # PostgreSQL takes the Turkish İ for an i in ILIKE, and not in a pattern
+  SPACE = '(?:[[:space:]]|\\\\[nrt]|\\\\u(?:00a0|202f|2028|3000))+'
+  I = '(?:i|İ|\\\\u0130)' # Ruby does not take the Turkish İ for an i.
 
   def initialize(text)
     @text = text
   end
 
-  def to_s
-    @text.gsub(/[^\w-]|i/i) { |sign| any_form_of(sign) }
+  def to_regexp
+    source = @text.gsub(/[^\w-]|i/i) { |sign| any_form_of(sign) }
+    Regexp.new(source, Regexp::IGNORECASE)
   end
 
   private
@@ -19,7 +20,7 @@ class Wire::JsonPattern
       when "i", "I", "İ"
         I
       else
-        "(#{forms_of(sign).uniq.join("|")})"
+        "(?:#{forms_of(sign).uniq.join("|")})"
       end
     end
 

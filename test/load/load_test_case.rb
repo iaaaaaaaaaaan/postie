@@ -2,7 +2,7 @@ require "test_helper"
 require "test_helpers/fake_endpoint"
 require "test_helpers/production_postie"
 
-# What postie promises under load, when it is killed, when a destination is slow, and when its database goes away. Each file
+# What postie promises under load, when it is killed, and when a destination is slow. Each file
 # in this folder starts a postie in production mode, with its job processes and with databases of its own, sends webhooks to
 # it, and looks at what arrives at an endpoint of the test. It prints the times, and fails when postie misses a promise.
 #
@@ -101,7 +101,7 @@ class LoadTestCase < ActiveSupport::TestCase
       assert_empty endpoint.missing(webhooks), "Did not arrive"
     end
 
-    # What was on its way when postie lost its process or its database comes once more, under the same ID, and nothing else.
+    # What was on its way when postie lost its process comes once more, under the same ID, and nothing else.
     def assert_only_repeats(on_their_way, endpoint)
       assert_empty endpoint.repeated.keys - on_their_way.map(&:number), "Came again, though the first request was over"
       endpoint.repeated.each { |number, deliveries| assert_equal deliveries.first(1) * 2, deliveries, "The IDs of message #{number}" }

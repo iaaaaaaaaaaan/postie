@@ -4,7 +4,7 @@ class Scim::BaseController < ActionController::API
   LIST_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse"
   ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error"
   MAX_COUNT = 100
-  # The OFFSET of a page is startIndex - 1, and PostgreSQL takes no OFFSET past the largest bigint, 2**63 - 1.
+  # The OFFSET of a page is startIndex - 1, and SQLite takes no OFFSET past the largest integer, 2**63 - 1.
   MAX_START_INDEX = 2**63
 
   class Error < StandardError

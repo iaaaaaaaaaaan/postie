@@ -13,8 +13,8 @@ module Event::Wired
 
     scope :described, -> { without_body("CASE WHEN octet_length(events.body) <= #{DESCRIBED} THEN events.body END AS described_body") }
     scope :shown, -> do
-      without_body "octet_length(events.body) AS body_size", "left(events.raw_body, #{RAW_SHOWN + 1}) AS raw_start",
-        "CASE WHEN octet_length(events.body) <= #{SHOWN} THEN events.body ELSE left(events.body, #{SHOWN}) END AS shown_body"
+      without_body "octet_length(events.body) AS body_size", "substr(events.raw_body, 1, #{RAW_SHOWN + 1}) AS raw_start",
+        "CASE WHEN octet_length(events.body) <= #{SHOWN} THEN events.body ELSE substr(events.body, 1, #{SHOWN}) END AS shown_body"
     end
     # The size is that of the body as it came.
     scope :without_body, ->(*columns) { select(column_names - %w[ body raw_body ], "octet_length(coalesce(events.raw_body, events.body)) AS size", *columns) }
@@ -24,7 +24,7 @@ module Event::Wired
     @summary ||= Event::Summary.new(name, has_attribute?(:described_body) ? described_body : (shown_body if body_size <= DESCRIBED))
   end
 
-  # PostgreSQL cuts after so many characters, and these can have 4 bytes each.
+  # SQLite cuts after so many characters, and these can have 4 bytes each.
   def shown_start
     shown_body.byteslice(0, SHOWN).scrub("")
   end

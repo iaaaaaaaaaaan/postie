@@ -1,106 +1,56 @@
-# PostgreSQL. Versions 9.5 and up are supported.
+# SQLite. Versions 3.8.0 and up are supported.
+#   gem install sqlite3
 #
-# Install the pg driver:
-#   gem install pg
-# On macOS with Homebrew:
-#   gem install pg -- --with-pg-config=/opt/homebrew/bin/pg_config
-# On Windows:
-#   gem install pg
-#       Choose the win32 build.
-#       Install PostgreSQL and put its /bin directory on your path.
-#
-# Configure Using Gemfile
-# gem "pg"
+#   Ensure the SQLite 3 gem is defined in your Gemfile
+#   gem "sqlite3"
 #
 default: &default
-  adapter: postgresql
-  encoding: unicode
-  # For details on connection pooling, see Rails configuration guide
-  # https://guides.rubyonrails.org/configuring.html#database-pooling
+  adapter: sqlite3
   # At least as many as Puma has threads, with its max_io_threads in config/puma.rb.
   max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3).to_i + 5 %>
+  timeout: 5000
 
-# The PostgreSQL container in compose.dev.yaml.
-local: &local
+# The answer to a webhook says that postie has it, so each commit is on the disk before.
+durable: &durable
   <<: *default
-  host: localhost
-  port: 5433
-  username: postgres
-  password: postgres
-  # libpq looks for Kerberos credentials before it connects, and on Darwin that
-  # crashes a process that Solid Queue forks. The container has no Kerberos.
-  gssencmode: disable
+  pragmas:
+    synchronous: full
 
 development:
   primary:
-    <<: *local
-    database: postie_development
-
-    # Schema search path. The server defaults to $user,public
-    #schema_search_path: myapp,sharedapp,public
-
-    # Minimum log levels, in increasing order:
-    #   debug5, debug4, debug3, debug2, debug1,
-    #   log, notice, warning, error, fatal, and panic
-    # Defaults to warning.
-    #min_messages: notice
+    <<: *durable
+    database: storage/development.sqlite3
   queue:
-    <<: *local
-    database: postie_development_queue
+    <<: *default
+    database: storage/development_queue.sqlite3
     migrations_paths: db/queue_migrate
   cable:
-    <<: *local
-    database: postie_development_cable
+    <<: *default
+    database: storage/development_cable.sqlite3
     migrations_paths: db/cable_migrate
 
 # Warning: The database defined as "test" will be erased and
 # re-generated from your development database when you run "rake".
 # Do not set this db to the same as development or production.
 test:
-  <<: *local
-  database: postie_test
+  <<: *default
+  database: storage/test.sqlite3
 
-# As with config/credentials.yml, you never want to store sensitive information,
-# like your database password, in your source code. If your source code is
-# ever seen by anyone, they now have access to your database.
-#
-# Instead, provide the password or a full connection URL as an environment
-# variable when you boot the app. For example:
-#
-#   DATABASE_URL="postgres://myuser:mypass@localhost/somedatabase"
-#
-# If the connection URL is provided in the special DATABASE_URL environment
-# variable, Rails will automatically merge its configuration values on top of
-# the values provided in this file. Alternatively, you can specify a connection
-# URL environment variable explicitly:
-#
-#   production:
-#     url: <%= ENV["MY_APP_DATABASE_URL"] %>
-#
-# Connection URLs for non-primary databases can also be configured using
-# environment variables. The variable name is formed by concatenating the
-# connection name with `_DATABASE_URL`. For example:
-#
-#   CACHE_DATABASE_URL="postgres://cacheuser:cachepass@localhost/cachedatabase"
-#
-# Read https://guides.rubyonrails.org/configuring.html#configuring-a-database
-# for a full overview on how database connection configuration can be specified.
-#
+# Store production database in the storage/ directory, which by default
+# is mounted as a persistent Docker volume in config/deploy.yml.
 production:
-  primary: &primary_production
-    <<: *default
-    database: postie_production
-    username: postie
-    password: <%= ENV["POSTIE_DATABASE_PASSWORD"] %>
+  primary:
+    <<: *durable
+    database: storage/production.sqlite3
   cache:
-    <<: *primary_production
-    database: postie_production_cache
+    <<: *default
+    database: storage/production_cache.sqlite3
     migrations_paths: db/cache_migrate
   queue:
-    <<: *primary_production
-    database: postie_production_queue
+    <<: *default
+    database: storage/production_queue.sqlite3
     migrations_paths: db/queue_migrate
   cable:
-    <<: *primary_production
-    database: postie_production_cable
+    <<: *default
+    database: storage/production_cable.sqlite3
     migrations_paths: db/cable_migrate

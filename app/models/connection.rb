@@ -8,12 +8,16 @@ class Connection < ApplicationRecord
   has_many :lost_fields, -> { order(:id) }
 
   scope :paused, -> { where.not(paused_at: nil) }
+  scope :by_name, -> {
+    eager_load(:source, :destination).order("sources.name COLLATE NOCASE", "destinations.name COLLATE NOCASE", :id)
+  }
 
   # A person can type a key into a message, so the log has no transform.
   records_changes shows: %i[ source_id destination_id paused_at ], hides: %i[ transform ]
 
   validate :transform_runs, if: :destination
   validate :ends_stay
+  validate :still_works, on: :update
 
   # Another source has other events, and another message can do without a field.
   after_update -> { lost_fields.destroy_all }, if: :saved_change_to_source_id?
@@ -45,12 +49,20 @@ class Connection < ApplicationRecord
 
   def goes_with = [ self, source, destination ]
 
+  def belongings
+    [ deliveries ]
+  end
+
   # Both ends are read after the connection, and it goes with either one, also in between.
   def self.with_ends = includes(:source, :destination).select(&:ends?)
   def ends? = source.present? && destination.present?
 
   # A connection goes with either end.
   def self.staying = super.where(source: Source.staying, destination: Destination.staying)
+
+  def self.working
+    super.where(source: Source.working, destination: Destination.working)
+  end
 
   # Reads all ids, which is one query for a whole page of changes.
   def why_not_back(name, side)
@@ -95,8 +107,8 @@ class Connection < ApplicationRecord
     backlog > 1 && destination.next_turn_at?
   end
 
-  # postie still takes every event, and its deliveries wait here. Neither of these two may lock this row FOR UPDATE:
-  # a webhook that arrives then would skip this connection. An old transform that no longer runs stops neither.
+  # postie still takes every event, and its deliveries wait here. An old transform that no longer runs stops neither this nor
+  # resume.
   def pause
     update_attribute(:paused_at, Time.current) unless paused?
   end
@@ -144,6 +156,10 @@ class Connection < ApplicationRecord
       { source_id: source, destination_id: destination }.each do |name, thing|
         errors.add(name, "is about to be deleted. Take that back first.") if thing && attribute_changed?(name.to_s) && thing.going?
       end
+    end
+
+    def still_works
+      errors.add(:base, "This connection is deleted.") unless self.class.working.lock.exists?(id)
     end
 
     # What waits now for a destination that is down has its outage, which ended when nothing waited there.

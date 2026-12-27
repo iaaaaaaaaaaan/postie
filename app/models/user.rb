@@ -17,6 +17,7 @@ class User < ApplicationRecord
   validates :deactivated_at, absence: true, if: :owner?
 
   scope :active, -> { where(deactivated_at: nil) }
+  scope :by_name, -> { order(Arel.sql("full_name COLLATE NOCASE NULLS LAST"), :email_address) }
   scope :with_password, -> { where.not(password_digest: nil) }
 
   # Everyone but the owner, which is outside SSO and SCIM, so the identity provider neither sees it nor changes it.
@@ -37,9 +38,8 @@ class User < ApplicationRecord
         linked unless linked.deactivated_at?
       elsif email_verified.to_s != "false"
         # postie takes the address from its one issuer, unless the issuer says that it has not verified it. Some identity
-        # providers send no email_verified, and some send it as a string. A first sign-in of the same subject can link the
-        # user while this lookup waits for the lock.
-        people.active.lock.find_by(email_address:, oidc_subject: nil) || people.active.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
+        # providers send no email_verified, and some send it as a string.
+        people.active.lock.find_by(email_address:, oidc_subject: nil)
       end
 
       user&.tap { Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil, **{ full_name: }.compact_blank) } }

@@ -10,6 +10,7 @@ class Change::Undo
     if change.undone_by then "It is undone already."
     elsif change.undoes_id then "Make the change again instead."
     elsif subject.nil? then change.deleted? ? no_undo("deleted") : "#{change.subject_name} is deleted."
+    elsif change.over? then "The time to take it back is over."
     elsif change.created? then no_undo("created")
     elsif change.updated? then not_kept || not_possible(subject) || moved_on(subject) || subject.refusal_for(person, values)
     end
@@ -21,7 +22,7 @@ class Change::Undo
     refusal = nil
 
     Change.transaction do
-      subject = change.association(:subject).klass.lock(Change::LOCK).find_by(id: change.subject_id)
+      subject = change.association(:subject).klass.lock.find_by(id: change.subject_id)
       change.lock!
 
       refusal = obstacle(subject) || Current.set(undoing: change) { put_back(subject) }

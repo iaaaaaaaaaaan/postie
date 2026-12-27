@@ -21,14 +21,17 @@ class Wire::Health
   def self.all(troubles)
     now = Time.current
     hour = Delivery.where(created_at: (now - BARS * BAR)..)
-    bar = Arel.sql(Delivery.sanitize_sql([ "#{BARS - 1} - floor(extract(epoch FROM :now - deliveries.created_at) / #{BAR.to_i})::int", now: ]))
-    counts = hour.group(:connection_id, bar, Delivery.arel_table[:status].eq("delivered")).count
+    age = "unixepoch(:now, 'subsec') - unixepoch(deliveries.created_at, 'subsec')"
+    bar = Arel.sql(Delivery.sanitize_sql([ "#{BARS - 1} - CAST((#{age}) / #{BAR.to_i} AS INTEGER)", now: ]))
+    delivered = hour.delivered.group(:connection_id, bar).count
+    unsent = hour.where.not(status: :delivered).group(:connection_id, bar).count
     backlogs = Delivery.pending.group(:connection_id).count
     troubles = troubles.index_by { it.connection.id }
 
     healths = Connection.with_ends.map do |connection|
       bars = BARS.times.map do |index|
-        Bar.new(delivered: counts.fetch([ connection.id, index, true ], 0), unsent: counts.fetch([ connection.id, index, false ], 0))
+        place = [ connection.id, index ]
+        Bar.new(delivered: delivered.fetch(place, 0), unsent: unsent.fetch(place, 0))
       end
       new(connection, bars, troubles[connection.id], backlogs.fetch(connection.id, 0))
     end

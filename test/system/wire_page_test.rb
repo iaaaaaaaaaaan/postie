@@ -359,7 +359,7 @@ class WirePageTest < ApplicationSystemTestCase
     connection = connect(@github, "a connection with a long name")
     fill_wire 1280
     cause = Cause.behind(:setup, connection.destination)
-    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current, cause_id: cause.id } })
+    Delivery.insert_all!(@github.events.ids.last(1280).map { { event_id: it, connection_id: connection.id, status: "failed", next_attempt_at: Time.current, give_up_at: 3.days.from_now, cause_id: cause.id } })
     12.times { |index| lose connection, "body.field#{index}" }
     sign_in_as users(:one)
 

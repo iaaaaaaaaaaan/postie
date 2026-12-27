@@ -29,54 +29,75 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
     assert_equal [ "a", "b" ], Change.last.aspects.sole.then { [ it.was.text, it.is.text ] }
   end
 
-  test "a webhook that comes during a deletion, an undo or the press for either is delivered as ever" do
-    @connection.update!(transform: sending("Another push"))
-    @connection.delete_later
-
-    { @connection => -> { undo(Change.last) }, @source => -> { @source.delete_later } }.each do |thing, change|
-      changing = event = nil
-      Change.transaction do
-        Change.lease_connection.execute "LOCK TABLE changes IN EXCLUSIVE MODE"
-        changing = Thread.new { change.call }
-        wait_until_blocked 1
-        event = Thread.new { Source.find(@source.id).then { it.receive(it.sample(it.sender)) } }
-        assert event.join(5), "the webhook waits for #{thing.name}"
-      end
-      changing.join
-
-      assert_equal [ @connection.id ], event.value.deliveries.reload.pluck(:connection_id)
-    end
-  end
-
-  test "an undo and the end of the time for it leave a thing whole or gone, never half" do
+  test "a deletion waits for a person who takes it back in the last moment, and then deletes nothing" do
+    event = @source.events.create!(headers: {}, body: "{}")
     @source.delete_later
     deletion = Change.last
-    deletion.update_columns(deletes_at: 1.second.ago)
-    undone, _ = at_once(2) { |i| i.zero? ? undo(deletion) : Change.find(deletion.id).finish_deletion }
+    ending = nil
 
-    assert_equal undone.nil?, Source.exists?(@source.id)
-    assert_equal undone.nil?, Connection.exists?(@connection.id)
+    ApplicationRecord.transaction do
+      assert_nil undo(deletion)
+      travel Deletable::TIME_TO_TAKE_BACK + 1.second
+      ending = Thread.new { Change.find(deletion.id).finish_deletion }
+      wait_until_blocked 1
+    end
+    ending.value
+
+    assert_equal [ @connection ], event.deliveries.reload.map(&:connection)
+    assert_empty Change.leaving
+  end
+
+  test "while postie deletes what belongs to a source, other webhooks come in, and nobody brings back what is left" do
+    3.times { @source.events.create!(headers: {}, body: "{}") }
+    @source.delete_later
+    deletion = Change.last
+    travel Deletable::TIME_TO_TAKE_BACK + 1.second
+
+    stopping_after_the_first_batch(deletion) do
+      receipt = Thread.new { sources(:shop).then { |shop| shop.receive(shop.sample(shop.sender)) } }
+      assert receipt.join(5), "a webhook waits for the deletion"
+      assert_instance_of Event, receipt.value
+      assert_nil Source.at(@source.token).first
+      assert_equal "The time to take it back is over.", undo(deletion)
+    end
+    assert_equal 2, @connection.deliveries.count
+    assert @source.events.exists?
+
+    deletion.reload.finish_deletion
+    assert_not Source.exists?(@source.id)
+    assert_empty @source.events
     assert_empty Change.leaving
   end
 
   test "an undo waits for a person who saves the same thing at that moment, and throws nothing of that away" do
     @source.update!(name: "GitHub main")
     change = Change.last
-    saving = undoing = nil
+    undoing = nil
 
-    Source.transaction do
-      Source.lock.find(@source.id)
-      saving = Thread.new { Source.find(@source.id).update!(name: "GitHub all") }
-      wait_until_blocked 1
+    while_nobody_else_writes do
       undoing = Thread.new { undo(change) }
-      wait_until_blocked 2
+      wait_until_blocked 1
+      Source.find(@source.id).update!(name: "GitHub all")
     end
 
-    assert saving.value
     assert_equal [ "It changed again since.", "GitHub all" ], [ undoing.value, @source.reload.name ]
   end
 
   private
+    # As when postie ends at that moment.
+    def stopping_after_the_first_batch(deletion)
+      left = Delivery.count - 1
+
+      stub_const(ApplicationRecord, :BATCH, 1) do
+        stub_const(ApplicationRecord, :PAUSE, 1.hour) do
+          ending = Thread.new { Change.find(deletion.id).finish_deletion }
+          Timeout.timeout(5) { sleep 0.01 until Delivery.uncached { Delivery.count } == left }
+          yield
+          ending.kill.join
+        end
+      end
+    end
+
     def undo(change)
       Change::Undo.new(Change.find(change.id), by: User.first).run
     end
@@ -84,8 +105,7 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
     # Starts them behind one lock, so that each comes as far as it can without the others.
     def at_once(count)
       threads = []
-      Source.transaction do
-        Source.lock(Change::LOCK).find(@source.id)
+      while_nobody_else_writes do
         threads = Array.new(count) { |i| Thread.new { yield i } }
         wait_until_blocked count
       end

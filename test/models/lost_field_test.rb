@@ -68,6 +68,16 @@ class LostFieldTest < ActiveSupport::TestCase
     assert_equal 1, LostField.count
   end
 
+  [ 'body.say "hi"', 'body.C:\\temp' ].each do |path|
+    test "a field is lost also when its name has a quote or a backslash, as #{path} has" do
+      @connection.update!(transform: sending({ path: }))
+      receive "+" * 30, "---", path: path
+
+      assert_equal [ path ], LostField.pluck(:path)
+      assert_equal [ [ "delivered", 3 ] ], LostField.outcomes(LostField.all)[@connection.id].map { |status, count, _| [ status, count ] }
+    end
+  end
+
   test "each kind of event is looked at alone, also the one without a name, and a field is back when all of them have it" do
     receive "+" * 30, topic: nil
     receive "+" * 30
@@ -146,16 +156,16 @@ class LostFieldTest < ActiveSupport::TestCase
 
   private
     # Events of one kind, as their deliveries leave them: + with the field, - without it, and a space where nothing looked for it.
-    def receive(*marks, topic: "push", status: :delivered)
+    def receive(*marks, topic: "push", status: :delivered, path: PATH)
       marks.join.chars.map do |mark|
         travel 1.second
         event = @connection.source.events.create!(headers: {}, body: "{}", topic:)
-        finish(event.deliveries.sole, mark, status).tap { yield if block_given? }
+        finish(event.deliveries.sole, mark, status, path:).tap { yield if block_given? }
       end
     end
 
-    def finish(delivery, mark, status = :delivered)
-      delivery.tap { it.update!(status:, fields_found: { "body.ref" => true, PATH => { "+" => true, "-" => false }[mark] }.compact) }
+    def finish(delivery, mark, status = :delivered, path: PATH)
+      delivery.tap { it.update!(status:, fields_found: { "body.ref" => true, path => { "+" => true, "-" => false }[mark] }.compact) }
     end
 
     def run_stream(size, &)

@@ -85,6 +85,10 @@ class Destination < ApplicationRecord
     Connection.where(destination: self).includes(:source, :destination)
   end
 
+  def belongings
+    [ Delivery.where(connection: connections) ]
+  end
+
   # The change log knows the fields one by one.
   def setup_values
     { **super.except("config"), **config.compact_blank }

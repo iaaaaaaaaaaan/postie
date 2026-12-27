@@ -149,7 +149,7 @@ module Destination::OverHttp
       [ text.to_i, 1 ].max.seconds if text&.match?(/\A\d+\z/) && text.to_i <= Delivery::GIVE_UP_AFTER
     end
 
-    # PostgreSQL stores only UTF-8 without null characters. A text that takes too long to search is not kept at all,
+    # A page shows only UTF-8 without null characters. A text that takes too long to search is not kept at all,
     # since a credential can be in it.
     def clean(text, kept_out, filtered = FILTERED)
       text.dup.force_encoding(Encoding::UTF_8).scrub.delete("\0").gsub(kept_out, filtered)

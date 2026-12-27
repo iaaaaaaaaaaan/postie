@@ -40,12 +40,7 @@ registry:
 env:
   secret:
     - RAILS_MASTER_KEY
-    # With the db accessory below, the host in these URLs is postie-db.
-    - DATABASE_URL
-    - CACHE_DATABASE_URL
-    - QUEUE_DATABASE_URL
-    - CABLE_DATABASE_URL
-    # The owner, with POSTIE_OWNER_EMAIL below. postie creates it when it initializes its databases.
+    # The owner, with POSTIE_OWNER_EMAIL below. postie creates it when it initializes its database.
     # To create it later, deploy with both and run: bin/kamal app exec --primary --reuse "bin/rails db:seed"
     # - POSTIE_OWNER_PASSWORD
   clear:
@@ -78,6 +73,11 @@ aliases:
   logs: app logs -f
   dbc: app exec --interactive --reuse "bin/rails dbconsole --include-password"
 
+# Use a persistent storage volume for sqlite database files.
+# Recommended to change this to a mounted volume path that is backed up off server.
+volumes:
+  - "postie_storage:/rails/storage"
+
 # Bridge fingerprinted assets, like JS and CSS, between versions to avoid
 # hitting 404 on in-flight requests. Combines all files from new and old
 # version inside the asset_path.
@@ -101,24 +101,3 @@ builder:
 # Use a different ssh user than root
 # ssh:
 #   user: app
-
-# Use accessory services (secrets come from .kamal/secrets).
-# accessories:
-#   db:
-#     image: postgres:16
-#     host: 192.168.0.1
-#     # Change to "0.0.0.0:5432:5432" to expose port to the world instead of just local network.
-#     port: "127.0.0.1:5432:5432"
-#     env:
-#       clear:
-#         POSTGRES_USER: postie
-#       secret:
-#         - POSTGRES_PASSWORD
-#     directories:
-#       - data:/var/lib/postgresql/data
-#   redis:
-#     image: valkey/valkey:8
-#     host: 192.168.0.2
-#     port: "127.0.0.1:6379:6379"
-#     directories:
-#       - data:/data

@@ -3,6 +3,8 @@ class Session < ApplicationRecord
 
   belongs_to :user
 
+  attribute :id, default: -> { SecureRandom.uuid }
+
   enum :signed_in_with, %w[ password sso ].index_by(&:itself)
 
   scope :live, -> { where(created_at: LIFETIME.ago..).joins(:user).merge(User.active) }
