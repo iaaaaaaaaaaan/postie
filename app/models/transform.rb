@@ -47,6 +47,17 @@ module Transform
     }
   JS
 
+  # For the page on which a person changes a flow, which shows what it does with many events at once.
+  PREVIEW_SOURCE = [ SOURCE, script("preview"), <<~JS ].join(";\n")
+    function postiePreview(...given) {
+      return JSON.stringify(PostiePreview.preview(...given))
+    }
+    function postieValuesIn(...given) {
+      return JSON.stringify(PostiePreview.valuesIn(...given))
+    }
+  JS
+  PREVIEW_LIMITS = { timeout_msec: 2_000, memory_limit: 256.megabytes }
+
   NULL = /(?<!\\)(?:\\\\)*\\u0000/ # in JSON, and not the text \u0000 that a person can type
 
   UNREADABLE = "The transform gave a result that postie cannot read."
@@ -83,6 +94,16 @@ module Transform
     end
   rescue Fault => fault
     Failed.new(fault.message)
+  end
+
+  # What a flow does with these envelopes in JSON, and all about one of them. See preview.js.
+  def preview(transform, kind, envelopes, selected_id: nil, fields: [], rules: [])
+    evaluate_preview("postiePreview", kind, json_of(transform), envelopes, selected_id, fields, rules, SecureRandom.hex(8))
+  end
+
+  # What each of these fields has in each of these envelopes, without the formats of a destination.
+  def values_in(envelopes, fields)
+    evaluate_preview("postieValuesIn", envelopes, fields)
   end
 
   # The outcome for an event whose body has so many bytes, when it is too large to transform, or nil.
@@ -129,11 +150,21 @@ module Transform
       end
     end
 
-    # What the function gives, or a Fault that says in words why it gives nothing.
-    def evaluate(*call, large: false)
-      limits = large ? LARGE_EVENT_LIMITS : LIMITS
+    def evaluate_preview(*call)
+      result_of Engine.run(PREVIEW_SOURCE, *call, **PREVIEW_LIMITS), PREVIEW_LIMITS
+    end
 
-      case large ? Engine.run_apart(SOURCE, *call, **limits) : Engine.run(SOURCE, *call, **limits)
+    def evaluate(*call, large: false)
+      if large
+        result_of Engine.run_apart(SOURCE, *call, **LARGE_EVENT_LIMITS), LARGE_EVENT_LIMITS
+      else
+        result_of Engine.run(SOURCE, *call, **LIMITS), LIMITS
+      end
+    end
+
+    # What the function gives, or a Fault that says in words why it gives nothing.
+    def result_of(answer, limits)
+      case answer
       in { fault: "time" } then raise Fault, "The transform took longer than #{(limits[:timeout_msec] / 1_000).seconds.inspect}."
       in { fault: "memory" } then raise Fault, needed_more(limits)
       in { fault: "killed" } then raise Fault, OUT_OF_MEMORY

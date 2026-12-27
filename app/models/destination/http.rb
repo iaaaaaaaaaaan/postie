@@ -37,6 +37,14 @@ class Destination::Http < Destination
   def self.who = "the endpoint"
   def self.taken = "accepted"
 
+  def self.field
+    "body"
+  end
+
+  def self.for_program?
+    true
+  end
+
   def signed? = true
   def rate = most_per_second.presence&.to_i
   def sign_in = super || "none"

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_105037) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
   create_table "attempts", force: :cascade do |t|
     t.bigint "delivery_id", null: false
     t.datetime "sent_at", null: false
@@ -136,6 +136,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_105037) do
     t.datetime "failing_since"
     t.text "last_answer"
     t.datetime "next_turn_at"
+  end
+
+  create_table "drafts", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "connection_id"
+    t.integer "source_id"
+    t.integer "destination_id"
+    t.integer "event_id"
+    t.string "kind", null: false
+    t.json "transform"
+    t.json "kept", default: {}, null: false
+    t.string "began_from"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["connection_id"], name: "index_drafts_on_connection_id"
+    t.index ["destination_id"], name: "index_drafts_on_destination_id"
+    t.index ["event_id"], name: "index_drafts_on_event_id"
+    t.index ["source_id"], name: "index_drafts_on_source_id"
+    t.index ["user_id", "connection_id"], name: "index_drafts_on_user_id_and_connection_id", unique: true
+    t.index ["user_id"], name: "index_drafts_on_user_id_of_new_connection", unique: true, where: "connection_id IS NULL"
   end
 
   create_table "events", force: :cascade do |t|
@@ -275,6 +295,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_105037) do
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "deliveries", "users", column: "dismissed_by_id", on_delete: :nullify
   add_foreign_key "deliveries", "users", column: "resent_by_id", on_delete: :nullify
+  add_foreign_key "drafts", "connections", on_delete: :cascade
+  add_foreign_key "drafts", "destinations", on_delete: :nullify
+  add_foreign_key "drafts", "events", on_delete: :nullify
+  add_foreign_key "drafts", "sources", on_delete: :nullify
+  add_foreign_key "drafts", "users", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "events", "users", column: "pasted_by_id", on_delete: :nullify
   add_foreign_key "lost_fields", "connections", on_delete: :cascade
