@@ -56,6 +56,7 @@ class Destination < ApplicationRecord
   # carries none.
   def self.ids? = true
 
+  belongs_to :project, default: -> { Current.project }
   has_many :causes
 
   delegate :kind, :title, :who, to: :class

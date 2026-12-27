@@ -134,6 +134,7 @@ module Source::Intake
       with_lock do
         refused_requests.create!(
           **request_of(webhook),
+          request_method: webhook.request_method,
           status: refusal.status,
           reason: refusal.reason,
           size: webhook.size,
@@ -149,7 +150,6 @@ module Source::Intake
 
     def request_of(webhook)
       {
-        request_method: webhook.request_method,
         query_string: webhook.query_string,
         headers: webhook.headers,
         old_url_id: webhook.old_url_id

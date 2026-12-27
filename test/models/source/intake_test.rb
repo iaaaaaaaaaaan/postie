@@ -15,8 +15,8 @@ class Source::IntakeTest < ActiveSupport::TestCase
     event = @source.receive(webhook)
 
     assert_equal Event.sole, event
-    assert_equal [ "POST", "a=1", "Deploy finished", "Notification", "72d3162e", nil, nil ],
-      event.values_at(:request_method, :query_string, :name, :topic, :sender_id, :signature_check, :refused_at)
+    assert_equal [ "a=1", "Deploy finished", "Notification", "72d3162e", nil, nil ],
+      event.values_at(:query_string, :name, :topic, :sender_id, :signature_check, :refused_at)
     assert_empty RefusedRequest.all
   end
 

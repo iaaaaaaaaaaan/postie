@@ -100,7 +100,7 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     send_webhook "_method=delete&a=1", "CONTENT_TYPE" => "application/x-www-form-urlencoded"
 
     assert_response :accepted
-    assert_equal [ "POST", { "_method" => "delete", "a" => "1" } ], Event.sole.then { [ it.request_method, it.payload ] }
+    assert_equal({ "_method" => "delete", "a" => "1" }, Event.sole.payload)
   end
 
   %i[ get head put patch delete options ].each do |verb|
@@ -139,11 +139,10 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     Source.singleton_class.remove_method :at
   end
 
-  test "an event keeps the method and the query" do
+  test "an event keeps the query" do
     post hook_path(@source.token, params: { a: "1 2" }), params: +"{}"
 
-    event = Event.sole
-    assert_equal [ "POST", "a=1+2" ], [ event.request_method, event.query_string ]
+    assert_equal "a=1+2", Event.sole.query_string
   end
 
   test "only a webhook with the right signature becomes an event" do

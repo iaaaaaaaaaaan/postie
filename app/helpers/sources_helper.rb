@@ -167,9 +167,9 @@ module SourcesHelper
     end
   end
 
-  def request_line(request)
-    query = "?#{request.query_string}" if request.query_string.present?
-    [ request.request_method, query ].compact.join(" ")
+  def request_line(request_method, query_string)
+    query = "?#{query_string}" if query_string.present?
+    [ request_method, query ].compact.join(" ")
   end
 
   private

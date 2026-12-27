@@ -8,6 +8,11 @@ class Current < ActiveSupport::CurrentAttributes
     super || user || "postie"
   end
 
+  # The one that db/seeds.rb makes.
+  def project
+    Project.first
+  end
+
   def actor_name
     actor.is_a?(User) ? actor.name_in_log : actor
   end

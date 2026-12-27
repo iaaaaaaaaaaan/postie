@@ -1,9 +1,11 @@
 github:
+  project: main
   name: github
   kind: github
   token: githubTokengithubToken12
 
 shop:
+  project: main
   name: shop
   kind: generic
   token: shopTokenshopTokenshop12

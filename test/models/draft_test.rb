@@ -27,7 +27,7 @@ class DraftTest < ActiveSupport::TestCase
 
     assert_equal "Pushed", said_by(Draft.of_connection(@connection, users(:two)))
     assert_equal "New", said_by(Draft.of_new_connection(users(:one), source: @shop, destination: @endpoint))
-    assert_raises(ActiveRecord::RecordNotUnique) { Draft.insert!({ user_id: users(:one).id, kind: "slack" }) }
+    assert_raises(ActiveRecord::RecordNotUnique) { Draft.insert!({ user_id: users(:one).id, project_id: projects(:main).id, kind: "slack" }) }
   end
 
   test "what a person made for one kind of destination is there again when they come back to it" do

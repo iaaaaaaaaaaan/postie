@@ -54,14 +54,14 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
     def pages_with_times
       source, connection = sources(:github), connect(sources(:github), "#deploys")
       connection.update!(transform: sending("Another message"))
-      event = receive_event(source, { connection => :failed }, request_method: "POST")
+      event = receive_event(source, { connection => :failed })
       receive_event(source, { connection => :retrying }, at: 2.days.ago)
       delivery = receive_event(source, { connection => :failed }).deliveries.sole
       delivery.cause.update!(since: 1.day.ago)
       Cause::Check.create!(cause: delivery.cause, user: users(:one), delivery:, error: "Slack answered 404.", ended_at: Time.current)
       event.deliveries.sole.update!(resent_at: Time.current, resent_by: users(:one))
-      receive_event(source, { connection => :failed }, refused_at: 1.day.ago, request_method: "POST").deliveries.sole.update!(status: "dismissed", dismissed_at: Time.current, dismissed_by: users(:one))
-      receive_event(source, request_method: "POST", pasted_by: users(:one))
+      receive_event(source, { connection => :failed }, refused_at: 1.day.ago).deliveries.sole.update!(status: "dismissed", dismissed_at: Time.current, dismissed_by: users(:one))
+      receive_event(source, pasted_by: users(:one))
       receive_event(source).update_columns(repeat_of_id: event.id, sent_at: Time.current)
       source.replace_token(keep: 1.day)
       source.retired_credentials.sole.destroy!

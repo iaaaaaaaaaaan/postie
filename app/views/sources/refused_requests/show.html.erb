@@ -6,7 +6,7 @@
   <%= render "ui/attributes", items: {
         "Received" => received_at(@refused_request),
         "Source" => link_to(@source.name, source_path(@source)),
-        "Request" => request_line(@refused_request),
+        "Request" => request_line(@refused_request.request_method, @refused_request.query_string),
         "Size" => number_to_human_size(@refused_request.size),
         "Answer" => @refused_request.status,
         "Reason" => @refused_request.reason,

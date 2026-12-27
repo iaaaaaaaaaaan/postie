@@ -24,8 +24,11 @@ FileUtils.chdir APP_ROOT do
   development_user_env = { "POSTIE_OWNER_EMAIL" => email, "POSTIE_OWNER_PASSWORD" => password }
 
   puts "\n== Preparing database =="
-  system! development_user_env, "bin/rails db:prepare"
-  system! development_user_env, "bin/rails db:reset" if ARGV.include?("--reset")
+  if ARGV.include?("--reset")
+    system! development_user_env, "bin/rails db:reset"
+  else
+    system(development_user_env, "bin/rails db:prepare") || abort
+  end
 
   puts "\n== Creating the development user =="
   system! development_user_env, "bin/rails db:seed"

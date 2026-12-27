@@ -567,8 +567,8 @@ class DeliveryJobTest < ActiveJob::TestCase
 
   private
     def deliver_to(url, transform: sending("Hello"), body: "{}")
-      destination = Destination::Slack.new(name: "deploys", webhook_url: url).tap { it.save!(validate: false) }
-      connection = Connection.new(source: sources(:github), destination:, transform:).tap { it.save!(validate: false) }
+      destination = Destination::Slack.new(project: projects(:main), name: "deploys", webhook_url: url).tap { it.save!(validate: false) }
+      connection = Connection.new(project: projects(:main), source: sources(:github), destination:, transform:).tap { it.save!(validate: false) }
 
       perform_enqueued_jobs(at: Time.current) do
         sources(:github).events.create!(headers: {}, body:)

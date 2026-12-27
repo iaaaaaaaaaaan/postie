@@ -3,7 +3,7 @@
 <%= render "ui/panel", title: "Headers", id: dom_id(event, :headers) do %>
   <div class="stack">
     <p class="note">
-      <%= request_line event %><%= ", no query" if event.query_string.blank? %>.
+      <%= request_line "POST", event.query_string %><%= ", no query" if event.query_string.blank? %>.
       <% if event.pasted_by %>
         Pasted by <%= event.pasted_by.name %>, and stored at <%= stored_at %>.
       <% elsif event.let_in? %>
