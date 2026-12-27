@@ -67,7 +67,7 @@ class Cause < ApplicationRecord
       strays.group(:connection_id).minimum("causes.since").each do |id, since|
         transaction do
           cause = behind(:moved, Connection.find(id), since:) or next
-          gone = strays.where(connection_id: id).lock("FOR UPDATE OF deliveries SKIP LOCKED").select(:id)
+          gone = strays.where(connection_id: id).unclaimed.select(:id)
           Delivery.where(id: gone).update_all(cause_id: cause.id)
         end
       end

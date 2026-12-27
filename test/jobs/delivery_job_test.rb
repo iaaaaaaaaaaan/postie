@@ -515,21 +515,19 @@ class DeliveryJobTest < ActiveJob::TestCase
   test "a large event in the line of a destination waits while another large event is on its way" do
     slack = start_slack
     connect sources(:github), "#{slack.url}/services/deploys"
-    other = ActiveRecord::Base.connection_db_config.then { it.adapter_class.new(it.configuration_hash) }
 
     stub_const(Transform, :LARGE_EVENT, 1.kilobyte) do
       sources(:github).events.create!(headers: {}, body: %({"note":"#{"x" * 1.kilobyte}"}))
-      other.execute("SELECT pg_advisory_lock(#{Delivery::LARGE_TURN})")
+      other = Delivery::LARGE_TURN.open("w")
+      other.flock(File::LOCK_EX)
       jobs = Thread.new { run_due_jobs }
 
       assert_nil jobs.join(1)
       assert_empty slack.messages
-      other.execute("SELECT pg_advisory_unlock(#{Delivery::LARGE_TURN})")
+      other.close
       assert jobs.join(10)
     end
     assert_equal [ "Hello" ], texts_sent_to(slack)
-  ensure
-    other&.disconnect!
   end
 
   test "a delivery keeps which fields of the event its message found, unless a person or postie made the event" do

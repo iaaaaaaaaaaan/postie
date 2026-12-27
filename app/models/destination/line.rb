@@ -33,7 +33,7 @@ module Destination::Line
   LATE = 5.seconds
 
   # More than two tries take, each within Deadline::LIMIT. After it, the line goes on without the job that took the turn.
-  # That job can still be there, with two slow tries while the destination is down. A delivery on its way keeps its lock, so
+  # That job can still be there, with two slow tries while the destination is down. A delivery on its way is claimed, so
   # none goes twice.
   TURN = Deadline::LIMIT * 2
 
@@ -125,7 +125,7 @@ module Destination::Line
     def start_turn
       return if next_turn_at.nil? || next_turn_at > EARLY.from_now
 
-      turn = Cause::Check.waiting_for(self).first || (down? ? waiting : waiting.due).order(:id).lock("FOR UPDATE SKIP LOCKED").first
+      turn = Cause::Check.waiting_for(self).first || (down? ? waiting : waiting.due).unclaimed.order(:id).lock.first
       steady = throttled? || (catching_up? && turn.nil?)
       update_columns(next_turn_at: (TURN.from_now if turn), health: steady ? "up" : health)
       turn

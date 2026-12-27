@@ -91,7 +91,7 @@ module Delivery::Again
       # The page of each event hears of it too, as of a change to one delivery.
       def change(deliveries, **changes)
         transaction do
-          changing = deliveries.lock("FOR UPDATE SKIP LOCKED").pluck(:id, :event_id).to_h
+          changing = deliveries.unclaimed.lock.pluck(:id, :event_id).to_h
 
           unscoped { where(id: changing.keys).update_all(updated_at: Time.current, **changes) }.tap do |count|
             events = changing.values.uniq.map { Event.new(id: it) }
@@ -135,22 +135,31 @@ module Delivery::Again
   # there is no message, or nil when another job has it. Only a message that arrived changes more of it than where it went. The
   # block gets the first two in the same transaction.
   def check(by:, &)
-    transaction { Delivery.unsettled.lock("FOR UPDATE SKIP LOCKED").find_by(id:)&.run_check(by, &) }
+    claim_from(Delivery.unsettled) { run_check(by, &) }
   end
 
-  protected
+  private
     def run_check(user)
       result = transformed
-      settle result if result.is_a?(Transform::Skipped)
+      finish { end_with(result) } if result.is_a?(Transform::Skipped)
       return result unless result.is_a?(Transform::Sent)
 
-      outcome, sent_at = send_out(result)
-      if outcome.is_a?(Destination::Delivered) then update!(status: :delivered, delivered_at: Time.current, last_error: nil, resent_at: sent_at, resent_by: user)
-      else update_columns(destination_id:)
+      outcome, sent_at, duration = send_out(result)
+      transaction do
+        record(outcome, sent_at, duration)
+        finish { keep_check(outcome, sent_at, user) }
+        yield outcome, sent_at
       end
-      yield outcome, sent_at
       [ outcome, sent_at ]
     rescue Destination::Unready => error
       Transform::Failed.new(message: error.message)
+    end
+
+    def keep_check(outcome, sent_at, user)
+      if outcome.is_a?(Destination::Delivered)
+        update!(status: :delivered, delivered_at: Time.current, last_error: nil, resent_at: sent_at, resent_by: user)
+      else
+        update_columns(destination_id:)
+      end
     end
 end
