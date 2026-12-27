@@ -9,6 +9,6 @@ class ConfirmSubscriptionJob < ApplicationJob
 
   # A source keeps only its last checks, and confirms each once.
   def url_check
-    UrlCheck.where.not(confirm_url: nil).find_by(id: arguments.first)
+    UrlCheck.confirming.find_by(id: arguments.first)
   end
 end
