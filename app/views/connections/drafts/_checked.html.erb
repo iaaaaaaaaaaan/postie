@@ -1,0 +1,13 @@
+<%# locals: (seen:) -%>
+<%# What the selected event has where a rule looks, and whether it matches. %>
+<% value = ShownValue.new(seen["left"]) %>
+<span class="flow-mark">
+  <% if !seen["checked"] %>
+    <span class="flow-dot" role="img" aria-label="Not checked for this event: the run did not get here"></span>
+  <% elsif seen["ok"] %>
+    <%= ui_mark :passes, "Matches this event" %>
+  <% else %>
+    <%= ui_mark :skipped, "Does not match this event" %>
+  <% end %>
+</span>
+this event: <%= tag.span value.words(24), class: "flow-left flow-kind-#{value.kind}", title: value.words(300) %>

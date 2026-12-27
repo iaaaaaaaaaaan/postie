@@ -1,0 +1,24 @@
+<%# locals: (title:) -%>
+<% if preview.status == "send" %>
+  <% words = [ "postie would post this to #{title}.", preview.cut ].compact.join(" ") %>
+  <%= render "connections/drafts/outcome", words: %>
+  <% typed_calls.each do |call| %>
+    <%= render "ui/alert",
+          tone: :warning,
+          title: "#{call} is plain text in this message, so it notifies nobody. Insert it with @ to notify people." %>
+  <% end %>
+  <h3 class="label output-title"><%= title %> preview</h3>
+  <div class="surface output-message">
+    <span class="output-avatar" aria-hidden="true">p</span>
+    <div>
+      <p class="output-message-head">
+        <strong>postie</strong> <%= ui_tag "App" %> <span class="note"><%= clock event.created_at %></span>
+      </p>
+      <p class="output-message-body"><%= safe_join(preview.pieces.map { |piece| message_piece(piece) }) %></p>
+    </div>
+  </div>
+  <h3 class="label output-title">Payload <span>POST body</span></h3>
+  <pre class="surface output-payload" tabindex="0"><%= readable_json preview.payload %></pre>
+<% else %>
+  <%= render "connections/drafts/outcome", words: preview.message %>
+<% end %>

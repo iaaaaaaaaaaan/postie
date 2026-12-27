@@ -1,8 +1,10 @@
 require "test_helper"
+require "test_helpers/draft_test_helper"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/press_test_helper"
 
 class WireControllerTest < ActionDispatch::IntegrationTest
+  include DraftTestHelper
   include DeliveryTestHelper, PressTestHelper
 
   setup do
@@ -286,7 +288,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "a notice stays on the wire of a first run when its scene is about something else" do
     receive_event(@github, { connect(@github) => :failed })
     ops = Destination::Slack.create!(name: "ops", webhook_url: "http://127.0.0.1:9/a")
-    post connections_path(connection: { source_id: @github.id, destination_id: ops.id, transform: sending("Paid").to_json })
+    create_connection(source: @github, destination: ops, transform: sending("Paid"))
     follow_redirect!
     assert_select "h1", "deploys did not take the message"
     assert_select "#flash-notice", "Created github to ops."

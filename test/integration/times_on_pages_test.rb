@@ -7,16 +7,18 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
 
   # A clock, a date in digits, a day of a month, and the word that a page has only while postie does not know the zone.
   A_TIME = /\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2} Dec\b|\bDec(ember)? \d{1,2}\b|\bUTC\b/
-  # JSON, a file, and what leads a signed-in person to another page.
+  # JSON, a file, what leads a signed-in person to another page, and menus with the values of an event.
   NO_PAGES = %w[
-    change_deletion connection_version source_events event_body source_refused_request_body events
+    change_deletion event_body source_refused_request_body events
     auth_oidc_callback auth_oidc_initiate auth_failure new_session
+    connection_draft_branch connection_draft_fields connection_draft_mention connection_draft_pill new_connection_draft_case
   ]
 
   test "only the helper finds the words for a time" do
     words = /\bUTC\b|strftime|time_tag|tag\.time|<time\b|to_formatted_s|to_fs(?!\(:delimited\))|\blocalize\b|I18n\.l\b|\btime_zone\b|\b(use|in_time|find)_zone\b/
-    # The owner is an account that people share, and its mailbox has no zone.
-    files = Dir["app/{controllers,form_builders,helpers,jobs,models,views}/**/*.{rb,erb}", base: Rails.root] - Dir["app/views/owner_mailer/*", base: Rails.root] - [ "app/helpers/times_helper.rb" ]
+    files = Dir["app/{controllers,form_builders,helpers,jobs,models,views}/**/*.{rb,erb}", base: Rails.root] - [ "app/helpers/times_helper.rb" ]
+    # The owner is an account that people share, and its mailbox has no zone. Neither has a channel that gets a message.
+    files -= [ *Dir["app/views/owner_mailer/*", base: Rails.root], "app/models/message_text/pill_menu.rb" ]
 
     assert_empty files.flat_map { |file| Rails.root.join(file).readlines.grep(words).map { "#{file}: #{it.strip}" } }
   end
@@ -44,8 +46,8 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
 
       page = Nokogiri::HTML5(response.body)
       page.css("time").each { assert_match(/Z .* KST\z/, "#{it["datetime"]} #{it["title"]}", name) }
-      # What is data stays as it is: a body, a header, a transform, a value of a form. The name of a checkbox takes only text.
-      page.css("time, code, pre, input[type=hidden], input[type=checkbox]").remove
+      # What is data stays as it is: an event, a body, a header, a transform, a value of a form. The name of a checkbox takes only text.
+      page.css("time, code, pre, .tree, input[type=hidden], input[type=checkbox]").remove
       page.traverse { |node| assert_no_match A_TIME, node.text? ? node.text : node.values.join(" "), name if node.text? || node.element? }
     end
 

@@ -1,0 +1,11 @@
+<%# locals: (kind:) -%>
+<%= tag.details id: "kind-#{ERB::Util.url_encode kind.topic}",
+      open: another_event? && kind.events.include?(event),
+      data: { controller: "example", action: "toggle->example#pick" } do %>
+  <summary class="editor-event">
+    <%= ui_icon :chevron_right %>
+    <strong class="editor-event-name"><%= kind.topic %></strong>
+    <%= marks_of kind.events %>
+  </summary>
+  <%= render "connections/drafts/examples", kind: %>
+<% end %>

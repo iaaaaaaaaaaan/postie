@@ -1,0 +1,10 @@
+<%= turbo_frame_tag turbo_frame_request_id do %>
+  <% if @mentions.id?(@id) %>
+    <% pill = pill_source(MessageText::Pill.for_mention(@id)) %>
+    <%= tag.span data: { pill_text_target: "ready", pill: } %>
+  <% else %>
+    <p class="field-error" role="alert">
+      <%= ui_icon :x_circle %> <span>This is not a <%= @mentions.id %>. <%= @mentions.rule %></span>
+    </p>
+  <% end %>
+<% end %>

@@ -108,6 +108,7 @@ module UiHelper
     owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
     no_password: { label: "No password", look: :calm, tone: :neutral, icon: :info },
     deactivated: { label: "Deactivated", look: :calm, tone: :neutral, icon: :minus_circle },
+    draft: { label: "Draft", look: :soft, tone: :info, icon: :info },
     in_draft: { label: "In the draft", look: :calm, tone: :neutral, icon: :info }
   }.freeze
 
@@ -148,9 +149,9 @@ module UiHelper
     tag.button label, type: "button", role: "tab", class: "tab", **attrs
   end
 
-  # The box of a menu that a script fills and opens. ui/menu is one that a button of the page opens.
-  def ui_popover(name, **attrs)
-    tag.div popover: "auto", role: "dialog", aria: { label: name }, **attrs, class: token_list("surface", "menu-panel", "menu-sm", attrs[:class])
+  # The box of a menu that lies over the page. ui/menu is one that hangs from its button.
+  def ui_popover(name, **attrs, &)
+    tag.div popover: "auto", role: "dialog", aria: { label: name }, **attrs, class: token_list("surface", "menu-panel", "menu-sm", attrs[:class]), &
   end
 
   # A button, a link, or a form with a button, by what a press does.

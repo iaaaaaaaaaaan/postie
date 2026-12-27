@@ -33,15 +33,24 @@ Rails.application.routes.draw do
   end
   resources :connections, except: :show do
     scope module: :connections do
-      resources :versions, only: :show
       resource :pause, only: %i[ create destroy ]
+      resource :draft, only: %i[ update destroy ] do
+        scope module: :drafts do
+          resources :steps, only: %i[ create destroy ]
+          resources :cases, only: %i[ new create destroy ]
+          resources :rules, only: %i[ create update destroy ]
+          resources :fields, only: :index
+          resources :versions, only: :update
+          resource :branch, :pill, :mention, only: :show
+          resource :test, :return, only: :create
+        end
+      end
     end
   end
   resource :lost_fields, only: :destroy
   resources :destinations, except: :show do
     scope module: :destinations do
       resource :signing_secret, only: :update
-      resource :preview, :test, only: :create
     end
   end
   resources :sources do
@@ -56,7 +65,6 @@ Rails.application.routes.draw do
         resource :body, only: :show, module: :refused_requests
       end
       resource :admission, only: :create
-      resources :events, only: :index
     end
   end
 

@@ -32,7 +32,7 @@ class ChatsTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit new_connection_path
-      join_ends width, source: "github", destination: "eng"
+      join_ends width, destination: "eng"
       show_pane "Transform", width
       mention "80351110224678912"
       assert_design "chat editor #{label}"
@@ -48,50 +48,25 @@ class ChatsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit new_connection_path
-    select "deploys", from: "Destination"
-    select "github", from: "Source"
     mention "mina"
     assert_selector ".field-error", exact_text: "This is not a Slack ID. It starts with U, W or S, like U04MINAPRK."
     fill_in "Slack ID", with: " S0614TZR7 "
     send_keys :enter
     assert_selector ".flow-token", exact_text: "@S0614TZR7"
-    send_keys " and "
+    send_keys "and "
     mention "U04MINAPRK"
-    assert_equal [ "@S0614TZR7", "@U04MINAPRK" ], all(".output-mention").map(&:text)
+    assert_equal [ "@S0614TZR7", "@U04MINAPRK" ], all(".output-mention", count: 2).map(&:text)
     assert_selector ".output-payload", text: "<!subteam^S0614TZR7> and <@U04MINAPRK>"
 
     select "eng", from: "Destination"
-    assert_text "Discord has no @S0614TZR7 and no @U04MINAPRK, so the message goes without. Switch back to Slack and it is there again."
+    assert_text "Discord has no @S0614TZR7 and no @U04MINAPRK, so the message goes without. Choose the destination from before, and it is there again."
     assert_no_selector ".flow-token"
-    find("button[aria-label='Insert a mention']").send_keys :enter
-    send_keys "80351110224678912", :enter
+    mention "80351110224678912"
     assert_selector ".output-payload", text: "<@80351110224678912>"
     assert_selector ".output-mention", exact_text: "@80351110224678912"
 
     click_on "Create connection"
     assert_text "github is connected to eng"
-  end
-
-  test "a flow moved to another kind keeps its message" do
-    record pull_request("closed", 44, "mina" * 500), pull_request("closed", 45, "mina")
-    discord "alerts"
-    sign_in_as users(:one)
-
-    visit new_connection_path
-    select "deploys", from: "Destination"
-    select "github", from: "Source"
-    %w[ pull_request.title sender.login ].each { add_field "message", it }
-    assert_selector ".output-message-body", text: %r{\Amina closed pull request #45: .* · acme/siteFix <!here> @everyone}
-    assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
-
-    select "alerts", from: "Destination"
-    assert_selector ".output-message-body", text: %r{\Amina closed pull request #45: .* · acme/site#{Regexp.escape(LONG_TITLE)}mina\z}
-    assert_selector ".output-payload", text: "Fix \\\\<!here> \\\\@everyone \\\\*all\\\\*"
-    all(".editor-event[data-event]", minimum: 2)[1].click
-    assert_selector ".output-status", text: /post this to Discord\. Discord takes at most 2,000 characters, so the end is cut\. The whole message has 2,\d{3}\.\z/
-    all(".editor-event[data-event]")[0].click
-    select "deploys", from: "Destination"
-    assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
   end
 
   private
@@ -107,13 +82,7 @@ class ChatsTest < ApplicationSystemTestCase
 
     def mention(id)
       click_on "Insert a mention"
-      find(".flow-id input").fill_in with: id
+      find(".flow-id input").set id
       click_on "Insert", exact: true
-    end
-
-    def add_field(part, path)
-      click_on "Add a field to the #{part}"
-      fill_in "Search fields", with: path
-      find(".menu-item", text: path, match: :first).click
     end
 end

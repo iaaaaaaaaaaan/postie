@@ -26,10 +26,29 @@
       background: var(--color-hover);
     }
 
-    &:is([aria-pressed="true"], [aria-selected="true"]) {
+    &:is([aria-pressed="true"], [aria-selected="true"], :has(:checked)) {
       background: var(--color-selected);
       color: var(--color-accent-text);
       font-weight: 600;
+    }
+
+    /* A radio button lies under its words, as large as they are. */
+    &:has(> input) {
+      position: relative;
+    }
+
+    & > input {
+      position: absolute;
+      inset: -1px;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+      appearance: none;
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
     }
   }
 }

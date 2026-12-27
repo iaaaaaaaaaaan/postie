@@ -1,0 +1,35 @@
+<%# locals: (field:, parent:, budget:, readable:) -%>
+<%# A field of the event, which a person can drag into a message or onto a rule. One that has much under it gets that when
+    it opens. %>
+<% key, value = field %>
+<% path = [ parent, key ].compact.join(".") %>
+<% shown = ShownValue.new(value) %>
+<% children = Event::Fields.children_of(value) %>
+<% row = capture do %>
+  <% if readable %>
+    <%= tag.span key,
+          class: "tree-key pill-name",
+          draggable: true,
+          title: "Drag #{path} into a message, or onto a filter, a case or a Route",
+          data: { action: "dragstart->pills#drag" } %>
+  <% else %>
+    <% why = "A flow cannot read a key that has a dot or no name, or the fields under it" %>
+    <span class="tree-key" title="<%= why %>"><%= key %></span>
+  <% end %>
+  <span class="tree-value tree-value-<%= shown.kind %> pill-value"><%= shown.words(60) %></span>
+<% end %>
+<li>
+  <% if children.empty? %>
+    <div class="tree-row" data-path="<%= path %>"><%= row %></div>
+  <% else %>
+    <%= tag.details open: path.in?(%w[ body headers ]) do %>
+      <summary class="tree-row" data-path="<%= path %>"><%= ui_icon :chevron_right %> <%= row %></summary>
+      <% if children.size <= budget %>
+        <%= render "connections/drafts/branch", children:, parent: path, budget: budget / 3, readable: %>
+      <% else %>
+        <% address = draft_address(:branches, :show, path:, event_id: event) %>
+        <%= turbo_frame_tag "branch-#{path}", src: address, loading: :lazy %>
+      <% end %>
+    <% end %>
+  <% end %>
+</li>

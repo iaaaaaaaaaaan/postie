@@ -1,0 +1,29 @@
+<%# locals: (route_id:, one:, index:) -%>
+<% id = one["id"] %>
+<% taken = preview.took?(route_id, id) %>
+<%= tag.div id: "case-#{id}", class: [ "flow-branch", "is-taken": taken ] do %>
+  <%= tag.div **flow_node("flow-case", reached: taken, added: one == @added, takes_field: true) do %>
+    <%= render "connections/drafts/drop", address: draft_address(:rules, :create, owner: id) %>
+    <div class="flow-head">
+      <%= ui_tag index.zero? ? "If" : "Else if" %>
+      <%= small_text_field "draft[labels][#{id}]", one["label"],
+            id: "case-#{id}-label",
+            look: "flow-case-name",
+            placeholder: "Case #{index + 1}",
+            label: "Case name" %>
+      <%= render "connections/drafts/match", owner: one %>
+      <span class="actions flow-tools">
+        <%= render "connections/drafts/add_rule", owner: one %>
+        <%= delete_button_for "case", draft_address(:cases, :destroy, id:, focus: "add-case-#{route_id}") %>
+      </span>
+    </div>
+    <%= render "connections/drafts/rules",
+          owner: one,
+          without: "No rules yet, so this case takes no event. Add a rule, or drop a field from Input here." do %>
+      <%= render "connections/drafts/end", id:, kinds: kinds_taken_by(route_id, id), without_send: true %>
+    <% end %>
+  <% end %>
+  <div class="flow-branch-steps">
+    <%= render "connections/drafts/steps", steps: one["steps"], place: id %>
+  </div>
+<% end %>

@@ -1,0 +1,16 @@
+<%# "Save mine" says which connection a person has seen, so a save by somebody after that asks again. %>
+<% connection = draft.connection %>
+<% name = connection.versions.first&.user&.name %>
+<% seen = { formaction: connection_path(connection), name: "draft[began_from]", value: connection.setup_digest } %>
+<%= render "ui/dialog",
+      id: "save-connection",
+      open: true,
+      title: "Save over what #{name || "somebody"} saved?",
+      other: ui_button("Keep editing", variant: :ghost, data: { action: "dialog#close" }),
+      action: ui_button("Save mine", variant: :primary, type: "submit", form: "draft-form", **seen) do %>
+  <p>
+    <%= name || "Somebody" %> saved this connection
+    <%= time_since connection.updated_at %>, after you began.
+    Your draft does not have that change. It stays in the History.
+  </p>
+<% end %>

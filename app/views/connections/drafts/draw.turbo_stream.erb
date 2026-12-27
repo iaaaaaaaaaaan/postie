@@ -1,0 +1,20 @@
+<%# The tree of the event stays as a person opened it, unless they look at another event. %>
+<% input = { title: "Input", name: :source, choices: sources } %>
+<% output = { title: "Output", name: :destination, choices: destinations } %>
+<%= turbo_stream.replace "draft-state", method: :morph, partial: "connections/drafts/state" %>
+<%= turbo_stream.replace "draft-source", method: :morph, partial: "connections/drafts/end_of", locals: input %>
+<%= turbo_stream.replace "draft-events", method: :morph, partial: "connections/drafts/events" %>
+<% if another_event? %>
+  <%= turbo_stream.replace "draft-event", partial: "connections/drafts/event" %>
+<% end %>
+<%= turbo_stream.replace "draft-flow", method: :morph, partial: "connections/drafts/flow" %>
+<%= turbo_stream.replace "draft-destination", method: :morph, partial: "connections/drafts/end_of", locals: output %>
+<%= turbo_stream.replace "draft-output", method: :morph, partial: "connections/drafts/output" %>
+<%= turbo_stream.update "draft-notice", unknown_mentions_in_words.to_s %>
+<% if @test %>
+  <%= turbo_stream.update "test-result", partial: "connections/drafts/test", locals: { result: @test } %>
+<% end %>
+<% if @question %>
+  <%= turbo_stream.update "save-question", partial: "connections/drafts/#{@question}" %>
+<% end %>
+<%= turbo_stream.update "answer", tag.span(data: { autosave_target: "answer" }) %>

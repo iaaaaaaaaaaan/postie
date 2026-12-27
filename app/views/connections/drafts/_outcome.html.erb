@@ -1,0 +1,4 @@
+<%# locals: (words:) -%>
+<% looks = { "send" => [ "Send", :success ], "skip" => [ "Skip", :neutral ] } %>
+<% outcome, tone = looks.fetch(preview.status, [ "Error", :danger ]) %>
+<%= render "ui/alert", title: "#{outcome} · #{kind_and_number event}", tone:, body: words %>

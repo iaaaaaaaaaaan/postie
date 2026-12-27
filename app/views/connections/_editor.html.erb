@@ -1,59 +1,8 @@
-<%# locals: (connection:, sources:, destinations:, head:) -%>
-<%# The form shows the first source when it does not offer that of the connection. %>
-<% source = sources.find { it == connection.source } || sources.first %>
-<% source_kind = source.recent_kind if connection.new_record? %>
-<% starter = Transform.starter((connection.destination || destinations.first).kind, source_kind) %>
-<% transform = connection.transform.is_a?(Hash) ? connection.transform : starter %>
-<% shown = first_pane(connection) %>
-<%= tag.div class: "editor", data: {
-      controller: "transform-editor", pane: shown, action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit turbo:submit-end->transform-editor#submitEnd",
-      transform_editor_new_value: connection.new_record?, transform_editor_starter_value: connection.new_record? && transform == starter, transform_editor_refused_value: connection.errors.any?
-    } do %>
+<%# locals: (head:) -%>
+<%# Input, Transform and Output of a connection. postie draws them from the draft of the person, and the browser edits the texts. %>
+<div class="editor">
+  <%# Enter in a field presses the first button of the form, wherever that stands. This one only keeps the draft. %>
+  <button type="submit" form="draft-form" hidden></button>
   <%= head %>
-
-  <%= form_with model: connection, id: "connection-form", class: "editor-form", data: { action: "transform-editor#keepLarge transform-editor#askFirst" } do |form| %>
-    <%= form.hidden_field :transform, value: JSON.generate(transform), data: { transform_editor_target: "field" } %>
-    <% if (error = connection.errors.full_messages_for(:transform).to_sentence.presence) %>
-      <div id="connection_transform_error" role="alert"><%= render "ui/alert", title: "postie cannot save this flow", body: error, tone: :danger %></div>
-    <% end %>
-  <% end %>
-  <%# What the server says of a transform that is too large for it to read. %>
-  <template data-transform-editor-target="refusal">
-    <div id="connection_transform_error" role="alert"><%= render "ui/alert", title: "postie cannot save this flow", body: "The transform is larger than #{Transform::MAX_SIZE / 1.kilobyte} KB.", tone: :danger %></div>
-  </template>
-  <%= turbo_frame_tag(connection, :lost_fields, class: "editor-alarm", target: "_top") { render("connections/lost_fields", connection:) } if connection.persisted? %>
-
-  <%= ui_tablist "Panes", class: "editor-tabs", data: { action: "keydown->transform-editor#moveTab" } do %>
-    <% { input: "Input", flow: "Transform", output: "Output" }.each do |pane, name| %>
-      <%= ui_tab name, id: "editor-tab-#{pane}", tabindex: pane == shown ? 0 : -1, aria: { selected: pane == shown, controls: "editor-#{pane}" },
-            data: { pane:, transform_editor_target: "tab", action: "transform-editor#showPane" } %>
-    <% end %>
-  <% end %>
-  <div class="surface editor-panes">
-    <%= tag.section id: "editor-input", class: "editor-pane editor-input", role: "tabpanel", aria: { labelledby: "editor-tab-input" }, data: { transform_editor_target: "input" } do %>
-      <%= render "connections/chooser", connection:, title: "Input", name: :source, options: sources.map { [ it.name, it.id, { data: { events_url: source_events_path(it), kind: (source_kind if it == source) } } ] },
-            data: { transform_editor_target: "source", action: "transform-editor#changeSource" } %>
-    <% end %>
-    <%= tag.section id: "editor-flow", class: "editor-pane editor-flow", role: "tabpanel", aria: { labelledby: "editor-tab-flow" }, data: { transform_editor_target: "flow" } %>
-    <%= tag.section id: "editor-output", class: "editor-pane editor-output", role: "tabpanel", aria: { labelledby: "editor-tab-output" }, data: { transform_editor_target: "output" } do %>
-      <%= render "connections/chooser", connection:, title: "Output", name: :destination, options: destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it) } } ] },
-            data: { transform_editor_target: "destination", action: "transform-editor#changeDestination" } %>
-    <% end %>
-    <p class="surface surface-over editor-notice" role="status" data-transform-editor-target="notice"></p>
-  </div>
-
-  <%= render "connections/history", connection: %>
-  <%= ui_popover "Menu", class: "editor-popover", data: { transform_editor_target: "popover" } %>
-  <%= tag.template data: { transform_editor_target: "parts", button: UiHelper::BUTTON_ICONS.join(" "), icon_button: UiHelper::ICON_BUTTON_ICONS.join(" ") } do %>
-    <% %i[ alert chevron_down chevron_right close copy destinations filter plus route sources x_circle ].each do |name| %>
-      <%= tag.span ui_icon(name), data: { icon: name } %>
-    <% end %>
-    <% %i[ sends skipped failed passes ].each do |name| %>
-      <%= tag.span ui_status(name) + ui_mark(name), data: { status: name } %>
-    <% end %>
-    <% %i[ success neutral warning danger ].each do |tone| %>
-      <%= tag.div render("ui/alert", title: nil, tone:), data: { alert: tone } %>
-    <% end %>
-    <%= render "ui/code_block", title: nil, code: nil %>
-  <% end %>
-<% end %>
+  <%= render "connections/drafts/draft" %>
+</div>

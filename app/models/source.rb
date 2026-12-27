@@ -1,5 +1,5 @@
 class Source < ApplicationRecord
-  include Checks, Deletable, Examples, Intake, Nameable, NextStep, Recorded, Rotation
+  include Checks, Deletable, Intake, Nameable, NextStep, Recorded, Rotation
 
   FIRST_NAME = "Webhooks"
 

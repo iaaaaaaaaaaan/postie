@@ -1,0 +1,18 @@
+<%# What the flow does with the selected event, and what the destination gets. %>
+<div id="draft-output" class="editor-scroll" tabindex="0" role="region" aria-label="Output of the selected event">
+  <div class="output">
+    <% if draft.destination.nil? %>
+      <p class="note">Choose a destination, and this shows what it gets.</p>
+    <% elsif event.nil? %>
+      <p class="note">
+        When <%= draft.source&.name || "the source" %> receives an event, this shows what <%= draft.destination.name %>
+        gets for it.
+      </p>
+    <% elsif draft.destination.class.for_program? %>
+      <% answer = draft.destination.preview_event(event, draft.flow.to_transform) %>
+      <%= render "connections/drafts/request", request: answer[:request], error: answer[:error] %>
+    <% else %>
+      <%= render "connections/drafts/message", title: draft.destination.title %>
+    <% end %>
+  </div>
+</div>

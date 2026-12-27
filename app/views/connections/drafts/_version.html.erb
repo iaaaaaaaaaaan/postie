@@ -1,0 +1,22 @@
+<%# locals: (version:, older:, saved:, in_draft:) -%>
+<li id="<%= dom_id(version) %>" class="history-version">
+  <div>
+    <p>
+      <b class="history-who"><%= version.user&.name || "Someone" %></b> <%= what_changed(version, older) %>,
+      <%= time_since version.created_at %>
+      <%= ui_status :saved if saved %>
+    </p>
+    <% if fields = fields_changed(version, older) %>
+      <p class="note"><%= fields %></p>
+    <% end %>
+  </div>
+  <div class="actions">
+    <%= ui_tag "Made for #{title_of(version)}" if version.kind != draft.kind %>
+    <% if !in_draft %>
+      <% address = draft_address(:versions, :update, id: version) %>
+      <%= ui_button "Use this version", size: :sm, **sends_draft(address, method: :patch) %>
+    <% elsif !saved %>
+      <%= ui_status :in_draft %>
+    <% end %>
+  </div>
+</li>

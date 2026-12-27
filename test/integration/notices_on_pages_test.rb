@@ -1,9 +1,11 @@
 require "test_helper"
+require "test_helpers/draft_test_helper"
 require "test_helpers/delivery_test_helper"
 
 # What a person sees and hears after each click that postie answers with a notice. A page that shows what came of it has
 # the notice only for a screen reader.
 class NoticesOnPagesTest < ActionDispatch::IntegrationTest
+  include DraftTestHelper
   include DeliveryTestHelper
 
   setup do
@@ -70,8 +72,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
   test "a list can be too long to show a new or changed row at once, and does not say of a row that it came back" do
     assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/a" }) }
     assert_notice("Updated alerts.") { patch destination_path(Destination.last), params: { destination: { name: "alerts" } } }
-    assert_notice("Created shop to deploys.") { post connections_path(connection: { source_id: sources(:shop).id, destination_id: @deploys.id, transform: sending("Paid").to_json }) }
-    assert_notice("Updated shop to deploys.") { patch connection_path(Connection.last), params: { connection: { transform: sending("Paid again").to_json } } }
+    assert_notice("Created shop to deploys.") { create_connection(source: sources(:shop), destination: @deploys, transform: sending("Paid")) }
+    assert_notice("Updated shop to deploys.") { save_connection(Connection.last, transform: sending("Paid again")) }
 
     { @github => sources_path, @deploys => destinations_path, @connection => connections_path }.each do |thing, list|
       assert_notice("Deleting #{thing.name}.") { delete polymorphic_path(thing) }
@@ -122,7 +124,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
     assert_notice("Updated deploys.") { patch destination_path(@deploys), params: { destination: { name: "deploys" } } }
     assert_equal root_path, path
-    assert_notice("Updated github to deploys.") { patch connection_path(@connection), params: { connection: { transform: @connection.transform.to_json } } }
+    assert_notice("Updated github to deploys.") { save_connection(@connection) }
     assert_equal root_path, path
 
     assert_notice("Sending 1 delivery again.") { post resends_path, params: { again: failed.first.id } }
@@ -157,7 +159,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_said("of what you pasted", "deploy.finished from GitHub is here") { post source_pastes_path(github), params: { paste: { text: { type: "deploy.finished" }.to_json } }, headers: from(root_path) }
     assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/b" }) }
     assert_select "h1", "New connection"
-    assert_said("Created GitHub to billing.", "GitHub is connected to billing") { post connections_path(connection: { source_id: github.id, destination_id: Destination.first.id, transform: sending("Paid").to_json }) }
+    assert_said("Created GitHub to billing.", "GitHub is connected to billing") { create_connection(source: github, destination: Destination.first, transform: sending("Paid")) }
     assert_said("Sent event", "postie sends deploy.finished to billing") { post event_release_path(Event.sole), headers: from(root_path) }
   end
 

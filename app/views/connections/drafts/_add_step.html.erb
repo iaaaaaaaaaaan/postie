@@ -1,0 +1,29 @@
+<%# locals: (steps:, place:, before:) -%>
+<%# A step can go between any two others. A flow has one Route, a case has none, and nothing follows a Send. %>
+<% id = add_step_id(place, before) %>
+<% ended = Flow.ends?(before ? steps.drop_while { |step| step["id"] != before } : []) %>
+<% add = ->(type) do
+     {
+       **sends_draft(draft_address(:steps, :create, type:, place:, before:)),
+       data: { action: "popover#close" }
+     }
+   end %>
+<div class="flow-between" id="<%= id %>-line">
+  <%= small_icon_button :plus, "Add a step here",
+        look: "button-secondary flow-add",
+        id:,
+        popovertarget: "#{id}-menu",
+        autofocus: @focus == id %>
+  <%= ui_popover "Add a step", id: "#{id}-menu", class: "editor-popover" do %>
+    <div class="menu-head"><strong>Add a step</strong></div>
+    <%= menu_row "Only continue if", "Skip the events that do not match its rules.", **add.("filter") %>
+    <% if place == "top" && steps.none? { |step| step["type"] == "route" } %>
+      <% hint = "Different messages for different events." %>
+      <% hint += " The steps below move to Everything else." if ended %>
+      <%= menu_row "Route", hint, **add.("route") %>
+    <% end %>
+    <% unless ended %>
+      <%= menu_row "Send to #{draft.flow.destination.title}", "This ends the run.", **add.("send") %>
+    <% end %>
+  <% end %>
+</div>

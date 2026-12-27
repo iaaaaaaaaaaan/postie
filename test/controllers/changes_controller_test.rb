@@ -248,7 +248,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       assert_select ".change", /one@example\.com deleted the source github/
     end
 
-    patch connection_path(connection), params: { connection: { transform: "{}" } }
+    patch connection_path(connection)
     assert_redirected_to changes_path(at: connection.change_place)
     follow_redirect!
 

@@ -1,0 +1,21 @@
+<%# locals: (id:, kinds: nil, note: nil, without_send: false) -%>
+<%# How the run of the selected event ended at a step, and which kinds of event go on. It keeps its room. %>
+<div class="flow-end">
+  <% if preview.stopped_at == id %>
+    <% if preview.status == "send" %>
+      <%= ui_status :sends %>
+    <% elsif preview.status == "error" %>
+      <p class="field-error"><%= ui_icon :x_circle %> <span>Error: <%= preview.message %></span></p>
+    <% else %>
+      <%= ui_status :skipped, without_send ? "Skipped here: no Send" : "Skipped here" %>
+    <% end %>
+  <% elsif preview.fault && draft.flow.steps.last&.fetch("id") == id %>
+    <p class="field-error"><%= ui_icon :x_circle %> <span>Error: <%= preview.fault %></span></p>
+  <% end %>
+  <% if note %>
+    <span class="note"><%= note %></span>
+  <% end %>
+  <% if kinds && event %>
+    <span class="note flow-kinds"><%= kinds %></span>
+  <% end %>
+</div>

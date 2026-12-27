@@ -1,0 +1,27 @@
+<%# Examples of each kind of event, each with what the flow does with it. To open a kind picks an event of it. %>
+<% kinds = examples.kinds.select { |kind| kind.events.any? } %>
+<div id="draft-events" class="editor-scroll editor-events" tabindex="0" role="region" aria-label="Recent events">
+  <%= hidden_field_tag "draft[event_id]", event&.id, id: nil %>
+  <%= hidden_field_tag "draft[tree]", event&.id, id: nil %>
+  <%= hidden_field_tag "draft[newest_id]", newest_id, id: nil if event %>
+  <%= hidden_field_tag "draft[sender]", draft.sender, id: nil %>
+  <%= hidden_field_tag "draft[began_from]", draft.began_from, id: nil %>
+  <% draft_fields.fetch("older", {}).each do |topic, count| %>
+    <%= hidden_field_tag "draft[older][#{topic}]", count, id: nil %>
+  <% end %>
+
+  <% if examples.too_large.any? %>
+    <p class="note editor-note"><%= too_large_to_show examples.too_large %></p>
+  <% end %>
+  <% if event %>
+    <ul>
+      <% kinds.each do |kind| %>
+        <li><%= render kind.topic ? "connections/drafts/kind" : "connections/drafts/examples", kind: %></li>
+      <% end %>
+    </ul>
+  <% elsif draft.source %>
+    <%= render "connections/drafts/no_events", source: draft.source, too_large: examples.too_large.any? %>
+  <% else %>
+    <p class="note editor-note">Choose a source, and its events appear here.</p>
+  <% end %>
+</div>

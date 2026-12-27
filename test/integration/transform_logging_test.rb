@@ -3,24 +3,24 @@ require "test_helper"
 class TransformLoggingTest < ActionDispatch::IntegrationTest
   test "what a person types into a message is in no log: not when they try it, save it, or use an earlier version" do
     sign_in_as users(:one)
-    transform = sending("a-secret ", { path: "body.sender.login" }).to_json
+    connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Pushed"))
+    texts = { s1: [ { t: "text", text: "a-secret" } ].to_json }
+    draft = { began_from: connection.reload.setup_digest, event_id: events(:push).id, texts: }
+    pill = { t: "value", value: { path: "body.ref", fns: [ { fn: "fallback", value: "a-secret" } ] } }.to_json
 
     log = capture_log do
-      post destination_preview_path(destinations(:deploys)), params: { transform:, event_id: events(:push).id }
-      assert_includes response.parsed_body.dig("request", "request_body"), "a-secret"
-      post destination_test_path(destinations(:deploys)), params: { transform:, event_id: events(:push).id }
-
-      post connections_path, params: { connection: { source_id: sources(:github).id, destination_id: destinations(:deploys).id, transform: } }
-      connection = Connection.last
-      patch connection_path(connection), params: { connection: { transform: sending("a-secret\0").to_json } }
-      assert_response :unprocessable_content
-      patch connection_path(connection), params: { connection: { transform: transform.sub("a-secret", "a-secret 2") } }
-      get edit_connection_path(connection)
-      get connection_version_path(connection, connection.versions.last), as: :json
+      patch connection_draft_path(connection), params: { draft: }
       assert_includes response.body, "a-secret"
+      get connection_draft_pill_path(connection, part: pill, step: "s1", place: "text")
+      post connection_draft_test_path(connection), params: { draft: }
+      patch connection_path(connection), params: { draft: }
+      patch connection_path(connection), params: { draft: { began_from: connection.reload.setup_digest, texts: { s1: [ { t: "text", text: "a-secret\0" } ].to_json } } }
+      assert_response :unprocessable_content
+      patch connection_draft_version_path(connection, connection.versions.first), params: { draft: }
+      get edit_connection_path(connection)
     end
 
-    [ "PreviewsController#create", "TestsController#create", "INSERT INTO \"connection_versions\"" ].each { assert_match it, log }
+    [ "PillsController#show", "TestsController#create", "INSERT INTO \"drafts\"", "INSERT INTO \"connection_versions\"" ].each { |line| assert_match line, log }
     assert_no_match "a-secret", log
   end
 

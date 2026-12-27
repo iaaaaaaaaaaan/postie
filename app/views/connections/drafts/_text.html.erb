@@ -1,0 +1,32 @@
+<%# locals: (id:, name:, text:, step:, list:, label:, add:, placeholder:) -%>
+<%# A text with pills that the browser edits, below its tools, and the fields that a person can put into it. %>
+<% sample = preview.sample_of(step) %>
+<% menu = "#{id}-fields-#{sample&.id}" %>
+<% tools = ui_button("+ Field",
+     size: :sm,
+     id: "#{id}-add",
+     title: add,
+     popovertarget: menu,
+     data: { action: "mousedown->pill-text#leave:prevent" }) %>
+<% data = { controller: "pill-text", pill_text_name_value: name, action: "formdata@document->pill-text#write" } %>
+<%= tag.div id: "#{id}-box", class: "flow-text-box", data: do %>
+  <%= yield tools %>
+  <%= ui_popover "Fields",
+        id: menu,
+        class: "editor-popover",
+        data: { pill_text_target: "menu fields", action: "toggle->pill-text#comeBack" } do %>
+    <% if sample %>
+      <%= turbo_frame_tag "#{menu}-frame", src: draft_address(:fields, :index, list:, event_id: sample) %>
+    <% else %>
+      <p class="note">Fields come from the recent events. This source has none.</p>
+    <% end %>
+  <% end %>
+  <%= tag.div message_text(text, step:, list:),
+        id:,
+        class: "input flow-text",
+        contenteditable: "true",
+        spellcheck: false,
+        role: "textbox",
+        aria: { multiline: true, label: },
+        data: text_data(step:, list:, placeholder:) %>
+<% end %>

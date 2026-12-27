@@ -1,0 +1,9 @@
+<%# locals: (steps:, place:) -%>
+<% steps.each do |step| %>
+  <%= render "connections/drafts/add_step", steps:, place:, before: step["id"] %>
+  <%= render "connections/drafts/#{step["type"]}", step:, place: %>
+<% end %>
+<% unless Flow.ends?(steps) %>
+  <%= render "connections/drafts/add_step", steps:, place:, before: nil %>
+  <p class="note flow-nothing">No Send comes after this, so postie sends nothing.</p>
+<% end %>

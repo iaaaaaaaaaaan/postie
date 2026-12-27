@@ -1,0 +1,15 @@
+<%# A narrow screen shows one pane at a time. At first that is the message, or the events of a new connection. %>
+<% shown = draft.connection ? "flow" : "input" %>
+<% actions = "click->tabs#choose keydown->tabs#move turbo:submit-start@document->tabs#follow" %>
+<%= ui_tablist "Panes",
+      id: "editor-tabs",
+      class: "editor-tabs",
+      data: { turbo_permanent: true, controller: "tabs", action: actions } do %>
+  <% DraftsHelper::PANES.each do |pane, name| %>
+    <%= ui_tab name,
+          id: "editor-tab-#{pane}",
+          tabindex: pane == shown ? 0 : -1,
+          aria: { selected: pane == shown, controls: "editor-#{pane}" },
+          data: { tabs_target: "tab" } %>
+  <% end %>
+<% end %>

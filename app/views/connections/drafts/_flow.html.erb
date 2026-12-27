@@ -1,0 +1,16 @@
+<%= tag.div id: "draft-flow",
+      class: "editor-scroll flow",
+      tabindex: 0,
+      role: "region",
+      autofocus: @focus == "draft-flow",
+      aria: { label: "Flow" } do %>
+  <div class="surface flow-node flow-webhook">
+    <div class="flow-head">
+      <span class="flow-icon"><%= ui_icon :sources %></span>
+      <h3>On webhook</h3>
+      <span class="note"><%= draft.source&.name || "the source" %> · every event starts here</span>
+    </div>
+  </div>
+  <%= render "connections/drafts/steps", steps: draft.flow.steps, place: "top" %>
+  <%= render "connections/drafts/history" if draft.connection %>
+<% end %>

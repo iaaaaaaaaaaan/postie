@@ -1,0 +1,26 @@
+<%# locals: (step:, place:) -%>
+<% id = step["id"] %>
+<div class="flow-route-wrap" id="step-<%= id %>">
+  <%= tag.div **flow_node("flow-route", reached: preview.reached?(id), added: step == @added, takes_field: true) do %>
+    <%= render "connections/drafts/drop", address: draft_address(:cases, :create, route: id) %>
+    <div class="flow-head">
+      <span class="flow-icon"><%= ui_icon :route %></span>
+      <h3>Route</h3>
+      <span class="note">the first case that matches runs</span>
+      <span class="actions flow-tools">
+        <%= ui_button "+ Case",
+              size: :sm,
+              id: "add-case-#{id}",
+              autofocus: @focus == "add-case-#{id}",
+              **opens_menu(draft_address(:cases, :new, route: id)) %>
+        <%= delete_button_for "step", draft_address(:steps, :destroy, id:, focus: add_step_id(place, nil)) %>
+      </span>
+    </div>
+  <% end %>
+  <div class="flow-cases">
+    <% step["cases"].each_with_index do |one, index| %>
+      <%= render "connections/drafts/case", route_id: id, one:, index: %>
+    <% end %>
+    <%= render "connections/drafts/otherwise", route_id: id, steps: step["otherwise"] %>
+  </div>
+</div>

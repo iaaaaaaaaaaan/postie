@@ -1,0 +1,33 @@
+<%# locals: (step:, place:) -%>
+<% id = step["id"] %>
+<% text = draft.flow.text_of(step) %>
+<% sample = preview.sample_of(id) %>
+<% destination = draft.flow.destination %>
+<%= tag.div id: "step-#{id}", **flow_node("flow-send", reached: preview.reached?(id), added: step == @added) do %>
+  <%= render "connections/drafts/text",
+        id: "text-#{id}",
+        name: "draft[texts][#{id}]",
+        text:,
+        step: id,
+        list: nil,
+        label: "Message text",
+        add: "Add a field to the #{destination.field == "body" ? "body" : "message"}",
+        placeholder: "Write the message, or drag a field here." do |tools| %>
+    <div class="flow-head">
+      <span class="flow-icon"><%= ui_icon :destinations %></span>
+      <h3>Send to <%= destination.title %></h3>
+      <span class="actions flow-tools">
+        <%= tools %>
+        <% if destination.mentions %>
+          <%= render "connections/drafts/mention", id: %>
+        <% end %>
+        <%= delete_button_for "step", draft_address(:steps, :destroy, id:, focus: add_step_id(place, id)) %>
+      </span>
+    </div>
+  <% end %>
+  <% text.lists.each do |pill| %>
+    <%= render "connections/drafts/list", pill:, step: id %>
+  <% end %>
+  <% note = "This event does not come here. The fields show #{kind_and_number sample}." if sample != event %>
+  <%= render "connections/drafts/end", id:, note: %>
+<% end %>

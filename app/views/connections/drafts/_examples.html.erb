@@ -1,0 +1,30 @@
+<%# locals: (kind:) -%>
+<% best = kind.events.find { |one| preview.status_of(one).in?(%w[ send error ]) } || kind.events.first %>
+<ul class="<%= "editor-examples" if kind.topic %>">
+  <% [ *kind.shown, kind.kept ].compact.each do |one| %>
+    <li>
+      <%= tag.button type: "submit",
+            id: dom_id(one, :example),
+            class: "editor-event",
+            name: "draft[event_id]",
+            value: one.id,
+            aria: { current: one == event },
+            data: { example_target: ("best" if one == best) } do %>
+        <%= marks_of [ one ] %>
+        <span class="editor-event-text">
+          <span class="editor-event-name"><%= one.what || "Webhook" %></span>
+          <span class="note editor-event-meta">#<%= one.id %> <%= clock(one.created_at) %></span>
+        </span>
+      <% end %>
+    </li>
+  <% end %>
+  <% if kind.more %>
+    <li class="editor-older">
+      <%= ui_button "Show older",
+            size: :sm,
+            type: "submit",
+            name: "draft[older][#{kind.topic}]",
+            value: kind.next_count %>
+    </li>
+  <% end %>
+</ul>

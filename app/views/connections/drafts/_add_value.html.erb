@@ -1,0 +1,13 @@
+<%# locals: (id:, number:, values:) -%>
+<%# The values that the recent events have, but for those of the rule. %>
+<%= small_icon_button :plus, "Add a value", id: "#{id}-add", popovertarget: "#{id}-values" %>
+<%= ui_popover "Add a value", id: "#{id}-values", class: "editor-popover" do %>
+  <div class="menu-head"><strong>Add a value</strong> <span class="note">From your recent events</span></div>
+  <% values.each do |value| %>
+    <% address = draft_address(:rules, :update, id: number, value:) %>
+    <%= menu_row tag.span(value, class: "editor-mono"), **sends_draft(address, method: :patch) %>
+  <% end %>
+  <% if values.empty? %>
+    <p class="note">The list has every value that came.</p>
+  <% end %>
+<% end %>
