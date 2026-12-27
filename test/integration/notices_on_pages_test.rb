@@ -15,14 +15,13 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     receive_event(@github, { @connection => :delivered }).deliveries.sole.update!(delivered_at: 2.hours.ago)
   end
 
-  test "the page of a source shows its name and whether it checks signatures" do
+  test "the page of a source shows its name and that it checks signatures" do
     assert_shown("Created web shop.", /\Aweb shop/) { post sources_path(source: { name: "web shop", kind: "github" }) }
     assert_shown("Saved web store.", /\Aweb store/) do
       patch source_path(Source.last, source: { name: "web store", kind: "github" })
     end
 
     assert_shown("postie checks signatures now.", /Signature check On/) { check_signatures_with "github" }
-    assert_shown("postie does not check signatures now.", /Signature check Off/) { check_signatures_with "" }
   end
 
   test "the page of a source does not say that something else of its setup changed, so the notice does" do
@@ -40,6 +39,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice("Saved the secret. The old one stopped working.") do
       patch source_signing_secret_path(sources(:shop)), params: { source: { signing_secret: "a secret" }, keep: "none" }
     end
+    assert_notice("postie does not check signatures now.") { check_signatures_with "" }
+    check_signatures_with "github"
     assert_notice("Saved GitHub. postie checks no signatures now, because that check was for another service.") do
       patch source_path(@github, source: { name: "GitHub", kind: "sns" })
     end
