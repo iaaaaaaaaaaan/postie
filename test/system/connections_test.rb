@@ -822,6 +822,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection, event_id: push.id)
+    assert_events
     click_on "Add a step here", match: :first
     click_on "Only continue if"
     click_on "+ Rule"
