@@ -10,16 +10,16 @@ class Webhook::Form
     if json
       json
     elsif excess_of_json
-      Webhook::Unreadable.new(400, excess_of_json)
+      Webhook::Refusal.new(400, excess_of_json)
     else
       Webhook::Reading.new("form", JSON.generate(fields))
     end
   rescue Rack::QueryParser::QueryLimitError
-    Webhook::Unreadable.new(400, "The form is too large. postie reads at most 4,096 fields.")
+    Webhook::Refusal.new(400, "The form is too large. postie reads at most 4,096 fields.")
   rescue Rack::QueryParser::InvalidParameterError
-    Webhook::Unreadable.new(400, "The form has a % that stands for no character.")
+    Webhook::Refusal.new(400, "The form has a % that stands for no character.")
   rescue JSON::GeneratorError
-    Webhook::Unreadable.new(400, "The form is not in UTF-8.")
+    Webhook::Refusal.new(400, "The form is not in UTF-8.")
   end
 
   private

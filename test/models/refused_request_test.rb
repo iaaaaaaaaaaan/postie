@@ -8,7 +8,7 @@ class RefusedRequestTest < ActiveSupport::TestCase
     @source.receive(Webhook.new(body:))
 
     assert_equal body, RefusedRequest.sole.webhook.body
-    assert_instance_of Webhook::Unreadable, RefusedRequest.sole.webhook.reading
+    assert_instance_of Webhook::Refusal, RefusedRequest.sole.webhook.reading
   end
 
   test "requests expire after 7 days" do
@@ -17,7 +17,6 @@ class RefusedRequestTest < ActiveSupport::TestCase
       RefusedRequest.newest_first.first
     end
 
-    assert_equal [ recent ], RefusedRequest.kept
     RefusedRequest.expire
     assert_equal [ recent ], RefusedRequest.all
     assert_raises(ActiveRecord::RecordNotFound) { old.reload }

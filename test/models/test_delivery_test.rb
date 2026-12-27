@@ -67,15 +67,6 @@ class TestDeliveryTest < ActiveSupport::TestCase
     assert_empty endpoint.requests
   end
 
-  test "a test says when postie cannot read the URL" do
-    destination = Destination::Http.new(name: "billing", url: "https://example.com/a b").tap { |unread| unread.save!(validate: false) }
-
-    result = send_test(destination, Transform.starter("http"))
-
-    assert_equal "The test failed", result.title
-    assert_equal "postie cannot read the URL of billing. Edit this destination and paste the URL again.", result.text
-  end
-
   private
     def send_test(destination, transform)
       TestDelivery.new(destination:, event: events(:push), transform:).deliver { }

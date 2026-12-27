@@ -30,7 +30,6 @@ Layout/LineLength:
     - 'app/controllers/sessions_controller.rb'
     - 'app/controllers/sources/admissions_controller.rb'
     - 'app/controllers/sources/kinds_controller.rb'
-    - 'app/controllers/sources/pastes_controller.rb'
     - 'app/controllers/sources/retired_credentials_controller.rb'
     - 'app/controllers/sources/samples_controller.rb'
     - 'app/controllers/sources/signature_checks_controller.rb'

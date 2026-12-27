@@ -74,6 +74,15 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  test "a URL that postie cannot read is not in the error" do
+    signing_secret = StandardWebhooks.new_secret
+    destination = Destination::Http.new(id: 7, url: "https://example.com/a-secret|path", signing_secret:)
+
+    error = assert_raises(ArgumentError) { destination.preview(carrying("a")) }
+
+    assert_equal [ "postie cannot read the URL of destination 7.", nil ], [ error.message, error.cause ]
+  end
+
   test "each endpoint gets its own signing secret, which can be replaced" do
     first, second = Array.new(2) { forward(url: URL) }
 
@@ -136,6 +145,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
   {
     "Authorization" => [ "Bearer a/secret\"1", "a/secret\"1" ],
     "authorization" => [ "Basic #{Base64.strict_encode64("postie:a-secret")}", "a-secret" ],
+    "AUTHORIZATION" => [ "Basic #{Base64.strict_encode64("sk_live_a-secret-key:")}", "sk_live_a-secret-key" ],
     "Proxy-Authorization" => [ "Token token=\"a-secret\"", "a-secret" ],
     "cookie" => [ "team=a; session=a-secret", "a-secret" ],
     "x-api-key" => [ "a-secret", "a-secret" ]
@@ -151,6 +161,30 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  test "each secret is taken out of an answer that has it alone, all of it, however its slashes are written" do
+    destination = nil
+    endpoint = start_endpoint do
+      repeated = [
+        destination.user,
+        destination.password,
+        destination.password.gsub("/", "\\/"),
+        destination.signing_secret,
+        destination.signing_secret.delete_prefix("whsec_")
+      ]
+      [ 400, {}, [ repeated.join(", ") ] ]
+    end
+    destination = forward(
+      url: endpoint.url,
+      sign_in: "basic",
+      user: "a/key/of/16/characters",
+      password: "a/key/of/16/characters/and/more"
+    )
+
+    exchange = destination.deliver(carrying("a")).exchange
+
+    assert_equal Array.new(5, "[FILTERED]").join(", "), exchange.response_body
+  end
+
   # Many services take a key as the user, with any password.
   test "a key that is the user goes out, and is not kept either" do
     key = "sk_live_a-secret-key"
@@ -161,6 +195,15 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_equal "Basic #{Base64.strict_encode64("#{key}:x")}", endpoint.requests.pop(true).headers["authorization"]
     assert_equal [ "Basic ••••••••", "No such key: [FILTERED]" ], [ exchange.request_headers["authorization"], exchange.response_body ]
     assert_no_match(/secret/, exchange.to_h.to_json)
+  end
+
+  test "a key that a bearer token names is taken out of an answer that has it alone" do
+    endpoint = start_endpoint { [ 401, {}, [ "No such key: a-secret-key" ] ] }
+    destination = forward(url: endpoint.url, sign_in: "bearer", token: 'token="a-secret-key"')
+
+    exchange = destination.deliver(carrying("a")).exchange
+
+    assert_equal "No such key: [FILTERED]", exchange.response_body
   end
 
   test "the spaces that a person pastes around a secret are no part of it" do

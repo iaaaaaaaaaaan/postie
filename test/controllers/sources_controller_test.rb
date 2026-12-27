@@ -321,12 +321,6 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     Event.delete_all
     get source_path(@source)
     assert_equal [ "Copy the webhook URL" ], leads
-
-    travel(7.days + 1.minute) do
-      sign_in_as users(:one)
-      get source_path(@source)
-    end
-    assert_not_includes rows, "Refused requests"
   end
 
   test "show says how many refused requests pass now, before the latest events" do

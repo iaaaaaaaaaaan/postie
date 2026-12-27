@@ -77,7 +77,7 @@ class Webhook::ReadingTest < ActiveSupport::TestCase
     [ "a", "multipart/form-data; boundary=a", 415, "The body came as multipart/form-data. postie reads JSON, form fields and plain text." ]
   ].each do |body, content_type, status, reason|
     test "#{body.inspect.truncate(30)} that came as #{content_type.inspect} is unreadable. #{reason}" do
-      assert_equal Webhook::Unreadable.new(status, reason), Webhook::Reading.of(body, content_type)
+      assert_equal Webhook::Refusal.new(status, reason), Webhook::Reading.of(body, content_type)
     end
   end
 

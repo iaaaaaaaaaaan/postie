@@ -1,10 +1,8 @@
 module Source::Intake
-  Refusal = Data.define(:status, :reason)
-
   MISMATCH = "The signature did not match."
   SAMPLED_BY = "postie"
 
-  # Returns an Event, a Refusal, or the UrlCheck that a check of the URL made.
+  # Returns an Event, a Webhook::Refusal, or the UrlCheck that a check of the URL made.
   def receive(webhook)
     kind = checked_by(webhook)
     refusal = refusal_of(webhook) unless kind
@@ -36,19 +34,19 @@ module Source::Intake
     end
   end
 
-  # Returns an Event, or a Refusal.
+  # Returns an Event, or a Webhook::Refusal.
   def paste(text, by:)
     webhook = Webhook::Paste.read(text)
 
-    if webhook.is_a?(Webhook::Unreadable)
-      Refusal.new(webhook.status, webhook.reason)
+    if webhook.is_a?(Webhook::Refusal)
+      webhook
     else
       transaction { accept signed(webhook), pasted_by: by }
     end
   end
 
   def let_in_refused_requests
-    refused_requests.kept.passing.order(:id).ids.count { |id| let_in id }
+    refused_requests.passing.order(:id).ids.count { |id| let_in id }
   end
 
   def last_from_sender
@@ -88,14 +86,14 @@ module Source::Intake
     end
 
     def refusal_of_method(webhook)
-      Refusal.new(405, "Send the webhook with POST.") if webhook.request_method != "POST"
+      Webhook::Refusal.new(405, "Send the webhook with POST.") if webhook.request_method != "POST"
     end
 
     def refusal_of_size(webhook)
       if webhook.too_large?
         limit = Webhook::MAX_BODY_SIZE
         over = ActiveSupport::NumberHelper.number_to_human_size(webhook.size - limit)
-        Refusal.new(413, "The body is #{over} over the limit of #{limit / 1.megabyte} MiB.")
+        Webhook::Refusal.new(413, "The body is #{over} over the limit of #{limit / 1.megabyte} MiB.")
       end
     end
 
@@ -105,17 +103,17 @@ module Source::Intake
 
       if kind
         title = kind.title
-        Refusal.new(400, "This looks like #{title}'s check of the URL, which only an #{title} source answers.")
+        Webhook::Refusal.new(400, "This looks like #{title}'s check of the URL, which only an #{title} source answers.")
       end
     end
 
     def refusal_of_body(webhook)
-      Refusal.new(webhook.reading.status, webhook.reading.reason) unless webhook.readable?
+      webhook.reading unless webhook.readable?
     end
 
     def refusal_of_signature(webhook)
       fault = signature_fault(webhook)
-      Refusal.new(401, fault) if fault
+      Webhook::Refusal.new(401, fault) if fault
     end
 
     def signature_fault(webhook)
@@ -138,7 +136,7 @@ module Source::Intake
 
     # The lock makes a new secret wait, or this would miss it.
     def keep(webhook, refusal)
-      with_lock(requires_new: true) do
+      with_lock do
         refused_requests.create!(
           **request_of(webhook),
           status: refusal.status,

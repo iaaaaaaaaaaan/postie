@@ -58,12 +58,13 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
-  test "an event for a URL that postie cannot read fails, and what is wrong is the setup" do
-    delivery = deliver_to "https://example.com/a|b"
+  test "a URL that postie cannot read is not in the log" do
+    log = capture_log do
+      assert_raises(Minitest::UnexpectedError) { deliver_to "https://hooks.slack.com/a-secret|path" }
+    end
 
-    assert_failed "postie cannot read the URL of deploys. Edit this destination and paste the URL again.", delivery
-    assert_equal "setup", delivery.cause.reason
-    assert_empty Attempt.all
+    assert_match "postie cannot read the URL of destination", log
+    assert_no_match "a-secret", log
   end
 
   test "a run whose result postie cannot read fails, and is not left pending" do

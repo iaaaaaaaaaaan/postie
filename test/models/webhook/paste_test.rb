@@ -16,10 +16,10 @@ class Webhook::PasteTest < ActiveSupport::TestCase
       "Deploy is done" => "That is not JSON.",
       "[#{"1" * 1_001}]" => "The JSON has a number of more than 1,000 digits, which is more than postie reads."
     }.each do |text, reason|
-      assert_equal Webhook::Unreadable.new(422, reason), read(text), text
+      assert_equal Webhook::Refusal.new(422, reason), read(text), text
     end
 
-    assert_equal Webhook::Unreadable.new(413, "The paste is larger than 64 KB. A larger body has to come to the URL."), read(JSON.generate("a" * 64.kilobytes))
+    assert_equal Webhook::Refusal.new(413, "The paste is larger than 64 KB. A larger body has to come to the URL."), read(JSON.generate("a" * 64.kilobytes))
     assert_kind_of Webhook, read("[\r\n#{"1,\r\n" * 16_400}1\r\n]"), "a line break is one character"
   end
 

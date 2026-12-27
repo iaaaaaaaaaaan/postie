@@ -34,7 +34,7 @@ class JsonBodyTest < ActiveSupport::TestCase
           assert reading.json?, "#{type}: #{body.inspect.truncate(400)}"
           parses reading, "#{type}: #{body.inspect.truncate(400)}"
         else
-          assert_kind_of Webhook::Unreadable, reading
+          assert_kind_of Webhook::Refusal, reading
         end
       end
     end

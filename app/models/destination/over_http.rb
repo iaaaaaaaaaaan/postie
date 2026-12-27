@@ -14,11 +14,10 @@ module Destination::OverHttp
   UNSEARCHED = "[postie did not keep this text, because it took too long to look for credentials in it.]"
   MASK = "••••••••"
   SHORT = 4 # characters. A shorter secret is in too many other texts to take it out of all of them.
-  KEY = 16 # characters. A shorter user is a name, such as "postie", which is in too many other texts too.
 
   def deliver(message)
     request = request_for(message)
-    kept_out = kept_out(request)
+    kept_out = secrets_in_each_form
     shown = shown(request, kept_out) # before it goes out, so that it goes out once whatever this takes
 
     begin
@@ -52,15 +51,11 @@ module Destination::OverHttp
   end
 
   private
-    # A URL that a request goes to. The error of URI quotes it, secrets and all, so that error ends here, without a
-    # trace in the next one. A form refuses such a URL, and one without a host or with a password, but a row can be
-    # older than its form.
+    # The error of URI has the whole URL in it, which can be a secret, and a job writes its error into the log.
     def uri_of(url)
-      uri = URI.parse(url)
-      raise URI::Error unless uri.is_a?(URI::HTTP) && uri.hostname.present? && uri.userinfo.nil?
-      uri
+      URI(url)
     rescue URI::Error
-      raise Destination::Unready, "postie cannot read the URL of #{name}. Edit this destination and paste the URL again.", cause: nil
+      raise ArgumentError, "postie cannot read the URL of destination #{id}.", cause: nil
     end
 
     # A kind says what its own answers mean, and leaves the rest to this.
@@ -103,7 +98,7 @@ module Destination::OverHttp
     end
 
     # The request as postie shows and keeps it.
-    def shown(request, kept_out = kept_out(request))
+    def shown(request, kept_out = secrets_in_each_form)
       headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, kept_out, MASK)) ] }
 
       { request_line: clean("POST #{request.uri}", kept_out, MASK), request_headers: headers, request_body: clean(request.body, kept_out) }
@@ -157,22 +152,19 @@ module Destination::OverHttp
       UNSEARCHED
     end
 
-    # The secrets as they are, and as JSON and a URL write them.
-    def kept_out(request)
-      forms = [ *secrets, *credentials_in(request.headers) ].compact_blank.reject { it.size < SHORT }.flat_map { [ it, JSON.generate(it)[1..-2], ERB::Util.url_encode(it) ] }.uniq.sort_by { -it.size }
+    # As they are, and as JSON and a URL write them.
+    def secrets_in_each_form
+      long_enough = secrets.compact_blank.reject { |secret| secret.size < SHORT }
+      forms = long_enough.flat_map do |secret|
+        [ secret, JSON.generate(secret)[1..-2], ERB::Util.url_encode(secret) ]
+      end
+      longest_first = forms.uniq.sort_by { |form| -form.size }
 
-      Regexp.union(forms.map { |form| Regexp.new(form.split("/", -1).map { Regexp.escape(it) }.join(PLAIN_OR_ESCAPED_SLASH.to_s)) })
+      Regexp.union(longest_first.map { |form| with_any_slash(form) })
     end
 
-    # The credentials that a request carries. An endpoint can also repeat a part of one: the token after "Bearer",
-    # the password in "Basic", or the value of a cookie. The user in "Basic" can be a key, with any password.
-    def credentials_in(headers)
-      headers.select { |name, _| credential?(name) }.flat_map do |name, value|
-        scheme, credential = value.split(/ +/, 2) if name.end_with?("authorization")
-        credential ||= value
-        *user, password = credential.unpack1("m").force_encoding(Encoding::UTF_8).scrub.split(":", 2) if scheme&.casecmp?("basic")
-
-        [ credential, password, *user&.select { it.size >= KEY }, *credential.scan(/=\s*"?([^;,\s"]+)/).flatten ]
-      end
+    def with_any_slash(text)
+      parts = text.split("/", -1).map { |part| Regexp.escape(part) }
+      Regexp.new(parts.join(PLAIN_OR_ESCAPED_SLASH.to_s))
     end
 end

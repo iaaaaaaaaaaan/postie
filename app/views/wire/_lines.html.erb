@@ -6,7 +6,7 @@
         <li class="label lines-day"><%= shown_day day.first.created_at %></li>
       <% end %>
       <% day.each do |line| %>
-        <%= wire_line line, chosen, **options %>
+        <%= render "wire/lines/event", event: line, chosen:, **options %>
       <% end %>
     <% end %>
   <% end %>

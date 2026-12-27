@@ -22,7 +22,7 @@ class HooksController < ActionController::Metal
         reply status: :accepted, body: "Accepted.\n"
       when UrlCheck
         reply status: outcome.status, body: ""
-      when Source::Intake::Refusal
+      when Webhook::Refusal
         headers["allow"] = "POST" if outcome.status == 405
         reply status: outcome.status, body: "#{outcome.reason}\n"
       else

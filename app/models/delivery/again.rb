@@ -136,8 +136,6 @@ module Delivery::Again
         yield outcome, sent_at
       end
       [ outcome, sent_at ]
-    rescue Destination::Unready => error
-      Transform::Failed.new(message: error.message)
     end
 
     def keep_check(outcome, sent_at, user)

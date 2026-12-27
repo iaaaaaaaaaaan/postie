@@ -151,8 +151,6 @@ class Delivery < ApplicationRecord
         finish { keep outcome }
       end
       [ outcome, sent_at ]
-    rescue Destination::Unready => error
-      finish { fail_for :setup, error.message }
     end
 
     # The request itself. Gives the outcome, when it went out, and how many milliseconds it took.

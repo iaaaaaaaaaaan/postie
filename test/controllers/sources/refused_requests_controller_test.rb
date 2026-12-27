@@ -81,15 +81,11 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".panel a[href=?]", source_refused_request_body_path(@source, refused_request), "Download"
   end
 
-  test "show finds no request of another source, and none that is older than 7 days" do
+  test "show finds no request of another source" do
     @source.receive(Webhook.new(body: "hello"))
-    request = @source.refused_requests.sole
 
-    get source_refused_request_path(sources(:shop), request)
-    assert_response :not_found
+    get source_refused_request_path(sources(:shop), @source.refused_requests.sole)
 
-    request.update_columns(created_at: 8.days.ago)
-    get source_refused_request_path(@source, request)
     assert_response :not_found
   end
 end

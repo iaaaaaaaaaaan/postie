@@ -13,9 +13,6 @@ class Destination < ApplicationRecord
   Rejected = Data.define(:exchange)
   Retry = Data.define(:exchange, :wait)
 
-  # No payload makes a request, because something is wrong with the setup of the destination, which this says in words.
-  class Unready < StandardError; end
-
   serialize :config, coder: JSON, type: Hash
   encrypts :config
   records_changes names: %i[ name ], shows: %i[ type ], hides: %i[ config ], skips: %i[ health failures failing_since last_answer next_turn_at ]
@@ -83,8 +80,6 @@ class Destination < ApplicationRecord
     in Transform::Skipped then {}
     in Transform::Failed(message:) then { error: message }
     end
-  rescue Unready => error
-    { error: error.message }
   end
 
   # One of the same kind and name, with the same in each field of the form. The database cannot compare what is encrypted.
@@ -101,7 +96,7 @@ class Destination < ApplicationRecord
   end
 
   def goes_along
-    Connection.where(destination: self).includes(:source, :destination)
+    connections.includes(:source, :destination)
   end
 
   def belongings

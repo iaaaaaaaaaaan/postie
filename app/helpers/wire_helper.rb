@@ -165,13 +165,6 @@ module WireHelper
     end
   end
 
-  # Each kind of line draws itself with its own partial.
-  def wire_line(line, chosen, **options)
-    kind = line.model_name.element
-
-    render "wire/lines/#{kind}", kind.to_sym => line, chosen:, **options
-  end
-
   def line_status(event)
     case event.state
     when nil then event.undelivered_state

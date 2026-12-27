@@ -54,7 +54,6 @@ class Wire
     find ? search : matching
   end
 
-  # Each line draws itself with the partial wire/lines/_<model>.
   def lines
     found.first(limit)
   end

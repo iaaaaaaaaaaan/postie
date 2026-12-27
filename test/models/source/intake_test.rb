@@ -32,7 +32,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
   {
     "JSON" => [ "{}", "application/json", Event ],
     "JSON as a text" => [ "{}", "text/plain", Event ],
-    "nothing" => [ "", "application/json", Source::Intake::Refusal ]
+    "nothing" => [ "", "application/json", Webhook::Refusal ]
   }.each do |name, (body, content_type, outcome)|
     test "10 MB of spaces before #{name} take no regular expression, which would take much memory" do
       timeout, Regexp.timeout = Regexp.timeout, 0.05
@@ -233,17 +233,6 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ "{}", large_body ], @source.refused_requests.passing.order(:id).map(&:body)
   end
 
-  test "a refused request leaves after 7 days" do
-    @source.update!(signature_check: "github")
-    @source.receive(Webhook.new(body: "{}"))
-    @source.update!(signature_check: nil)
-
-    travel 7.days + 1.second do
-      assert_equal 0, @source.let_in_refused_requests
-      assert_empty Event.all
-    end
-  end
-
   test "every kind can send a sample that passes, and one that does not" do
     Source::Kind.signing.each do |checker|
       @source.update!(signature_check: checker.key)
@@ -312,7 +301,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
     assert_equal [ Event, "github" ], receive_ping(source, secret)
     assert_equal [ Source::Kind.find("github"), secret ], source.reload.then { [ it.checker, it.signing_secret ] }
-    assert_equal [ Source::Intake::Refusal, Source::Intake::Refusal, Event ], [ nil, "x", secret ].map { receive_ping(source, it).first }
+    assert_equal [ Webhook::Refusal, Webhook::Refusal, Event ], [ nil, "x", secret ].map { receive_ping(source, it).first }
   end
 
   test "a person who turns the check on or off is right, whatever came before" do

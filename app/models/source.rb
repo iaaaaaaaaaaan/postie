@@ -45,6 +45,11 @@ class Source < ApplicationRecord
     Kind.find(kind)
   end
 
+  # Whether a person may leave it to the first webhook.
+  def kind_open?
+    kind_in_database.nil? && (persisted? || Source.staying.none?)
+  end
+
   def given_name
     name unless name.in?([ FIRST_NAME, sender&.title ])
   end

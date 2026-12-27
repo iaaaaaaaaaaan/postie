@@ -1,10 +1,9 @@
 <%# locals: (source:, submit:) -%>
-<% open = source.kind_in_database.nil? && (source.persisted? || Source.staying.none?) %>
-<% blank = open ? { include_blank: "Let the first webhook tell" } : { prompt: "Pick one" } %>
+<% blank = source.kind_open? ? { include_blank: "Let the first webhook tell" } : { prompt: "Pick one" } %>
 <%= render "ui/panel", narrow: true do %>
   <%= form_with model: source do |form| %>
     <%= form.text_field :name, required: true, autofocus: source.new_record?, autocomplete: "off" %>
-    <%= form.select :kind, kind_options, { label: "What sends to it?", **blank }, required: !open %>
+    <%= form.select :kind, kind_options, { label: "What sends to it?", **blank }, required: !source.kind_open? %>
     <%= form.submit submit %>
   <% end %>
 <% end %>

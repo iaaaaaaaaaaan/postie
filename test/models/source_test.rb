@@ -27,6 +27,17 @@ class SourceTest < ActiveSupport::TestCase
     assert_nil Source.create!(name: "first", kind: "").kind
   end
 
+  test "the first webhook may tell the kind of the first source, and of one that still has none" do
+    waiting = sources(:shop).tap { |source| source.update_columns(kind: nil) }
+
+    assert waiting.kind_open?
+    assert_not sources(:github).kind_open?
+    assert_not Source.new.kind_open?
+
+    Source.delete_all
+    assert Source.new.kind_open?
+  end
+
   test "a source has only a kind and a check that postie knows" do
     assert_equal [ :kind ], Source.new(name: "a", kind: "other").tap(&:validate).errors.attribute_names
     assert_equal [ :signature_check ], Source.new(name: "a", signature_check: "sns").tap(&:validate).errors.attribute_names

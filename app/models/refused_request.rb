@@ -7,7 +7,6 @@ class RefusedRequest < ApplicationRecord
 
   after_create_commit -> { OpenPages.refresh(:wire) }
 
-  scope :kept, -> { where(created_at: KEPT_FOR.ago..) }
   scope :passing, -> { where(passes: true) }
   scope :unsigned, -> { where(status: 401) }
   scope :newest_first, -> { order(id: :desc) }

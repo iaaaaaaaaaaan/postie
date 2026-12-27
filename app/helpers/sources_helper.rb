@@ -184,7 +184,7 @@ module SourcesHelper
     end
 
     def let_in_by_off(source)
-      refused = source.refused_requests.kept.unsigned.count
+      refused = source.refused_requests.unsigned.count
 
       if refused == 1
         "Off lets in the request that the check refused, even when forged."

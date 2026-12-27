@@ -46,18 +46,6 @@ class Destination::ChatsTest < ActiveSupport::TestCase
     end
   end
 
-  test "a URL that is saved and cannot be read makes no request, and the error does not have it" do
-    URLS.each_key do |kind|
-      destination = build(kind, webhook_url: "https://example.com/secret|secret")
-
-      [ -> { destination.deliver(hello) }, -> { destination.preview(hello) } ].each do |use|
-        error = assert_raises(Destination::Unready, kind, &use)
-        assert_equal [ "postie cannot read the URL of deploys. Edit this destination and paste the URL again.", nil ], [ error.message, error.cause ], kind
-      end
-    end
-    assert_raises(Destination::Unready) { Destination::Slack.new(name: "deploys").deliver(hello) }
-  end
-
   test "the database has no readable secret of any kind" do
     URLS.each do |kind, url|
       destination = build(kind).tap(&:save!)

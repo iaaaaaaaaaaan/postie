@@ -233,14 +233,6 @@ class CauseTest < ActiveSupport::TestCase
     assert_equal 3, Delivery.failed.count
   end
 
-  test "a URL that postie still cannot read gets nothing, and the check says so" do
-    @destination.tap { it.url = "https://example.com/a b" }.save!(validate: false)
-    receive 1
-    check
-
-    assert_equal [ "setup", "postie cannot read the URL of #{@destination.name}. Edit this destination and paste the URL again." ], [ cause.reason, Cause::Check.sole.error ]
-  end
-
   test "nothing goes to a paused connection, not even a check" do
     fail_with 401, 1..2
     @connection.pause
