@@ -30,6 +30,7 @@ class Change < ApplicationRecord
   # One row for each of these places that a change is at.
   scope :at_each, ->(places) { from("changes, json_each(changes.places) AS place").where("place.value IN (?)", places) }
   scope :leaving, -> { where.not(deletes_at: nil) }
+  scope :due, -> { where(deletes_at: ..Time.current) }
   # Deletions that happened, and that nobody took back in time.
   scope :gone, -> { deleted.where(deletes_at: nil).where.missing(:undone_by) }
 
@@ -71,7 +72,7 @@ class Change < ApplicationRecord
 
     # Queues the deletions that are due again, for the job of one can be lost.
     def finish_deletions
-      leaving.where(deletes_at: ..Time.current).find_each { DeletionJob.perform_later(it.id) }
+      due.find_each { |change| DeletionJob.perform_later(change.id) }
     end
 
     def expire
@@ -118,15 +119,26 @@ class Change < ApplicationRecord
     save!
   end
 
+  # Nobody can take it back any more, so all that there can be much of goes first, in batches. When postie stops in between,
+  # the next run goes on.
   def finish_deletion
+    return unless with_lock { over? }
+
+    subject&.belongings&.each(&:delete_in_batches)
+
     transaction do
       thing = association(:subject).klass.lock.find_by(id: subject_id)
       lock!
-      next unless deletes_at&.past?
+      next unless over?
 
       thing ? thing.destroy! : update!(deletes_at: nil)
       tell_the_wire
     end
+  end
+
+  # Whether the time to take the deletion back is over.
+  def over?
+    deletes_at? && deletes_at.past?
   end
 
   # Once the deletion is announced, taken back or done for good.

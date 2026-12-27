@@ -15,15 +15,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.bigint "delivery_id", null: false
     t.datetime "sent_at", null: false
     t.integer "duration", null: false
-    t.text "request_body", null: false
     t.integer "response_code"
-    t.text "response_body"
     t.text "error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "request_line"
     t.json "request_headers"
     t.bigint "destination_id"
+    t.text "request_body", null: false
+    t.text "response_body"
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
   end
 
@@ -118,8 +118,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "status = 'pending'"
     t.index ["connection_id", "status", "created_at", "event_id"], name: "index_deliveries_on_connection_id_and_status_and_created_at"
     t.index ["created_at"], name: "index_deliveries_on_created_at"
+    t.index ["event_id", "connection_id", "status"], name: "index_deliveries_on_event_id_and_connection_id_and_status"
     t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true, where: "resend_of_id IS NULL"
-    t.index ["event_id", "id"], name: "index_deliveries_on_event_id_and_id"
     t.index ["event_id"], name: "index_deliveries_on_event_id_unless_settled", where: "status = 'pending' OR status = 'failed'"
     t.index ["next_attempt_at"], name: "index_deliveries_on_next_attempt_at", where: "status = 'pending'"
     t.index ["resend_of_id"], name: "index_deliveries_on_resend_of_id", unique: true, where: "resend_of_id IS NOT NULL"
@@ -141,7 +141,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
   create_table "events", force: :cascade do |t|
     t.bigint "source_id", null: false
     t.json "headers", null: false
-    t.text "body", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "request_method"
@@ -151,7 +150,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.string "signature_check"
     t.datetime "refused_at"
     t.string "read_as", default: "json", null: false
-    t.text "raw_body"
     t.bigint "repeat_of_id"
     t.datetime "sent_anyway_at"
     t.bigint "old_url_id"
@@ -160,6 +158,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.string "topic"
     t.text "what"
     t.text "link"
+    t.text "body", null: false
+    t.text "raw_body"
     t.index ["created_at"], name: "index_events_on_created_at"
     t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "old_secret_id IS NOT NULL"
     t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "old_url_id IS NOT NULL"
@@ -189,11 +189,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.text "query_string", null: false
     t.json "headers", null: false
     t.bigint "size", null: false
-    t.binary "body"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "old_url_id"
     t.string "check_of"
+    t.binary "body"
     t.index ["source_id"], name: "index_refused_requests_on_source_id"
   end
 

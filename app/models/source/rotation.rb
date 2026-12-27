@@ -9,8 +9,8 @@ module Source::Rotation
 
   class_methods do
     def at(token)
-      source = find_by(token:)
-      old_url = RetiredCredential.working.find_by(token:) unless source
+      source = working.find_by(token:)
+      old_url = RetiredCredential.working.find_by(token:, source: working) unless source
 
       [ source || old_url&.source, old_url ]
     end

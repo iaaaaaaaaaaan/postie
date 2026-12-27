@@ -5,12 +5,13 @@
 module Delivery::Again
   extend ActiveSupport::Concern
 
-  # The sender sent the event again, and another copy goes through the same connection.
+  # The sender sent the event again, and another copy goes through the same connection. A CROSS JOIN keeps SQLite to this
+  # order. By itself it reads all deliveries of the connection for each of these.
   COPIES = <<~SQL
     SELECT 1 FROM events mine
-    JOIN events copies ON copies.source_id = mine.source_id AND copies.sender_id = mine.sender_id AND copies.id <> mine.id
+    CROSS JOIN events copies ON copies.source_id = mine.source_id AND copies.sender_id = mine.sender_id AND copies.id <> mine.id
       AND coalesce(copies.repeat_of_id, copies.id) = coalesce(mine.repeat_of_id, mine.id)
-    JOIN deliveries others ON others.event_id = copies.id AND others.connection_id = deliveries.connection_id
+    CROSS JOIN deliveries others ON others.event_id = copies.id AND others.connection_id = deliveries.connection_id
     WHERE mine.id = deliveries.event_id
   SQL
 

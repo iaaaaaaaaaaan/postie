@@ -10,21 +10,20 @@ class Changes::DeletionsControllerTest < ActionDispatch::IntegrationTest
       get change_deletion_path(deletion)
       assert_equal({ "seconds" => 30 }, response.parsed_body)
 
+      Change::Undo.new(deletion, by: users(:two)).run
+      get change_deletion_path(deletion)
+      assert_equal({ "seconds" => nil }, response.parsed_body)
+
+      sources(:shop).delete_later
+      deletion = Change.last
       travel 31.seconds
       get change_deletion_path(deletion)
       assert_equal({ "seconds" => 0 }, response.parsed_body, "postie is late")
 
-      Change::Undo.new(deletion, by: users(:two)).run
+      deletion.finish_deletion
       get change_deletion_path(deletion)
-      assert_equal({ "seconds" => nil }, response.parsed_body)
+      assert_equal({ "seconds" => nil }, response.parsed_body, "done")
     end
-
-    sources(:shop).delete_later
-    deletion = Change.last
-    deletion.update_columns(deletes_at: 1.second.ago)
-    deletion.finish_deletion
-    get change_deletion_path(deletion)
-    assert_equal({ "seconds" => nil }, response.parsed_body, "done")
 
     get change_deletion_path(0)
     assert_equal({ "seconds" => nil }, response.parsed_body)

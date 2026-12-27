@@ -7,6 +7,9 @@ class LostField < ApplicationRecord
   HAD = 30 # events that had it, and hardly one in a hundred that did not
   MISSED = 3 # events in a row that do not
 
+  # A name can have a quote or a backslash, which no path of JSON in SQLite can say.
+  FOUND = "(SELECT value FROM json_each(fields_found) WHERE key = ?)"
+
   belongs_to :connection
 
   after_commit -> { OpenPages.refresh(:wire) }
@@ -32,7 +35,7 @@ class LostField < ApplicationRecord
     def outcomes(fields)
       missed = fields.group_by(&:connection).flat_map do |connection, lost|
         lost.flat_map(&:topics).uniq.map do |topic|
-          any = lost.select { it.topics.include?(topic) }.map { sanitize_sql([ "events.created_at >= ? AND NOT fields_found ->> ?", it.since, it.path ]) }
+          any = lost.select { it.topics.include?(topic) }.map { sanitize_sql([ "events.created_at >= ? AND NOT #{FOUND}", it.since, it.path ]) }
           newest_deliveries(connection, topic).joins(:event).where(any.join(" OR ")).select(:connection_id, :status, :event_id)
         end
       end
@@ -51,7 +54,7 @@ class LostField < ApplicationRecord
       # Those of these fields that events of this kind no longer have, with when the first of these events came. An event that a
       # person sent again counts once.
       def gone_since(paths, topic, connection)
-        found = paths.map { Arel.sql sanitize_sql([ "fields_found ->> ?", it ]) }
+        found = paths.map { Arel.sql sanitize_sql([ FOUND, it ]) }
         looks = newest_deliveries(connection, topic).order(event_id: :desc, id: :desc).pluck(:event_id, *found).uniq(&:first)
 
         paths.each_with_index.filter_map { |path, n|

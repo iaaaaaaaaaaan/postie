@@ -95,13 +95,14 @@ class Wire
       @found ||= Wire.drawn(events.newest_first.limit(limit + 1))
     end
 
+    # While SQLite reads, no other request goes on. So each filter finds its events in an index first.
     def matching
       events = source ? source.events : Event.all
-      events = events.where(created_at: RANGES.fetch(range).ago..) if range
+      events = events.where(id: Event.where(created_at: RANGES.fetch(range).ago..).select(:id)) if range
       events = events.where(id: ...before) if before
       events = events.where(id: ..@newest) if @newest
       events = events.where(id: cause.deliveries.select(:event_id)) if cause
-      events = events.where(Delivery.in_trouble.where("deliveries.event_id = events.id").arel.exists) if attention?
+      events = events.where(id: Delivery.in_trouble.select(:event_id)) if attention?
       events
     end
 

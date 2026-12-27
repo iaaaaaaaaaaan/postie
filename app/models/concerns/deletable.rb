@@ -10,6 +10,11 @@ module Deletable
     def staying
       where.not(id: Change.leaving.where(subject_type: polymorphic_name).select(:subject_id))
     end
+
+    # What a person can still take back works too.
+    def working
+      where.not(id: Change.due.where(subject_type: polymorphic_name).select(:subject_id))
+    end
   end
 
   # Gives the change that a person takes back. A second press gives no more time.
@@ -17,6 +22,11 @@ module Deletable
     with_lock do
       Change.leaving.find_by(subject: self) || announce_deletion(at: TIME_TO_TAKE_BACK.from_now)
     end
+  end
+
+  # What goes with it, and what there can be much of.
+  def belongings
+    []
   end
 
   def going?

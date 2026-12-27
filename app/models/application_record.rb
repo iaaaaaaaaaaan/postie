@@ -1,5 +1,7 @@
 class ApplicationRecord < ActiveRecord::Base
   PIECE = 1.megabyte
+  BATCH = 100
+  PAUSE = 0.01.seconds
 
   primary_abstract_class
 
@@ -7,6 +9,11 @@ class ApplicationRecord < ActiveRecord::Base
   # A new connection starts small. One in a transaction stays.
   def self.drop_buffers
     lease_connection.then { it.disconnect! unless it.transaction_open? }
+  end
+
+  # Every webhook waits for a transaction that writes, so each deletes only a little, and leaves the others a moment.
+  def self.delete_in_batches
+    sleep PAUSE while limit(BATCH).delete_all.positive?
   end
 
   def in_pieces(column)

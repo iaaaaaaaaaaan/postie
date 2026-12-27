@@ -1,17 +1,18 @@
 class CreateTables < ActiveRecord::Migration[8.1]
+  # A column that can be large stands last in its table, because SQLite reads through it to those behind it.
   def change
     create_table :attempts do |t|
       t.bigint :delivery_id, null: false
       t.datetime :sent_at, null: false
       t.integer :duration, null: false
-      t.text :request_body, null: false
       t.integer :response_code
-      t.text :response_body
       t.text :error
       t.timestamps
       t.string :request_line
       t.json :request_headers
       t.bigint :destination_id
+      t.text :request_body, null: false
+      t.text :response_body
       t.index :delivery_id
       t.foreign_key :deliveries, on_delete: :cascade
     end
@@ -115,7 +116,7 @@ class CreateTables < ActiveRecord::Migration[8.1]
         name: "index_deliveries_on_connection_id_and_status_and_created_at"
       t.index :created_at
       t.index %i[ event_id connection_id ], unique: true, where: "resend_of_id IS NULL"
-      t.index %i[ event_id id ]
+      t.index %i[ event_id connection_id status ]
       t.index :event_id,
         name: "index_deliveries_on_event_id_unless_settled", where: "status = 'pending' OR status = 'failed'"
       t.index :next_attempt_at, where: "status = 'pending'"
@@ -143,7 +144,6 @@ class CreateTables < ActiveRecord::Migration[8.1]
     create_table :events do |t|
       t.bigint :source_id, null: false
       t.json :headers, null: false
-      t.text :body, null: false
       t.timestamps
       t.string :request_method
       t.text :query_string
@@ -152,7 +152,6 @@ class CreateTables < ActiveRecord::Migration[8.1]
       t.string :signature_check
       t.datetime :refused_at
       t.string :read_as, default: "json", null: false
-      t.text :raw_body
       t.bigint :repeat_of_id
       t.datetime :sent_anyway_at
       t.bigint :old_url_id
@@ -161,6 +160,8 @@ class CreateTables < ActiveRecord::Migration[8.1]
       t.string :topic
       t.text :what
       t.text :link
+      t.text :body, null: false
+      t.text :raw_body
       t.index :created_at
       t.index :old_secret_id, where: "old_secret_id IS NOT NULL"
       t.index :old_url_id, where: "old_url_id IS NOT NULL"
@@ -192,10 +193,10 @@ class CreateTables < ActiveRecord::Migration[8.1]
       t.text :query_string, null: false
       t.json :headers, null: false
       t.bigint :size, null: false
-      t.binary :body
       t.timestamps
       t.bigint :old_url_id
       t.string :check_of
+      t.binary :body
       t.index :source_id
       t.foreign_key :sources, on_delete: :cascade
     end

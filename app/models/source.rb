@@ -27,6 +27,10 @@ class Source < ApplicationRecord
     connections.includes(:source, :destination)
   end
 
+  def belongings
+    [ Delivery.where(connection: connections), events, refused_requests ]
+  end
+
   def why_not_back(name, side)
     "Its next webhook would say again what sends to it." if name == "kind" && side.value.nil?
   end

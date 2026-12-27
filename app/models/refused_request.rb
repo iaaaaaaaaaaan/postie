@@ -21,7 +21,7 @@ class RefusedRequest < ApplicationRecord
   end
 
   def self.expire
-    where(created_at: ...KEPT_FOR.ago).delete_all
+    where(created_at: ...KEPT_FOR.ago).delete_in_batches
   end
 
   def large?
