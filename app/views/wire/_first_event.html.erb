@@ -19,14 +19,14 @@
     <% if url_check = source.standing_url_check %>
       <%= render "ui/alert", title: "#{url_check.sender.title} checked this URL #{ago url_check.created_at}.", body: url_check.note, tone: url_check.passed? ? :success : :warning %>
     <% end %>
-    <% if out_of_reach?(request.host) %>
-      <%= render "ui/alert", title: "Only this network knows #{request.host.delete_suffix(".")}.", body: out_of_reach_note(source) %>
-    <% end %>
   </div>
   <% if source.secret_waits? %>
-    <p><%= kind.title %> sends a ping at once, and it shows up here by itself.</p>
+    <p><%= kind.title %> sends a ping at once. It shows up here by itself, as long as <%= kind.title %> can reach this URL.</p>
   <% else %>
-    <p>The webhook shows up here by itself. Keep the URL secret, because anyone who has it can send events.</p>
+    <p>
+      The webhook shows up here by itself, as long as the service can reach this URL.
+      Keep the URL secret, because anyone who has it can send events.
+    </p>
   <% end %>
 
   <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>

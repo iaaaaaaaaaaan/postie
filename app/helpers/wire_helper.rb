@@ -15,29 +15,6 @@ module WireHelper
     @first_run ||= FirstRun.new
   end
 
-  # A name that only one machine or one network knows: one without a dot, one under a name that no registry gives out,
-  # and one under a name that private networks use, as RFC 6762 lists them. Also the addresses that a private network
-  # shares with others, and the ones that name no machine.
-  LOCAL_NAME = /\A[^.:]+\z|\.(localhost|local|internal|home\.arpa|test|example|invalid|lan|home|corp|intranet|private)\z/
-  SHARED_ADDRESSES = IPAddr.new("100.64.0.0/10")
-  NO_ADDRESS = [ IPAddr.new("0.0.0.0/8"), IPAddr.new("::/128") ]
-
-  # Whether no service on the internet can send to a host. A name can end with the dot of the root.
-  def out_of_reach?(host)
-    host = host.delete_suffix(".")
-
-    host.match?(LOCAL_NAME) || IPAddr.new(host).then do |address|
-      address.loopback? || address.private? || address.link_local? || SHARED_ADDRESSES.include?(address) || NO_ADDRESS.any? { it.include?(address) }
-    end
-  rescue IPAddr::InvalidAddressError
-    false
-  end
-
-  # What still gets to a source that no service on the internet can reach.
-  def out_of_reach_note(source)
-    "A service on the internet cannot send to it. A sample or a paste works from here, #{source.checker ? "because postie signs them with the secret of the check" : "and so does a terminal"}."
-  end
-
   # What postie waits for in the second step of a first run. Its room is kept in each step after it, so that a name that
   # breaks this line moves no title. A name that came with the first event was not in it.
   def first_wait(source)
