@@ -48,6 +48,18 @@ class OidcCodeFlowTest < ActionDispatch::IntegrationTest
     assert_nil users(:no_password).reload.oidc_subject
   end
 
+  test "a sign-in lets other requests run while it waits for the identity provider, going there and coming back" do
+    marks = 0
+    env = { "puma.mark_as_io_bound" => -> { marks += 1 } }
+
+    post "/auth/oidc", env: env
+    assert_equal 1, marks
+
+    back = @provider.sign_in(response.location, sub: "jun", email: "no-password@example.com")
+    get URI(back).request_uri, env: env
+    assert_equal 2, marks
+  end
+
   test "an identity provider that never answers holds a sign-in for 5 seconds" do
     silent = RawServer.new { |client| client.readpartial(10_000) && sleep }
     post "/auth/oidc"

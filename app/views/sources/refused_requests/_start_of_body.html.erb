@@ -1,0 +1,20 @@
+<%# locals: (source:, refused_request:) -%>
+<% download = ui_button "Download",
+     href: source_refused_request_body_path(source, refused_request),
+     icon: :download,
+     size: :sm,
+     aria: { label: "Download the body" },
+     data: { turbo: false } %>
+<%= render "ui/panel",
+      title: "Body",
+      actions: render("ui/copy", of: "the start of the body") { download },
+      data: { controller: "clipboard", action: "turbo:before-cache@window->clipboard#clear" } do %>
+  <div class="stack">
+    <p class="note">
+      Here are the first <%= number_to_human_size RefusedRequest::SMALL %>
+      of its <%= number_to_human_size refused_request.size %>, as they came.
+      The download has all of it.
+    </p>
+    <pre><code data-clipboard-target="source"><%= refused_request.webhook.body.scrub %></code></pre>
+  </div>
+<% end %>

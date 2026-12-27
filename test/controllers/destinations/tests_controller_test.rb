@@ -52,6 +52,20 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     endpoint.stop
   end
 
+  test "a test lets other requests run while it waits, but not with a large event in memory" do
+    destination = forward(url: start_endpoint.url)
+    marks = 0
+    env = { "puma.mark_as_io_bound" => -> { marks += 1 } }
+
+    stub_const(Transform, :LARGE_EVENT, 1) do
+      send_test destination, Transform.starter("http"), env: env
+    end
+    assert_equal 0, marks
+
+    send_test destination, Transform.starter("http"), env: env
+    assert_equal 1, marks
+  end
+
   test "an event that the transform skips, or fails on, goes nowhere" do
     endpoint = start_endpoint
     destination = forward(url: endpoint.url)
@@ -71,7 +85,8 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def send_test(destination, transform)
-      post destination_test_path(destination), params: { transform: transform.to_json, event_id: events(:push).id }
+    def send_test(destination, transform, **)
+      params = { transform: transform.to_json, event_id: events(:push).id }
+      post(destination_test_path(destination), params:, **)
     end
 end

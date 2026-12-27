@@ -210,7 +210,6 @@ Layout/LineLength:
     - 'test/integration/intake_concurrency_test.rb'
     - 'test/integration/large_body_connection_test.rb'
     - 'test/integration/lost_field_concurrency_test.rb'
-    - 'test/integration/mail_logging_test.rb'
     - 'test/integration/notices_on_pages_test.rb'
     - 'test/integration/oidc_code_flow_test.rb'
     - 'test/integration/password_logging_test.rb'

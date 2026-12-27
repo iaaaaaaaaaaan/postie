@@ -17,7 +17,6 @@ class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
     Destination.where("id > ?", @last_destination).delete_all
     Delivery.where("event_id > ?", @last_event).delete_all
     Event.where("id > ?", @last_event).delete_all
-    sign_out
   end
 
   test "the connection that stored a large webhook starts again, and one that stored a small webhook stays" do
@@ -34,15 +33,17 @@ class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the connection that read a large download starts again" do
-    sign_in_as users(:one)
-    event = @source.events.create!(headers: {}, body: %({"note":"#{"x" * 1.kilobyte}"}))
+  test "the connection that read large refused bodies to check them starts again" do
+    @source.update!(signature_check: "github")
+    @source.receive(Webhook.new(body: "x" * 1.kilobyte))
     connection = ApplicationRecord.lease_connection.raw_connection
 
-    stub_const(Transform, :LARGE_EVENT, 1.kilobyte) { get event_body_path(event) }
+    RecheckRefusedRequestsJob.perform_now(@source.id)
 
-    assert_response :success
     assert_not ApplicationRecord.lease_connection.raw_connection.equal?(connection)
+  ensure
+    RefusedRequest.delete_all
+    @source.update!(signature_check: nil)
   end
 
   test "the connection of a large delivery starts again" do

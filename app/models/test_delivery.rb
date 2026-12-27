@@ -12,11 +12,17 @@ class TestDelivery
     @destination, @event, @transform = destination, event, transform
   end
 
-  def deliver
-    case Transform.run_event(@transform, @event, @destination.kind)
-    in Transform::Sent(payload:) then Deadline.within(TIME_LIMIT) { post(payload) }
-    in Transform::Skipped then Result.new(status: "skip", title: "Nothing sent", text: "The transform skipped this event, so nothing went to #{@destination.name}.")
-    in Transform::Failed(message:) then Result.new(status: "error", title: "The test failed", text: message)
+  def deliver(&before_the_wait)
+    result = Transform.run_event(@transform, @event, @destination.kind)
+
+    case result
+    when Transform::Sent
+      before_the_wait.call
+      Deadline.within(TIME_LIMIT) { post(result.payload) }
+    when Transform::Skipped
+      nothing_sent
+    when Transform::Failed
+      Result.new(status: "error", title: "The test failed", text: result.message)
     end
   rescue Destination::Unready => error
     Result.new(status: "error", title: "The test failed", text: error.message)
@@ -36,5 +42,10 @@ class TestDelivery
       else
         Result.new(status: "error", title: "The test was refused", text: @destination.explain(exchange.response_code, exchange.response_body), answer:)
       end
+    end
+
+    def nothing_sent
+      text = "The transform skipped this event, so nothing went to #{@destination.name}."
+      Result.new(status: "skip", title: "Nothing sent", text:)
     end
 end

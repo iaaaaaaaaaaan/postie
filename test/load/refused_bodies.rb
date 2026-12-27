@@ -1,8 +1,7 @@
 require_relative "load_test_case"
 
 # A stranger who knows the URL of a source can fill it with large webhooks that postie refuses, and postie keeps their
-# bodies. README.md asks for 2 GiB of memory, and Linux ends a postie that takes more. postie misses both promises today:
-# it reads all of them for a new secret, and it shows a body with each value on a line of its own, as far in as its lists are deep.
+# bodies. README.md asks for 2 GiB of memory, and Linux ends a postie that takes more.
 class RefusedBodiesTest < LoadTestCase
   LIMIT = 2.gigabytes / 1.megabyte
   FORGED = { "x-hub-signature-256" => "sha256=#{"0" * 64}" }

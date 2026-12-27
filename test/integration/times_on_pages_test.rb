@@ -8,7 +8,10 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
   # A clock, a date in digits, a day of a month, and the word that a page has only while postie does not know the zone.
   A_TIME = /\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2} Dec\b|\bDec(ember)? \d{1,2}\b|\bUTC\b/
   # JSON, a file, and what leads a signed-in person to another page.
-  NO_PAGES = %w[ change_deletion connection_version source_events event_body events auth_oidc_callback auth_oidc_initiate auth_failure new_session ]
+  NO_PAGES = %w[
+    change_deletion connection_version source_events event_body source_refused_request_body events
+    auth_oidc_callback auth_oidc_initiate auth_failure new_session
+  ]
 
   test "only the helper finds the words for a time" do
     words = /\bUTC\b|strftime|time_tag|tag\.time|<time\b|to_formatted_s|to_fs(?!\(:delimited\))|\blocalize\b|I18n\.l\b|\btime_zone\b|\b(use|in_time|find)_zone\b/

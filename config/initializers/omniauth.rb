@@ -26,5 +26,9 @@ end
 
 OmniAuth.config.logger = Rails.logger
 
+let_other_requests_run = ->(env) { env["puma.mark_as_io_bound"]&.call }
+OmniAuth.config.before_request_phase = let_other_requests_run
+OmniAuth.config.before_callback_phase = let_other_requests_run
+
 # OmniAuth raises a failure in development. Every environment sends the user to /auth/failure instead.
 OmniAuth.config.failure_raise_out_environments = []

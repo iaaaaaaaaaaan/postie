@@ -53,11 +53,21 @@ module Source::Intake
       .select(:id, :created_at, :headers, :signature_check, :old_secret_id).newest_first.first
   end
 
-  # Only a signature can turn out to be right later, or wrong.
+  # All refused bodies of a source can have GBs together, and other webhooks wait until this transaction ends.
   def recheck_refused_requests
-    refused_requests.unsigned.find_each(batch_size: 10) do |request|
-      request.update!(passes: signature_fault(request.webhook).nil?)
+    unsigned = refused_requests.unsigned
+    unsigned.update_all(passes: checker.nil?)
+
+    if checker
+      unsigned.small.find_each(batch_size: 10) { recheck it }
+      RecheckRefusedRequestsJob.perform_later(id) if unsigned.large.exists?
     end
+  end
+
+  def recheck_large_refused_requests
+    refused_requests.unsigned.large.find_each(batch_size: 1) { recheck_with_latest_secret it }
+
+    OpenPages.refresh :wire
   end
 
   private
@@ -75,6 +85,15 @@ module Source::Intake
       elsif fault = signature_fault(webhook)
         Refusal.new(401, fault)
       end
+    end
+
+    def recheck_with_latest_secret(request)
+      reload
+      recheck request
+    end
+
+    def recheck(request)
+      request.update!(passes: signature_fault(request.webhook).nil?)
     end
 
     def signature_fault(webhook)

@@ -163,6 +163,18 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_no_match(/secret/, exchange.to_h.to_json)
   end
 
+  test "the spaces that a person pastes around a secret are no part of it" do
+    endpoint = start_endpoint { [ 401, {}, [ "No such key: a-key-of-16-characters" ] ] }
+    spaced = { user: " a-key-of-16-characters ", password: "\ta-password\n" }
+    destination = forward(url: endpoint.url, sign_in: "basic", **spaced)
+
+    exchange = destination.deliver(carrying("a")).exchange
+
+    sign_in = Base64.strict_encode64("a-key-of-16-characters:a-password")
+    assert_equal "Basic #{sign_in}", endpoint.requests.pop(true).headers["authorization"]
+    assert_equal "No such key: [FILTERED]", exchange.response_body
+  end
+
   test "a user with the name of postie changes nothing else that postie shows" do
     endpoint = start_endpoint { [ 403, {}, [ "postie may not do this" ] ] }
 

@@ -1,13 +1,19 @@
 require "test_helper"
 require "puma/configuration"
 require "puma/server"
+require "test_helpers/raw_server"
 
-class PumaTest < ActiveSupport::TestCase
+class PumaTest < ActionDispatch::IntegrationTest
+  LONGEST_WAIT = 10.seconds
+
   setup do
     @token = sources(:github).token
     @puma_log = StringIO.new
     config = Puma::Configuration.new(config_files: [ Rails.root.join("config/puma.rb").to_s ]).tap(&:load).tap(&:clamp)
-    @server = Puma::Server.new(Rails.application, nil, log_writer: Puma::LogWriter.new(@puma_log, @puma_log), **config.options.final_options.slice(:supported_http_methods))
+    names = %i[ supported_http_methods min_threads max_threads max_io_threads ]
+    @options = config.options.final_options.slice(*names)
+    log_writer = Puma::LogWriter.new(@puma_log, @puma_log)
+    @server = Puma::Server.new(Rails.application, nil, log_writer:, **@options)
     @port = @server.add_tcp_listener("127.0.0.1", 0).local_address.ip_port
     @server.run
   end
@@ -42,7 +48,59 @@ class PumaTest < ActiveSupport::TestCase
     assert_no_match @token, @puma_log.string
   end
 
+  test "postie answers while more people than Puma has threads wait for an endpoint" do
+    endpoint = RawServer.new { sleep }
+    destination = Destination::Http.create!(name: "silent", url: endpoint.url)
+    form = { event_id: events(:push).id, transform: Transform.starter("http").to_json }.to_query
+
+    waiting = open_more_requests_than_puma_has_threads("POST /destinations/#{destination.id}/test", form)
+    Timeout.timeout(LONGEST_WAIT / 2) { waiting.each { endpoint.clients.pop } }
+
+    assert_postie_answers
+  ensure
+    waiting&.each(&:close)
+    endpoint.stop
+  end
+
+  test "postie answers while more people than Puma has threads load a large file on a slow line" do
+    body = { note: "x" * 10.megabytes }.to_json
+    event = sources(:github).events.create!(headers: {}, body:)
+
+    waiting = open_more_requests_than_puma_has_threads("GET /events/#{event.id}/body")
+    heads = Timeout.timeout(LONGEST_WAIT / 2) { waiting.map { it.gets("\r\n\r\n") } }
+
+    heads.each { assert_match "content-length: #{body.bytesize}\r\n", it }
+    assert_postie_answers
+  ensure
+    waiting&.each(&:close)
+  end
+
   private
+    def open_more_requests_than_puma_has_threads(request, form = "")
+      sign_in_as users(:one)
+      Array.new(@options[:max_threads] + 1) { open_request(request, form) }
+    end
+
+    def open_request(request, form)
+      head = <<~HTTP
+        #{request} HTTP/1.1
+        Host: example.com
+        User-Agent: test
+        Cookie: session_id=#{CGI.escape(cookies["session_id"])}
+        Content-Type: application/x-www-form-urlencoded
+        Content-Length: #{form.bytesize}
+
+      HTTP
+      socket = TCPSocket.new("127.0.0.1", @port)
+      socket.write head.gsub("\n", "\r\n"), form
+      socket
+    end
+
+    def assert_postie_answers
+      answer = Timeout.timeout(LONGEST_WAIT / 2) { answer_to("GET /up HTTP/1.1", @port) }
+      assert_match " 200 ", answer
+    end
+
     def answer_to(request_line, port)
       TCPSocket.open("127.0.0.1", port) do |socket|
         socket.write "#{request_line}\r\nHost: example.com\r\nConnection: close\r\n\r\n"

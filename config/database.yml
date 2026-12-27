@@ -17,7 +17,8 @@ default: &default
   encoding: unicode
   # For details on connection pooling, see Rails configuration guide
   # https://guides.rubyonrails.org/configuring.html#database-pooling
-  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # At least as many as Puma has threads, with its max_io_threads in config/puma.rb.
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3).to_i + 5 %>
 
 # The PostgreSQL container in compose.dev.yaml.
 local: &local

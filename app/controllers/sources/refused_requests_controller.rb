@@ -6,6 +6,6 @@ class Sources::RefusedRequestsController < ApplicationController
   end
 
   def show
-    @refused_request = @source.refused_requests.kept.find(params[:id])
+    @refused_request = @source.refused_requests.kept.with_start_of_body.find(params[:id])
   end
 end

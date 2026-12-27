@@ -37,7 +37,7 @@ module Destination::Setup
         next if value.blank?
 
         pasted << name
-        super(value)
+        super(value.strip)
       end
     end
 
