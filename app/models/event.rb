@@ -33,6 +33,10 @@ class Event < ApplicationRecord
     where(created_at: ...KEPT_FOR.ago).in_batches(of: 100).delete_all
   end
 
+  def large?
+    Transform.large?(body.bytesize)
+  end
+
   # The body as a Webhook::Reading read it. The reading checked it already, and a second parse of a large body takes as
   # long as the first.
   def reading=(reading)

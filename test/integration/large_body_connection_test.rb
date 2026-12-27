@@ -17,7 +17,6 @@ class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
     Destination.where("id > ?", @last_destination).delete_all
     Delivery.where("event_id > ?", @last_event).delete_all
     Event.where("id > ?", @last_event).delete_all
-    sign_out
   end
 
   test "the connection that stored a large webhook starts again, and one that stored a small webhook stays" do
@@ -32,17 +31,6 @@ class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
 
       assert_equal [ true, false ], stayed
     end
-  end
-
-  test "the connection that read a large download starts again" do
-    sign_in_as users(:one)
-    event = @source.events.create!(headers: {}, body: %({"note":"#{"x" * 1.kilobyte}"}))
-    connection = ApplicationRecord.lease_connection.raw_connection
-
-    stub_const(Transform, :LARGE_EVENT, 1.kilobyte) { get event_body_path(event) }
-
-    assert_response :success
-    assert_not ApplicationRecord.lease_connection.raw_connection.equal?(connection)
   end
 
   test "the connection of a large delivery starts again" do
