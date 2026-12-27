@@ -48,6 +48,37 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
     assert_equal [ false, nil, "It asked postie to confirm a subscription to deploys at AWS. postie tried, and got no answer. Ask Amazon SNS to send the confirmation again." ], check.reload.values_at(:passed, :confirm_url, :note)
   end
 
+  test "a check whose job is lost is confirmed later, and once" do
+    check = check_at(200)
+    clear_enqueued_jobs
+
+    2.times do
+      travel 11.minutes
+      UrlCheck.recover
+      perform_enqueued_jobs
+    end
+
+    assert_equal 1, @sns.requests.size
+    assert_performed_jobs 1
+    assert_equal [ true, nil ], check.reload.values_at(:passed, :confirm_url)
+  end
+
+  test "a check whose job still tries gets no second one" do
+    check_at(503)
+    clear_enqueued_jobs
+    travel 11.minutes
+    UrlCheck.recover
+
+    5.times do
+      UrlCheck.recover
+      travel_to Time.zone.at(enqueued_jobs.sole[:at] || Time.current)
+      perform_enqueued_jobs
+    end
+
+    assert_equal 5, @sns.requests.size
+    assert_no_enqueued_jobs
+  end
+
   test "it sends no request to the metadata service of a cloud, nor tries again" do
     metadata_service do |service|
       check = check_at(200, at: service.url)
