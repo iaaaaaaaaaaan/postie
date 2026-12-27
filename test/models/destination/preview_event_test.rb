@@ -27,11 +27,6 @@ class Destination::PreviewEventTest < ActiveSupport::TestCase
   end
 
   test "a preview says why postie would send no request" do
-    unread = Destination::Http.new(name: "billing", url: "https://api.example.com/a b")
-    unread.save!(validate: false)
-
-    assert_equal "postie cannot read the URL of billing. Edit this destination and paste the URL again.",
-      unread.preview_event(@event, Transform.starter("http"))[:error]
     assert_equal "Slack needs text, and the text is empty.",
       destinations(:deploys).preview_event(@event, sending({ path: "body.missing" }))[:error]
     assert_empty destinations(:deploys).preview_event(@event, { "steps" => [] })

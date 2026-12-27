@@ -58,14 +58,6 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
-  test "an event for a URL that postie cannot read fails, and what is wrong is the setup" do
-    delivery = deliver_to "https://example.com/a|b"
-
-    assert_failed "postie cannot read the URL of deploys. Edit this destination and paste the URL again.", delivery
-    assert_equal "setup", delivery.cause.reason
-    assert_empty Attempt.all
-  end
-
   test "a run whose result postie cannot read fails, and is not left pending" do
     slack = start_slack
     unreadable = "#{Transform::SOURCE};\nfunction postieRun() { return JSON.stringify({ status: \"send\", payload: { text: \"\\ud83c\" } }) }"

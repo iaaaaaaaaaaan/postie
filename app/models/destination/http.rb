@@ -65,7 +65,7 @@ class Destination::Http < Destination
         **StandardWebhooks.headers(id: message.id, body:, secret: signing_secret)
       }
 
-      Request.new(uri_of(url), headers, body)
+      Request.new(URI(url), headers, body)
     end
 
     def sign_in_headers

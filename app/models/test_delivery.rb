@@ -24,8 +24,6 @@ class TestDelivery
     when Transform::Failed
       Result.new(status: "error", title: "The test failed", text: result.message)
     end
-  rescue Destination::Unready => error
-    Result.new(status: "error", title: "The test failed", text: error.message)
   end
 
   private

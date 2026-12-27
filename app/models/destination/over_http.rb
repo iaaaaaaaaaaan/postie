@@ -52,17 +52,6 @@ module Destination::OverHttp
   end
 
   private
-    # A URL that a request goes to. The error of URI quotes it, secrets and all, so that error ends here, without a
-    # trace in the next one. A form refuses such a URL, and one without a host or with a password, but a row can be
-    # older than its form.
-    def uri_of(url)
-      uri = URI.parse(url)
-      raise URI::Error unless uri.is_a?(URI::HTTP) && uri.hostname.present? && uri.userinfo.nil?
-      uri
-    rescue URI::Error
-      raise Destination::Unready, "postie cannot read the URL of #{name}. Edit this destination and paste the URL again.", cause: nil
-    end
-
     # A kind says what its own answers mean, and leaves the rest to this.
     def meaning(code, body)
       case code

@@ -19,10 +19,12 @@ module Destination::IncomingWebhook
       Destination::OverHttp::Request.new(uri, { "content-type" => "application/json", "user-agent" => "postie/1.0" }, message.payload.to_json)
     end
 
-    def uri = uri_of(webhook_url)
+    def uri
+      URI(webhook_url)
+    end
 
     def secrets
-      uri = uri_of(webhook_url)
+      uri = URI(webhook_url)
       [ uri.path, *URI.decode_www_form(uri.query.to_s).map(&:last) ]
     end
 end
