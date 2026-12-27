@@ -78,6 +78,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     events = %i[ failed skipped delivered ].map { receive_event(@github, { @deploys => it }) }
     @deploys.update!(destination: @eng.destination)
     events << receive_event(@github, { @deploys => :delivered })
+    receive_event(@github, { @eng => :failed })
     get new_resend_path(event_ids: events)
 
     assert_equal [
@@ -86,6 +87,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       [ "second[]", false, "1 arrived already: github to #deploys", "It goes to #eng now, as a new message." ],
       [ "second[]", false, "1 arrived already: github to #eng", "It goes a second time, so #eng gets it twice." ]
     ], parts
+    assert_select ".warning", text: /\A#eng does not take what postie sends\./, count: 4
 
     @deploys.update!(destination: Destination::Http.create!(name: "Billing API", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
     get new_resend_path(event_ids: events)
@@ -100,6 +102,17 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       events => "they wait until someone resumes it, or until the events are 90 days old." }.each do |chosen, words|
       get new_resend_path(event_ids: chosen)
       assert_select ".warning", "github to #deploys is paused, so #{words}"
+    end
+  end
+
+  test "what goes to a destination that is down waits there, and the page says so" do
+    travel_to Time.utc(2026, 12, 19, 14, 0)
+    @deploys.destination.update!(health: "down", failing_since: 1.hour.ago)
+    events = 2.times.map { receive_event(@github, { @deploys => :skipped }) }
+
+    { events.first(1) => "it waits", events => "they wait" }.each do |chosen, words|
+      get new_resend_path(event_ids: chosen)
+      assert_select ".warning", "#deploys has been down since 13:00 UTC, so #{words} until it answers."
     end
   end
 
@@ -127,8 +140,10 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "what arrived at a single connection is ticked, since that is all there is to send" do
-    get new_resend_path(event_id: receive_event(@github, { @eng => :delivered }))
+    event = receive_event(@github, { @eng => :delivered })
+    get new_resend_path(event_id: event)
 
+    assert_select "h1", "Send event #{event.id} again"
     assert_equal [ [ "second[]", true ] ], parts.map { it.first(2) }
   end
 

@@ -30,6 +30,10 @@ class Source::Kind
     def signing
       ALL.select(&:signature)
     end
+
+    def services
+      ALL.excluding(GENERIC)
+    end
   end
 
   def key

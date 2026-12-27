@@ -1,8 +1,7 @@
 <%# locals: (attempt:, event:, open: false, note: nil) -%>
-<% answer, meaning = answer_and_meaning(attempt) if attempt.response_code %>
 <%= render "ui/disclosure", title: attempt_title(attempt, event, note:), id: dom_id(attempt), open: do %>
   <div class="stack">
-    <%= tag.p meaning if meaning %>
+    <%= tag.p meaning_of_answer(attempt) if meaning_of_answer(attempt) %>
     <%= render "ui/code_block", title: "Request", code: pretty_json(attempt.request_body) %>
     <% if attempt.request_line %>
       <%= render "ui/code_block", title: "Request headers", code: request_head(attempt) %>
@@ -10,9 +9,9 @@
     <% if attempt.response_code.nil? %>
       <%= tag.p "There was no answer." unless attempt.error.to_s.include?("did not answer") %>
     <% elsif attempt.response_body.blank? %>
-      <p>The answer was <%= answer %>, without a body.</p>
+      <p>The answer was <%= answer_with_name(attempt) %>, without a body.</p>
     <% else %>
-      <%= render "ui/code_block", title: "Response #{answer}", code: attempt.response_body %>
+      <%= render "ui/code_block", title: "Response #{answer_with_name(attempt)}", code: attempt.response_body %>
     <% end %>
   </div>
 <% end %>

@@ -1,5 +1,6 @@
 <% content_for :title, "Refused request #{@refused_request.id}" %>
-<%= render "ui/page_header", title: "Refused request #{@refused_request.id}", back: ui_back("Back to the refused requests", href: source_refused_requests_path(@source)) %>
+<%= render "ui/page_header", title: "Refused request #{@refused_request.id}",
+      back: ui_back("Back to the refused requests", href: source_refused_requests_path(@source)) %>
 
 <%= turbo_frame_tag @refused_request, target: "_top", class: "stack" do %>
   <%= render "ui/attributes", items: {

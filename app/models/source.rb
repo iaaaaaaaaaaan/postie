@@ -1,5 +1,5 @@
 class Source < ApplicationRecord
-  include Checks, Deletable, Examples, Intake, Nameable, Recorded, Rotation
+  include Checks, Deletable, Examples, Intake, Nameable, NextStep, Recorded, Rotation
 
   # The name of a first source until its first webhook says what sends to it.
   FIRST_NAME = "Webhooks"

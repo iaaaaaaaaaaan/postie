@@ -9,7 +9,24 @@ class Event::Choice
   # arrived  is there, and goes a second time
   # Each at the place `from` that it went to, and what goes again goes where its connection leads now.
   Part = Data.define(:connection, :from, :kind, :ids) do
-    def moved? = from != connection.destination
+    delegate :one?, to: :ids
+
+    def to
+      connection.destination
+    end
+
+    def moved?
+      from != to
+    end
+
+    def stopped_by?(cause)
+      cause.destination == to || (cause.connection.present? && cause_ids.include?(cause.id))
+    end
+
+    private
+      def cause_ids
+        Delivery.where(id: ids).distinct.pluck(:cause_id)
+      end
   end
   KINDS = { "failed" => :lost, "dismissed" => :lost, "skipped" => :skipped, "delivered" => :arrived }
 

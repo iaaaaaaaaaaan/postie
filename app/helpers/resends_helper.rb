@@ -1,44 +1,151 @@
 module ResendsHelper
-  def part_title(part)
-    count = number_with_delimiter(part.ids.size)
-    what = { lost: "did not arrive", skipped: part.ids.one? ? "was skipped" : "were skipped", arrived: "arrived already" }.fetch(part.kind)
-
-    safe_join [ "#{count} #{what}: ", part.connection.source.name, " to ", part.from.name ]
-  end
-
-  def part_in_words(part)
-    one, target = part.ids.one?, part.connection.destination
-    goes = "#{one ? "It goes" : "They go"}#{" to #{target.name} now," if part.moved?}"
-
-    if part.kind == :skipped then "The connection looks at #{one ? "it" : "them"} again, and can skip #{one ? "it" : "them"} again.#{" What it sends goes to #{target.name} now." if part.moved?}"
-    elsif part.kind == :arrived && !part.moved? then "#{goes} a second time#{" with a new ID" if target.class.ids?}, so #{target.name} gets #{one ? "it" : "each of them"} twice."
-    elsif target.class.ids? then "#{goes} with #{part.kind == :lost ? "the same ID as before" : one ? "a new ID" : "new IDs"}."
-    else "#{goes} as #{one ? "a new message" : "new messages"}."
+  def choice_title(choice)
+    if choice.events.one?
+      "Send event #{choice.events.sole} again"
+    else
+      "Send #{number_with_delimiter(choice.events.size)} events again"
     end
   end
 
-  # What a person would want to know before, as these can fail or wait again. What fails at a destination fails for every event
-  # that goes there, and what fails at a connection only for the events that failed for it.
-  def part_warnings(part)
-    connection, destination, one = part.connection, part.connection.destination, part.ids.one?
-    causes = Delivery.where(id: part.ids).distinct.pluck(:cause_id)
-    failing = problems.select { it.state == :failing && (it.cause.destination == destination || (it.cause.connection && causes.include?(it.cause.id))) }
+  def part_title(part)
+    safe_join [ "#{how_it_ended(part)}: ", part.connection.source.name, " to ", part.from.name ]
+  end
 
-    [
-      ("#{connection.name} is paused, so #{one ? "it waits" : "they wait"} until someone resumes it, or until the #{one ? "event is" : "events are"} #{Event::KEPT_FOR.inspect} old." if connection.paused?),
-      (safe_join([ destination.name, " has been down since ", clock(destination.failing_since), ", so #{one ? "it waits" : "they wait"} until it answers." ]) if destination.down?),
-      *failing.map { |problem|
-        safe_join([ link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause))), problem.cause.large? ? ". Another try gets the same result." :
-          ". Send again here sends #{one ? "it" : "them"} without a check. The wire sends one first, and the others only once it arrived." ])
-      }
-    ].compact
+  def part_in_words(part)
+    if part.kind == :skipped
+      skipped_again_in_words(part)
+    elsif part.kind == :arrived && !part.moved?
+      second_time_in_words(part)
+    else
+      goes_in_words(part)
+    end
+  end
+
+  def part_warnings(part)
+    failing = failing_with(part).map { |problem| failing_warning(part, problem) }
+    [ paused_warning(part), down_warning(part), *failing ].compact
   end
 
   def left_out_in_words(choice)
-    [
-      ("#{pluralize number_with_delimiter(choice.waiting), "delivery"} #{choice.waiting == 1 ? "is" : "are"} on the way already." if choice.waiting.positive?),
-      ("#{pluralize number_with_delimiter(choice.copies), "delivery"} did not arrive, but the sender sent the event again, and that copy did or is on its way." if choice.copies.positive?),
-      ("#{pluralize number_with_delimiter(choice.nowhere), "event"} #{choice.nowhere == 1 ? "is" : "are"} at no connection: #{choice.nowhere == 1 ? "it is a repeat" : "they are repeats"}, came before one was there, or lost the one that was there." if choice.nowhere.positive?)
-    ].compact
+    [ on_the_way(choice.waiting), sent_as_copy(choice.copies), at_no_connection(choice.nowhere) ].compact
   end
+
+  private
+    def how_it_ended(part)
+      count = number_with_delimiter(part.ids.size)
+
+      case part.kind
+      when :lost
+        "#{count} did not arrive"
+      when :arrived
+        "#{count} arrived already"
+      when :skipped
+        part.one? ? "1 was skipped" : "#{count} were skipped"
+      else
+        raise ArgumentError, "no words for #{part.kind}"
+      end
+    end
+
+    def skipped_again_in_words(part)
+      again =
+        if part.one?
+          "The connection looks at it again, and can skip it again."
+        else
+          "The connection looks at them again, and can skip them again."
+        end
+      elsewhere = "What it sends goes to #{part.to.name} now." if part.moved?
+
+      [ again, elsewhere ].compact.join(" ")
+    end
+
+    def second_time_in_words(part)
+      name = part.to.name
+      new_id = " with a new ID" if part.to.class.ids?
+
+      if part.one?
+        "It goes a second time#{new_id}, so #{name} gets it twice."
+      else
+        "They go a second time#{new_id}, so #{name} gets each of them twice."
+      end
+    end
+
+    def goes_in_words(part)
+      goes = part.one? ? "It goes" : "They go"
+      elsewhere = "to #{part.to.name} now," if part.moved?
+
+      "#{[ goes, elsewhere, as_what(part) ].compact.join(" ")}."
+    end
+
+    def as_what(part)
+      if !part.to.class.ids?
+        part.one? ? "as a new message" : "as new messages"
+      elsif part.kind == :lost
+        "with the same ID as before"
+      else
+        part.one? ? "with a new ID" : "with new IDs"
+      end
+    end
+
+    def paused_warning(part)
+      return unless part.connection.paused?
+
+      name, kept = part.connection.name, Event::KEPT_FOR.inspect
+
+      if part.one?
+        "#{name} is paused, so it waits until someone resumes it, or until the event is #{kept} old."
+      else
+        "#{name} is paused, so they wait until someone resumes it, or until the events are #{kept} old."
+      end
+    end
+
+    def down_warning(part)
+      if part.to.down?
+        wait = part.one? ? "it waits" : "they wait"
+        safe_join [
+          part.to.name, " has been down since ", clock(part.to.failing_since), ", so #{wait} until it answers."
+        ]
+      end
+    end
+
+    def failing_with(part)
+      problems.select { |problem| problem.state == :failing && part.stopped_by?(problem.cause) }
+    end
+
+    def failing_warning(part, problem)
+      them = part.one? ? "it" : "them"
+      title = link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause)))
+
+      if problem.cause.large?
+        safe_join [ title, ". Another try gets the same result." ]
+      else
+        safe_join [
+          title, ". Send again here sends #{them} without a check. ",
+          "The wire sends one first, and the others only once it arrived."
+        ]
+      end
+    end
+
+    def on_the_way(count)
+      if count == 1
+        "1 delivery is on the way already."
+      elsif count.positive?
+        "#{number_with_delimiter(count)} deliveries are on the way already."
+      end
+    end
+
+    def sent_as_copy(count)
+      if count.positive?
+        "#{count_of(count, "delivery")} did not arrive, but the sender sent the event again, " \
+          "and that copy did or is on its way."
+      end
+    end
+
+    def at_no_connection(count)
+      if count == 1
+        "1 event is at no connection: it is a repeat, came before one was there, or lost the one that was there."
+      elsif count.positive?
+        "#{number_with_delimiter(count)} events are at no connection: they are repeats, came before one was there, " \
+          "or lost the one that was there."
+      end
+    end
 end

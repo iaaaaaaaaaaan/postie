@@ -33,6 +33,18 @@ module Event::Wired
     body_size <= SHOWN
   end
 
+  def came_as_json?
+    read_as == "json"
+  end
+
+  def raw_shown
+    raw_start.first(RAW_SHOWN)
+  end
+
+  def raw_shown_whole?
+    raw_start.size <= RAW_SHOWN
+  end
+
   # Oldest first, without one whose connection was deleted since it was read.
   def ordered_deliveries
     deliveries.select { it.connection&.destination }.sort_by(&:id)
@@ -52,6 +64,14 @@ module Event::Wired
     resent = deliveries.filter_map(&:resend_of_id).to_set
 
     ordered_deliveries.reject { resent.include?(it.id) }
+  end
+
+  def deliveries_to_decide
+    current_deliveries.reject(&:pending?)
+  end
+
+  def first_failure_to_end
+    deliveries_to_decide.find { |delivery| delivery.failed? && delivery.first_press }
   end
 
   # Why no delivery of it is there, as the name of a state. Nobody can tell whether an event arrived after its connection was

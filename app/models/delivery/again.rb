@@ -113,6 +113,18 @@ module Delivery::Again
     attempts.find { it.sent_at >= resent_at } if resent_at? && resend_of_id.nil?
   end
 
+  def repairable?
+    (failed? || pending?) && cause&.lasting? && cause.editable.present?
+  end
+
+  def first_press
+    if cause
+      cause.first_press
+    else
+      :send
+    end
+  end
+
   # Where a try went out and no answer came, so its message can be there all the same, or nil. It goes again under its own ID
   # for that.
   def answer_lost_at

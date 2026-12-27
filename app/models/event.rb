@@ -52,6 +52,10 @@ class Event < ApplicationRecord
     refused_at?
   end
 
+  def came_at
+    refused_at || created_at
+  end
+
   # Whether postie made it itself, see Source::Intake#sample.
   def sample?
     headers["user-agent"] == Source::Intake::SAMPLED_BY
@@ -84,7 +88,7 @@ class Event < ApplicationRecord
     def envelope_around_body
       {
         headers: headers.transform_keys(&:downcase),
-        event: { id:, url:, received_at: (refused_at || created_at).utc.iso8601(3), kind: topic, what: what || "New event", link: link || url },
+        event: { id:, url:, received_at: came_at.utc.iso8601(3), kind: topic, what: what || "New event", link: link || url },
         source: { name: source.name }
       }
     end

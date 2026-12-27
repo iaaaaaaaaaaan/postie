@@ -1,20 +1,22 @@
-<%# locals: (source:, refusal:, lead:) -%>
-<% refusal => { newest:, count: total, passing: } %>
-<% kept = refused_count(refusal) %>
-<% counted = safe_join([ "#{kept} in the last 7 days, #{"the newest " if total > 1}", time_ago(newest.created_at), ". " ]) %>
-<% if passing.positive?
-     body = [ "#{passing} of #{kept} can come in now. #{passing == 1 ? "It becomes an event." : "They become events, oldest first."}#{" The ones that still fail stay here." if passing < total}" ]
-     body << ui_warning("postie cannot tell which ones are forged. They pass only because the signature check is off.") if source.checker.nil? && source.refused_requests.kept.passing.unsigned.any?
-   else
-     body = counted + newest.reason
-     note = safe_join([ total == 1 ? "It cannot come in now." : "None of them can come in now.", *refusal_advice(newest) ], " ")
+<%# locals: (source:, refusal:, next_step:) -%>
+<% passing = refusal.passing %>
+<% if passing.positive? && source.checker.nil? && source.refused_requests.kept.passing.unsigned.any?
+     forged = ui_warning("postie cannot tell which ones are forged. They pass only because the signature check is off.")
    end %>
-<% see = total == 1 ? ui_button("See it", href: source_refused_request_path(source, newest)) : ui_button("See all #{kept}", href: source_refused_requests_path(source)) %>
-<%= render "ui/list_item", id: dom_id(source, :refused_requests), title: tag.h2("Refused requests"), data: WireHelper::STEADY_ROW, body:, note:,
-      actions: safe_join([ see, *(ui_button("Let #{passing} in", href: source_admission_path(source), method: :post, variant: lead == :let_in ? :primary : :secondary) if passing.positive?) ]) do %>
-  <% if kind = other_sender(source) %>
+<% if passing.positive?
+     let_in = ui_button("Let #{passing} in", href: source_admission_path(source), method: :post,
+       variant: next_step == :let_in ? :primary : :secondary)
+   end %>
+<%= render "ui/list_item", id: dom_id(source, :refused_requests), title: tag.h2("Refused requests"),
+      data: WireHelper::STEADY_ROW,
+      body: [ refused_requests_in_words(refusal), forged ].compact,
+      note: (why_none_comes_in(refusal) if passing.zero?),
+      actions: safe_join([ see_refused_requests(source, refusal), let_in ].compact) do %>
+  <% if kind = source.another_sender_that_seems_to_check %>
     <%= render "ui/alert", tone: :warning, title: "#{kind.title} seems to check this URL.",
-          body: "postie answers that check only for an #{kind.title} source. Check the URL again in #{kind.title} once this is one.",
-          actions: ui_button("Switch to #{kind.title}", href: source_path(source, source: { kind: kind.key }), method: :patch, variant: lead == :change_kind ? :primary : :secondary) %>
+          body: "postie answers that check only for an #{kind.title} source. " \
+            "Check the URL again in #{kind.title} once this is one.",
+          actions: ui_button("Switch to #{kind.title}", href: source_path(source, source: { kind: kind.key }),
+            method: :patch, variant: next_step == :change_kind ? :primary : :secondary) %>
   <% end %>
 <% end %>
