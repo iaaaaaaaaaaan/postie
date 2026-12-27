@@ -558,8 +558,8 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") } =>
         [ "Retrying · 2 held eng down since 09:00 UTC. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", nil ],
       -> { destination.update_columns(health: "catching_up") } => [ nil, "Catching up · 2 held up to 1 a second" ],
-      -> { eng.pause } => [ "Paused · 2 held 2 deliveries wait here, and new events join them, each for up to 90 days.", nil ],
-      -> { Delivery.where(connection: eng).delete_all } => [ "Paused New events wait here until you resume, each for up to 90 days.", nil ]
+      -> { eng.pause } => [ "Paused · 2 held 2 deliveries wait here, and new events join them, each for up to 30 days.", nil ],
+      -> { Delivery.where(connection: eng).delete_all } => [ "Paused New events wait here until you resume, each for up to 30 days.", nil ]
     }.each do |change, (row, beside)|
       change.call
       get root_path
@@ -765,7 +765,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "an empty wire of one source leads to its URL, and says how far back postie can tell" do
     receive_event(@github)
 
-    { 1.day.ago => "No event from this source yet.", 91.days.ago => "No event from this source in the last 90 days." }.each do |created_at, title|
+    { 1.day.ago => "No event from this source yet.", 31.days.ago => "No event from this source in the last 30 days." }.each do |created_at, title|
       @shop.update_columns(created_at:)
       get root_path(source_id: @shop.id)
 
@@ -777,40 +777,40 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "a page of the wire past the oldest event says how long postie keeps one" do
     get root_path(before: receive_event(@github).id)
 
-    assert_select ".empty-state", /There is no older event\..*postie keeps an event for 90 days\./m
+    assert_select ".empty-state", /There is no older event\..*postie keeps an event for 30 days\./m
   end
 
   test "a wire whose events are all gone stays the wire, and does not start the first run again" do
-    @github.update_columns(created_at: 91.days.ago)
-    event = travel_to(91.days.ago) { receive_event(@github) }
-    travel_to(86.days.ago) { event.deliveries.create!(connection: connect(@github), status: :delivered, delivered_at: Time.current) }
+    @github.update_columns(created_at: 31.days.ago)
+    event = travel_to(31.days.ago) { receive_event(@github) }
+    travel_to(26.days.ago) { event.deliveries.create!(connection: connect(@github), status: :delivered, delivered_at: Time.current) }
     Event.expire
     get root_path
 
     assert_select "h1", "The wire"
     assert_select ".beacon", false
     assert_equal [ "Quiet in the last hour", "github to deploys" ], css_select(".healthy-title, .healthy-name").map { it.text.squish }
-    assert_select ".empty-state h2", "No event in the last 90 days"
+    assert_select ".empty-state h2", "No event in the last 30 days"
     assert_select ".empty-state a[href='#{sources_path}']", "See the sources"
     assert_select ".wire-filters", false, "There is nothing to filter."
   end
 
   test "a wire without an event, a connection or anything that needs a person says only that" do
-    @github.update_columns(created_at: 91.days.ago)
+    @github.update_columns(created_at: 31.days.ago)
     get root_path
 
-    assert_select "h1", "No event in the last 90 days"
+    assert_select "h1", "No event in the last 30 days"
     assert_equal [ [ "See the sources", sources_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
     assert_select ".wire-filters, .page-header", false
 
     get root_path(choose: 1)
     assert_select "h1", "Send events again"
-    assert_select ".empty-state h2", "No event in the last 90 days"
+    assert_select ".empty-state h2", "No event in the last 30 days"
 
     @github.receive(Webhook.new(body: "{"))
     get root_path
     assert_select "h1", "The wire"
-    assert_select ".empty-state h2", "No event in the last 90 days"
+    assert_select ".empty-state h2", "No event in the last 30 days"
   end
 
   test "the wire filters only by a source that exists" do

@@ -236,7 +236,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "the words of a row over one failure speak of one" do
     receive_event(@github, { @deploys => :failed })
     get root_path
-    assert_select "dialog p", "It counts as failed no longer, and #deploys never gets it. postie keeps the event until it is 90 days old, and you can still send it again from its page."
+    assert_select "dialog p", "It counts as failed no longer, and #deploys never gets it. postie keeps the event until it is 30 days old, and you can still send it again from its page."
 
     post cause_check_path(cause)
     follow_redirect!
@@ -555,7 +555,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_equal [ "#deploys was down too long" ], rows.map { it.at_css("h3").text }
 
-    travel 91.days
+    travel 31.days
     sign_in_as users(:one)
     Event.expire
     receive_event(@github, { @deploys => :delivered })

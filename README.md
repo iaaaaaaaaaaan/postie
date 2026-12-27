@@ -103,6 +103,7 @@ docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com
 | `SMTP_PORT` | `587` by default. `465` uses TLS from the start. |
 | `SMTP_AUTHENTICATION` | `plain` by default, or another way to sign in to your mail server, such as `login`. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | [Sign-in with SSO](#sso). |
+| `EVENT_RETENTION_DAYS` | Days that postie keeps an event, `30` by default. |
 | `RAILS_LOG_LEVEL` | `info` by default. |
 | `RAILS_MAX_THREADS` | Threads of the web server, `3` by default. |
 | `JOB_CONCURRENCY` | Processes for background jobs, `1` by default. |
@@ -179,7 +180,7 @@ docker run --rm --interactive --volume postie_restored:/rails/storage postie \
 
 Then start postie as in step 5 of [Install](#install), with `postie_restored` in place of `postie_storage`.
 
-postie deletes events after 90 days, refused webhooks after 7 days, and its change log after a year.
+postie deletes events after 30 days, refused webhooks after 7 days, and its change log after a year. Set `EVENT_RETENTION_DAYS` to keep events for a longer or shorter time.
 
 To upgrade, make a backup and build the new version. Then start postie again as in step 5 of [Install](#install). postie updates its database when it starts.
 

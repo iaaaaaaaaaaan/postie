@@ -26,8 +26,8 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "paused" => [ -> { pause }, 0, "Paused", "New events wait here until you resume, each for up to 90 days.", "Resume" ],
-    "paused with deliveries" => [ -> { pause }, 3, "Paused · 3 held", "3 deliveries wait here, and new events join them, each for up to 90 days.", "Resume and send 3" ],
+    "paused" => [ -> { pause }, 0, "Paused", "New events wait here until you resume, each for up to 30 days.", "Resume" ],
+    "paused with deliveries" => [ -> { pause }, 3, "Paused · 3 held", "3 deliveries wait here, and new events join them, each for up to 30 days.", "Resume and send 3" ],
     "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9), last_answer: "503 Service Unavailable") }, 36, "Retrying · 36 held",
       "deploys down since 09:00 UTC. Trying the oldest every 5 minutes. Last answer 503 Service Unavailable.", "Pause" ],
     "down since the day before" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 18, 21), last_answer: "Slack did not answer in time.") }, 0, "Retrying",
@@ -74,7 +74,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the page of a connection says what Pause does before a person presses it, over a button and in the menu of a phone" do
-    hint = "Pause holds new events here until you resume, each for up to 90 days. None is lost before that."
+    hint = "Pause holds new events here until you resume, each for up to 30 days. None is lost before that."
     get edit_connection_path(@connection)
     assert_select "#pause-hint, .menu-hint", text: hint, count: 2
     assert_select "button[aria-describedby=pause-hint]", text: "Pause", count: 2
@@ -127,7 +127,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "waits for a person who paused it" => [ -> { pause }, "deploys does not take what postie sends. Paused: 1 delivery waits here, and new events join it, each for up to 90 days." ],
+    "waits for a person who paused it" => [ -> { pause }, "deploys does not take what postie sends. Paused: 1 delivery waits here, and new events join it, each for up to 30 days." ],
     "waits for a destination that is down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) },
       "deploys does not take what postie sends. Retrying: deploys down since 09:00 UTC. Holding 1. Trying the oldest every 5 minutes." ],
     "waits for another try" => [ -> { }, "deploys does not take what postie sends. Retrying: 1 waiting for another try." ],
@@ -175,7 +175,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     @connection.pause
     get connections_path
     assert_select ".list-item .badge", "Paused"
-    assert_select ".list-item p", /each for up to 90 days\. A field is missing from the events of github\./
+    assert_select ".list-item p", /each for up to 30 days\. A field is missing from the events of github\./
 
     @connection.resume
     @connection.lost_fields.each(&:close)

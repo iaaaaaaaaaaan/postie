@@ -410,7 +410,7 @@ class DeliveryJobTest < ActiveJob::TestCase
 
   test "recovery goes on with the other deliveries when the event of one expires meanwhile" do
     connect sources(:github), "http://127.0.0.1:1/services/deploys"
-    first, expiring, last = [ 1.minute.ago, 91.days.ago, 1.minute.ago ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it).deliveries.sole }
+    first, expiring, last = [ 1.minute.ago, 31.days.ago, 1.minute.ago ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it).deliveries.sole }
     clear_enqueued_jobs
 
     travel 5.minutes + 1.second

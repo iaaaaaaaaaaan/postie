@@ -97,7 +97,6 @@ Layout/LineLength:
     - 'db/seeds.rb'
     - 'lib/middleware/body_limit.rb'
     - 'lib/tasks/users.rake'
-    - 'test/config/production_blank_variables_test.rb'
     - 'test/config/production_mail_test.rb'
     - 'test/config/production_oidc_test.rb'
     - 'test/config/production_slack_test.rb'
