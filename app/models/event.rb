@@ -28,11 +28,9 @@ class Event < ApplicationRecord
   end
 
   # Also one that never went out. Its deliveries go with it, and one that is on its way holds up its batch until the answer
-  # is there. The batches are small because a body can have 25 MiB. What a message misses goes with the last event that had
-  # it, since only that one shows what it was.
+  # is there. The batches are small because a body can have 25 MiB.
   def self.expire
     where(created_at: ...KEPT_FOR.ago).in_batches(of: 100).delete_all
-    LostField.where.missing(:last_had).delete_all
   end
 
   # The body as a Webhook::Reading read it. The reading checked it already, and a second parse of a large body takes as
@@ -60,6 +58,11 @@ class Event < ApplicationRecord
   # connections took it.
   def send_late
     with_lock { held_back? || deliveries.exists? ? 0 : deliver_later.tap { |sent| touch if sent.positive? } }
+  end
+
+  # What a person pastes, and a sample of postie, can have fewer fields than what the sender sends.
+  def from_sender?
+    !sample? && pasted_by_id.nil?
   end
 
   # What a transform reads. The editor gets the same JSON as the server.

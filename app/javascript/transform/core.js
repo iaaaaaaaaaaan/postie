@@ -162,6 +162,20 @@
     return value
   }
 
+  // Whether a field is missing beside others. An object that is empty this time says nothing about its fields, and neither does
+  // a list with fewer items.
+  function lacks(value, path) {
+    for (const key of path.split(".").filter(Boolean)) {
+      if (!has(value, key)) {
+        if (!isObject(value)) return value != null && value !== "" && !Array.isArray(value)
+        for (const other in value) return true // sooner than a list of all its keys
+        return false
+      }
+      value = value[key]
+    }
+    return false
+  }
+
   // ---------- rules ----------
   // Each operator reads a normalized right side. `types` are the value types the editor offers it for.
 
@@ -347,13 +361,40 @@
     return steps(flow.steps, false)
   }
 
+  // The fields of a webhook that a flow reads, by the value that reads each. One in the items of a list is body.items.*.name.
+  // A value with a text for when it is empty is not here, since its message has no gap.
+  function fieldsIn(flow) {
+    const names = new Map()
+    const collect = (one, around) => {
+      const named = (...path) => [ around, ...path ].filter(Boolean).join(".")
+      if (Array.isArray(one)) one.forEach((each) => collect(each, around))
+      else if (isObject(one)) {
+        if (one.fns && /^(body|headers)\./.test(named(one.path)) && !one.fns.some((f) => f.fn === "fallback")) names.set(one, named(one.path))
+        collect(Object.values(one.t === "each" ? { list: one.list } : one), around)
+        if (one.t === "each") collect(one.parts, named(one.list.path, "*"))
+      }
+    }
+    collect(flow.steps, "")
+    return names
+  }
+
   // ---------- running ----------
 
   function evalValue(v, scope, ctx) {
     charge(PART_COST * (1 + v.fns.length))
     let result = read(scope, v.path)
+    if (ctx.found) note(ctx, v, scope, result)
     for (const f of v.fns) result = fnOf(f.fn, ctx.edge).run(result, f, ctx, scope)
     return result
+  }
+
+  // Whether the event had each field that the run looked for. Any item of a list that has one is enough, and only the first
+  // that has none says whether it is missing, so that a long list takes no longer.
+  function note({ found, names }, v, scope, value) {
+    const name = names.get(v)
+    if (!name || found[name]) return
+    if (value !== undefined) found[name] = true
+    else if (!(name in found)) found[name] = lacks(scope, v.path) ? false : undefined
   }
 
   // A recorder keeps what the editor shows for one event: each rule's left value and verdict, each pill's
@@ -371,10 +412,12 @@
 
   // Runs a valid flow for one envelope. The result is { status: "send", output } | { status: "skip" } |
   // { status: "error", message, step }, each with a trace of what the run reached. options.preview also
-  // evaluates the rules and texts the run did not reach, into trace.preview, for the editor.
+  // evaluates the rules and texts the run did not reach, into trace.preview, for the editor. options.found takes what the run
+  // found, { name of a field: whether the event had it }, for the server.
   function interpret(flow, input, edge, options) {
     const trace = { steps: {}, rules: {}, cases: {}, values: {}, each: {}, stop: null }
-    const ctx = { input, edge, helpers: edge.helpers, now: input && input.event && input.event.received_at }
+    const ctx = { input, edge, helpers: edge.helpers, now: input && input.event && input.event.received_at, found: options && options.found }
+    if (ctx.found) ctx.names = fieldsIn(flow)
     ctx.value = (v, scope) => evalValue(v, scope, ctx)
     const live = recorder()
 
@@ -515,5 +558,5 @@
     return evalValue(v, scope, ctx)
   }
 
-  root.PostieCore = { OPS, FNS, fnOf, text, list, seconds, read, segments, testRule, validate, run, whyNothing, value }
+  root.PostieCore = { OPS, FNS, fnOf, text, list, seconds, read, segments, fieldsIn, testRule, validate, run, whyNothing, value }
 })(globalThis)

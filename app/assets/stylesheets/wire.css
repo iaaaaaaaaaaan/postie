@@ -33,24 +33,6 @@
     }
   }
 
-  /* The messages that read a field which is gone, each with its button at the end of the row. */
-  .wire-readers {
-    display: grid;
-    gap: var(--gap-item);
-
-    & > li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--gap-part) var(--gap-section);
-    }
-
-    p {
-      flex: 1 1 var(--space-224);
-      min-inline-size: 0;
-    }
-  }
-
   /* What does well, in as many columns as fit: a name, its last hour, and how many came. */
   .healthy {
     display: grid;

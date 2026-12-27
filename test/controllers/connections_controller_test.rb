@@ -165,7 +165,8 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a connection whose message misses a field says so in the list, and in the navigation" do
-    lost = { "body.sender" => :missed, "body.sender.login" => :missed, "body.number" => :settled }.map { |path, standing| lose(@connection, path, standing:) }
+    lose(@connection, "body.sender.login")
+    lose(@connection, "body.number", closed_at: Time.current)
 
     get connections_path
     assert_select ".list-item .badge.tone-warning", "1 field gone"
@@ -179,7 +180,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item p", /each for up to 90 days\. A field is missing from the events of github\./
 
     @connection.resume
-    lost.each(&:settled!)
+    @connection.lost_fields.each(&:close)
     get connections_path
     assert_select ".list-item .badge, .list-item p", false
   end

@@ -1,0 +1,8 @@
+<%# locals: (lost_fields:) -%>
+<% connection, outcomes = lost_fields.connection, lost_outcomes(lost_fields) %>
+<% actions = capture do %>
+  <%# As HTML, so that the wire comes back as it was. %>
+  <%= ui_button "Got it", href: lost_fields_path(ids: lost_fields.fields.map(&:id), format: :html), method: :delete, variant: :ghost, data: { turbo_action: "replace" } %>
+  <%= ui_button "Open the message", href: edit_connection_path(connection, event_id: outcomes.map(&:last).max) %>
+<% end %>
+<%= need_row lost_fields, title: link_to(connection.name, edit_connection_path(connection)), body: lost_in_words(lost_fields), note: outcomes_in_words(outcomes, lost_fields), actions: %>

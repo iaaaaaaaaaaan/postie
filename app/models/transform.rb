@@ -8,12 +8,13 @@
 module Transform
   extend self
 
-  # `shown` is the text of the message in pieces, and `cut` says that its end is missing, both for the editor.
-  Sent = Data.define(:payload, :shown, :cut) do
-    def initialize(payload:, shown: nil, cut: nil) = super
+  # `shown` is the text of the message in pieces, and `cut` says that its end is missing, both for the editor. `found`
+  # says of each field that the run looked for whether the event had it, { "body.sender.login" => true }, see LostField.
+  Sent = Data.define(:payload, :shown, :cut, :found) do
+    def initialize(payload:, shown: nil, cut: nil, found: nil) = super
   end
-  Skipped = Data.define(:reason)
-  Failed = Data.define(:message)
+  Skipped = Data.define(:reason, :found) { def initialize(reason:, found: nil) = super }
+  Failed = Data.define(:message, :found) { def initialize(message:, found: nil) = super }
   TooLarge = Class.new(Failed) # whatever the transform is
 
   TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the transform
@@ -37,11 +38,14 @@ module Transform
 
   SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
     function postieRun(kind, transform, input, nonce) {
-      const flow = JSON.parse(transform)
-      const result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce)
+      const flow = JSON.parse(transform), found = {}
+      const result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce, { found })
       const { status, payload, message, shown, cut } = result
       const reason = status === "skip" ? PostieCore.whyNothing(flow, result, true) : undefined
-      return JSON.stringify({ status, payload, message, shown, cut, reason })
+      return JSON.stringify({ status, payload, message, shown, cut, reason, found })
+    }
+    function postieFieldsIn(transform) {
+      return JSON.stringify([ ...PostieCore.fieldsIn(JSON.parse(transform)).values() ])
     }
     function postieValidate(kind, transform) {
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
@@ -53,17 +57,6 @@ module Transform
     }
     function postieStarter(kind, sourceKind) {
       return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources[sourceKind]))
-    }
-  JS
-  READS = [ script("reads"), <<~JS ].join(";\n")
-    function postieMissed(kind, transform, input, lost, moves, nonce) {
-      return JSON.stringify(PostieReads.missed(kind, JSON.parse(transform), JSON.parse(input), JSON.parse(lost), JSON.parse(moves), nonce))
-    }
-    function postieCompare(kind, transform, earlier, input, old, lost, moves, nonce) {
-      return JSON.stringify(PostieReads.compare(kind, JSON.parse(transform), JSON.parse(earlier), JSON.parse(input), JSON.parse(old), JSON.parse(lost), JSON.parse(moves), nonce))
-    }
-    function postieMove(transform, moves) {
-      return JSON.stringify(PostieReads.move(JSON.parse(transform), JSON.parse(moves)))
     }
   JS
 
@@ -131,28 +124,9 @@ module Transform
     nil
   end
 
-  # Which fields the message misses in each case, { path: how }, as reads.js has it, or nil when nobody can tell, because
-  # the transform takes too long or too much memory. A case is an envelope, the fields that it lost, { path: last value },
-  # and where they went, { path: new path }. The transform runs several times for each.
-  def missed(transform, cases, kind)
-    json = json_of(transform)
-    analyse cases.map { |envelope, lost, moves = {}| [ "postieMissed", kind, json, envelope.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8) ] }
-  end
-
-  # What the message does for each case, next to what another one, { kind:, transform: }, did for the same event in its old
-  # shape. A case has in its second place whether the event has that shape. Gives what reads.js has for each, or nil.
-  def compare(transform, earlier, cases, kind)
-    json, other = json_of(transform), json_of(earlier)
-    calls = cases.map { |envelope, old, lost, moves| [ "postieCompare", kind, json, other, envelope.to_json, old.to_json, lost.to_json, moves.to_json, SecureRandom.hex(8) ] }
-
-    analyse(calls).map { it&.symbolize_keys }
-  end
-
-  # The transform with fields read from another place, { path: new path }, as far as postie can change it.
-  def move(transform, moves)
-    read evaluate([ [ "postieMove", json_of(transform), moves.to_json ] ], also: READS).sole
-  rescue Fault
-    transform
+  # The fields that a flow reads, as a run names them in `found`.
+  def fields_in(transform)
+    read evaluate([ [ "postieFieldsIn", json_of(transform) ] ]).sole
   end
 
   private
@@ -179,19 +153,11 @@ module Transform
       end
     end
 
-    def analyse(calls)
-      evaluate(calls, also: READS, time_limit: 10 * TIME_LIMIT, shared: true).map do |result|
-        read result
-      rescue Fault
-        nil
-      end
-    end
-
     # Every argument goes into the code as a JSON string, which is also a JavaScript string. Long code goes to a process of
     # its own too, whatever memory it has. A fault of memory says how much there was.
-    def evaluate(calls, also: nil, time_limit: TIME_LIMIT, shared: false)
+    def evaluate(calls)
       codes = calls.map { |function, *arguments| "#{function}(#{arguments.map(&:to_json).join(", ")})" }
-      engine = { source: "#{SOURCE};\n#{also}", time_limit:, memory_limit: MEMORY_LIMIT, shared: }
+      engine = { source: SOURCE, time_limit: TIME_LIMIT, memory_limit: MEMORY_LIMIT }
 
       if codes.any? { it.bytesize > LARGE_EVENT }
         Sandbox.new(**engine).evaluate_all(codes)
@@ -202,11 +168,12 @@ module Transform
 
     def outcome_of(evaluated)
       result = read(evaluated)
+      found = result["found"]
 
       case result["status"]
-      when "send" then Sent.new(payload: result["payload"], shown: result["shown"], cut: result["cut"])
-      when "skip" then Skipped.new(reason: result["reason"].to_s.truncate(500))
-      else Failed.new(message: evaluated[:refused] ? needed_more(evaluated[:memory_limit]) : result["message"].to_s.truncate(500))
+      when "send" then Sent.new(payload: result["payload"], shown: result["shown"], cut: result["cut"], found:)
+      when "skip" then Skipped.new(reason: result["reason"].to_s.truncate(500), found:)
+      else Failed.new(message: evaluated[:refused] ? needed_more(evaluated[:memory_limit]) : result["message"].to_s.truncate(500), found:)
       end
     end
 

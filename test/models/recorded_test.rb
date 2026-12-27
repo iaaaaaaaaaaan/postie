@@ -12,7 +12,6 @@ class RecordedTest < ActiveSupport::TestCase
     "causes" => "what went out",
     "cause_checks" => "what went out",
     "sessions" => "who is signed in",
-    "shapes" => "what came in",
     "lost_fields" => "what came in, until a person closes it",
     "connection_versions" => "what the message of a connection was, which its page keeps, and the log says when it changed"
   }

@@ -19,9 +19,6 @@ development:
   expire_retired_credentials: &expire_retired_credentials
     command: "RetiredCredential.expire"
     schedule: every hour at minute 47
-  judge_shapes: &judge_shapes
-    class: JudgeShapesJob
-    schedule: every minute
   finish_deletions: &finish_deletions
     command: "Change.finish_deletions"
     schedule: every minute
@@ -36,7 +33,6 @@ production:
   recover_deliveries: *recover_deliveries
   expire_refused_requests: *expire_refused_requests
   expire_retired_credentials: *expire_retired_credentials
-  judge_shapes: *judge_shapes
   finish_deletions: *finish_deletions
   expire_changes: *expire_changes
   expire_events: *expire_events

@@ -1,11 +1,9 @@
-# Runs JavaScript in QuickJS, each piece of code in a VM of its own with a time limit and a memory limit. A shared engine
-# keeps its VM until a piece of code fails, which saves loading the source again. What one piece leaves there the next one
-# finds, so no message that goes out comes from one.
+# Runs JavaScript in QuickJS, each piece of code in a VM of its own with a time limit and a memory limit.
 # It uses nothing of Rails, since Transform::Sandbox loads this file in a process without it.
 module Transform
   class Engine
-    def initialize(source:, time_limit:, memory_limit:, shared: false)
-      @source, @limits, @shared = source, { timeout_msec: time_limit, memory_limit: }, shared
+    def initialize(source:, time_limit:, memory_limit:)
+      @source, @limits = source, { timeout_msec: time_limit, memory_limit: }
     end
 
     # The JSON text that the code gives, as { json: }, or why there is none, as { fault: }. core.js catches the error
@@ -40,10 +38,9 @@ module Transform
 
     private
       def within
-        vm, @vm = @vm, nil
-        vm ||= Quickjs::VM.new(**@limits).tap { it.eval_code(@source) }
+        vm = Quickjs::VM.new(**@limits).tap { it.eval_code(@source) }
         json = yield vm
-        vm.memory_usage[:alloc_refusals].zero? ? { json: }.tap { vm, @vm = nil, vm if @shared } : { json:, refused: true }
+        vm.memory_usage[:alloc_refusals].zero? ? { json: } : { json:, refused: true }
       rescue Quickjs::InterruptedError
         { fault: "time" }
       rescue Quickjs::RuntimeError => error

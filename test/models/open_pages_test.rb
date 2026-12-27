@@ -42,7 +42,7 @@ class OpenPagesTest < ActionCable::TestCase
   test "a field that is gone, and that a person knows of, is a signal to the wire" do
     connection = connect(sources(:github))
 
-    assert_broadcasts("wire", 1) { connection.lost_fields.create!(path: "body.number", read_as: [ "text" ], since: Time.current, last_had_id: @event.id, last_event_id: @event.id) }
+    assert_broadcasts("wire", 1) { lose(connection, "body.number") }
     assert_broadcasts("wire", 1) { connection.lost_fields.sole.close }
   end
 

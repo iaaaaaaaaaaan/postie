@@ -11,7 +11,6 @@ class Source < ApplicationRecord
   has_many :events
   has_many :connections
   has_many :refused_requests
-  has_many :shapes
 
   normalizes :kind, :signature_check, with: ->(key) { key.presence }
   normalizes :signing_secret, with: ->(secret) { secret.strip.presence }

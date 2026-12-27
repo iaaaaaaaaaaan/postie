@@ -1,11 +1,10 @@
 require "application_system_test_case"
+require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
 require "test_helpers/live_page_test_helper"
-require "test_helpers/sender_streams"
-require "test_helpers/slack_test_helper"
 
 class MessageHistoryTest < ApplicationSystemTestCase
-  include DesignAudit, LivePageTestHelper, SenderStreams, SlackTestHelper
+  include DeliveryTestHelper, DesignAudit, LivePageTestHelper
 
   LONG_NAME = "billing" * 20
 
@@ -149,35 +148,32 @@ class MessageHistoryTest < ApplicationSystemTestCase
     "mail" => [ { address: "team@example.com" }, { text: "body.repository.full_name" }, { subject: "body.sender.login", text: "body.sender.login" } ],
     "http" => [ { url: "https://api.example.com/hooks" }, { body: "body.repository.full_name" }, { body: "body.sender.login" } ]
   }.each do |kind, (config, before, fields)|
-    test "a message to #{kind} has its history, its draft after Back and the new place of a lost field in each of its fields" do
+    test "a message to #{kind} has its history, and its draft after Back, with each of its fields" do
       flow = ->(values) { { "steps" => [ { "id" => "s1", "type" => "send", "fields" => values.transform_values { [ { "t" => "value", "value" => { "path" => it, "fns" => [] } } ] }.stringify_keys } ] } }
-      connection = travel_to(1.week.ago) { Connection.create!(source: sources(:github), destination: Destination.find_kind(kind).create!(name: "records", **config), transform: flow.call(before)) }
-      travel_to(6.days.ago) { connection.update!(transform: flow.call(fields)) }
-      lose_sender
-      moved = flow.call(fields.transform_values { it.sub("sender", "actor") })
+      connection = Connection.create!(source: sources(:github), destination: Destination.find_kind(kind).create!(name: "records", **config), transform: flow.call(before))
+      connection.update!(transform: flow.call(fields))
       sign_in_as users(:one)
 
       visit edit_connection_path(connection)
-      assert_text(/have come without sender.login, and with actor.login instead. This message reads sender.login, and has not missed it yet./)
-      click_on "Use actor.login instead"
-      assert_equal moved, draft
+      find(".flow-gap", match: :first).send_keys "Mine: "
+      mine = flow.call(fields)
+      mine["steps"][0]["fields"].values.first.unshift("t" => "text", "text" => "Mine: ")
+      assert_equal mine, draft
       leave_and_go_back
-      assert_equal moved, draft
+      assert_equal mine, draft
 
       use_version 2
-      assert_equal connection.versions.last.transform, draft
+      assert_equal flow.call(before), draft
       click_on "Back to your draft"
-      assert_equal moved, draft
+      assert_equal mine, draft
       click_on "Save"
       assert_text "Updated github to records."
-      assert_equal moved, connection.reload.transform
-      assert_predicate connection.lost_fields.sole, :settled?
+      assert_equal mine, connection.reload.transform
     end
   end
 
   test "the keyboard goes on from the message after Got it, at any width" do
-    travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
-    lose_sender
+    lose connect_as(users(:one), "By ", { path: "body.sender.login" }), "body.sender.login"
     sign_in_as users(:one)
 
     { 1440 => [ "region", "Flow" ], 320 => [ "tab", "Output" ] }.each do |width, place|
@@ -192,8 +188,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
   end
 
   test "the page of a connection goes on following what others do after Got it" do
-    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
-    lose_sender
+    lose connection = connect_as(users(:one), "By ", { path: "body.sender.login" }), "body.sender.login"
     sign_in_as users(:one)
     visit edit_connection_path(connection)
     read_again
@@ -205,74 +200,41 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_selector ".page-header", text: /Paused.*Resume/m, wait: CATCH_UP
   end
 
-  test "a field that goes missing while the editor is open shows up above the message, until someone knows of it" do
-    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+  test "a field that goes missing while the editor is open shows up above the draft, until someone knows of it" do
+    connection = connect_as users(:one), "By ", { path: "body.sender.login" }
     sign_in_as users(:one)
     visit edit_connection_path(connection)
+    find(".flow-gap", text: "By").send_keys "Hello, "
     read_again
-    lose_sender
 
+    lose connection, "body.sender.login"
     assert_text "A field is missing from the events of github", wait: CATCH_UP
-    assert_selector ".flow-gap", text: "By"
-    click_on "Use actor.login instead"
-    read_again
-    assert_button "Use actor.login instead", disabled: true
     connection.lost_fields.each(&:close)
     assert_no_text "A field is missing", wait: CATCH_UP
-    assert_equal "body.actor.login", draft["steps"][0]["fields"]["text"].find { it["t"] == "value" }.dig("value", "path")
+    assert_selector ".flow-gap", text: /By.*Hello,/
   end
 
-  test "a field that moved is one press away in the draft, and a save settles it" do
-    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
-    ids = lose_sender
-    ids.last(6).each { |id| Delivery.create!(event_id: id, connection:, status: "delivered") }
-    newest = Event.find(ids.last)
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    assert_text "A field is missing from the events of github"
-    assert_text(/have come without sender.login, and with actor.login instead. This message reads sender.login, so 6 messages went out with a blank./)
-    assert_preview "By"
-    find(".flow-gap", text: "By").send_keys "Hello, "
-    click_on "Use actor.login instead"
-    assert_preview(/Hello, .*#{newest.payload.dig("actor", "login")}/)
-    assert_button "Use actor.login instead", disabled: true
-    assert_text "The draft reads actor.login now."
-    assert_text "Some of these events are from before actor.login, so they say nothing about the next ones."
-
-    click_on "Save"
-    assert_text "Updated github to deploys."
-    sources(:github).receive Webhook.new(body: newest.payload.merge("actor" => { "login" => "newcomer" }).to_json, headers: newest.headers)
-    visit edit_connection_path(connection)
-    assert_text "This message no longer misses it."
-    assert_preview(/By.* newcomer/)
-    click_on "Got it"
-    assert_no_text "A field is missing"
-    visit edit_connection_path(connection)
-    assert_preview(/By.* newcomer/)
-    assert_no_text "A field is missing"
-  end
-
-  test "the wire says that a field is gone without a reload, and leads to the corrected draft" do
-    connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+  test "the wire says without a reload that a field is gone, and leads to an event without it, where a person repairs the message" do
+    connection = connect_as users(:one), "By ", { path: "body.sender.login" }
+    30.times { send_through connection, sender: { login: "octocat" } }
     sign_in_as users(:one)
     assert_selector "h2", text: "The wire"
-    newest = Event.find(lose_sender.last)
 
-    assert_text "The message to deploys reads sender.login, and has not missed it yet.", wait: CATCH_UP
+    3.times { send_through connection, actor: { login: "octocat" } }
+    sources(:github).receive Webhook.new(headers: { "x-github-event" => "star" }, body: { sender: { login: "hubot" } }.to_json)
+    assert_text "3 messages went out without it.", wait: CATCH_UP
+    assert_text "push events have come without sender.login."
     assert_selector ".shell-alarm", text: /1\s+field gone/
-    click_on "Use actor.login instead"
-    assert_preview "By #{newest.payload.dig("actor", "login")}"
-    assert_equal [ sending("By ", { path: "body.actor.login" }), sending("By ", { path: "body.sender.login" }) ], [ draft, connection.reload.transform ]
+    click_on "Open the message"
+    assert_preview "By"
+    assert_text "push events have come without sender.login."
 
+    all(".flow-gap").last.send_keys :backspace, "somebody"
+    assert_preview "By somebody"
     click_on "Save"
-    assert_text "Updated github to deploys.", wait: CATCH_UP
-    click_on "The wire"
-    assert_text "The message to deploys no longer misses it."
+    assert_text "Updated github to deploys."
     assert_no_selector ".shell-alarm"
-    click_on "Got it"
-    assert_no_text "no longer misses it"
-    assert_current_path root_path
+    assert_empty connection.lost_fields
   end
 
   test "a save that postie refuses keeps the drafts" do
@@ -303,10 +265,10 @@ class MessageHistoryTest < ApplicationSystemTestCase
     test "the history and a lost field #{label} meet the design criteria" do
       users(:two).update!(email_address: "#{LONG_NAME}@example.com")
       sources(:github).update!(name: LONG_NAME)
-      connection = travel_to(1.week.ago) { connect_as users(:one), "By ", { path: "body.sender.login" } }
+      connection = connect_as users(:one), "By ", { path: "body.sender.login" }
       save_as users(:two), connection, "By ", { path: "body.sender.login" }, " in ", { path: "body.repository.full_name" }
       connection.update!(destination: Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret"), transform: sending("By ", { path: "body.sender.login" }))
-      lose_sender
+      lose connection, "body.sender.login"
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
@@ -320,7 +282,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
       assert_design "history and lost field #{label}"
 
       connect_as users(:one), "About ", { path: "body.repository.full_name" }
-      connection.source.connections.last.lost_fields.create!(connection.lost_fields.sole.attributes.slice("read_as", "since", "last_had_id", "last_event_id", "topics").merge(path: "body.#{LONG_NAME}"))
+      lose connection.source.connections.last, "body.#{LONG_NAME}"
       visit root_path
       assert_link "Open the message"
       assert_design "a lost field on the wire #{label}"
@@ -328,10 +290,10 @@ class MessageHistoryTest < ApplicationSystemTestCase
   end
 
   private
-    # A sender that calls the sender an actor since its last events.
-    def lose_sender
-      stream_to(sources(:github), 60, random: Random.new(1), only: %w[ push ]) { |payload, n| n < 54 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
-        .tap { Shape::Judge.new(sources(:github)).judge }
+    # A push whose message went out.
+    def send_through(connection, body)
+      event = sources(:github).receive(Webhook.new(headers: { "x-github-event" => "push" }, body: body.to_json))
+      event.deliveries.sole.update!(status: :delivered, delivered_at: Time.current, fields_found: Transform.run_event(connection.transform, event, "slack").found)
     end
 
     def pushed(by:)

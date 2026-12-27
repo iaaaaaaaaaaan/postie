@@ -59,7 +59,6 @@ export class OutputPane {
     const status = STATUS[result.status]
     const why = result.status === "send" ? [ destination.words.becomes, result.cut ].filter(Boolean).join(" ") : result.status === "skip" ? Core.whyNothing(this.editor.state.flow, result) : result.message
     const out = [
-      ...this.outdated(),
       h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, state.asking ? meanwhile("Updating…", why) : why))
     ]
     const { obstacle } = this.editor.chosen.dataset
@@ -81,15 +80,6 @@ export class OutputPane {
     const { state: { request }, destination } = this.editor
     if (destination.frame !== "request" || request?.id !== input.event.id || request.request_headers["content-type"].startsWith("application/json")) return null
     return /^\s*(\{\s*"|\[\s*[[{"]|\{[^]*\}\s*$)/.test(request.request_body) && "This looks like JSON, but it is not, so it goes out as plain text. Check its quotes, commas and brackets."
-  }
-
-  // Why many events can fail at once after a correct change.
-  outdated() {
-    const { outdated, movedValue, state } = this.editor
-    if (!outdated.length) return []
-    const names = [ ...new Set(Object.values(movedValue)) ].map((path) => path.replace(/^(body|headers)\./, ""))
-    return [ h("p", { class: "note editor-note" }, `${outdated.length === state.events.length ? "These" : "Some of these"} events are from before `, ...names.flatMap((name, k) => [ k ? (k === names.length - 1 ? " and " : ", ") : "", h("code", { text: name }) ]),
-      ", so they say nothing about the next ones. postie does not send them again.") ]
   }
 
   // The request as the server would make it now: where it goes, its headers with the signature, and its body.

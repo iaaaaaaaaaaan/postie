@@ -458,7 +458,7 @@ class TransformTest < ActiveSupport::TestCase
       run_flow({ steps: [ { id: "s1", type: "send", fields: { body: parts } } ] }, envelope(body), "http", large:).payload["body"]
     end
 
-    def run_flow(flow, envelope, kind = "slack", large: false) = Transform.run(flow, envelope, kind, large:)
+    def run_flow(flow, envelope, kind = "slack", large: false) = Transform.run(flow, envelope, kind, large:).with(found: nil) # see FoundTest
     def validate_flow(flow, kind = "slack") = Transform.validate(flow, kind)
     def sent(text) = Transform::Sent.new({ "text" => text })
     def read_too_much = Transform::Failed.new("The transform reads more than 10 million characters. A search reads its text once for every 8 characters it looks for.")
