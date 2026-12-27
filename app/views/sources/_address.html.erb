@@ -1,8 +1,8 @@
-<%# locals: (source:, waits:, url_checks:, lead:) -%>
-<%# Where events come in. Once they come, how to set that up is a press away. -%>
+<%# locals: (source:, waits:, url_checks:, next_step:) -%>
 <%= render "ui/panel" do %>
   <ul class="list">
-    <%= render "ui/value", title: "Webhook URL", value: hook_url(source.token), lead: lead == :copy_url, note: (how_to_send(source) if waits), other: render("sources/replace_url_dialog", source:) do %>
+    <%= render "ui/value", title: "Webhook URL", value: hook_url(source.token), lead: next_step == :copy_url,
+          note: (how_to_send(source) if waits), other: render("sources/replace_url_dialog", source:) do %>
       <% unless waits %>
         <%= render "ui/disclosure", title: "How to send to it", id: dom_id(source, :how_to_send) do %>
           <div class="stack">
@@ -12,6 +12,8 @@
         <% end %>
       <% end %>
     <% end %>
-    <%= render "sources/url_check", source:, url_checks: url_checks if source.sender&.url_check_hint || url_checks.any? %>
+    <% if source.sender&.url_check_hint || url_checks.any? %>
+      <%= render "sources/url_check", source:, url_checks: %>
+    <% end %>
   </ul>
 <% end %>

@@ -1,18 +1,22 @@
 <%# locals: (source:, url_checks:) -%>
-<% kind, hint = source.sender, source.sender&.url_check_hint %>
+<% hint = source.sender&.url_check_hint %>
 <% last, *earlier = url_checks %>
 <%= shows dom_id(source, :url_check) if last %>
 <%= render "ui/list_item", id: dom_id(source, :url_check), title: tag.h2("URL check"), data: WireHelper::STEADY_ROW,
       status: (ui_status(url_check_status(last)) if last),
       body: last ? last_url_check(last) : "No check has come yet. #{hint}" do %>
   <% if last && (hint || earlier.any?) %>
-    <%= render "ui/disclosure", id: dom_id(source, :url_checks), title: [ ("How #{kind.title} checks it" if hint), ("#{pluralize earlier.size, "earlier check"}" if earlier.any?) ].compact.join(", and ").upcase_first do %>
+    <%= render "ui/disclosure", id: dom_id(source, :url_checks), title: url_checks_title(source.sender, earlier) do %>
       <div class="stack">
         <%= tag.p "#{hint} A check is never an event." if hint %>
         <% if earlier.any? %>
           <ul class="checks">
             <% earlier.each do |check| %>
-              <li><%= shown_time check.created_at, today?(check.created_at) ? :second : :day_and_second, class: "note line-time" %> <%= ui_mark url_check_status(check) %> <span><%= check.sender.title %>: <%= check.request_method %>, answered <%= check.status %>. <%= check.note %></span></li>
+              <li>
+                <%= time_of_check check %>
+                <%= ui_mark url_check_status(check) %>
+                <span><%= earlier_check_in_words check %></span>
+              </li>
             <% end %>
           </ul>
         <% end %>

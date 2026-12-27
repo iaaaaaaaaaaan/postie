@@ -247,7 +247,11 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get source_path(@source)
     assert_select "#source_signature_check_hint", "Another choice, also Off, drops the secret for good."
 
-    2.times { @source.receive(Webhook.new(body: "{}")) }
+    @source.receive(Webhook.new(body: "{}"))
+    get source_path(@source)
+    assert_select "#source_signature_check_hint", /Off lets in the request that the check refused, even when forged\./
+
+    @source.receive(Webhook.new(body: "{}"))
     @source.receive(Webhook.new(body: "hello"))
     get source_path(@source)
     assert_select "#source_signature_check_hint", /Off lets in all 2 requests that the check refused, even when forged\./
@@ -318,6 +322,10 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", source_refused_request_path(@source, @source.refused_requests.sole), "See it"
     assert_select "button", text: /Let \d+ in/, count: 0
 
+    Event.delete_all
+    get source_path(@source)
+    assert_equal [ "Copy the webhook URL" ], leads
+
     travel(7.days + 1.minute) do
       sign_in_as users(:one)
       get source_path(@source)
@@ -338,6 +346,36 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", source_refused_requests_path(@source), "See all 7"
     assert_equal [ "Webhook URL", "Refused requests", "Signature check", "Latest events" ], rows
     assert_equal [ "Let 6 in" ], leads
+  end
+
+  test "show does not warn of forged requests while the signature check is on" do
+    @source.update!(signature_check: "github")
+    @source.receive(Webhook.new(body: "{}"))
+    @source.refused_requests.update_all(passes: true)
+
+    get source_path(@source)
+
+    assert_select ".list-item", /1 of 1 can come in now\. It becomes an event\./
+    assert_select ".warning", false
+  end
+
+  {
+    "that is too large" => [
+      { size: 26.megabytes, body: nil },
+      "It cannot come in now. postie keeps only the headers of a body this large."
+    ],
+    "of an unknown type" => [
+      { headers: { "content-type" => "application/xml" }, body: "<a/>" },
+      "It cannot come in now. Ask the sender for JSON, form fields or plain text."
+    ]
+  }.each do |name, (request, advice)|
+    test "show says what to do about a request #{name}" do
+      @source.receive(Webhook.new(**request))
+
+      get source_path(@source)
+
+      assert_select ".list-item .note", advice
+    end
   end
 
   test "update renames a source and keeps its token" do

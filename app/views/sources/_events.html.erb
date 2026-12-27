@@ -1,12 +1,14 @@
 <%# locals: (source:, events:) -%>
-<%# As the wire has them. Where nothing takes any of them, the title says so once. -%>
-<% idle = source.connections.none? %>
-<% nowhere = idle && events.any? && events.all? { line_status(it) == :not_connected } %>
+<% unconnected = source.connections.none? %>
+<% nowhere = unconnected && events.any? && events.all? { |event| line_status(event) == :not_connected } %>
+<% connect = ui_button("Connect it", href: new_connection_path(source_id: source)) if unconnected && !source.going? %>
+<% see_all = ui_button("All events", href: root_path(source_id: source, anchor: "events")) %>
 <%= render "ui/panel" do %>
   <ul class="list">
-    <%= render "ui/list_item", id: dom_id(source, :events), title: tag.h2("Latest events"), status: (ui_status(:not_connected) if nowhere), data: { live_target: "row" },
-          body: ("None #{so_far source}. The next webhook shows up here by itself. A sample is an event like any other, so the connections of this source send it on." if events.none?),
-          actions: (safe_join([ (ui_button("Connect it", href: new_connection_path(source_id: source)) if idle && !source.going?), ui_button("All events", href: root_path(source_id: source, anchor: "events")) ].compact) if events.any?) do %>
+    <%= render "ui/list_item", id: dom_id(source, :events), title: tag.h2("Latest events"),
+          data: { live_target: "row" }, status: (ui_status(:not_connected) if nowhere),
+          body: (no_events_in_words(source) if events.none?),
+          actions: (safe_join([ connect, see_all ].compact) if events.any?) do %>
       <%= render "wire/lines", lines: events, at_source: true, ends: !nowhere if events.any? %>
     <% end %>
   </ul>

@@ -1,14 +1,14 @@
 <% content_for :title, @source.name %>
 <%= shows dom_id(@source) %>
-<% lead, waits = source_lead(@source, refusal: @refusal), @source.last_from_sender.nil? %>
+<% next_step = @source.next_step(@refusal) %>
+<% waits = @source.waits_for_first_webhook? %>
 <%= render "sources/header", source: @source, last_event: @events.first %>
 <%= render "changes/here", thing: @source %>
 
 <%= live_page :wire, class: "stack source" do %>
-  <%= render "sources/address", source: @source, waits:, url_checks: @url_checks, lead: %>
-  <%# What needs a person comes before what came. %>
-  <% settings = render("sources/settings", source: @source, refusal: @refusal, lead:) %>
-  <% urgent = lead.in?(%i[ let_in change_kind copy_secret ]) || (waits && @source.secret_waits?) %>
+  <%= render "sources/address", source: @source, waits:, url_checks: @url_checks, next_step: %>
+  <% settings = render("sources/settings", source: @source, refusal: @refusal, next_step:) %>
+  <% urgent = next_step.in?(%i[ let_in change_kind copy_secret ]) || (waits && @source.secret_waits?) %>
   <%= settings if urgent %>
   <%= render "sources/events", source: @source, events: @events %>
   <%= settings unless urgent %>

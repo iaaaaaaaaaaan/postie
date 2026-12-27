@@ -278,6 +278,41 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item > .list-body", /\Aone@example\.com sent it again at 14:03 UTC\. ops asked postie to wait until 14:20 UTC\. See /
   end
 
+  test "the tries since a person sent it again stand apart, with who did that, and when, as they had to wait" do
+    travel_to Time.utc(2026, 12, 19, 14, 0)
+    event = create_event
+    create_delivery event, :failed, [ { response_code: 404, response_body: "no_service" } ] * 3
+    delivery = event.deliveries.sole
+    delivery.update!(cause: Cause.behind(:setup, delivery.destination), resent_at: 1.minute.from_now, resent_by: users(:one))
+    [ 3, 4 ].each do |minutes|
+      delivery.attempts.create!(
+        sent_at: minutes.minutes.from_now, duration: 88, request_body: "{}", response_code: 404, response_body: "no_service"
+      )
+    end
+
+    get event_path(event)
+
+    assert_equal [
+      "2 earlier tries, the same answer",
+      *[ "14:00:00 Slack answered 404 212 ms" ] * 3,
+      "14:03:00 Slack answered 404 88 ms sent again by one@example.com at 14:01 UTC",
+      "14:04:00 Slack answered 404 88 ms"
+    ], css_select(".list-details summary").map { |summary| summary.text.squish }
+  end
+
+  test "what goes again after no answer came says when, and not yet who sent it, so that its row keeps its height" do
+    travel_to Time.utc(2026, 12, 19, 14, 3)
+    event = create_event
+    create_delivery event, :failed, [ { error: "Slack did not answer in time." } ], last_error: "postie gave up after 3 days."
+    travel 1.minute
+    Delivery.where(event:).send_again(by: users(:one))
+
+    get event_path(event)
+
+    assert_select ".list-item > .list-body", "Sent again at 14:04 UTC. It may have arrived all the same, " \
+      "and then Slack shows it twice once it goes again."
+  end
+
   test "what went out before its connection moved says where it went, and that it would go to the new place" do
     ops, eng = connect(@source, "#ops"), connect(@source, "#eng")
     event = receive_event(@source, { ops => :failed, eng => :delivered })
@@ -413,6 +448,10 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".list-item", /Not sent\s+Not connected\s+Nothing takes the events of github yet\./
     assert_select ".list-item a[href=?]", new_connection_path(source_id: @source), "Send it somewhere"
+
+    @source.delete_later
+    get event_path(Event.last)
+    assert_select "a", text: "Send it somewhere", count: 0
   end
 
   test "show has the numbers of a payload as received" do

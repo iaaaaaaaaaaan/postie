@@ -1,17 +1,18 @@
 <%# locals: (event:) -%>
+<% stored_at = shown_time(event.created_at, :millisecond) %>
 <%= render "ui/panel", title: "Headers", id: dom_id(event, :headers), data: { live_target: "line" } do %>
   <div class="stack">
     <p class="note">
       <%= request_line event %><%= ", no query" if event.query_string.blank? %>.
       <% if event.pasted_by %>
-        Pasted by <%= event.pasted_by.name %>, and stored at <%= shown_time event.created_at, :millisecond %>.
+        Pasted by <%= event.pasted_by.name %>, and stored at <%= stored_at %>.
       <% elsif event.let_in? %>
-        Refused at <%= shown_time event.refused_at, :millisecond %>, then let in and stored at <%= shown_time event.created_at, :millisecond %>.
+        Refused at <%= shown_time event.refused_at, :millisecond %>, then let in and stored at <%= stored_at %>.
       <% else %>
-        Stored at <%= shown_time event.created_at, :millisecond %>.
+        Stored at <%= stored_at %>.
       <% end %>
       <% if event.signature_check && !event.pasted_by %>
-        The signature matched (<%= Source::Kind.find(event.signature_check).signature_title %>)<%= ", made with a secret that was replaced" if event.old_secret_id %>.
+        <%= signature_that_matched event %>
       <% end %>
       <% if event.old_url_id %>
         It came by a URL that was replaced, while that one still worked.

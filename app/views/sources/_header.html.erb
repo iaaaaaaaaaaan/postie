@@ -1,11 +1,13 @@
 <%# locals: (source:, last_event:) -%>
-<%# On a phone, what else there is to do is behind the dots. -%>
 <% actions = render("sources/delete_dialog", source:, trigger: safe_join([
      delete_button(source, class: "wide-only"),
      another_event_control(source, class: "wide-only"),
      render("ui/menu", title: "More for #{source.name}", more: true, align: :end, class: "narrow-only", items: [
-       { label: "Edit", href: edit_source_path(source) }, one_more_event(source), { label: "Delete", **to_delete(source, in_menu: true) }
+       { label: "Edit", href: edit_source_path(source) },
+       ({ label: "Send a sample", href: source_samples_path(source), method: :post } if source.sender),
+       { label: "Delete", **to_delete(source, in_menu: true) }
      ].compact),
      ui_button("Edit", href: edit_source_path(source), class: "wide-only")
    ])) %>
-<%= render "ui/page_header", title: source.name, actions:, facts: [ last_event_in_words(source, last_event) ], aside: last_change_link(source) %>
+<%= render "ui/page_header", title: source.name, actions:, facts: [ last_event_in_words(source, last_event) ],
+      aside: last_change_link(source) %>

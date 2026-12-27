@@ -9,6 +9,12 @@ module Source::Checks
     url_checks_of_sender.newest_first.first
   end
 
+  def another_sender_that_seems_to_check
+    lately = refused_requests.kept.newest_first.limit(5).pluck(:check_of)
+    kind = Source::Kind.find(lately.compact.first)
+    kind unless kind == sender
+  end
+
   private
     def url_checks_of_sender
       if sender

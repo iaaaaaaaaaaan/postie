@@ -15,8 +15,9 @@ class Attempt < ApplicationRecord
     destination_id ? super || Destination.gone(destination_id) : delivery.destination
   end
 
-  def answer
-    [ response_code, response_body, error ]
+  def same_answer?(other)
+    [ response_code, response_body, error, destination_id ] ==
+      [ other.response_code, other.response_body, other.error, other.destination_id ]
   end
 
   # The request went out and no answer came, so the message can be there all the same.

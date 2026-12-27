@@ -1,0 +1,15 @@
+<%# locals: (attempts:, delivery:, event:) -%>
+<% *earlier, last = attempts %>
+<% note = sent_again_by(delivery) if delivery.sent_again_with?(attempts.first) %>
+<% open = last == delivery.attempts.last && (delivery.pending? || delivery.failed?) %>
+<% if earlier.none? %>
+  <%= render "events/attempt", attempt: last, event:, note:, open: %>
+<% elsif earlier.one? %>
+  <%= render "events/attempt", attempt: earlier.sole, event:, note: %>
+  <%= render "events/attempt", attempt: last, event:, open: %>
+<% else %>
+  <%= render "ui/disclosure", title: earlier_tries_title(earlier, note:), id: dom_id(earlier.first, :earlier) do %>
+    <%= render partial: "events/attempt", collection: earlier, locals: { event: } %>
+  <% end %>
+  <%= render "events/attempt", attempt: last, event:, open: %>
+<% end %>

@@ -50,13 +50,10 @@ Layout/LineLength:
     - 'app/helpers/changes_helper.rb'
     - 'app/helpers/connections_helper.rb'
     - 'app/helpers/destinations_helper.rb'
-    - 'app/helpers/events_helper.rb'
     - 'app/helpers/lists_helper.rb'
     - 'app/helpers/lost_fields_helper.rb'
     - 'app/helpers/notices_helper.rb'
-    - 'app/helpers/resends_helper.rb'
     - 'app/helpers/shell_helper.rb'
-    - 'app/helpers/sources_helper.rb'
     - 'app/helpers/times_helper.rb'
     - 'app/helpers/ui_helper.rb'
     - 'app/helpers/users_helper.rb'
@@ -321,8 +318,6 @@ Style/EndlessMethod:
     - 'app/controllers/concerns/deletion_known.rb'
     - 'app/controllers/connections_controller.rb'
     - 'app/controllers/sources/pastes_controller.rb'
-    - 'app/helpers/events_helper.rb'
-    - 'app/helpers/sources_helper.rb'
     - 'app/models/cause/check.rb'
     - 'app/models/change.rb'
     - 'app/models/change/aspect.rb'
@@ -340,7 +335,6 @@ Style/EndlessMethod:
     - 'app/models/destination/over_http.rb'
     - 'app/models/destination/setup.rb'
     - 'app/models/destination/slack.rb'
-    - 'app/models/event/choice.rb'
     - 'app/models/first_run.rb'
     - 'app/models/outbound_http.rb'
     - 'app/models/retired_credential.rb'
@@ -401,17 +395,11 @@ Style/EndlessMethod:
     - 'test/tools/ask_before_journey_changes_test.rb'
 
 # This cop supports safe autocorrection (--autocorrect).
-Style/MultilineTernaryOperator:
-  Exclude:
-    - 'app/helpers/resends_helper.rb'
-
-# This cop supports safe autocorrection (--autocorrect).
 Style/NestedTernaryOperator:
   Exclude:
     - 'app/helpers/causes_helper.rb'
     - 'app/helpers/changes_helper.rb'
     - 'app/helpers/connections_helper.rb'
-    - 'app/helpers/resends_helper.rb'
     - 'app/models/connection.rb'
     - 'app/models/destination/line.rb'
     - 'app/models/source/examples.rb'
