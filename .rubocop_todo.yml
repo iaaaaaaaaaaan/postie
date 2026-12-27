@@ -107,7 +107,6 @@ Layout/LineLength:
     - 'app/models/source/examples.rb'
     - 'app/models/source/intake.rb'
     - 'app/models/source/rotation.rb'
-    - 'app/models/source/sns_subscription.rb'
     - 'app/models/test_delivery.rb'
     - 'app/models/transform.rb'
     - 'app/models/transform/engine.rb'

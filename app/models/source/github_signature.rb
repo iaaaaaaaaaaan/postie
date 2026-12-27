@@ -11,9 +11,7 @@ module Source::GithubSignature
       SecureRandom.base58(32)
     end
 
-    # GitHub takes any text as the secret.
     def flaw_in_secret(secret)
-      nil
     end
 
     def sign(webhook, secret)

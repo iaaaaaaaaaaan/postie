@@ -86,15 +86,16 @@ class Source::Kind::Sns < Source::Kind
       [ first_line(headline), first_line(reason) ].compact.join(": ")
     end
 
-    # CloudWatch sends an alarm as JSON in the Message. With raw delivery, the message is all that comes.
     def message_in(webhook)
-      message = webhook.fields["Message"]
-
-      if message.is_a?(String)
-        Webhook.new(headers: { "content-type" => "text/plain" }, body: message)
-      else
+      if raw_delivery?(webhook)
         webhook
+      else
+        Webhook.new(headers: { "content-type" => "text/plain" }, body: webhook.fields["Message"])
       end
+    end
+
+    def raw_delivery?(webhook)
+      !webhook.fields["Message"].is_a?(String)
     end
 
     def type_of(webhook)

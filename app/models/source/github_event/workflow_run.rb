@@ -1,7 +1,6 @@
 class Source::GithubEvent::WorkflowRun < Source::GithubEvent
   FAILURES = %w[ failure startup_failure timed_out ]
 
-  # GitHub calls a run that failed completed.
   def outcome
     if action == "completed" && failed?
       "failed"
@@ -35,15 +34,27 @@ class Source::GithubEvent::WorkflowRun < Source::GithubEvent
       text("workflow_run", "name") || "A workflow"
     end
 
-    # GitHub writes the branch of a fork as mina:main.
     def branch
-      name = text("workflow_run", "head_branch")
-      home = text("workflow_run", "head_repository", "full_name")
-
-      if name && home && home != repository
-        "#{home.split("/").first}:#{name}"
+      if head_branch && from_a_fork?
+        "#{owner_of_the_fork}:#{head_branch}"
       else
-        name
+        head_branch
       end
+    end
+
+    def head_branch
+      text("workflow_run", "head_branch")
+    end
+
+    def from_a_fork?
+      head_repository && head_repository != repository
+    end
+
+    def owner_of_the_fork
+      head_repository.split("/").first
+    end
+
+    def head_repository
+      text("workflow_run", "head_repository", "full_name")
     end
 end

@@ -3,8 +3,7 @@ class Source::Kind::Generic < Source::Kind
   EVENT_HEADER = /(?:\A|-)(?:event|topic)(?:-(?:key|type|name))?\z|\Ace-type\z/
   EVENT_FIELDS = %w[ type event event_type eventType event_name webhookEvent object_kind kind topic ]
 
-  # The best one first. Any other field can hold a secret, such as a token, and a chat has more readers than postie.
-  TELLING_FIELDS = [ /\Atitle\z/i, /\Asubject\z/i, /\Amessage\z/i, /\Atext\z/i, /name\z/i ]
+  FIELDS_FOR_A_CHAT = [ /\Atitle\z/i, /\Asubject\z/i, /\Amessage\z/i, /\Atext\z/i, /name\z/i ]
   MOST_FIELDS = 1_000
 
   def title
@@ -72,17 +71,17 @@ class Source::Kind::Generic < Source::Kind
       payload = webhook.reading.payload if webhook.reading.is_a?(Webhook::Reading)
 
       if payload.is_a?(Hash)
-        first_line telling_text(payload)
+        first_line text_for_a_chat(payload)
       else
         first_line payload
       end
     end
 
     # https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#payload-structure
-    def telling_text(payload)
+    def text_for_a_chat(payload)
       texts = [ payload["data"], payload ].grep(Hash).flat_map { |fields| texts_in(fields) }
 
-      TELLING_FIELDS.each do |field|
+      FIELDS_FOR_A_CHAT.each do |field|
         _, text = texts.find { |name, _| name.match?(field) }
         return text if text
       end

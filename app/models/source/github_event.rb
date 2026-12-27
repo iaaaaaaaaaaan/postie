@@ -1,4 +1,3 @@
-# An event of GitHub. Each one that has a sentence of its own is a class in github_event/.
 # https://docs.github.com/en/webhooks/webhook-events-and-payloads
 class Source::GithubEvent
   include Webhook::Excerpt
@@ -30,16 +29,12 @@ class Source::GithubEvent
     action
   end
 
-  # As in "mina: pull request labeled #418: Charge each invoice once".
   def sentence
-    event = [ name, outcome ].compact.join(" ").tr("_", " ")
-    with_detail text("sender", "login"), [ event, subject ].compact.join(" ")
+    with_detail text("sender", "login"), [ name_and_outcome, number_and_title ].compact.join(" ")
   end
 
-  # A comment comes with the issue that it is on, a review with its pull request, and a run with its workflow.
   def page
-    others = @fields.keys.first(50) - %w[ repository sender ]
-    [ "comment", "review", name, *others, "repository" ].filter_map { |field| text(field, "html_url") }.first
+    fields_most_specific_first.filter_map { |field| text(field, "html_url") }.first
   end
 
   private
@@ -47,10 +42,18 @@ class Source::GithubEvent
       @fields["action"] if @fields["action"].is_a?(String)
     end
 
-    # As in "#418: Charge each invoice once".
-    def subject
+    def name_and_outcome
+      [ name, outcome ].compact.join(" ").tr("_", " ")
+    end
+
+    def number_and_title
       about = %w[ pull_request issue discussion ].find { |field| text(field, "number") }
       with_detail "##{text(about, "number")}", text(about, "title") if about
+    end
+
+    def fields_most_specific_first
+      others = @fields.keys.first(50) - %w[ repository sender ]
+      [ "comment", "review", name, *others, "repository" ]
     end
 
     def with_detail(sentence, detail)
@@ -70,7 +73,6 @@ class Source::GithubEvent
       start_of(value.to_s).presence if value.is_a?(String) || value.is_a?(Integer)
     end
 
-    # Anybody who has the URL can send anything in any field.
     def value_at(*path)
       path.reduce(@fields) { |value, field| value[field] if value.is_a?(Hash) }
     end

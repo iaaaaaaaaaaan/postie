@@ -1,9 +1,7 @@
-# The texts in a webhook, as far as postie reads them. A body can have 25 MiB, and its sender waits for an answer.
 module Webhook::Excerpt
   LONGEST = 10_000
-
-  NULL = "\0" # PostgreSQL stores none.
-  DIRECTION_MARKS = "\u202a-\u202e\u2066-\u2069" # One of them turns around whatever stands after it.
+  NULL = "\0"
+  MARKS_THAT_REVERSE_TEXT = "\u202a-\u202e\u2066-\u2069"
 
   private
     def start_of(text)
@@ -15,6 +13,6 @@ module Webhook::Excerpt
     end
 
     def one_line(text, most: 255)
-      start_of(text).delete(NULL + DIRECTION_MARKS).squish.truncate(most).presence if text.is_a?(String)
+      start_of(text).delete(NULL + MARKS_THAT_REVERSE_TEXT).squish.truncate(most).presence if text.is_a?(String)
     end
 end

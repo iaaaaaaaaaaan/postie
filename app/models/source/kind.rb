@@ -1,5 +1,3 @@
-# A service that sends webhooks. A new one is a class here, a place in ALL, and an entry in
-# app/javascript/transform/edges.js, with what the editor of a connection needs.
 class Source::Kind
   include Webhook::Excerpt
 

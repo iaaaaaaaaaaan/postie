@@ -1,7 +1,6 @@
 class Source::GithubEvent::Push < Source::GithubEvent
-  MOST_COMMITS = 2048 # GitHub lists no more of a push.
+  MOST_COMMITS_LISTED = 2048
 
-  # A release comes with the push of its tag, so a person has to tell the two pushes apart.
   def outcome
     if @fields["deleted"] == true
       "deleted"
@@ -69,8 +68,8 @@ class Source::GithubEvent::Push < Source::GithubEvent
     end
 
     def how_many
-      if commits.size == MOST_COMMITS
-        "at least #{MOST_COMMITS} commits"
+      if commits.size == MOST_COMMITS_LISTED
+        "at least #{MOST_COMMITS_LISTED} commits"
       elsif commits.many?
         "#{commits.size} commits"
       end

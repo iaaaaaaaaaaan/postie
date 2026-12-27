@@ -67,6 +67,15 @@ class Source::ChecksTest < ActiveSupport::TestCase
     assert_equal "github", @source.reload.kind
   end
 
+  test "the standing check is one by the sender that the source has now" do
+    become "sns"
+    @source.receive(confirmation)
+    assert_equal "sns", @source.standing_url_check.kind
+
+    become "github"
+    assert_nil @source.standing_url_check
+  end
+
   test "a source keeps its last 20 checks" do
     become "sns"
 

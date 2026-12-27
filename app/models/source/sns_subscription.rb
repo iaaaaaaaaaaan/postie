@@ -1,8 +1,7 @@
-# Anyone who has the URL of a source can send a confirmation with any address as its SubscribeURL. So postie never visits
-# that one, and makes the address that AWS documents:
+# Anyone who has the URL of a source can send a confirmation. So postie never visits the SubscribeURL in it, and makes
+# the address that AWS documents:
 # https://docs.aws.amazon.com/sns/latest/dg/http-subscription-confirmation-json.html
 class Source::SnsSubscription
-  # The region becomes a part of the host, so it has no dot.
   TOPIC_ARN = /
     \Aarn:aws(?<china>-cn)?(?:-us-gov)?:sns:
     (?<region>[a-z]{2}(?:-[a-z]+){1,3}-\d{1,2}):

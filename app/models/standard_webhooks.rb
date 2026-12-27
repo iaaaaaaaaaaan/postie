@@ -1,4 +1,3 @@
-# How postie signs what it sends, and checks what it receives:
 # https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md
 module StandardWebhooks
   ID = "webhook-id"
@@ -42,7 +41,6 @@ module StandardWebhooks
       { ID => id, TIMESTAMP => timestamp, SIGNATURE => signature(id, timestamp, body, secret) }
     end
 
-    # A service that signs in its own way sends none of the three headers.
     def missing_from(headers)
       [ ID, TIMESTAMP, SIGNATURE ].find { |name| headers[name].blank? }
     end
@@ -57,7 +55,6 @@ module StandardWebhooks
       end
     end
 
-    # A sender that replaces its secret signs with both, so the header can have several signatures.
     def signed?(webhook, secret)
       id, timestamp = webhook.headers.values_at(ID, TIMESTAMP)
       expected = signature(id, timestamp, webhook.body, secret)
@@ -66,15 +63,16 @@ module StandardWebhooks
     end
 
     private
-      # Some senders leave out the = at the end.
       def base64?(text)
-        padded = text.ljust(text.size.ceildiv(4) * 4, "=")
-        !padded.unpack1("m0").empty?
+        !with_padding(text).unpack1("m0").empty?
       rescue ArgumentError
         false
       end
 
-      # A webhook that somebody kept and sends again is too old.
+      def with_padding(text)
+        text.ljust(text.size.ceildiv(4) * 4, "=")
+      end
+
       def flaw_in_time(webhook)
         sent_at = Integer(webhook.headers[TIMESTAMP], 10, exception: false)
         received_at = webhook.received_at.to_i

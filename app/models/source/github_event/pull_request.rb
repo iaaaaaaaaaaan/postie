@@ -1,5 +1,4 @@
 class Source::GithubEvent::PullRequest < Source::GithubEvent
-  # GitHub calls a merge closed.
   def outcome
     if action == "closed" && merged?
       "merged"
@@ -13,7 +12,7 @@ class Source::GithubEvent::PullRequest < Source::GithubEvent
     when "opened"
       opened
     when "closed", "reopened", "merged"
-      "#{sender} #{outcome} pull request #{subject}"
+      "#{sender} #{outcome} pull request #{number_and_title}"
     else
       super
     end
@@ -22,9 +21,9 @@ class Source::GithubEvent::PullRequest < Source::GithubEvent
   private
     def opened
       if draft?
-        "#{sender} opened draft pull request #{subject}"
+        "#{sender} opened draft pull request #{number_and_title}"
       else
-        "#{sender} opened pull request #{subject}"
+        "#{sender} opened pull request #{number_and_title}"
       end
     end
 

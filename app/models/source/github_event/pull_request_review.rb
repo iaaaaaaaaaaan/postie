@@ -11,11 +11,11 @@ class Source::GithubEvent::PullRequestReview < Source::GithubEvent
     def submitted
       case text("review", "state")
       when "approved"
-        "#{sender} approved pull request #{subject}"
+        "#{sender} approved pull request #{number_and_title}"
       when "changes_requested"
-        "#{sender} asked for changes in pull request #{subject}"
+        "#{sender} asked for changes in pull request #{number_and_title}"
       else
-        "#{sender} reviewed pull request #{subject}"
+        "#{sender} reviewed pull request #{number_and_title}"
       end
     end
 end
