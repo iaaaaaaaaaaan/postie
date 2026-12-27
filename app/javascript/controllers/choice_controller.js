@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 // Ticks every line at once, and says how many are ticked.
 export default class extends Controller {
   static targets = [ "all", "box", "words", "elsewhere", "next" ]
-  static values = { most: Number }
+  static values = { most: Number, instructions: String }
 
   // For each line that the page starts with, and for each older one that comes in below.
   boxTargetConnected() {
@@ -22,8 +22,8 @@ export default class extends Controller {
 
     all.checked = chosen === this.boxTargets.length
     all.indeterminate = chosen > 0 && !all.checked
-    this.instructions ??= this.wordsTarget.textContent
-    this.wordsTarget.textContent = chosen + elsewhere ? this.words(chosen, elsewhere) : this.instructions
+    this.instructionsValue ||= this.wordsTarget.textContent
+    this.wordsTarget.textContent = chosen + elsewhere ? this.words(chosen, elsewhere) : this.instructionsValue
     for (const button of this.nextTargets) button.disabled = chosen + elsewhere > this.mostValue
   }
 

@@ -4,6 +4,8 @@ class Wire
   LONGEST = 200
   SEARCHED = 5_000
   COUNTED = 1_000
+  # PostgreSQL refuses the pattern of a text that is several times as long.
+  LONGEST_FIND = 1_000
   RANGES = { "hour" => 1.hour, "6_hours" => 6.hours, "day" => 1.day, "week" => 7.days }
 
   attr_reader :source, :find, :range, :cause, :limit, :before
@@ -29,7 +31,7 @@ class Wire
   def initialize(source: nil, cause: nil, find: nil, range: nil, attention: nil, choose: nil, before: nil, limit: nil, newest: nil)
     @source = source
     @cause = cause
-    @find = find.to_s.squish.presence
+    @find = find.to_s.squish.first(LONGEST_FIND).presence
     @range = range if RANGES.key?(range)
     @attention = attention.present?
     @choosing = choose.present?
@@ -79,6 +81,10 @@ class Wire
     { source_id: source&.id, cause_id: cause&.id, find:, range:, attention: (1 if attention?), choose: (1 if choosing?), before:, limit: (limit if limit > PAGE), **changes }.compact
   end
 
+  def payloads_too_large_to_search
+    searched.where("octet_length(events.body) > ?", Event::Wired::DESCRIBED).count
+  end
+
   # The oldest event that a search looks at, when there are older ones.
   def last_searched
     return unless find
@@ -103,11 +109,18 @@ class Wire
 
     # No index finds a part of a word in JSON, so a search reads only the newest events and their smaller bodies.
     def search
-      matching.where(id: last_searched..).where(<<~SQL, text: "%#{Event.sanitize_sql_like(find)}%", described: Event::Wired::DESCRIBED)
+      text = "%#{Event.sanitize_sql_like(find)}%"
+      in_json = Wire::JsonPattern.new(find).to_s
+
+      searched.where(<<~SQL, text:, in_json:, described: Event::Wired::DESCRIBED)
         events.source_id IN (SELECT id FROM sources WHERE name ILIKE :text)
           OR events.name ILIKE :text
           OR events.what ILIKE :text
-          OR CASE WHEN octet_length(events.body) <= :described THEN events.body ILIKE :text END
+          OR CASE WHEN octet_length(events.body) <= :described THEN events.body ~* :in_json END
       SQL
+    end
+
+    def searched
+      matching.where(id: last_searched..)
     end
 end
