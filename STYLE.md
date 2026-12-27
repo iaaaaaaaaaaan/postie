@@ -18,7 +18,7 @@ end
 
 ## Say it in code
 
-A comment says what the code cannot: a rule of another system, with a link to it, or a danger that nobody sees, such as the order of two locks. It takes a sentence. It never says what the next line does, how the code came to be, or what somebody measured. An example is fine where a pattern is hard to read, or a text is put together: `# As in "#418: Charge each invoice once"`.
+A comment says what the code cannot: a rule of another system, with a link to it, or a danger that nobody sees, such as the order of two locks. It takes a sentence. It never says what the next line does, how the code came to be, or what somebody measured. What Rails writes into a file of its own, such as those in `config/`, stays. An example is fine where a pattern is hard to read, or a text is put together: `# As in "#418: Charge each invoice once"`.
 
 When a method needs a comment to be understood, change its name or split it.
 
@@ -96,7 +96,7 @@ We take the first of these that does the job:
 5. A library that is made for the job, such as an editor for rich text.
 6. Our own JavaScript, when a person would miss what none of these can do.
 
-**A live page** reads itself again and morphs. What a person works in, such as an open form, is `data-turbo-permanent` for as long as they work in it, and nothing else is kept by hand. We do not patch Turbo, and we do not keep a second record of what it knows.
+**A live page** reads itself again and morphs. What a person works in, such as an open form, has an `id` and is `data-turbo-permanent` for as long as they work in it, and nothing else is kept by hand. We do not patch Turbo, and we do not keep a second record of what it knows.
 
 **What the browser does, we leave to it:** undo, copy, selection, focus, scrolling. When we find ourselves writing one of these again, we built the wrong thing.
 
