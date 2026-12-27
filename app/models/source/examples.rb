@@ -36,7 +36,7 @@ module Source::Examples
   # The key of the Kind that the newest event looks like, whatever kind the source has, or nil without events.
   def recent_kind
     newest = within_limits(events).first
-    Transform.source_kind(newest.envelope_json) if newest
+    Source::Kind.of(Webhook.new(headers: newest.headers, body: newest.body)).key if newest
   end
 
   private

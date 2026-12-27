@@ -32,9 +32,9 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
   HOSTILE.each do |text, written|
     test "#{text.inspect} of a webhook stays what it is" do
-      sent = send_to("discord", sending(value("body.text")), envelope("text" => text))
+      message = [ "discord", sending(value("body.text")), envelope("text" => text) ]
 
-      assert_equal [ written, text ], [ text_of(sent), seen(sent) ]
+      assert_equal [ written, text ], [ text_of(send_to(*message)), preview_of(*message)["shown"].map { it["text"] }.join ]
     end
   end
 
@@ -104,11 +104,11 @@ class Transform::MessagesTest < ActiveSupport::TestCase
   { "slack" => "Slack takes at most 4,000 characters", "discord" => "Discord takes at most 2,000 characters" }.each do |kind, words|
     test "#{words}, and the end of a longer message is cut" do
       most = LIMITS[kind]
-      fits, over = [ most, most + 1 ].map { send_to(kind, sending(value("body.text")), envelope("text" => "a" * it)) }
+      fits, over = [ most, most + 1 ].map { [ kind, sending(value("body.text")), envelope("text" => "a" * it) ] }
 
-      assert_equal [ "a" * most, nil ], [ text_of(fits), fits.cut ]
-      assert_equal "#{"a" * (most - 1)}…", text_of(over)
-      assert_equal "#{words}, so the end is cut. The whole message has #{ActiveSupport::NumberHelper.number_to_delimited(most + 1)}.", over.cut
+      assert_equal [ "a" * most, nil ], [ text_of(send_to(*fits)), preview_of(*fits)["cut"] ]
+      assert_equal "#{"a" * (most - 1)}…", text_of(send_to(*over))
+      assert_equal "#{words}, so the end is cut. The whole message has #{ActiveSupport::NumberHelper.number_to_delimited(most + 1)}.", preview_of(*over)["cut"]
     end
   end
 
@@ -169,10 +169,10 @@ class Transform::MessagesTest < ActiveSupport::TestCase
 
     { "discord" => [ "*", "*", "**aaa", "aaa…** <@80351110224678912>" ], "slack" => [ "```\n", "\n```", "```\naaa", "aaa…``` <@U04MINAPRK> <!subteam^S0614TZR7>" ] }.each do |kind, (opens, closes, first, last)|
       calls = [ MINA[kind], ("S0614TZR7" if kind == "slack") ].compact.map { call(it) }
-      sent = send_to(kind, sending(text(opens), value("body.log"), text("#{closes}\n"), *calls), event, large: true)
+      flow = sending(text(opens), value("body.log"), text("#{closes}\n"), *calls)
 
-      assert_equal [ first, last, LIMITS[kind] ], text_of(sent).then { [ it.first(first.size), it.last(last.size), it.size ] }
-      assert_match(/, so the end is cut\. The whole message has more than 50,000\.\z/, sent.cut)
+      assert_equal [ first, last, LIMITS[kind] ], text_of(send_to(kind, flow, event, large: true)).then { [ it.first(first.size), it.last(last.size), it.size ] }
+      assert_match(/, so the end is cut\. The whole message has more than 50,000\.\z/, preview_of(kind, flow, event)["cut"])
     end
   end
 
@@ -215,16 +215,17 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     def sending(*parts) = { "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => parts } } ] }
     def envelope(body) = { body:, headers: {}, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
 
-    # With time to spare, since these are about the text, and a busy machine is slow.
-    def send_to(kind, transform, envelope, **)
-      stub_const(Transform, :TIME_LIMIT, 5000) { Transform.run(transform, envelope, kind, **) }
+    def send_to(kind, transform, envelope, **) = Transform.run(transform, envelope, kind, **)
+
+    # What the editor makes its preview of: `shown`, the text in pieces, and `cut`, which says that its end is missing.
+    def preview_of(kind, transform, envelope)
+      vm = Quickjs::VM.new(timeout_msec: 5_000)
+      vm.eval_code(Transform::SOURCE)
+      JSON.parse(vm.eval_code("(({ shown, cut }) => JSON.stringify({ shown, cut }))(PostieEdges.deliver(#{[ kind, transform, envelope, "0" ].map(&:to_json).join(", ")}))"))
     end
 
     def text_of(sent)
       assert_instance_of Transform::Sent, sent, sent.inspect
       sent.payload["content"] || sent.payload["text"]
     end
-
-    # The text as a reader sees it, by the pieces that the preview shows.
-    def seen(sent) = sent.shown.map { it["text"] }.join
 end

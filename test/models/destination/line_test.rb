@@ -9,6 +9,8 @@ class Destination::LineTest < ActiveSupport::TestCase
   include SlackTestHelper
   include QueueTestHelper
 
+  FAULTY = { headers: [], body: "1" } # an event that raises an error inside postie when it is delivered
+
   setup do
     freeze_time
     @start, @answer, @answers, @got = Time.current, 200, {}, []
@@ -370,9 +372,9 @@ class Destination::LineTest < ActiveSupport::TestCase
   test "a delivery that postie itself fails on does not stop the line" do
     receive 1..3
     @destination.update_columns(health: "catching_up", next_turn_at: Time.current)
-    Event.where(id: event(1)).update_all(body: "not JSON")
+    Event.where(id: event(1)).update_all(FAULTY)
 
-    assert_raises(JSON::ParserError) { LineJob.perform_now(@destination.id) }
+    assert_raises(NoMethodError) { LineJob.perform_now(@destination.id) }
     run_due_jobs
 
     assert_equal [ 2, 3 ], numbers
@@ -382,24 +384,24 @@ class Destination::LineTest < ActiveSupport::TestCase
   test "a delivery that postie itself fails on neither keeps a destination down nor is tried in a loop" do
     receive 1..3
     @destination.update_columns(health: "down", next_turn_at: Time.current)
-    Event.where(id: event(1)).update_all(body: "not JSON")
+    Event.where(id: event(1)).update_all(FAULTY)
     clear_enqueued_jobs
 
     @answer = 503
-    assert_raises(JSON::ParserError) { LineJob.perform_now(@destination.id) }
+    assert_raises(NoMethodError) { LineJob.perform_now(@destination.id) }
     assert_equal [ 2 ], numbers
     assert_equal [ 5.minutes.from_now, 1 ], [ @destination.reload.next_turn_at, line_jobs.size ]
 
-    Event.where(id: [ event(2), event(3) ]).update_all(body: "not JSON")
+    Event.where(id: [ event(2), event(3) ]).update_all(FAULTY)
     travel 5.minutes
     clear_enqueued_jobs
-    assert_raises(JSON::ParserError) { LineJob.perform_now(@destination.id) }
+    assert_raises(NoMethodError) { LineJob.perform_now(@destination.id) }
     assert_equal [ 5.minutes.from_now, 1 ], [ @destination.reload.next_turn_at, line_jobs.size ]
 
     @answer = 200
     receive 4..5
     travel 5.minutes
-    4.times { assert_raises(JSON::ParserError) { run_due_jobs } } # the try that 4 gets through in, then 1, 2 and 3 once each
+    4.times { assert_raises(NoMethodError) { run_due_jobs } } # the try that 4 gets through in, then 1, 2 and 3 once each
     run_due_jobs
     assert_equal [ 2, 4, 5 ], numbers
     assert @destination.reload.up?
