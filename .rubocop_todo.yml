@@ -136,7 +136,6 @@ Layout/LineLength:
     - 'test/controllers/sources/pastes_controller_test.rb'
     - 'test/controllers/sources/refused_requests_controller_test.rb'
     - 'test/controllers/sources/retired_credentials_controller_test.rb'
-    - 'test/controllers/sources/samples_controller_test.rb'
     - 'test/controllers/sources/signature_checks_controller_test.rb'
     - 'test/controllers/sources/signing_secrets_controller_test.rb'
     - 'test/controllers/sources_controller_test.rb'
