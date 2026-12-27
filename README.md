@@ -240,6 +240,8 @@ bin/setup   # starts PostgreSQL in Docker, prepares the databases, creates a use
 bin/ci      # runs the style, security, and test checks
 ```
 
+[STYLE.md](STYLE.md) says how postie's code is written.
+
 `bin/rails test test/load/burst.rb` sends up to 100 webhooks a second to a postie in production mode, and prints how long the answers and the messages take. `bin/ci` leaves it out, because it takes minutes and its times depend on the computer. So it does with the other files in `test/load`, which you also run one by one, by name: `kill.rb`, `database_outage.rb`, `slow_destination.rb` and `refused_bodies.rb`. The last two fail today. postie sends 3 messages at once, so a slow destination holds up all others, and it holds large refused webhooks in memory more than once, which takes more than its 2 GiB.
 
 To try SSO, start the mock provider, and postie with its address:
