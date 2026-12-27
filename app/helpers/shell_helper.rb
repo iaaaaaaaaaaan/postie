@@ -21,14 +21,14 @@ module ShellHelper
     @problems ||= Wire::Problem.all
   end
 
-  def changed_shapes
-    @changed_shapes ||= Wire::ChangedShape.all
+  def lost_fields
+    @lost_fields ||= Wire::LostFields.all
   end
 
   # What needs a person, a row each on the wire. The wire asks first, with what else it shows there, and then the navigation
   # counts these same ones.
   def needs(healths: nil, **others)
-    @needs ||= Wire::Needs.new(problems:, healths: healths || Wire::Health.needy(troubles), shapes: changed_shapes, **others)
+    @needs ||= Wire::Needs.new(problems:, healths: healths || Wire::Health.needy(troubles), lost_fields:, **others)
   end
 
   ALARMS = {
@@ -56,11 +56,7 @@ module ShellHelper
       "#{paused} of #{Connection.count} paused" if paused.positive?
     end
 
-    def lost_by_connection
-      @lost_by_connection ||= changed_shapes.flat_map(&:unsettled).group_by(&:connection)
-    end
-
     def gone_count(lost)
-      "#{pluralize lost.size, "field"} gone"
+      "#{pluralize lost.fields.size, "field"} gone"
     end
 end

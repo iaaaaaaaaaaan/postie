@@ -7,8 +7,8 @@ class Wire::Needs
 
   # The guide of a first run speaks for the delivery `guided`, from its failure until it arrived: a row for that one alone would say
   # it again, but one for more of them can send them all.
-  def initialize(problems: [], recoveries: [], healths: [], resumed: [], shapes: [], refusals: [], guided: nil)
-    @problems, @recoveries, @healths, @resumed, @shapes, @refusals, @guided = problems, recoveries, healths, resumed, shapes, refusals, guided
+  def initialize(problems: [], recoveries: [], healths: [], resumed: [], lost_fields: [], refusals: [], guided: nil)
+    @problems, @recoveries, @healths, @resumed, @lost_fields, @refusals, @guided = problems, recoveries, healths, resumed, lost_fields, refusals, guided
     @staying = []
   end
 
@@ -48,7 +48,7 @@ class Wire::Needs
       failed: @problems.select { it.state == :failing }.sum(&:failed),
       retrying: held.sum { it.trouble&.retrying.to_i },
       down: held.select { it.state == :down }.uniq { it.connection.destination }.size,
-      gone: @shapes.sum { it.gone.size }
+      gone: @lost_fields.flat_map { |lost| lost.fields.map { [ lost.connection.source_id, it.path ] } }.uniq.size # each once, however many messages miss it
     }
   end
 
@@ -60,7 +60,7 @@ class Wire::Needs
         down, failed = untold.sort_by { it.cause.id }.partition { it.is_a?(Wire::Recovery) ? it.back : it.state == :down }
         paused, waiting = @healths.select(&:needy?).partition { it.connection.paused? }
 
-        [ *failed, *down, *uncovered(waiting), *@shapes, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
+        [ *failed, *down, *uncovered(waiting), *@lost_fields, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
       end
     end
 

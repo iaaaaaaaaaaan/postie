@@ -1,10 +1,7 @@
 require "test_helper"
-require "test_helpers/sender_streams"
 
 class TransformLoggingTest < ActionDispatch::IntegrationTest
-  include SenderStreams
-
-  test "what a person types into a message is in no log: not when they try it, save it, use an earlier version, or a source changes" do
+  test "what a person types into a message is in no log: not when they try it, save it, or use an earlier version" do
     sign_in_as users(:one)
     transform = sending("a-secret ", { path: "body.sender.login" }).to_json
 
@@ -21,14 +18,9 @@ class TransformLoggingTest < ActionDispatch::IntegrationTest
       get edit_connection_path(connection)
       get connection_version_path(connection, connection.versions.last), as: :json
       assert_includes response.body, "a-secret"
-
-      stream_to(sources(:github), 80, random: Random.new(1)) { |payload, n| n < 65 ? payload : payload.except(:sender).merge(actor: payload[:sender]) }
-      Shape.judge
-      assert connection.lost_fields.any?
     end
 
     [ "PreviewsController#create", "TestsController#create", "INSERT INTO \"connection_versions\"" ].each { assert_match it, log }
-    assert_match "INSERT INTO \"lost_fields\"", log
     assert_no_match "a-secret", log
   end
 

@@ -804,37 +804,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
-  test "the wire reads what became of the messages of all alarmed connections of a source at once" do
-    connections = Array.new(5) { connect(@github, "team-#{it}") }
-    events = [ :delivered, :skipped, :failed ].map { |outcome| receive_event(@github, connections.index_with { outcome }) }
-    Cause.update_all(settled_at: Time.current) # Their rows would leave no room for this one.
-
-    two, five = [ 2, 5 ].map do |count|
-      LostField.delete_all
-      connections.first(count).each { lose(it, "body.sender.login", event_ids: events.map(&:id)) }
-      get root_path
-      assert_equal [ "The message to team-0 reads sender.login, so 1 message went out with a blank and 1 event went nowhere. 1 message with a blank did not arrive. " \
-        "Choose another field, or a text to use when it is empty." ] * count, css_select(".wire-readers li p").map { it.text.squish }.map { it.sub(/team-\d/, "team-0") }
-
-      queries_of { get root_path }
-    end
-
-    assert_equal two, five
-  end
-
-  test "a message that is about to go says so where a field is gone, instead of a way to change it" do
-    freeze_time
-    receive_event(@github)
-    lose(connection = connect(@github, "deploys"), "body.number")
-    connection.destination.delete_later
-
-    get root_path
-    _, _, (_, effect), buttons = rows.sole
-    assert_equal "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. deploys is deleted in 30 s, with 1 connection.", effect
-    assert_empty buttons
-    assert_select ".list-item [data-controller=countdown]", 1
-  end
-
   test "the wire listens for the first event of a source that stays, and asks what sends when none does" do
     newest, other = [ @github, @shop ].sort_by(&:id).reverse
     newest.delete_later
@@ -857,59 +826,63 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ event_path(event) ], lines.map(&:first)
   end
 
-  test "a field that is gone says so once for its source, and what each connection makes of it" do
+  test "a field that is gone says since when, for which events and what became of the messages, until a person closes it" do
     travel_to Time.utc(2026, 12, 19, 12)
     receive_event(@github)
-    eng, deploys, ops, qa = %w[ eng deploys ops qa ].map { connect(@github, it) }
-    around = lose(eng, "body.sender", moved_to: "body.actor", fix: { "body.sender.login" => "body.actor.login" })
-    moved = lose(eng, "body.sender.login", moved_to: "body.actor.login", fix: { "body.sender.login" => "body.actor.login" })
-    gone = lose(deploys, "body.number")
-    settled = lose(ops, "body.sender.login", standing: :settled)
-    silent = lose(qa, "body.sender.login", standing: :silent)
+    eng, deploys = connect(@github, "eng"), connect(@github, "deploys")
+    lose(eng, "body.sender.login", topics: %w[ push star ], since: 3.hours.ago)
+    lose(eng, "body.number", since: 2.days.ago)
+    lose(deploys, "body.sender.login", topics: [ nil ], since: 3.hours.ago)
+    found = ->(event, *had) { event.tap { it.deliveries.sole.update_columns(fields_found: { "body.sender.login" => false, "body.number" => false, **had.index_with(true) }) } }
+    found.(receive_event(@github, { eng => :delivered }, topic: "push", at: 3.days.ago))
+    %w[ push star ].each { |topic| found.(receive_event(@github, { eng => :delivered }, topic:, at: 1.hour.ago)) }
+    found.(receive_event(@github, { eng => :delivered }, topic: "push", at: 1.hour.ago), "body.sender.login") # and no number
+    newest = %i[ skipped failed ].map { |outcome| found.(receive_event(@github, { eng => outcome }, topic: "push", at: 1.hour.ago)) }.last
+    found.(receive_event(@github, { eng => :delivered }, topic: "star"), "body.sender.login")
+    Cause.update_all(settled_at: Time.current) # Its row is not what this is about.
 
     get root_path
 
-    assert_equal [ [ "github", "2 fields gone", [ "For about 3 hours, push events have come without sender.login and number, and with actor.login instead." ], [] ] ], rows
     assert_equal [
-      "The message to eng reads sender.login, and has not missed it yet. Use actor.login instead",
-      "The message to deploys reads number, and has not missed it yet. Choose another field, or a text to use when it is empty. Open the message",
-      "The message to ops no longer misses it.",
-      "The message to qa no longer reads it, but it sends nothing for these events. Open the message"
-    ], css_select(".wire-readers li").map { it.text.squish }
-    assert_equal [ edit_connection_path(eng, fix: 1), edit_connection_path(deploys), edit_connection_path(qa) ], css_select(".wire-readers a").pluck("href")
+      [ "github to eng", "2 fields gone", [ "For about 3 hours, push and star events have come without sender.login. For 2 days, push events have come without number.",
+        "3 messages went out without them, 1 message failed, and postie skipped 1 event." ], [ [ "Open the message", edit_connection_path(eng, event_id: newest.id) ] ] ],
+      [ "github to deploys", "1 field gone", [ "For about 3 hours, events have come without sender.login." ], [ [ "Open the message", edit_connection_path(deploys) ] ] ]
+    ], rows
 
-    assert_select "form[action^='/lost_fields']", false, "One press would hide what two messages still miss."
-    [ around, moved, gone, silent ].each(&:settled!)
-    get root_path
-    assert_equal [ [ "github", "Healthy" ] ], rows.map { it.first(2) }
-    assert_select "form[action^='/lost_fields'] button[data-turbo-action=replace]", "Got it"
-    delete css_select("form[action^='/lost_fields']").sole["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
+    button = css_select(".list-item form[action^='/lost_fields']").first
+    assert_equal "replace", button.at_css("button")["data-turbo-action"]
+    delete button["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
     assert_redirected_to root_path(find: "x")
-    assert_not_includes [ around, moved, gone, settled, silent ].map { it.reload.closed_at }, nil
-    follow_redirect! headers: { "X-Wire-Row" => { id: "changed_shape_source_#{@github.id}", name: "github", at: 0 }.to_query }
-    assert_equal [ [ "github", "Healthy", [ "Closed. postie tells you when another field is gone." ], [] ] ], rows, "for the person who pressed"
+    follow_redirect! headers: { "X-Wire-Row" => { id: "lost_fields_connection_#{eng.id}", name: eng.name, at: 0 }.to_query }
+    assert_equal [ [ eng.name, "Healthy", [ "Closed. postie tells you when another field is gone." ] ], [ deploys.name, "1 field gone" ] ], [ rows.first.first(3), rows.second.first(2) ], "for the person who pressed"
     get root_path
-    assert_empty rows + alarms
+    assert_equal [ deploys.name ], rows.map(&:first)
   end
 
-  test "a field that one message reads is a row like any other, with the way to repair it" do
-    travel_to Time.utc(2026, 12, 19, 12)
-    receive_event(@github)
-    lose(eng = connect(@github, "eng"), "body.sender.login", moved_to: "body.actor.login", fix: { "body.sender.login" => "body.actor.login" })
-    get root_path
+  test "the wire counts the messages that went without a field at once for all connections" do
+    connections = Array.new(5) { connect(@github, "team-#{it}") }
+    3.times { receive_event(@github, connections.index_with { :delivered }, topic: "push") }
+    Delivery.update_all(fields_found: { "body.sender.login" => false, "body.number" => false })
 
-    assert_equal [ [ "github", "1 field gone", [ "For about 3 hours, push events have come without sender.login, and with actor.login instead.",
-      "The message to eng reads sender.login, and has not missed it yet." ], [ [ "Use actor.login instead", edit_connection_path(eng, fix: 1) ] ] ] ], rows
+    two, five = [ 2, 5 ].map do |count|
+      LostField.delete_all
+      connections.first(count).each { |connection| %w[ body.sender.login body.number ].each { lose(connection, it, topics: [ "push", nil ]) } }
+      get root_path
+      assert_equal [ "3 messages went out without them." ] * count, rows.map { it.third.last }
+
+      queries_of { get root_path }
+    end
+
+    assert_equal two, five
   end
 
   test "the navigation counts what needs a person most, once and on top, and leads to the first row that says what to do" do
     failing, missing = connect(@github, "eng"), connect(@github, "deploys")
     receive_event(@github, { missing => :delivered }) # past the first message, whose guide would speak for the next one
-    lose(failing, "body.sender")
     lose(failing, "body.sender.login")
     lose(missing, "body.sender.login")
     lose(missing, "body.number")
-    lose(connect(@github, "ops"), "body.number", standing: :settled)
+    lose(connect(@github, "ops"), "body.number", closed_at: Time.current)
 
     {
       -> { } => "2 fields gone Show them",
@@ -925,7 +898,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
     assert_select "h2#needs", "Needs you"
-    assert_equal [ "1 failed", "Retrying · 1 held", "2 fields gone" ], rows.map(&:second)
+    assert_equal [ "1 failed", "Retrying · 1 held", "1 field gone", "2 fields gone" ], rows.map(&:second)
   end
 
   test "whatever state a connection is in, the navigation counts only what has a row on the wire, on every page" do

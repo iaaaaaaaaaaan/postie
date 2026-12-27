@@ -15,6 +15,7 @@ class Delivery < ApplicationRecord
   include Wired, Again
 
   before_create -> { self.destination_id ||= connection.destination_id }
+  after_update_commit -> { LostField.learn_from(self) }, if: -> { saved_change_to_status? && fields_found? }
 
   attribute :next_attempt_at, default: -> { Time.current }
   attribute :give_up_at, default: -> { GIVE_UP_AFTER.from_now }
@@ -118,7 +119,7 @@ class Delivery < ApplicationRecord
     def transformed
       Transform.too_large(event_bytes) || begin
         take_large_turn if Transform.large?(event_bytes)
-        Transform.run_event(connection.transform, event, target.kind)
+        Transform.run_event(connection.transform, event, target.kind).tap { self.fields_found = it.found if event.from_sender? }
       end
     end
 

@@ -42,7 +42,8 @@ export class FlowPane {
 
   render() {
     const caret = this.caretNow()
-    keepFocus(() => this.element.querySelectorAll("button, select"), () => this.draw(), { preventScroll: true })
+    // The region of the flow has the focus too, for a person who scrolls it with the keyboard.
+    keepFocus(() => this.element.querySelectorAll("button, select, [role=region]"), () => this.draw(), { preventScroll: true })
     if (caret) this.focusGap(caret.row, caret.i, caret.offset, { preventScroll: true })
   }
 

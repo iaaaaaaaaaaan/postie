@@ -524,6 +524,31 @@ class DeliveryJobTest < ActiveJob::TestCase
     other&.disconnect!
   end
 
+  test "a delivery keeps which fields of the event its message found, unless a person or postie made the event" do
+    slack = start_slack
+    transform = sending("By ", { path: "body.by" }, { path: "body.data.by" })
+    connect sources(:github), "#{slack.url}/services/deploys", transform: transform
+
+    perform_enqueued_jobs do
+      sources(:github).receive Webhook.new(body: '{"by":"Ana","data":{"at":1}}')
+      sources(:github).paste '{"by":"Ana"}', by: users(:one)
+      sources(:github).receive sources(:github).sample(Source::Kind::GENERIC)
+    end
+
+    assert_equal [ [ "delivered", { "body.by" => true, "body.data.by" => false } ], [ "delivered", nil ], [ "delivered", nil ] ], Delivery.order(:id).pluck(:status, :fields_found)
+  end
+
+  test "a fault in the search for lost fields is no fault of the delivery" do
+    slack, delivery = start_slack, nil
+
+    log = capture_log do
+      stub_const(LostField, :MISSED, nil) { delivery = deliver_to("#{slack.url}/services/deploys", transform: sending("By ", { path: "body.by" }), body: '{"at":1}') }
+    end
+
+    assert_equal [ "delivered", [ "By " ] ], [ delivery.status, texts_sent_to(slack) ]
+    assert_match "postie did not look for lost fields in delivery #{delivery.id}: ArgumentError", log
+  end
+
   test "a delivery that ended is not sent again" do
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"

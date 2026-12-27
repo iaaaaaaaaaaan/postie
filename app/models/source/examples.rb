@@ -2,7 +2,7 @@
 # that a rule about an amount or a branch finds something, and the newest of each topic that is not among them. The person
 # can ask for older ones.
 module Source::Examples
-  TOPICS = Shape::TOPICS # the ones with the newest events
+  TOPICS = 200 # the ones with the newest events
   RECENT = 50 # events
   LARGEST = 2.megabytes # of one event
   TOGETHER = 10.megabytes # of all that the editor gets at once

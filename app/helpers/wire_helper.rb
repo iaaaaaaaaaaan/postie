@@ -106,7 +106,7 @@ module WireHelper
     case need
     in Wire::Problem | Wire::Recovery then dom_id(need.cause)
     in Wire::Health | Wire::Resumed then dom_id(need.connection, :wire)
-    in Wire::ChangedShape then dom_id(need.source, :changed_shape)
+    in Wire::LostFields then dom_id(need.connection, :lost_fields)
     in Wire::Refusal then dom_id(need.newest.source, :refusal)
     in Wire::Over then need.id
     end
@@ -117,8 +117,7 @@ module WireHelper
     case need
     in Wire::Problem | Wire::Recovery then need.cause.place.name
     in Wire::Over then need.name
-    in Wire::Health | Wire::Resumed then need.connection.name
-    in Wire::ChangedShape then need.source.name
+    in Wire::Health | Wire::Resumed | Wire::LostFields then need.connection.name
     in Wire::Refusal then need.newest.source.name
     end
   end
@@ -147,7 +146,7 @@ module WireHelper
     in Wire::Over then (ui_status(need.status) if need.status)
     in Wire::Health then hold_status(need.connection, need.backlog)&.then { ui_status(it[:status], it[:label]) } || ui_status(need.state)
     in Wire::Resumed then need_status(need.health)
-    in Wire::ChangedShape then need.gone.any? ? ui_status(:field_gone, gone_count(need.gone)) : ui_status(:healthy)
+    in Wire::LostFields then ui_status(:field_gone, gone_count(need))
     in Wire::Refusal then ui_status(:refused, "#{refused_count need} refused")
     end
   end
@@ -156,8 +155,7 @@ module WireHelper
   def need_link(need)
     name, path = case need
     in Wire::Problem then [ problem_title(need), root_path(cause_id: need.cause, anchor: dom_id(need.cause)) ]
-    in Wire::Health then [ need.connection.name, edit_connection_path(need.connection) ]
-    in Wire::ChangedShape then [ need.source.name, edit_connection_path(need.lost.first.connection) ]
+    in Wire::Health | Wire::LostFields then [ need.connection.name, edit_connection_path(need.connection) ]
     in Wire::Refusal then [ need.newest.source.name, source_path(need.newest.source) ]
     end
 
@@ -379,8 +377,8 @@ module WireHelper
       when "wire_connection"
         health = healths.find { it.connection.id == number.to_i } or return over
         health.needy? ? elsewhere(over, health.connection.destination, healths) : health
-      when "changed_shape_source"
-        closed = LostField.where(connection: Connection.where(source_id: number)).exists?(closed_at: Wire::Recovery::NEWS_FOR.ago..)
+      when "lost_fields_connection"
+        closed = LostField.where(connection_id: number).exists?(closed_at: Wire::Recovery::NEWS_FOR.ago..)
         closed ? over.with(words: "Closed. postie tells you when another field is gone.", status: :healthy) : over
       else over
       end

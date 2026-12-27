@@ -16,12 +16,12 @@ module ConnectionsHelper
     { status: hold, label: status_label(hold, held_count(backlog)), words: hold_in_words(hold, connection, backlog, counted:, answered:) }
   end
 
-  # The list also says which connection reads a field that is gone. The page of a connection has an alert for that.
+  # The list also says which connection misses a field. The page of a connection has an alert for that.
   def list_status(connection, backlog)
-    status, lost = connection_status(connection, backlog), lost_by_connection[connection]
+    status, lost = connection_status(connection, backlog), lost_fields.find { it.connection == connection }
     return status unless lost
 
-    missing = link_to(missing_fields(lost, connection.source), edit_connection_path(connection), data: { turbo_frame: "_top" }) + "."
+    missing = link_to(missing_fields(lost), edit_connection_path(connection), data: { turbo_frame: "_top" }) + "."
     { status: :field_gone, label: gone_count(lost), **status.to_h, words: safe_join([ *status&.fetch(:words), missing ], " ") }
   end
 

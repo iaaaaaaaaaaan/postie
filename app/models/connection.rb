@@ -1,10 +1,11 @@
 class Connection < ApplicationRecord
-  include Deletable, History, MadeOnce, ReadsFields, Recorded
+  include Deletable, History, MadeOnce, Recorded
 
   belongs_to :source
   belongs_to :destination
   has_many :deliveries
   has_many :causes
+  has_many :lost_fields, -> { order(:id) }
 
   scope :paused, -> { where.not(paused_at: nil) }
 
@@ -13,6 +14,10 @@ class Connection < ApplicationRecord
 
   validate :transform_runs, if: :destination
   validate :ends_stay
+
+  # Another source has other events, and another message can do without a field.
+  after_update -> { lost_fields.destroy_all }, if: :saved_change_to_source_id?
+  after_update -> { lost_fields.where.not(path: Transform.fields_in(transform)).destroy_all }, if: :saved_change_to_transform?
 
   # What waited for the destination before goes to this one, and so does what failed there, once a person sends it again.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?

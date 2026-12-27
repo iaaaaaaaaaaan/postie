@@ -19,9 +19,9 @@ module DeliveryTestHelper
     end
   end
 
-  # A field that the message of a connection reads, and that the events of its source stopped having.
-  def lose(connection, path, **attributes)
-    connection.lost_fields.create!(path:, read_as: [ "text" ], topics: [ "push" ], since: 3.hours.ago, last_had_id: 1, last_event_id: 1, **attributes)
+  # A field that the message of a connection uses, and that some kinds of events stopped having.
+  def lose(connection, path, topics: [ "push" ], since: 3.hours.ago, **)
+    connection.lost_fields.create!(path:, topics:, since:, **)
   end
 
   # The cause of a delivery that a test failed, as postie would have found it.

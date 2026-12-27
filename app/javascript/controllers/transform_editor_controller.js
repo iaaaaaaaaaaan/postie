@@ -2,7 +2,6 @@ import { Controller } from "@hotwired/stimulus"
 import "transform/core"
 import "transform/rich_text"
 import "transform/edges"
-import "transform/reads"
 import { h, useParts } from "editor/dom"
 import { NONCE, normalize, compact, sameFlow, convert } from "editor/model"
 import { InputPane } from "editor/input"
@@ -15,7 +14,7 @@ import { swallowPressesHere } from "second_press"
 import { begin, all, best, show, add } from "editor/examples"
 import { goes } from "editor/kinds"
 
-const { PostieCore: Core, PostieEdges: Edges, PostieReads: Reads } = globalThis
+const { PostieCore: Core, PostieEdges: Edges } = globalThis
 
 const FIELD_TYPE = "application/x-postie-field"
 const MAX_KB = 64
@@ -33,8 +32,8 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // same files the server runs, and the hidden field holds it for Save. The server makes the request that
 // Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "going" ]
-  static values = { new: Boolean, starter: Boolean, lost: Number, moved: Object, away: Object, refused: Boolean }
+  static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "refusal", "going" ]
+  static values = { new: Boolean, starter: Boolean, away: Object, refused: Boolean }
 
   connect() {
     useParts(this.partsTarget)
@@ -58,10 +57,8 @@ export default class extends Controller {
     this.flowPane = new FlowPane(this, this.flowTarget)
     this.outputPane = new OutputPane(this, this.outputTarget)
     const query = new URLSearchParams(location.search)
-    if (!work && query.has("fix")) this.fix()
     const linked = !event && Number(query.get("event_id"))
-    // An event without a field that the message reads shows what went wrong, and what a change makes of it.
-    this.load(event || linked || this.lostValue).then(() => {
+    this.load(event || linked).then(() => {
       if (linked && !this.state.failed && this.selectedEvent()?.event.id !== linked) this.notice(`postie cannot show event ${linked} here, so another one is selected.`)
     })
   }
@@ -160,32 +157,6 @@ export default class extends Controller {
 
   useVersion({ currentTarget }) { this.history.use(currentTarget.closest("[data-version]")) }
   restoreDraft() { this.history.restore() }
-
-  // ---------- fields that the source stopped sending ----------
-
-  // Whether the draft reads none of these fields from its old place, as far as postie can change it.
-  reads(moves) {
-    const draft = JSON.parse(this.draft())
-    return JSON.stringify(Reads.move(draft, moves)) === JSON.stringify(draft)
-  }
-
-  // Reads those fields from their new places.
-  fix() {
-    if (!this.hasFixTarget) return
-    const { state } = this, { moves, names } = this.fixTarget.dataset
-    Object.assign(state, { flow: normalize(Reads.move(compact(state.flow), JSON.parse(moves)), this.destination), request: null })
-    this.changed({ rerender: true })
-    this.focusTransform()
-    this.notice(`The draft reads ${names} now. The connection changes when you save.`)
-  }
-
-  // The recent events from before a field moved, which the draft now reads from its new place. What becomes of them says
-  // nothing about the next ones.
-  get outdated() {
-    const moves = Object.entries(this.movedValue), draft = this.draft()
-    if (!moves.length || !this.reads(this.movedValue) || !moves.some(([ , to ]) => draft.includes(Core.segments(to).at(-1)))) return []
-    return this.state.events.filter((event) => moves.some(([ from, to ]) => Reads.has(event, from) && !Reads.has(event, to)))
-  }
 
   // ---------- events ----------
 
@@ -353,10 +324,9 @@ export default class extends Controller {
 
   // The events that go through the connection as it is saved.
   get going() {
-    const { saved } = this.history, { outdated } = this
+    const { saved } = this.history
     if (saved?.source !== Number(this.sourceTarget.value)) return []
-    const sends = (input) => Edges.deliver(saved.kind, saved.transform, input, NONCE).status === "send"
-    return this.state.events.filter((input) => sends(input) && !outdated.includes(input))
+    return this.state.events.filter((input) => Edges.deliver(saved.kind, saved.transform, input, NONCE).status === "send")
   }
 
   // ---------- running ----------
@@ -373,13 +343,11 @@ export default class extends Controller {
     })
   }
 
-  // What the page says about the draft: which version it is, whether it still reads a field that is gone, and whether there is an
-  // event to send with it.
+  // What the page says about the draft: which version it is, and whether there is an event to send with it.
   renderDraft() {
     this.history.render()
     this.renderTest()
     if (this.hasEndsTarget) this.renderEnds()
-    if (this.hasFixTarget) this.fixTarget.disabled = this.reads(JSON.parse(this.fixTarget.dataset.moves))
   }
 
   // What a new connection joins, or the end that it still needs.
