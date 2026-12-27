@@ -39,6 +39,9 @@ module Postie
 
     config.action_mailer.default_options = { from: "postie@example.com" }
 
+    # At the level debug, Rails logs all of a mail, and one of postie can have a link that sets a password.
+    config.action_mailer.logger = nil
+
     # Routes ignore a repeated slash, so this does too.
     UNLOGGED_PATHS = %r{\A/+(hooks|passwords|scim)/}
     config.middleware.insert_before Rails::Rack::Logger, Rails::Rack::SilenceRequest, path: UNLOGGED_PATHS

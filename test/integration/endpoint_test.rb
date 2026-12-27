@@ -50,6 +50,19 @@ class EndpointTest < ActionDispatch::IntegrationTest
     assert_no_match(/secret-\d|whsec_|private|#{Regexp.escape(Destination.find_by!(name: "billing").signing_secret.delete_prefix("whsec_"))}/, log)
   end
 
+  test "the log does not have the last answer of a destination" do
+    endpoint = start_endpoint { [ 503, {}, [] ] }
+    destination = connect_to(endpoint.url)
+
+    log = capture_log do
+      post hook_path(sources(:github).token), params: +"{}"
+      perform_enqueued_jobs at: Time.current
+    end
+
+    assert_equal "503 Service Unavailable", destination.reload.last_answer
+    assert_no_match "Service Unavailable", log
+  end
+
   private
     def connect_to(url, **config)
       forward(url:, **config).tap { |destination| Connection.create!(source: sources(:github), destination:, transform: Transform.starter("http")) }

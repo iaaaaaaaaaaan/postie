@@ -1,12 +1,13 @@
 require "test_helper"
 
 class MailLoggingTest < ActionDispatch::IntegrationTest
-  test "an invitation is delivered, and neither its link nor its address is in the log of production" do
+  test "an invitation is delivered, and neither its link nor its address is in the log" do
     sign_in_as users(:one)
 
     log = capture_log do
-      Rails.logger.with(level: Logger::INFO) do
-        without_sso { perform_enqueued_jobs { post users_path, params: { user: { email_address: "private@example.com" } } } }
+      without_sso do
+        post users_path, params: { user: { email_address: "private@example.com" } }
+        perform_enqueued_jobs
       end
     end
 
