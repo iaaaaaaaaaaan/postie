@@ -4,251 +4,213 @@
   <img src="app/assets/images/postie-character.svg" alt="Postie, a mail carrier in a P cap, walking off with a parcel" width="360">
 </p>
 
+postie turns webhooks into messages. A service such as GitHub sends its webhooks to postie, and postie sends messages about them to Slack, Discord or an HTTP endpoint. You choose in the browser which events become messages and what the messages say, without code. You run postie on your own server.
+
 ## What postie works with
 
-| What | How it was checked |
+| What | Checked with |
 | --- | --- |
-| GitHub | With the webhooks of a real repository. The GitHub CLI passed them on, so none came to postie from GitHub itself. |
-| Slack, Discord | With a real channel of each. |
-| Amazon SNS | With the message formats in [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), not with an AWS account. postie does not check the signature of a message. |
-| Any other sender of webhooks | With the examples of the [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) specification and its libraries. postie can check a signature only in that form. |
-| SSO with OpenID Connect | With authentik 2026.11: a person's first sign-in, a later one, and one that postie refuses. |
-| SCIM 2.0 | With authentik 2026.11: adding, deactivating, reactivating and deleting a person, and taking one out of their group. |
+| GitHub | The webhooks of a real repository, passed on by the GitHub CLI |
+| Slack, Discord | A real channel of each |
+| Amazon SNS | The message formats in [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), not an AWS account. postie does not check the signature of a message yet. |
+| Other senders of webhooks | The examples and libraries of [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md). postie checks a signature only in that form. |
+| SSO with OpenID Connect, SCIM 2.0 | authentik 2026.11, and no other identity provider |
 
-## Run postie from the Docker image
+## Install
 
-postie ships as a Docker image that you build from this repository. postie keeps its secrets in Rails credentials, in `config/credentials.yml.enc`, and `RAILS_MASTER_KEY` decrypts them. Its other settings are environment variables. [Empty variables](#empty-variables) shows what an empty one does.
+You need Docker, a PostgreSQL 16 server, and at least 2 GB of memory for postie.
 
-### Make your credentials
-
-The `config/credentials.yml.enc` in this repository is encrypted with a key that only the postie maintainers have, so replace it with your own. The image has Rails but no text editor. You write the credentials in a file on your computer, and Rails encrypts the file in a container.
-
-1. Build the image:
+1. Get postie and build its image:
 
    ```sh
+   git clone https://github.com/iaaaaaaaaaaan/postie.git
+   cd postie
    docker build --tag postie .
    ```
 
-2. Print a `secret_key_base` and the Active Record encryption keys:
+2. Write new secrets to a file outside the repository:
 
    ```sh
-   docker run --rm postie ./bin/rails secret
-   docker run --rm postie ./bin/rails db:encryption:init
+   echo "secret_key_base: $(docker run --rm postie ./bin/rails secret)" > ~/postie-credentials.yml
+   docker run --rm postie ./bin/rails db:encryption:init | tail -n 4 >> ~/postie-credentials.yml
    ```
 
-3. Write them to a file outside this repository, such as `~/postie-credentials.yml`. Add the entries from the table below that you use.
+   For mail, SSO or SCIM, add their [credentials](#credentials) to the file.
 
-   ```yaml
-   secret_key_base: <the output of bin/rails secret>
-   active_record_encryption:
-     primary_key: <from bin/rails db:encryption:init>
-     deterministic_key: <from bin/rails db:encryption:init>
-     key_derivation_salt: <from bin/rails db:encryption:init>
-   ```
-
-4. Encrypt the file into `config/credentials.yml.enc` with a new key in `config/master.key`, then delete the file:
+3. Encrypt the file, delete it, and build the image again with your credentials in it:
 
    ```sh
    docker run --name postie-credentials --interactive --env VISUAL="cp /dev/stdin" --env SECRET_KEY_BASE_DUMMY=1 postie \
      sh -c "rm config/credentials.yml.enc && ./bin/rails credentials:edit" < ~/postie-credentials.yml
-   docker cp postie-credentials:/rails/config/master.key config/master.key
    docker cp postie-credentials:/rails/config/credentials.yml.enc config/credentials.yml.enc
+   docker cp postie-credentials:/rails/config/master.key config/master.key
    docker rm postie-credentials
    rm ~/postie-credentials.yml
-   ```
-
-5. Build the image again, so that it holds your credentials:
-
-   ```sh
    docker build --tag postie .
    ```
 
-Keep `config/master.key` secret. Git and the image leave it out.
+   `config/master.key` decrypts the credentials. Keep it secret. Git and the image leave it out.
 
-To change the credentials, print them to the file, change the file, and repeat steps 4 and 5. Step 4 makes a new `config/master.key`, so give postie its new value.
+4. Write your [settings](#settings) to a file named `.env`:
 
-```sh
-docker run --rm --env RAILS_MASTER_KEY="$(cat config/master.key)" --env SECRET_KEY_BASE_DUMMY=1 postie ./bin/rails credentials:show > ~/postie-credentials.yml
-```
+   ```sh
+   RAILS_MASTER_KEY=<the content of config/master.key>
+   BASE_URL=https://postie.example.com
+   DATABASE_URL=postgres://postie:password@db.example.com/postie_production
+   CACHE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cache
+   QUEUE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_queue
+   CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cable
+   SOLID_QUEUE_IN_PUMA=true
+   POSTIE_OWNER_EMAIL=postie-owner@example.com
+   POSTIE_OWNER_PASSWORD=<at least 12 characters>
+   ```
 
-| Credential | Value |
-| --- | --- |
-| `secret_key_base` | Required. A random secret that signs sessions and links. |
-| `active_record_encryption` | Required. The `primary_key`, `deterministic_key`, and `key_derivation_salt` that encrypt secrets in the database. If postie already stores data, use the three values that encrypted it, such as the values of the `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` variables of an earlier postie. postie cannot read that data with other keys. Without the keys, postie starts, but each request that reads or writes an encrypted value fails, such as a webhook. |
-| `smtp.user_name`, `smtp.password` | The sign-in for the SMTP server. |
-| `oidc.client_secret` | The client secret for sign-in with SSO. Required with `OIDC_ISSUER`. |
-| `scim.token` | A random bearer token that turns on SCIM provisioning at `<BASE_URL>/scim/v2`. [Set up SCIM](#set-up-scim) shows the rest. |
+   postie creates the four databases when its database user may do so. Otherwise, create them first. In a container, `localhost` is the container itself, so give the database server another name or address.
 
-### Start postie
+5. Start postie:
 
-postie needs at least 2 GB of memory. Keep the environment variables in an env file, such as `postie.env`, and start postie with it:
+   ```sh
+   docker run --detach --name postie --restart unless-stopped --publish 80:80 --env-file .env postie
+   ```
 
-```sh
-docker run --detach --name postie --restart unless-stopped --publish 80:80 --env-file postie.env postie
-```
+   After a change of `.env` or of the image, run `docker stop postie && docker rm postie`, and start postie again.
 
-```sh
-# postie.env
-RAILS_MASTER_KEY=...
-BASE_URL=https://postie.example.com
-DATABASE_URL=postgres://postie:password@db.example.com/postie_production
-CACHE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cache
-QUEUE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_queue
-CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cable
-SOLID_QUEUE_IN_PUMA=true
-POSTIE_OWNER_EMAIL=postie-owner@example.com
-POSTIE_OWNER_PASSWORD=...
-```
+6. Open `BASE_URL` and sign in as the owner. If postie could not create the owner, `docker logs postie` says why.
 
-The image serves HTTP on port 80. Links in mail and the SSO callback use `BASE_URL`. When `BASE_URL` is an `https` address, put a proxy in front of postie that serves HTTPS for that address and sends the `X-Forwarded-Proto: https` header. Without that header, postie rejects the sign-in form.
+postie serves HTTP on port 80. For an `https` address, put a proxy in front of it that sends the `X-Forwarded-Proto: https` header, and lets through WebSocket connections and webhooks of up to 25 MiB.
 
-### Large webhooks
+### The owner
 
-postie takes a webhook of up to 25 MiB, and answers `413 Content Too Large` to a larger one.
-
-Each proxy in front of postie has to let a body of 25 MiB through:
-
-- Thruster, which serves port 80 in the image, takes a body of any size. It ends a request whose headers and body take more than 30 seconds, its `HTTP_READ_TIMEOUT`, so a sender that reaches it directly needs about 7 Mbit/s for 25 MiB.
-- kamal-proxy, as `config/deploy.yml` runs it, keeps a request body of up to 1 GB before it passes the request on, and waits 30 seconds for the answer.
-- A proxy of your own has to take a body of 25 MiB, and give a sender the time it needs to send one.
-
-### What postie keeps
-
-| What | How long |
-| --- | --- |
-| Events, each with its deliveries and their tries | 90 days |
-| Requests that postie refused | 7 days, and up to the last 200 of each source |
-| Changes of the setup | A year, and up to the last 50,000 |
-
-Every hour, postie deletes what is older. An event goes after 90 days also when it never went out, such as one that waits behind a paused connection. The link to it in an old message then leads to a page that says so. The setup stays.
-
-### Create the owner
-
-postie creates the owner from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` when it initializes its databases, at its first start. A later start does not create it. When only one variable is set, a value is invalid, or the address is a user's, postie starts without an owner, and `docker logs postie` says why.
-
-The owner is an account, not a person. With SSO on, it alone signs in with an email address and a password, also while the identity provider is down, and it alone adds, deactivates and reactivates users. Without SSO, every user does both. SSO and SCIM never see the owner, and nobody can deactivate it. Each sign-in to it sends a mail to its address.
-
-- Give it a group mailbox, such as `postie-owner@example.com`, with a few people in it and no mail from outside your company. Whoever reads the mailbox can set the owner's password. When one of them leaves, take them out of the group and set a new password. Nothing in postie has to change.
-- Keep the password in your team's password vault.
-- The change log names the owner, not the person who used it. The sign-in mails and the group tell who that was.
-
-When the password is lost, print a password link with `docker exec postie ./bin/rails users:password_link EMAIL=postie-owner@example.com`, and open it at your `BASE_URL`. When the mailbox is lost, give the owner another address with `docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com`.
-
-To create the owner after the first start, also when SCIM has added users, add both variables to `postie.env`, with an address that no user has. Start postie again if it stopped, and create the owner in the running container:
+The first start creates the owner from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD`. It is an account for the people who run postie. Give it a group mailbox, and choose with care who reads it: they can set its password.
 
 ```sh
-docker exec --env-file postie.env postie ./bin/rails db:seed
+# Create the owner later, when .env had no owner at the first start:
+docker exec --env-file .env postie ./bin/rails db:seed
+
+# Print a link that sets a new password, also for any other user. Open it at your BASE_URL:
+docker exec postie ./bin/rails users:password_link EMAIL=postie-owner@example.com
+
+# Give the owner another email address:
+docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com
 ```
 
-### Set up SSO
-
-postie signs people in through one identity provider, which can be any that follows OpenID Connect. postie was checked with authentik, and with no other identity provider. Register postie at your identity provider as a web app with the authorization code flow, a client secret, and the scopes `openid`, `email` and `profile`. Give the identity provider two addresses:
-
-- The redirect URI: `<BASE_URL>/auth/oidc/callback`.
-- The address of postie's tile on the identity provider's dashboard: `<BASE_URL>/auth/oidc/initiate`. A click on the tile signs the person in to postie, with no sign-in page. Without JavaScript in the browser, they click **Sign in with SSO** once.
-
-Then set `OIDC_ISSUER` to the identity provider's issuer, exactly as the `issuer` field of its `.well-known/openid-configuration` document gives it. Set `OIDC_CLIENT_ID` to the client ID, and `oidc.client_secret` in the credentials to the client secret.
-
-A person's first sign-in finds their user by the email address that the identity provider sends, unless the identity provider sends `email_verified: false` for that address. Each sign-in also takes the `name` that the identity provider sends, and postie calls the person by it with their email address, since two people can have one name: under it in **Users** and on the account page, and after it everywhere else. The navigation shows a person their own name alone. A sign-in without a `name` keeps the last one.
-
-In authentik, for example, the values go in these places:
-
-1. In the admin interface, go to **Applications** > **Applications**, click **New Application**, and choose the provider type **OAuth2/OpenID Connect**.
-2. In the application, set **Launch URL** to the address of the tile.
-3. In the provider, add the redirect URI as a **Strict** redirect URI.
-4. In the provider, under **Advanced protocol settings**, replace the default `email` scope mapping with your own, as authentik's guide **Verify email addresses** shows. From version 2025.10 on, the default mapping sends `email_verified: false`. Without your own mapping, postie refuses every first sign-in.
-5. Set `OIDC_ISSUER` to `https://<authentik host>/application/o/<application slug>/`, with the slash at the end. Set `OIDC_CLIENT_ID` to the provider's **Client ID**, and `oidc.client_secret` to its **Client Secret**.
-
-A link to the tile address with an `iss` other than your `OIDC_ISSUER` gets the sign-in page. A person who is signed in already goes to the wire.
-
-### Set up SCIM
-
-An identity provider that follows SCIM 2.0 adds the people who use postie, changes their email addresses, and deactivates them when they leave. postie was checked with authentik, and with no other identity provider. Put a random token, such as the output of `openssl rand -hex 32`, in `scim.token` in the credentials. Give the identity provider the address `<BASE_URL>/scim/v2`, and the token as the bearer token. It has to send a person's email address as the `userName`, because postie refuses any other `userName`.
-
-postie takes only the `userName` and `active` of a user, and it has no groups. When the identity provider deletes a user, postie deactivates them. postie sends no mail to a user that SCIM adds: they sign in with SSO, or, without SSO, set a password with **Forgot password?**.
-
-In authentik, for example, the values go in these places:
-
-1. Under **Customization** > **Property Mappings**, create a **SCIM Provider Mapping**. Copy the expression of **authentik default SCIM Mapping: User** into it, and change `request.user.username` to `request.user.email`.
-2. Under **Applications** > **Providers**, create a **SCIM Provider** with the address and the token. Replace the default user property mapping with yours.
-3. In postie's application, bind the application to the group of the people who use postie. Then add the provider under **Backchannel Providers**. Without a binding, authentik sends all of its users.
-
-When you deactivate a person in authentik, postie deactivates them at once. When you add a person to the group or take them out of it, postie hears of it at the next full sync, which authentik runs every 4 hours. Each full sync also warns that postie takes no groups. The users still come.
-
-postie keeps SCIM requests out of its log, so the reason for a refusal is only at the identity provider. If a proxy in front of postie logs requests, its log has email addresses, because identity providers look for a user with the `userName` in the URL.
-
-### Required variables
+## Settings
 
 | Variable | Value |
 | --- | --- |
-| `RAILS_MASTER_KEY` | The content of `config/master.key`, which decrypts the credentials. |
-| `BASE_URL` | The address people use to reach postie, such as `https://postie.example.com`. Links in mail and the SSO callback use it. |
-| `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL` | PostgreSQL connection URLs for postie's four databases: the data, the cache, the job queue, and Action Cable. CI tests postie on PostgreSQL 16. On every start, postie migrates them, and creates the missing ones when its database user may create databases. Otherwise, create the four databases first, owned by that user. |
+| `RAILS_MASTER_KEY` | Required. The content of `config/master.key`. |
+| `BASE_URL` | Required. The address at which people open postie. |
+| `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL` | Required. The URLs of the four PostgreSQL databases. |
+| `SOLID_QUEUE_IN_PUMA` | `true` runs the background jobs, which send every message and mail, in this container. Leave it out only when another container runs `./bin/jobs`. |
+| `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | [The owner](#the-owner). postie needs them only to create it. |
+| `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link. |
+| `SMTP_PORT` | `587` by default. `465` uses TLS from the start. |
+| `SMTP_AUTHENTICATION` | `plain` by default, or another way to sign in to your mail server, such as `login`. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | [Sign-in with SSO](#sso). |
+| `RAILS_LOG_LEVEL` | `info` by default. |
+| `RAILS_MAX_THREADS` | Threads of the web server, `3` by default. |
+| `JOB_CONCURRENCY` | Processes for background jobs, `1` by default. |
+| `http_proxy`, `no_proxy` | An HTTP proxy for the requests that postie sends, and the hosts that go around it. |
 
-### Optional variables
+### Credentials
 
-| Variable | Value |
-| --- | --- |
-| `SOLID_QUEUE_IN_PUMA` | Any value, `false` and an empty one included, runs background jobs in the web server. Leave it out only when another container runs `./bin/jobs`, because without jobs postie delivers no event and sends no mail. |
-| `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | The owner, which postie creates when it initializes its databases. Set both for the first start, and remove them after it. [Create the owner](#create-the-owner) says what the owner is, and how to create it later. |
-| `SMTP_ADDRESS` | The SMTP server. Mail is off until this is set. |
-| `MAILER_FROM_ADDRESS` | The sender of postie's mail. Required with `SMTP_ADDRESS`. |
-| `SMTP_PORT` | `587` when not set. Port `465` uses TLS from the start. |
-| `SMTP_AUTHENTICATION` | How postie signs in to the SMTP server with `smtp.user_name` and `smtp.password`, such as `plain` or `login`. |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | Sign-in with SSO through an OpenID Connect provider. Set both, and `oidc.client_secret` in the credentials. [Set up SSO](#set-up-sso) gives the two addresses to register at the identity provider. With SSO on, everyone but [the owner](#create-the-owner) signs in with SSO alone. postie refuses their password, sends them no password link, and ends their password sessions, and a sign-in with SSO removes the password that they had. When SSO is off again, they set a new password with **Forgot password?**. |
-| `RAILS_LOG_LEVEL` | `info` when not set. |
-| `RAILS_MAX_THREADS` | Threads per web server process, `3` when not set. |
-| `JOB_CONCURRENCY` | Job processes, `1` when not set. |
-| `http_proxy`, `no_proxy` | An HTTP proxy for the requests that postie sends, such as deliveries, and the hosts that go around it. postie sends no request to the metadata service of a cloud, such as `169.254.169.254`. Behind a proxy, postie still refuses a URL whose host is such an address, but the proxy looks up and connects to a name, so the proxy has to refuse a name that leads to one. |
+Passwords and tokens are in `config/credentials.yml.enc`, which is encrypted:
 
-### Empty variables
+```yaml
+secret_key_base: <from step 2 of Install>
+active_record_encryption: <from step 2 of Install>
+smtp:
+  user_name: <for your mail server>
+  password: <for your mail server>
+oidc:
+  client_secret: <for SSO>
+scim:
+  token: <for SCIM>
+```
 
-A line such as `SMTP_ADDRESS=` in an env file, and a Kamal secret that reads a shell variable you have not set, give postie an empty value. postie takes an empty value as not set in the variables that it reads itself: `BASE_URL`, `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD`, `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS`, `SMTP_PORT`, `SMTP_AUTHENTICATION`, `OIDC_ISSUER`, and `OIDC_CLIENT_ID`. Rails, Puma, Solid Queue, Thruster, and Ruby read the other variables as they are:
+To change them, print them to a file and edit it:
 
-| Variable | An empty value |
-| --- | --- |
-| `RAILS_MASTER_KEY`, `POSTIE_DATABASE_PASSWORD`, `http_proxy`, `no_proxy` | Counts as not set. |
-| `PORT` | Changes nothing, because Thruster sets the port of the web server. |
-| `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL`, `RAILS_LOG_LEVEL`, `RAILS_MAX_THREADS`, `PIDFILE` | postie does not start. |
-| `JOB_CONCURRENCY` | The jobs do not start. With `SOLID_QUEUE_IN_PUMA`, the web server then stops too, a few seconds after it starts. |
-| `SOLID_QUEUE_IN_PUMA` | Runs the jobs in the web server, as any value does. |
-| `LOG_REQUESTS` | Turns on Thruster's request log, which holds the secret tokens in the paths of webhooks and password links. Leave it out, or set `false`. |
-| `SECRET_KEY_BASE_DUMMY` | Makes Rails sign cookies with the key in the image's `tmp/local_secret.txt` instead of `secret_key_base` in the credentials. Anyone who has the image has that key. Set this variable only to build the image. |
+```sh
+docker exec postie ./bin/rails credentials:show > ~/postie-credentials.yml
+```
 
-### Variables the image sets
+Then repeat step 3 of [Install](#install). It makes a new `config/master.key`, so change `RAILS_MASTER_KEY` in `.env` too, and start postie again as in step 5.
 
-| Variable | Image value | Meaning |
-| --- | --- | --- |
-| `LOG_REQUESTS` | `false` | Thruster, the HTTP proxy in front of postie, does not log requests, because the path of a webhook holds a secret token. postie's own log leaves out webhook paths without this variable. An empty value turns Thruster's log on, so leave it out or set `false`. |
+## SSO
+
+People can sign in through any identity provider that follows OpenID Connect.
+
+1. At your identity provider, add postie as a web app with the authorization code flow, a client secret, and the scopes `openid`, `email` and `profile`. The redirect URI is `<BASE_URL>/auth/oidc/callback`. For a link to postie on the provider's dashboard, use `<BASE_URL>/auth/oidc/initiate`.
+2. Set `OIDC_ISSUER` to the `issuer` in the provider's `.well-known/openid-configuration`, exactly as it is there. Set `OIDC_CLIENT_ID`, and `oidc.client_secret` in the [credentials](#credentials).
+
+A person can sign in once the owner or SCIM has added a user with their email address. With SSO on, only [the owner](#the-owner) signs in with a password and adds or deactivates users.
+
+In authentik, for example:
+
+1. Add an application with the provider type **OAuth2/OpenID Connect**, the redirect URI as **Strict**, and the dashboard link as **Launch URL**.
+2. Replace the provider's default `email` scope mapping, as [authentik's guide](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/) shows. The default says that no address is verified, and postie refuses such a first sign-in.
+3. Set `OIDC_ISSUER` to `https://<authentik host>/application/o/<application slug>/`, with the slash at the end.
+
+## SCIM
+
+An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Put a random token, such as the output of `openssl rand -hex 32`, into `scim.token` in the [credentials](#credentials). Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. postie has no groups.
+
+In authentik, for example:
+
+1. Create a **SCIM Provider Mapping** with the expression of **authentik default SCIM Mapping: User**, and change `request.user.username` in it to `request.user.email`.
+2. Create a **SCIM Provider** with the address, the token, and your mapping in place of the default user mapping.
+3. Bind postie's application to the group of the people who use postie. Without a binding, authentik sends all of its users.
+4. Add the SCIM provider to the application under **Backchannel Providers**.
+
+Deactivating a person in authentik takes effect at once. A change of the group waits for authentik's next full sync.
+
+## Backup and upgrade
+
+Back up `config/master.key`, `config/credentials.yml.enc` and the database of `DATABASE_URL`. Without the two files, nobody can read the secrets in the database. The other three databases need no backup.
+
+```sh
+docker exec postie sh -c 'pg_dump "$DATABASE_URL"' > ~/postie.sql
+```
+
+To restore the backup, put the two files back and build the image. Load the database into an empty one, before postie starts on it:
+
+```sh
+docker run --rm --env-file .env postie ./bin/rails db:create
+docker run --rm --interactive --env-file .env postie sh -c 'psql "$DATABASE_URL"' < ~/postie.sql
+```
+
+PostgreSQL 16 prints an error about `transaction_timeout`, which does no harm. Then start postie as in step 5 of [Install](#install).
+
+postie deletes events after 90 days, refused webhooks after 7 days, and its change log after a year.
+
+To upgrade, make a backup and build the new version. Then start postie again as in step 5 of [Install](#install). postie updates its databases when it starts.
+
+```sh
+git pull --no-rebase
+docker build --tag postie .
+docker stop postie && docker rm postie
+```
 
 ## Deploy with Kamal
 
-`config/deploy.yml` deploys postie with Kamal. Set your servers, registry, and `BASE_URL` in it. Make your credentials as [Make your credentials](#make-your-credentials) shows, and commit `config/credentials.yml.enc`, because Kamal builds the image from a Git clone of your repository. `.kamal/secrets` reads `RAILS_MASTER_KEY` from `config/master.key`, and the four database URLs from the shell that runs Kamal. Export the URLs before `bin/kamal setup` or `bin/kamal deploy`, or change `.kamal/secrets` to read them from a password manager. kamal-proxy serves HTTPS only when the `proxy` section in `config/deploy.yml` sets `ssl`. The comment above that section lists what HTTPS also needs. `config/deploy.yml` builds the image for amd64; for an arm64 server, set `arch: arm64` under `builder` there.
+`config/deploy.yml` deploys postie with Kamal instead of steps 4 and 5 of [Install](#install).
 
-For the owner, set `POSTIE_OWNER_EMAIL` in `config/deploy.yml`, uncomment `POSTIE_OWNER_PASSWORD` in `config/deploy.yml` and `.kamal/secrets`, and export it. postie creates the owner when the first deploy initializes its databases. To create the owner later, set the variables in the same way, and run `bin/kamal deploy`, which passes them to the container. Then create the owner in the running container:
-
-```sh
-bin/kamal app exec --primary --reuse "bin/rails db:seed"
-```
+1. Set your servers, registry and `BASE_URL` in `config/deploy.yml`. For HTTPS, read the comment above `proxy` there.
+2. Uncomment `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` there, and `POSTIE_OWNER_PASSWORD` in `.kamal/secrets`.
+3. Commit `config/deploy.yml`, `.kamal/secrets` and `config/credentials.yml.enc`, because Kamal builds the image from your last commit.
+4. Export the four database URLs and `POSTIE_OWNER_PASSWORD` in your shell, and run `bin/kamal setup`. To upgrade postie later, run `git pull --no-rebase` and `bin/kamal deploy`.
 
 ## Develop
 
-`compose.dev.yaml` runs PostgreSQL, and a mock SSO provider on request, for development only. Production never uses it. `bin/setup` needs Docker.
+You need Docker, Chrome, and the Ruby version in `.ruby-version`.
 
 ```sh
-bin/setup   # starts PostgreSQL in Docker, prepares the databases, creates a user, and runs postie at http://localhost:3000
-bin/ci      # runs the style, security, and test checks
+bin/setup   # prepares everything and runs postie at http://localhost:3000
+bin/ci      # runs the style, security and test checks
 ```
 
-[STYLE.md](STYLE.md) says how postie's code is written.
+[STYLE.md](STYLE.md) says how postie's code is written. `compose.dev.yaml` has the PostgreSQL of development, and a mock identity provider to try SSO.
 
-`bin/rails test test/load/burst.rb` sends up to 100 webhooks a second to a postie in production mode, and prints how long the answers and the messages take. `bin/ci` leaves it out, because it takes minutes and its times depend on the computer. So it does with the other files in `test/load`, which you also run one by one, by name: `kill.rb`, `database_outage.rb`, `slow_destination.rb` and `refused_bodies.rb`. The last two fail today. postie sends 3 messages at once, so a slow destination holds up all others, and it holds large refused webhooks in memory more than once, which takes more than its 2 GiB.
+## License
 
-To try SSO, start the mock provider, and postie with its address:
-
-```sh
-docker compose --file compose.dev.yaml up --detach --wait oidc
-OIDC_ISSUER=http://127.0.0.1:5556/default OIDC_CLIENT_ID=postie OIDC_CLIENT_SECRET=postie-development bin/dev
-```
-
-At http://localhost:3000, sign in as the owner, `admin@example.com`, and add `ada@example.com`. Then sign out, and sign in with SSO as Ada.
+postie is released under the [Apache License 2.0](LICENSE).
