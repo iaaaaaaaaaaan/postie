@@ -29,7 +29,7 @@ class FirstRunTest < ActiveSupport::TestCase
     travel_to(FirstRun::NEWS.from_now + 1.second) { assert_equal :over, step }
   end
 
-  test "what is about to be deleted is not there for the first run, and is back once a person takes that back" do
+  test "what is deleted is not there for the first run, and is back after an undo" do
     source = Source.create!(name: "GitHub", kind: "github")
     receive_event(source)
     connection = connect(source)

@@ -32,17 +32,12 @@ class FirstRun
     step == :message && delivery.present? && delivery.state.in?(%i[ failed retrying skipped ])
   end
 
-  # Whether new events go on, for the connection of the first one may be about to be deleted.
-  def goes_on?
-    connections.exists?(connection.id)
-  end
-
   private
     # The step, or nil when something that it is about went meanwhile.
     def read
       return :over if Delivery.delivered.exists?(delivered_at: ...NEWS.ago) || sources.exists?(created_at: ...Event::KEPT_FOR.ago)
 
-      own = deliveries.where(connection: connections).order(:id)
+      own = deliveries.order(:id)
       find_ends deliveries.delivered.order(:delivered_at, :id).first || own.where.not(status: :skipped).last
       skipped = own.last unless delivery || event
       find_ends skipped if skipped
@@ -71,12 +66,13 @@ class FirstRun
     end
 
     def torn?
-      (connection && !connection.ends?) || (event && !event.source) || (delivery && !(connection && event))
+      (connection && !connection.staying?) || (event && !event.source) || (delivery && !(connection && event))
     end
 
-    def deliveries = Delivery.includes(:last_attempt, :destination, connection: %i[ source destination ])
+    def deliveries
+      Delivery.where(connection: connections).includes(:last_attempt, :destination, connection: %i[ source destination ])
+    end
 
-    # What is about to be deleted is gone already for the first run: nothing should count on it.
     def sources = Source.staying
     def connections = Connection.staying
     def events = Event.described.includes(:source).where(source: sources).newest_first

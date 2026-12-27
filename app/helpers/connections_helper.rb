@@ -50,9 +50,8 @@ module ConnectionsHelper
   def why_choose_again(connection, name)
     return if (connection.errors.attribute_names & [ name, :"#{name}_id" ]).empty?
 
-    if chosen = connection.public_send(name)
-      "#{chosen.name} is about to be deleted. Choose another #{name}, or take that back first."
-    elsif gone = Change.deleted.newest_first.find_by(subject_type: name.to_s.classify, subject_id: draft_fields["#{name}_id"])
+    deletions = Change.deleted.newest_first
+    if gone = deletions.find_by(subject_type: name.to_s.classify, subject_id: draft_fields["#{name}_id"])
       "#{gone.subject_name} was deleted. Choose another #{name}."
     else
       "Choose a #{name}."

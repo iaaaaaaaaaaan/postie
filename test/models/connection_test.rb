@@ -17,7 +17,7 @@ class ConnectionTest < ActiveSupport::TestCase
     assert_equal 3, Connection.count
   end
 
-  test "a connection that is about to be deleted can be made again" do
+  test "a deleted connection can be made again at once" do
     first = made
     first.delete_later
 

@@ -59,7 +59,7 @@ class DeliveryTest < ActionDispatch::IntegrationTest
       assert_response :see_other
 
       travel 31.seconds
-      perform_enqueued_jobs only: DeletionJob
+      Deletable.finish_deletions
       assert_empty Delivery.all
       run_due_jobs
       assert_empty @slack.messages

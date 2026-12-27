@@ -3,6 +3,7 @@ import { Turbo } from "@hotwired/turbo-rails"
 
 const THEIRS = "details, input:not([type=hidden]), textarea, option"
 const KEPT = [ "open", "value", "checked", "selected" ]
+const NOTICE = "[data-turbo-temporary]"
 const BUTTON_OF_ROW = ".list-actions :is(a, button:enabled, summary):not(.copy *, dialog *)"
 
 // A page rests while nobody looks at it, and where Safari before version 27 would lose the line that somebody reads.
@@ -64,7 +65,8 @@ addEventListener("turbo:before-morph-element", (event) => {
   const { target, detail } = event
   const isGone = !detail.newElement
   const isQuestion = target.matches("dialog[open]") || (isGone && target.querySelector("dialog[open]"))
-  const isNotice = isGone && target.matches("[data-turbo-temporary]")
+  const hasNextNotice = document.querySelectorAll(NOTICE).length > 1
+  const isNotice = isGone && target.matches(NOTICE) && !hasNextNotice
 
   if (isNotice || (isQuestion && isRefreshing())) event.preventDefault()
 })

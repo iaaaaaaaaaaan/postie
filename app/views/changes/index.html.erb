@@ -14,9 +14,8 @@
   <% if @changes.any? %>
     <%= render "ui/panel" do %>
       <ol class="changes" role="list">
-        <% first_to_go = @changes.select(&:deletes_at?).min_by(&:deletes_at) %>
         <% @changes.each do |change| %>
-          <%= render "changes/change", change:, names: @names, lead: change == first_to_go %>
+          <%= render "changes/change", change:, names: @names %>
         <% end %>
       </ol>
     <% end %>

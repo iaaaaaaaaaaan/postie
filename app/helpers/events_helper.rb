@@ -105,7 +105,7 @@ module EventsHelper
       ui_button "Send it now", href: event_release_path(event), method: :post, icon: :destinations
     elsif state == :connection_deleted && places.any?
       render "events/release_dialog", event:, places:
-    elsif !event.source.going?
+    elsif event.source.staying?
       ui_button "Send it somewhere", href: new_connection_path(source_id: event.source)
     end
   end

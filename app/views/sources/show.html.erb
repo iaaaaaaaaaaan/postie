@@ -3,7 +3,6 @@
 <% next_step = @source.next_step(@refusal) %>
 <% waits = @source.waits_for_first_webhook? %>
 <%= render "sources/header", source: @source, last_event: @events.first %>
-<%= render "changes/here", thing: @source %>
 
 <%= live_page :wire, class: "stack source" do %>
   <%= render "sources/address", source: @source, waits:, url_checks: @url_checks, next_step: %>

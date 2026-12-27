@@ -77,7 +77,6 @@ module UiHelper
     refused: { label: "Refused", look: :soft, tone: :warning, icon: :alert },
     still_used: { label: "Still used", look: :soft, tone: :warning, icon: :clock },
     locked_out: { label: "Cannot sign in", look: :soft, tone: :warning, icon: :alert },
-    going: { label: "Goes soon", look: :soft, tone: :warning, icon: :clock },
 
     delivered: { label: "Delivered", look: :calm, tone: :success, icon: :check_circle },
     sends: { label: "Sends this event", look: :calm, tone: :success, icon: :check_circle },

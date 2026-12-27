@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_120316) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_121503) do
   create_table "attempts", force: :cascade do |t|
     t.bigint "delivery_id", null: false
     t.datetime "sent_at", null: false
@@ -64,11 +64,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120316) do
     t.bigint "actor_id"
     t.string "actor_name", null: false
     t.bigint "undoes_id"
-    t.datetime "deletes_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["created_at"], name: "index_changes_on_created_at"
-    t.index ["deletes_at"], name: "index_changes_on_deletes_at", where: "deletes_at IS NOT NULL"
     t.index ["subject_type", "subject_id"], name: "index_changes_on_subject_type_and_subject_id"
     t.index ["undoes_id"], name: "index_changes_on_undoes_id", unique: true
   end
@@ -90,6 +88,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120316) do
     t.datetime "updated_at", null: false
     t.json "transform", null: false
     t.datetime "paused_at"
+    t.datetime "deletes_at"
     t.index ["destination_id"], name: "index_connections_on_destination_id"
     t.index ["source_id"], name: "index_connections_on_source_id"
   end
@@ -136,6 +135,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120316) do
     t.datetime "failing_since"
     t.text "last_answer"
     t.datetime "next_turn_at"
+    t.datetime "deletes_at"
   end
 
   create_table "drafts", force: :cascade do |t|
@@ -248,6 +248,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120316) do
     t.string "signature_check"
     t.text "signing_secret"
     t.datetime "signing_secret_made_at"
+    t.datetime "deletes_at"
     t.index ["token"], name: "index_sources_on_token", unique: true
   end
 

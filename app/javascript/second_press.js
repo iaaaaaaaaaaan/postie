@@ -1,7 +1,6 @@
 const DOUBLE_CLICK = 500
 const ANSWER = 3000
 const NEAR = 24
-const GLANCE = 1000
 
 let last
 
@@ -52,28 +51,4 @@ export function swallowPressesHere() {
   }, ANSWER)
 
   for (const name of [ "pointermove", "pointerdown" ]) addEventListener(name, (event) => here(event) || over.abort(), { capture: true, passive: true, signal: over.signal })
-}
-
-// What a press at each place of the window leads to.
-function pressesNow() {
-  return [ ...document.querySelectorAll("a[href], button") ].map((element) => ({ box: element.getBoundingClientRect(), deed: deed(element) }))
-}
-
-// A page that reads itself again can bring another button to the place of the one that a person is about to press, such as an
-// Undo whose time is over. Until they had time to see that, or pressed something else, a press is for what was there before.
-export function swallowPressesOnWhatComes() {
-  const came = new AbortController()
-  const guard = () => {
-    came.abort()
-
-    const before = pressesNow()
-    const over = swallow(({ target, detail, clientX: x, clientY: y }) => {
-      const was = detail && before.find(({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)
-      if (was && deed(target) !== was.deed) return true
-
-      over.abort()
-    }, GLANCE)
-  }
-
-  for (const name of [ "turbo:before-render", "turbo:before-frame-render" ]) addEventListener(name, guard, { signal: came.signal })
 }

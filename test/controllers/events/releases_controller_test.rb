@@ -88,7 +88,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     assert_unsent event, /Not sent\s+Not connected/
   end
 
-  test "an event is not offered to a destination whose deletion runs" do
+  test "an event is not offered to a deleted destination" do
     came_before = @source.receive(Webhook.new(body: "{}"))
     connect
     went = @source.receive(Webhook.new(body: "{}"))

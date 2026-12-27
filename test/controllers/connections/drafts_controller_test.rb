@@ -190,7 +190,6 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
 
   test "an open page says that its connection is deleted, also after Save, and leaves alone what a person wrote" do
     @connection.delete_later
-    travel 31.seconds
 
     [ connection_draft_path(@connection), connection_path(@connection) ].each do |address|
       patch address, params: { draft: { began_from: "x" } }, as: :turbo_stream
@@ -198,6 +197,10 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
       assert_select "turbo-stream", count: 2
       assert_select "[target=draft-words]", /This connection is deleted, so postie keeps nothing that you write here\./
     end
+
+    Change::Undo.new(@connection.deletion, by: users(:one)).run
+    patch connection_draft_path(@connection), params: page(texts: { s2: [ words("Later") ].to_json })
+    assert_equal [ words("Later") ], flow.text_of(flow.steps.last).parts
   end
 
   test "each person sees only their own draft" do

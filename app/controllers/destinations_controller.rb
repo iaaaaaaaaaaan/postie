@@ -4,12 +4,11 @@ class DestinationsController < ApplicationController
   before_action :set_destination, only: %i[ edit update destroy ]
 
   def index
-    @destinations = Destination.by_name
-    @deletions = Change.deletions_of(@destinations)
+    @destinations = Destination.staying.by_name
   end
 
   def new
-    @destination = kind.new(name: (kind.title if Destination.none?))
+    @destination = kind.new(name: (kind.title if Destination.staying.none?))
     # Also for the frame, whose page has another URL. Turbo learns that URL only from a page with the same head.
     render layout: "application"
   end
@@ -36,13 +35,14 @@ class DestinationsController < ApplicationController
   end
 
   def destroy
-    deletion = @destination.delete_later
-    redirect_to destinations_path, status: :see_other, notice: "Deleting #{@destination.name}.", about: nil, undo: deletion.id
+    @destination.delete_later
+    redirect_to destinations_path, status: :see_other, undo: @destination.deletion.id,
+      notice: "Deleted #{@destination.name}.", about: nil
   end
 
   private
     def set_destination
-      @destination = Destination.working.find(params[:id])
+      @destination = Destination.staying.find(params[:id])
     end
 
     # A signed destination shows its secret first. While nothing is connected, the way goes on to what is still missing.

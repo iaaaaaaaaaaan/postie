@@ -304,22 +304,58 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "#flash-notice", "Sent event #{event.id} to 2 connections."
   end
 
-  test "a source about to go with every event leaves the first run without a step on the wire, until it is gone" do
+  test "a first run starts again when the source with every event is deleted" do
     receive_event(@github)
     @github.delete_later
 
     get root_path
-    assert_response :success
-    assert_select ".line", /github/
-    assert_select ".beacon", 0
-
-    Change.last.update_columns(deletes_at: 1.second.ago)
-    Change.last.finish_deletion
-    get root_path
     assert_select ".beacon h1", "Send a webhook here"
+    assert_select ".line", false
   end
 
-  test "the wire asks where the event goes that it found, also when its source begins to go while the page is made" do
+  test "the events of a deleted source stay until it is gone for good, and nothing else of it does" do
+    connection = connect(@github)
+    receive_event(@github, { connection => :failed })
+    receive_event(@shop, { connect(@shop, "alerts") => :delivered }).deliveries.sole.update!(delivered_at: 1.day.ago)
+    @github.receive(Webhook.new(body: "private"))
+    @github.delete_later
+
+    get root_path
+    assert_equal [ [ "alerts Delivered" ], [ "Connection deleted" ] ], lines.map(&:last)
+    assert_empty rows
+    assert_equal [ "shop to alerts" ], css_select(".healthy-name").map(&:text)
+    assert_equal [ "", @shop.id.to_s ], css_select("input[name=source_id]").pluck("value")
+
+    get root_path(source_id: @github)
+    assert_redirected_to changes_path(at: @github.change_place)
+  end
+
+  test "nothing of a deleted connection or destination needs anybody, and none of its messages can go again" do
+    receive_event(@shop, { connect(@shop) => :delivered }) # past the first run
+    connection, repaired = connect(@github, "ops"), connect(@github, "eng")
+    failed = receive_event(@github, { connection => :failed })
+    arrived = receive_event(@github, { repaired => :failed }).deliveries.sole
+    arrived.update!(status: :delivered, delivered_at: Time.current)
+    lose(connection, "body.number")
+    connection.pause
+
+    get root_path
+    assert_equal [ "1 failed", "1 field gone", "Healthy", "Paused" ], rows.map(&:second).sort
+    assert_select ".shell-nav", /1 of 3 paused/
+
+    [ connection, repaired.destination ].each(&:delete_later)
+    get root_path
+    assert_empty rows
+    assert_select ".shell-nav", { text: /paused/, count: 0 }
+    assert_select ".wire-idle li", /github\s+Not connected/
+
+    get new_resend_path(event_ids: [ failed.id, arrived.event_id ])
+    assert_select ".empty-state", /Nothing of this can go again now\./
+    assert_select ".list-item", 0
+    assert_select "li", /2 events are at no connection/
+  end
+
+  test "the wire asks where the event goes that it found, also when its source is deleted while the page is made" do
     Destination.delete_all
     receive_event(@github, name: "push")
 
@@ -356,12 +392,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon", /Slack answered 200 OK.*deploys has your first message.*Each new event from github that the connection lets through goes there by itself/m
     assert_select ".beacon a[href=?]", event_path(event), "See what was sent"
     assert_select ".beacon a", text: "See the URL", count: 0
-
-    @github.delete_later
-    get root_path
-    assert_select ".beacon", /deploys has your first message/
-    assert_select ".beacon", { text: /goes there/, count: 0 }, "github is about to be deleted"
-    Change::Undo.new(Change.last, by: users(:one)).run
 
     event.update!(headers: { "user-agent" => "postie" })
     receive_event(@github, { connection => :failed })
@@ -451,10 +481,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     2.times { connect(@shop) }
     get root_path
     assert_equal [ [ "Connection deleted" ], [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
+    assert_select ".wire-idle li", /github\s+Not connected/
 
     @github.delete_later
     get root_path
-    assert_equal [ "github Not connected" ], css_select(".wire-idle li").map { it.text.squish }, "a connection to what is about to go would be refused"
+    assert_select ".wire-idle", false
   end
 
   test "a line of an event that was refused first says so" do
@@ -936,14 +967,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       **%w[ up throttled down catching_up ].product([ false, true ]).to_h { [ [ *it, :failed ], "1 failed Show it" ] }
     }, counted.to_h)
 
-    # A first run that starts again, because its only sources are about to go.
-    Event.delete_all
     connection.update_columns(paused_at: nil)
-    connection.destination.update_columns(health: "down", failing_since: 1.hour.ago)
-    Source.find_each(&:delete_later)
+    connection.destination.update_columns(health: "down")
+    Cause.behind(:outage, connection.destination)
+    receive_event(@github, { connection => :queued })
+    @github.delete_later
     get root_path
-    assert_select ".beacon h1", "What should postie listen to?"
-    assert_equal [ [ [ root_path(anchor: "needs"), "1 down Show it" ] ], [ "github to deploys" ] ], [ alarms, rows.map(&:first) ]
+    assert_equal [ [], [] ], [ alarms, rows ], "nothing of a deleted source counts"
   end
 
   test "failures that leave while the wire is read, as after a press on Send, are no error" do

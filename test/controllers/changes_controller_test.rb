@@ -91,18 +91,21 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "one@example.com undid a change of github Name GitHub main github" ], lines
   end
 
-  test "what is about to go says so, and the one that goes first has the button to press now" do
+  test "a deletion says what went with it, and is all that a person can undo of what is deleted" do
     connect(@source, @destination)
-    [ @source, @destination, Source.create!(name: "Releases") ].each(&:delete_later)
+    @source.update!(name: "GitHub main")
+    [ @source, @destination ].each(&:delete_later)
     get changes_path
 
-    assert_equal [ "one@example.com deleted the source Releases Generic webhook Goes in n s It is still there, and works as before.",
-      "one@example.com deleted the destination deploys Slack Goes in n s It is still there, and works as before. Goes with it github to deploys",
-      "one@example.com deleted the source github GitHub Goes in n s It is still there, and works as before. Goes with it github to deploys" ],
-      lines.first(3).map { it.sub(/\d+ s/, "n s") }
-    assert_equal [ "button-secondary", "button-secondary", "button-primary" ], css_select(".change button").map { it["class"][/button-(primary|secondary)/] }
+    assert_equal [
+      "one@example.com deleted the destination deploys Slack Went with it GitHub main to deploys",
+      "one@example.com deleted the source GitHub main GitHub Went with it GitHub main to deploys",
+      "one@example.com renamed GitHub main github GitHub main"
+    ], lines.first(3)
+    assert_equal [ true, true, false ], css_select(".change").first(3).map { |change| change.at_css("button").present? }
+    assert_select ".change a", { text: /GitHub main|deploys/, count: 0 }
 
-    Change::Undo.new(Change.leaving.find_by!(subject: @destination), by: users(:one)).run
+    Change::Undo.new(@destination.deletion, by: users(:one)).run
     get changes_path
     assert_includes lines, "one@example.com deleted the destination deploys Slack Undone", "Nothing went with it."
   end
@@ -116,7 +119,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       get path
 
       assert_select ".page-header a[href=?]", changes_path(at: kind), "Changes"
-      assert_select ".last-change", false
     end
 
     { source_path(@source) => "Last change just now by one@example.com", edit_destination_path(@destination) => "Last change just now by one@example.com" }.each do |path, words|

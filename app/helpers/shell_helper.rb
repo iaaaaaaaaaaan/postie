@@ -52,8 +52,9 @@ module ShellHelper
 
     # The alarm says nothing of a pause, because a person chose it.
     def paused_now
-      paused = Connection.paused.count
-      "#{paused} of #{Connection.count} paused" if paused.positive?
+      connections = Connection.staying
+      paused = connections.paused.count
+      "#{paused} of #{connections.count} paused" if paused.positive?
     end
 
     def gone_count(lost)

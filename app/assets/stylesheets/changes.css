@@ -101,25 +101,6 @@
     max-inline-size: calc(var(--space-480) + var(--space-160));
   }
 
-  /* With nothing to say, it takes no room. A reload changes only what is in a frame, so no attribute of the frame says it. */
-  .newest-change:not(:has(*)) {
-    display: none;
-  }
-
-  /* At a thing: the last change there, and the way to the others. */
-  .last-change {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--gap-item);
-    min-block-size: var(--target-min);
-    vertical-align: top;
-    overflow-wrap: anywhere;
-
-    .icon {
-      flex: none;
-    }
-  }
-
   /* One under the other, at one edge. */
   @media (width < 768px) {
     .change {

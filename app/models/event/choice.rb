@@ -56,9 +56,9 @@ class Event::Choice
     current.count { |_, status, _| status == "pending" }
   end
 
-  # Events that no connection ever took.
+  # Events that are at no connection.
   def nowhere
-    events.size - Delivery.where(event_id: events).distinct.count(:event_id)
+    events.size - current.map(&:last).uniq.size
   end
 
   private
@@ -67,14 +67,19 @@ class Event::Choice
     end
 
     def current
-      @current ||= Delivery.newest.where(event_id: events).order(:id).pluck(:connection_id, :status, :id, :destination_id)
+      @current ||= all.select { |connection_id, *| connections.key?(connection_id) }
+    end
+
+    def all
+      @all ||= Delivery.newest.where(event_id: events).order(:id)
+        .pluck(:connection_id, :status, :id, :destination_id, :event_id)
     end
 
     def connections
-      @connections ||= Connection.includes(:source, :destination).find(current.map(&:first).uniq).index_by(&:id)
+      @connections ||= Connection.where(id: all.map(&:first).uniq).with_ends.index_by(&:id)
     end
 
     def destinations
-      @destinations ||= Destination.where(id: current.map(&:last)).index_by(&:id).tap { |there| there.default_proc = ->(_, id) { Destination.gone(id) } }
+      @destinations ||= Destination.where(id: current.map(&:fourth)).index_by(&:id).tap { |there| there.default_proc = ->(_, id) { Destination.gone(id) } }
     end
 end

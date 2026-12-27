@@ -1,5 +1,5 @@
 <%# locals: (source:, submit:) -%>
-<% open = source.kind_in_database.nil? && (source.persisted? || Source.none?) %>
+<% open = source.kind_in_database.nil? && (source.persisted? || Source.staying.none?) %>
 <% blank = open ? { include_blank: "Let the first webhook tell" } : { prompt: "Pick one" } %>
 <%= render "ui/panel", narrow: true do %>
   <%= form_with model: source do |form| %>

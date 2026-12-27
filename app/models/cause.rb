@@ -138,7 +138,7 @@ class Cause < ApplicationRecord
 
   # What a check can send, oldest first. While the destination is down, that is also what waits for it.
   def candidates
-    failed = deliveries.failed.where.not(connection: Connection.paused)
+    failed = deliveries.failed.where.not(connection: Connection.stopped)
     candidates = outage? && destination.down? ? failed.or(Delivery.waiting.where(connection: destination.connections)) : failed
 
     candidates.order(:id)
@@ -147,7 +147,7 @@ class Cause < ApplicationRecord
   # What goes out once a message of a check arrived: what the cause failed, and while its destination is down, what waits for
   # it, which the answer lets go. What waits for a paused connection stays.
   def followers
-    failed = deliveries.failed.where.not(connection: Connection.paused)
+    failed = deliveries.failed.where.not(connection: Connection.stopped)
     target.down? ? failed.or(Delivery.waiting.where(connection: target.connections)) : failed
   end
 

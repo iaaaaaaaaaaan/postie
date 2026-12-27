@@ -1,6 +1,5 @@
 <% content_for :title, draft.connection.name %>
 <% content_for :head, turbo_exempts_page_from_cache_tag %>
-<%= render "changes/here", thing: draft.connection %>
 
 <% head = capture do %>
   <%= render "connections/head", connection: draft.connection %>

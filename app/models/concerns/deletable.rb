@@ -1,35 +1,78 @@
-# A person has a short time to take a deletion back. Until it is over, the record is there and works as before, so nothing
-# is lost, whatever comes in meanwhile. Then it goes for good, with all that belongs to it.
+# For everybody who looks, a deleted thing is gone at once. For postie, it works as before until the time for an undo is
+# over, so an undo has lost nothing. Then it is gone for good.
 module Deletable
   extend ActiveSupport::Concern
 
   TIME_TO_TAKE_BACK = 30.seconds
 
+  included do
+    has_one :deletion, -> { deleted.newest_first }, class_name: "Change", as: :subject
+
+    after_commit -> { OpenPages.refresh(:wire) }
+  end
+
   class_methods do
-    # What is not about to go. Nothing new should count on the rest.
     def staying
-      where.not(id: Change.leaving.where(subject_type: polymorphic_name).select(:subject_id))
+      where(deletes_at: nil)
     end
 
-    # What a deletion takes is gone for everybody when its time is over, though it takes a while until all of it is.
     def working
-      where.not(id: Change.due.where(subject_type: polymorphic_name).select(:subject_id))
+      where.not(id: due)
+    end
+
+    def due
+      where(deletes_at: ..Time.current)
     end
   end
 
-  # Gives the change that a person takes back. A second press gives no more time.
+  def self.finish_deletions
+    one_run_at_a_time do
+      [ Source, Destination, Connection ].each { |kind| kind.due.find_each(&:finish_deletion) }
+    end
+  end
+
+  # A second run beside a long one would take a thread from the messages. The system lets go of the lock when a process
+  # ends, however it ends.
+  def self.one_run_at_a_time
+    Rails.root.join("#{ApplicationRecord.connection_db_config.database}.deletions").open("w") do |file|
+      yield if file.flock(File::LOCK_EX | File::LOCK_NB)
+    end
+  end
+  private_class_method :one_run_at_a_time
+
+  def staying?
+    deletes_at.nil?
+  end
+
+  def due?
+    deletes_at.present? && deletes_at.past?
+  end
+
   def delete_later
     with_lock do
-      Change.leaving.find_by(subject: self) || announce_deletion(at: TIME_TO_TAKE_BACK.from_now)
+      if deletes_at.nil?
+        update_attribute :deletes_at, TIME_TO_TAKE_BACK.from_now
+        record_change "deleted", setup_values, {}, along: goes_along.to_a
+      end
     end
   end
 
-  # What goes with it, and what there can be much of.
+  # What there can be much of goes first, in batches. When postie stops in between, the next run goes on.
+  def finish_deletion
+    if with_lock { due? }
+      belongings.each(&:delete_in_batches)
+      destroy!
+    end
+  end
+
+  # What there can be much of.
   def belongings
     []
   end
 
-  def going?
-    Change.leaving.exists?(subject: self)
-  end
+  private
+    # The log said it when a person deleted it.
+    def deletion_is_news?
+      super && deletes_at.nil?
+    end
 end

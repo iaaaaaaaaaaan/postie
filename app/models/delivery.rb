@@ -22,7 +22,7 @@ class Delivery < ApplicationRecord
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }
 
   # A paused connection keeps its deliveries pending. They are in no line, and postie does not give up on them.
-  scope :waiting, -> { pending.where.not(connection: Connection.paused) }
+  scope :waiting, -> { pending.where.not(connection: Connection.stopped) }
 
   class << self
     def recover

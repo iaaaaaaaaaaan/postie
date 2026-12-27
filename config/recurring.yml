@@ -23,7 +23,7 @@ development:
     command: "RetiredCredential.expire"
     schedule: every minute
   finish_deletions: &finish_deletions
-    command: "Change.finish_deletions"
+    command: "Deletable.finish_deletions"
     schedule: every minute
   expire_changes: &expire_changes
     command: "Change.expire"

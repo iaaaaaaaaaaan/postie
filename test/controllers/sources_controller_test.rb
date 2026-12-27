@@ -115,10 +115,6 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get source_path(@source)
     assert_equal [ "Connection deleted", "Not connected" ], css_select(".line .badge").map(&:text).uniq
     assert_select "a", "Connect it"
-
-    @source.delete_later
-    get source_path(@source)
-    assert_select "a", text: "Connect it", count: 0
   end
 
   test "show without events says how to get one, and has the URL to copy as what to do now" do
@@ -412,8 +408,8 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     delete source_path(@source)
 
     assert_redirected_to sources_path
-    assert_equal "Deleting github.", flash[:notice]
-    assert_equal 2, Source.count
+    assert_equal "Deleted github.", flash[:notice]
+    assert_not_includes Source.staying, @source
   end
 
   private

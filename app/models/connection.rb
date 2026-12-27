@@ -9,6 +9,7 @@ class Connection < ApplicationRecord
   has_many :drafts
 
   scope :paused, -> { where.not(paused_at: nil) }
+  scope :stopped, -> { paused.or(where.not(id: working)) }
   scope :by_name, -> {
     eager_load(:source, :destination).order("sources.name COLLATE NOCASE", "destinations.name COLLATE NOCASE", :id)
   }
@@ -27,7 +28,6 @@ class Connection < ApplicationRecord
   # What waited for the destination before goes to this one, and so does what failed there, once a person sends it again.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?
   after_destroy_commit -> { Cause.settle }
-  after_commit -> { OpenPages.refresh(:wire) }
 
   def name
     "#{source.name} to #{destination.name}"
@@ -42,8 +42,7 @@ class Connection < ApplicationRecord
     self.class.staying.where(source:, destination:).where.not(id:)
   end
 
-  # One that sends the same message, also when it is paused. One that is about to be deleted does not count, so a person
-  # who deletes a connection can make it again at once.
+  # One that sends the same message, also when it is paused.
   def twin
     beside.find { it.transform == transform }
   end
@@ -53,28 +52,33 @@ class Connection < ApplicationRecord
     Digest::SHA256.hexdigest(slice(:source_id, :destination_id, :transform).to_json)
   end
 
-  def goes_with = [ self, source, destination ]
-
   def belongings
     [ deliveries ]
   end
 
-  # Both ends are read after the connection, and it goes with either one, also in between.
-  def self.with_ends = includes(:source, :destination).select(&:ends?)
-  def ends? = source.present? && destination.present?
-
   # A connection goes with either end.
-  def self.staying = super.where(source: Source.staying, destination: Destination.staying)
+  def self.staying
+    super.where(source: Source.staying, destination: Destination.staying)
+  end
 
   def self.working
     super.where(source: Source.working, destination: Destination.working)
+  end
+
+  # An end can go after the connection was read, and before the end is.
+  def staying?
+    super && source.present? && source.staying? && destination.present? && destination.staying?
+  end
+
+  def self.with_ends
+    includes(:source, :destination).select(&:staying?)
   end
 
   # Reads all ids, which is one query for a whole page of changes.
   def why_not_back(name, side)
     ends = { "source_id" => Source, "destination_id" => Destination }[name]
 
-    "#{side.text} is deleted." if ends && ends.ids.exclude?(side.value)
+    "#{side.text} is deleted." if ends && ends.staying.ids.exclude?(side.value)
   end
 
   # Also at the ends that it had before it moved.
@@ -157,10 +161,9 @@ class Connection < ApplicationRecord
       end
     end
 
-    # The deletion named what goes with it, and a person waits for no more than that to go.
     def ends_stay
       { source_id: source, destination_id: destination }.each do |name, thing|
-        errors.add(name, "is about to be deleted. Take that back first.") if thing && attribute_changed?(name.to_s) && thing.going?
+        errors.add(name, "is deleted.") if thing && attribute_changed?(name.to_s) && !thing.staying?
       end
     end
 

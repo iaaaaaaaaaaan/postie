@@ -6,7 +6,6 @@ class ChangesTest < ApplicationSystemTestCase
   include DeliveryTestHelper, DesignAudit
 
   LONG_NAME = "billing" * 20
-  COUNTDOWN = /in \d+ s\b|any moment now/
 
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
@@ -23,7 +22,7 @@ class ChangesTest < ApplicationSystemTestCase
       source, destination = sources(:github), Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
       connection = Connection.create!(source:, destination:, transform: Transform.starter("http"))
       source.update!(name: LONG_NAME)
-      destination.update!(url: "https://api.example.com/#{"orders/" * 30}", sign_in: "bearer", token: "a-token")
+      destination.update!(name: LONG_NAME, url: "https://api.example.com/#{"orders/" * 30}", sign_in: "bearer", token: "a-token")
       users(:two).deactivate
       Change::Undo.new(Change.last, by: users(:one)).run
       connection.destroy!
@@ -34,11 +33,11 @@ class ChangesTest < ApplicationSystemTestCase
       assert_selector ".change", count: 9
       assert_design "changes #{label}"
 
-      { sources_path => ".going", connections_path => ".last-change", destinations_path => ".list-item", users_path => ".list-item" }.each do |path, row|
-        visit path
-        assert_selector row
-        assert_design "#{path} #{label}, with what is about to go"
-      end
+      visit edit_destination_path(destination)
+      click_on "Delete"
+      click_on "Delete destination"
+      assert_selector "#flash-notice button", text: "Undo"
+      assert_design "the notice of a deletion #{label}"
     end
   end
 
@@ -70,115 +69,47 @@ class ChangesTest < ApplicationSystemTestCase
     assert_no_link "GitHub main"
   end
 
-  test "every open page of what is about to go counts down, also when postie is late, and ends where the log says that it went" do
-    source, destination = sources(:github), destinations(:deploys)
-    connection = Connection.create!(source:, destination:, transform: sending("A push"))
+  test "what a person deletes leaves the open pages of everybody at once, and anybody brings it back while there is time" do
+    connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("A push"))
     sign_in_as users(:one)
-    pages = [ sources_path, connections_path, source_path(source), edit_source_path(source), edit_connection_path(connection), changes_path ]
+    colleague = open_new_window
+    within_window(colleague) { visit connections_path }
 
-    visit source_path(source)
+    visit edit_connection_path(connection)
     click_on "Delete"
-    click_on "Delete source"
-    assert_current_path sources_path
-    left = find(".going [data-controller=countdown]", text: /\Ain \d+ s\z/).text
-    assert_no_selector ".going", text: left
+    click_on "Delete connection"
+    assert_selector "#flash-notice", text: "Deleted github to deploys."
+    assert_no_link "github to deploys"
+    within_window(colleague) { assert_no_link "github to deploys" }
 
-    windows = pages.index_with { |path| open_new_window.tap { |window| within_window(window) { visit path } } }
-    windows.each_value { |window| within_window(window) { assert_text COUNTDOWN, wait: 5 } }
+    click_on "Undo"
+    assert_selector "#flash-notice", text: "github to deploys stays, and lost nothing."
+    assert_link "github to deploys"
+    within_window(colleague) { assert_link "github to deploys" }
 
-    within_window windows[edit_source_path(source)] do
-      fill_in "Name", with: "typed while it counts down"
-      Change.last.update_columns(deletes_at: Time.current)
-      assert_text "github is deleted any moment now"
-      wait_until_it_asks_twice
-      assert_text "github is deleted any moment now"
-      assert_field "Name", with: "typed while it counts down"
+    within_window(colleague) { visit source_path(sources(:github)) }
+    delete_source
+    assert_no_link "github"
+    within_window colleague do
+      assert_selector "#flash-info", text: "This source is deleted."
+      click_on "Undo"
+      assert_selector ".change", text: "Undone"
+      assert_no_selector "#flash-info"
     end
+    assert_link "github"
 
-    height = -> { page.evaluate_script("document.querySelector('.changes').getBoundingClientRect().height") }
-    before = within_window(windows[changes_path], &height)
-    Change.finish_deletions
-    perform_enqueued_jobs only: DeletionJob
-    windows.each do |path, window|
-      within_window window do
-        across_a_swap do
-          assert_no_text COUNTDOWN, wait: 10
-          assert_text({ sources_path => "shop", connections_path => "Connect a source to a destination" }.fetch(path, "Went with it github to deploys"))
-        end
-        assert_equal before, height.call, "The Undo of the next line does not come up under the pointer." if path == changes_path
-      end
-    end
-  end
-
-  test "an open page forgets a deletion that somebody else takes back, gives Delete back, and keeps what a person types" do
-    sign_in_as users(:one)
-    destinations(:deploys).delete_later
-    visit edit_destination_path(destinations(:deploys))
-    assert_text "deploys is deleted in"
-    assert_button "Delete", disabled: true
-    fill_in "Name", with: "releases"
-
-    Change::Undo.new(Change.last, by: users(:two)).run
-    assert_no_text "deploys is deleted", wait: 3
-    click_on "Delete"
-    within("dialog[open]", text: "Delete deploys?") { click_on "Cancel" }
-    assert_field "Name", with: "releases"
-    click_on "Save"
-    click_on "releases"
-    assert_text(/Renamed .+ by one@example\.com/)
-  end
-
-  test "a page whose countdown is over leaves a person alone who is on the way to another one" do
-    sign_in_as users(:one)
-    destinations(:deploys).delete_later
-    visit destinations_path
-    assert_text COUNTDOWN
-
-    as_starts "process_action.action_controller", ->(payload) { sleep 2.5 if payload[:controller] == "UsersController" } do
-      click_on "Users"
-      Change::Undo.new(Change.last, by: users(:two)).run
-      assert_selector "h1", text: "Users", wait: 10
-    end
-  end
-
-  test "a page that comes back says what is true now, not what it said when it went, and sees by itself when the thing goes" do
-    sign_in_as users(:one)
-    destinations(:deploys).delete_later
-    visit destinations_path
-    assert_text "deploys is deleted in"
-
-    click_on "Changes"
-    assert_selector "h1", text: "Changes"
-    Change.last.update_columns(deletes_at: 100.seconds.from_now)
-    go_back
-    assert_selector ".going", text: /deploys is deleted in (9\d|100) s/, wait: 2
-
-    Change.last.update_columns(deletes_at: 1.second.ago)
-    Change.last.finish_deletion
-    assert_no_text "deploys", wait: 3
+    delete_source
+    sources(:github).update_columns(deletes_at: 1.second.ago)
+    click_on "Undo"
+    assert_selector "#flash-alert", text: "It is too late. github is deleted."
+    assert_no_selector "#flash-notice"
   end
 
   private
-    # Chromedriver loses the page when Turbo swaps it between two of its calls, and Capybara tries again only for a stale
-    # element.
-    def across_a_swap(tries: 3)
-      yield
-    rescue Selenium::WebDriver::Error::UnknownError => error
-      raise unless error.message.include?("does not belong to the document") && (tries -= 1).positive?
-
-      retry
-    end
-
-    # What a page asks postie, each second, is how long the deletion has.
-    def wait_until_it_asks_twice
-      execute_script <<~JS
-        const { fetch } = window
-        let asked = 0
-        window.fetch = (...request) => {
-          if (++asked === 2) document.title = "Asked twice"
-          return fetch(...request)
-        }
-      JS
-      assert_title "Asked twice", wait: 5
+    def delete_source
+      visit source_path(sources(:github))
+      click_on "Delete"
+      click_on "Delete source"
+      assert_selector "#flash-notice", text: "Deleted github."
     end
 end

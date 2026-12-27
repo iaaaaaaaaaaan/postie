@@ -1,10 +1,8 @@
 <% content_for :title, "The wire" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
-<%# A source that is about to be deleted is no first source any more, unless it has the events of the wire. %>
-<% staying = Source.staying.ids.then { |ids| @sources.select { it.id.in?(ids) } } %>
-<% waiting = @sources.sum(&:events_count).zero? && (staying.empty? || !first_run.over?) %>
-<%# What is about to be deleted can put the first run back before the wire had events. The wire says nothing of it then. %>
+<% waiting = @sources.sum(&:events_count).zero? && (@sources.empty? || !first_run.over?) %>
+<%# A deletion can put the first run back before the wire had events. The wire says nothing of it then. %>
 <% guided = !waiting && !@wire.choosing? && first_run.step.in?(%i[ place message done ]) %>
 <% unless waiting || @wire.choosing? %>
   <% healths = Wire::Health.all(troubles) %>
@@ -18,11 +16,10 @@
 <%# The title of a page stands above all of it. The one of a scene does, and the wire begins below that. %>
 <%= header unless guided %>
 <%= wire_page @wire do %>
-  <% if waiting && staying.empty? %>
+  <% if waiting && @sources.empty? %>
     <%= render "wire/first_source" %>
-    <%= render "wire/needs", needs: %>
   <% elsif waiting %>
-    <% source = staying.find { it == @wire.source } || staying.max_by(&:id) %>
+    <% source = @sources.find { it == @wire.source } || @sources.max_by(&:id) %>
     <%= render "wire/first_event", source: %>
     <%= render "wire/needs", needs: needs(refusals: Wire::Refusal.all) %>
   <% else %>

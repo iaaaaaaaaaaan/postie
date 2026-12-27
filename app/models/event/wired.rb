@@ -45,18 +45,20 @@ module Event::Wired
     raw_start.size <= RAW_SHOWN
   end
 
-  # Oldest first, without one whose connection was deleted since it was read.
+  # Oldest first.
   def ordered_deliveries
-    deliveries.select { it.connection&.destination }.sort_by(&:id)
+    deliveries.select { it.connection&.staying? }.sort_by(&:id)
   end
 
   # In the order of its page, which names both ends of a connection. What failed at some time comes first, also after it
   # arrived, so that no row moves when a person presses in it. What went out a second time follows the first.
   def deliveries_by_need
     firsts = {}
-    chains = ordered_deliveries.select { it.connection.ends? }.group_by { |delivery| firsts[delivery.id] = firsts[delivery.resend_of_id] || delivery.id }.values
+    chains = ordered_deliveries.group_by do |delivery|
+      firsts[delivery.id] = firsts[delivery.resend_of_id] || delivery.id
+    end
 
-    chains.partition { |chain| chain.any?(&:cause_id?) }.flatten
+    chains.values.partition { |chain| chain.any?(&:cause_id?) }.flatten
   end
 
   # One for each connection: of those that went out again, the last.
@@ -80,7 +82,7 @@ module Event::Wired
       :connection_deleted
     elsif repeat?
       :repeat
-    elsif source.working_connections.any?
+    elsif source.staying_connections.any?
       :before_connection
     else
       :not_connected

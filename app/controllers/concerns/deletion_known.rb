@@ -12,7 +12,7 @@ module DeletionKnown
       raise missing unless Change.at(place).exists?
 
       flash.keep
-      flash[:alert] ||= "This #{place[/\w+/]} is deleted."
+      flash[:info] = "This #{place[/\w+/]} is deleted." unless flash[:alert]
       redirect_to changes_path(at: place), status: :see_other
     end
 

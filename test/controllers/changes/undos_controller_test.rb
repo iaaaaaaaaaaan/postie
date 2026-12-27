@@ -6,89 +6,70 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     @source = sources(:github)
   end
 
-  test "what is about to go cannot be deleted again until a press takes that back" do
+  test "what a person deletes leaves its list at once, and Undo in the notice brings it back with all that it had" do
     destination = destinations(:deploys)
     connection = Connection.create!(source: @source, destination:, transform: sending("A push"))
-
-    { @source => source_path(@source), destination => edit_destination_path(destination), connection => edit_connection_path(connection) }.each do |thing, page|
-      get page
-      assert_select "button[data-action='dialog#open']:not([disabled])", "Delete"
-
-      thing.delete_later
-      get page
-      assert_select "button[data-action='dialog#open'][disabled][title='It is about to be deleted']", "Delete"
-
-      post change_undo_path(Change.last)
-      get page
-      assert_select "button[data-action='dialog#open']:not([disabled])", "Delete"
-    end
-  end
-
-  test "a deletion is on the page of its kind until it happens, and a press takes it back" do
-    destination = destinations(:deploys)
-    Connection.create!(source: @source, destination:, transform: sending("A push"))
     @source.receive(@source.sample(@source.sender))
 
-    { source_path(@source) => [ sources_path, "github is deleted in 30 s, with 1 connection and 2 events. Until then it works as before." ],
-      destination_path(destination) => [ destinations_path, "deploys is deleted in 30 s, with 1 connection and 1 delivery. Until then it works as before." ],
-      connection_path(Connection.last) => [ connections_path, "github to deploys is deleted in 30 s, with 1 delivery. Until then it works as before." ] }.each do |path, (index, words)|
-      events(:push).update_columns(source_id: @source.id)
-      freeze_time { delete path and follow_redirect! }
-
-      assert_equal index, request.path
-      assert_equal words, css_select(".going p").map { it.text.squish }.join(" ")
-      assert_select ".going [data-controller=countdown][data-countdown-seconds-value='30']", "in 30 s"
-      post css_select(".going form").sole["action"], headers: { "Referer" => "http://www.example.com#{index}" }
+    { @source => sources_path, destination => destinations_path, connection => connections_path }.each do |thing, list|
+      delete polymorphic_path(thing)
       follow_redirect!
-      assert_select ".alert", /stays, and lost nothing\./
-      assert_select ".going", false
+      assert_equal list, path
+      assert_select "main a", { text: thing.name, count: 0 }
+      assert_select "#flash-notice .alert-title", "Deleted #{thing.name}."
+      assert_select "#flash-notice .alert-body", "It works as before for 30 seconds, and then it is gone for good."
+
+      post css_select("#flash-notice form").sole["action"], headers: { "Referer" => "http://www.example.com#{list}" }
+      follow_redirect!
+      assert_select "#flash-notice", /#{thing.name} stays, and lost nothing\./
+      assert_select "main a", thing.name
     end
 
     travel 1.minute
-    perform_enqueued_jobs only: DeletionJob
+    Deletable.finish_deletions
     assert_equal [ 1, 1 ], [ Connection.count, Delivery.count ]
   end
 
-  test "everything that goes with a source says so, and counts down" do
+  test "the page of what is deleted leads to the log, which says who deleted it and has Undo for 30 seconds" do
     connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("A push"))
-    get edit_connection_path(connection)
-    assert_select "turbo-frame#newest-change"
-    assert_select "turbo-frame#newest-change *", false
+    pages = {
+      @source => source_path(@source),
+      connection => edit_connection_path(connection),
+      destinations(:deploys) => edit_destination_path(destinations(:deploys))
+    }
 
-    freeze_time do
-      users(:one).update!(full_name: "Ada Lovelace")
-      @source.delete_later
-      words = "github is deleted in 30 s, with 1 connection and 1 event."
+    pages.each do |thing, page|
+      thing.delete_later
+      get page
+      assert_redirected_to changes_path(at: thing.change_place)
+      follow_redirect!
+      assert_select "#flash-info", "This #{thing.class.change_type} is deleted."
+      assert_select ".change button[aria-label^='Undo: one@example.com deleted the #{thing.class.change_type}']"
 
-      { source_path(@source) => words, edit_source_path(@source) => words, edit_connection_path(connection) => words }.each do |page, expected|
-        get page
-        assert_select "turbo-frame#newest-change .going[data-controller=steady][data-action='turbo:submit-start->steady#press']" do
-          assert_select ".alert-title", expected
-          assert_select "button[aria-label^='Undo: Ada Lovelace'][aria-label$=' deleted the source github']"
-        end
-      end
-
-      { connections_path => [ "github is deleted in 30 s by Ada Lovelace, and this with it" ], destinations_path => [] }.each do |page, expected|
-        get page
-        assert_equal expected, css_select(".last-change").map { it.text.squish }
-      end
-
-      get changes_path
-      assert_select ".change .badge", "Goes in 30 s"
-      assert_select ".change .badge [data-controller=countdown]"
+      travel 31.seconds
+      get changes_path(at: thing.change_place)
+      assert_select ".change button", false
     end
   end
 
-  test "a press that comes after the end says so where the log has it" do
+  test "a press on Undo that comes too late says so" do
     @source.delete_later
-    deletion = Change.last
-    travel 1.minute
-    perform_enqueued_jobs only: DeletionJob
+    travel 31.seconds
+    from = { "Referer" => "http://www.example.com#{sources_path}" }
 
-    post change_undo_path(deletion), headers: { "Referer" => "http://www.example.com#{source_path(@source)}" }
+    2.times do
+      post change_undo_path(@source.deletion), headers: from
+      follow_redirect!
+      assert_equal sources_path, path
+      assert_select "#flash-alert", "It is too late. github is deleted."
+      Deletable.finish_deletions
+    end
+    assert_not Source.exists?(@source.id)
+
+    post change_undo_path(@source.deletion), headers: { "Referer" => "http://www.example.com#{source_path(@source)}" }
     2.times { follow_redirect! }
     assert_equal changes_path(at: @source.change_place), request.fullpath
-    assert_select ".alert", "Its events and connections went with it."
+    assert_equal [ "flash-alert" ], css_select("[id^=flash-]").pluck("id")
   end
 
   test "with SSO on, only the owner takes back a deactivation or a reactivation" do

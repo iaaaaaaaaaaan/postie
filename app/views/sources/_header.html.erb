@@ -1,11 +1,11 @@
 <%# locals: (source:, last_event:) -%>
 <% actions = render("sources/delete_dialog", source:, trigger: safe_join([
-     delete_button(source, class: "wide-only"),
+     delete_button(class: "wide-only"),
      another_event_control(source, class: "wide-only"),
      render("ui/menu", title: "More for #{source.name}", more: true, align: :end, class: "narrow-only", items: [
        { label: "Edit", href: edit_source_path(source) },
        one_more_event(source),
-       { label: "Delete", **to_delete(source, in_menu: true) }
+       { label: "Delete", data: { action: menu_action("dialog#open") } }
      ].compact),
      ui_button("Edit", href: edit_source_path(source), class: "wide-only")
    ])) %>

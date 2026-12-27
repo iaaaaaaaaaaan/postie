@@ -10,9 +10,10 @@ class Wire
 
   def self.sources
     counted = Event.where("events.source_id = sources.id").limit(COUNTED + 1).select("1")
+    connections = Connection.staying.where("connections.source_id = sources.id").select("count(*)")
 
-    Source.by_name.select("sources.*", "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
-      "(SELECT count(*) FROM connections WHERE connections.source_id = sources.id) AS connections_count")
+    Source.staying.by_name.select("sources.*", "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
+      "(#{connections.to_sql}) AS connections_count")
   end
 
   # The newest events of one source, as the wire has them.
@@ -22,9 +23,9 @@ class Wire
 
   # What a line needs of its event.
   def self.drawn(events)
-    deliveries = [ :last_attempt, :resent_by, :destination, connection: :destination ]
+    deliveries = [ :last_attempt, :resent_by, :destination, connection: %i[ source destination ] ]
 
-    events.described.includes(source: :working_connections, deliveries:).select(&:source)
+    events.described.includes(source: :staying_connections, deliveries:).select(&:source)
   end
 
   def initialize(source: nil, cause: nil, find: nil, range: nil, attention: nil, choose: nil, before: nil, limit: nil, newest: nil)
