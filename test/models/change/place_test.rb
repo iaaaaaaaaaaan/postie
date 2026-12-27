@@ -8,8 +8,7 @@ class Change::PlaceTest < ActiveSupport::TestCase
       "https://hooks.example.co.kr/in" => "example.co.kr",
       "https://hooks.us-east-1.amazonaws.com/123456789012/orders" => "amazonaws.com",
       "http://10.0.0.12:9000/events" => "10.0.0.12",
-      "http://[::1]:9000/events" => "::1",
-      "team@mail.example.com" => "example.com"
+      "http://[::1]:9000/events" => "::1"
     }.each { |address, place| assert_equal place, Change::Place.of(address), address }
   end
 
@@ -24,10 +23,7 @@ class Change::PlaceTest < ActiveSupport::TestCase
       "https://api.example.com/in;key=%s" => "example.com",
       "https://api.example.com/in?code=%s" => "example.com",
       "https://api.example.com/in?%s=1" => "example.com",
-      "https://api.example.com/in#%s" => "example.com",
-      "%s@example.com" => "example.com",
-      "add.task.%s@example.com" => "example.com",
-      "billing@%s.example.com" => "example.com"
+      "https://api.example.com/in#%s" => "example.com"
     }.each do |address, place|
       %w[ nhaattb kqwhbvxlrmzp 123456789012 7f3a9c1e5b8d2046 ABCD-EFGH-IJKL-MNOP correct-horse-battery-staple ].each do |key|
         assert_equal place, Change::Place.of(address.gsub("%s", key)), address
@@ -38,7 +34,7 @@ class Change::PlaceTest < ActiveSupport::TestCase
 
   test "what nobody registered, and what is no address, is no place" do
     [ "http://storage:9000/events", "https://orders.internal/in", "https://7f3a9c1e5b8d2046/", "https://123456789012/", "https://co.uk/",
-      "7f3a9c1e5b8d2046", "https://api example.com/in", "a@b@c", "a@", "@", "https://", "https://?a=b", "ftp:x", "://", "" ].each do |text|
+      "7f3a9c1e5b8d2046", "https://api example.com/in", "https://", "https://?a=b", "ftp:x", "://", "" ].each do |text|
       assert_nil Change::Place.of(text), text
       assert_equal Change::Side::TYPED, Change::Side.address(text)
     end

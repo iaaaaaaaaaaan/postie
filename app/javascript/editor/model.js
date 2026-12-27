@@ -41,31 +41,26 @@ const rulesOf = (step) => [ step, ...(step.cases || []) ].flatMap(({ rules }) =>
 
 export function normalize(flow, destination) {
   forSteps(flow, (step) => {
-    if (step.type === "send") for (const { name } of destination.fields) step.fields[name] = normText(step.fields[name])
+    if (step.type === "send") step.fields[destination.field] = normText(step.fields[destination.field])
   })
   return flow
 }
 
-// The flow as postie stores it: the same, without what only the editor keeps: the empty text parts, the empty titles, and the
-// value that a rule had before its check took none.
+// The flow as postie stores it: the same, without what only the editor keeps: the empty text parts, and the value that a rule had
+// before its check took none.
 export function compact(flow) {
   const copy = JSON.parse(JSON.stringify(flow))
   const strip = (parts) => parts.filter((part) => part.t !== "text" || part.text !== "").map((part) => (part.t === "each" ? { ...part, parts: strip(part.parts) } : part))
   forSteps(copy, (step) => {
     for (const rule of rulesOf(step)) delete rule.was
-    if (step.type !== "send") return
-    for (const name of Object.keys(step.fields)) {
-      step.fields[name] = strip(step.fields[name])
-      if (!step.fields[name].length && Object.keys(step.fields).length > 1) delete step.fields[name]
-    }
+    for (const name of Object.keys(step.fields || {})) step.fields[name] = strip(step.fields[name])
   })
   return copy
 }
 
-// The same flow for another destination: each Send keeps its text, in the new one's main field, without
-// the formats and the mentions that the new one lacks. The subject of a mail goes over the text, since no other kind has a
-// place for it. `lost` are the names of the mentions that it had to leave out, such as @here. A program reads all items of a
-// list, where a message counts those over its limit.
+// The same flow for another destination: each Send keeps its text, in the field of the new one, without the formats and the
+// mentions that the new one lacks. `lost` are the names of the mentions that it had to leave out, such as @here. A program
+// reads all items of a list, where a message counts those over its limit.
 export function convert(flow, from, to) {
   const lost = new Set()
   const keeps = ({ t, token }) => {
@@ -77,11 +72,7 @@ export function convert(flow, from, to) {
   const parts = (list) => normText(without(list, (part) => !keeps(part))
     .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, most: to.forProgram ? undefined : part.most, list: value(part.list), parts: parts(part.parts) } : part)))
   forSteps(flow, (step) => {
-    if (step.type === "send") {
-      const heading = parts(step.fields[from.heading] || []), main = parts(step.fields[from.main])
-      const over = heading.some((part) => part.t !== "text" || part.text.trim())
-      step.fields = { ...Object.fromEntries(to.fields.map(({ name }) => [ name, normText([]) ])), [to.main]: over ? normText([ ...heading, { t: "text", text: "\n" }, ...main ]) : main }
-    }
+    if (step.type === "send") step.fields = { [to.field]: parts(step.fields[from.field]) }
     for (const rule of rulesOf(step)) rule.value = value(rule.value)
   })
   return { flow, lost: [ ...lost ] }

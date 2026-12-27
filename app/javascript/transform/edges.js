@@ -2,10 +2,11 @@
 //
 // A source is chosen per event by `match`. It names events in the editor (`describe`), where their kind says too
 // little, and gives hints, which are the first message of a new connection and the fields to suggest cases on.
-// A destination names the Send fields, adds formats (link, local time) and whom a message can call (`tokens` such
+// A destination names the `field` of a Send, adds formats (link, local time) and whom a message can call (`tokens` such
 // as @here, and `ids`), writes the values of an event into a text (`fill`), turns an output into the payload it posts
-// (`finalize`), and says how the editor talks about it (`words`) and shows it (`frame`). With `forProgram`, no person
-// reads it, so a For each gets no limit there. Its name here is the kind of its Ruby class, which sends the payload.
+// (`finalize`), and says how the editor talks about it (`words`). With `forProgram`, no person reads it, so the editor
+// shows the request itself, and a For each gets no limit there. Its name here is the kind of its Ruby class, which sends
+// the payload.
 // Like core.js, this is a classic script that the browser and the server run as it is.
 (function (root) {
   "use strict"
@@ -53,35 +54,30 @@
 
   const shortPath = (path) => segments(path).filter((key, i) => !(i === 0 && (key === "body" || key === "headers"))).join(".") || "the item"
 
-  // What every kind that takes a message offers for a value, so a flow that moves between them loses none.
+  // What every chat offers for a value, so a flow that moves between them loses none.
   // `offer` is what the editor suggests for a value, from its type and the URLs near it.
-  function formats(title, { localTime }) {
-    return {
-      localTime: {
-        title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
-        label: () => (localTime ? "Reader's local time" : `Time in UTC, since ${title} has no local time`),
-        offer: ({ date }) => localTime && date && { title: "Each reader's local time" },
-        run: (v, f, ctx) => ctx.helpers.date(v)
-      },
-      link: {
-        title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
-        label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
-        offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
-        run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
-      }
+  const FORMATS = {
+    localTime: {
+      title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
+      label: () => "Reader's local time",
+      offer: ({ date }) => date && { title: "Each reader's local time" },
+      run: (v, f, ctx) => ctx.helpers.date(v)
+    },
+    link: {
+      title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
+      label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
+      offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
+      run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
     }
   }
 
-  // What the editor says about a kind that takes a message.
+  // What the editor says about a chat.
   const wordsOf = (title) => ({
     gets: `the message ${title} would get`, becomes: `postie would post this to ${title}.`, send: "Post a message, which ends the run.",
     part: "message", preview: `${title} preview`
   })
-  const TEXT = { name: "text", label: "Text", required: true }
   const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",")
   const limitOf = ({ title, most }) => `${title} takes at most ${grouped(most)} characters`
-
-  const tooLong = (limit) => ({ error: `The message is too long. ${limitOf(limit)}, and First characters shortens a long value.` })
 
   // What goes out of a chat message whose `size` is over the limit: its start, and in `cut` why. Or an error, where whom
   // it mentions leave no room for that. `message` makes the payload of pieces, with the size that counts.
@@ -92,7 +88,7 @@
       done = message(RichText.beginning(pieces, most, (some) => message(some).size))
       if (done.size <= limit.most) return { ...done, cut: `${limitOf(limit)}, so the end is cut. The whole message has ${whole}.` }
     }
-    return tooLong(limit)
+    return { error: `The message is too long. ${limitOf(limit)}, and First characters shortens a long value.` }
   }
 
   // Slack's helpers write Slack markup inside a marker that carries this run's nonce. finalize escapes
@@ -143,9 +139,8 @@
   const slack = {
     title: "Slack",
     words: wordsOf("Slack"),
-    frame: "chat",
-    fields: [ TEXT ],
-    fns: formats("Slack", { localTime: true }),
+    field: "text",
+    fns: FORMATS,
     tokens: {
       here: { label: "@here", hint: "Notifies everyone active in the channel" },
       channel: { label: "@channel", hint: "Notifies everyone in the channel" }
@@ -203,30 +198,7 @@
     }
   }
 
-  // ---------- Discord and mail ----------
-
-  // A kind whose `body` makes the payload of the pieces of its text (rich_text.js), and says the size that counts
-  // against `most`. A `heading` is one line over the text, where typed styles say nothing.
-  function messenger({ title, body, most, frame = "chat", localTime = false, ids, heading, ...kind }) {
-    const fields = [ heading, TEXT ].filter(Boolean), limit = { title, most }
-    const message = (pieces, head) => ({ shown: head ? [ { t: "text", text: `${head}\n`, bold: true }, ...pieces ] : pieces, ...body(pieces, head) })
-    return {
-      title, fields, heading: heading && heading.name, words: wordsOf(title), frame, tokens: {}, ids,
-      fns: formats(title, { localTime }),
-      helpers: RichText.helpers,
-      fill: (parts, helpers) => ({ parts, write: helpers.text }),
-      read: (markup) => [ JSON.parse(markup) ],
-      finalize(output, nonce) {
-        const { pieces, whole } = RichText.parse(output.text, nonce, most)
-        if (RichText.visible(pieces).trim() === "") return { error: `${title} needs text, and the text is empty.` }
-        const head = heading && RichText.visible(RichText.parse(output[heading.name], nonce).pieces).replace(/\s+/g, " ").trim()
-        const done = whole ? message(pieces, head) : { size: Infinity }
-        if (done.size <= most) return done
-        return frame === "chat" ? shortened(pieces, message, limit, done.size) : tooLong(limit)
-      },
-      ...kind
-    }
-  }
+  // ---------- Discord ----------
 
   // A backslash before every character that Discord could read. A line that starts like a heading, a quote or a list starts
   // with something else, and a link after a ! would be an image.
@@ -252,31 +224,35 @@
     code: (string) => (/[`\n]/.test(string) ? null : `\`${string}\``),
     bold: [ "**" ], italic: [ "*" ], strike: [ "~~" ]
   }
-  const discord = messenger({
-    title: "Discord", localTime: true, most: 2000,
+  const DISCORD_LIMIT = { title: "Discord", most: 2000 }
+  function discordMessage(pieces) {
+    // Four spaces or a tab at the start of a line are code too, so those are spaces of another kind.
+    const content = RichText.write(pieces, DISCORD).replace(/(^|\n)( *\t[ \t]*| {4,})/g, (match, start, space) => start + "\u00a0".repeat(space.length))
+    const users = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ].slice(0, 100)
+    return { shown: pieces, payload: { content, allowed_mentions: users.length ? { users } : { parse: [] } }, size: content.length }
+  }
+
+  const discord = {
+    title: "Discord",
+    words: wordsOf("Discord"),
+    field: "text",
+    fns: FORMATS,
+    tokens: {},
     ids: {
       name: "Discord user ID", form: /^\d{15,20}$/, like: "80351110224678912", rule: "It is 15 to 20 digits", whose: "A person",
       where: "In Discord, turn on Developer Mode in your settings. Then right-click their name and select Copy User ID."
     },
-    body(pieces) {
-      // Four spaces or a tab at the start of a line are code too, so those are spaces of another kind.
-      const content = RichText.write(pieces, DISCORD).replace(/(^|\n)( *\t[ \t]*| {4,})/g, (match, start, space) => start + "\u00a0".repeat(space.length))
-      const users = [ ...new Set(pieces.filter((piece) => piece.t === "mention").map((piece) => piece.id)) ].slice(0, 100)
-      return { payload: { content, allowed_mentions: users.length ? { users } : { parse: [] } }, size: content.length }
-    }
-  })
+    helpers: RichText.helpers,
+    fill: (parts, helpers) => ({ parts, write: helpers.text }),
+    read: (markup) => [ JSON.parse(markup) ],
 
-  // Mail is plain text, so nothing in it is ever markup.
-  const SUBJECT = 200 // characters
-  const mail = messenger({
-    title: "Mail", frame: "mail", most: MOST,
-    words: { ...wordsOf("Mail"), gets: "the mail that goes out", becomes: "postie would send this mail.", send: "Send a mail, which ends the run.", part: "mail" },
-    heading: { name: "subject", label: "Subject", hint: "Without a subject, the first line of the text is the subject." },
-    body(pieces, typed) {
-      const string = RichText.plain(pieces), subject = [ ...(typed || RichText.visible(pieces).trim().split("\n", 1)[0].replace(/\s+/g, " ")) ]
-      return { payload: { subject: subject.length > SUBJECT ? `${subject.slice(0, SUBJECT - 1).join("")}…` : subject.join(""), text: string }, size: string.length }
+    finalize(output, nonce) {
+      const { pieces, whole } = RichText.parse(output.text, nonce, DISCORD_LIMIT.most)
+      if (RichText.visible(pieces).trim() === "") return { error: "Discord needs text, and the text is empty." }
+      const done = whole ? discordMessage(pieces) : { size: Infinity }
+      return done.size > DISCORD_LIMIT.most ? shortened(pieces, discordMessage, DISCORD_LIMIT, done.size) : done
     }
-  })
+  }
 
   // ---------- any endpoint ----------
 
@@ -335,8 +311,7 @@
       gets: "the request the endpoint would get", becomes: "This event becomes the request below.", send: "Send a request, which ends the run.",
       part: "body", preview: "Request"
     },
-    frame: "request",
-    fields: [ { name: "body", required: true } ],
+    field: "body",
     fns: {},
     tokens: {},
     helpers: () => ({}),
@@ -350,10 +325,9 @@
     finalize: ({ body }) => (body.trim() === "" ? { error: "The body is empty." } : { payload: { body } })
   }
 
-  const destinations = { slack, discord, mail, http }
+  const destinations = { slack, discord, http }
   for (const [ name, d ] of Object.entries(destinations)) {
     d.name = name
-    d.main = d.fields.find((f) => f.required).name
     // How the editor shows a token, which is a word such as here or an ID. Or null, when it calls nobody here.
     d.call = (token) => (Object.hasOwn(d.tokens, token) ? d.tokens[token] : d.ids && d.ids.form.test(token) ? { label: `@${token}`, hint: d.ids.name } : null)
   }
@@ -368,7 +342,7 @@
       if (name && values[name[1]]) parts.push({ t: "value", value: JSON.parse(JSON.stringify(values[name[1]])) })
       else if (piece) parts.push({ t: "text", text: piece })
     }
-    const send = { id: kinds ? "s2" : "s1", type: "send", fields: { [destinations[destination].main]: parts } }
+    const send = { id: kinds ? "s2" : "s1", type: "send", fields: { [destinations[destination].field]: parts } }
     return { steps: [ ...(kinds ? [ { id: "s1", type: "filter", match: "all", rules: [ { value: pill("event.kind"), op: "is one of", right: [ ...kinds ] } ] } ] : []), send ] }
   }
 
@@ -376,7 +350,7 @@
 
   function edge(name, nonce) {
     const d = destinations[name], helpers = d.helpers(nonce)
-    return { name, title: d.title, fields: d.fields, fns: d.fns, call: d.call, helpers, fill: (parts) => d.fill(parts, helpers) }
+    return { name, title: d.title, field: d.field, fns: d.fns, call: d.call, helpers, fill: (parts) => d.fill(parts, helpers) }
   }
 
   const validate = (name, flow) => coreValidate(flow, edge(name, ""))

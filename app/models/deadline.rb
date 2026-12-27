@@ -1,5 +1,5 @@
-# How long postie waits for someone else, for everything together. A timeout of Net::HTTP or Net::SMTP is for one wait and
-# starts again with each byte, so an answer that comes a byte at a time never meets it.
+# How long postie waits for someone else, for everything together. A timeout of Net::HTTP is for one wait and starts again with
+# each byte, so an answer that comes a byte at a time never meets it.
 module Deadline
   LIMIT = 30.seconds
 

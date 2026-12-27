@@ -127,12 +127,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".wire-idle", { count: 0 }, "the guide says it"
 
     destination = Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a")
-    without_mail { get root_path }
+    get root_path
     assert_select ".beacon a.button-primary[href=?]", new_connection_path(source_id: event.source_id, destination_id: destination), "deploys"
-    assert_select ".beacon a", text: "Mail", count: 0
 
     destination.delete_later
-    without_mail { get root_path }
+    get root_path
     assert_select ".beacon a", text: "deploys", count: 0
   end
 
@@ -665,7 +664,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "an answer that starts with its own code says it once" do
     delivery = receive_event(@github, { connect(@github) => :failed }).deliveries.sole
     {
-      "451 4.7.1 Come back later" => "451 4.7.1 Come back later", "451-4.7.1 Come back later" => "451 4.7.1 Come back later", "404 page not found\n" => "404 page not found",
+      "404 page not found\n" => "404 page not found",
       "400: bad thing" => "400 bad thing", "400, bad thing" => "400 bad thing", "400 - bad thing" => "400 bad thing", "410" => "410", "410:" => "410", "4100 is no channel" => "410 4100 is no channel",
       "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found",
       "400:bad" => "400 bad", "404-not-found" => "404 not-found", "400,missing channel" => "400 missing channel"

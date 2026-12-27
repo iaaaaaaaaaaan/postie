@@ -1,9 +1,9 @@
-# Where an address leads, as far as everybody can look it up: the domain that somebody registered, or an IP address.
-# Services put a key in any other part of it, also in front of the domain and before the @, and nothing tells that key from
-# a name. So two addresses that differ only there are one place, and a host that nobody registered is none.
+# Where a URL leads, as far as everybody can look it up: the domain that somebody registered, or an IP address.
+# Services put a key in any other part of it, also in front of the domain, and nothing tells that key from a name. So two URLs
+# that differ only there are one place, and a host that nobody registered is none.
 module Change::Place
-  def self.of(address)
-    host = address.include?("://") ? URI(address).hostname : address.rpartition("@").last
+  def self.of(url)
+    host = URI(url).hostname.to_s
 
     IPAddr.new(host).to_s
   rescue IPAddr::Error

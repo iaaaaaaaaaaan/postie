@@ -1,18 +1,18 @@
 require "test_helper"
 
 class MailLoggingTest < ActionDispatch::IntegrationTest
-  test "a mail is delivered, and neither its text nor its address is in the log" do
+  test "an invitation is delivered, and neither its link nor its address is in the log of production" do
     sign_in_as users(:one)
 
-    log = capture_log { post destinations_path, params: { kind: "mail", destination: { name: "team", address: "private-channel@example.com" } } }
-    assert_redirected_to new_connection_path(destination_id: Destination.find_by!(name: "team"))
-    Connection.create!(source: sources(:github), destination: Destination.find_by!(name: "team"), transform: sending("a private note"))
-    post hook_path(sources(:github).token), params: +"{}"
+    log = capture_log do
+      Rails.logger.with(level: Logger::INFO) do
+        without_sso { perform_enqueued_jobs { post users_path, params: { user: { email_address: "private@example.com" } } } }
+      end
+    end
 
-    log << capture_log { assert_emails(1) { perform_enqueued_jobs } }
-
-    assert_equal "delivered", Delivery.sole.status
-    assert_equal [ "a private note", "a private note" ], ActionMailer::Base.deliveries.last.then { [ it.subject, it.body.decoded ] }
-    assert_no_match(/private/, log)
+    mail = ActionMailer::Base.deliveries.sole
+    assert_equal [ "private@example.com" ], mail.to
+    assert_match(/Performed MailDeliveryJob/, log)
+    assert_no_match(/private|#{Regexp.escape(mail.text_part.decoded[%r{/passwords/\S+}])}/, log)
   end
 end

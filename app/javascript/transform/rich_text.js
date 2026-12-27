@@ -116,7 +116,7 @@
 
   // The pieces of a text, and whether they are the `whole` of it. Of one with more than MOST characters, a kind that takes
   // `most` gets only the start.
-  function parse(value, nonce, most = MOST) {
+  function parse(value, nonce, most) {
     const all = split(text(value), nonce), start = startOf(all, 2 * most), parts = start || all
     const atoms = parts.filter((part) => typeof part !== "string")
     const string = parts.map((part) => (typeof part === "string" ? part : ATOM)).join("")
@@ -236,9 +236,8 @@
     return level(pieces, [ "bold", "italic", "strike" ].filter((style) => pieces.some((piece) => piece[style])))
   }
 
-  // As a reader sees the pieces, and as a text that has no markup says them.
+  // As a reader sees the pieces.
   const visible = (pieces) => pieces.map((piece) => piece.text).join("")
-  const plain = (pieces) => pieces.map((piece) => (piece.t === "link" && piece.text !== piece.href ? `${piece.text} (${piece.href})` : piece.text)).join("")
 
-  root.PostieRichText = { MOST, helpers, parse, beginning, write, visible, plain, utc }
+  root.PostieRichText = { MOST, helpers, parse, beginning, write, visible, utc }
 })(globalThis)

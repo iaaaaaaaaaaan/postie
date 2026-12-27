@@ -1,7 +1,5 @@
 # Any URL that takes a request. Each request is signed, so the endpoint can tell postie's from anyone else's.
 class Destination::Http < Destination
-  include OverHttp
-
   SIGN_INS = { "none" => "No sign-in", "bearer" => "Bearer token", "basic" => "User and password", "header" => "A header of its own" }
   HEADER_NAME = /\A[a-z0-9-]{1,64}\z/i
   OWN_HEADERS = /\A(webhook-(id|timestamp|signature)|x-postie-.*|host|connection|content-length|content-type|transfer-encoding|user-agent)\z/i

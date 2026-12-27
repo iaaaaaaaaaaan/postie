@@ -33,8 +33,8 @@ module Destination::Line
   LATE = 5.seconds
 
   # More than two tries take, each within Deadline::LIMIT. After it, the line goes on without the job that took the turn.
-  # That job can still be there, with two slow tries while the destination is down, or with a mail, which has no such
-  # limit. A delivery on its way keeps its lock, so none goes twice.
+  # That job can still be there, with two slow tries while the destination is down. A delivery on its way keeps its lock, so
+  # none goes twice.
   TURN = Deadline::LIMIT * 2
 
   # How early a turn may be. A sleep can end a little early, and a turn that no job takes stops the line.

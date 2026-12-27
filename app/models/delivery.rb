@@ -137,8 +137,8 @@ class Delivery < ApplicationRecord
       outcome, sent_at = send_out(sent)
       keep outcome
       [ outcome, sent_at ]
-    rescue Destination::Unsendable => error
-      fail_for error.is_a?(Destination::Unready) ? :setup : :message, error.message
+    rescue Destination::Unready => error
+      fail_for :setup, error.message
     end
 
     # The request itself, which it keeps as a try. Gives the outcome and when it went out.

@@ -427,7 +427,7 @@
       min-inline-size: 0;
     }
 
-    .flow-stacked + .flow-send-field > .flow-text {
+    .flow-send-field > .input.flow-text {
       flex-basis: 100%;
     }
   }
@@ -742,29 +742,18 @@
     gap: var(--gap-item);
   }
 
-  /* A text and its tools go to the next line together. A text with one tool has 224px at least. */
+  /* A text and its tools go to the next line together. Three tools leave the text the 212px of .flow-text. */
   .flow-send-field {
     display: flex;
-    flex: 1 1 calc(var(--space-224) + var(--gap-item) + var(--control-sm));
+    flex: 1 1 var(--space-320);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-item);
     min-inline-size: 0;
-
-    /* The only text of a step has three tools, which leave it the 212px of .flow-text. */
-    .flow-stacked + & {
-      flex-basis: var(--space-320);
-    }
   }
 
   .flow-send-label {
     display: grid;
-  }
-
-  .flow-field-label {
-    flex: none;
-    min-inline-size: var(--space-56);
-    font-weight: 600;
   }
 
   .editor-history {
@@ -1024,10 +1013,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-item);
-  }
-
-  .output-subject {
-    font-weight: 600;
   }
 
   .output-warnings {

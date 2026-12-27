@@ -18,16 +18,14 @@ class TestDelivery
     in Transform::Skipped then Result.new(status: "skip", title: "Nothing sent", text: "The transform skipped this event, so nothing went to #{@destination.name}.")
     in Transform::Failed(message:) then Result.new(status: "error", title: "The test failed", text: message)
     end
-  rescue Destination::Unsendable => error
+  rescue Destination::Unready => error
     Result.new(status: "error", title: "The test failed", text: error.message)
-  rescue Timeout::Error
-    Result.new(status: "error", title: "The test failed", text: "#{@destination.who.upcase_first} did not answer in time.")
   end
 
   private
     def post(payload)
       message = Destination::Message.new(id: "postie-test-#{SecureRandom.hex(8)}", payload:, event: @event)
-      outcome = send_out(message)
+      outcome = @destination.deliver(message)
       exchange = outcome.exchange
       answer = exchange.response_body.presence&.truncate(500)
 
@@ -38,11 +36,5 @@ class TestDelivery
       else
         Result.new(status: "error", title: "The test was refused", text: @destination.explain(exchange.response_code, exchange.response_body), answer:)
       end
-    end
-
-    # A delivery by mail waits for the server as long as Net::SMTP does, since a server can take a mail after postie has
-    # left, and the next try would send it again. Here a person waits.
-    def send_out(message)
-      @destination.is_a?(Destination::Mail) ? Deadline.enforce { @destination.deliver(message) } : @destination.deliver(message)
     end
 end
