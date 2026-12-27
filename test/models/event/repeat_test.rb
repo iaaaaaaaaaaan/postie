@@ -18,6 +18,7 @@ class Event::RepeatTest < ActiveSupport::TestCase
     assert_not original.repeat?
     assert_equal [ original.id ] * 2, repeats.map(&:repeat_of_id)
     assert_equal repeats, Event.held_back.order(:id)
+    assert_equal 0, repeats.first.send_late
     assert_empty repeats.flat_map(&:deliveries)
   end
 

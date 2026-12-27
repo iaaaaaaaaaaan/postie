@@ -53,6 +53,14 @@ class EventTest < ActiveSupport::TestCase
     assert_equal({ "ref" => "refs/heads/main", "n" => nil }, JSON.parse(event.envelope.to_json)["body"])
   end
 
+  test "the envelope as JSON is the same, without a parse of the body" do
+    event = sources(:github).events.create!(headers: { "Accept" => "*/*" }, body: '{"n":1.0}')
+    json = nil
+
+    assert_equal 0, parses_of(event.body) { json = event.envelope_json }
+    assert_equal event.envelope.to_json, json
+  end
+
   test "the envelope calls an event that says nothing a new one, so that a message does too" do
     assert_equal "New event", sources(:github).events.create!(headers: {}, body: "{}").envelope.dig(:event, :what)
   end

@@ -7,7 +7,7 @@ class JsonBodyTest < ActiveSupport::TestCase
   PIECES = [ "\\u", "\\ud801", "\\uD999", "\\uDC00", "\\u0037", "\\u00", "\\\\", "\\\"", "\\", "\"", "\\n", "[", "]", "{", "}", ",", ":",
     "-", ".", "e", "E+", "0", " ", "\n", "é", "x", "ab" ].freeze
   RUNS = [ 1, 3, 4, 5, 999, 1_000, 1_001, 1_002, 1_005, 2_003 ].freeze
-  FORM = Webhook::Reading::FORM
+  FORM = Webhook::Reader::FORM
 
   EXCESS = {
     invalid: nil,

@@ -29,8 +29,33 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ "issues · opened", "payload", '{"action":"opened"}', body ], event.values_at(:name, :read_as, :body, :raw_body)
   end
 
+  {
+    "JSON" => [ "{}", "application/json", Event ],
+    "JSON as a text" => [ "{}", "text/plain", Event ],
+    "nothing" => [ "", "application/json", Source::Intake::Refusal ]
+  }.each do |name, (body, content_type, outcome)|
+    test "10 MB of spaces before #{name} take no regular expression, which would take much memory" do
+      timeout, Regexp.timeout = Regexp.timeout, 0.05
+
+      webhook = Webhook.new(headers: { "content-type" => content_type }, body: " " * 10_000_000 + body)
+      assert_instance_of outcome, @source.receive(webhook)
+    ensure
+      Regexp.timeout = timeout
+    end
+  end
+
+  test "a webhook is not refused over the setup of its source" do
+    @source.update_columns(kind: nil, name: "")
+
+    event = @source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
+
+    assert_instance_of Event, event
+    assert_equal "github", @source.reload.kind
+  end
+
   test "the webhook lets go of the payload of its body before the event is stored, so a later field parses it again" do
     webhook = Webhook.new(headers: { "x-github-event" => "issues" }, body: '{"action":"opened"}')
+    webhook.define_singleton_method(:forget_payload) { Event.none? ? super() : raise("The event is stored.") }
 
     assert_equal 1, parses_of(webhook.body) { @source.receive(webhook) }
     assert_equal 1, parses_of(webhook.body) { assert_equal "opened", webhook.fields["action"] }

@@ -1,8 +1,9 @@
-# An event in a few words: what its sender calls it, or else its first two values, and one more value to tell it
-# from its neighbors, which is a title when it has one.
+# An event in a few words: what happened, and one detail that tells it from its neighbors.
 class Event::Summary
   UNTELLING = %r{\Ahttps?:|\A\h{20,}\z|\A\d{4}-\d\d-\d\dT}i
-  LONGEST = 40 # characters of the detail. A longer text says little, unless it is a title, which is cut.
+  LONGEST_TITLE = 80
+  LONGEST_DETAIL = 40
+  MOST_VALUES = 12
 
   def initialize(name, body)
     @name = name
@@ -10,46 +11,64 @@ class Event::Summary
   end
 
   def title
-    @title ||= @name&.truncate(80) || type || text || first_values || "event"
+    @title ||= @name&.truncate(LONGEST_TITLE) || type || text || first_values || "event"
   end
 
   def detail
-    return unless @body.is_a?(Hash)
-
-    # The name says what happened, and sometimes better than the action, which calls a failed workflow completed.
-    parts = [ @body.except("action"), *@body.values.first(12).grep(Hash) ]
-    title_in(parts) || parts.lazy.flat_map { short_texts(it) }.find { telling?(it) }
+    if @body.is_a?(Hash)
+      titled_detail || short_detail
+    end
   end
 
   private
     def type
-      @body["type"].truncate(80) if @body.is_a?(Hash) && @body["type"].is_a?(String) && @body["type"].present?
+      type = @body["type"] if @body.is_a?(Hash)
+      type.truncate(LONGEST_TITLE) if type.is_a?(String) && type.present?
     end
 
     def text
-      @body.truncate(80) if @body.is_a?(String) && @body.present?
+      @body.truncate(LONGEST_TITLE) if @body.is_a?(String) && @body.present?
     end
 
     def first_values
-      values = enum_for(:each_value, @body).first(2) unless @body.nil?
-      values&.map { |path, value| [ path&.truncate(40), value.to_s.truncate(18) ].compact_blank.join(" ") }&.join(" · ").presence
+      unless @body.nil?
+        values = enum_for(:each_value, @body).first(2)
+        values.map { |path, value| in_words(path, value) }.join(" · ").presence
+      end
     end
 
     def each_value(value, path = nil, &)
       case value
-      when Hash then value.each { |key, inner| each_value(inner, [ path, key ].compact.join("."), &) }
-      when Array then value.each_with_index { |inner, index| each_value(inner, [ path, index ].compact.join("."), &) }
-      else yield path, value.nil? ? "null" : value
+      when Hash
+        value.each { |key, inner| each_value(inner, [ path, key ].compact.join("."), &) }
+      when Array
+        value.each_with_index { |inner, index| each_value(inner, [ path, index ].compact.join("."), &) }
+      else
+        yield path, value.nil? ? "null" : value
       end
     end
 
-    def title_in(parts)
-      parts.map { it["title"] }.grep(String).find { telling?(it) }&.truncate(LONGEST)
+    def in_words(path, value)
+      [ path&.truncate(40), value.to_s.truncate(18) ].compact_blank.join(" ")
     end
 
-    # Without the node_id that GitHub gives each thing, which no person knows it by.
+    def titled_detail
+      titles = parts.map { |part| part["title"] }.grep(String)
+      titles.find { |title| telling?(title) }&.truncate(LONGEST_DETAIL)
+    end
+
+    def short_detail
+      parts.lazy.flat_map { |part| short_texts(part) }.find { |text| telling?(text) }
+    end
+
+    # GitHub calls a workflow that failed completed, so the name of an event says more than its action.
+    def parts
+      [ @body.except("action"), *@body.values.first(MOST_VALUES).grep(Hash) ]
+    end
+
     def short_texts(part)
-      part.reject { |key, _| key.end_with?("node_id") }.values.first(12).grep(String).select { it.size <= LONGEST }
+      values = part.reject { |key, _| key.end_with?("node_id") }.values.first(MOST_VALUES)
+      values.grep(String).select { |text| text.size <= LONGEST_DETAIL }
     end
 
     def telling?(text)

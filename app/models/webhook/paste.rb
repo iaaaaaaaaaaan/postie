@@ -1,6 +1,5 @@
-# What a person pastes to make an event: the JSON body of a webhook.
 class Webhook::Paste
-  # As much as a form can bring, even when each character of it takes six bytes there. See BodyLimit.
+  # A form can bring no more, as each character can take six bytes there. See BodyLimit.
   MAX_SIZE = 64.kilobytes
   TOO_LARGE = "The paste is larger than #{MAX_SIZE / 1.kilobyte} KB. A larger body has to come to the URL."
 
@@ -9,28 +8,30 @@ class Webhook::Paste
   end
 
   def initialize(text)
-    # A form sends each line break as two characters.
     @text = text.to_s.delete_prefix("\uFEFF").gsub("\r\n", "\n").strip
+    @reading = Webhook::Reading.new("json", @text)
   end
 
-  # A Webhook as the sender would send it, or a Webhook::Unreadable with the reason why there is none.
   def read
     if @text.empty?
-      unreadable "Paste a JSON body first."
+      Webhook::Unreadable.new(422, "Paste a JSON body first.")
     elsif @text.bytesize > MAX_SIZE
-      unreadable TOO_LARGE, status: 413
-    elsif (reading = Webhook::Reading.new("json", @text)).json?
-      Webhook.new(body: @text, headers: { "content-type" => "application/json", "content-length" => @text.bytesize.to_s })
-    elsif @text.match?(/\A[\[{"]/)
-      unreadable reading.excess || "That is not JSON: #{parse_error}."
+      Webhook::Unreadable.new(413, TOO_LARGE)
+    elsif @reading.json?
+      webhook
+    elsif @reading.like_json?
+      Webhook::Unreadable.new(422, @reading.excess || "That is not JSON: #{parse_error}.")
     else
-      unreadable "That is not JSON."
+      Webhook::Unreadable.new(422, "That is not JSON.")
     end
   end
 
   private
-    def unreadable(reason, status: 422)
-      Webhook::Unreadable.new(status, reason)
+    def webhook
+      Webhook.new(
+        body: @text,
+        headers: { "content-type" => "application/json", "content-length" => @text.bytesize.to_s }
+      )
     end
 
     def parse_error
