@@ -8,7 +8,7 @@ class Events::ReleasesController < ApplicationController
       about = helpers.dom_id(event, (:deliveries if sent > 1))
       notice = "Sent event #{event.id} to #{helpers.pluralize sent, "connection"}."
       redirect_back_or_to event, status: :see_other, notice:, about:
-    elsif event.deliveries.exists?
+    elsif event.deliveries.staying.exists?
       redirect_back_or_to event, status: :see_other, alert: "postie sent this event already."
     else
       alert = "#{event.source.name} has no connection that can send it."

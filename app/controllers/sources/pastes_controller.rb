@@ -1,8 +1,6 @@
 class Sources::PastesController < ApplicationController
-  include DeletionKnown
-
   def create
-    @source = Source.find(params[:source_id])
+    @source = Source.staying.find(params[:source_id])
     @text = pasted_text
 
     case @source.paste(@text, by: Current.user)
@@ -24,7 +22,4 @@ class Sources::PastesController < ApplicationController
 
       params.expect(paste: [ :text ])[:text]
     end
-
-    # A page can still wait for a source that is deleted elsewhere.
-    def place_in_log = "source:#{params[:source_id]}"
 end

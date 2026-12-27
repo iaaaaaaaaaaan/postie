@@ -1,14 +1,12 @@
 class ConnectionsController < ApplicationController
-  include DraftScoped, DeletionKnown
+  include DraftScoped
 
   def index
-    @connections = Connection.by_name
-    @deletions = Change.deletions_of(@connections)
+    @connections = Connection.staying.by_name
     @backlogs = Delivery.pending.group(:connection_id).count
   end
 
   def new
-    flash.now[:alert] = going_words if going_words
   end
 
   def create
@@ -44,9 +42,10 @@ class ConnectionsController < ApplicationController
   end
 
   def destroy
-    connection = Connection.working.find(params[:id])
-    deletion = connection.delete_later
-    redirect_to connections_path, status: :see_other, notice: "Deleting #{connection.name}.", about: nil, undo: deletion.id
+    connection = Connection.staying.find(params[:id])
+    connection.delete_later
+    redirect_to connections_path, status: :see_other, undo: connection.deletion.id,
+      notice: "Deleted #{connection.name}.", about: nil
   end
 
   private
@@ -78,11 +77,4 @@ class ConnectionsController < ApplicationController
 
     # The wire goes on with a first run once there is a connection.
     def first_run? = FirstRun.new.step.in?(%i[ event message ])
-
-    # An old link can name an end that is about to go, and the form has the others only.
-    def going_words
-      @going_words ||= [ Source.find_by(id: params[:source_id]), Destination.find_by(id: params[:destination_id]) ].compact.select(&:going?).map(&:name).presence&.then do |names|
-        "#{names.to_sentence} #{names.many? ? "are" : "is"} about to be deleted, so nothing new connects to #{names.many? ? "them" : "it"}."
-      end
-    end
 end

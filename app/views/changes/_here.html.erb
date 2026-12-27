@@ -1,6 +1,0 @@
-<%# On the page of one thing: that it is about to go. It is a frame, so it keeps itself true and leaves alone what a person types there. -%>
-<%# locals: (thing:) -%>
-<% going = Change.deletions_of([ thing ])[thing] %>
-<%= turbo_frame_tag "newest-change", class: "newest-change", target: "_top", refresh: :morph do %>
-  <%= render "changes/going", change: going if going %>
-<% end %>

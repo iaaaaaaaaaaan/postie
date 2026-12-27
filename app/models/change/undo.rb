@@ -7,12 +7,18 @@ class Change::Undo
 
   # Why this person cannot take it back now, in words, or nil.
   def obstacle(subject = change.subject)
-    if change.undone_by then "It is undone already."
-    elsif change.undoes_id then "Make the change again instead."
-    elsif subject.nil? then change.deleted? ? no_undo("deleted") : "#{change.subject_name} is deleted."
-    elsif change.over? then "The time to take it back is over."
-    elsif change.created? then no_undo("created")
-    elsif change.updated? then not_kept || not_possible(subject) || moved_on(subject) || subject.refusal_for(person, values)
+    if change.undone_by
+      "It is undone already."
+    elsif change.undoes_id
+      "Make the change again instead."
+    elsif change.deleted?
+      too_late(subject)
+    elsif !subject&.staying?
+      "#{change.subject_name} is deleted."
+    elsif change.created?
+      no_undo("created")
+    elsif change.updated?
+      not_kept || not_possible(subject) || moved_on(subject) || subject.refusal_for(person, values)
     end
   end
 
@@ -36,6 +42,10 @@ class Change::Undo
 
     def aspects = change.aspects
     def no_undo(name) = change.phrase(:no_undo, name)
+
+    def too_late(subject)
+      "It is too late. #{change.subject_name} is deleted." if subject.nil? || subject.due?
+    end
 
     # A secret that came with the change goes with the rest, by the rules of the thing itself.
     def values
@@ -85,10 +95,9 @@ class Change::Undo
       words_of(invalid.record.errors)
     end
 
-    # It is still there, and nothing of it is gone.
+    # It is still there, and nothing of it is gone. No rule of today stops that.
     def keep(subject)
-      change.update!(deletes_at: nil)
-      change.tell_the_wire
+      subject.update_attribute :deletes_at, nil
       Change.record(subject, "kept", [])
       nil
     end

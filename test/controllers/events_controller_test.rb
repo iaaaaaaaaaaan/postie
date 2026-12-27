@@ -456,10 +456,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".list-item", /Not sent\s+Not connected\s+Nothing takes the events of github yet\./
     assert_select ".list-item a[href=?]", new_connection_path(source_id: @source), "Send it somewhere"
-
-    @source.delete_later
-    get event_path(Event.last)
-    assert_select "a", text: "Send it somewhere", count: 0
   end
 
   test "show has the numbers of a payload as received" do

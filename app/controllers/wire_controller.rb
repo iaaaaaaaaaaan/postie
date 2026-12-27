@@ -1,6 +1,6 @@
 class WireController < ApplicationController
   def show
-    source = Source.find(params.expect(:source_id)) if params[:source_id].present?
+    source = Source.staying.find(params.expect(:source_id)) if params[:source_id].present?
 
     cause = Cause.find_by(id: params[:cause_id]) if params[:cause_id].present?
 

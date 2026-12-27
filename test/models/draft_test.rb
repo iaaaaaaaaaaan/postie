@@ -116,7 +116,46 @@ class DraftTest < ActiveSupport::TestCase
     assert_equal [ fresh ], Draft.all
   end
 
+  test "a draft is there again after an undo, and goes with its connection" do
+    write draft_of_connection, text: "Mine"
+    @connection.delete_later
+    undo_deletion_of @connection
+    assert_equal "Mine", said_by(draft_of_connection)
+
+    @connection.delete_later
+    travel 31.seconds
+    Deletable.finish_deletions
+    assert_empty Draft.all
+  end
+
+  test "the draft of a new connection has no end that is deleted, until an undo brings it back" do
+    write Draft.of_new_connection(users(:one), source: @shop, destination: @endpoint), text: "New"
+    [ @shop, @endpoint ].each(&:delete_later)
+    assert_equal [ nil, nil, "New" ], ends_and_words_of(Draft.sole)
+
+    [ @shop, @endpoint ].each { |thing| undo_deletion_of thing }
+    assert_equal [ @shop, @endpoint, "New" ], ends_and_words_of(Draft.sole)
+
+    @shop.reload.delete_later
+    travel 31.seconds
+    Deletable.finish_deletions
+    assert_equal [ nil, @endpoint, "New" ], ends_and_words_of(Draft.sole)
+
+    @endpoint.reload.delete_later
+    draft = Draft.sole
+    move draft, @endpoint
+    assert_nil draft.destination, "A page from before can still offer it."
+  end
+
   private
+    def ends_and_words_of(draft)
+      [ draft.source, draft.destination, said_by(draft) ]
+    end
+
+    def undo_deletion_of(thing)
+      assert_nil Change::Undo.new(thing.deletion, by: users(:one)).run
+    end
+
     def draft_of_connection
       Draft.of_connection(@connection.reload, users(:one))
     end

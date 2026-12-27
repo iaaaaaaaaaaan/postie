@@ -58,17 +58,12 @@ module DraftScoped
       preview.event
     end
 
-    # Nothing new connects to what is about to go. A connection keeps the ends that it has.
     def sources
-      @sources ||= to_choose(Source, draft.connection&.source_id)
+      @sources ||= Source.staying.by_name.to_a
     end
 
     def destinations
-      @destinations ||= to_choose(Destination, draft.connection&.destination_id)
-    end
-
-    def to_choose(model, connected_id)
-      model.staying.or(model.where(id: connected_id)).by_name.to_a
+      @destinations ||= Destination.staying.by_name.to_a
     end
 
     def draft_fields
@@ -80,7 +75,7 @@ module DraftScoped
 
     # A page that is still open keeps what a person wrote, and says why postie does not.
     def tell_deletion(missing)
-      is_gone = connection_id != NEW && !Connection.working.exists?(connection_id)
+      is_gone = connection_id != NEW && !Connection.staying.exists?(connection_id)
       raise missing unless is_gone && request.format.turbo_stream?
 
       render "connections/drafts/deleted", formats: :turbo_stream, status: :not_found
@@ -91,7 +86,7 @@ module DraftScoped
         draft_of_new_connection
       else
         # In one query, so that a connection whose source or destination is being deleted comes whole or not at all.
-        Draft.of_connection(Connection.working.eager_load(:source, :destination).find(connection_id), Current.user)
+        Draft.of_connection(Connection.staying.eager_load(:source, :destination).find(connection_id), Current.user)
       end
     end
 

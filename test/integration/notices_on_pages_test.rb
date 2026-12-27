@@ -39,14 +39,6 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_undo_shown shop, source_path(shop)
   end
 
-  test "the page of what is about to go says that instead of its last change, so a change has its notice" do
-    orders = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
-    [ @github, orders ].each(&:delete_later)
-
-    assert_notice("Saved GitHub main.") { patch source_path(@github, source: { name: "GitHub main", kind: "github" }) }
-    assert_notice("Replaced the signing secret of orders.") { patch destination_signing_secret_path(orders) }
-  end
-
   test "the page of a source does not show at once what came in, what went out and what was refused, so the notice does" do
     @github.update!(signature_check: "github")
     @github.receive(Webhook.new(body: "{}"))
@@ -76,10 +68,9 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice("Updated shop to deploys.") { save_connection(Connection.last, transform: sending("Paid again")) }
 
     { @github => sources_path, @deploys => destinations_path, @connection => connections_path }.each do |thing, list|
-      assert_notice("Deleting #{thing.name}.") { delete polymorphic_path(thing) }
+      assert_notice("Deleted #{thing.name}.") { delete polymorphic_path(thing) }
       assert_equal list, path
       assert_select "#flash-notice form[method=post][action=?] button", change_undo_path(Change.last), "Undo"
-      assert_select "#flash-notice [hidden] [data-controller=countdown]", 1, "it goes once that is too late"
       assert_notice("#{thing.name} stays, and lost nothing.") { post change_undo_path(Change.last), headers: from(list) }
       assert_select "#flash-notice button", false
       assert_equal list, path
@@ -137,13 +128,6 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
       assert_notice("Password has been set.") { patch password_path(users(:two).password_reset_token, user: { password: "a-long-password", password_confirmation: "a-long-password" }) and follow_redirect! }
     end
     assert_equal root_path, path
-
-    # The first source goes with its events, so the wire has no scene for the new one.
-    Delivery.delete_all
-    Source.staying.each(&:delete_later)
-    assert_notice("Created GitHub.") { post sources_path(source: { name: "GitHub", kind: "github" }) }
-    assert_equal root_path, path
-    assert_select ".beacon", false
   end
 
   test "each scene of a first run says its one thing itself, once, and all else has a notice" do

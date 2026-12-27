@@ -130,23 +130,6 @@ class ChangeTest < ActiveSupport::TestCase
 
     [ @connection, @source, @destination, other ].each { assert_includes Change.at(it.change_place), moved }
     assert_not_includes Change.at(sources(:shop).change_place), moved
-    assert_equal({ @destination => moved, other => moved, sources(:shop) => nil }, Change.newest_of([ @destination, other, sources(:shop) ]))
-    assert_empty Change.newest_of([])
-  end
-
-  test "a connection says first that it goes with its source or its destination, and nothing else that a source touches does" do
-    other = Connection.create!(source: sources(:shop), destination: @destination, transform: sending("An order"))
-    @source.delete_later
-    going = Change.last
-    @connection.update!(transform: sending("Another push"))
-    edited = Change.last
-
-    assert_equal({ @connection => going, @source => going, @destination => edited }, Change.newest_of([ @connection, @source, @destination ]))
-    assert_equal [ true, true, false, false ], [ @connection, @source, @destination, other ].map { going.takes?(it) }
-
-    assert_nil Change::Undo.new(going, by: @person).run
-    assert_equal "“Deleted by one@example.com” undone", Change.newest_of([ @source ])[@source].done
-    assert_equal false, going.reload.takes?(@connection)
   end
 
   test "two people with one address after the other are two, and a person has the address of today first" do

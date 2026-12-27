@@ -8,7 +8,7 @@ class Event < ApplicationRecord
   has_many :deliveries
 
   before_create -> { self.sent_at = Time.current }, if: :goes_out?
-  after_create :deliver_later, if: :sent_at?
+  after_create -> { deliver_to takers }, if: :sent_at?
 
   scope :newest_first, -> { order(id: :desc) }
   scope :no_larger_than, ->(bytes) { where("octet_length(body) <= ?", bytes) }
@@ -46,13 +46,13 @@ class Event < ApplicationRecord
     headers["user-agent"] == Source::Intake::SAMPLED_BY
   end
 
-  # Returns how many connections took it.
+  # A person presses for it. Returns how many connections took it.
   def release
     with_lock do
-      if deliveries.exists?
+      if deliveries.staying.exists?
         0
       else
-        sent = deliver_later
+        sent = deliver_to source.staying_connections
         touch :sent_at if sent.positive?
         dismiss_failed_copies if repeat?
         sent
@@ -93,13 +93,22 @@ class Event < ApplicationRecord
     end
 
     # Returns how many connections took it.
-    def deliver_later
+    def deliver_to(connections)
       job = DeliveryJob.for(body.bytesize)
 
-      takers.each { |connection| job.perform_later(deliveries.create!(connection:).id) }.size
+      connections.each { |connection| job.perform_later(deliveries.create!(connection:).id) }.size
     end
 
     def takers
-      source.connections.working.lock
+      if came_by_itself?
+        source.connections.working.lock
+      else
+        source.staying_connections.lock
+      end
+    end
+
+    # A person did not press for it, as for a sample, a paste, or a request that they let in.
+    def came_by_itself?
+      from_sender? && !let_in?
     end
 end

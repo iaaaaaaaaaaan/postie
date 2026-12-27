@@ -1,6 +1,6 @@
 class Sources::SamplesController < ApplicationController
   def create
-    source = Source.find(params[:source_id])
+    source = Source.staying.find(params[:source_id])
     kind = source.sender || Source::Kind.find(params[:kind])
     raise ActionController::BadRequest unless kind
 

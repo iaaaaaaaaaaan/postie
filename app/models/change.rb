@@ -1,8 +1,6 @@
 # One change of the setup: who made it, to what, when, and what it was before. Recorded writes it, and Change::Undo takes
 # it back. It has nothing of an event, and no secret. It keeps the names of the person and of the thing, because both can
 # be gone by the time that somebody reads it.
-#
-# A deletion is announced: deletes_at says when it happens, and is empty once it did, or once a person took it back.
 class Change < ApplicationRecord
   KEPT_FOR = 1.year
   KEPT = 50_000
@@ -19,41 +17,19 @@ class Change < ApplicationRecord
 
   enum :action, %w[ created updated deleted kept ].index_by(&:itself)
 
-  after_create_commit -> { DeletionJob.set(wait_until: deletes_at).perform_later(id) }, if: :deletes_at?
-  # The wire counts only what stays.
-  after_create_commit :tell_the_wire, if: :deletes_at?
-
   scope :newest_first, -> { order(id: :desc) }
   scope :by, ->(author) { author.match?(/\A\d+\z/) ? where(actor_id: author) : where(actor_id: nil, actor_name: author) }
   # One thing, as "source:1", or all of a kind, as "source".
   scope :at, ->(place) { place.include?(":") ? where("? IN (SELECT value FROM json_each(changes.places))", place) : where(subject_type: place.classify) }
-  # One row for each of these places that a change is at.
-  scope :at_each, ->(places) { from("changes, json_each(changes.places) AS place").where("place.value IN (?)", places) }
-  scope :leaving, -> { where.not(deletes_at: nil) }
-  scope :due, -> { where(deletes_at: ..Time.current) }
 
   class << self
-    # All saves of one thing in one transaction are one change. A deletion that was announced has its line already.
-    def record(subject, action, aspects, along: [], **)
-      change = (leaving.find_by(subject:) if action == "deleted") || open_changes[subject] ||
-        new(subject:, action:, aspects: [], places: [], undoes: (Current.undoing if Current.undoing&.about?(subject)), **signature, **)
+    # All saves of one thing in one transaction are one change.
+    def record(subject, action, aspects, along: [])
+      undoes = Current.undoing if Current.undoing&.about?(subject)
+      change = open_changes[subject] || new(subject:, action:, aspects: [], places: [], undoes:, **signature)
 
       change.take_in(subject, action, aspects, along)
       open_changes[subject] = change
-    end
-
-    # What a page says at each of these things, by thing: that it is about to go, or else the last change there.
-    def newest_of(things)
-      going, last = deletions_of(things), last_at(things.map(&:change_place))
-
-      things.index_with { |thing| going[thing] || last[thing.change_place] }
-    end
-
-    # The deletion that was announced and takes each of these things, by thing.
-    def deletions_of(things)
-      going = leaving.to_a
-
-      things.index_with { |thing| going.find { it.takes?(thing) } }
     end
 
     # Everyone who made one of them, as [ name, value for `by` ]. A person is called by what they are now, then by every
@@ -68,24 +44,12 @@ class Change < ApplicationRecord
       end.sort
     end
 
-    # Queues the deletions that are due again, for the job of one can be lost.
-    def finish_deletions
-      due.find_each { |change| DeletionJob.perform_later(change.id) }
-    end
-
     def expire
       where(created_at: ...KEPT_FOR.ago).delete_all
       newest_first.offset(KEPT).delete_all
     end
 
     private
-      def last_at(places)
-        newest = at_each(places).group("place.value").maximum("changes.id")
-        changes = where(id: newest.values).includes(:undoes).index_by(&:id)
-
-        newest.transform_values { changes.fetch(it) }
-      end
-
       # The changes of this transaction, by what they are about.
       def open_changes
         transaction, changes = Current.open_changes
@@ -105,7 +69,7 @@ class Change < ApplicationRecord
   # Adds what one more save did.
   def take_in(subject, action, saved, along)
     if action == "deleted"
-      self.action, self.deletes_at = action, (deletes_at if new_record?)
+      self.action = action
       self.aspects = saved + [ Aspect.of_connections(along) ].compact
     else
       self.aspects = in_order((aspects + saved).group_by(&:name).values.map { it.first.with(is: it.last.is) })
@@ -115,33 +79,6 @@ class Change < ApplicationRecord
     # An undo reaches every page that the change reached, so that none of them says the change last.
     self.places |= [ subject, *along ].flat_map(&:change_places) | Array(undoes&.places)
     save!
-  end
-
-  # Nobody can take it back any more, so all that there can be much of goes first, in batches. When postie stops in between,
-  # the next run goes on.
-  def finish_deletion
-    return unless with_lock { over? }
-
-    subject&.belongings&.each(&:delete_in_batches)
-
-    transaction do
-      thing = association(:subject).klass.lock.find_by(id: subject_id)
-      lock!
-      next unless over?
-
-      thing ? thing.destroy! : update!(deletes_at: nil)
-      tell_the_wire
-    end
-  end
-
-  # Whether the time to take the deletion back is over.
-  def over?
-    deletes_at? && deletes_at.past?
-  end
-
-  # Once the deletion is announced, taken back or done for good.
-  def tell_the_wire
-    ActiveRecord.after_all_transactions_commit { OpenPages.refresh(:wire) }
   end
 
   # What it did, as in "mina@example.com renamed github", and as in "Renamed by mina@example.com". An undo says of what, and a
@@ -172,11 +109,6 @@ class Change < ApplicationRecord
 
   def about?(record)
     subject_type == record.class.polymorphic_name && subject_id == record.id
-  end
-
-  # Whether the thing goes with this deletion that was announced.
-  def takes?(thing)
-    deletes_at? && thing.goes_with.any? { about?(it) }
   end
 
   private

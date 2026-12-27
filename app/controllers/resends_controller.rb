@@ -20,7 +20,7 @@ class ResendsController < ApplicationController
     def chosen_events
       return Event.where(id: params[:event_id] || params[:event_ids]) unless params[:all]
 
-      source = Source.find(params[:source_id]) if params[:source_id].present?
+      source = Source.staying.find(params[:source_id]) if params[:source_id].present?
       cause = Cause.find(params[:cause_id]) if params[:cause_id].present?
       Wire.new(source:, cause:, **params.permit(:find, :range, :attention, :before, :newest).to_h.symbolize_keys).events
     end

@@ -12,5 +12,8 @@ class ChangesController < ApplicationController
     @changes = changes.limit(Change::PAGE).to_a
     @older = changes.offset(Change::PAGE).exists?
     @names = Change::Names.new(@changes)
+
+    connections = @changes.map(&:subject).grep(Connection)
+    ActiveRecord::Associations::Preloader.new(records: connections, associations: %i[ source destination ]).call
   end
 end

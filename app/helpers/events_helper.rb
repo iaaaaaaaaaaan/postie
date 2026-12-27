@@ -83,6 +83,7 @@ module EventsHelper
 
   def why_unsent(event, state, places)
     name = event.source.name
+    return "#{name} is deleted, and its events go with it." unless event.source.staying?
 
     case state
     when :repeat
@@ -99,13 +100,15 @@ module EventsHelper
   end
 
   def unsent_control(event, state, places)
+    return unless event.source.staying?
+
     if state == :repeat
       ui_button "Send anyway", href: event_release_path(event), method: :post, icon: :destinations
     elsif state == :before_connection
       ui_button "Send it now", href: event_release_path(event), method: :post, icon: :destinations
     elsif state == :connection_deleted && places.any?
       render "events/release_dialog", event:, places:
-    elsif !event.source.going?
+    else
       ui_button "Send it somewhere", href: new_connection_path(source_id: event.source)
     end
   end

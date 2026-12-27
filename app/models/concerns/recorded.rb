@@ -13,7 +13,7 @@
 module Recorded
   extend ActiveSupport::Concern
 
-  OWN_COLUMNS = %w[ id created_at updated_at ]
+  OWN_COLUMNS = %w[ id created_at updated_at deletes_at ]
 
   included do
     class_attribute :columns_named, :columns_shown, :columns_hidden, :columns_skipped, default: []
@@ -26,7 +26,7 @@ module Recorded
 
     after_create -> { record_change "created", {}, row.setup_values }
     after_update -> { record_change "updated", @setup_before, row.setup_values }
-    after_destroy -> { record_change "deleted", @setup_before, {}, along: @goes_along }, if: -> { @setup_before }
+    after_destroy -> { record_change "deleted", @setup_before, {}, along: @goes_along }, if: :deletion_is_news?
   end
 
   class_methods do
@@ -49,9 +49,13 @@ module Recorded
   # Where the log lists a change of it: here, and at whatever else it touches.
   def change_places = [ change_place ]
 
-  # The connections that go when it goes, and what it goes with.
+  # The connections that go when it goes.
   def goes_along = []
-  def goes_with = [ self ]
+
+  # A person can be deactivated, and is never deleted.
+  def staying?
+    true
+  end
 
   # All that the log knows of it as it is now, by name.
   def setup_values
@@ -90,8 +94,8 @@ module Recorded
       self.class.unscoped.lock(lock).find(id)
     end
 
-    def announce_deletion(at:)
-      record_change "deleted", setup_values, {}, along: goes_along.to_a, deletes_at: at
+    def deletion_is_news?
+      @setup_before.present?
     end
 
     def record_change(action, before, after, **)

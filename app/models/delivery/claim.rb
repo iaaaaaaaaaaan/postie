@@ -17,16 +17,14 @@ module Delivery::Claim
   private
     # Runs the block when the delivery is still among these, and no other job has it.
     def claim_from(deliveries)
-      in_large_turn do
-        claimed = deliveries.unclaimed.where(id:).update_all(claimed_until: CLAIMED_FOR.from_now)
-        next if claimed.zero?
+      claimed = deliveries.unclaimed.where(id:).update_all(claimed_until: CLAIMED_FOR.from_now)
+      return if claimed.zero?
 
-        begin
-          reload
-          yield
-        ensure
-          let_go
-        end
+      begin
+        reload
+        yield
+      ensure
+        let_go
       end
     end
 

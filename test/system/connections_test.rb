@@ -455,7 +455,8 @@ class ConnectionsTest < ApplicationSystemTestCase
     click_on "Cancel"
     click_on "Delete"
     click_on "Delete connection"
-    assert_selector ".going", text: "shop to deploys is deleted in"
+    assert_text "Deleted shop to deploys."
+    assert_no_link "shop to deploys"
   end
 
   private

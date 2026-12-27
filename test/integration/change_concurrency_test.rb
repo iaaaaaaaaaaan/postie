@@ -32,41 +32,40 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
   test "a deletion waits for a person who takes it back in the last moment, and then deletes nothing" do
     event = @source.events.create!(headers: {}, body: "{}")
     @source.delete_later
-    deletion = Change.last
+    deletion = @source.deletion
     ending = nil
 
     ApplicationRecord.transaction do
       assert_nil undo(deletion)
       travel Deletable::TIME_TO_TAKE_BACK + 1.second
-      ending = Thread.new { Change.find(deletion.id).finish_deletion }
+      ending = Thread.new { Deletable.finish_deletions }
       wait_until_blocked 1
     end
     ending.value
 
     assert_equal [ @connection ], event.deliveries.reload.map(&:connection)
-    assert_empty Change.leaving
+    assert_includes Source.staying, @source
   end
 
   test "while postie deletes what belongs to a source, other webhooks come in, and nobody brings back what is left" do
     3.times { @source.events.create!(headers: {}, body: "{}") }
     @source.delete_later
-    deletion = Change.last
+    deletion = @source.deletion
     travel Deletable::TIME_TO_TAKE_BACK + 1.second
 
-    stopping_after_the_first_batch(deletion) do
+    stopping_after_the_first_batch do
       receipt = Thread.new { sources(:shop).then { |shop| shop.receive(shop.sample(shop.sender)) } }
       assert receipt.join(5), "a webhook waits for the deletion"
       assert_instance_of Event, receipt.value
       assert_nil Source.at(@source.token).first
-      assert_equal "The time to take it back is over.", undo(deletion)
+      assert_equal "It is too late. github is deleted.", undo(deletion)
     end
     assert_equal 2, @connection.deliveries.count
     assert @source.events.exists?
 
-    deletion.reload.finish_deletion
+    Deletable.finish_deletions
     assert_not Source.exists?(@source.id)
     assert_empty @source.events
-    assert_empty Change.leaving
   end
 
   test "an undo waits for a person who saves the same thing at that moment, and throws nothing of that away" do
@@ -85,12 +84,12 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
 
   private
     # As when postie ends at that moment.
-    def stopping_after_the_first_batch(deletion)
+    def stopping_after_the_first_batch
       left = Delivery.count - 1
 
       stub_const(ApplicationRecord, :BATCH, 1) do
         stub_const(ApplicationRecord, :PAUSE, 1.hour) do
-          ending = Thread.new { Change.find(deletion.id).finish_deletion }
+          ending = Thread.new { Deletable.finish_deletions }
           Timeout.timeout(5) { sleep 0.01 until Delivery.uncached { Delivery.count } == left }
           yield
           ending.kill.join

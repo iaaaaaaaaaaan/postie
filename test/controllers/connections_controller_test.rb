@@ -229,7 +229,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a source or a destination that is about to go is nothing to connect" do
+  test "a deleted source or destination is nothing to connect" do
     Connection.find_each(&:destroy!)
     @destination.delete_later
     get connections_path
@@ -264,21 +264,13 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "new offers nothing that is about to be deleted, because a connection to it would be refused" do
+  test "new offers nothing that is deleted, because a connection to it would be refused" do
     sources(:shop).delete_later
     Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/b").delete_later
     get new_connection_path
 
     assert_equal [ [ "github", @source.id.to_s ] ], options_of("#draft_source_id")
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#draft_destination_id")
-  end
-
-  test "a link to a new connection with what is about to go says why it is not there" do
-    sources(:shop).delete_later
-    get new_connection_path(source_id: sources(:shop).id, destination_id: @destination.id)
-
-    assert_select ".alert", /shop is about to be deleted, so nothing new connects to it\./
-    assert_equal [ [ "github", @source.id.to_s ] ], options_of("#draft_source_id")
   end
 
   test "create adds a connection" do
@@ -392,10 +384,6 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     destination = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/b")
 
     [ source, destination ].each(&:delete_later)
-    assert_refused "source", source.id, "orders is about to be deleted. Choose another source, or take that back first."
-    assert_refused "destination", destination.id, "alerts is about to be deleted. Choose another destination, or take that back first."
-
-    [ source, destination ].each(&:destroy!)
     assert_refused "source", source.id, "orders was deleted. Choose another source."
     assert_refused "destination", destination.id, "alerts was deleted. Choose another destination."
     assert_refused "destination", "", "Choose a destination."
@@ -447,11 +435,11 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     delete connection_path(@connection)
 
     assert_redirected_to connections_path
-    assert_equal "Deleting github to deploys.", flash[:notice]
-    assert_equal 2, Connection.count
+    assert_equal "Deleted github to deploys.", flash[:notice]
+    assert_equal [ other ], Connection.staying
 
     travel 31.seconds
-    perform_enqueued_jobs
+    Deletable.finish_deletions
     assert_equal [ [ other ], 2, 1 ], [ Connection.all, Source.count, Destination.count ]
   end
 

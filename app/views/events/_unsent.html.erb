@@ -1,6 +1,6 @@
 <%# locals: (event:) -%>
 <% state = event.undelivered_state %>
-<% places = event.source.working_connections.with_ends.sort_by(&:id).map { |connection| connection.destination.name } %>
+<% places = event.source.staying_connections.with_ends.sort_by(&:id).map { |connection| connection.destination.name } %>
 <% goes_to = "This event would go to #{few_names places}." if places.many? %>
 <%= render "ui/list_item", id: dom_id(event, :unsent), status: ui_status(state),
       title: state == :connection_deleted ? "May have arrived" : "Not sent",

@@ -4,7 +4,7 @@
 #   labels    what a page calls a column, where its own name does not say it
 #   aspects   the words when one thing changed: `set` when there was none, `cleared` when there is none, and else `changed`.
 #             With `leads`, what changed along with it needs no words. The first one here leads.
-#   no_undo   why a change cannot be taken back: after one that made or deleted the thing, or that changed this aspect
+#   no_undo   why a change cannot be taken back: after one that made the thing, or that changed this aspect
 en:
   changes:
     source:
@@ -40,7 +40,6 @@ en:
             changed: { did: "stopped the old secret of", done: "Old secret stopped" }
       no_undo:
         created: "It may have events by now. Delete it on its page instead."
-        deleted: "Its events and connections went with it."
         token: "postie never keeps an old URL, because whoever has it can send events."
         retired_credential: "What stopped cannot work again."
     destination:
@@ -56,7 +55,6 @@ en:
           changed: { did: "replaced the signing secret of", done: "Signing secret replaced" }
       no_undo:
         created: "It may have messages by now. Delete it on its page instead."
-        deleted: "Its secrets and connections went with it."
     connection:
       created: { did: "connected", done: "Connected" }
       updated: { did: "changed the setup of", done: "Setup changed" }
@@ -79,7 +77,6 @@ en:
           changed: { did: "changed the message of", done: "Message changed" }
       no_undo:
         created: "It may have sent by now. Delete it on its page instead."
-        deleted: "Its deliveries went with it."
         transform: "the log keeps no message, because it can have a key in it. The page of the connection has the last 20 under History."
     user:
       created: { did: "added the user", done: "Added" }
@@ -106,7 +103,6 @@ en:
           changed: { did: "linked SSO to", done: "SSO linked" }
       no_undo:
         created: "Deactivate them instead. postie deletes nobody."
-        deleted: "postie does not know what they could do."
         email_address: "The address comes from your identity provider. Change it there."
         password_digest: "postie never keeps a password."
         oidc_subject: "Their next sign-in with SSO would link it again."

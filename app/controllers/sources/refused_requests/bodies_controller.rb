@@ -1,6 +1,6 @@
 class Sources::RefusedRequests::BodiesController < ApplicationController
   def show
-    source = Source.find(params[:source_id])
+    source = Source.staying.find(params[:source_id])
     refused_requests = source.refused_requests.kept.where.not(body: nil)
     refused_request = refused_requests.without_bodies.find(params[:refused_request_id])
 

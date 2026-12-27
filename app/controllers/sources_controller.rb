@@ -1,13 +1,10 @@
 class SourcesController < ApplicationController
-  include DeletionKnown
-
   LATEST = 5 # events, on the page of their source
 
   before_action :set_source, only: %i[ show edit update destroy ]
 
   def index
-    @sources = Source.by_name
-    @deletions = Change.deletions_of(@sources)
+    @sources = Source.staying.by_name
   end
 
   def show
@@ -17,7 +14,7 @@ class SourcesController < ApplicationController
   end
 
   def new
-    @source = Source.new(name: (Source::FIRST_NAME if Source.none?))
+    @source = Source.new(name: (Source::FIRST_NAME if Source.staying.none?))
   end
 
   def create
@@ -42,13 +39,14 @@ class SourcesController < ApplicationController
   end
 
   def destroy
-    deletion = @source.delete_later
-    redirect_to sources_path, status: :see_other, notice: "Deleting #{@source.name}.", about: nil, undo: deletion.id
+    @source.delete_later
+    redirect_to sources_path, status: :see_other, undo: @source.deletion.id,
+      notice: "Deleted #{@source.name}.", about: nil
   end
 
   private
     def set_source
-      @source = Source.working.find(params[:id])
+      @source = Source.staying.find(params[:id])
     end
 
     def source_params

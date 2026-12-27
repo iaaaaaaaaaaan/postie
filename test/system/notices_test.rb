@@ -27,33 +27,7 @@ class NoticesTest < ApplicationSystemTestCase
     assert_equal find("#flash-notice").text, heard
   end
 
-  test "on a phone, a deletion has one Undo: in its row, or in the notice while that row is out of sight" do
-    %w[ alerts audit data design eng ops ].each { connect(sources(:github), it) }
-    cdp "Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true
-    sign_in_as users(:one)
-
-    delete_audit
-    assert_selector "button", text: "Undo", count: 1
-    assert_equal "inset(50%)", find("#flash-notice", visible: :all).style("clip-path")["clip-path"], "the row has the Undo, so nobody has to see the notice"
-    assert_equal "Deleting audit.", heard
-
-    undo_ends = find(".going button").evaluate_script("this.getBoundingClientRect().bottom")
-    bar = evaluate_script("innerHeight - document.querySelector('.shell-nav').getBoundingClientRect().top")
-    click_on "Undo"
-    assert_text "audit stays, and lost nothing."
-    cdp "Emulation.setDeviceMetricsOverride", width: 390, height: (undo_ends + bar - 4).to_i, deviceScaleFactor: 1, mobile: true
-    delete_audit
-    assert_selector "#flash-notice button", text: "Undo"
-  end
-
   private
-    def delete_audit
-      visit edit_destination_path(Destination.find_by!(name: "audit"))
-      click_button "Delete"
-      click_on "Delete destination"
-      assert_selector ".going", text: "audit is deleted in"
-    end
-
     def top_of_page = evaluate_script("document.querySelector('h1').getBoundingClientRect().top + scrollY")
 
     # The words that Chrome gives a screen reader in the live region of the notice.

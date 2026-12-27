@@ -1,9 +1,9 @@
-<%# locals: (change:, names:, lead:) -%>
-<%# The lead is the one that goes first, so its Undo is what to press now. A second press after an Undo is not for the line that
-    came to its place. A line that goes keeps its height once its time is over, or the next Undo would come up under the pointer. -%>
+<%# locals: (change:, names:) -%>
+<%# A second press after an Undo is not for the line that came to its place. -%>
 <% who, did, name = names.author(change), change.did(by: change.undoes && names.author(change.undoes)), names.subject(change) %>
 <% kind, rest = kind_of_thing(change, name), rest_of_change(change, name) %>
-<li class="change" id="<%= dom_id change %>" data-controller="steady" data-action="<%= "turbo:before-render@document->steady#hold " if change.deletes_at? %>turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep">
+<li class="change" id="<%= dom_id change %>" data-controller="steady"
+    data-action="turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep">
   <%= day_and_minute change.created_at, class: "note" %>
   <div class="change-words">
     <div class="change-sentence">
@@ -11,13 +11,8 @@
       <% if change.undone_by %>
         <%= shows dom_id(change) %>
         <%= ui_status :undone %>
-      <% elsif change.deletes_at? %>
-        <%= ui_status :going, tag.span(safe_join([ "Goes ", countdown_to(change) ])) %>
       <% end %>
     </div>
-    <% if change.deletes_at? %>
-      <p>It is still there, and works as before.</p>
-    <% end %>
     <% if rest.any? %>
       <div class="change-rest">
         <% rest.each do |label, words| %>
@@ -26,5 +21,5 @@
       </div>
     <% end %>
   </div>
-  <%= undo_button change, says: [ who, did, name ].join(" "), variant: lead ? :primary : :secondary unless Change::Undo.new(change, by: Current.user).obstacle %>
+  <%= undo_button change, says: [ who, did, name ].join(" ") unless Change::Undo.new(change, by: Current.user).obstacle %>
 </li>

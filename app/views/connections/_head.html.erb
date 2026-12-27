@@ -11,9 +11,9 @@
           render("ui/menu", title: "More for #{connection.name}", more: true, align: :end, class: "narrow-only", takes_focus: takes_focus && !connection.paused?, items: [
             { label: "Send test", **sends_test, data: { **sends_test[:data], action: "menu#closeAndRestoreFocus" } },
             ({ label: "Pause", hint: pause_hint, **pause } if pause),
-            { label: "Delete", **to_delete(connection, in_menu: true) }
+            { label: "Delete", data: { action: menu_action("dialog#open") } }
           ].compact),
-          delete_button(connection, class: "wide-only")
+          delete_button(class: "wide-only")
         ]) %>
     <% if pause %>
       <%= render "ui/tooltip", text: pause_hint, id: "pause-hint", align: :end, class: "wide-only" do %>

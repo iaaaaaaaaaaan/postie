@@ -3,8 +3,8 @@
 class Draft < ApplicationRecord
   belongs_to :user
   belongs_to :connection, optional: true
-  belongs_to :source, optional: true
-  belongs_to :destination, optional: true
+  belongs_to :source, -> { staying }, optional: true
+  belongs_to :destination, -> { staying }, optional: true
   belongs_to :event, optional: true # the one that the person looks at
 
   def self.of_connection(connection, user)
@@ -132,8 +132,8 @@ class Draft < ApplicationRecord
     end
 
     def move(fields)
-      self.source = Source.find_by(id: fields["source_id"]) if fields.key?("source_id")
-      self.destination = Destination.find_by(id: fields["destination_id"]) if fields.key?("destination_id")
+      self.source = Source.staying.find_by(id: fields["source_id"]) if fields.key?("source_id")
+      self.destination = Destination.staying.find_by(id: fields["destination_id"]) if fields.key?("destination_id")
       @sender = nil
       @flow = nil
       move_to destination.kind if destination && destination.kind != kind

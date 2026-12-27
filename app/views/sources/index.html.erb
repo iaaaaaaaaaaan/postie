@@ -1,25 +1,23 @@
 <% content_for :title, "Sources" %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
-<% if @sources.any? %>
-  <%= render "ui/page_header", title: "Sources", actions: list_actions("source") %>
+<%= render "ui/page_header", title: "Sources", actions: list_actions("source") if @sources.any? %>
 
-  <%= render "ui/panel" do %>
-    <ul class="list">
-      <% @sources.each do |source| %>
-        <%= render "ui/list_item", title: link_to(source.name, source_path(source)),
-              subtitle: source.sender&.title || "Waits for its first webhook",
-              status: (ui_status(:signature_checked) if source.checker) do %>
-          <% if (deletion = @deletions[source]) %>
-            <%= render "changes/newest", thing: source, change: deletion %>
-          <% end %>
+<%= live_page :wire do %>
+  <% if @sources.any? %>
+    <%= render "ui/panel" do %>
+      <ul class="list">
+        <% @sources.each do |source| %>
+          <%= render "ui/list_item", title: link_to(source.name, source_path(source)),
+                subtitle: source.sender&.title || "Waits for its first webhook",
+                status: (ui_status(:signature_checked) if source.checker) %>
         <% end %>
-      <% end %>
-    </ul>
-  <% end %>
-<% else %>
-  <%= render "ui/empty_state", level: :h1, title: "What should postie listen to?" do %>
-    <%= render "sources/first" %>
-    <%= earlier_ones "source" %>
+      </ul>
+    <% end %>
+  <% else %>
+    <%= render "ui/empty_state", level: :h1, title: "What should postie listen to?" do %>
+      <%= render "sources/first" %>
+      <%= earlier_ones "source" %>
+    <% end %>
   <% end %>
 <% end %>

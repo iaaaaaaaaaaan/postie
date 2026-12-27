@@ -6,10 +6,15 @@ class Source < ApplicationRecord
   has_secure_token
   encrypts :token, deterministic: true
   encrypts :signing_secret
-  records_changes names: %i[ name ], shows: %i[ kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made_at ]
+  records_changes(
+    names: %i[ name ],
+    shows: %i[ kind signature_check ],
+    hides: %i[ token signing_secret ],
+    skips: %i[ signing_secret_made_at ]
+  )
   has_many :events
   has_many :connections
-  has_many :working_connections, -> { working }, class_name: "Connection"
+  has_many :staying_connections, -> { staying }, class_name: "Connection"
   has_many :refused_requests
 
   normalizes :kind, :signature_check, with: ->(key) { key.presence }
@@ -19,7 +24,7 @@ class Source < ApplicationRecord
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
   validate :signing_secret_is_usable, on: :signing_secret
 
-  before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
+  before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.staying.exists? }
   before_save :renew_signing_secret, if: -> { signature_check_changed? || kind_changed? }
   after_destroy_commit -> { Cause.settle }
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }

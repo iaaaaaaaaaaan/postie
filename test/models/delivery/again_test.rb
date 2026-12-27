@@ -80,6 +80,18 @@ class Delivery::AgainTest < ActiveSupport::TestCase
     assert_equal [ "pending", nil ], delivery.reload.values_at(:status, :last_error)
   end
 
+  test "a press on a page from before leaves alone what is at a deleted connection" do
+    failed, arrived = receive(answer: 404), receive
+    @connection.delete_later
+    @ids.clear
+
+    assert_equal 0, send_again(failed, by: users(:one))
+    assert_equal 0, Delivery.where(id: arrived).send_second_time(by: users(:one))
+    assert_equal 0, Delivery.where(id: failed).dismiss(by: users(:one))
+    assert_nil failed.check(by: users(:one)) { flunk "It went out." }
+    assert_equal [ [], "failed" ], [ @ids, failed.reload.status ]
+  end
+
   private
     def receive(answer: @answer)
       @answer, before = answer, @answer

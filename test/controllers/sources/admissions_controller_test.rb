@@ -15,4 +15,23 @@ class Sources::AdmissionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to source_path(source)
     assert_equal "None of the refused requests pass now.", flash[:alert]
   end
+
+  test "a press after the old secret stopped lets nothing in, and is not offered again" do
+    sign_in_as users(:one)
+    source = sources(:github)
+    source.update!(signature_check: "github")
+    source.paste_signing_secret("wrong")
+    source.receive(Source::GithubSignature.sign(Webhook.new(body: "{}"), "right"))
+    source.paste_signing_secret("right")
+    source.paste_signing_secret("new", keep: 1.hour)
+
+    travel 1.hour + 1.second
+    get source_path(source)
+    assert_select "button", "Let 1 in"
+
+    post source_admission_path(source)
+    follow_redirect!
+    assert_select ".alert", "None of the refused requests pass now."
+    assert_select "button", text: "Let 1 in", count: 0
+  end
 end

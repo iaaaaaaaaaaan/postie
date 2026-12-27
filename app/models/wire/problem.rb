@@ -8,9 +8,11 @@ class Wire::Problem
   # while a page is made of them, such as after a press on Send, so the first and the last one are read here too, by their IDs,
   # whatever became of them. Without the last one, somebody deleted them all.
   def self.all
-    causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).select { it.destination || it.connection&.ends? }
+    causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).select(&:place)
     counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status, :connection_id)
       .pluck(:cause_id, :status, :connection_id, Arel.sql("count(*)"), Arel.sql("min(deliveries.id)"), Arel.sql("max(deliveries.id)"))
+    staying = Connection.staying.ids
+    counts = counts.select { |_, _, connection_id| staying.include?(connection_id) }
     ends = Delivery.includes(:destination).where(id: counts.select { it.second == "failed" }.flat_map { it.last(2) }).index_by(&:id)
 
     causes.map { |cause|
@@ -87,7 +89,7 @@ class Wire::Problem
 
   # What waits for a destination that is down, which no delivery of the cause is.
   def waiting
-    @waiting ||= Delivery.waiting.where(connection: target.connections).count
+    @waiting ||= Delivery.waiting.where(connection: target.connections.staying).count
   end
 
   def connections

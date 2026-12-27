@@ -75,13 +75,14 @@ class Change::UndoTest < ActiveSupport::TestCase
     shop_orders = Connection.create!(source: sources(:shop), destination: @destination, transform: sending("An order"))
     @destination.delete_later
     deletion = Change.last
-    assert_equal [ deletion ] * 4, Change.newest_of([ @destination, @connection, shop_orders, @source ]).values
 
     assert_nil Change::Undo.new(deletion, by: users(:two)).run
     kept = Change.last
     assert_equal [ deletion, "kept" ], [ kept.undoes, kept.action ]
     assert_empty deletion.places - kept.places
-    assert_equal [ kept ] * 5, Change.newest_of([ @destination, @connection, shop_orders, @source, sources(:shop) ]).values
+    [ @destination, @connection, shop_orders, @source, sources(:shop) ].each do |thing|
+      assert_equal kept, Change.at(thing.change_place).last
+    end
   end
 
   test "what cannot come back says why, and stays as it is" do
@@ -114,8 +115,7 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { mina.update!(email_address: "mina.park@example.com") } => "The address comes from your identity provider. Change it there.",
       -> { mina.update!(password: "a long password") } => "postie never keeps a password.",
       -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "canary") } => "Their next sign-in with SSO would link it again.",
-      -> { http.destroy! } => "Its secrets and connections went with it.",
-      -> { @connection.destroy! } => "Its deliveries went with it."
+      -> { @connection.destroy! } => "It is too late. github to deploys is deleted."
     }.each do |change, why|
       change.call
       made = Change.last

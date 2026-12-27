@@ -14,11 +14,7 @@
                 title: link_to(connection.name, edit_connection_path(connection), data: { turbo_frame: "_top", controller: ("focus-on-connect" if turbo_frame_request? && !connection.paused?) }),
                 status: (ui_status(status[:status], status[:label]) if status),
                 body: status&.fetch(:words),
-                actions: (render("connections/resume_button", connection:, backlog:) if connection.paused?) do %>
-            <% if (deletion = @deletions[connection]) %>
-              <%= render "changes/newest", thing: connection, change: deletion %>
-            <% end %>
-          <% end %>
+                actions: (render("connections/resume_button", connection:, backlog:) if connection.paused?) %>
         <% end %>
       </ul>
     <% end %>

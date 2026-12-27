@@ -378,6 +378,36 @@ class CauseTest < ActiveSupport::TestCase
     assert_empty Cause.unsettled
   end
 
+  test "a press on a cause leaves alone what a deleted connection failed, so an undo has lost nothing" do
+    deleted = connection_to(@destination)
+    fail_with 404, 1..2
+    deleted.delete_later
+    lost = Delivery.where(connection: deleted)
+    assert_equal @connection.deliveries.order(:id).to_a, cause.candidates.to_a
+
+    assert_equal 2, cause.dismiss(by: @user, failed_until: Time.current)
+    assert_equal [ "failed" ], lost.distinct.pluck(:status)
+
+    @connection.deliveries.update_all(status: :failed)
+    Cause.update_all(settled_at: nil)
+    @answer = 200
+    cause.check(by: @user)
+    run_jobs_for 10.seconds
+    assert_equal [ 1, 2 ], @got.sort
+    assert_equal [ "failed" ], lost.distinct.pluck(:status)
+  end
+
+  test "a check of a destination that is down sends nothing that waits at a deleted connection" do
+    deleted = connection_to(@destination)
+    @destination.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
+    receive 1
+    deleted.delete_later
+
+    outage = Cause.behind(:outage, @destination)
+    assert_equal @connection.deliveries.to_a, outage.candidates.to_a
+    assert_equal @connection.deliveries.to_a, outage.followers.to_a
+  end
+
   private
     def connection_to(destination, source: sources(:github))
       Connection.create!(source:, destination:, transform: Transform.starter("http"))
