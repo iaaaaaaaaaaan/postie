@@ -1,0 +1,34 @@
+<%# Each choice is the pill that it would make, with its value. A press puts that in the place of the pill. This menu then
+    shows what else there is. %>
+<% in_rule = params[:place] == "rule" %>
+<% now = ShownValue.new(@menu.value) %>
+<%= turbo_frame_tag turbo_frame_request_id do %>
+  <div class="menu-head" data-pills-now data-pill="<%= pill_source @pill, @menu.value, in_rule: %>">
+    <span class="editor-mono"><%= "each item’s " if params[:list] %><%= @pill.name %></span>
+    <span class="flow-result flow-kind-<%= now.kind %>"><%= now.words(48) %></span>
+  </div>
+  <% if @menu.sample && @menu.sample != event %>
+    <p class="note">Results for #<%= @menu.sample.id %>, the first event that comes to this Send.</p>
+  <% end %>
+  <% if @pill.formats.any? && !@pill.list? %>
+    <p class="label">Applied, in order</p>
+    <% @pill.formats.each_with_index do |format, index| %>
+      <%= render "connections/drafts/pills/applied", pill: @pill, format:, index:, urls: @menu.urls, in_rule: %>
+    <% end %>
+  <% end %>
+  <% @menu.groups.each do |group, choices| %>
+    <p class="label"><%= group %></p>
+    <% choices.each do |choice| %>
+      <% result = ShownValue.new(choice.result) %>
+      <% shown = tag.span(result.words(30), class: "flow-result flow-kind-#{result.kind}") %>
+      <% action = choice.pill.list? ? "pills#change popover#close" : "pills#choose" %>
+      <% pill = pill_source(choice.pill, choice.result, in_rule:) %>
+      <%= menu_choice tag.span(choice.title), shown, data: { action:, pill: } %>
+    <% end %>
+  <% end %>
+  <% unless in_rule %>
+    <hr>
+    <%= menu_row @pill.list? ? "Stop repeating" : "Remove this field",
+          data: { action: "pills#remove popover#close" } %>
+  <% end %>
+<% end %>

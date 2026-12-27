@@ -1,0 +1,48 @@
+<%# locals: (owner_id:, rule:, index:) -%>
+<% number = "#{owner_id}-#{index}" %>
+<% id, name = "rule-#{number}", "draft[rules][#{owner_id}][#{index}]" %>
+<% seen = preview.rule(owner_id, index) %>
+<% others = preview.seen_at(rule) %>
+<li id="<%= id %>" class="flow-rule">
+  <span class="flow-rule-check">
+    <%= pill_of_rule rule.pill,
+          id: "#{id}-pill",
+          name: "#{name}[pill]",
+          action: "click->pills#open",
+          pills_address_param: draft_address(:pills, :show, place: "rule", event_id: event) %>
+    <% checks = options_for_select(rule.checks_for(seen["left"]), rule.check) %>
+    <%= small_select "#{name}[check]", checks, id: "#{id}-check", label: "Check" %>
+    <% unless rule.unary? || rule.list? %>
+      <%= small_text_field "#{name}[words]", rule.words,
+            id: "#{id}-words",
+            look: "input-code flow-right",
+            list: "#{id}-seen",
+            placeholder: "value",
+            label: "Value" %>
+      <datalist id="<%= id %>-seen"><%= options_for_select others.first(12) %></datalist>
+    <% end %>
+  </span>
+  <% if rule.list? %>
+    <%= text_area_tag "#{name}[words]", rule.words,
+          id: "#{id}-words",
+          rows: 1,
+          class: "input input-sm input-code flow-right",
+          placeholder: "one value on each line",
+          spellcheck: false,
+          aria: { label: "Value" } %>
+  <% end %>
+  <div class="flow-rule-foot">
+    <span class="note flow-left-box">
+      <% if event %>
+        <%= render "connections/drafts/checked", seen: %>
+      <% end %>
+    </span>
+    <%= yield %>
+  </div>
+  <span class="actions flow-tools">
+    <% if rule.list? %>
+      <%= render "connections/drafts/add_value", id:, number:, values: others.compact_blank - rule.hash["right"] %>
+    <% end %>
+    <%= delete_button_for "rule", draft_address(:rules, :destroy, id: number) %>
+  </span>
+</li>

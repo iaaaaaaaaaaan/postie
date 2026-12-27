@@ -70,10 +70,11 @@
   const lines = bordered.flatMap(({ element, sides, box }) => {
     const layer = nearest(element, floats)
     const region = nearest(element.parentElement, parent => parent.matches("td, th, dd") || scrolls(parent))
-    return sides.filter(side => !inText(element) || [ "Top", "Bottom" ].includes(side)).map(side => {
+    const boxes = inText(element) ? [ ...element.getClientRects() ] : [ box ] // a long pill goes on in the next line
+    return sides.filter(side => !inText(element) || [ "Top", "Bottom" ].includes(side)).flatMap(side => boxes.map(box => {
       const level = [ "Top", "Bottom" ].includes(side)
       return { element, layer, region, level, at: box[side.toLowerCase()], from: level ? box.left : box.top, to: level ? box.right : box.bottom }
-    })
+    }))
   })
 
   const crowded = lines.flatMap((a, i) => lines.slice(i + 1).flatMap(b => {
@@ -130,12 +131,12 @@
   }
 
   // A field is one of a family, in a form, over the wire and in the editor, whichever browser draws it. A message is one field
-  // with its text and its pills, and a chip is none. Of a checkbox a person sees its ::before.
+  // with its text and its pills, and neither a chip nor a tab is one. Of a checkbox a person sees its ::before.
   const paint = document.createElement("canvas").getContext("2d")
   const hex = color => Object.assign(paint, { fillStyle: color }).fillStyle
   const token = name => hex(style(document.documentElement).getPropertyValue(name))
   const fieldOf = element => element.parentElement.matches(".input") ? element.parentElement : element
-  const typed = [ ...controls, ...visible("[contenteditable]") ].filter(element => !element.closest(".chip"))
+  const typed = [ ...controls, ...visible("[contenteditable]") ].filter(element => !element.closest(".chip, .tab"))
   const lookOf = element => element.matches(TOGGLES) ? getComputedStyle(element, "::before") : style(element)
   const heights = FIELD_HEIGHTS[coarse ? "touch" : "mouse"]
 
@@ -290,7 +291,8 @@
     if (!holder(element)?.closest(".flow")) fail(element, "is a state between the steps of a flow, so put it into the step that it is about")
   }
 
-  // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window.
+  // A border of 1px is a part of the padding beside it. What cuts or scrolls its content can have the height of the window, and
+  // a pill in a line of words has that of its font.
   const offGrid = length => Math.abs(length - GRID * Math.round(length / GRID)) > 0.1
   for (const { element, css, sides, box } of bordered) {
     for (const [ padding, beside ] of Map.groupBy(sides.filter(side => css[`border${side}Width`] === "1px"), side => parseFloat(css[`padding${side}`]))) {
@@ -300,7 +302,7 @@
       fail(element, `has a padding of ${padding}px beside its border at the ${beside.join(" and ").toLowerCase()}, use --inset-${inset}${rest}`)
     }
     const closed = sides.includes("Top") && sides.includes("Bottom") && sides.length > 2
-    if (closed && css.overflowY === "visible" && offGrid(box.height)) fail(element, `is ${box.height}px high, not a multiple of ${GRID}px`)
+    if (closed && css.overflowY === "visible" && css.display !== "inline" && offGrid(box.height)) fail(element, `is ${box.height}px high, not a multiple of ${GRID}px`)
   }
 
   const root = document.documentElement

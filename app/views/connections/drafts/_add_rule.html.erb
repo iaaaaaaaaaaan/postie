@@ -1,0 +1,8 @@
+<%# locals: (owner:) -%>
+<% id = "add-rule-#{owner["id"]}" %>
+<%= ui_button "+ Rule",
+      size: :sm,
+      id:,
+      autofocus: @focus == id,
+      title: "Add a rule. You can also drop a field from Input here.",
+      **opens_menu(draft_address(:fields, :index, owner: owner["id"], event_id: event)) %>

@@ -1,0 +1,33 @@
+<%# locals: (pill:, step:) -%>
+<%# The text for each item of a list stands in a field of its own under the message. %>
+<% id, list = pill.part["id"], pill.part %>
+<% name = "draft[lists][#{id}]" %>
+<div id="list-<%= step %>-<%= id %>" class="flow-each">
+  <%= render "connections/drafts/text",
+        id: "text-#{step}-#{id}",
+        name: "#{name}[text]",
+        text: pill.text,
+        step:,
+        list: pill.path,
+        label: "Text for each of #{pill.name}",
+        add: "Add a field of each item",
+        placeholder: "Write the line for each item, or add its fields." do |tools| %>
+    <div class="flow-head">
+      <h4 class="flow-each-title">For each of <%= pill.name %></h4>
+      <label class="flow-each-setting">
+        <span class="note">at most</span>
+        <%= number_field_tag "#{name}[most]", list["most"],
+              id: "list-#{id}-most",
+              min: 1,
+              placeholder: "all",
+              class: "input input-sm" %>
+      </label>
+      <label class="flow-each-setting">
+        <span class="note">joined by</span>
+        <% separators = options_for_select(FlowsHelper::SEPARATORS, list["sep"]) %>
+        <%= small_select "#{name}[sep]", separators, id: "list-#{id}-sep" %>
+      </label>
+      <span class="actions flow-tools"><%= tools %></span>
+    </div>
+  <% end %>
+</div>

@@ -1,0 +1,12 @@
+<% children = Event::Fields.children_of(@value) %>
+<% most = Connections::Drafts::BranchesController::MOST %>
+<%= turbo_frame_tag "branch-#{params[:path]}" do %>
+  <%= render "connections/drafts/branch",
+        children: children.first(most),
+        parent: params[:path],
+        budget: 20,
+        readable: true %>
+  <% if children.size > most %>
+    <p class="note">… and <%= number_with_delimiter children.size - most %> more</p>
+  <% end %>
+<% end %>

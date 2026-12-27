@@ -1,0 +1,29 @@
+<% route = params[:route] %>
+<% address = ->(**values) { sends_draft(draft_address(:cases, :create, route:, **values)) } %>
+<%= turbo_frame_tag turbo_frame_request_id do %>
+  <div class="menu-head" data-tells-again>
+    <strong>Add a case</strong> <span class="note">From your recent events</span>
+  </div>
+  <%= tag.div class: "editor-menu-field",
+        data: { controller: "lookup", lookup_url_value: draft_address(:cases, :new, route:, event_id: event) } do %>
+    <label for="case-field">Values of</label>
+    <%= small_select "path", grouped_options_for_select(@case_fields.groups, @path, prompt: "Pick a field…"),
+          id: "case-field",
+          form: "",
+          data: { lookup_target: "field", action: "lookup#ask" } %>
+  <% end %>
+  <% @values.each do |value| %>
+    <% taken = @taken.include?(value) %>
+    <% name = tag.span(Event::Fields.short(@path), class: "editor-mono") %>
+    <% words = tag.span(safe_join([ name, " is ", tag.strong(value.presence || '""') ])) %>
+    <% added = tag.span("added", class: "note") if taken %>
+    <%= menu_choice words, added, disabled: taken, **address.(path: @path, value:) %>
+  <% end %>
+  <% if event.nil? %>
+    <p class="note">The recent events suggest cases. This source has none.</p>
+  <% elsif @values.empty? %>
+    <p class="note">Pick a field to see the values that your recent events have.</p>
+  <% end %>
+  <hr>
+  <%= menu_row "Empty case: write its rules", **address.(), data: { action: "popover#close" } %>
+<% end %>

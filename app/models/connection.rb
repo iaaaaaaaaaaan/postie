@@ -6,6 +6,7 @@ class Connection < ApplicationRecord
   has_many :deliveries
   has_many :causes
   has_many :lost_fields, -> { order(:id) }
+  has_many :drafts
 
   scope :paused, -> { where.not(paused_at: nil) }
   scope :by_name, -> {
@@ -45,6 +46,11 @@ class Connection < ApplicationRecord
   # who deletes a connection can make it again at once.
   def twin
     beside.find { it.transform == transform }
+  end
+
+  # The same as long as nobody saves something else.
+  def setup_digest
+    Digest::SHA256.hexdigest(slice(:source_id, :destination_id, :transform).to_json)
   end
 
   def goes_with = [ self, source, destination ]

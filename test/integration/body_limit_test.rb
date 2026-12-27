@@ -1,7 +1,9 @@
 require "test_helper"
+require "test_helpers/draft_test_helper"
 
 # What a stranger can make postie read.
 class BodyLimitTest < ActionDispatch::IntegrationTest
+  include DraftTestHelper
   JSON_TYPE = "application/json"
   FORM = "application/x-www-form-urlencoded"
   LIMIT = 512.kilobytes
@@ -57,15 +59,15 @@ class BodyLimitTest < ActionDispatch::IntegrationTest
 
   test "the largest transform fits in a form, however many bytes its characters take" do
     sign_in_as users(:one)
-    destination, event = destinations(:deploys), events(:push)
+    destination = destinations(:deploys)
     smallest = sending("").to_json.bytesize
-    transform = sending("é" * ((Transform::MAX_SIZE - smallest) / 2)).to_json
+    text = "é" * ((Transform::MAX_SIZE - smallest) / 2)
+    connection = Connection.create!(source: sources(:github), destination:, transform: sending("Pushed"))
 
-    assert_difference -> { Connection.count } do
-      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: destination.id, transform: } }
-    end
-    post destination_preview_path(destination), params: { transform:, event_id: event.id }
-    assert_equal [ "request" ], response.parsed_body.keys
+    save_connection connection, texts: { s1: [ { t: "text", text: } ].to_json }
+
+    assert_redirected_to root_path
+    assert_equal sending(text), connection.reload.transform
   end
 
   private

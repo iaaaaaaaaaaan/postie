@@ -1,7 +1,7 @@
-# Runs the transform of a connection, a flow of steps, on the envelope of an event, in QuickJS, with the same files that
-# the editor loads in the browser: core.js, rich_text.js and edges.js in app/javascript/transform. Each run has a VM of its
-# own with a time limit, a memory limit, and a new nonce for the markup of the destination, whose kind says what the
-# transform may send. A large event runs in a process of its own, see Transform::Engine.
+# Runs the transform of a connection, a flow of steps, on the envelope of an event, in QuickJS, with core.js, rich_text.js and
+# edges.js in app/models/transform. Each run has a VM of its own with a time limit, a memory limit, and a new nonce for the
+# markup of the destination, whose kind says what the transform may send. A large event runs in a process of its own, see
+# Transform::Engine.
 module Transform
   extend self
 
@@ -25,7 +25,7 @@ module Transform
   # What a flow that sends the body of the event as it is has in its Send. An endpoint gets that body as it came.
   AS_IT_CAME = { "body" => [ { "t" => "value", "value" => { "path" => "body", "fns" => [] } } ] }
 
-  def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
+  def self.script(name) = Rails.root.join("app/models/transform/#{name}.js").read
 
   SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
     function postieRun(kind, transform, nonce, input) {
@@ -47,13 +47,24 @@ module Transform
     }
   JS
 
+  # For the page on which a person changes a flow, which shows what it does with many events at once.
+  PREVIEW_SOURCE = [ SOURCE, script("preview"), <<~JS ].join(";\n")
+    function postiePreview(...given) {
+      return JSON.stringify(PostiePreview.preview(...given))
+    }
+    function postieValuesIn(...given) {
+      return JSON.stringify(PostiePreview.valuesIn(...given))
+    }
+  JS
+  PREVIEW_LIMITS = { timeout_msec: 2_000, memory_limit: 256.megabytes }
+
   NULL = /(?<!\\)(?:\\\\)*\\u0000/ # in JSON, and not the text \u0000 that a person can type
 
   UNREADABLE = "The transform gave a result that postie cannot read."
 
   class Fault < StandardError; end
 
-  # The editor sends a transform as JSON text. Other text stays text, and validate says what is wrong with it.
+  # Of a transform that comes as JSON. Other text stays text, and validate says what is wrong with it.
   def parse(transform)
     transform.is_a?(String) ? JSON.parse(transform) : transform
   rescue JSON::ParserError
@@ -83,6 +94,16 @@ module Transform
     end
   rescue Fault => fault
     Failed.new(fault.message)
+  end
+
+  # What a flow does with these envelopes in JSON, and all about one of them. See preview.js.
+  def preview(transform, kind, envelopes, selected_id: nil, fields: [], rules: [])
+    evaluate_preview("postiePreview", kind, json_of(transform), envelopes, selected_id, fields, rules, SecureRandom.hex(8))
+  end
+
+  # What each of these fields has in each of these envelopes, without the formats of a destination.
+  def values_in(envelopes, fields)
+    evaluate_preview("postieValuesIn", envelopes, fields)
   end
 
   # The outcome for an event whose body has so many bytes, when it is too large to transform, or nil.
@@ -121,7 +142,7 @@ module Transform
       Sent.new(payload: { "body" => body }) if kind == "http" && fields == AS_IT_CAME && body.match?(/\A\s*[\[{]/) && validate(transform, kind).nil?
     end
 
-    # As the editor writes and measures it. to_json would count a < as the 6 bytes of \u003c.
+    # As QuickJS reads it. to_json would count a < as the 6 bytes of \u003c.
     def json_of(transform)
       JSON.generate(transform.as_json).tap do |json|
         raise Fault, "The transform is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE
@@ -129,11 +150,21 @@ module Transform
       end
     end
 
-    # What the function gives, or a Fault that says in words why it gives nothing.
-    def evaluate(*call, large: false)
-      limits = large ? LARGE_EVENT_LIMITS : LIMITS
+    def evaluate_preview(*call)
+      result_of Engine.run(PREVIEW_SOURCE, *call, **PREVIEW_LIMITS), PREVIEW_LIMITS
+    end
 
-      case large ? Engine.run_apart(SOURCE, *call, **limits) : Engine.run(SOURCE, *call, **limits)
+    def evaluate(*call, large: false)
+      if large
+        result_of Engine.run_apart(SOURCE, *call, **LARGE_EVENT_LIMITS), LARGE_EVENT_LIMITS
+      else
+        result_of Engine.run(SOURCE, *call, **LIMITS), LIMITS
+      end
+    end
+
+    # What the function gives, or a Fault that says in words why it gives nothing.
+    def result_of(answer, limits)
+      case answer
       in { fault: "time" } then raise Fault, "The transform took longer than #{(limits[:timeout_msec] / 1_000).seconds.inspect}."
       in { fault: "memory" } then raise Fault, needed_more(limits)
       in { fault: "killed" } then raise Fault, OUT_OF_MEMORY

@@ -1,0 +1,41 @@
+<%# locals: (id:) -%>
+<%# Whom the message can call: with a word that the destination has, or anybody by their ID there. An open menu stays as it
+    is, so each kind of destination has a menu of its own. %>
+<% mentions = draft.flow.destination.mentions %>
+<% menu = "mention-#{draft.kind}-#{id}" %>
+<%= tag.button "@",
+      type: "button",
+      class: "button button-icon button-secondary button-sm",
+      popovertarget: menu,
+      title: "Insert a mention",
+      aria: { label: "Insert a mention" },
+      data: { action: "mousedown->pill-text#leave:prevent" } %>
+<%= ui_popover "Insert a mention",
+      id: menu,
+      class: "editor-popover",
+      data: { pill_text_target: "menu", action: "toggle->pill-text#comeBack" } do %>
+  <div class="menu-head"><strong>Insert a mention</strong></div>
+  <% mentions.calls.each do |call, hint| %>
+    <% pill = pill_source(MessageText::Pill.for_mention(call)) %>
+    <%= menu_row "@#{call}", hint, data: { action: "pill-text#insert", pill: } %>
+  <% end %>
+  <div class="flow-id" data-controller="lookup" data-lookup-url-value="<%= draft_address :mentions, :show %>">
+    <label for="<%= menu %>-id">
+      <strong><%= mentions.whose %></strong><br>
+      <span class="note">Notifies only them, by their <%= mentions.id %></span>
+    </label>
+    <div class="editor-menu-field">
+      <%= small_text_field "id", nil,
+            id: "#{menu}-id",
+            form: "",
+            look: "input-code",
+            placeholder: mentions.id,
+            autocapitalize: "off",
+            aria: { describedby: "#{menu}-help" },
+            data: { lookup_target: "field", action: "keydown.enter->lookup#ask:prevent" } %>
+      <%= ui_button "Insert", size: :sm, data: { action: "lookup#ask" } %>
+    </div>
+    <%= turbo_frame_tag "#{menu}-answer", data: { lookup_target: "answer" } %>
+    <p class="note" id="<%= menu %>-help"><%= mentions.where %></p>
+  </div>
+<% end %>

@@ -1,0 +1,28 @@
+<%# locals: (request:, error:) -%>
+<% if request %>
+  <% body = readable_json(request[:request_body]) %>
+  <%= render "connections/drafts/outcome", words: "This event becomes the request below." %>
+  <% if looks_like_broken_json?(request) %>
+    <% warning = "This looks like JSON, but it is not, so it goes out as plain text." %>
+    <%= render "ui/alert", tone: :warning, title: "#{warning} Check its quotes, commas and brackets." %>
+  <% end %>
+  <h3 class="label output-title">Request</h3>
+  <div class="surface output-request">
+    <p class="output-request-line"><%= request[:request_line] %></p>
+    <dl class="output-headers">
+      <% request[:request_headers].each do |name, value| %>
+        <div><dt class="note"><%= name %>:</dt> <dd><%= value %></dd></div>
+      <% end %>
+    </dl>
+    <pre class="output-body" tabindex="0"><%= body %></pre>
+    <p class="note">
+      <% secret = link_to("the signing secret of this destination", edit_destination_path(draft.destination)) %>
+      The endpoint can check <code>webhook-signature</code> with <%= secret %>.
+      <% if body != request[:request_body] %>
+        The body is laid out here for reading. The signature is of the body as postie sends it.
+      <% end %>
+    </p>
+  </div>
+<% else %>
+  <%= render "connections/drafts/outcome", words: error || preview.message %>
+<% end %>

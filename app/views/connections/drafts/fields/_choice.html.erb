@@ -1,0 +1,13 @@
+<%# locals: (field:, owner:, of_item:) -%>
+<%# For a rule, a press sends the draft with one rule more. For a text, it puts a pill there. %>
+<% path = field.path %>
+<% name = of_item ? path.presence || "the item itself" : Event::Fields.short(path) %>
+<% words = tag.span(name, class: "editor-mono pill-name") %>
+<% value = tag.span(ShownValue.new(field.value).words(28), class: "note flow-field-value pill-value") %>
+<% data = { search_target: "item", search_words: path } %>
+<% if owner %>
+  <% address = draft_address(:rules, :create, owner:, path:) %>
+  <%= menu_choice words, value, **sends_draft(address), data: { action: "popover#close", **data } %>
+<% else %>
+  <%= menu_choice words, value, data: { action: "pill-text#insertField", path:, **data } %>
+<% end %>

@@ -1,0 +1,14 @@
+<%= render "ui/dialog",
+      id: "discard-draft",
+      title: "Discard this draft?",
+      trigger: ui_button("Discard draft", size: :sm, data: { action: "dialog#open" }),
+      action: ui_button("Discard", variant: :danger, **sends_draft(draft_address(:draft, :destroy), method: :delete)) do %>
+  <p>
+    What you wrote is gone then.
+    <% if draft.connection %>
+      postie goes on with what was saved <%= time_of_save draft.connection %>.
+    <% else %>
+      The page begins again with the first message.
+    <% end %>
+  </p>
+<% end %>

@@ -1,0 +1,7 @@
+<%# locals: (pill:, format:, index:, urls:, in_rule:) -%>
+<% without = pill.with_formats(pill.formats.reject.with_index { |_, at| at == index }) %>
+<div class="editor-menu-applied">
+  <span class="flow-args"><%= render "connections/drafts/pills/format", format:, index:, urls: %></span>
+  <%= small_icon_button :close, "Remove this format",
+        data: { action: "pills#choose", pill: pill_source(without, in_rule:) } %>
+</div>

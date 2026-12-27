@@ -11,11 +11,12 @@ class Event < ApplicationRecord
   after_create :deliver_later, if: :sent_at?
 
   scope :newest_first, -> { order(id: :desc) }
+  scope :no_larger_than, ->(bytes) { where("octet_length(body) <= ?", bytes) }
 
-  def self.fitting(bytes, each: bytes)
-    where("octet_length(body) <= ?", each).find_each(order: :desc, batch_size: 10).lazy.select do |event|
-      size = event.envelope.to_json.bytesize if event.json?
-      fits = size && size <= [ bytes, each ].min
+  def self.fitting(bytes)
+    no_larger_than(bytes).find_each(order: :desc, batch_size: 10).lazy.select do |event|
+      size = event.envelope_json.bytesize if event.json?
+      fits = size && size <= bytes
       bytes -= size if fits
       fits
     end

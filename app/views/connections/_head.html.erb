@@ -5,11 +5,11 @@
 <% status = connection_status(connection, backlog) %>
 <% pause = { href: connection_pause_path(connection), method: :post, aria: { label: "Pause #{connection.name}", describedby: "pause-hint" } } unless connection.paused? %>
 <% takes_focus = turbo_frame_request? %>
-<%= turbo_frame_tag connection, :head, class: "editor-head", data: { action: "turbo:frame-missing->transform-editor#keepHead" } do %>
+<%= turbo_frame_tag connection, :head, class: "editor-head", data: { controller: "steady", action: "turbo:submit-start->steady#press" } do %>
   <% actions = capture do %>
     <%= render "connections/delete_dialog", connection:, trigger: safe_join([
           render("ui/menu", title: "More for #{connection.name}", more: true, align: :end, class: "narrow-only", takes_focus: takes_focus && !connection.paused?, items: [
-            { label: "Send test", **send_test(in_menu: true) },
+            { label: "Send test", **sends_test, data: { **sends_test[:data], action: "menu#closeAndRestoreFocus" } },
             ({ label: "Pause", hint: pause_hint, **pause } if pause),
             { label: "Delete", **to_delete(connection, in_menu: true) }
           ].compact),
@@ -22,8 +22,8 @@
     <% else %>
       <%= render "connections/resume_button", connection:, backlog:, class: "wide-only" %>
     <% end %>
-    <%= ui_button "Send test", icon: :destinations, class: "wide-only", **send_test %>
-    <%= ui_button "Save", type: "submit", form: "connection-form", variant: :primary %>
+    <%= ui_button "Send test", icon: :destinations, class: "wide-only", **sends_test %>
+    <%= ui_button "Save", variant: :primary, **saves_draft %>
   <% end %>
   <%= render "ui/page_header", title: connection.name, status: (ui_status(status[:status], status[:label]) if status), actions:,
         words: (safe_join([ tag.p(status[:words]), (render("connections/resume_button", connection:, backlog:, class: "narrow-only") if connection.paused?) ].compact) if status) %>

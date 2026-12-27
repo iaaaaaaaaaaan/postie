@@ -1,0 +1,13 @@
+<% now = Flow::KindsInWords.new(examples.kinds) { |event| @going.status_of(event) == "send" } %>
+<% saving = sends_draft(connection_path(draft.connection, stop: true), method: :patch) %>
+<%= render "ui/dialog",
+      id: "save-connection",
+      open: true,
+      title: "Save a change that stops every message?",
+      other: ui_button("Save anyway", variant: :ghost, **saving),
+      action: ui_button("Keep editing", variant: :primary, data: { action: "dialog#close" }) do %>
+  <p>
+    Now <%= now %> <%= now.one? ? "goes" : "go" %> to <%= draft.connection.destination.name %>.
+    After this change, no event in Input would.
+  </p>
+<% end %>

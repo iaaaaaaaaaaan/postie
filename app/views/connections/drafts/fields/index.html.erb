@@ -1,0 +1,23 @@
+<%= turbo_frame_tag turbo_frame_request_id do %>
+  <div data-controller="search" class="editor-menu-list">
+    <div class="menu-head"><strong><%= params[:owner] ? "Add a rule on…" : "Add a field" %></strong></div>
+    <% if @fields %>
+      <% keys = "focus->search#clear input->search#filter keydown.enter->search#pickFirst:prevent" %>
+      <% keys += " keydown->pill-text#writeSlash" unless params[:owner] %>
+      <%= small_text_field nil, nil,
+            id: nil,
+            form: "",
+            look: "flow-search",
+            placeholder: "Search fields",
+            autofocus: true,
+            label: "Search fields",
+            data: { search_target: "words", action: keys } %>
+      <% @fields.each do |field| %>
+        <%= render "connections/drafts/fields/choice", field:, owner: params[:owner], of_item: params[:list].present? %>
+      <% end %>
+      <p class="note" data-search-target="none" <%= "hidden" if @fields.any? %>>No field has these words.</p>
+    <% else %>
+      <p class="note">Fields come from the recent events. This source has none.</p>
+    <% end %>
+  </div>
+<% end %>

@@ -8,7 +8,6 @@
     align-items: stretch;
     padding-block-end: var(--space-24);
 
-    & > :has(> .editor),
     .editor {
       display: contents;
     }
@@ -25,6 +24,46 @@
   .editor-form,
   .editor-alarm {
     display: contents;
+  }
+
+  /* The words about the state of a connection come and go while a person works below, so they stand in the line of the title. */
+  @media (width >= 768px) {
+    .editor .page-header {
+      flex-wrap: nowrap;
+      min-block-size: calc(2 * var(--line-md));
+
+      & > .page-header-words {
+        display: flex;
+        flex: 1;
+        flex-wrap: wrap;
+        max-block-size: calc(2 * var(--line-md));
+        overflow: hidden;
+      }
+
+      & > .actions {
+        order: 1;
+        flex: none;
+      }
+    }
+  }
+
+  /* One line that is always there, so that nothing below it moves when its words change. */
+  .draft-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-item);
+    min-block-size: var(--control-sm);
+    margin-block-end: calc(var(--gap-item) - var(--gap-group));
+
+    & > .draft-words {
+      flex: 1;
+    }
+
+    &:has(> .draft-silence:not([hidden])) > .draft-words:not(.draft-silence) {
+      display: none;
+    }
   }
 
   .editor-panes {
@@ -73,12 +112,23 @@
   }
 
   .editor-input {
-    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    container-type: inline-size;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
 
     /* Without events, the note takes every row below the header. */
-    > .editor-empty,
-    > .editor-note {
-      grid-row: 2 / -1;
+    &:has(> .editor-chosen:empty) {
+      grid-template-rows: auto minmax(0, 1fr) 0;
+    }
+  }
+
+  .editor-chosen {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    min-block-size: 0;
+
+    &:has(#event-as-tree:checked) .editor-json,
+    &:has(#event-as-json:checked) .tree {
+      display: none;
     }
   }
 
@@ -105,14 +155,23 @@
   }
 
   /* On a narrow screen the tab says the title, so they are at the start there. */
-  @media (width >= 900px) {
-    .editor-pane-tools {
+  .editor-pane-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-item);
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    & > legend {
+      float: inline-start;
+      padding: 0;
+      color: var(--color-text-muted);
+    }
+
+    @media (width >= 900px) {
       margin-inline-start: auto;
     }
-  }
-
-  .editor-size:empty {
-    display: none;
   }
 
   /* The end of the connection that a pane is about. Its label is for a narrow screen, where the tab says the title. */
@@ -220,18 +279,45 @@
     }
   }
 
-  /* The time goes on a line of its own rather than break a name beside it. */
+  /* The time stands below the name, or beside it where the pane has room for both. */
   .editor-event-text {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     column-gap: var(--gap-item);
+
+    @container (width >= 360px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+    }
   }
 
   .editor-event-name {
     min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* What an example says is cut at the end of its line, since the event below shows all of it. */
+  .editor-event-text > .editor-event-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .editor-events summary {
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  :is(.editor-events, .tree) [open] > summary > .icon:first-child {
+    rotate: 90deg;
+  }
+
+  .editor-events details:not([open]):has([aria-current="true"]) > summary {
+    background: var(--color-selected);
+    box-shadow: inset 3px 0 var(--color-accent);
   }
 
   .editor-marks {
@@ -240,6 +326,7 @@
   }
 
   .editor-event-meta {
+    overflow: hidden;
     font-family: var(--font-mono);
     font-size: var(--text-code);
     line-height: var(--line-code);
@@ -276,34 +363,28 @@
     min-block-size: var(--target-min);
     border-radius: var(--radius-sm);
 
-    &:hover,
-    &.is-linked {
+    &:hover {
       background: var(--color-selected);
     }
   }
 
-  .tree-toggle {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: var(--target-min);
-    min-block-size: var(--target-min);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-text-muted);
+  .tree summary {
+    list-style: none;
     cursor: pointer;
 
-    &:hover {
-      background: var(--color-hover);
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    & > .icon {
+      flex: none;
+      color: var(--color-text-muted);
     }
   }
 
-  .tree-spacer {
-    flex: none;
-    inline-size: var(--target-min);
+  /* Where the names of the rows with an arrow begin. */
+  .tree div.tree-row {
+    padding-inline-start: calc(var(--space-16) + var(--gap-part));
   }
 
   .tree-key {
@@ -322,11 +403,16 @@
 
   .tree-value-text {
     color: var(--color-danger-text);
+
+    &::before,
+    &::after {
+      content: "\0022";
+    }
   }
 
   .tree-value-number,
   .tree-value-bool,
-  .tree-value-null {
+  .tree-value-missing {
     color: var(--color-accent-text);
   }
 
@@ -385,8 +471,8 @@
 
   /* The names of kinds change with each key in a rule, and nothing around them moves. */
   .flow-kinds {
+    min-inline-size: 0;
     overflow: hidden;
-    text-align: end;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -395,47 +481,13 @@
   .flow-kinds > .warning {
     display: inline-flex;
     margin: 0;
-    text-align: start;
     vertical-align: top;
     white-space: normal;
   }
 
-  .flow-head-tools,
-  .flow-send-row > .flow-stacked {
+  .flow-tools {
+    flex: none;
     margin-inline-start: auto;
-  }
-
-  /* Where the parts of a rule wrap, a step has only its x beside its name, and another rule goes after the last one. */
-  .flow-more {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--gap-group);
-
-    & > .button {
-      flex: none;
-    }
-  }
-
-  @container (width < 520px) {
-    .flow .flow-beside {
-      display: none;
-    }
-
-    .flow-send-row > .flow-send-label {
-      flex: 1;
-      min-inline-size: 0;
-    }
-
-    .flow-send-field > .input.flow-text {
-      flex-basis: 100%;
-    }
-  }
-
-  @container (width >= 520px) {
-    .flow .flow-stacked {
-      display: none;
-    }
   }
 
   .flow-between {
@@ -454,16 +506,67 @@
     }
   }
 
+  /* It keeps its room, so nothing below it moves when another event is chosen or a letter is typed. */
   .flow-end {
     display: flex;
     align-items: center;
+    gap: 0 var(--gap-group);
+    min-inline-size: 0;
     min-block-size: var(--line-md);
-    margin-block-start: var(--space-4);
 
-    /* The only Send keeps the room for its words while the events load. */
-    &:empty:not(.flow[aria-busy="true"] > .flow-send > *) {
-      display: none;
+    & > .badge {
+      flex: none;
     }
+
+    .flow-head > & {
+      flex: 1 1 100%;
+    }
+  }
+
+  /* What the event has and how its run ended stand in one line, and the kinds in the next. */
+  .flow-rule-foot {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0 var(--gap-group);
+    contain: inline-size;
+
+    & > .flow-left-box {
+      flex: 1 1 0;
+    }
+
+    & > .flow-end {
+      display: contents;
+
+      & > :is(.flow-kinds, .field-error) {
+        flex: 0 0 100%;
+      }
+    }
+  }
+
+  /* All in one line, with the kinds at its other end. */
+  @container (width >= 520px) {
+    .flow-rule-foot > .flow-left-box {
+      flex: 0 1 auto;
+    }
+
+    .flow-rule-foot > .flow-end:not(:has(> .field-error)) {
+      display: flex;
+    }
+
+    :is(.flow-rule-foot, .flow-head) > .flow-end {
+      flex: 1 1 0;
+
+      & > .flow-kinds {
+        flex: 0 1 auto;
+        margin-inline-start: auto;
+      }
+    }
+  }
+
+  .flow-nothing {
+    text-align: center;
   }
 
   .flow-route-wrap {
@@ -473,13 +576,19 @@
 
   /* The line at its side comes out of the Route and holds the cases together. */
   .flow-cases {
+    --step-in: var(--space-12);
+
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-group);
-    margin-inline-start: var(--space-12);
+    margin-inline-start: var(--step-in);
     padding-block-start: var(--gap-item);
-    padding-inline-start: var(--space-12);
+    padding-inline-start: var(--step-in);
     border-inline-start: 2px solid var(--color-border-control);
+
+    @container (width < 520px) {
+      --step-in: var(--space-8);
+    }
   }
 
   .flow-branch {
@@ -499,12 +608,20 @@
 
     /* As far to the start as the flow itself, so that every + is on one axis. */
     & > .flow-between {
-      margin-inline-start: calc(-1 * (var(--space-12) + 2px + var(--space-12) + var(--space-16)));
+      margin-inline-start: calc(-1 * (2 * var(--step-in) + 2px + var(--space-16)));
+    }
+  }
+
+  /* In a narrow pane the choice between all and any goes to the next line, and the x stays on the line of the name. */
+  @container (width < 520px) {
+    .flow-case > .flow-head > .select {
+      order: 1;
     }
   }
 
   .input.flow-case-name {
-    min-inline-size: var(--space-96);
+    flex: 1 1 var(--space-80);
+    max-inline-size: var(--space-240);
     font-weight: 600;
   }
 
@@ -537,17 +654,12 @@
       justify-self: end;
     }
 
-    & > :is(.flow-right, .flow-left-box) {
+    & > .flow-right {
       grid-column: 1 / -1;
     }
 
     & > .flow-right {
       margin-block-start: calc(var(--gap-item) - var(--gap-part));
-    }
-
-    &.is-linked {
-      border-radius: var(--radius-sm);
-      background: var(--color-selected);
     }
   }
 
@@ -560,8 +672,7 @@
   }
 
   /* As high as the fields beside it. */
-  .flow-rule .flow-pill,
-  .flow-each-head > .flow-pill {
+  .flow-rule .flow-pill {
     min-block-size: var(--control-sm);
   }
 
@@ -574,10 +685,6 @@
 
     .flow-rule {
       grid-template-columns: subgrid;
-    }
-
-    .flow-rule > .flow-left-box {
-      flex-wrap: nowrap;
     }
 
     .flow-rule-check {
@@ -610,28 +717,6 @@
     }
   }
 
-  /* What the event has stands beside them where a name, a value and most of that can be read. */
-  @container (width >= 760px) {
-    .flow-rules {
-      grid-template-columns: minmax(var(--space-128), max-content) max-content minmax(var(--space-96), max-content) minmax(calc(var(--space-16) + var(--gap-part) + var(--space-224)), 1fr) auto;
-    }
-
-    .flow-rule > .flow-left-box {
-      grid-row: 1;
-      grid-column: 4;
-      min-block-size: var(--control-sm);
-    }
-  }
-
-  @container (width < 600px) {
-    .flow-head > .flow-kinds {
-      flex-basis: 100%;
-      order: 1;
-      min-block-size: var(--line-md);
-      text-align: start;
-    }
-  }
-
   .flow-mark {
     display: inline-flex;
     flex: none;
@@ -648,18 +733,12 @@
 
   .flow-left-box {
     display: inline-flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 0 var(--gap-part);
     min-inline-size: 0;
     min-block-size: var(--line-md);
     overflow: hidden;
     white-space: nowrap;
-
-    /* No event comes, so no words need the room. */
-    &:empty:not(.flow[aria-busy="true"] *) {
-      display: none;
-    }
   }
 
   .flow-left {
@@ -686,18 +765,11 @@
     font-size: var(--text-md);
     line-height: var(--line-md);
     cursor: pointer;
-
-    &.is-linked,
-    &[data-anchor] {
-      outline: 2px solid var(--color-focus);
-      outline-offset: 1px;
-    }
   }
 
-  .flow-pill-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .editor-flow:has(#pills-show-values:checked) .flow-text .pill-name,
+  .editor-flow:has(#pills-show-fields:checked) .flow-text .pill-value {
+    display: none;
   }
 
   .flow-pill-name {
@@ -710,18 +782,7 @@
     line-height: var(--line-code);
   }
 
-  .flow-pill-list {
-    --tone-border: var(--color-warning-border);
-    --tone-bg: var(--color-warning-bg);
-    --tone-text: var(--color-warning-text);
-  }
-
-  .flow-token {
-    --tone-border: var(--color-warning-border);
-    --tone-bg: var(--color-warning-bg);
-    --tone-text: var(--color-warning-text);
-  }
-
+  .flow-token,
   .flow-kind-list,
   .flow-kind-object {
     --tone-border: var(--color-warning-border);
@@ -735,27 +796,6 @@
     --tone-text: var(--color-neutral-text);
   }
 
-  .flow-send-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-  }
-
-  /* A text and its tools go to the next line together. Three tools leave the text the 212px of .flow-text. */
-  .flow-send-field {
-    display: flex;
-    flex: 1 1 var(--space-320);
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-    min-inline-size: 0;
-  }
-
-  .flow-send-label {
-    display: grid;
-  }
-
   .editor-history {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -763,10 +803,6 @@
 
     & > * {
       grid-area: 1 / 1;
-    }
-
-    [hidden] {
-      display: none;
     }
   }
 
@@ -792,40 +828,7 @@
     }
 
     @container (width < 352px) {
-      &:not([hidden]) ~ .disclosure .note {
-        display: none;
-      }
-    }
-  }
-
-  /* The version that is in the draft says so in the place of its button, or the list would move under a press. */
-  .history-choice {
-    display: grid;
-    align-items: center;
-    justify-items: end;
-
-    & > * {
-      grid-area: 1 / 1;
-    }
-
-    [data-used] & > .button,
-    :not([data-used]) > .actions > & > .badge {
-      visibility: hidden;
-    }
-
-    @container (width < 520px) {
-      justify-items: start;
-    }
-  }
-
-  /* The saved one says so beside its time. Until a person tries another, it needs no room for its button under the words. */
-  .history-version {
-    p > .badge {
-      margin-inline-start: var(--space-4);
-    }
-
-    @container (width < 520px) {
-      .editor-history:not([data-tried]) &[data-used] > .actions:not(:has(.badge)) {
+      & ~ .disclosure .note {
         display: none;
       }
     }
@@ -845,117 +848,76 @@
       min-inline-size: 0;
       overflow-wrap: anywhere;
     }
+
+    /* As high with a state in the place of the button, so the list stays where a person presses. */
+    & > .actions {
+      min-block-size: var(--control-sm);
+    }
   }
 
   .history-who {
     font-weight: 500;
   }
 
-  .flow-tools {
-    flex: none;
-  }
-
+  /* A text that the browser edits. It has room for two lines, and grows with the text. A pill is words in a line and no box, because a
+     browser puts the caret beside such a one and copies it as words. Its line leaves room for a finger. */
   .input.flow-text {
-    flex: 1 1 calc(var(--space-224) - var(--space-12));
-    min-inline-size: 0;
-    min-block-size: auto;
-    padding-inline: var(--inset-8);
-    line-height: var(--line-lg);
+    --line-pills: calc(var(--target-min) + var(--space-12));
+
+    min-block-size: calc(2 * var(--line-pills) + 2 * var(--space-8));
+    padding: var(--inset-8);
+    line-height: var(--line-pills);
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
     cursor: text;
 
     /* iOS zooms in on a focused text smaller than 16px. */
     @media (width <= 640px), (pointer: coarse) {
-      font-size: var(--text-lg);
-    }
-
-    &[data-empty]::before {
-      content: attr(data-empty);
-      color: var(--color-text-muted);
-    }
-
-    &.is-drop-target {
-      outline: 2px dashed var(--color-accent);
-      outline-offset: 2px;
-    }
-
-    &[data-all] {
-      background: var(--color-selected);
-    }
-
-    & > [hidden] {
-      display: none;
-    }
-
-    /* The width leaves room for the empty gaps around it, which do not wrap. The margin keeps two rows of pills apart. */
-    & > .flow-pill {
-      max-inline-size: calc(100% - var(--space-48));
-      margin-block: calc(var(--gap-item) / 2);
-    }
-  }
-
-  /* As high as a row with a pill, so a press just above or below a text lands in it. */
-  .flow-gap {
-    padding-block: calc((var(--target-min) + var(--gap-item) - var(--space-16)) / 2);
-
-    &[data-blank] {
-      padding-inline: var(--space-12);
-
-      /* A click in Safari would miss the empty text beside it. */
-      & > img {
-        display: none;
+      &,
+      .flow-pill {
+        font-size: var(--text-lg);
       }
     }
 
-    /* A message that starts with a field starts where any other does. The caret before it stands in the padding of the box, which
-       is narrow for a finger, so a tap just beside the box lands there too. */
-    &[data-blank]:first-child:has(+ .flow-pill:not([hidden])) {
-      margin-inline-start: calc(-1 * var(--space-8));
-      padding-inline: var(--space-4);
+    & .flow-pill {
+      display: inline;
+      padding-block: var(--inset-4);
+      white-space: nowrap;
 
       @media (pointer: coarse) {
-        margin-inline-start: calc(-1 * var(--space-24));
-        padding-inline-start: var(--space-20);
+        padding-block: var(--inset-12);
       }
+
+      @media (width <= 640px) {
+        white-space: normal;
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+      }
+    }
+
+    &:not(:has([data-part])):is(:empty, :has(> br:only-child))::before {
+      float: inline-start;
+      block-size: 0;
+      content: attr(data-placeholder);
+      color: var(--color-text-muted);
+      pointer-events: none;
     }
   }
 
-  /* The empty text after a For each is a slim strip until it has the caret. */
-  .flow-each:not([hidden]) + .flow-gap[data-blank]:not(:focus) {
-    display: block;
-    block-size: var(--space-8);
-    padding: 0;
-  }
-
-  .flow-each {
+  .flow-text-box {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-item);
-    margin-block: var(--space-4);
-    padding: var(--space-8);
-    border-inline-start: var(--space-4) solid var(--color-warning-border);
-    border-radius: var(--radius-sm);
-    background: var(--color-warning-bg);
-    white-space: normal;
   }
 
-  .flow-each-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-    font-size: var(--text-md);
-    line-height: var(--line-md);
+  /* The line at its side holds the text of a list to the message above it. */
+  .flow-each {
+    padding-inline-start: var(--space-12);
+    border-inline-start: 2px solid var(--color-border-control);
 
-    /* A button for a finger has room around its sign. On a phone, the text beside it and the edge of the block take a part of that,
-       so that the list and its buttons are one row. */
-    @media (pointer: coarse) {
-      & > .flow-head-tools {
-        gap: 0;
-      }
-
-      & > :is(.note, .flow-head-tools) {
-        margin-inline-end: calc(-1 * var(--space-8));
-      }
+    /* A line of a list seldom has a second one. */
+    & .input.flow-text {
+      min-block-size: calc(var(--line-pills) + 2 * var(--space-8));
     }
   }
 
@@ -1012,11 +974,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-item);
-  }
-
-  .output-warnings {
-    display: grid;
     gap: var(--gap-item);
   }
 
@@ -1102,10 +1059,6 @@
 
   /* ---------- menus ---------- */
 
-  .editor [data-anchor] {
-    anchor-name: --editor-anchor;
-  }
-
   .editor-popover {
     inline-size: max-content;
     min-inline-size: var(--space-224);
@@ -1116,17 +1069,29 @@
 
   @supports (position-area: block-end) {
     .editor-popover {
-      position-anchor: --editor-anchor;
       position-area: block-end span-inline-end;
-      position-try-fallbacks: flip-inline;
+      position-try: most-height flip-block, flip-inline, flip-block flip-inline;
       inset: auto;
       max-block-size: min(var(--space-480), calc(100% - var(--space-8))); /* The margins take a part of the room too. */
       margin: var(--space-4) 0;
-
-      &.is-above {
-        position-area: block-start span-inline-end;
-      }
     }
+  }
+
+  /* The room of a menu that postie still draws. */
+  .editor-popover > turbo-frame {
+    display: block;
+
+    &:empty::before {
+      display: block;
+      min-block-size: var(--space-160);
+      padding: var(--space-4) var(--space-8);
+      content: "Loading…";
+      color: var(--color-text-muted);
+    }
+  }
+
+  .editor-popover .editor-menu-list {
+    padding: 0;
   }
 
   .editor-menu-field {
@@ -1198,16 +1163,14 @@
 
   /* ---------- narrow screens: one pane at a time ---------- */
 
-  /* The tabs show one end of a connection at a time, so with them the head of a new one says what it joins. */
   @media (width >= 900px) {
-    .editor > .editor-tabs,
-    .editor > .page-header .note {
+    .editor .editor-tabs {
       display: none;
     }
   }
 
   @media (width < 900px) {
-    .editor > .editor-tabs {
+    .editor .editor-tabs {
       inline-size: 100%;
       margin-block-end: calc(var(--gap-item) - var(--gap-group));
 
@@ -1237,12 +1200,12 @@
 
     /* The kinds of event fill what a phone shows of the page at first. */
     .editor-input {
-      grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 2fr);
+      grid-template-rows: auto minmax(0, 3fr) minmax(0, 2fr);
     }
 
-    .editor:not([data-pane="input"]) .editor-input,
-    .editor:not([data-pane="flow"]) .editor-flow,
-    .editor:not([data-pane="output"]) .editor-output {
+    .editor:has(#editor-tab-input[aria-selected="false"]) .editor-input,
+    .editor:has(#editor-tab-flow[aria-selected="false"]) .editor-flow,
+    .editor:has(#editor-tab-output[aria-selected="false"]) .editor-output {
       display: none;
     }
   }

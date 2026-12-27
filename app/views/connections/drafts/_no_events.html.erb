@@ -1,0 +1,11 @@
+<%# locals: (source:, too_large:) -%>
+<%# The page refreshes until the first event is there. After that, it follows nobody. %>
+<%= turbo_stream_from :wire, channel: "LiveChannel" %>
+<div class="note editor-empty">
+  <p><strong><%= too_large ? "No events to show" : "No events #{so_far source}" %></strong></p>
+  <p>
+    Send a <%= "smaller " if too_large %>webhook to the URL of <%= source.name %>.
+    Its events will appear here, and the flow runs on each of them.
+  </p>
+  <%= render "ui/code_block", title: "Webhook URL", code: hook_url(source.token) %>
+</div>

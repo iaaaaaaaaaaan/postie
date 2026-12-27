@@ -1,0 +1,5 @@
+<%# locals: (owner:) -%>
+<% if owner["rules"].many? %>
+  <% choices = options_for_select({ "all of" => "all", "any of" => "any" }, owner["match"]) %>
+  <%= small_select "draft[matches][#{owner["id"]}]", choices, label: "Match" %>
+<% end %>

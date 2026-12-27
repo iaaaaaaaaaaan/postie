@@ -1,0 +1,20 @@
+<%# locals: (step:, place:) -%>
+<% id = step["id"] %>
+<% node = flow_node("flow-filter", reached: preview.reached?(id), added: step == @added, takes_field: true) %>
+<%= tag.div id: "step-#{id}", **node do %>
+  <%= render "connections/drafts/drop", address: draft_address(:rules, :create, owner: id) %>
+  <div class="flow-head">
+    <span class="flow-icon"><%= ui_icon :filter %></span>
+    <h3>Only continue if</h3>
+    <%= render "connections/drafts/match", owner: step %>
+    <span class="actions flow-tools">
+      <%= render "connections/drafts/add_rule", owner: step %>
+      <%= delete_button_for "step", draft_address(:steps, :destroy, id:, focus: add_step_id(place, nil)) %>
+    </span>
+  </div>
+  <%= render "connections/drafts/rules",
+        owner: step,
+        without: "No rules yet, so every event continues. Add a rule, or drop a field from Input here." do %>
+    <%= render "connections/drafts/end", id:, kinds: kinds_past(id) %>
+  <% end %>
+<% end %>

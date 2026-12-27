@@ -19,26 +19,19 @@ class MessageHistoryTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection)
-    assert_preview "Someone pushed"
     find("summary", text: "History 1 earlier version").click
     assert_equal [ [ "one@example.com changed the message", "Saved" ], [ "two@example.com saved it", "Use this version" ] ], versions_shown
 
-    find(".flow-gap", text: "Someone pushed").send_keys " a commit"
+    find("[aria-label='Message text']").send_keys " a commit"
     assert_preview "Someone pushed a commit"
-    top = -> { evaluate_script("document.querySelector('.editor-panes').getBoundingClientRect().top + scrollY") }
-    places = -> { [ top.call, all(".history-version").map { it.rect.height } ] }
-    before = places.call
+    before = places
     within(".history-version:last-child") { click_on "Use this version" }
     assert_preview "Pushed by octocat"
-    assert_text "The connection changes when you save."
-    assert_equal before, places.call, "words that come and go by themselves move what a person presses next"
+    assert_equal before, places, "a version that comes into the draft moves what a person presses next"
     assert_equal sending("Someone pushed"), connection.reload.transform
 
     click_on "Back to your draft"
     assert_preview "Someone pushed a commit"
-    assert_no_button "Back to your draft"
-    assert_selector ".editor-notice.visually-hidden[role=status]", text: "Your draft is back.", visible: :all
-
     within(".history-version:last-child") { click_on "Use this version" }
     assert_preview "Pushed by octocat"
     click_on "Save"
@@ -46,127 +39,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
     assert_equal sending("Pushed by ", { path: "body.pusher.name" }), connection.reload.transform
     assert_equal [ users(:one), users(:one), users(:two) ], connection.versions.map(&:user)
-    visit edit_connection_path(connection)
-    find("summary", text: "History 2 earlier versions").click
-    assert_equal [ "Saved" ], all(".history-version:first-child .badge").map(&:text)
-  end
-
-  test "a draft that the browser brought back gives way to a version, and comes back" do
-    connection = connect_as users(:one), "Someone pushed"
-    save_as users(:one), connection, "Somebody pushed"
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find(".flow-gap", text: "Somebody pushed").send_keys " a commit"
-    leave_and_go_back
-    assert_preview "Somebody pushed a commit"
-    use_version 2
-    assert_preview "Someone pushed"
-    assert_button "Back to your draft"
-    leave_and_go_back
-    assert_preview "Someone pushed"
-    assert_selector ".history-version:last-child", text: "In the draft"
-    click_on "Back to your draft"
-    assert_preview "Somebody pushed a commit"
-    assert_no_button "Back to your draft"
-
-    visit new_connection_path
-    find(".flow-gap", match: :first).send_keys "Mine: "
-    leave_and_go_back
-    assert_preview(/\AMine: /)
-  end
-
-  test "every draft that gave way comes back" do
-    connection = connect_as users(:one), "First"
-    save_as users(:one), connection, "Second"
-    save_as users(:one), connection, "Third"
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find(".flow-gap", text: "Third").send_keys " draft"
-    use_version 2
-    find(".flow-gap", text: "Second").send_keys " draft"
-    use_version 3
-    assert_preview "First"
-    assert_text "2 earlier drafts are still here."
-
-    [ "Second draft", "Third draft", "Second draft" ].each do |draft|
-      click_on "Back to your draft"
-      assert_preview draft
-      assert_text "What you had before is still here."
-    end
-  end
-
-  test "a version that was made for another kind of destination says so, and gives what this kind can take" do
-    connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
-    connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } << { "t" => "text", "text" => " by someone" } })
-    discord = Destination::Discord.create!(name: "chat", webhook_url: "https://discord.com/api/webhooks/1/secret")
-    connection.update!(destination: discord, transform: Transform.starter("discord"))
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find("summary", text: "History").click
-    within ".history-version:last-child" do
-      assert_text "Made for Slack"
-      click_on "Use this version"
-    end
-    assert_text "This version was made for Slack. The draft has what Discord can take of it."
-    assert_preview "Pushed by octocat"
-    within(".history-version:nth-child(2)") { click_on "Use this version" }
-    assert_text "This version was made for Slack. Discord has no @here, so the draft goes without."
-    assert_equal [ { "t" => "text", "text" => "Pushed by someone" } ], draft["steps"][0]["fields"]["text"]
-
-    select "deploys", from: "Destination"
-    assert_no_text "Made for Slack"
-    assert_text "Made for Discord"
-  end
-
-  test "a message to an endpoint has its history, and its draft after Back" do
-    before, now = posting({ path: "body.repository.full_name" }), posting({ path: "body.sender.login" })
-    destination = Destination::Http.create!(name: "records", url: "https://api.example.com/hooks")
-    connection = Connection.create!(source: sources(:github), destination:, transform: before)
-    connection.update!(transform: now)
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find(".flow-gap", match: :first).send_keys "Mine: "
-    mine = posting("Mine: ", { path: "body.sender.login" })
-    assert_equal mine, draft
-    leave_and_go_back
-    assert_equal mine, draft
-
-    use_version 2
-    assert_equal before, draft
-    click_on "Back to your draft"
-    assert_equal mine, draft
-    click_on "Save"
-    assert_text "Updated github to records."
-    assert_equal mine, connection.reload.transform
-  end
-
-  test "the keyboard goes on from the message after Got it, at any width, also when the events come after that" do
-    lose connect_as(users(:one), "By ", { path: "body.sender.login" }), "body.sender.login"
-    sign_in_as users(:one)
-
-    { 1440 => [ "region", "Flow" ], 320 => [ "tab", "Output" ] }.each do |width, place|
-      LostField.update_all(closed_at: nil)
-      emulate(scheme: "light", width:, touch: false)
-      come = Queue.new
-
-      as_starts "process_action.action_controller", ->(payload) { come.pop if payload[:controller] == "Sources::EventsController" } do
-        visit edit_connection_path(Connection.last)
-        click_on "Output" if width == 320
-        find_button("Got it").send_keys :enter
-        assert_no_text "A field is missing"
-        assert_equal place, focused
-
-        come.close
-        assert_selector ".editor-event[aria-current=true]", visible: :all
-        assert_equal place, focused
-      end
-    ensure
-      come&.close
-    end
   end
 
   test "the wire says without a reload that a field is gone, and leads to an event without it, where a person repairs the message" do
@@ -184,34 +56,12 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_preview "By"
     assert_text "push events have come without sender.login."
 
-    all(".flow-gap").last.send_keys :backspace, "somebody"
+    find("[aria-label='Message text']").send_keys :backspace, "somebody"
     assert_preview "By somebody"
     click_on "Save"
     assert_text "Updated github to deploys."
     assert_no_selector ".shell-alarm"
     assert_empty connection.lost_fields
-  end
-
-  test "a save that postie refuses keeps the drafts" do
-    connection = connect_as users(:one), "First"
-    save_as users(:one), connection, "Second"
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find(".flow-gap", text: "Second").send_keys " draft"
-    use_version 2
-    page.execute_script "document.querySelector('#connection_transform').value = '{}'"
-    click_on "Save"
-    assert_text "postie cannot save this flow"
-    assert_preview "First"
-    click_on "Back to your draft"
-    assert_preview "Second draft"
-
-    click_on "Save"
-    assert_text "Updated github to deploys."
-    visit edit_connection_path(connection)
-    assert_preview "Second draft"
-    assert_no_button "Back to your draft"
   end
 
   [ 320, 1440 ].each do |width|
@@ -228,12 +78,10 @@ class MessageHistoryTest < ApplicationSystemTestCase
       sign_in_as users(:one)
 
       visit edit_connection_path(connection)
-      find(".flow-gap", text: "By").send_keys "Hello, "
+      find("[aria-label='Message text']").send_keys "Hello"
       find("summary", text: "History").click
-      assert_selector ".history-version:first-child", obscured: false
       within(".history-version:last-child") { click_on "Use this version" }
       assert_button "Back to your draft"
-      assert_no_selector ".editor-notice", wait: 10 # It goes by itself, and axe cannot read what is under it.
       assert_design "history and lost field #{label}"
 
       connect_as users(:one), "About ", { path: "body.repository.full_name" }
@@ -263,21 +111,10 @@ class MessageHistoryTest < ApplicationSystemTestCase
       Current.set(session: user.sessions.create!) { connection.update!(transform: sending(*parts)) }
     end
 
-    def use_version(nth)
-      find("summary", text: "History").click unless has_button?("Use this version", wait: 0)
-      within(".history-version:nth-child(#{nth})") { click_on "Use this version" }
-      assert_text "This version is now the draft."
+    # Where the panes begin, and how high each version is.
+    def places
+      [ find(".editor-panes").rect.y, all(".history-version").map { |version| version.rect.height } ]
     end
-
-    def leave_and_go_back
-      click_on "Sources"
-      assert_selector "h1", text: "Sources"
-      go_back
-      assert_selector ".editor-pane-header"
-    end
-
-    def focused = page.active_element.then { [ it["role"], it["aria-label"] || it.text ] }
-    def draft = JSON.parse(find("#connection_transform", visible: :hidden).value)
 
     def versions_shown
       all(".history-version").map { [ it.find("p", match: :first).text.sub(/, .*/m, ""), it.all(".badge, button").map(&:text).join(", ") ] }

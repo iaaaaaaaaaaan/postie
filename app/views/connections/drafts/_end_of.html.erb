@@ -1,0 +1,12 @@
+<%# locals: (title:, name:, choices:) -%>
+<%# The head of a pane, with the end of the connection that it is about. On a narrow screen the tab says the title. %>
+<% error = why_choose_again(@connection, name) if @connection %>
+<% chosen = draft.public_send(name) %>
+<% options = options_from_collection_for_select(choices, :id, :name, chosen&.id) %>
+<% include_blank = "Choose a #{name}" unless choices.include?(chosen) %>
+<header id="draft-<%= name %>" class="editor-pane-header">
+  <h2 class="editor-pane-title"><%= title %></h2>
+  <%= fields :draft, model: draft do |form| %>
+    <%= form.select :"#{name}_id", options, { size: :sm, include_blank: }, error: %>
+  <% end %>
+</header>

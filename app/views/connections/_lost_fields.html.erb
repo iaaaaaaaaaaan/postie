@@ -1,7 +1,7 @@
 <%# locals: (connection:) -%>
 <% lost_fields = Wire::LostFields.new(connection, connection.lost_fields.select { it.closed_at.nil? }) %>
 <% if lost_fields.fields.any? %>
-  <div id="lost-fields" data-action="turbo:submit-end->transform-editor#closedAlarm">
+  <div id="lost-fields">
     <%= render "ui/alert", title: missing_fields(lost_fields), tone: :warning,
           body: safe_join([ lost_in_words(lost_fields), *outcomes_in_words(LostField.outcomes(lost_fields.fields).fetch(connection.id, []), lost_fields) ], " "),
           actions: ui_button("Got it", href: lost_fields_path(ids: lost_fields.fields.map(&:id)), method: :delete) %>

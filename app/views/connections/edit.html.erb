@@ -1,6 +1,12 @@
-<%# What postie has, also after it refused other ends for it. %>
-<% saved = @connection.changed? ? Connection.find(@connection.id) : @connection %>
-<% content_for :title, saved.name %>
-<%= render "changes/here", thing: saved %>
+<% content_for :title, draft.connection.name %>
+<% content_for :head, turbo_exempts_page_from_cache_tag %>
+<%= render "changes/here", thing: draft.connection %>
 
-<%= render "connections/editor", connection: @connection, sources: @sources, destinations: @destinations, head: render("connections/head", connection: saved) + render("connections/save_dialog", connection: saved) %>
+<% head = capture do %>
+  <%= render "connections/head", connection: draft.connection %>
+  <%# A frame, so that "Got it" leaves the rest of the page alone. %>
+  <%= turbo_frame_tag draft.connection, :lost_fields, class: "editor-alarm", target: "_top" do %>
+    <%= render "connections/lost_fields", connection: draft.connection %>
+  <% end %>
+<% end %>
+<%= render "connections/editor", head: %>

@@ -101,7 +101,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
 
   test "sign-in leads back to the screen that asked for it, and not to what a page asks for by itself" do
     get new_user_path
-    get source_events_path(sources(:github)), as: :json
+    get event_body_path(events(:push)), as: :json
     sign_in
 
     assert_redirected_to new_user_path

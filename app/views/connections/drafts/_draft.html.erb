@@ -1,0 +1,44 @@
+<%# What a person works on. The answers to what they do draw the parts of it. %>
+<%= form_with url: draft_address(:draft, :update),
+      method: :patch,
+      id: "draft-form",
+      class: "editor-form",
+      html: { novalidate: true },
+      data: { autosave_target: "form", **draft_form_data } do %>
+  <%= render "connections/drafts/state" %>
+  <%= render "connections/drafts/tabs" %>
+
+  <div class="surface editor-panes">
+    <section id="editor-input" class="editor-pane editor-input" role="tabpanel" aria-labelledby="editor-tab-input">
+      <%= render "connections/drafts/end_of", title: "Input", name: :source, choices: sources %>
+      <%= render "connections/drafts/events" %>
+      <%= render "connections/drafts/event" %>
+    </section>
+    <section id="editor-flow" class="editor-pane editor-flow" role="tabpanel" aria-labelledby="editor-tab-flow">
+      <header class="editor-pane-header">
+        <h2 class="editor-pane-title">Transform</h2>
+        <fieldset class="editor-pane-tools">
+          <legend>Pills show</legend>
+          <span class="tabs">
+            <label class="tab"><input type="radio" name="pills" id="pills-show-values" form="" checked> Values</label>
+            <label class="tab"><input type="radio" name="pills" id="pills-show-fields" form=""> Fields</label>
+          </span>
+        </fieldset>
+      </header>
+      <%= render "connections/drafts/flow" %>
+    </section>
+    <section id="editor-output" class="editor-pane editor-output" role="tabpanel" aria-labelledby="editor-tab-output">
+      <%= render "connections/drafts/end_of", title: "Output", name: :destination, choices: destinations %>
+      <%= render "connections/drafts/output" %>
+      <div id="test-result" class="output-test" role="status"></div>
+    </section>
+    <p id="draft-notice" class="surface surface-over editor-notice" role="status"></p>
+  </div>
+
+  <div id="save-question"></div>
+  <div id="answer"></div>
+  <%= ui_popover "Menu", id: "menu-box", class: "editor-popover", data: { popover_target: "popover" } do %>
+    <% actions = "turbo:before-frame-render->popover#morph turbo:frame-load->pills#update" %>
+    <%= turbo_frame_tag "menu", data: { popover_target: "frame", action: actions } %>
+  <% end %>
+<% end %>

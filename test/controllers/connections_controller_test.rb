@@ -1,8 +1,10 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
+require "test_helpers/draft_test_helper"
 
 class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   include DeliveryTestHelper
+  include DraftTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -67,10 +69,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".page-header .badge, .page-header-words", false
 
     @connection.pause
-    patch connection_path(@connection), params: { connection: { source_id: sources(:shop).id, transform: "{}" } }
-    assert_response :unprocessable_content
-    assert_select "title", "github to deploys · Postie"
-    assert_select "h1", "github to deploys", "what postie refused is not its name"
+    get edit_connection_path(@connection)
     assert_select ".page-header .badge", "Paused"
   end
 
@@ -85,19 +84,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#pause-hint, .menu-hint", false
   end
 
-  test "a phone opens a connection at its message, a new one at its source, and a refused one at what is wrong" do
-    pane = -> { css_select(".editor").sole["data-pane"].tap { |shown| assert_select "[role=tab][aria-selected=true]", text: { "input" => "Input", "flow" => "Transform", "output" => "Output" }[shown], count: 1 } }
-
+  test "a phone opens a connection at its message, and a new one at its source" do
     get edit_connection_path(@connection)
-    assert_equal "flow", pane.call
-    get new_connection_path
-    assert_equal "input", pane.call
+    assert_select "[role=tab][aria-selected=true]", text: "Transform", count: 1
 
-    { { source_id: 0 } => "input", { destination_id: 0 } => "output", { transform: "{}" } => "flow" }.each do |wrong, shown|
-      post connections_path, params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Hello").to_json, **wrong } }
-      assert_response :unprocessable_content
-      assert_equal shown, pane.call
-    end
+    get new_connection_path
+    assert_select "[role=tab][aria-selected=true]", text: "Input", count: 1
   end
 
   test "a connection whose events go out as they come needs no words and no button in the list" do
@@ -250,34 +242,26 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "main .button", "New source"
   end
 
-  test "new offers every source and destination, and a flow that works" do
+  test "new offers every source and destination, and a first message that works" do
     get new_connection_path
 
-    assert_equal [ [ "github", @source.id.to_s ], [ "shop", sources(:shop).id.to_s ] ], options_of("#connection_source_id")
-    assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
-    assert_nil Transform.validate(transform_in_form, "slack")
-    assert_select "turbo-cable-stream-source", false, "what others do changes nothing in a form that a person fills in"
+    assert_equal [ [ "github", @source.id.to_s ], [ "shop", sources(:shop).id.to_s ] ], options_of("#draft_source_id")
+    assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#draft_destination_id")
+    assert_select ".output-message-body", "octocat pushed to main · the whole organization"
   end
 
   test "new has the first message for what sent the newest event of the source that it shows" do
     shop = sources(:shop)
-    get new_connection_path(source_id: shop)
-    assert_equal Transform.starter("slack"), transform_in_form, "shop has no event, so its message is for any"
-
     push = Webhook.new(headers: { "x-github-event" => "push" }, body: { sender: { login: "octocat" }, repository: { full_name: "octocat/hello-world" } }.to_json)
     notification = Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: { Subject: "Deploy finished", Message: "api is live" }.to_json)
-    { push => "octocat pushed> · octocat/hello-world", notification => "Deploy finished: api is live> · shop" }.each do |webhook, text|
-      event = shop.receive(webhook)
-      text = "<#{event.url}|#{text}"
-      get new_connection_path(source_id: shop)
-      assert_equal text, first_message(event)
-    end
 
-    # The form shows the first source in place of one that is about to go.
-    event = Source.create!(name: "a first one").receive(push)
-    shop.delete_later
-    get new_connection_path(source_id: shop)
-    assert_equal "<#{event.url}|octocat pushed> · octocat/hello-world", first_message(event)
+    { push => "octocat pushed · octocat/hello-world", notification => "Deploy finished: api is live · shop" }.each do |webhook, message|
+      event = shop.receive(webhook)
+      get new_connection_path(source_id: shop)
+
+      assert_select ".output-message-body", message
+      assert_select ".output-message-body a[href=?]", event.url
+    end
   end
 
   test "new offers nothing that is about to be deleted, because a connection to it would be refused" do
@@ -285,8 +269,8 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/b").delete_later
     get new_connection_path
 
-    assert_equal [ [ "github", @source.id.to_s ] ], options_of("#connection_source_id")
-    assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#connection_destination_id")
+    assert_equal [ [ "github", @source.id.to_s ] ], options_of("#draft_source_id")
+    assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#draft_destination_id")
   end
 
   test "a link to a new connection with what is about to go says why it is not there" do
@@ -294,12 +278,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     get new_connection_path(source_id: sources(:shop).id, destination_id: @destination.id)
 
     assert_select ".alert", /shop is about to be deleted, so nothing new connects to it\./
-    assert_equal [ [ "github", @source.id.to_s ] ], options_of("#connection_source_id")
+    assert_equal [ [ "github", @source.id.to_s ] ], options_of("#draft_source_id")
   end
 
   test "create adds a connection" do
     assert_difference -> { Connection.count } => 1 do
-      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
+      create_connection source: sources(:shop), destination: @destination, transform: sending("Paid")
     end
 
     assert_redirected_to root_path, "a first connection leads to the wire, which waits for its message"
@@ -309,7 +293,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a second press leads on as the first one did, and makes and logs nothing" do
-    create = -> { post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } } }
+    create = -> { create_connection source: sources(:shop), destination: @destination, transform: sending("Paid") }
     create.call
 
     assert_no_difference [ -> { Connection.count }, -> { Change.count } ] do
@@ -322,7 +306,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   test "create leads to the other connections once postie has sent a message" do
     receive_event(@source, { @connection => :delivered })
 
-    post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
+    create_connection source: sources(:shop), destination: @destination, transform: sending("Paid")
 
     assert_redirected_to connections_path
   end
@@ -330,7 +314,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   test "update leads to the wire while it waits for a first event or a first message, also for one that did not arrive" do
     [ -> { Event.destroy_all }, -> { receive_event(@source) }, -> { receive_event(@source, { @connection => :failed }) } ].each do |wait|
       wait.call
-      patch connection_path(@connection), params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Paid").to_json } }
+      save_connection @connection, transform: sending("Paid")
 
       assert_redirected_to root_path
     end
@@ -340,10 +324,10 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
 
     get new_connection_path(source_id: sources(:shop), destination_id: @destination)
-    assert_equal [ "shop", "deploys" ], css_select("option[selected]").map(&:text).first(2)
+    assert_equal [ "shop", "deploys" ], css_select("[name^='draft['][name$='_id]'] option[selected]").map(&:text)
 
     get new_connection_path(source_id: "gone", destination_id: "gone")
-    assert_equal [ "github", "alerts" ], css_select("option[selected]").map(&:text).first(2)
+    assert_equal [ "github", "alerts" ], css_select("[name^='draft['][name$='_id]'] option[selected]").map(&:text)
   end
 
   test "new says that the two are connected already, and leads to the connections that join them" do
@@ -361,31 +345,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_empty said.call
   end
 
-  test "new leads to the connection made last when its address names both of its ends, as after Back" do
-    named = { source_id: @source, destination_id: @destination }
-    get new_connection_path(named)
-    assert_redirected_to edit_connection_path(@connection)
-
-    other = Connection.create!(source: @source, destination: @destination, transform: sending("Paid"))
-    get new_connection_path(**named, event_id: 5)
-    assert_redirected_to edit_connection_path(other, event_id: 5)
-
-    [ named.slice(:destination_id), named.slice(:source_id), { **named, destination_id: 0 } ].each do |address|
-      get new_connection_path(address)
-      assert_response :success
-    end
-
-    [ @connection, other ].each(&:delete_later)
-    get new_connection_path(named)
-    assert_response :success
-  end
-
   test "new starts with the source that sent last" do
     receive_event(sources(:shop))
 
     get new_connection_path
 
-    assert_select "#connection_source_id option[selected]", "shop"
+    assert_select "#draft_source_id option[selected]", "shop"
   end
 
   test "new says what to do with the first message, and then no more" do
@@ -401,7 +366,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
   test "what a page says about the longest names fits in a cookie" do
     %w[ < 𝄞 ].each do |character|
       [ @source, @destination ].each { it.update!(name: character * Nameable::LONGEST_NAME) }
-      patch connection_path(@connection), params: { connection: { transform: sending("Hello").to_json } }
+      save_connection @connection
 
       assert_redirected_to root_path
       follow_redirect!
@@ -409,64 +374,71 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "create with a flow that has an error" do
-    transform = sending("Paid").tap { it["steps"] *= 2 }
+  test "a flow that cannot run is not saved, and stays in the draft" do
+    wrong = sending("Paid").tap { |transform| transform["steps"] *= 2 }
 
     assert_no_difference -> { Connection.count } do
-      post connections_path, params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: transform.to_json } }
+      create_connection source: sources(:shop), destination: @destination, transform: wrong
     end
 
     assert_response :unprocessable_content
-    assert_select "#connection_transform_error", /Transform is invalid\. A Send ends the run, so no step can follow it\./
-    assert_select "#connection_source_id [selected]", "shop"
-    assert_equal transform, transform_in_form
+    assert_select "#draft-state", /postie cannot save this flow\. Transform is invalid\. A Send ends the run, so no step can follow it\./
+    assert_equal wrong, Draft.sole.transform
   end
 
   # Any other in its place would be one that nobody chose, and the next press would save it.
   test "a source or a destination that went while a person chose it leaves its list without a choice, and says what became of it" do
     source = Source.create!(name: "orders", kind: "generic")
     destination = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/b")
-    forms = [ [ :post, connections_path ], [ :patch, connection_path(@connection) ] ]
-    refused = lambda do |name, id, words|
-      forms.each do |method, path|
-        public_send method, path, params: { connection: { source_id: @source.id, destination_id: @destination.id, transform: sending("Hello").to_json, "#{name}_id": id } }
-
-        assert_response :unprocessable_content
-        assert_equal [ "Choose a #{name}", "" ], options_of("#connection_#{name}_id").first
-        assert_select "#connection_#{name}_id option[selected]", false
-        assert_select "#connection_#{name}_id_error", words
-        assert_select ".page-header .note", "Choose a #{name}" if method == :post
-      end
-    end
 
     [ source, destination ].each(&:delete_later)
-    refused.call "source", source.id, "orders is about to be deleted. Choose another source, or take that back first."
-    refused.call "destination", destination.id, "alerts is about to be deleted. Choose another destination, or take that back first."
+    assert_refused "source", source.id, "orders is about to be deleted. Choose another source, or take that back first."
+    assert_refused "destination", destination.id, "alerts is about to be deleted. Choose another destination, or take that back first."
+
     [ source, destination ].each(&:destroy!)
-    refused.call "source", source.id, "orders was deleted. Choose another source."
-    refused.call "destination", destination.id, "alerts was deleted. Choose another destination."
-    refused.call "source", 0, "This source was deleted. Choose another source."
-    refused.call "destination", "", "Choose a destination."
+    assert_refused "source", source.id, "orders was deleted. Choose another source."
+    assert_refused "destination", destination.id, "alerts was deleted. Choose another destination."
+    assert_refused "destination", "", "Choose a destination."
   end
 
-  test "update changes a connection" do
+  test "update changes a connection, and ends the draft" do
     receive_event(@source, { @connection => :delivered })
 
-    get edit_connection_path(@connection)
-    assert_equal sending("Hello"), transform_in_form
-
-    patch connection_path(@connection), params: { connection: { source_id: sources(:shop).id, destination_id: @destination.id, transform: sending("Paid").to_json } }
+    save_connection @connection, source: sources(:shop), transform: sending("Paid")
 
     assert_redirected_to connections_path
     assert_equal "Updated shop to deploys.", flash[:notice]
-    assert_equal [ sources(:shop), sending("Paid") ], @connection.reload.then { [ it.source, it.transform ] }
+    assert_equal [ sources(:shop), sending("Paid") ], @connection.reload.then { |saved| [ saved.source, saved.transform ] }
+    assert_empty Draft.all
   end
 
-  test "the editor gets a transform in as many bytes as postie counts" do
-    @connection.update!(transform: sending("<b> & on"))
-    get edit_connection_path(@connection)
+  test "Save asks before it covers what somebody else saved meanwhile" do
+    draft = draft_with(Draft.of_connection(@connection.reload, users(:one)), transform: sending("Mine"))
+    page = { draft: fields_of(draft) }
+    Current.set(session: users(:two).sessions.create!) { @connection.update!(transform: sending("Theirs")) }
 
-    assert_equal JSON.generate(@connection.reload.transform), css_select("#connection_transform").sole["value"]
+    patch connection_path(@connection), params: page
+    assert_select "dialog", /Save over what two@example\.com saved\?/
+    assert_equal sending("Theirs"), @connection.reload.transform
+
+    button = css_select("dialog [name='draft[began_from]']").sole
+    patch connection_path(@connection), params: page.deep_merge(draft: { began_from: button["value"] })
+    assert_redirected_to root_path
+    assert_equal sending("Mine"), @connection.reload.transform
+  end
+
+  test "Save asks before it stops every message, and not when none goes now" do
+    silent = { "steps" => [] }
+
+    save_connection @connection, transform: silent
+    assert_select "#save-connection", /Save a change that stops every message\?.*Now push goes to deploys\./m
+    assert_equal sending("Hello"), @connection.reload.transform
+
+    patch css_select("#save-connection [formaction]").sole["formaction"], params: { draft: fields_of(Draft.sole) }
+    assert_equal silent, @connection.reload.transform
+
+    save_connection @connection, transform: { "steps" => [ { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [] } ] }
+    assert_redirected_to root_path
   end
 
   test "destroy deletes one connection, and neither of its ends" do
@@ -493,12 +465,19 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       end
     end
 
-    def transform_in_form
-      JSON.parse(css_select("#connection_transform").sole["value"])
-    end
+    def assert_refused(name, id, words)
+      Draft.delete_all
+      page = { source_id: @source.id, destination_id: @destination.id, sender: "github", began_from: @connection.reload.setup_digest, "#{name}_id": id }
 
-    def first_message(event)
-      Transform.run(transform_in_form, event.envelope, "slack").payload["text"]
+      { post: connections_path, patch: connection_path(@connection) }.each do |method, path|
+        public_send method, path, params: { draft: page }
+
+        assert_response :unprocessable_content
+        assert_equal [ "Choose a #{name}", "" ], options_of("#draft_#{name}_id").first
+        assert_select "#draft_#{name}_id option[selected]", false
+        assert_select "#draft_#{name}_id_error", words
+        assert_select "#draft-state", /#{Regexp.escape words}/
+      end
     end
 
     def options_of(select)

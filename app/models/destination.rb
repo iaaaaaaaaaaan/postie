@@ -1,6 +1,6 @@
 # Where a connection sends. A kind of destination is two things with one name: a class here, with its
-# setup, its request and the reading of its answers, and an entry in app/javascript/transform/edges.js,
-# with what the editor of a connection needs. The screens draw both as they are.
+# setup, its request and the reading of its answers, and an entry in app/models/transform/edges.js, with how a flow
+# writes a message to it. The screens draw both as they are.
 class Destination < ApplicationRecord
   include Deletable, Line, MadeOnce, Nameable, OverHttp, Recorded, Setup
 
@@ -32,6 +32,26 @@ class Destination < ApplicationRecord
   # What a good answer means: the message is there, unless a kind knows only that the other side took it.
   def self.taken = "delivered"
 
+  # The formats that end in the markup of a chat.
+  CHAT_FORMATS = %w[ link localTime ]
+
+  # What the editor of a connection has to know of a kind: the field of a Send, whether a program reads the message and not a
+  # person, and whom a message can call there.
+  def self.field
+    "text"
+  end
+
+  def self.for_program?
+    false
+  end
+
+  def self.mentions
+  end
+
+  def self.calls?(token)
+    mentions.present? && mentions.call?(token)
+  end
+
   # Whether a message carries the ID of its delivery, the same on every try, so that a repeat can be told. A chat message
   # carries none.
   def self.ids? = true
@@ -56,8 +76,7 @@ class Destination < ApplicationRecord
   # Whether requests carry a signature, made with a signing_secret that a person gives to the other side.
   def signed? = false
 
-  # The request that postie would send for an event, with a transform, saved or not, or why it would send none. The editor of a
-  # connection knows by itself when the flow skips the event.
+  # The request that postie would send for an event, with a transform, saved or not, or why it would send none.
   def preview_event(event, transform)
     case Transform.run_event(Transform.parse(transform), event, kind)
     in Transform::Sent(payload:) then { request: preview(Message.new(id: "postie-…", payload:, event:)) }

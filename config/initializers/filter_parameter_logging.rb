@@ -12,6 +12,9 @@ Rails.application.config.filter_parameters += [
 # Whatever a person sets for a destination besides its name, also in a field that comes later. An address can have a key in
 # any part of it, and a key can be in the wrong field.
 Rails.application.config.filter_parameters += [ /\Adestination\.(?!name\z)/ ]
+# What stands on the page of a connection, with the message that a person writes, the pill that they press, and the drafts that
+# postie keeps.
+Rails.application.config.filter_parameters += [ /\Adraft\b/, /\A(part|kept)\z/ ]
 # What a person pastes to make an event, in any shape, which can be a command with passwords, keys and the URL of a source.
 # A query string comes to the filter with its names as they were sent, such as paste[text] or paste%5Btext%5D.
 Rails.application.config.filter_parameters += [ /\Apaste\b/ ]

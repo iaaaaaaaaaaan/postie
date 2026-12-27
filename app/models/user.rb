@@ -3,6 +3,7 @@ class User < ApplicationRecord
 
   has_secure_password validations: false, reset_token: { expires_in: 24.hours }
   has_many :sessions, dependent: :destroy
+  has_many :drafts
 
   records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner full_name ]
 

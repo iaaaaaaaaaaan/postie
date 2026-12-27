@@ -9,9 +9,9 @@ class CreateConcurrencyTest < ActionDispatch::IntegrationTest
   teardown { [ Session, Event, Destination, Source, Change ].each(&:delete_all) }
 
   test "two presses at the same moment make one connection" do
-    connection = { source_id: sources(:shop).id, destination_id: destinations(:deploys).id, transform: sending("Paid").to_json }
+    draft = { source_id: sources(:shop).id, destination_id: destinations(:deploys).id, sender: "generic", texts: { s1: [ { t: "text", text: "Paid" } ].to_json } }
 
-    assert_equal [ [ root_path, "Created shop to deploys." ] ], twice_at_once(connections_path, connection:).uniq
+    assert_equal [ [ root_path, "Created shop to deploys." ] ], twice_at_once(connections_path, draft:).uniq
     assert_equal 1, Connection.count
   end
 
@@ -28,7 +28,9 @@ class CreateConcurrencyTest < ActionDispatch::IntegrationTest
   test "two presses at the same moment make one version of a message, and one line in the log" do
     connection = Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: sending("Paid"))
 
-    answers = twice_at_once(connection_path(connection), verb: :patch, connection: { transform: sending("Refunded").to_json })
+    draft = { began_from: connection.reload.setup_digest, texts: { s1: [ { t: "text", text: "Refunded" } ].to_json } }
+
+    answers = twice_at_once(connection_path(connection), verb: :patch, draft:)
 
     assert_equal [ [ root_path, "Updated shop to deploys." ] ], answers.uniq
     assert_equal [ sending("Refunded"), sending("Paid") ], connection.versions.map(&:transform)

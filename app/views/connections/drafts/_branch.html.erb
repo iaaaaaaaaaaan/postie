@@ -1,0 +1,10 @@
+<%# locals: (children:, parent:, budget:, readable:) -%>
+<ul>
+  <% children.each do |child| %>
+    <%= render "connections/drafts/field",
+          field: child,
+          parent:,
+          budget:,
+          readable: readable && Event::Fields.readable?(child.first) %>
+  <% end %>
+</ul>

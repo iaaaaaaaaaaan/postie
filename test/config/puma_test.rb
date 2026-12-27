@@ -51,9 +51,10 @@ class PumaTest < ActionDispatch::IntegrationTest
   test "postie answers while more people than Puma has threads wait for an endpoint" do
     endpoint = RawServer.new { sleep }
     destination = Destination::Http.create!(name: "silent", url: endpoint.url)
-    form = { event_id: events(:push).id, transform: Transform.starter("http").to_json }.to_query
+    connection = Connection.create!(source: sources(:github), destination:, transform: Transform.starter("http"))
+    form = { draft: { event_id: events(:push).id, began_from: connection.reload.setup_digest } }.to_query
 
-    waiting = open_more_requests_than_puma_has_threads("POST /destinations/#{destination.id}/test", form)
+    waiting = open_more_requests_than_puma_has_threads("POST /connections/#{connection.id}/draft/test", form)
     Timeout.timeout(LONGEST_WAIT / 2) { waiting.each { endpoint.clients.pop } }
 
     assert_postie_answers

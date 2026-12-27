@@ -22,8 +22,24 @@ class Destination::Slack < Destination
     "team_disabled" => "This Slack workspace is not active any more. Use a webhook from another workspace."
   }
 
+  MENTIONS = Destination::Mentions.new(
+    calls: {
+      "here" => "Notifies everyone active in the channel",
+      "channel" => "Notifies everyone in the channel"
+    },
+    whose: "A person or a group",
+    id: "Slack ID",
+    format: /\A[UWS][A-Z0-9]{8,}\z/,
+    rule: "It starts with U, W or S, like U04MINAPRK.",
+    where: "In Slack, open their profile and select More, then Copy member ID. For a group, open Slack in a browser: the address of the group ends with its ID."
+  )
+
   def self.title = "Slack"
   def self.who = "Slack"
+
+  def self.mentions
+    MENTIONS
+  end
 
   # "1 per second" for an incoming webhook: https://docs.slack.dev/apis/web-api/rate-limits
   def rate = 1

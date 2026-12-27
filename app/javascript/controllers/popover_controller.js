@@ -1,0 +1,36 @@
+import { Controller } from "@hotwired/stimulus"
+import { Turbo } from "@hotwired/turbo-rails"
+import { swallowSecondPress } from "second_press"
+
+// The one menu of a page that postie draws when a person opens it.
+export default class extends Controller {
+  static targets = [ "popover", "frame" ]
+
+  open({ currentTarget, params: { url } }) {
+    this.frameTarget.replaceChildren()
+    this.popoverTarget.showPopover({ source: currentTarget })
+    this.frameTarget.src = url
+  }
+
+  // While it is open, it only changes, so that a person keeps their place in it.
+  load({ detail: { url, opener } }) {
+    if (this.popoverTarget.matches(":popover-open")) this.frameTarget.src = url
+    else this.open({ currentTarget: opener, params: { url } })
+  }
+
+  // For a menu that says what is so already, such as which cases there are.
+  tellAgain() {
+    const isOpen = this.popoverTarget.matches(":popover-open")
+    if (isOpen && this.frameTarget.querySelector("[data-tells-again]")) this.frameTarget.reload()
+  }
+
+  morph({ detail }) {
+    const ignoreActiveValue = document.activeElement.matches("input")
+    detail.render = (now, next) => Turbo.morphChildren(now, next, { ignoreActiveValue })
+  }
+
+  close({ target }) {
+    target.closest("[popover]")?.hidePopover()
+    swallowSecondPress()
+  }
+}

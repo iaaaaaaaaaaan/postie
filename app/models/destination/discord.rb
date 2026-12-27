@@ -12,8 +12,21 @@ class Destination::Discord < Destination
     guide: "https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks",
     message: "must start with https://discord.com/api/webhooks/"
 
+  MENTIONS = Destination::Mentions.new(
+    calls: {},
+    whose: "A person",
+    id: "Discord user ID",
+    format: /\A\d{15,20}\z/,
+    rule: "It is 15 to 20 digits, like 80351110224678912.",
+    where: "In Discord, turn on Developer Mode in your settings. Then right-click their name and select Copy User ID."
+  )
+
   def self.title = "Discord"
   def self.who = "Discord"
+
+  def self.mentions
+    MENTIONS
+  end
 
   private
     # Without wait, Discord answers before it keeps the message, and says nothing when it does not.

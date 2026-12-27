@@ -1,0 +1,15 @@
+<%# locals: (owner:, without:) -%>
+<%# The block is about all rules, and stands in the line below the last one. %>
+<% rules = owner["rules"].map { |rule| Flow::Rule.new(rule) } %>
+<% if rules.any? %>
+  <ul class="flow-rules">
+    <% rules.each_with_index do |rule, index| %>
+      <%= render "connections/drafts/rule", owner_id: owner["id"], rule:, index: do %>
+        <%= yield if rule == rules.last %>
+      <% end %>
+    <% end %>
+  </ul>
+<% else %>
+  <p class="note"><%= without %></p>
+  <%= yield %>
+<% end %>

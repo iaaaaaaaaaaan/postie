@@ -1,0 +1,28 @@
+<%# What postie sent before. A version comes into the draft, so the events show what it does before anyone saves it. %>
+<% versions = draft.connection.versions.includes(:user).to_a %>
+<% in_draft = draft.versions_like %>
+<div id="draft-history" class="editor-history">
+  <% if draft.kept? %>
+    <div class="history-back">
+      <p id="history-back">What you had before is still here.</p>
+      <%= ui_button "Back to your draft",
+            size: :sm,
+            aria: { describedby: "history-back" },
+            **sends_draft(draft_address(:returns, :create)) %>
+    </div>
+  <% end %>
+  <% if versions.many? %>
+    <% earlier = tag.span(pluralize(versions.size - 1, "earlier version"), class: "note") %>
+    <%= render "ui/disclosure", id: "history", title: safe_join([ tag.span("History"), earlier ], " ") do %>
+      <ol class="history">
+        <% versions.each_with_index do |version, index| %>
+          <%= render "connections/drafts/version",
+                version:,
+                older: versions[index + 1],
+                saved: index.zero?,
+                in_draft: in_draft.include?(version) %>
+        <% end %>
+      </ol>
+    <% end %>
+  <% end %>
+</div>

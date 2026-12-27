@@ -39,38 +39,35 @@ module ConnectionsHelper
     "Pause holds new events here until you resume, each for up to #{Event::KEPT_FOR.inspect}. None is lost before that."
   end
 
-  # A button of the editor, which is off until the editor has an event to send.
-  def send_test(in_menu: false)
-    { disabled: true, title: "Sends the selected event for real, through the transform as it is here", data: { transform_editor_target: "test", action: menu_action("transform-editor#sendTest", in_menu:) } }
+  # Why postie did not take what a person saved.
+  def refusal_in_words(connection)
+    connection.errors[:base].first || why_choose_again(connection, :source) || why_choose_again(connection, :destination) ||
+      "postie cannot save this flow. #{connection.errors.full_messages_for(:transform).to_sentence}"
   end
 
-  # A narrow screen shows one pane of the editor at a time. At first that is the one with what is wrong, or for a new connection
-  # the one where a person says which events it is about.
-  def first_pane(connection)
-    if end_refused?(connection, :source) then :input
-    elsif end_refused?(connection, :destination) then :output
-    elsif connection.new_record? && connection.errors.none? then :input
-    else :flow
-    end
-  end
-
-  # What postie says when it refuses the source or the destination that a person chose, which went while they worked. Its list
-  # shows none then, because any other there would be one that nobody chose, and the next Save would take it.
+  # The source or the destination went while the person worked. Its list shows none then, because any other there would be one
+  # that nobody chose, and the next save would take it.
   def why_choose_again(connection, name)
-    return unless end_refused?(connection, name)
+    return if (connection.errors.attribute_names & [ name, :"#{name}_id" ]).empty?
 
-    chosen, id = connection.public_send(name), connection["#{name}_id"]
-    if chosen then "#{chosen.name} is about to be deleted. Choose another #{name}, or take that back first."
-    elsif id then "#{Change.newest_first.find_by(subject_type: name.to_s.classify, subject_id: id)&.subject_name || "This #{name}"} was deleted. Choose another #{name}."
-    else "Choose a #{name}."
+    if chosen = connection.public_send(name)
+      "#{chosen.name} is about to be deleted. Choose another #{name}, or take that back first."
+    elsif gone = Change.deleted.newest_first.find_by(subject_type: name.to_s.classify, subject_id: draft_fields["#{name}_id"])
+      "#{gone.subject_name} was deleted. Choose another #{name}."
+    else
+      "Choose a #{name}."
     end
   end
 
-  # What a new connection joins, for where its panes are behind tabs, which show one end at a time. The editor says so again for
-  # each choice.
-  def ends_in_words(connection)
-    open = %i[ source destination ].find { end_refused?(connection, it) }
-    open ? "Choose a #{open}" : connection.name
+  # What a new connection joins. On a narrow screen the lists of both are behind tabs.
+  def ends_in_words
+    if draft.source.nil?
+      "Choose a source"
+    elsif draft.destination.nil?
+      "Choose a destination"
+    else
+      "#{draft.source.name} to #{draft.destination.name}"
+    end
   end
 
   def resume_label(connection, backlog)
@@ -87,10 +84,6 @@ module ConnectionsHelper
   end
 
   private
-    def end_refused?(connection, name)
-      connection.errors.include?(name) || connection.errors.include?(:"#{name}_id")
-    end
-
     # How many of its deliveries wait for another try.
     def retries(connection)
       troubles.find { it.connection == connection }&.retrying.to_i

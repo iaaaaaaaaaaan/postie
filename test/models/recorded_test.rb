@@ -13,7 +13,8 @@ class RecordedTest < ActiveSupport::TestCase
     "cause_checks" => "what went out",
     "sessions" => "who is signed in",
     "lost_fields" => "what came in, until a person closes it",
-    "connection_versions" => "what the message of a connection was, which its page keeps, and the log says when it changed"
+    "connection_versions" => "what the message of a connection was, which its page keeps, and the log says when it changed",
+    "drafts" => "what a person makes of a connection, which changes nothing until they save it"
   }
 
   setup { Rails.application.eager_load! }
