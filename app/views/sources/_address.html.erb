@@ -12,6 +12,6 @@
         <% end %>
       <% end %>
     <% end %>
-    <%= render "sources/url_check", source:, url_checks: url_checks if source.sender&.handshake || url_checks.any? %>
+    <%= render "sources/url_check", source:, url_checks: url_checks if source.sender&.url_check_hint || url_checks.any? %>
   </ul>
 <% end %>

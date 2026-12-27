@@ -121,6 +121,14 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_empty Event.all
   end
 
+  test "the check of a sender that postie cannot answer gets a 400" do
+    @source.update!(kind: "sns")
+
+    send_webhook "{}", "X-Amz-Sns-Message-Type" => "SubscriptionConfirmation"
+
+    assert_reply :bad_request, ""
+  end
+
   test "an event keeps the method and the query" do
     post hook_path(@source.token, params: { a: "1 2" }), params: +"{}"
 

@@ -1,17 +1,43 @@
-# The address where postie confirms a subscription of Amazon SNS. A message names that address in its SubscribeURL, and
-# anyone who has the URL of the source can send such a message. So postie does not visit the address of the message. It takes
-# the topic and the token, and makes the address that AWS documents:
+# Anyone who has the URL of a source can send a confirmation with any address as its SubscribeURL. So postie never visits
+# that one, and makes the address that AWS documents:
 # https://docs.aws.amazon.com/sns/latest/dg/http-subscription-confirmation-json.html
-module Source::SnsSubscription
-  # An account has 12 digits. The region becomes a part of the host, so it has no dot.
-  TOPIC = /\Aarn:aws(?<china>-cn)?(?:-us-gov)?:sns:(?<region>[a-z]{2}(?:-[a-z]+){1,3}-\d{1,2}):\d{12}:(?<name>[\w-]{1,256})\z/
+class Source::SnsSubscription
+  # The region becomes a part of the host, so it has no dot.
+  TOPIC_ARN = /
+    \Aarn:aws(?<china>-cn)?(?:-us-gov)?:sns:
+    (?<region>[a-z]{2}(?:-[a-z]+){1,3}-\d{1,2}):
+    (?<account>\d{12}):
+    (?<topic>[\w-]{1,256})\z
+  /x
   LONGEST_TOKEN = 2048
 
-  # The address and the name of the topic, or nil.
-  def self.of(topic_arn, token)
-    topic = TOPIC.match(topic_arn) if topic_arn.is_a?(String)
-    return unless topic && token.is_a?(String) && token.size.between?(1, LONGEST_TOKEN)
-
-    [ "https://sns.#{topic[:region]}.amazonaws.com#{".cn" if topic[:china]}/?#{{ Action: "ConfirmSubscription", TopicArn: topic_arn, Token: token }.to_query}", topic[:name] ]
+  def initialize(topic_arn, token)
+    @topic_arn, @token = topic_arn, token
+    @parts = TOPIC_ARN.match(topic_arn) if topic_arn.is_a?(String)
   end
+
+  def valid?
+    @parts.present? && @token.is_a?(String) && @token.size.between?(1, LONGEST_TOKEN)
+  end
+
+  def topic
+    @parts[:topic]
+  end
+
+  def confirm_url
+    "https://#{host}/?#{query}"
+  end
+
+  private
+    def host
+      if @parts[:china]
+        "sns.#{@parts[:region]}.amazonaws.com.cn"
+      else
+        "sns.#{@parts[:region]}.amazonaws.com"
+      end
+    end
+
+    def query
+      { Action: "ConfirmSubscription", TopicArn: @topic_arn, Token: @token }.to_query
+    end
 end

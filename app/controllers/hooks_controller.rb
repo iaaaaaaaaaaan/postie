@@ -6,15 +6,7 @@ class HooksController < ActionController::Metal
     source, old_url = Source.at(request.path_parameters[:token])
 
     if source
-      case source.receive(received_webhook(old_url_id: old_url&.id))
-      in Event
-        reply status: :accepted, body: "Accepted.\n"
-      in Source::Handshake::Answer(status:)
-        reply status:, body: ""
-      in Source::Intake::Refusal(status:, reason:)
-        headers["allow"] = "POST" if status == 405
-        reply status:, body: "#{reason}\n"
-      end
+      reply_to source.receive(received_webhook(old_url_id: old_url&.id))
     else
       reply status: :not_found, body: "No source has this URL.\n"
     end
@@ -23,6 +15,18 @@ class HooksController < ActionController::Metal
   end
 
   private
+    def reply_to(outcome)
+      case outcome
+      when Event
+        reply status: :accepted, body: "Accepted.\n"
+      when UrlCheck
+        reply status: outcome.status, body: ""
+      when Source::Intake::Refusal
+        headers["allow"] = "POST" if outcome.status == 405
+        reply status: outcome.status, body: "#{outcome.reason}\n"
+      end
+    end
+
     def reply(status:, body:)
       self.status = status
       self.content_type = "text/plain"
