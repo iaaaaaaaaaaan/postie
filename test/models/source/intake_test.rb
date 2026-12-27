@@ -326,7 +326,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
       secret = one.signing_secret
       one.change_check("")
       assert_equal [ Event, nil ], receive_ping(one, secret)
-      assert_equal [ nil, nil, false ], one.reload.values_at(:signature_check, :signing_secret, :signing_secret_made)
+      assert_equal [ nil, nil, nil ], one.reload.values_at(:signature_check, :signing_secret, :signing_secret_made_at)
     end
   end
 

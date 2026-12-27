@@ -26,7 +26,7 @@ module Source::Rotation
   # The lock waits for a person who turns the check off.
   def paste_signing_secret(secret, keep: nil)
     with_lock do
-      assign_attributes(signing_secret: secret, signing_secret_made: false)
+      assign_attributes(signing_secret: secret, signing_secret_made_at: nil)
 
       if valid?(:signing_secret)
         retire({ signing_secret: signing_secret_in_database }, keep) if signing_secret_changed?
@@ -39,9 +39,9 @@ module Source::Rotation
 
   def remake_signing_secret(keep: nil)
     with_lock do
-      if signing_secret_made?
+      if signing_secret_made_at?
         retire({ signing_secret: }, keep) unless secret_waits?
-        update!(signing_secret: signer.signature.new_secret)
+        update!(signing_secret: signer.signature.new_secret, signing_secret_made_at: Time.current)
       else
         false
       end
@@ -56,12 +56,8 @@ module Source::Rotation
 
   private
     def signed_with_latest_secret?(event)
-      event.signature_check == signature_check && event.old_secret_id.nil? && !secret_changed_since?(event.created_at)
-    end
-
-    def secret_changed_since?(time)
-      changes = Change.updated.where(subject: self, created_at: time..)
-      changes.any? { |change| change.aspects.any? { |aspect| aspect.name == "signing_secret" } }
+      event.signature_check == signature_check && event.old_secret_id.nil? &&
+        event.created_at.after?(signing_secret_made_at)
     end
 
     def retire(credential, keep)

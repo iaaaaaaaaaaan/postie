@@ -6,7 +6,7 @@ class Source < ApplicationRecord
   has_secure_token
   encrypts :token, deterministic: true
   encrypts :signing_secret
-  records_changes names: %i[ name ], shows: %i[ kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made ]
+  records_changes names: %i[ name ], shows: %i[ kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made_at ]
   has_many :events
   has_many :connections
   has_many :working_connections, -> { working }, class_name: "Connection"
@@ -98,7 +98,7 @@ class Source < ApplicationRecord
     end
 
     def drop_signing_secret
-      assign_attributes(signing_secret: nil, signing_secret_made: false)
+      assign_attributes(signing_secret: nil, signing_secret_made_at: nil)
     end
 
     def signing_secret_is_usable
@@ -129,7 +129,7 @@ class Source < ApplicationRecord
     def renew_signing_secret
       if next_signer != signer_before
         self.signing_secret = next_signer&.signature&.new_secret
-        self.signing_secret_made = next_signer.present?
+        self.signing_secret_made_at = (Time.current if next_signer)
         retired_credentials.secrets.each(&:destroy!)
       end
     end

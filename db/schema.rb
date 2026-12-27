@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_120316) do
   create_table "attempts", force: :cascade do |t|
     t.bigint "delivery_id", null: false
     t.datetime "sent_at", null: false
@@ -247,7 +247,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
     t.string "kind"
     t.string "signature_check"
     t.text "signing_secret"
-    t.boolean "signing_secret_made", default: false, null: false
+    t.datetime "signing_secret_made_at"
     t.index ["token"], name: "index_sources_on_token", unique: true
   end
 
