@@ -153,7 +153,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the address for the dashboard sends a link from another identity provider to the sign-in page" do
-    [ "https://other.example.com", "https://idp.example.com/another-issuer" ].each do |iss|
+    [ "https://other.example.com", "https://idp.example.com/another-issuer", "https://idp.example.com/" ].each do |iss|
       get "/auth/oidc/initiate", params: { iss: }
 
       assert_redirected_to new_session_path

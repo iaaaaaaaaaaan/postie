@@ -4,6 +4,17 @@
   <img src="app/assets/images/postie-character.svg" alt="Postie, a mail carrier in a P cap, walking off with a parcel" width="360">
 </p>
 
+## What postie works with
+
+| What | How it was checked |
+| --- | --- |
+| GitHub | With the webhooks of a real repository. The GitHub CLI passed them on, so none came to postie from GitHub itself. |
+| Slack, Discord | With a real channel of each. |
+| Amazon SNS | With the message formats in [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), not with an AWS account. postie does not check the signature of a message. |
+| Any other sender of webhooks | With the examples of the [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) specification and its libraries. postie can check a signature only in that form. |
+| SSO with OpenID Connect | With authentik 2026.11: a person's first sign-in, a later one, and one that postie refuses. |
+| SCIM 2.0 | With authentik 2026.11: adding, deactivating, reactivating and deleting a person, and taking one out of their group. |
+
 ## Run postie from the Docker image
 
 postie ships as a Docker image that you build from this repository. postie keeps its secrets in Rails credentials, in `config/credentials.yml.enc`, and `RAILS_MASTER_KEY` decrypts them. Its other settings are environment variables. [Empty variables](#empty-variables) shows what an empty one does.
@@ -137,7 +148,7 @@ docker exec --env-file postie.env postie ./bin/rails db:seed
 
 ### Set up SSO
 
-postie signs people in through one identity provider that follows OpenID Connect, such as Okta, Microsoft Entra ID, or authentik. Register postie there as a web app with the authorization code flow, a client secret, and the scopes `openid`, `email` and `profile`. Give the identity provider two addresses:
+postie signs people in through one identity provider, which can be any that follows OpenID Connect. postie was checked with authentik, and with no other identity provider. Register postie at your identity provider as a web app with the authorization code flow, a client secret, and the scopes `openid`, `email` and `profile`. Give the identity provider two addresses:
 
 - The redirect URI: `<BASE_URL>/auth/oidc/callback`.
 - The address of postie's tile on the identity provider's dashboard: `<BASE_URL>/auth/oidc/initiate`. A click on the tile signs the person in to postie, with no sign-in page. Without JavaScript in the browser, they click **Sign in with SSO** once.
@@ -154,13 +165,11 @@ In authentik, for example, the values go in these places:
 4. In the provider, under **Advanced protocol settings**, replace the default `email` scope mapping with your own, as authentik's guide **Verify email addresses** shows. From version 2025.10 on, the default mapping sends `email_verified: false`. Without your own mapping, postie refuses every first sign-in.
 5. Set `OIDC_ISSUER` to `https://<authentik host>/application/o/<application slug>/`, with the slash at the end. Set `OIDC_CLIENT_ID` to the provider's **Client ID**, and `oidc.client_secret` to its **Client Secret**.
 
-Other identity providers have the same settings under their own names.
-
-A link to the tile address that names another identity provider in its `iss` gets the sign-in page. A person who is signed in already goes to the wire.
+A link to the tile address with an `iss` other than your `OIDC_ISSUER` gets the sign-in page. A person who is signed in already goes to the wire.
 
 ### Set up SCIM
 
-With SCIM 2.0, your identity provider adds the people who use postie, changes their email addresses, and deactivates them when they leave. Put a random token, such as the output of `openssl rand -hex 32`, in `scim.token` in the credentials. Give the identity provider the address `<BASE_URL>/scim/v2`, and the token as the bearer token. It has to send a person's email address as the `userName`, because postie refuses any other `userName`.
+An identity provider that follows SCIM 2.0 adds the people who use postie, changes their email addresses, and deactivates them when they leave. postie was checked with authentik, and with no other identity provider. Put a random token, such as the output of `openssl rand -hex 32`, in `scim.token` in the credentials. Give the identity provider the address `<BASE_URL>/scim/v2`, and the token as the bearer token. It has to send a person's email address as the `userName`, because postie refuses any other `userName`.
 
 postie takes only the `userName` and `active` of a user, and it has no groups. When the identity provider deletes a user, postie deactivates them. postie sends no mail to a user that SCIM adds: they sign in with SSO, or, without SSO, set a password with **Forgot password?**.
 
@@ -171,8 +180,6 @@ In authentik, for example, the values go in these places:
 3. In postie's application, bind the application to the group of the people who use postie. Then add the provider under **Backchannel Providers**. Without a binding, authentik sends all of its users.
 
 When you deactivate a person in authentik, postie deactivates them at once. When you add a person to the group or take them out of it, postie hears of it at the next full sync, which authentik runs every 4 hours. Each full sync also warns that postie takes no groups. The users still come.
-
-In Okta, use an app for SCIM beside the one for SSO, such as **SCIM 2.0 Test App (Header Auth)**. Set its username format to the email address, and leave **Import Groups** off. postie takes the token only in the header `Authorization: Bearer <token>`, so where Okta asks for the whole value of that header, enter `Bearer <token>`. Under **Provisioning** > **To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
 
 postie keeps SCIM requests out of its log, so the reason for a refusal is only at the identity provider. If a proxy in front of postie logs requests, its log has email addresses, because identity providers look for a user with the `userName` in the URL.
 
@@ -245,7 +252,7 @@ To try SSO, start the mock provider, and postie with its address:
 
 ```sh
 docker compose --file compose.dev.yaml up --detach --wait oidc
-OIDC_ISSUER=http://127.0.0.1:5556/okta OIDC_CLIENT_ID=postie OIDC_CLIENT_SECRET=postie-development bin/dev
+OIDC_ISSUER=http://127.0.0.1:5556/default OIDC_CLIENT_ID=postie OIDC_CLIENT_SECRET=postie-development bin/dev
 ```
 
 At http://localhost:3000, sign in as the owner, `admin@example.com`, and add `ada@example.com`. Then sign out, and sign in with SSO as Ada.
