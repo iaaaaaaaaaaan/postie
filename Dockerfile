@@ -23,6 +23,7 @@ RUN apt-get update -qq && \
 
 # Set production environment variables and enable jemalloc for reduced memory usage and latency.
 # LOG_REQUESTS is off because Thruster logs the path of a request, and the path of a webhook holds a secret token.
+# An empty value turns it on too.
 ENV RAILS_ENV="production" \
     BUNDLE_DEPLOYMENT="1" \
     BUNDLE_PATH="/usr/local/bundle" \

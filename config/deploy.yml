@@ -85,6 +85,7 @@ asset_path: /rails/public/assets
 
 # Configure the image builder.
 builder:
+  # Set arm64 for a server with an ARM processor.
   arch: amd64
 
   # # Build image via remote server (useful for faster amd64 builds on arm64 computers)

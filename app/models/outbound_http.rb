@@ -62,7 +62,7 @@ class OutboundHttp < Net::HTTP
 
     # Net::HTTP connects here by name, and Ruby tries the addresses of the name as it always does. postie looks at the
     # address that answered before TLS or a request sends a byte. Behind a proxy, this is the connection to the proxy,
-    # which looks the name up itself.
+    # which looks the name up itself, so the proxy has to refuse a name that leads to a metadata service.
     def timeouted_connect(...)
       socket = super
       metadata = self.class.metadata_at(socket.remote_address.ip_address) unless proxy?
