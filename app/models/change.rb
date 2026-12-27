@@ -10,9 +10,6 @@ class Change < ApplicationRecord
   LONGEST_NAME = 150
   POSTIE = "postie"
 
-  # A webhook that comes meanwhile passes over a connection that is locked FOR UPDATE.
-  LOCK = "FOR NO KEY UPDATE"
-
   belongs_to :subject, polymorphic: true, optional: true
   belongs_to :undoes, class_name: "Change", optional: true
   has_one :undone_by, class_name: "Change", foreign_key: :undoes_id
@@ -123,7 +120,7 @@ class Change < ApplicationRecord
 
   def finish_deletion
     transaction do
-      thing = association(:subject).klass.lock(LOCK).find_by(id: subject_id)
+      thing = association(:subject).klass.lock.find_by(id: subject_id)
       lock!
       next unless deletes_at&.past?
 

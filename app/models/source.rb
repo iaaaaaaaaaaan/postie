@@ -68,7 +68,7 @@ class Source < ApplicationRecord
 
   # The lock makes a webhook that starts the check wait.
   def change_setup(attributes)
-    with_lock(Change::LOCK) do
+    with_lock do
       assign_setup attributes
       save
     end
@@ -87,7 +87,7 @@ class Source < ApplicationRecord
   end
 
   def change_check(kind)
-    with_lock(Change::LOCK) do
+    with_lock do
       drop_signing_secret if kind.blank?
       update!(signature_check: kind)
     end

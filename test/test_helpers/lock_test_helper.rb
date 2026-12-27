@@ -1,17 +1,19 @@
 module LockTestHelper
   private
-    # Waits until that many other connections to the test database wait for a lock.
+    # Waits until that many other threads wait for the transaction that writes now.
     def wait_until_blocked(count)
-      Timeout.timeout(5) do
-        sleep 0.01 until ActiveRecord::Base.uncached { blocked_connections } == count
-      end
+      Timeout.timeout(5) { sleep 0.01 until blocked_threads.size == count }
     end
 
-    def blocked_connections
-      ActiveRecord::Base.lease_connection.select_value(<<~SQL)
-        SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted AND pid IN (
-          SELECT pid FROM pg_locks JOIN pg_database ON pg_database.oid = database WHERE datname = current_database()
-        )
-      SQL
+    def blocked_threads
+      Thread.list.select { |thread| thread.backtrace.to_a.any? { |line| line.include?("busy_handler_timeout=") } }
+    end
+
+    # SQLite lets one transaction write at a time, and this one is first.
+    def while_nobody_else_writes(&)
+      ApplicationRecord.transaction do
+        ApplicationRecord.lease_connection.materialize_transactions
+        yield
+      end
     end
 end

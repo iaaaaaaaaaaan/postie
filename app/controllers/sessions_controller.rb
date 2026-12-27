@@ -2,7 +2,6 @@ class SessionsController < ApplicationController
   layout "signed_out"
   allow_unauthenticated_access only: %i[ new create ]
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: "Try again later." }
-  around_action ->(_, action) { User.transaction(&action) }, only: :create
 
   # Back leads here too.
   def new
@@ -13,8 +12,8 @@ class SessionsController < ApplicationController
   end
 
   def create
-    if user = find_user_by_password
-      session = start_new_session_for(user, signed_in_with: :password)
+    if session = sign_in_with_password
+      user = session.user
       OwnerMailer.signed_in(user, session.created_at, session.ip_address, session.user_agent).deliver_later if user.owner?
       redirect_to after_authentication_url
     else
@@ -28,11 +27,15 @@ class SessionsController < ApplicationController
   end
 
   private
-    # The check of the password is slow. Meanwhile, the password can change, or the user can be deactivated. A user under
-    # SSO is refused with the same words as a wrong password.
-    def find_user_by_password
+    # The check of the password is slow, so it stands outside of the transaction. Meanwhile, the password can change, or the
+    # user can be deactivated. A user under SSO is refused with the same words as a wrong password.
+    def sign_in_with_password
       user = User.active.with_password.authenticate_by(params.permit(:email_address, :password))
+      return if user.nil? || user.under_sso?
 
-      User.active.lock.find_by(user.slice(:id, :password_digest)) if user && !user.under_sso?
+      User.transaction do
+        still_the_same = User.active.lock.find_by(user.slice(:id, :password_digest))
+        start_new_session_for(still_the_same, signed_in_with: :password) if still_the_same
+      end
     end
 end

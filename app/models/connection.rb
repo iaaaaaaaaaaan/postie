@@ -98,8 +98,8 @@ class Connection < ApplicationRecord
     backlog > 1 && destination.next_turn_at?
   end
 
-  # postie still takes every event, and its deliveries wait here. Neither of these two may lock this row FOR UPDATE:
-  # a webhook that arrives then would skip this connection. An old transform that no longer runs stops neither.
+  # postie still takes every event, and its deliveries wait here. An old transform that no longer runs stops neither this nor
+  # resume.
   def pause
     update_attribute(:paused_at, Time.current) unless paused?
   end

@@ -40,9 +40,6 @@ module Destination::Line
   # How early a turn may be. A sleep can end a little early, and a turn that no job takes stops the line.
   EARLY = 0.005.seconds
 
-  # FOR UPDATE would hold up a new connection to this destination.
-  LOCK = "FOR NO KEY UPDATE"
-
   STEADY = { failures: 0, failing_since: nil, last_answer: nil }
 
   included do
@@ -66,9 +63,10 @@ module Destination::Line
     next_turn_at.nil? || next_turn_at <= Time.current || next_turn_at > gap.seconds.from_now
   end
 
-  # Starts the line, unless it moves already. Its caller asks at the time when its own job was due.
+  # Starts the line, unless it moves already. Its caller asks at the time when its own job was due. Every webhook waits for
+  # a transaction, so a line that moves needs none.
   def line_up(asked_at = Time.current)
-    change_line { next_turn Time.current if next_turn_at.nil? }
+    change_line { next_turn Time.current if next_turn_at.nil? } if next_turn_at.nil?
     come_for_next_turn if next_turn_at < asked_at - LATE
   end
 
@@ -231,7 +229,7 @@ module Destination::Line
     # The open pages hear of it when this changes what they say about the destination.
     def locked
       before = nil
-      result = with_lock(LOCK) { before = said; yield }
+      result = with_lock { before = said; yield }
       OpenPages.refresh(:wire) if said != before
       result
     end

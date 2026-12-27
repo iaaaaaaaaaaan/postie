@@ -138,7 +138,7 @@ module Source::Intake
 
     # The lock makes a new secret wait, or this would miss it.
     def keep(webhook, refusal)
-      with_lock("FOR NO KEY UPDATE", requires_new: true) do
+      with_lock(requires_new: true) do
         refused_requests.create!(
           **request_of(webhook),
           status: refusal.status,
@@ -219,7 +219,7 @@ module Source::Intake
 
     # This copy stays without a kind, as it was when it let the webhook in.
     def settle_kind(webhook)
-      unsettled = Source.lock(Change::LOCK).find_by(id:, kind: nil) if kind.nil?
+      unsettled = Source.lock.find_by(id:, kind: nil) if kind.nil?
 
       if unsettled
         sender = Source::Kind.of(webhook)
@@ -232,7 +232,7 @@ module Source::Intake
     # The lock waits for a person who turns the check on or off, or changes the sender.
     def start_check(webhook)
       if secret_waits? && signed_by_sender?(webhook)
-        with_lock("FOR NO KEY UPDATE") do
+        with_lock do
           self.signature_check = signer.key if signed_by_sender?(webhook)
           save!(validate: false)
         end

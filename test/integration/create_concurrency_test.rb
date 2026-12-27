@@ -11,14 +11,14 @@ class CreateConcurrencyTest < ActionDispatch::IntegrationTest
   test "two presses at the same moment make one connection" do
     connection = { source_id: sources(:shop).id, destination_id: destinations(:deploys).id, transform: sending("Paid").to_json }
 
-    assert_equal [ [ root_path, "Created shop to deploys." ] ], twice_at_once(Connection, connections_path, connection:).uniq
+    assert_equal [ [ root_path, "Created shop to deploys." ] ], twice_at_once(connections_path, connection:).uniq
     assert_equal 1, Connection.count
   end
 
   test "two presses at the same moment make one destination" do
     destination = { name: "alerts", webhook_url: "http://127.0.0.1:9/alerts" }
 
-    answers = twice_at_once(Destination, destinations_path, destination:)
+    answers = twice_at_once(destinations_path, destination:)
 
     assert_equal 1, Destination.where(name: "alerts").count
     alerts = Destination.find_by!(name: "alerts")
@@ -28,7 +28,7 @@ class CreateConcurrencyTest < ActionDispatch::IntegrationTest
   test "two presses at the same moment make one version of a message, and one line in the log" do
     connection = Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: sending("Paid"))
 
-    answers = twice_at_once(Connection, connection_path(connection), verb: :patch, connection: { transform: sending("Refunded").to_json })
+    answers = twice_at_once(connection_path(connection), verb: :patch, connection: { transform: sending("Refunded").to_json })
 
     assert_equal [ [ root_path, "Updated shop to deploys." ] ], answers.uniq
     assert_equal [ sending("Refunded"), sending("Paid") ], connection.versions.map(&:transform)
@@ -37,12 +37,11 @@ class CreateConcurrencyTest < ActionDispatch::IntegrationTest
 
   private
     # Both have looked for what is there by the time that the first of them can write.
-    def twice_at_once(model, path, verb: :post, **params)
+    def twice_at_once(path, verb: :post, **params)
       browsers = Array.new(2) { open_session.tap { |browser| browser.post session_path, params: { email_address: users(:one).email_address, password: "password" } } }
       requests = []
 
-      model.transaction do
-        model.lease_connection.execute "LOCK TABLE #{model.table_name} IN SHARE ROW EXCLUSIVE MODE"
+      while_nobody_else_writes do
         requests = browsers.map { |browser| Thread.new { browser.public_send(verb, path, params:) } }
         wait_until_blocked requests.size
       end

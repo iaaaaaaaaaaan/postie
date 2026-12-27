@@ -21,7 +21,7 @@ class Change::Undo
     refusal = nil
 
     Change.transaction do
-      subject = change.association(:subject).klass.lock(Change::LOCK).find_by(id: change.subject_id)
+      subject = change.association(:subject).klass.lock.find_by(id: change.subject_id)
       change.lock!
 
       refusal = obstacle(subject) || Current.set(undoing: change) { put_back(subject) }

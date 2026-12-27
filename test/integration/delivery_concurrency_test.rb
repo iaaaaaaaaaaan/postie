@@ -89,6 +89,7 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
         Timeout.timeout(20) do
           while Delivery.where(event: events).pending.any?
             worker.even? ? LineJob.perform_now(destination.id) : DeliveryJob.perform_now(Delivery.where(event: events).ids.sample)
+            sleep 0.01
           end
         end
       end
@@ -120,53 +121,6 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
     assert @delivery.reload.delivered?
     assert_equal first.headers["webhook-id"], endpoint.requests.pop(true).headers["webhook-id"]
     assert_empty endpoint.requests
-  end
-
-  %i[ pause resume ].each do |change|
-    test "a webhook that arrives while a person clicks #{change} gets its delivery" do
-      connection = @delivery.connection
-      connection.pause if change == :resume
-      changed = Queue.new
-
-      click = Thread.new do
-        Connection.transaction do
-          Connection.find(connection.id).public_send(change)
-          changed << true
-          @gate.pop
-        end
-      end
-      changed.pop
-
-      receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
-
-      assert receipt.join(5), "the webhook waits for the click"
-      assert_equal [ connection ], receipt.value.deliveries.map(&:connection)
-    ensure
-      @gate.close
-      click.join
-    end
-  end
-
-  test "a webhook that arrives while a user deletes a connection goes through the other connections" do
-    other = connect(sources(:github), "#{@slack.url}/services/alerts")
-    deleted = Queue.new
-
-    deletion = Thread.new do
-      Connection.transaction do
-        @delivery.connection.destroy!
-        deleted << true
-        @gate.pop
-      end
-    end
-    deleted.pop
-
-    receipt = Thread.new { sources(:github).events.create!(headers: {}, body: "{}") }
-
-    assert receipt.join(5), "the webhook waits for the deletion"
-    assert_equal [ other ], receipt.value.deliveries.map(&:connection)
-  ensure
-    @gate.close
-    deletion.join
   end
 
   test "a message that is on its way while a person moves its connection says where it really went" do

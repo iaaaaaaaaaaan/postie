@@ -14,7 +14,7 @@ module Deletable
 
   # Gives the change that a person takes back. A second press gives no more time.
   def delete_later
-    with_lock(Change::LOCK) do
+    with_lock do
       Change.leaving.find_by(subject: self) || announce_deletion(at: TIME_TO_TAKE_BACK.from_now)
     end
   end

@@ -31,25 +31,22 @@ class Cause < ApplicationRecord
   }
 
   class << self
-    # The unsettled cause of this reason at this place, also when two deliveries fail at the same moment. Nil when someone is
-    # deleting the place: that person waits for this delivery, so it does not wait for them.
+    # The unsettled cause of this reason at this place, also when two deliveries fail at the same moment. Nil when the place
+    # is deleted.
     def behind(reason, place, since: Time.current)
-      return unless place.class.lock("FOR KEY SHARE SKIP LOCKED").exists?(place.id)
+      transaction do
+        next unless place.class.lock.exists?(place.id)
 
-      key = place.is_a?(Connection) ? :connection : :destination
-      row = upsert({ "#{key}_id": place.id, reason:, since: }, unique_by: :"index_causes_unsettled_of_#{key}",
-        on_duplicate: Arel.sql("since = LEAST(causes.since, excluded.since)"), returning: :id)
-      find(row.first["id"])
+        key = place.is_a?(Connection) ? :connection : :destination
+        cause = unsettled.lock.find_or_create_by!("#{key}_id": place.id, reason:) { |new_cause| new_cause.since = since }
+        cause.update!(since:) if since < cause.since
+        cause
+      end
     end
 
-    # Ends those that are over. The lock comes first, because a delivery can fail for that cause at this moment, and one
-    # at a time, so that no two who do this wait for each other.
+    # Ends those that are over.
     def settle
-      unsettled.order(:id).ids.each do |id|
-        transaction do
-          unscoped.where(id:).over.update_all(settled_at: Time.current) if unscoped.unsettled.lock("FOR NO KEY UPDATE").exists?(id)
-        end
-      end
+      unsettled.over.update_all(settled_at: Time.current)
     end
 
     # What a lost job or a deleted connection left behind.

@@ -72,7 +72,7 @@ class LostField < ApplicationRecord
 
       # The lock is for another delivery at the same moment, and for a person who saves another message.
       def update_for(connection, topic, back:, gone:)
-        connection.with_lock("FOR NO KEY UPDATE") do
+        connection.with_lock do
           connection.lost_fields.where(path: back).each { it.topics == [ topic ] ? it.destroy! : it.update!(topics: it.topics - [ topic ]) }
 
           gone.slice(*Transform.fields_in(connection.transform)).each do |path, since|

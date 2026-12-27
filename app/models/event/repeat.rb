@@ -35,12 +35,12 @@ module Event::Repeat
     def find_original
       wait_for_a_copy_that_arrives_now
 
-      same = source.events.where(sender_id:, created_at: SAME_WITHIN.ago..).order(:id).last
+      same = source.events.lock.where(sender_id:, created_at: SAME_WITHIN.ago..).order(:id).last
       self.repeat_of_id = same.repeat_of_id || same.id if same
     end
 
+    # SQLite lets in one transaction that writes at a time, and Rails starts it only with its first query.
     def wait_for_a_copy_that_arrives_now
-      sql = "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"
-      self.class.lease_connection.execute self.class.sanitize_sql([ sql, "#{source_id} #{sender_id}" ])
+      self.class.lease_connection.materialize_transactions
     end
 end

@@ -73,7 +73,6 @@ Layout/LineLength:
     - 'app/models/change/undo.rb'
     - 'app/models/concerns/deletable.rb'
     - 'app/models/concerns/json_body.rb'
-    - 'app/models/concerns/made_once.rb'
     - 'app/models/concerns/nameable.rb'
     - 'app/models/concerns/recorded.rb'
     - 'app/models/connection.rb'

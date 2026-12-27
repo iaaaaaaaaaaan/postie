@@ -29,25 +29,6 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
     assert_equal [ "a", "b" ], Change.last.aspects.sole.then { [ it.was.text, it.is.text ] }
   end
 
-  test "a webhook that comes during a deletion, an undo or the press for either is delivered as ever" do
-    @connection.update!(transform: sending("Another push"))
-    @connection.delete_later
-
-    { @connection => -> { undo(Change.last) }, @source => -> { @source.delete_later } }.each do |thing, change|
-      changing = event = nil
-      Change.transaction do
-        Change.lease_connection.execute "LOCK TABLE changes IN EXCLUSIVE MODE"
-        changing = Thread.new { change.call }
-        wait_until_blocked 1
-        event = Thread.new { Source.find(@source.id).then { it.receive(it.sample(it.sender)) } }
-        assert event.join(5), "the webhook waits for #{thing.name}"
-      end
-      changing.join
-
-      assert_equal [ @connection.id ], event.value.deliveries.reload.pluck(:connection_id)
-    end
-  end
-
   test "an undo and the end of the time for it leave a thing whole or gone, never half" do
     @source.delete_later
     deletion = Change.last
@@ -62,17 +43,14 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
   test "an undo waits for a person who saves the same thing at that moment, and throws nothing of that away" do
     @source.update!(name: "GitHub main")
     change = Change.last
-    saving = undoing = nil
+    undoing = nil
 
-    Source.transaction do
-      Source.lock.find(@source.id)
-      saving = Thread.new { Source.find(@source.id).update!(name: "GitHub all") }
-      wait_until_blocked 1
+    while_nobody_else_writes do
       undoing = Thread.new { undo(change) }
-      wait_until_blocked 2
+      wait_until_blocked 1
+      Source.find(@source.id).update!(name: "GitHub all")
     end
 
-    assert saving.value
     assert_equal [ "It changed again since.", "GitHub all" ], [ undoing.value, @source.reload.name ]
   end
 
@@ -84,8 +62,7 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
     # Starts them behind one lock, so that each comes as far as it can without the others.
     def at_once(count)
       threads = []
-      Source.transaction do
-        Source.lock(Change::LOCK).find(@source.id)
+      while_nobody_else_writes do
         threads = Array.new(count) { |i| Thread.new { yield i } }
         wait_until_blocked count
       end

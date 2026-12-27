@@ -22,7 +22,7 @@ class Event < ApplicationRecord
     end
   end
 
-  # The batches are small, because a body can have 25 MiB.
+  # The batches are small, because a body can have 25 MiB and a webhook waits for each batch.
   def self.expire
     where(created_at: ...KEPT_FOR.ago).in_batches(of: 100).delete_all
   end
@@ -101,7 +101,7 @@ class Event < ApplicationRecord
     # Returns how many connections took it.
     def deliver_later
       job = DeliveryJob.for(body.bytesize)
-      connections = source.connections.lock("FOR KEY SHARE SKIP LOCKED")
+      connections = source.connections.lock
 
       connections.each { |connection| job.perform_later(deliveries.create!(connection:).id) }.size
     end
