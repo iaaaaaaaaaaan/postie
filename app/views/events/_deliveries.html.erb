@@ -1,7 +1,7 @@
 <%# locals: (event:) -%>
 <% deliveries = event.deliveries_by_need %>
 <% decidable = event.deliveries_to_decide.to_set %>
-<% most_urgent = event.first_failure_to_end %>
+<% first_failure = event.first_failure_to_end %>
 <% if deliveries.any? { |delivery| delivery.attempts.any? }
      footer = "postie keeps the last #{Attempt::KEPT} tries of each delivery."
    end %>
@@ -17,13 +17,13 @@
       <% deliveries.each do |delivery| %>
         <%= shows dom_id(delivery) %>
         <% if decidable.include?(delivery) || delivery.going_again?
-             press = delivery.first_press if delivery == most_urgent
+             press = delivery.first_press if delivery == first_failure
              decision = render("events/decision", delivery:, press:)
            end %>
         <%= render "ui/list_item", id: dom_id(delivery), title: delivery.place.name,
               status: ui_status(delivery_status(delivery)), body: delivery_story(delivery), actions: decision,
               data: WireHelper::STEADY_ROW do %>
-          <% delivery.tries_by_answer.each do |attempts| %>
+          <% tries_by_answer(delivery).each do |attempts| %>
             <%= render "events/tries", attempts:, delivery:, event: %>
           <% end %>
         <% end %>

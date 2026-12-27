@@ -300,6 +300,22 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     ], css_select(".list-details summary").map { |summary| summary.text.squish }
   end
 
+  test "what a person sent again and then let go says who did that, also when its tries say the rest" do
+    event = receive_event(@source, { connect(@source, "ops") => :failed }, at: 1.hour.ago)
+    delivery = event.deliveries.sole
+    Delivery.where(id: delivery).send_again(by: users(:one))
+    travel 1.second
+    delivery.attempts.create!(
+      sent_at: Time.current, duration: 88, request_body: "{}", response_code: 404, response_body: "no_service"
+    )
+    delivery.reload.update!(status: :failed)
+    Delivery.where(id: delivery).dismiss(by: users(:one))
+
+    get event_path(event)
+
+    assert_select ".list-item > .list-body", /one@example\.com marked it as not needed at/
+  end
+
   test "what goes again after no answer came says when, and not yet who sent it, so that its row keeps its height" do
     travel_to Time.utc(2026, 12, 19, 14, 3)
     event = create_event

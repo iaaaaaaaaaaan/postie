@@ -6,10 +6,10 @@ class Event::JsonStart
 
   def initialize(json)
     @json = json
-    @depth = 0
   end
 
   def pretty
+    @depth = 0
     @json.gsub(TOKENS) { |token| pretty_token(token) }
   end
 

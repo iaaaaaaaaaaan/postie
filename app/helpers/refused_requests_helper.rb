@@ -8,11 +8,8 @@ module RefusedRequestsHelper
   end
 
   def why_none_comes_in(refusal)
-    if refusal.count == 1
-      safe_join [ "It cannot come in now.", refusal_advice(refusal.newest) ].compact, " "
-    else
-      safe_join [ "None of them can come in now.", refusal_advice(refusal.newest) ].compact, " "
-    end
+    none = refusal.count == 1 ? "It cannot come in now." : "None of them can come in now."
+    safe_join [ none, refusal_advice(refusal.newest) ].compact, " "
   end
 
   def see_refused_requests(source, refusal)
@@ -33,14 +30,11 @@ module RefusedRequestsHelper
 
   private
     def can_come_in(refusal)
-      start = "#{refusal.passing} of #{refused_count refusal} can come in now."
+      how_many = "#{refusal.passing} of #{refused_count refusal} can come in now."
+      become = refusal.passing == 1 ? "It becomes an event." : "They become events, oldest first."
       rest = "The ones that still fail stay here." if refusal.passing < refusal.count
 
-      if refusal.passing == 1
-        [ start, "It becomes an event.", rest ].compact.join(" ")
-      else
-        [ start, "They become events, oldest first.", rest ].compact.join(" ")
-      end
+      [ how_many, become, rest ].compact.join(" ")
     end
 
     def refused_lately(refusal)

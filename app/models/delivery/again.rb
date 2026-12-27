@@ -113,18 +113,6 @@ module Delivery::Again
     attempts.find { it.sent_at >= resent_at } if resent_at? && resend_of_id.nil?
   end
 
-  def told_by_its_tries?
-    !dismissed? && cause&.refusal? && (going_again? || first_try_again.present?)
-  end
-
-  def tries_by_answer
-    attempts.slice_when { |earlier, later| sent_again_with?(later) || !later.same_answer?(earlier) }.to_a
-  end
-
-  def sent_again_with?(attempt)
-    told_by_its_tries? && attempt == first_try_again
-  end
-
   def repairable?
     (failed? || pending?) && cause&.lasting? && cause.editable.present?
   end

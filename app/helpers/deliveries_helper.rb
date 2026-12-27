@@ -1,13 +1,20 @@
 module DeliveriesHelper
   def delivery_story(delivery)
-    end_of_it = [ last_error_in_words(delivery), (delivery_in_words(delivery) unless delivery.going_again?) ]
-    decision = decision_in_words(delivery) unless delivery.told_by_its_tries?
+    outcome = [ last_error_in_words(delivery), (delivery_in_words(delivery) unless delivery.going_again?) ]
+    decision = decision_in_words(delivery) unless told_by_its_tries?(delivery)
+    in_order = sent_again_before_the_outcome?(delivery) ? [ decision, *outcome ] : [ *outcome, decision ]
 
-    if delivery.resent_at && !delivery.dismissed?
-      safe_join([ decision, *end_of_it ].compact, " ").presence
-    else
-      safe_join([ *end_of_it, decision ].compact, " ").presence
-    end
+    safe_join(in_order.compact, " ").presence
+  end
+
+  def tries_by_answer(delivery)
+    delivery.attempts.slice_when do |earlier, later|
+      sent_again_with?(delivery, later) || !later.same_answer?(earlier)
+    end.to_a
+  end
+
+  def sent_again_with?(delivery, attempt)
+    told_by_its_tries?(delivery) && attempt == delivery.first_try_again
   end
 
   def repair_label(cause)
@@ -53,6 +60,15 @@ module DeliveriesHelper
   end
 
   private
+    def told_by_its_tries?(delivery)
+      !delivery.dismissed? && delivery.cause&.refusal? &&
+        (delivery.going_again? || delivery.first_try_again.present?)
+    end
+
+    def sent_again_before_the_outcome?(delivery)
+      delivery.resent_at.present? && !delivery.dismissed?
+    end
+
     def last_error_in_words(delivery)
       sentence(delivery.last_error) if delivery.last_error
     end

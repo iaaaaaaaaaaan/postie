@@ -103,15 +103,10 @@ module SourcesHelper
   end
 
   def url_checks_title(kind, earlier_checks)
-    earlier = pluralize(earlier_checks.size, "earlier check")
+    how = "How #{kind.title} checks it" if kind&.url_check_hint
+    earlier = pluralize(earlier_checks.size, "earlier check") if earlier_checks.any?
 
-    if kind&.url_check_hint && earlier_checks.any?
-      "How #{kind.title} checks it, and #{earlier}"
-    elsif kind&.url_check_hint
-      "How #{kind.title} checks it"
-    else
-      earlier
-    end
+    [ how, earlier ].compact.join(", and ")
   end
 
   def url_check_status(url_check)
@@ -155,9 +150,15 @@ module SourcesHelper
     render "ui/menu", inline: true, title:, items:
   end
 
+  def one_more_event(source)
+    { label: "Send a sample", href: source_samples_path(source), method: :post } if source.sender
+  end
+
   def another_event_control(source, **options)
-    if source.sender
-      ui_button "Send a sample", href: source_samples_path(source), method: :post, **options
+    press = one_more_event(source)
+
+    if press
+      ui_button press[:label], **press.except(:label), **options
     else
       samples = Source::Kind::ALL.map do |kind|
         { label: kind.sample.name, href: source_samples_path(source, kind: kind.key), method: :post }

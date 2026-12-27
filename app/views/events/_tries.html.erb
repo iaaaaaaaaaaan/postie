@@ -1,6 +1,6 @@
 <%# locals: (attempts:, delivery:, event:) -%>
 <% *earlier, last = attempts %>
-<% note = sent_again_by(delivery) if delivery.sent_again_with?(attempts.first) %>
+<% note = sent_again_by(delivery) if sent_again_with?(delivery, attempts.first) %>
 <% open = last == delivery.attempts.last && (delivery.pending? || delivery.failed?) %>
 <% if earlier.none? %>
   <%= render "events/attempt", attempt: last, event:, note:, open: %>

@@ -4,7 +4,7 @@
      another_event_control(source, class: "wide-only"),
      render("ui/menu", title: "More for #{source.name}", more: true, align: :end, class: "narrow-only", items: [
        { label: "Edit", href: edit_source_path(source) },
-       ({ label: "Send a sample", href: source_samples_path(source), method: :post } if source.sender),
+       one_more_event(source),
        { label: "Delete", **to_delete(source, in_menu: true) }
      ].compact),
      ui_button("Edit", href: edit_source_path(source), class: "wide-only")
