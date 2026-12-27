@@ -1,16 +1,26 @@
 // What a page refresh of Turbo leaves to us, on a page that changes while a person works on it.
 import { Turbo } from "@hotwired/turbo-rails"
 
-const THEIRS = "details, dialog, input:not([type=hidden]), textarea, option"
+const THEIRS = "details, input:not([type=hidden]), textarea, option"
 const KEPT = [ "open", "value", "checked", "selected" ]
 const BUTTON_OF_ROW = ".list-actions :is(a, button:enabled, summary):not(.copy *, dialog *)"
 
-// LiveChannel waits already, and a refresh that waits here too could start in the middle of a form.
-Turbo.session.pageRefreshDebouncePeriod = 0
-
-// A refresh would cancel a form that is on its way. The answer to the form brings what is new.
+// A page rests while nobody looks at it, and where Safari before version 27 would lose the line that somebody reads.
 addEventListener("turbo:before-stream-render", (event) => {
   const refreshes = event.target.getAttribute("action") === "refresh"
+
+  if (refreshes && isResting()) event.preventDefault()
+})
+
+document.addEventListener("visibilitychange", () => {
+  const isLive = document.querySelector("turbo-cable-stream-source")
+
+  if (isLive && !isResting()) Turbo.session.refresh(document.baseURI, { method: "morph", scroll: "preserve" })
+})
+
+// A refresh would cancel a form that is on its way. The answer to the form brings what is new.
+addEventListener("turbo:before-visit", (event) => {
+  const refreshes = event.detail.url === document.baseURI
 
   if (refreshes && document.querySelector("form[aria-busy]")) event.preventDefault()
 })
@@ -20,10 +30,12 @@ addEventListener("turbo:visit", () => {
   if (isRefreshing()) document.documentElement.removeAttribute("aria-busy")
 })
 
-// While postie restarts, the page stays as it is. LiveChannel tells it again afterwards.
+// While postie restarts, the page stays as it is, and so does one with an open question whose address leads elsewhere.
 addEventListener("turbo:fetch-request-error", stayOnPage)
 addEventListener("turbo:before-fetch-response", (event) => {
-  if (event.detail.fetchResponse.serverError) stayOnPage(event)
+  const { serverError, redirected } = event.detail.fetchResponse
+
+  if (serverError || (redirected && document.querySelector("dialog[open]"))) stayOnPage(event)
 })
 
 // No other button comes under a mouse that is on one of a row. LiveChannel tells the page again a little later.
@@ -47,17 +59,24 @@ addEventListener("turbo:before-morph-attribute", (event) => {
   if (isTheirs && (isRefreshing() || isInUse)) event.preventDefault()
 })
 
-// So does a question that they opened, and a notice until the next one comes.
+// So does a question that they opened, word for word, and a notice until the next one comes.
 addEventListener("turbo:before-morph-element", (event) => {
   const { target, detail } = event
-  const isNotice = target.matches("[data-turbo-temporary]")
-  const hasQuestion = isRefreshing() && target.querySelector("dialog[open]")
+  const isGone = !detail.newElement
+  const isQuestion = target.matches("dialog[open]") || (isGone && target.querySelector("dialog[open]"))
+  const isNotice = isGone && target.matches("[data-turbo-temporary]")
 
-  if (!detail.newElement && (isNotice || hasQuestion)) event.preventDefault()
+  if (isNotice || (isQuestion && isRefreshing())) event.preventDefault()
 })
 
 // Turbo forgets where a page was when it refreshes, until the page scrolls again, and Back would lead to the top.
 addEventListener("turbo:load", () => dispatchEvent(new Event("scroll")))
+
+function isResting() {
+  const isReading = document.querySelector(".wire > .lines")?.getBoundingClientRect().top < 0
+
+  return document.hidden || (isReading && !CSS.supports("overflow-anchor", "auto"))
+}
 
 function isRefreshing() {
   return Boolean(Turbo.navigator.currentVisit?.refresh.method)

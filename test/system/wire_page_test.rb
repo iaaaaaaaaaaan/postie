@@ -86,15 +86,45 @@ class WirePageTest < ApplicationSystemTestCase
     signals&.kill
   end
 
-  test "what a person chose goes through while events come in" do
+  test "what a person chose goes through when the page is about to refresh" do
     sign_in_as users(:one)
     visit root_path
     slow_down 2500
 
-    find("[aria-label='How far back']").select "Last hour"
-    receive_event(@github)
+    page.execute_script <<~JS
+      const range = document.querySelector("[aria-label='How far back']")
+      Turbo.renderStreamMessage('<turbo-stream action="refresh" method="morph" scroll="preserve"></turbo-stream>')
+      range.value = "hour"
+      range.dispatchEvent(new Event("change", { bubbles: true }))
+    JS
 
     assert_filters range: "hour"
+  end
+
+  test "a page that nobody looks at rests, and catches up when somebody does" do
+    sign_in_as users(:one)
+    visit root_path
+    arrives "before"
+
+    show_page false
+    assert_rests { receive_event(@github, body: '{"note":"meanwhile"}') }
+    show_page true
+
+    assert_selector ".line", text: "meanwhile", wait: 2
+  end
+
+  test "in Safari before 27, the wire rests while a person reads further down, and catches up at the top" do
+    fill_wire
+    sign_in_as users(:one)
+    page.execute_script <<~JS
+      CSS.supports = () => false
+      document.querySelector(".line:nth-child(10)").scrollIntoView()
+    JS
+
+    assert_rests { receive_event(@github, body: '{"note":"meanwhile"}') }
+    page.execute_script "scrollTo(0, 0)"
+
+    assert_selector ".line", text: "meanwhile", wait: CATCH_UP
   end
 
   test "a search has all that a person typed, also while the answer to its first letters comes" do
@@ -342,6 +372,21 @@ class WirePageTest < ApplicationSystemTestCase
       before = top.call
 
       yield.tap { assert_in_delta before, top.call, 1 }
+    end
+
+    def show_page(visible)
+      page.execute_script <<~JS, !visible
+        Object.defineProperty(document, "hidden", { value: arguments[0], configurable: true })
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+      JS
+    end
+
+    # Longer than a signal takes.
+    def assert_rests
+      lines = page.evaluate_script("document.querySelector('.lines').textContent")
+      yield
+      sleep 2
+      assert_equal lines, page.evaluate_script("document.querySelector('.lines').textContent")
     end
 
     def press_at(x, y, count:)

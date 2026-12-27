@@ -120,6 +120,38 @@ class FailuresTest < ApplicationSystemTestCase
     assert_no_selector "#needs", visible: :all, wait: CATCH_UP
   end
 
+  test "a question stays as the person read it, and its press ends only what they saw" do
+    sign_in_as users(:one)
+    first_message_sent deploys = connect(@github, "#deploys")
+    seen = receive_event(@github, { deploys => :failed }).deliveries.sole
+    open_more "#deploys"
+    click_on "Mark as not needed"
+
+    unseen = receive_event(@github, { deploys => :failed }).deliveries.sole
+    assert_selector ".list-item", text: "2 failed", wait: CATCH_UP
+    within("dialog[open]", text: "Mark this one as not needed?") { click_on "Mark as not needed" }
+
+    assert_selector ".line", text: "Not needed"
+    assert seen.reload.dismissed?
+    assert unseen.reload.failed?
+  end
+
+  test "a page whose address leads elsewhere goes there once a person has answered its question" do
+    sign_in_as users(:one)
+    first_message_sent deploys = connect(@github, "#deploys")
+    receive_event(@github, { deploys => :failed })
+    open_more "#deploys"
+    click_on "Mark as not needed"
+
+    Session.delete_all
+    refresh_page
+    assert_selector "h1", text: "The wire"
+    assert_no_field "Email address"
+
+    within("dialog[open]") { click_on "Cancel" }
+    assert_current_path new_session_path, wait: CATCH_UP
+  end
+
   test "a person ticks events, finds older ones with them still ticked, hears how many are too many, and sends exactly those" do
     deploys = connect(@github, "#deploys")
     events = 52.times.map { receive_event(@github, { deploys => :failed }, at: 1.hour.ago) }
