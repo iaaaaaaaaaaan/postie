@@ -36,14 +36,6 @@ class Destinations::PreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "POST http://127.0.0.1:9••••••••", preview(destinations(:deploys), Transform.starter("slack")).dig("request", "request_line")
   end
 
-  test "the preview of a mail has its sender, also while mail is off" do
-    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
-
-    request = without_mail { preview(destination, sending("Deployed"))["request"] }
-
-    assert_equal({ "request_line" => "To: team@example.com", "request_headers" => { "from" => "postie@example.com", "subject" => "Deployed", "message-id" => "postie-…@example.com" }, "request_body" => "Deployed" }, request)
-  end
-
   test "text that is no transform is an error in words" do
     post destination_preview_path(destinations(:deploys)), params: { transform: "{", event_id: @event.id }
 

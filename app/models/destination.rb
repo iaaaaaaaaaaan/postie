@@ -2,9 +2,9 @@
 # setup, its request and the reading of its answers, and an entry in app/javascript/transform/edges.js,
 # with what the editor of a connection needs. The screens draw both as they are.
 class Destination < ApplicationRecord
-  include Deletable, Line, MadeOnce, Nameable, Recorded, Setup
+  include Deletable, Line, MadeOnce, Nameable, OverHttp, Recorded, Setup
 
-  KINDS = %w[ Slack Discord Mail Http ]
+  KINDS = %w[ Slack Discord Http ]
 
   # What a delivery sends: an id that stays the same on every try, the payload, and the event it came from.
   Message = Data.define(:id, :payload, :event)
@@ -13,10 +13,8 @@ class Destination < ApplicationRecord
   Rejected = Data.define(:exchange)
   Retry = Data.define(:exchange, :wait)
 
-  # A payload that makes no request, with the reason in words. Unready is when no payload would make one, because the setup of
-  # the destination lacks something.
-  class Unsendable < StandardError; end
-  class Unready < Unsendable; end
+  # No payload makes a request, because something is wrong with the setup of the destination, which this says in words.
+  class Unready < StandardError; end
 
   serialize :config, coder: JSON, type: Hash
   encrypts :config
@@ -33,12 +31,6 @@ class Destination < ApplicationRecord
 
   # What a good answer means: the message is there, unless a kind knows only that the other side took it.
   def self.taken = "delivered"
-
-  # Why no destination of this kind can send now, in words, or nil.
-  def self.obstacle = nil
-
-  # How a person repairs a credential that the other side refuses, in words, when that is not in the destination.
-  def self.sign_in = nil
 
   # Whether a message carries the ID of its delivery, the same on every try, so that a repeat can be told. A chat message
   # carries none.
@@ -72,7 +64,7 @@ class Destination < ApplicationRecord
     in Transform::Skipped then {}
     in Transform::Failed(message:) then { error: message }
     end
-  rescue Unsendable => error
+  rescue Unready => error
     { error: error.message }
   end
 
@@ -106,7 +98,7 @@ class Destination < ApplicationRecord
 
     case field.as
     when :select then field.choices.key?(value) ? Change::Side.whole(value, field.choices[value]) : Change::Side::TYPED
-    when :url, :email then Change::Side.address(value)
+    when :url then Change::Side.address(value)
     else Change::Side::TYPED
     end
   end

@@ -92,6 +92,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_equal [ "Billing API refuses postie's credential", "github to #deploys cannot send some events" ], rows.map { it.at_css("h3").text }
+    assert_operator words(rows.first).first, :end_with?, "It refused postie's credentials. Give Billing API one that works."
     assert_equal "The transform stopped: no text. Change the connection so that it makes a message of it.", words(rows.last).first
     assert_equal [ edit_connection_path(@deploys, event_id: broken.event), event_path(broken.event) ], rows.last.css(".list-actions a").map { it["href"] }
   end
@@ -133,20 +134,6 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_match(/ Give postie's server more memory for the delivery that it stopped, and change the connection so that it makes a message of the other one\.\z/, fail_both.call)
     assert_match(/ Give postie's server more memory for the 2 deliveries that it stopped, and change the connection so that it makes a message of the other 2\.\z/, fail_both.call)
     assert_equal [ [ "Edit the connection" ] ], filled
-  end
-
-  test "a mail server that refuses postie's sign-in leads to where the sign-in is, and not to the destination" do
-    mail = Connection.create!(source: @github, destination: Destination::Mail.create!(name: "Ops mail", address: "ops@example.com"), transform: Transform.starter("mail"))
-    [ 530, 534, 535, 538 ].each do |code|
-      receive_event(@github, { mail => :failed }).deliveries.sole.tap { |delivery| put_under(delivery, code) }
-      get root_path
-
-      assert_equal "Ops mail refuses postie's credential", rows.sole.at_css("h3").text
-      assert_operator words(rows.sole).first, :end_with?, "Whoever runs this server gives postie one that works, with smtp.user_name and smtp.password in its credentials " \
-        "and SMTP_AUTHENTICATION in its variables, and starts postie again."
-      assert_equal [ [ "Send it again", "See the event", "Mark as not needed" ], [] ], [ pressed(rows.sole), *filled ], "nothing in postie ends it"
-      Delivery.where(connection: mail).delete_all
-    end
   end
 
   test "a destination that is down has a row while its deliveries wait" do

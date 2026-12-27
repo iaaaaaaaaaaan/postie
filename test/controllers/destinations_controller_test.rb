@@ -29,9 +29,6 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", "Where should postie send?"
     assert_equal Destination.kinds.map { [ it.title, new_destination_path(kind: it.kind) ] }, css_select("main .button").map { [ it.text, it["href"] ] }
     assert_select "main a", text: "Changes", count: 0
-
-    without_mail { get destinations_path }
-    assert_select "main .button", text: "Mail", count: 0
   end
 
   test "an empty list still leads to what became of its destinations" do
@@ -189,24 +186,11 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "secret", response.body
   end
 
-  test "each kind has a form with the fields of its setup" do
-    { "slack" => [ "Name", "Webhook URL" ], "discord" => [ "Name", "Webhook URL" ], "mail" => [ "Name", "To" ] }.each do |kind, labels|
+  test "each chat has a form with the fields of its setup" do
+    %w[ slack discord ].each do |kind|
       get new_destination_path(kind:)
 
-      assert_equal [ "Where it sends", *labels ], css_select(".field-label").map(&:text), kind
-      assert_select ".alert", false
-    end
-    assert_select "input[type=email]#destination_address[required]"
-  end
-
-  test "the form of a mail destination says when mail is off" do
-    destination = Destination::Mail.create!(name: "team", address: "team@example.com")
-
-    without_mail do
-      [ new_destination_path(kind: "mail"), edit_destination_path(destination) ].each do |path|
-        get path
-        assert_select ".alert", /Mail is off\s+postie cannot send mail yet\. Whoever runs this server turns it on with SMTP_ADDRESS\./
-      end
+      assert_equal [ "Where it sends", "Name", "Webhook URL" ], css_select(".field-label").map(&:text), kind
     end
   end
 

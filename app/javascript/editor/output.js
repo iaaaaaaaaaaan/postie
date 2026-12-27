@@ -1,5 +1,5 @@
-// The Output pane: what the flow does with the selected event, and what the destination would get, in
-// the frame of its kind.
+// The Output pane: what the flow does with the selected event, and what the destination would get, as a message in a chat or as
+// the request itself.
 import { h, alert, tag, meanwhile, after } from "editor/dom"
 import { localTime, forSteps, typedCalls } from "editor/model"
 
@@ -61,29 +61,28 @@ export class OutputPane {
     const out = [
       h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, state.asking ? meanwhile("Updating…", why) : why))
     ]
-    const { obstacle } = this.editor.chosen.dataset
-    const warnings = [ obstacle, ...(result.status === "send" ? [ ...this.plainCalls(result), this.brokenJson(input) ] : []) ].filter(Boolean)
+    if (result.status !== "send") return out
+    const warnings = [ ...this.plainCalls(result), this.brokenJson(input) ].filter(Boolean)
     if (warnings.length) out.push(h("div", { class: "output-warnings" }, warnings.map((text) => alert("warning", text))))
-    if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
-    return out
+    return [ ...out, ...(destination.forProgram ? this.request(input) : this.chat(input, result)) ]
   }
 
   // A call that a person typed in the message of this event looks like one, and calls nobody.
   plainCalls({ trace }) {
     const { state: { flow }, destination } = this.editor, calls = []
-    forSteps(flow, ({ id, fields }) => { if (id === trace.stop.step) calls.push(...typedCalls(fields[destination.main], destination.tokens)) })
+    forSteps(flow, ({ id, fields }) => { if (id === trace.stop.step) calls.push(...typedCalls(fields[destination.field], destination.tokens)) })
     return calls.map((call) => `${call} is plain text in this message, so it notifies nobody. Insert it with @ to notify people.`)
   }
 
   // The server says what goes out as JSON. A text such as "[main] Deployed" only starts like a list.
   brokenJson(input) {
     const { state: { request }, destination } = this.editor
-    if (destination.frame !== "request" || request?.id !== input.event.id || request.request_headers["content-type"].startsWith("application/json")) return null
+    if (!destination.forProgram || request?.id !== input.event.id || request.request_headers["content-type"].startsWith("application/json")) return null
     return /^\s*(\{\s*"|\[\s*[[{"]|\{[^]*\}\s*$)/.test(request.request_body) && "This looks like JSON, but it is not, so it goes out as plain text. Check its quotes, commas and brackets."
   }
 
   // The request as the server would make it now: where it goes, its headers with the signature, and its body.
-  request(payload, input) {
+  request(input) {
     const { state: { request }, destination, chosen } = this.editor
     if (!request || request.id !== input.event.id) return [ h("p", { class: "note editor-note", text: "Preparing the request…" }) ]
     const body = pretty(request.request_body)
@@ -91,7 +90,7 @@ export class OutputPane {
       heading(destination.words.preview),
       h("div", { class: "surface output-request" },
         h("p", { class: "output-request-line", text: request.request_line }),
-        h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => entry(`${name}:`, value))),
+        h("dl", { class: "output-headers" }, Object.entries(request.request_headers).map(([ name, value ]) => h("div", null, h("dt", { class: "note", text: `${name}:` }), " ", h("dd", { text: value })))),
         h("pre", { class: "output-body", tabindex: "0", text: body }),
         h("p", { class: "note" }, "The endpoint can check ", h("code", { text: "webhook-signature" }), " with ", h("a", { href: chosen.dataset.editUrl, text: "the signing secret of this destination" }), ".",
           body !== request.request_body && " The body is laid out here for reading. The signature is of the body as postie sends it."))
@@ -99,12 +98,12 @@ export class OutputPane {
   }
 
   // A message in a chat, and the exact JSON that postie would post.
-  chat(payload, input, result) {
+  chat(input, result) {
     return [
       heading(this.editor.destination.words.preview),
       this.message(input, result),
       heading("Payload", h("span", { text: "POST body" })),
-      h("pre", { class: "surface output-payload", tabindex: "0", text: JSON.stringify(payload, null, 2) })
+      h("pre", { class: "surface output-payload", tabindex: "0", text: JSON.stringify(result.payload, null, 2) })
     ]
   }
 
@@ -115,21 +114,6 @@ export class OutputPane {
       h("div", null,
         h("p", { class: "output-message-head" }, h("strong", { text: "postie" }), tag("App"), h("time", { class: "note", datetime: input.event.received_at, text: localTime(Date.parse(input.event.received_at) / 1000, { hour: "numeric", minute: "2-digit" }) })),
         h("p", { class: "output-message-body" }, this.preview(shown || destination.read(payload.text)))))
-  }
-
-  // A mail as its reader sees it, and as it goes out. The server makes it, since only postie knows the sender.
-  mail(payload, input) {
-    const { state: { request } } = this.editor
-    if (!request || request.id !== input.event.id) return [ h("p", { class: "note editor-note", text: "Preparing the mail…" }) ]
-    const { from, subject, "message-id": id } = request.request_headers
-    return [
-      heading(this.editor.destination.words.preview),
-      h("div", { class: "surface output-request" },
-        h("dl", { class: "output-headers" }, entry("From", from), entry("To", request.request_line.replace(/^To: /, ""))),
-        h("p", { class: "output-subject", text: subject }),
-        h("p", { class: "output-message-body", text: request.request_body })),
-      h("p", { class: "note" }, "Plain text, with the Message-ID ", h("code", { text: id }))
-    ]
   }
 
   // A message as a reader sees it, built from text pieces: a webhook's text is never markup here.
@@ -151,7 +135,6 @@ export class OutputPane {
 }
 
 const heading = (text, ...more) => h("h3", { class: "label output-title", text }, ...more)
-const entry = (name, value) => h("div", null, h("dt", { class: "note", text: name }), " ", h("dd", { text: value }))
 
 // A body that is JSON, with its fields on lines of their own. A very long one is cut, since nobody reads it here.
 const SHOWN = 50_000

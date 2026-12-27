@@ -41,8 +41,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
   test "a second line says what the sentence does not, and nothing where that is all" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary")
-    connection, mail = connect(@source, @destination), Destination::Mail.create!(name: "On call", address: "ops@example.com")
-    mina = User.create!(email_address: "mina@example.com", full_name: "Mina Park")
+    connection, mina = connect(@source, @destination), User.create!(email_address: "mina@example.com", full_name: "Mina Park")
 
     {
       -> { } => "added the user Mina Park Email address mina@example.com",
@@ -55,7 +54,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       -> { sources(:shop).paste_signing_secret(StandardWebhooks.new_secret) } => "replaced the signing secret of shop",
       -> { sources(:shop).update!(signature_check: nil) } => "turned off signature checks for shop Signature check Standard Webhooks none Signing secret removed",
       -> { http.update!(token: "canary-2") } => "changed the setup of orders Token",
-      -> { mail.update!(address: "dev@example.com") } => "changed the setup of On call To changed, at example.com",
       -> { http.update!(sign_in: "none", url: "https://api.example.com/in") } => "changed the setup of orders Endpoint URL changed, at example.com Sign in Bearer token No sign-in Token removed",
       -> { connection.update!(source: sources(:shop)) } => "moved shop to deploys Source GitHub main shop",
       -> { connection.pause } => "paused shop to deploys",

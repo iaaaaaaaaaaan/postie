@@ -64,6 +64,12 @@ class Destinations::TestsControllerTest < ActionDispatch::IntegrationTest
     assert_empty endpoint.requests
   end
 
+  test "a test says when postie cannot read the URL" do
+    send_test Destination::Http.new(name: "billing", url: "https://example.com/a b").tap { it.save!(validate: false) }, Transform.starter("http")
+
+    assert_equal [ "error", "The test failed", "postie cannot read the URL of billing. Edit this destination and paste the URL again." ], response.parsed_body.values_at("status", "title", "text")
+  end
+
   private
     def send_test(destination, transform)
       post destination_test_path(destination), params: { transform: transform.to_json, event_id: events(:push).id }

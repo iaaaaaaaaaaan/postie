@@ -11,7 +11,6 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
       value = ->(name, i) do
         case kind.fields.find { it.name.to_s == name }
         in { as: :url, secret: false } then "https://canary#{i}a:canary#{i}b@canary#{i}h.example.com/canary#{i}c/in?key=canary#{i}d&canary#{i}k=1#canary#{i}e"
-        in { as: :email } then "canary#{i}f@canary#{i}m.example.com"
         else "canary#{i}g"
         end
       end

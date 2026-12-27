@@ -1,7 +1,6 @@
 # A chat that hands out a URL to post to. Whoever has the URL can post there, so all of it is a secret.
 module Destination::IncomingWebhook
   extend ActiveSupport::Concern
-  include Destination::OverHttp
 
   # Development and test also take a stand-in on this machine.
   STAND_IN = Rails.configuration.x.destinations.stand_in

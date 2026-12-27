@@ -1,42 +1,40 @@
 require "test_helper"
 
-# What each kind that takes a message gets: the same text, in its own syntax, and nothing that a webhook wrote as markup.
+# What each chat gets: the same text, in its own syntax, and nothing that a webhook wrote as markup.
 class Transform::MessagesTest < ActiveSupport::TestCase
-  KINDS = %w[ discord mail ]
   J = "\u2060" # shows nothing, and keeps characters apart
   MINA = { "slack" => "U04MINAPRK", "discord" => "80351110224678912" }
 
-  test "a flow says the same in every kind, each in its own syntax" do
+  test "a flow says the same in every chat, each in its own syntax" do
     flow = sending text("Deployed *"), value("body.app"), text("* by "), value("body.by"), text(" at "), value("body.at", { fn: "localTime" }), text("\n_See_ "), value("body.title", link("body.url")), text(" ~old~ `v1`")
     event = envelope("app" => "billing-api", "by" => "mina", "at" => "2026-12-11T09:30:00Z", "title" => "Fix it", "url" => "https://example.com/1?a=1&b=2")
 
-    assert_equal({
-      "discord" => "Deployed **billing-api** by mina at <t:1796981400:f>\n*See* [Fix it](<https://example.com/1?a=1&b=2>) ~~old~~ `v1`",
-      "mail" => "Deployed billing-api by mina at 2026-12-11 09:30 UTC\nSee Fix it (https://example.com/1?a=1&b=2) old v1"
-    }, KINDS.to_h { [ it, text_of(send_to(it, flow, event)) ] })
+    {
+      "slack" => "Deployed *billing-api* by mina at <!date^1796981400^{date_short_pretty} at {time}|2026-12-11 09:30 UTC>\n_See_ <https://example.com/1?a=1&amp;b=2|Fix it> ~old~ `v1`",
+      "discord" => "Deployed **billing-api** by mina at <t:1796981400:f>\n*See* [Fix it](<https://example.com/1?a=1&b=2>) ~~old~~ `v1`"
+    }.each { |kind, written| assert_equal written, text_of(send_to(kind, flow, event)) }
   end
 
-  # What a webhook could write to ping people or to look like something else, and how it goes out.
+  # What a webhook could write to ping people or to look like something else, and how it goes out to Discord.
   HOSTILE = {
-    "@everyone @here" => { "discord" => "\\@everyone \\@here" },
-    "<@123> <@&9> <#5>" => { "discord" => "\\<\\@123> \\<\\@&9> \\<#5>" },
-    "*a* _b_ ~c~ `d` ||e||" => { "discord" => "\\*a\\* \\_b\\_ \\~c\\~ \\`d\\` \\|\\|e\\|\\|", "mail" => "*a* _b_ ~c~ `d` ||e||" },
-    "[a](https://evil.example)" => { "discord" => "\\[a\\](<https://evil.example>)" },
-    "![a](b) !https://evil.example" => { "discord" => "!\\[a\\](b) \\!<https://evil.example>" },
-    "https://x.example|@channel" => { "discord" => "<https://x.example%7C@channel>" },
-    "https://x.example/\u0007[a](https://evil.example)" => { "discord" => "<https://x.example/%07[a](https://evil.example)>" },
-    "https://x.example/a*b\\c`d{e}^f~g~~h" => { "discord" => "<https://x.example/a%2Ab%5Cc%60d%7Be%7D%5Ef~g%7E~h>" },
-    "# a\n> b\n- c\n1. d\n  ===" => { "discord" => "\\# a\n\\> b\n\\- c\n1\\. d\n  #{J}===" },
-    "a\n    b\n\tc" => { "discord" => "a\n#{"\u00a0" * 4}b\n\u00a0c" },
-    "C:\\temp \\* &lt;" => { "discord" => "C:\\\\temp \\\\\\* &lt;" }
+    "@everyone @here" => "\\@everyone \\@here",
+    "<@123> <@&9> <#5>" => "\\<\\@123> \\<\\@&9> \\<#5>",
+    "*a* _b_ ~c~ `d` ||e||" => "\\*a\\* \\_b\\_ \\~c\\~ \\`d\\` \\|\\|e\\|\\|",
+    "[a](https://evil.example)" => "\\[a\\](<https://evil.example>)",
+    "![a](b) !https://evil.example" => "!\\[a\\](b) \\!<https://evil.example>",
+    "https://x.example|@channel" => "<https://x.example%7C@channel>",
+    "https://x.example/\u0007[a](https://evil.example)" => "<https://x.example/%07[a](https://evil.example)>",
+    "https://x.example/a*b\\c`d{e}^f~g~~h" => "<https://x.example/a%2Ab%5Cc%60d%7Be%7D%5Ef~g%7E~h>",
+    "# a\n> b\n- c\n1. d\n  ===" => "\\# a\n\\> b\n\\- c\n1\\. d\n  #{J}===",
+    "a\n    b\n\tc" => "a\n#{"\u00a0" * 4}b\n\u00a0c",
+    "C:\\temp \\* &lt;" => "C:\\\\temp \\\\\\* &lt;"
   }
 
   HOSTILE.each do |text, written|
     test "#{text.inspect} of a webhook stays what it is" do
-      written.each do |kind, expected|
-        assert_equal expected, text_of(send_to(kind, sending(value("body.text")), envelope("text" => text))), kind
-      end
-      KINDS.each { |kind| assert_equal text, seen(send_to(kind, sending(value("body.text")), envelope("text" => text))), kind }
+      sent = send_to("discord", sending(value("body.text")), envelope("text" => text))
+
+      assert_equal [ written, text ], [ text_of(sent), seen(sent) ]
     end
   end
 
@@ -178,26 +176,12 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     end
   end
 
-  test "a mail is not cut, and one that is too long fails in words" do
-    assert_instance_of Transform::Sent, send_to("mail", sending(value("body.text")), envelope("text" => "a" * 50_000))
-    [ 50_001, 200_000 ].each do |size|
-      assert_equal "The message is too long. Mail takes at most 50,000 characters, and First characters shortens a long value.", send_to("mail", sending(value("body.text")), envelope("text" => "a" * size)).message
-    end
-  end
-
   test "a message without text is an error" do
-    KINDS.each { |kind| assert_match(/ needs text, and the text is empty\.\z/, send_to(kind, sending(value("body.none"), text(" ")), envelope({})).message) }
-  end
+    nothing = sending.tap { it["steps"].sole["fields"].clear }
 
-  # ---------- mail ----------
-
-  test "a mail has the subject of the flow, or the first line of its text" do
-    event = envelope("title" => "Deploy\nfailed", "long" => "é" * 300)
-
-    assert_equal [ "Deploy failed", "Body" ], send_to("mail", sending(text("Body"), subject: [ value("body.title") ]), event).payload.values_at("subject", "text")
-    assert_equal "*Not* bold", send_to("mail", sending(text("\n"), value("body.literal"), text("\nmore")), envelope("literal" => "*Not* bold")).payload["subject"]
-    assert_equal "#{"é" * 199}…", send_to("mail", sending(value("body.long")), event).payload["subject"]
-    assert_equal [ "Deploy failed now", "Deploy failed (https://example.com) now" ], send_to("mail", sending(value("body.title", link("body.url")), text(" now")), envelope("title" => "Deploy failed", "url" => "https://example.com")).payload.values_at("subject", "text")
+    %w[ slack discord ].product([ sending(value("body.none"), text(" ")), nothing ]).each do |kind, flow|
+      assert_match(/ needs text, and the text is empty\.\z/, send_to(kind, flow, envelope({})).message)
+    end
   end
 
   # ---------- people ----------
@@ -216,7 +200,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
   end
 
   test "a message is refused when a chat has nobody with such an ID" do
-    { "slack" => [ "mina", "MINA", "u04minaprk", "@U04MINAPRK", "80351110224678912", "U04MINAPRK> <!channel", "constructor" ], "discord" => %w[ mina here U04MINAPRK 12345 80351110224678912x ], "mail" => %w[ here U04MINAPRK ] }.each do |kind, ids|
+    { "slack" => [ "mina", "MINA", "u04minaprk", "@U04MINAPRK", "80351110224678912", "U04MINAPRK> <!channel", "constructor" ], "discord" => %w[ mina here U04MINAPRK 12345 80351110224678912x ] }.each do |kind, ids|
       title = kind.capitalize
       ids.each { assert_equal "@#{it} has no #{title} version. Remove it from the Send.", Transform.validate(sending(call(it)), kind), kind }
     end
@@ -228,7 +212,7 @@ class Transform::MessagesTest < ActiveSupport::TestCase
     def value(path, *fns) = { "t" => "value", "value" => { "path" => path, "fns" => fns.map(&:stringify_keys) } }
     def link(path) = { fn: "link", url: { "path" => path, "fns" => [] } }
     def call(token) = { "t" => "token", "token" => token }
-    def sending(*parts, **fields) = { "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => parts, **fields.stringify_keys } } ] }
+    def sending(*parts) = { "steps" => [ { "id" => "s1", "type" => "send", "fields" => { "text" => parts } } ] }
     def envelope(body) = { body:, headers: {}, event: { id: 1, url: "https://postie.example.com/events/1", received_at: "2026-12-11T09:37:00.000Z" }, source: { name: "Hooks" } }
 
     # With time to spare, since these are about the text, and a busy machine is slow.

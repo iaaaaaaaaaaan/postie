@@ -30,15 +30,15 @@ class Transform::ModelTest < ActiveSupport::TestCase
   test "a flow for any kind of destination becomes one that any other kind takes" do
     formats = [ { fn: "localTime" }, { fn: "link", url: { path: "event.url", fns: [] } } ]
     KINDS.each do |from|
-      # Each field has whatever formats and mentions the kind has, and so has a rule.
+      # The text has whatever formats and mentions the kind has, and so has a rule.
       flow = js(<<~JS)
         (() => {
-          const { fns, tokens, ids, fields } = destinations.#{from}, formats = #{formats.to_json}.filter(({ fn }) => fns[fn])
+          const { fns, tokens, ids, field } = destinations.#{from}, formats = #{formats.to_json}.filter(({ fn }) => fns[fn])
           const values = [ [], ...formats.map((format) => [ format ]) ].map((more) => ({ t: "value", value: { path: "body.title", fns: [ { fn: "first", n: 7 }, ...more ] } }))
           const list = { t: "each", list: { path: "body.commits", fns: [] }, sep: ", ", parts: values }
           const text = [ ...values, ...[ ...Object.keys(tokens), ...(ids ? [ ids.like ] : []) ].map((token) => ({ t: "token", token })), list ]
           const filter = { id: "f1", type: "filter", match: "all", rules: values.map(({ value }) => ({ value, op: "is not empty" })) }
-          return { steps: [ filter, { id: "s1", type: "send", fields: Object.fromEntries(fields.map(({ name }) => [ name, text ])) } ] }
+          return { steps: [ filter, { id: "s1", type: "send", fields: { [field]: text } } ] }
         })()
       JS
       assert_nil Transform.validate(flow, from), from
@@ -51,14 +51,10 @@ class Transform::ModelTest < ActiveSupport::TestCase
     flow = { steps: [ { id: "s1", type: "send", fields: { text: [ { t: "each", list: { path: "body.commits", fns: [] }, sep: ", ", most: 5, parts: [] } ] } } ] }
     most = ->(to, field) { moved(flow, "slack", to)[:flow]["steps"].sole["fields"][field].find { it["t"] == "each" }["most"] }
 
-    assert_equal [ 5, nil ], [ most.("mail", "text"), most.("http", "body") ]
+    assert_equal [ 5, nil ], [ most.("discord", "text"), most.("http", "body") ]
   end
 
-  test "a flow that moves takes along the subject of a mail in its text, and leaves away what the new kind does not have" do
-    title, text = [ { "t" => "value", "value" => { "path" => "body.title", "fns" => [] } } ], [ { "t" => "text", "text" => "Merged" } ]
-    mail = sending.tap { it["steps"][0]["fields"] = { "subject" => title, "text" => text } }
-    assert_equal({ "text" => [ *title, { "t" => "text", "text" => "\nMerged" } ] }, fields_of(moved(mail, "mail", "discord")))
-
+  test "a flow that moves leaves away the mentions that the new kind does not have" do
     # In the editor, a text starts and ends with words, which can be none.
     { [ "Pushed ", " by someone" ] => "Pushed by someone", [ "", " Pushed" ] => "Pushed", [ "Pushed ", ", at last" ] => "Pushed, at last", [ "Pushed ", "" ] => "Pushed" }.each do |(before, after), left|
       { "here" => %w[ slack discord ], "U04MINAPRK" => %w[ slack discord ], "80351110224678912" => %w[ discord slack ] }.each do |token, (from, to)|
@@ -70,12 +66,14 @@ class Transform::ModelTest < ActiveSupport::TestCase
     end
   end
 
-  test "each field of a kind has a place to type in the editor, also one that the flow leaves out" do
-    { "normalize(#{sending({ path: "body.title" }).to_json}, destinations.mail)" => %w[ text subject ], "convert(#{sending("Hi").to_json}, destinations.slack, destinations.mail).flow" => %w[ subject text ] }.each do |flow, names|
+  test "a text has a place to type at both ends in the editor, also one that the flow leaves out" do
+    empty, title = { steps: [ { id: "s1", type: "send", fields: {} } ] }, sending({ path: "body.title" })
+
+    { "normalize(#{empty.to_json}, destinations.slack)" => "text", "convert(#{title.to_json}, destinations.slack, destinations.http).flow" => "body" }.each do |flow, name|
       fields = js("#{flow}.steps[0].fields")
 
-      assert_equal names, fields.keys
-      fields.each_value { |parts| assert_equal %w[ text text ], parts.values_at(0, -1).pluck("t") }
+      assert_equal [ name ], fields.keys
+      assert_equal %w[ text text ], fields[name].values_at(0, -1).pluck("t")
     end
   end
 

@@ -14,7 +14,7 @@
 // lets every event through. A route ends the run: the first case whose rules match runs its steps,
 // "everything else" runs when none does, and a case without rules takes no event.
 //
-// The core knows no source and no destination. A destination edge (edges.js) names the send fields and
+// The core knows no source and no destination. A destination edge (edges.js) names the field of a send and
 // adds its formats and tokens. This file is a classic script without import, export, eval or clock,
 // so the browser and the server (QuickJS) run it as it is.
 (function (root) {
@@ -338,7 +338,7 @@
         } else if (step.type === "send") {
           if (!isObject(step.fields)) return fault(step.id, "A Send has no fields.")
           for (const name of Object.keys(step.fields)) {
-            if (!edge.fields.some((f) => f.name === name)) return fault(step.id, `${where} has no field ${name}.`)
+            if (name !== edge.field) return fault(step.id, `${where} has no field ${name}.`)
             const bad = parts(step.fields[name], step.id, 0)
             if (bad) return bad
           }
@@ -454,14 +454,8 @@
       return out
     }
     const fields = (step, rec) => {
-      const output = {}
-      for (const f of edge.fields) {
-        const typed = step.fields[f.name] || []
-        if (!f.required && !typed.length) continue
-        const { parts, write, end = (string) => string } = edge.fill(typed)
-        output[f.name] = end(render(parts, write, input, rec, step.id + "." + f.name, null))
-      }
-      return output
+      const { parts, write, end = (string) => string } = edge.fill(step.fields[edge.field] || [])
+      return { [edge.field]: end(render(parts, write, input, rec, step.id + "." + edge.field, null)) }
     }
     const skip = (step, at) => { trace.stop = { step, status: "skip", at }; return { status: "skip", trace } }
     const walk = (steps) => {

@@ -32,11 +32,11 @@ class Destination::ChatsTest < ActiveSupport::TestCase
       destination = build(kind, webhook_url: "https://example.com/secret|secret")
 
       [ -> { destination.deliver(hello) }, -> { destination.preview(hello) } ].each do |use|
-        error = assert_raises(Destination::Unsendable, kind, &use)
+        error = assert_raises(Destination::Unready, kind, &use)
         assert_equal [ "postie cannot read the URL of deploys. Edit this destination and paste the URL again.", nil ], [ error.message, error.cause ], kind
       end
     end
-    assert_raises(Destination::Unsendable) { Destination::Slack.new(name: "deploys").deliver(hello) }
+    assert_raises(Destination::Unready) { Destination::Slack.new(name: "deploys").deliver(hello) }
   end
 
   test "the database has no readable secret of any kind" do

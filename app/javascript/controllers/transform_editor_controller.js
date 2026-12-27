@@ -447,7 +447,7 @@ export default class extends Controller {
     clearTimeout(this.pause)
     const { state } = this
     const selected = this.selectedEvent()
-    Object.assign(state, { asking: Boolean(selected) && this.hasDestination && this.destination.frame !== "chat", unanswered: false })
+    Object.assign(state, { asking: Boolean(selected && this.hasDestination && this.destination.forProgram), unanswered: false })
     if (!state.asking) return
     const question = this.question = new AbortController()
     this.pause = setTimeout(async () => {

@@ -144,32 +144,27 @@ class MessageHistoryTest < ApplicationSystemTestCase
     assert_text "Made for Discord"
   end
 
-  {
-    "mail" => [ { address: "team@example.com" }, { text: "body.repository.full_name" }, { subject: "body.sender.login", text: "body.sender.login" } ],
-    "http" => [ { url: "https://api.example.com/hooks" }, { body: "body.repository.full_name" }, { body: "body.sender.login" } ]
-  }.each do |kind, (config, before, fields)|
-    test "a message to #{kind} has its history, and its draft after Back, with each of its fields" do
-      flow = ->(values) { { "steps" => [ { "id" => "s1", "type" => "send", "fields" => values.transform_values { [ { "t" => "value", "value" => { "path" => it, "fns" => [] } } ] }.stringify_keys } ] } }
-      connection = Connection.create!(source: sources(:github), destination: Destination.find_kind(kind).create!(name: "records", **config), transform: flow.call(before))
-      connection.update!(transform: flow.call(fields))
-      sign_in_as users(:one)
+  test "a message to an endpoint has its history, and its draft after Back" do
+    before, now = posting({ path: "body.repository.full_name" }), posting({ path: "body.sender.login" })
+    destination = Destination::Http.create!(name: "records", url: "https://api.example.com/hooks")
+    connection = Connection.create!(source: sources(:github), destination:, transform: before)
+    connection.update!(transform: now)
+    sign_in_as users(:one)
 
-      visit edit_connection_path(connection)
-      find(".flow-gap", match: :first).send_keys "Mine: "
-      mine = flow.call(fields)
-      mine["steps"][0]["fields"].values.first.unshift("t" => "text", "text" => "Mine: ")
-      assert_equal mine, draft
-      leave_and_go_back
-      assert_equal mine, draft
+    visit edit_connection_path(connection)
+    find(".flow-gap", match: :first).send_keys "Mine: "
+    mine = posting("Mine: ", { path: "body.sender.login" })
+    assert_equal mine, draft
+    leave_and_go_back
+    assert_equal mine, draft
 
-      use_version 2
-      assert_equal flow.call(before), draft
-      click_on "Back to your draft"
-      assert_equal mine, draft
-      click_on "Save"
-      assert_text "Updated github to records."
-      assert_equal mine, connection.reload.transform
-    end
+    use_version 2
+    assert_equal before, draft
+    click_on "Back to your draft"
+    assert_equal mine, draft
+    click_on "Save"
+    assert_text "Updated github to records."
+    assert_equal mine, connection.reload.transform
   end
 
   test "the keyboard goes on from the message after Got it, at any width, also when the events come after that" do

@@ -169,7 +169,7 @@ module CausesHelper
       return if cause.refusal? && problem.newest_attempt&.then { it.destination.says_repair?(it) }
 
       case cause.reason
-      when "credential" then problem.target.class.sign_in || "Give #{problem.target.name} one that works."
+      when "credential" then "Give #{problem.target.name} one that works."
       when "setup" then "Repair it there or in postie."
       when "message" then message_advice(problem)
       when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."

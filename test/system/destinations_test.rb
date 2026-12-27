@@ -81,16 +81,16 @@ class DestinationsTest < ApplicationSystemTestCase
     visit new_destination_path
 
     assert_field "Name", with: "Slack"
-    select "Mail", from: "Where it sends"
-    assert_field "To"
-    assert_field "Name", with: "Mail"
+    select "Discord", from: "Where it sends"
+    assert_field "Webhook URL", placeholder: "https://discord.com/api/webhooks/…"
+    assert_field "Name", with: "Discord"
     fill_in "Name", with: "billing"
 
     execute_script "addEventListener('turbo:before-fetch-request', ({ detail }) => { detail.url.pathname = '/500.html' }, { once: true })"
     select "HTTP endpoint", from: "Where it sends"
     assert_text "postie did not answer. Try again."
-    assert_select "Where it sends", selected: "Mail"
-    assert_field "To"
+    assert_select "Where it sends", selected: "Discord"
+    assert_field "Webhook URL"
 
     select "HTTP endpoint", from: "Where it sends"
     assert_field "Endpoint URL"
@@ -99,7 +99,7 @@ class DestinationsTest < ApplicationSystemTestCase
     assert_field "Name", with: "billing"
     assert_equal "kind", evaluate_script("document.activeElement.id")
     fill_in "Endpoint URL", with: "https://api.example.com/hooks"
-    execute_script "arguments[0].value = 'mail'", find_field("Where it sends") # as one that a person picked, and left before its fields came
+    execute_script "arguments[0].value = 'discord'", find_field("Where it sends") # as one that a person picked, and left before its fields came
     click_on "Users"
     assert_selector "h1", text: "Users"
     page.go_back

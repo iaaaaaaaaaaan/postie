@@ -113,10 +113,8 @@ export class FlowPane {
       const sample = h("span", { class: "label" })
       this.reg.samples.push({ element: sample, step: step.id })
       const title = [ h("span", { class: "flow-icon" }, icon("destinations")), h("span", { class: "flow-send-label" }, h("h3", { text: `Send to ${this.destination.title}` }), sample) ]
-      const { fields } = this.destination
       element = h("div", { class: "surface flow-node flow-send", "data-step": step.id },
-        fields.length === 1 ? h("div", { class: "flow-send-row" }, title, remove("flow-stacked"), this.sendField(step, fields[0], this.destination.words.part, remove("flow-beside")))
-          : [ h("div", { class: "flow-head" }, title, this.headTools(remove())), ...fields.map((field) => h("div", { class: "flow-send-row" }, h("span", { class: "flow-field-label", text: field.label }), this.sendField(step, field, field.label.toLowerCase()))) ],
+        h("div", { class: "flow-send-row" }, title, remove("flow-stacked"), this.sendField(step, remove("flow-beside"))),
         this.end(step.id))
     } else {
       element = h("div", { class: "surface flow-node flow-route", "data-step": step.id, "data-drop": "case" },
@@ -135,14 +133,14 @@ export class FlowPane {
     return element
   }
 
-  // One text of a Send with its tools.
-  sendField(step, { name, hint, label }, part, ...tools) {
-    const key = `${step.id}.${name}`
+  // The text of a Send with its tools.
+  sendField(step, remove) {
+    const { field, ids, words: { part } } = this.destination, key = `${step.id}.${field}`
     return h("div", { class: "flow-send-field" },
-      this.textRow(step.fields[name], { key, step: step.id, scope: (e) => e, path: "", hint, label }),
+      this.textRow(step.fields[field], { key, step: step.id, scope: (e) => e, path: "" }),
       h("span", { class: "actions flow-tools" },
         iconButton("plus", `Add a field to the ${part}`, { onmousedown: (e) => e.preventDefault(), onclick: (e) => this.openFieldPicker(e.currentTarget, { title: `Add a field to the ${part}`, step: step.id, pick: (path) => this.insertAt(key, valuePart(path), this.lastGapIn(key)) }) }),
-        name === this.destination.main && this.destination.ids && this.mentionButton(step), ...tools))
+        ids && this.mentionButton(step), remove))
   }
 
   // The kinds of event that pass a filter or take a case, where `holds` says so for the trace of an event.
@@ -375,7 +373,7 @@ export class FlowPane {
       else if (part.t === "each") row.append(this.each(parts, i, ctx))
     })
     // An empty text shows a hint, also once the user clears it.
-    const hint = ctx.item ? "Drag a field of each item here, or add one with +" : ctx.hint || "Write the message, or drag a field here."
+    const hint = ctx.item ? "Drag a field of each item here, or add one with +" : "Write the message, or drag a field here."
     const showHint = () => {
       if (parts.every((part) => part.t === "text" && part.text === "")) row.dataset.empty = hint
       else delete row.dataset.empty
@@ -401,7 +399,7 @@ export class FlowPane {
   // the text for that, or a <br>, and can lose the caret there.
   gap(parts, i, ctx) {
     const part = parts[i]
-    const element = h("span", { class: "flow-gap", contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-multiline": "true", "aria-label": ctx.item ? "Text of each line" : ctx.label && ctx.label !== "Text" ? ctx.label : "Message text" },
+    const element = h("span", { class: "flow-gap", contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-multiline": "true", "aria-label": ctx.item ? "Text of each line" : "Message text" },
       part.text || null)
     const end = h("img", { alt: "" })
     const hold = () => {
@@ -521,7 +519,7 @@ export class FlowPane {
   // The calls that a destination has a word for, and a box for the ID of anybody else there.
   mentionButton(step) {
     const { tokens, ids } = this.destination, { popover } = this.editor
-    const row = `${step.id}.${this.destination.main}`
+    const row = `${step.id}.${this.destination.field}`
     return button("@", { "aria-label": "Insert a mention", title: "Insert a mention", variant: "ghost", class: "flow-mention", onmousedown: (e) => e.preventDefault(), onclick: (e) => {
       const at = this.lastGapIn(row)
       const put = (token) => { popover.close(); this.insertAt(row, { t: "token", token }, at) }
@@ -619,7 +617,7 @@ export class FlowPane {
   make(type, rest) {
     const id = nextId(this.flow, "s")
     if (type === "filter") return { id, type, match: "all", rules: [] }
-    if (type === "send") return { id, type, fields: Object.fromEntries(this.destination.fields.map(({ name }) => [ name, normText([]) ])) }
+    if (type === "send") return { id, type, fields: { [this.destination.field]: normText([]) } }
     return { id, type, cases: [], otherwise: rest }
   }
 

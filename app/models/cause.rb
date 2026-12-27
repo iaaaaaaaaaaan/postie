@@ -79,10 +79,9 @@ class Cause < ApplicationRecord
     destination || connection
   end
 
-  # What a person edits to repair it, or nil: no transform takes an event that is too large, what moved is repaired, and
-  # postie's sign-in at a mail server is in no destination.
+  # What a person edits to repair it, or nil: no transform takes an event that is too large, and what moved is repaired.
   def editable
-    place unless large? || moved? || (credential? && destination.class.sign_in)
+    place unless large? || moved?
   end
 
   # Whether to repair comes before to send again: the next try would get the same answer. What the server had no memory for needs

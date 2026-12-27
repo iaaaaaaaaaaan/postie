@@ -1,5 +1,5 @@
 <%# Below the question what postie should listen to. -%>
-<p>A service sends a webhook when something happens there. postie takes it, and tells a chat, a mailbox or another system. Pick the service, and postie gives you a URL for it.</p>
+<p>A service sends a webhook when something happens there. postie takes it, and tells a chat or another system. Pick the service, and postie gives you a URL for it.</p>
 <div class="actions beacon-choices" role="group" aria-label="What sends">
   <% Source::Kind::ALL.excluding(Source::Kind::GENERIC).each do |kind| %>
     <%= ui_button kind.title, href: sources_path(source: { name: kind.title, kind: kind.key }), method: :post %>

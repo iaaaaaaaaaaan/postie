@@ -138,7 +138,7 @@ module Delivery::Again
       end
       yield outcome, sent_at
       [ outcome, sent_at ]
-    rescue Destination::Unsendable => error
+    rescue Destination::Unready => error
       Transform::Failed.new(message: error.message)
     end
 end

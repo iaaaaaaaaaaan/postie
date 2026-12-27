@@ -2,38 +2,32 @@ require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/editor_test_helper"
 
-# The kinds of destination that take a message: their setup, the editor with each of them, and mentions.
+# The chats: their setup, the editor with each of them, and mentions.
 class ChatsTest < ApplicationSystemTestCase
   include DesignAudit
   include EditorTestHelper
 
-  LONG_NAME = "billing" * 20
   LONG_TITLE = "Fix <!here> @everyone *all* of it " * 8
 
   [ 320, 1440 ].each do |width|
     label = "at #{width}px"
 
-    test "the setup of each kind and the list of users #{label} meet the design criteria" do
+    test "the setup of a chat and the list of users #{label} meet the design criteria" do
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
-      without_mail do
-        %w[ discord mail ].each do |kind|
-          visit new_destination_path(kind:)
-          assert_field "Name"
-          assert_design "new #{kind} destination #{label}"
-        end
-      end
+      visit new_destination_path(kind: "discord")
+      assert_field "Name"
+      assert_design "new discord destination #{label}"
 
       visit users_path
       assert_text "deactivated@example.com"
       assert_design "users #{label}"
     end
 
-    test "the editor of a chat and of a mail #{label} meets the design criteria" do
+    test "the editor of a chat #{label} meets the design criteria" do
       record pull_request("opened", 45, "jun"), pull_request("closed", 45, "mina")
       discord "eng"
-      mail = Destination::Mail.create!(name: LONG_NAME, address: "#{"team" * 10}@example.com")
       emulate(scheme: "light", width:, touch: true)
       sign_in_as users(:one)
 
@@ -45,16 +39,6 @@ class ChatsTest < ApplicationSystemTestCase
       show_pane "Output", width
       assert_selector ".output-mention"
       assert_design "chat editor #{label}, Output with a mention"
-
-      without_mail { visit new_connection_path }
-      join_ends width, source: "github", destination: mail.name
-      show_pane "Transform", width
-      add_field "subject", "pull_request.title"
-      assert_design "mail editor #{label}"
-      show_pane "Output", width
-      assert_text "postie cannot send mail yet."
-      assert_selector ".output-subject"
-      assert_design "mail editor #{label}, Output while mail is off"
     end
   end
 
@@ -91,21 +75,17 @@ class ChatsTest < ApplicationSystemTestCase
   test "a flow moved to another kind keeps its message" do
     record pull_request("closed", 44, "mina" * 500), pull_request("closed", 45, "mina")
     discord "alerts"
-    Destination::Mail.create!(name: "team", address: "team@example.com")
     sign_in_as users(:one)
 
     visit new_connection_path
-    select "team", from: "Destination"
+    select "deploys", from: "Destination"
     select "github", from: "Source"
-    add_field "subject", "pull_request.title"
-    add_field "text", "sender.login"
-    assert_equal %w[ From postie@example.com To team@example.com ], find(".output-headers").text.split
-    assert_selector ".output-subject", exact_text: LONG_TITLE.squish.truncate(200, omission: "…")
-    closed = /mina closed pull request #45: .* · acme\/sitemina\z/
-    assert_selector ".output-message-body", text: closed
+    %w[ pull_request.title sender.login ].each { add_field "message", it }
+    assert_selector ".output-message-body", text: %r{\Amina closed pull request #45: .* · acme/siteFix <!here> @everyone}
+    assert_selector ".output-payload", text: "Fix &lt;!here&gt; @everyone *all* of it"
 
     select "alerts", from: "Destination"
-    assert_selector ".output-message-body", text: /\A#{Regexp.escape(LONG_TITLE.squish)}\s+#{closed}/
+    assert_selector ".output-message-body", text: %r{\Amina closed pull request #45: .* · acme/site#{Regexp.escape(LONG_TITLE)}mina\z}
     assert_selector ".output-payload", text: "Fix \\\\<!here> \\\\@everyone \\\\*all\\\\*"
     all(".editor-event[data-event]", minimum: 2)[1].click
     assert_selector ".output-status", text: /post this to Discord\. Discord takes at most 2,000 characters, so the end is cut\. The whole message has 2,\d{3}\.\z/
