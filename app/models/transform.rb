@@ -1,7 +1,7 @@
-# Runs the transform of a connection, a flow of steps, on the envelope of an event, in QuickJS, with the same files that
-# the editor loads in the browser: core.js, rich_text.js and edges.js in app/javascript/transform. Each run has a VM of its
-# own with a time limit, a memory limit, and a new nonce for the markup of the destination, whose kind says what the
-# transform may send. A large event runs in a process of its own, see Transform::Engine.
+# Runs the transform of a connection, a flow of steps, on the envelope of an event, in QuickJS, with core.js, rich_text.js and
+# edges.js in app/models/transform. Each run has a VM of its own with a time limit, a memory limit, and a new nonce for the
+# markup of the destination, whose kind says what the transform may send. A large event runs in a process of its own, see
+# Transform::Engine.
 module Transform
   extend self
 
@@ -25,7 +25,7 @@ module Transform
   # What a flow that sends the body of the event as it is has in its Send. An endpoint gets that body as it came.
   AS_IT_CAME = { "body" => [ { "t" => "value", "value" => { "path" => "body", "fns" => [] } } ] }
 
-  def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
+  def self.script(name) = Rails.root.join("app/models/transform/#{name}.js").read
 
   SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
     function postieRun(kind, transform, nonce, input) {
@@ -64,7 +64,7 @@ module Transform
 
   class Fault < StandardError; end
 
-  # The editor sends a transform as JSON text. Other text stays text, and validate says what is wrong with it.
+  # Of a transform that comes as JSON. Other text stays text, and validate says what is wrong with it.
   def parse(transform)
     transform.is_a?(String) ? JSON.parse(transform) : transform
   rescue JSON::ParserError
@@ -142,7 +142,7 @@ module Transform
       Sent.new(payload: { "body" => body }) if kind == "http" && fields == AS_IT_CAME && body.match?(/\A\s*[\[{]/) && validate(transform, kind).nil?
     end
 
-    # As the editor writes and measures it. to_json would count a < as the 6 bytes of \u003c.
+    # As QuickJS reads it. to_json would count a < as the 6 bytes of \u003c.
     def json_of(transform)
       JSON.generate(transform.as_json).tap do |json|
         raise Fault, "The transform is larger than #{MAX_SIZE / 1.kilobyte} KB." if json.bytesize > MAX_SIZE

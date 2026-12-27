@@ -79,33 +79,14 @@ class Source::KindTest < ActiveSupport::TestCase
     assert_nil Source::Kind::GENERIC.sender_id(Webhook.new(body: '{"id":"1"}'))
   end
 
-  test "the editor of a connection knows the same kinds, and names events the same" do
-    vm = Quickjs::VM.new
-    vm.eval_code(Transform::SOURCE)
-
-    assert_equal Source::Kind::ALL.map(&:key).sort, JSON.parse(vm.eval_code("JSON.stringify(Object.keys(PostieEdges.sources))")).sort
-    webhooks = Source::Kind::ALL.map { |kind| webhook_of(kind.sample) } + NAMES.values.flatten(1).map { |_, headers, payload| Webhook.new(headers:, body: payload.to_json) }
-    webhooks.each do |webhook|
-      kind = Source::Kind.of(webhook)
-      input = { headers: webhook.headers, body: webhook.reading.payload, event: { kind: kind.topic(webhook) } }.to_json
-      name = vm.eval_code("JSON.stringify(PostieEdges.sources.#{kind.key} === PostieEdges.sourceOf(#{input}) && (PostieEdges.sourceOf(#{input}).describe?.(#{input}) || #{input}.event.kind))")
-
-      assert_equal (kind.event_name(webhook) || kind.topic(webhook)).to_json, name, input
-    end
-  end
-
-  test "the first message of a new connection says something about the sample of each kind" do
-    vm = Quickjs::VM.new
-    vm.eval_code(Transform::SOURCE)
-
+  test "a new connection has a first message for each kind, which says something about its sample" do
     Source::Kind::ALL.each do |kind|
       webhook = webhook_of(kind.sample)
       event = Event.new(id: 1, source: sources(:github), created_at: Time.current, headers: webhook.headers, body: webhook.reading.body, topic: kind.topic(webhook), **kind.tells(webhook))
-      input = event.envelope.to_json
-      flow = JSON.parse(vm.eval_code("JSON.stringify(PostieEdges.starter('slack', PostieEdges.sourceOf(#{input})))"))
 
-      Transform.run(flow, event.envelope, "slack") => Transform::Sent(payload:)
-      assert_no_match(/undefined|null|\[object|: \z|\A:/, payload["text"], kind.key)
+      sent = Transform.run(Transform.starter("slack", kind.key), event.envelope, "slack")
+
+      assert_no_match(/undefined|null|\[object|: \z|\A:/, sent.payload["text"], kind.key)
     end
   end
 

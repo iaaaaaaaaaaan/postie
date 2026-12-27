@@ -1,17 +1,14 @@
 // What is particular to a source or a destination. The core (core.js) knows none of it.
 //
-// A source is chosen per event by `match`. It names events in the editor (`describe`), where their kind says too
-// little, and gives hints, which are the first message of a new connection and the fields to suggest cases on.
-// A destination names the `field` of a Send, adds formats (link, local time) and whom a message can call (`tokens` such
-// as @here, and `ids`), writes the values of an event into a text (`fill`), turns an output into the payload it posts
-// (`finalize`), and says how the editor talks about it (`words`). With `forProgram`, no person reads it, so the editor
-// shows the request itself, and a For each gets no limit there. Its name here is the kind of its Ruby class, which sends
-// the payload.
-// Like core.js, this is a classic script that the browser and the server run as it is.
+// A source gives the first message of a new connection. A destination names the `field` of a Send, adds formats (link, local
+// time) and whom a message can call (`tokens` such as @here, and `ids`), writes the values of an event into a text (`fill`),
+// and turns an output into the payload it posts (`finalize`). Its name here is the kind of its Ruby class, which sends the
+// payload, and which knows the words about it for a person.
+// Like core.js, this is a classic script that QuickJS runs as it is.
 (function (root) {
   "use strict"
 
-  const { text, seconds, segments, run, validate: coreValidate } = root.PostieCore
+  const { text, seconds, run, validate: coreValidate } = root.PostieCore
   const RichText = root.PostieRichText, { MOST, utc } = RichText
   const clean = (value) => text(value).replace(/[\u0001\u0002]/g, "")
   const web = (url) => /^https?:\/\//i.test(url)
@@ -23,59 +20,27 @@
   const sentence = { format: "{what} · {source}", values: { what: told, source: pill("source.name") } }
 
   const sources = {
+    // The kinds that a person reads in a chat, as Source::GithubEvent has them. Only a webhook of an organization has events of no
+    // repository.
     github: {
-      title: "GitHub",
-      match: (input) => typeof input.headers["x-github-event"] === "string",
-      hints: {
-        // The kinds that a person reads in a chat, as Source::GithubEvent has them. Only a webhook of an organization has events
-        // of no repository.
-        starter: {
-          kinds: [ "ping", "push", "pull_request · opened", "pull_request · merged", "pull_request · closed", "pull_request · reopened", "issues · opened", "issues · closed", "issues · reopened", "issue_comment · created", "pull_request_review · submitted", "release · published", "workflow_run · failed" ],
-          format: "{what} · {repo}", values: { what: told, repo: pill("body.repository.full_name", { fn: "fallback", value: "the whole organization" }) }
-        },
-        cases: [ "event.kind", "headers.x-github-event", "body.action" ]
-      }
+      kinds: [ "ping", "push", "pull_request · opened", "pull_request · merged", "pull_request · closed", "pull_request · reopened", "issues · opened", "issues · closed", "issues · reopened", "issue_comment · created", "pull_request_review · submitted", "release · published", "workflow_run · failed" ],
+      format: "{what} · {repo}", values: { what: told, repo: pill("body.repository.full_name", { fn: "fallback", value: "the whole organization" }) }
     },
-    sns: {
-      title: "Amazon SNS",
-      match: ({ headers }) => typeof headers["x-amz-sns-message-type"] === "string",
-      describe: ({ body }) => (typeof body?.Subject === "string" ? body.Subject : null),
-      hints: { starter: sentence, cases: [ "body.Subject", "body.TopicArn" ] }
-    },
-    generic: {
-      title: "Webhook",
-      match: () => true,
-      hints: { starter: sentence, cases: [] }
-    }
+    sns: sentence,
+    generic: sentence
   }
-  const sourceOf = (input) => Object.values(sources).find((source) => source.match(input))
 
   // ---------- destinations ----------
 
-  const shortPath = (path) => segments(path).filter((key, i) => !(i === 0 && (key === "body" || key === "headers"))).join(".") || "the item"
-
   // What every chat offers for a value, so a flow that moves between them loses none.
-  // `offer` is what the editor suggests for a value, from its type and the URLs near it.
   const FORMATS = {
-    localTime: {
-      title: "Local time", short: "local time", out: "text", on: [ "date" ], args: {},
-      label: () => "Reader's local time",
-      offer: ({ date }) => date && { title: "Each reader's local time" },
-      run: (v, f, ctx) => ctx.helpers.date(v)
-    },
+    localTime: { title: "Local time", args: {}, run: (v, f, ctx) => ctx.helpers.date(v) },
     link: {
-      title: "Link", short: "link", out: "text", on: [ "text", "number" ], args: { url: "value", text: "text" }, optional: [ "text" ],
-      label: (f) => `Link to ${shortPath(f.url.path)}${f.text ? `, shown as "${f.text}"` : ""}`,
-      offer: ({ type, urls, name }) => (type === "text" || type === "number") && urls.length > 0 && { title: `Link to ${name(urls[0])}`, args: { url: { path: urls[0], fns: [] } } },
+      title: "Link", args: { url: "value", text: "text" }, optional: [ "text" ],
       run: (v, f, ctx, scope) => ctx.helpers.link(ctx.value(f.url, scope), f.text ? f.text : v)
     }
   }
 
-  // What the editor says about a chat.
-  const wordsOf = (title) => ({
-    gets: `the message ${title} would get`, becomes: `postie would post this to ${title}.`, send: "Post a message, which ends the run.",
-    part: "message", preview: `${title} preview`
-  })
   const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",")
   const limitOf = ({ title, most }) => `${title} takes at most ${grouped(most)} characters`
 
@@ -138,17 +103,10 @@
 
   const slack = {
     title: "Slack",
-    words: wordsOf("Slack"),
     field: "text",
     fns: FORMATS,
-    tokens: {
-      here: { label: "@here", hint: "Notifies everyone active in the channel" },
-      channel: { label: "@channel", hint: "Notifies everyone in the channel" }
-    },
-    ids: {
-      name: "Slack ID", form: /^[UWS][A-Z0-9]{8,}$/, like: "U04MINAPRK", rule: "It starts with U, W or S", whose: "A person or a group",
-      where: "In Slack, open their profile and select More, then Copy member ID. For a group, open Slack in a browser: the address of the group ends with its ID."
-    },
+    tokens: [ "here", "channel" ],
+    ids: /^[UWS][A-Z0-9]{8,}$/,
     helpers: slackHelpers,
     fill: (parts) => ({ parts, write: text }),
 
@@ -162,7 +120,7 @@
       return size > SLACK_LIMIT.most ? shortened(slack.read(out), slackMessage, SLACK_LIMIT, size) : { payload: { text: out } }
     },
 
-    // Its markup as a reader would see it, in pieces the editor turns into elements:
+    // Its markup as a reader would see it, in pieces for a preview:
     // { t: "text", text, bold?, italic?, strike?, code? } | { t: "link", href, text } | { t: "mention", text } | { t: "date", at, text }
     read(markup) {
       const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
@@ -234,14 +192,10 @@
 
   const discord = {
     title: "Discord",
-    words: wordsOf("Discord"),
     field: "text",
     fns: FORMATS,
-    tokens: {},
-    ids: {
-      name: "Discord user ID", form: /^\d{15,20}$/, like: "80351110224678912", rule: "It is 15 to 20 digits", whose: "A person",
-      where: "In Discord, turn on Developer Mode in your settings. Then right-click their name and select Copy User ID."
-    },
+    tokens: [],
+    ids: /^\d{15,20}$/,
     helpers: RichText.helpers,
     fill: (parts, helpers) => ({ parts, write: helpers.text }),
     read: (markup) => [ JSON.parse(markup) ],
@@ -307,20 +261,15 @@
   // Any URL that takes a request. A connection forwards the body of the event, until its flow says otherwise.
   const http = {
     title: "HTTP endpoint",
-    words: {
-      gets: "the request the endpoint would get", becomes: "This event becomes the request below.", send: "Send a request, which ends the run.",
-      part: "body", preview: "Request"
-    },
     field: "body",
     fns: {},
-    tokens: {},
+    tokens: [],
     helpers: () => ({}),
     fill(typed) {
       const parts = jsonParts(typed)
       return parts ? { parts, write: writeJson, end: withoutNone } : { parts: typed, write: text }
     },
     starter: { format: "{body}", values: { body: pill("body") } },
-    forProgram: true,
 
     finalize: ({ body }) => (body.trim() === "" ? { error: "The body is empty." } : { payload: { body } })
   }
@@ -328,14 +277,13 @@
   const destinations = { slack, discord, http }
   for (const [ name, d ] of Object.entries(destinations)) {
     d.name = name
-    // How the editor shows a token, which is a word such as here or an ID. Or null, when it calls nobody here.
-    d.call = (token) => (Object.hasOwn(d.tokens, token) ? d.tokens[token] : d.ids && d.ids.form.test(token) ? { label: `@${token}`, hint: d.ids.name } : null)
+    d.call = (token) => d.tokens.includes(token) || Boolean(d.ids?.test(token))
   }
 
   // The first flow of a new connection: one Send with the starter of the destination, or the source's message for the
   // kinds of event that people read.
   function starter(destination, source) {
-    const { kinds, format, values } = destinations[destination].starter || source.hints.starter
+    const { kinds, format, values } = destinations[destination].starter || source
     const parts = []
     for (const piece of format.split(/(\{\w+\})/)) {
       const name = /^\{(\w+)\}$/.exec(piece)
@@ -365,5 +313,5 @@
     return Object.assign({}, result, { payload: done.payload, shown: done.shown, cut: done.cut })
   }
 
-  root.PostieEdges = { sources, sourceOf, destinations, starter, edge, validate, deliver, shortPath }
+  root.PostieEdges = { sources, destinations, starter, edge, validate, deliver }
 })(globalThis)

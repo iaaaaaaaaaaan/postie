@@ -59,7 +59,7 @@
       cut,
       pieces: payload?.text === undefined && !shown ? null : shown ?? destinations[kind].read(payload.text),
       stop: trace.stop,
-      rules: { ...trace.preview?.rules, ...mapValues(trace.rules, (rule) => ({ ...rule, checked: true })) }
+      rules: { ...trace.unchecked, ...mapValues(trace.rules, (rule) => ({ ...rule, checked: true })) }
     }
   }
 

@@ -16,7 +16,7 @@
 //
 // The core knows no source and no destination. A destination edge (edges.js) names the field of a send and
 // adds its formats and tokens. This file is a classic script without import, export, eval or clock,
-// so the browser and the server (QuickJS) run it as it is.
+// so QuickJS runs it as it is.
 (function (root) {
   "use strict"
 
@@ -26,7 +26,7 @@
   // ---------- what a run reads ----------
   // QuickJS reads the clock for the time limit once every 10,000 calls and loops, never inside one call
   // of the engine, and a search for m characters in a text of n compares up to n × m of them. So a run
-  // counts what it reads and stops at READ_LIMIT, the same in the browser and on the server: each
+  // counts what it reads and stops at READ_LIMIT: each
   // character of a value it turns into text or a number, three for each key it lists, and for a search,
   // before it starts, n × m / SEARCH_SPEED, since a comparison takes an eighth of the time. A list of
   // nulls holds nothing to read, yet a For each goes through every item, and a search of a list through
@@ -193,64 +193,58 @@
   }
 
   // ---------- rules ----------
-  // Each operator reads a normalized right side. `types` are the value types the editor offers it for.
+  // Each operator reads a normalized right side.
 
   const oneOf = (right) => (Array.isArray(right) ? right.map(text) : text(right).split(",").map((s) => s.trim()))
   const OPS = {
-    "is": { types: [ "text", "number" ], right: text, test: (a, r) => text(a) === r },
-    "is not": { types: [ "text", "number" ], right: text, test: (a, r) => text(a) !== r },
-    "is one of": { types: [ "text", "number" ], right: oneOf, test: (a, r) => r.includes(text(a)) },
-    "contains": { types: [ "text", "list" ], right: text, test: (a, r) => contains(a, r) },
-    "starts with": { types: [ "text" ], right: text, test: (a, r) => text(a).startsWith(r) },
-    "ends with": { types: [ "text" ], right: text, test: (a, r) => text(a).endsWith(r) },
-    "greater than": { types: [ "number" ], right: (r) => Number(text(r)), test: (a, r) => number(a) > r },
-    "less than": { types: [ "number" ], right: (r) => Number(text(r)), test: (a, r) => number(a) < r },
-    "is empty": { types: [ "text", "list", "object", "null" ], unary: true, test: (a) => isEmpty(a) },
-    "is not empty": { types: [ "text", "list", "object", "null" ], unary: true, test: (a) => !isEmpty(a) },
-    "is true": { types: [ "bool" ], unary: true, test: (a) => a === true },
-    "is false": { types: [ "bool" ], unary: true, test: (a) => a === false }
+    "is": { right: text, test: (a, r) => text(a) === r },
+    "is not": { right: text, test: (a, r) => text(a) !== r },
+    "is one of": { right: oneOf, test: (a, r) => r.includes(text(a)) },
+    "contains": { right: text, test: (a, r) => contains(a, r) },
+    "starts with": { right: text, test: (a, r) => text(a).startsWith(r) },
+    "ends with": { right: text, test: (a, r) => text(a).endsWith(r) },
+    "greater than": { right: (r) => Number(text(r)), test: (a, r) => number(a) > r },
+    "less than": { right: (r) => Number(text(r)), test: (a, r) => number(a) < r },
+    "is empty": { unary: true, test: (a) => isEmpty(a) },
+    "is not empty": { unary: true, test: (a) => !isEmpty(a) },
+    "is true": { unary: true, test: (a) => a === true },
+    "is false": { unary: true, test: (a) => a === false }
   }
   const testRule = (rule, left) => OPS[rule.op].test(left, OPS[rule.op].unary ? undefined : OPS[rule.op].right(rule.right))
 
   // ---------- formats: the functions on a pill ----------
-  // `run` gives the result, `out` its type, `on` the value types the editor offers the format for, and
-  // `args` the type of each setting. A destination adds its own formats (edges.js) with the same shape.
+  // `run` gives the result, and `args` the type of each setting. A destination adds its own formats (edges.js) with the same
+  // shape.
 
   const chars = (n) => { const k = Math.floor(Number(n)); return Number.isFinite(k) && k > 0 ? k : 0 }
   const STYLES = [ "datetime", "date", "relative" ]
   const FNS = {
     first: {
-      title: "First characters", out: "text", on: [ "text", "number" ], args: { n: "number" },
-      label: (f) => `First ${chars(f.n)} characters`,
+      title: "First characters", args: { n: "number" },
       run: (v, f) => first(v, chars(f.n))
     },
-    line: { title: "First line", out: "text", on: [ "text" ], args: {}, run: firstLine },
+    line: { title: "First line", args: {}, run: firstLine },
     after: {
-      title: "Text after", out: "text", on: [ "text" ], args: { find: "text" },
-      label: (f) => `Text after "${text(f.find)}"`,
+      title: "Text after", args: { find: "text" },
       run: (v, f) => textAfter(v, f.find)
     },
     before: {
-      title: "Text before", out: "text", on: [ "text" ], args: { find: "text" },
-      label: (f) => `Text before "${text(f.find)}"`,
+      title: "Text before", args: { find: "text" },
       run: (v, f) => textBefore(v, f.find)
     },
     replace: {
-      title: "Replace", out: "text", on: [ "text" ], args: { find: "text", with: "text" },
-      label: (f) => `Replace "${text(f.find)}" with "${text(f.with)}"`,
+      title: "Replace", args: { find: "text", with: "text" },
       run: (v, f) => replace(v, f.find, f.with)
     },
-    upper: { title: "UPPER CASE", out: "text", on: [ "text" ], args: {}, run: (v) => text(v).toUpperCase() },
-    lower: { title: "lower case", out: "text", on: [ "text" ], args: {}, run: (v) => text(v).toLowerCase() },
-    count: { title: "Count", out: "number", on: [ "list" ], args: {}, run: (v) => list(v).length },
+    upper: { title: "UPPER CASE", args: {}, run: (v) => text(v).toUpperCase() },
+    lower: { title: "lower case", args: {}, run: (v) => text(v).toLowerCase() },
+    count: { title: "Count", args: {}, run: (v) => list(v).length },
     fallback: {
-      title: "If empty, use", out: "any", on: [ "text", "number", "null", "list", "object", "bool" ], args: { value: "text" },
-      label: (f) => `If empty, use "${text(f.value)}"`,
+      title: "If empty, use", args: { value: "text" },
       run: (v, f) => (isEmpty(v) ? text(f.value) : v)
     },
     date: {
-      title: "Date", out: "text", on: [ "date" ], args: { style: STYLES },
-      label: (f) => ({ relative: "Date, relative to receipt", date: "Date only" })[f.style] || "Date and time in UTC",
+      title: "Date", args: { style: STYLES },
       run: (v, f, ctx) => formatDate(v, f.style, ctx.now)
     }
   }
@@ -413,84 +407,66 @@
     else if (!(name in found)) found[name] = lacks(scope, v.path) ? false : undefined
   }
 
-  // A recorder keeps what the editor shows for one event: each rule's left value and verdict, each pill's
-  // value (a list of values inside "for each"), and the item count of each "for each".
-  function recorder() {
-    const rec = { rules: {}, values: {}, each: {} }
-    rec.rule = (key, left, ok) => { rec.rules[key] = { left, ok } }
-    rec.value = (key, v, item) => {
-      if (item == null) rec.values[key] = v
-      else (rec.values[key] = rec.values[key] || [])[item] = v
-    }
-    rec.count = (key, n) => { rec.each[key] = n }
-    return rec
-  }
-
   // Runs a valid flow for one envelope. The result is { status: "send", output } | { status: "skip" } |
-  // { status: "error", message, step }, each with a trace of what the run reached. options.preview also
-  // evaluates the rules and texts the run did not reach, into trace.preview, for the editor. options.found takes what the run
-  // found, { name of a field: whether the event had it }, and options.size is the length of the input as JSON, which lets a run
-  // read more of a large event, both for the server.
+  // { status: "error", message, step }, each with a trace of what the run reached. options.preview also evaluates the rules that
+  // the run did not reach, into trace.unchecked, for the page on which a person changes the flow. options.found takes what the
+  // run found, { name of a field: whether the event had it }, and options.size is the length of the input as JSON, which lets a
+  // run read more of a large event.
   function interpret(flow, input, edge, options) {
-    const trace = { steps: {}, rules: {}, cases: {}, values: {}, each: {}, stop: null }
+    const trace = { steps: {}, rules: {}, cases: {}, stop: null }
     const ctx = { input, edge, helpers: edge.helpers, now: input && input.event && input.event.received_at, found: options && options.found }
     if (ctx.found) ctx.names = fieldsIn(flow)
     ctx.value = (v, scope) => evalValue(v, scope, ctx)
-    const live = recorder()
 
-    const group = (owner, kind, rec) => {
+    // Each rule leaves in `seen` what the event has where it looks, and whether that matches.
+    const group = (owner, kind, seen = trace.rules) => {
       if (!owner.rules.length) return kind === "filter"
       const oks = owner.rules.map((rule, k) => {
         const left = evalValue(rule.value, input, ctx)
         const ok = testRule(rule, left)
-        rec.rule(owner.id + ".r" + k, left, ok)
+        seen[owner.id + ".r" + k] = { left, ok }
         return ok
       })
       return owner.match === "any" ? oks.some(Boolean) : oks.every(Boolean)
     }
-    const render = (parts, write, scope, rec, key, item) => {
+    const render = (parts, write, scope) => {
       let out = ""
-      parts.forEach((part, i) => {
-        const k = key + "." + i
+      for (const part of parts) {
         if (part.t === "text") out += part.text
-        else if (part.t === "value") {
-          const v = evalValue(part.value, scope, ctx)
-          rec.value(k, v, item)
-          out += write(v, part)
-        } else if (part.t === "token") out += ctx.helpers.mention(part.token)
+        else if (part.t === "value") out += write(evalValue(part.value, scope, ctx), part)
+        else if (part.t === "token") out += ctx.helpers.mention(part.token)
         else {
           const items = list(evalValue(part.list, scope, ctx))
-          if (item == null) rec.count(k, items.length)
           const shown = items.slice(0, part.most), rest = items.length - shown.length
           const written = part.parts.reduce((n, p) => n + (p.t === "text" ? p.text.length : 0), part.sep.length)
           charge(shown.length * (PART_COST * (1 + part.parts.length) + written))
           if (!shown.length) out += part.none || ""
-          else out += [ ...shown.map((one, j) => render(part.parts, write, one, rec, k, j)), ...(rest && !part.bare ? [ `…and ${rest} more` ] : []) ].join(part.sep)
+          else out += [ ...shown.map((one) => render(part.parts, write, one)), ...(rest && !part.bare ? [ `…and ${rest} more` ] : []) ].join(part.sep)
         }
-      })
+      }
       return out
     }
-    const fields = (step, rec) => {
+    const fields = (step) => {
       const { parts, write, end = (string) => string } = edge.fill(step.fields[edge.field] || [])
-      return { [edge.field]: end(render(parts, write, input, rec, step.id + "." + edge.field, null)) }
+      return { [edge.field]: end(render(parts, write, input)) }
     }
     const skip = (step, at) => { trace.stop = { step, status: "skip", at }; return { status: "skip", trace } }
     const walk = (steps) => {
       for (const step of steps) {
         trace.steps[step.id] = { reached: true, passed: false }
         if (step.type === "filter") {
-          const ok = group(step, "filter", live)
+          const ok = group(step, "filter")
           trace.steps[step.id].passed = ok
           if (!ok) return skip(step.id, "filter")
         } else if (step.type === "route") {
-          const hit = step.cases.find((c) => group(c, "case", live))
+          const hit = step.cases.find((c) => group(c, "case"))
           trace.cases[step.id] = hit ? hit.id : "otherwise"
           trace.steps[step.id].passed = true
           if (hit) trace.steps[hit.id] = { reached: true, passed: true }
           return walk(hit ? hit.steps : step.otherwise) || skip(hit ? hit.id : step.id, hit ? "case" : "otherwise")
         } else {
           trace.steps[step.id].passed = true
-          const output = fields(step, live)
+          const output = fields(step)
           trace.stop = { step: step.id, status: "send" }
           return { status: "send", output, trace }
         }
@@ -509,43 +485,40 @@
     } finally {
       unread = Infinity
     }
-    Object.assign(trace, { rules: live.rules, values: live.values, each: live.each })
-    if (options && options.preview) trace.preview = preview(flow, live, group, fields)
+    if (options && options.preview) trace.unchecked = unchecked(flow, trace, group)
     return result
   }
 
-  // The verdicts and values of the steps the run did not reach. They have no effects, so a preview
-  // never changes a result. A preview counts what it reads from READ_LIMIT again, as a run does.
-  function preview(flow, live, group, fields) {
-    const all = recorder()
+  // What the event has where the rules look that the run did not reach. They have no effects, so this never changes a result. It
+  // counts what it reads from READ_LIMIT again, as a run does.
+  function unchecked(flow, trace, group) {
+    const seen = {}
     const every = (steps) => {
       for (const step of steps) {
-        if (step.type === "filter") group(step, "filter", all)
-        else if (step.type === "send") fields(step, all)
-        else {
-          for (const c of step.cases) { group(c, "case", all); every(c.steps) }
-          every(step.otherwise)
+        if (step.type === "filter" && !trace.steps[step.id]) group(step, "filter", seen)
+        if (step.type !== "route") continue
+
+        for (const c of step.cases) {
+          group(c, "case", seen)
+          every(c.steps)
         }
+        every(step.otherwise)
       }
     }
     unread = READ_LIMIT
-    try { every(flow.steps) } catch (e) { /* a preview only shows what it could compute */ } finally { unread = Infinity }
-    const unseen = (from, seen) => {
-      const out = {}
-      for (const key of Object.keys(from)) if (!has(seen, key)) out[key] = from[key]
-      return out
-    }
-    return { rules: unseen(all.rules, live.rules), values: unseen(all.values, live.values), each: unseen(all.each, live.each) }
+    try { every(flow.steps) } catch (e) { /* the page only shows what this could read */ } finally { unread = Infinity }
+    for (const key of Object.keys(trace.rules)) delete seen[key]
+    return seen
   }
 
   // Validates, then runs. A fault stops the run before it starts and names its step.
   function run(flow, input, edge, options) {
     const fault = validate(flow, edge)
-    if (fault) return { status: "error", message: fault.message, step: fault.step, trace: { steps: {}, rules: {}, cases: {}, values: {}, each: {}, stop: { step: fault.step, status: "error" } } }
+    if (fault) return { status: "error", message: fault.message, step: fault.step, trace: { steps: {}, rules: {}, cases: {}, stop: { step: fault.step, status: "error" } } }
     return interpret(flow, input, edge, options)
   }
 
-  // Why a run sent nothing, in words: for the editor of the flow as it is, and `past` for what postie keeps with a
+  // Why a run sent nothing, in words: for the page of the flow as it is, and `past` for what postie keeps with a
   // delivery, since the flow can be another one by the time that a person reads it.
   function whyNothing(flow, { trace }, past = false) {
     const { stop } = trace
@@ -563,12 +536,12 @@
     return cases[at].label || `Case ${at + 1}`
   }
 
-  // The editor reads a value for one event with the code the run uses.
+  // One value for one event, for the page of the flow, with the code that the run uses.
   function value(v, scope, edge, input) {
     const ctx = { input, edge, helpers: edge.helpers, now: input && input.event && input.event.received_at }
     ctx.value = (w, s) => evalValue(w, s, ctx)
     return evalValue(v, scope, ctx)
   }
 
-  root.PostieCore = { OPS, FNS, fnOf, text, list, seconds, read, segments, fieldsIn, testRule, validate, run, whyNothing, value }
+  root.PostieCore = { FNS, text, list, seconds, read, fieldsIn, validate, run, whyNothing, value }
 })(globalThis)
