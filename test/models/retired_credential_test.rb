@@ -97,6 +97,9 @@ class RetiredCredentialTest < ActiveSupport::TestCase
     signs.call(@source.signing_secret)
     @source.update!(name: "GitHub")
     assert has.call
+
+    %w[ generic github ].each { |check| @source.update!(signature_check: check) }
+    assert_not has.call, "Another check brought another secret."
   end
 
   test "the sender's secret can overlap too, and the same one again changes nothing" do
