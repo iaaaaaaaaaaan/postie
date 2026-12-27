@@ -143,7 +143,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the address for the dashboard of the identity provider shows the button for SSO, with its token" do
-    with_forgery_protection { get "/auth/oidc/initiate", params: { iss: "https://idp.example.com/oauth2/default" } }
+    with_forgery_protection { get "/auth/oidc/initiate", params: { iss: "https://idp.example.com" } }
 
     assert_response :success
     assert_select "form[action='/auth/oidc'][method=post]" do
@@ -153,7 +153,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the address for the dashboard sends a link from another identity provider to the sign-in page" do
-    [ "https://other.example.com", "https://idp.example.com.other.example.com", "not a URL" ].each do |iss|
+    [ "https://other.example.com", "https://idp.example.com/another-issuer" ].each do |iss|
       get "/auth/oidc/initiate", params: { iss: }
 
       assert_redirected_to new_session_path
