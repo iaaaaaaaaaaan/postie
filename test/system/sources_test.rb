@@ -82,7 +82,7 @@ class SourcesTest < ApplicationSystemTestCase
 
       source.reload
       source.receive(Webhook.new(request_method: "PUT", query_string: LONG_NAME, headers: { "x-name" => LONG_NAME }, body: "\"#{LONG_NAME * 5}\""))
-      5.times { source.receive(Webhook.new(body: "{}")) }
+      5.times { source.receive(source.sample(source.sender, forged: true)) }
       source.update!(signature_check: nil)
       visit source_path(source)
       assert_text "5 of 6 can come in now."
