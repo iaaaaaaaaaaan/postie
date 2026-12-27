@@ -146,7 +146,7 @@
     if (typeof value === "number") {
       at = Number.isFinite(value) ? Math.floor(value < 1e12 ? value : value / 1000) : null
     } else {
-      const iso = /^(\d{4}-\d\d-\d\d)(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?(Z|[+-]\d\d:?\d\d)?$/.exec(text(value).trim())
+      const iso = /^(\d{4}-\d\d-\d\d)(?:(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?)(Z|[+-]\d\d:?\d\d)?)?$/.exec(text(value).trim())
       if (iso) {
         const zone = iso[3] ? iso[3].replace(/^([+-]\d\d)(\d\d)$/, "$1:$2") : iso[2] ? "Z" : ""
         const ms = Date.parse(iso[1] + (iso[2] || "") + zone)

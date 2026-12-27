@@ -144,6 +144,12 @@ class TransformTest < ActiveSupport::TestCase
       %w[ datetime date relative ].map { |style| run_flow(send_flow(value("body.due", { fn: "date", style: })), envelope(due: "2026-12-01")).payload["text"] }
   end
 
+  test "a date with a zone and without a time goes out as it came, since no moment is meant" do
+    flow = send_flow(value("body.due", { fn: "date", style: "date" }))
+
+    assert_equal sent("2026-12-11+09:00"), run_flow(flow, envelope(due: "2026-12-11+09:00"))
+  end
+
   test "only http and https values become links" do
     flow = send_flow(value("body.title", { fn: "link", url: { path: "body.url", fns: [] } }))
 
