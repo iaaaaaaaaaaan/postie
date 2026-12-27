@@ -87,6 +87,7 @@ class Destination::Http < Destination
     def secrets
       [
         token,
+        *named_values(token),
         (basic if sign_in == "basic"),
         *secrets_of_basic(user, password),
         *header_value_and_parts,
@@ -106,10 +107,13 @@ class Destination::Http < Destination
     def header_value_and_parts
       header = header_value.to_s
       scheme, credential = header.split(" ", 2)
-      named_values = header.scan(/=\s*"?([^;,\s"]+)/).flatten
       password, user = decoded(credential).split(":", 2).reverse if scheme&.casecmp?("basic")
 
-      [ header, credential, *named_values, *secrets_of_basic(user, password) ]
+      [ header, credential, *named_values(header), *secrets_of_basic(user, password) ]
+    end
+
+    def named_values(text)
+      text.to_s.scan(/=\s*"?([^;,\s"]+)/).flatten
     end
 
     def decoded(credential)

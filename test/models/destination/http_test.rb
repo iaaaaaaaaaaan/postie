@@ -145,6 +145,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
   {
     "Authorization" => [ "Bearer a/secret\"1", "a/secret\"1" ],
     "authorization" => [ "Basic #{Base64.strict_encode64("postie:a-secret")}", "a-secret" ],
+    "AUTHORIZATION" => [ "Basic #{Base64.strict_encode64("sk_live_a-secret-key:")}", "sk_live_a-secret-key" ],
     "Proxy-Authorization" => [ "Token token=\"a-secret\"", "a-secret" ],
     "cookie" => [ "team=a; session=a-secret", "a-secret" ],
     "x-api-key" => [ "a-secret", "a-secret" ]
@@ -194,6 +195,15 @@ class Destination::HttpTest < ActiveSupport::TestCase
     assert_equal "Basic #{Base64.strict_encode64("#{key}:x")}", endpoint.requests.pop(true).headers["authorization"]
     assert_equal [ "Basic ••••••••", "No such key: [FILTERED]" ], [ exchange.request_headers["authorization"], exchange.response_body ]
     assert_no_match(/secret/, exchange.to_h.to_json)
+  end
+
+  test "a key that a bearer token names is taken out of an answer that has it alone" do
+    endpoint = start_endpoint { [ 401, {}, [ "No such key: a-secret-key" ] ] }
+    destination = forward(url: endpoint.url, sign_in: "bearer", token: 'token="a-secret-key"')
+
+    exchange = destination.deliver(carrying("a")).exchange
+
+    assert_equal "No such key: [FILTERED]", exchange.response_body
   end
 
   test "the spaces that a person pastes around a secret are no part of it" do
