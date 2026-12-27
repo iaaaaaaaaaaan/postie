@@ -21,7 +21,7 @@ development:
     schedule: every hour at minute 42
   expire_retired_credentials: &expire_retired_credentials
     command: "RetiredCredential.expire"
-    schedule: every hour at minute 47
+    schedule: every minute
   finish_deletions: &finish_deletions
     command: "Change.finish_deletions"
     schedule: every minute

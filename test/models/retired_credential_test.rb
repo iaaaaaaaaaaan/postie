@@ -1,8 +1,6 @@
 require "test_helper"
 
 class RetiredCredentialTest < ActiveSupport::TestCase
-  include ActiveJob::TestHelper
-
   setup { @source = sources(:github) }
 
   test "an old URL works until its time, and an event says that it came by it" do
@@ -131,19 +129,19 @@ class RetiredCredentialTest < ActiveSupport::TestCase
     assert_not refused.reload.passes
   end
 
-  test "a job drops an old secret when its time is over, so that no request counts as passing with it any longer" do
+  test "no request comes in with an old secret whose time is over, and none counts as passing once that is gone" do
     @source.update!(signature_check: "github")
     @source.paste_signing_secret("wrong")
     @source.receive(signed_with("right"))
     @source.paste_signing_secret("right")
-
-    assert_enqueued_with(job: ExpireRetiredCredentialsJob, at: 1.hour.from_now) { freeze_time { @source.paste_signing_secret("new", keep: 1.hour) } }
+    @source.paste_signing_secret("new", keep: 1.hour)
     assert_equal 1, @source.refused_requests.passing.count
 
     travel 1.hour + 1.second
-    perform_enqueued_jobs only: ExpireRetiredCredentialsJob
-    assert_empty @source.refused_requests.passing
     assert_equal 0, @source.let_in_refused_requests
+
+    RetiredCredential.expire
+    assert_empty @source.refused_requests.passing
   end
 
   test "another check drops the old secrets, and no old URL" do

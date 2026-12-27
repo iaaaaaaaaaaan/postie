@@ -10,7 +10,7 @@
     <% if form = kind&.form %>
       <p><%= kind.setup %></p>
       <%= render "ui/code_block", title: form.url, code: url %>
-      <%= render "ui/code_block", title: form.secret, code: source.signing_secret if source.signing_secret_made? %>
+      <%= render "ui/code_block", title: form.secret, code: source.signing_secret if source.signing_secret_made_at? %>
       <p><%= events_to_select form %></p>
     <% else %>
       <%= render "ui/code_block", title: "URL", code: url %>

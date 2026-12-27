@@ -6,7 +6,7 @@
   <ul class="list">
     <%= refused if refused_first %>
     <%= render "sources/signature_check", source: %>
-    <% if source.signing_secret_made? %>
+    <% if source.signing_secret_made_at? %>
       <%= render "ui/value", title: "Signing secret", value: source.signing_secret, lead: next_step == :copy_secret,
             note: where_the_secret_goes(source.signer),
             other: render("sources/replace_signing_secret_dialog", source:) %>

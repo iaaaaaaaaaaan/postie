@@ -37,7 +37,7 @@ class SourceTest < ActiveSupport::TestCase
 
     secrets = %w[ github generic ].map do |check|
       source.update!(signature_check: check)
-      assert source.signing_secret_made?
+      assert source.signing_secret_made_at?
       source.signing_secret
     end
     assert_operator secrets.map(&:size).min, :>=, 32
@@ -60,7 +60,7 @@ class SourceTest < ActiveSupport::TestCase
     source.update!(signature_check: "github")
 
     assert source.paste_signing_secret(" a pasted secret\n")
-    assert_equal [ "a pasted secret", false ], [ source.reload.signing_secret, source.signing_secret_made? ]
+    assert_equal [ "a pasted secret", false ], [ source.reload.signing_secret, source.signing_secret_made_at? ]
     assert_not source.paste_signing_secret(" ")
     assert_equal "a pasted secret", source.reload.signing_secret
 

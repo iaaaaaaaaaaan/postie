@@ -91,7 +91,7 @@ module SourcesHelper
   end
 
   def signing_secret_hint(source)
-    if source.signing_secret_made?
+    if source.signing_secret_made_at?
       "When the sender has a secret already, paste it here. It replaces the one that postie made."
     else
       "postie has one, and does not show it again. Paste another one to replace it."
@@ -176,7 +176,7 @@ module SourcesHelper
     def where_to_paste(source)
       form = source.sender.form
 
-      if source.signing_secret_made?
+      if source.signing_secret_made_at?
         "Paste this URL as the #{form.url}, and the signing secret as the #{form.secret}."
       else
         "Paste this URL as the #{form.url}."

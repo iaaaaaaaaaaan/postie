@@ -6,7 +6,7 @@ module Source::NextStep
       :change_kind
     elsif waits_for_first_webhook?
       :copy_url
-    elsif signing_secret_made? && !sender_has_secret?
+    elsif signing_secret_made_at? && !sender_has_secret?
       :copy_secret
     end
   end
