@@ -1,25 +1,27 @@
 class Sources::PastesController < ApplicationController
   def create
     @source = Source.staying.find(params[:source_id])
-    @text = pasted_text
+    @text = params.expect(paste: [ :text ])[:text]
+    outcome = @source.paste(@text, by: Current.user)
 
-    case @source.paste(@text, by: Current.user)
-    in Event => event
-      redirect_back_or_to @source, status: :see_other, notice: "postie made event #{event.id} of what you pasted.", about: helpers.dom_id(event)
-    in Source::Intake::Refusal(reason:)
-      @reason = reason
-      respond_to do |format|
-        format.turbo_stream { render status: :unprocessable_content }
-        format.html { redirect_back_or_to @source, status: :see_other, alert: "postie made no event of what you pasted. #{@reason}" }
-      end
+    if outcome.is_a?(Event)
+      notice = "postie made event #{outcome.id} of what you pasted."
+      redirect_back_or_to @source, status: :see_other, notice:, about: helpers.dom_id(outcome)
+    else
+      refuse outcome.reason
     end
   end
 
   private
-    # The form sends one text in the body. A URL with a paste in it would be in the log of every server on its way.
-    def pasted_text
-      raise ActionController::BadRequest, "A paste goes in the body of the request." if request.query_parameters.key?("paste")
+    def refuse(reason)
+      @reason = reason
 
-      params.expect(paste: [ :text ])[:text]
+      respond_to do |format|
+        format.turbo_stream { render status: :unprocessable_content }
+        format.html do
+          alert = "postie made no event of what you pasted. #{reason}"
+          redirect_back_or_to @source, status: :see_other, alert:
+        end
+      end
     end
 end

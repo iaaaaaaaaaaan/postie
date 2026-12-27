@@ -2,7 +2,7 @@
 <% name = @destination.name_was %>
 <% content_for :title, name %>
 <%# One that nothing goes to yet needs a connection next, unless postie just refused what the form says. %>
-<% idle = Connection.staying.where(destination: @destination).none? %>
+<% idle = @destination.connections.staying.none? %>
 <% lead = !idle || @destination.errors.any? %>
 <%= render "ui/page_header", title: name, facts: [ @destination.title ], aside: last_change_link(@destination),
       actions: (ui_button("Connect it", href: new_connection_path(destination_id: @destination), variant: lead ? :secondary : :primary) if idle) %>

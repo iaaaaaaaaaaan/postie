@@ -45,9 +45,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
     assert_notice("postie has this secret already.") { 2.times { patch source_signing_secret_path(sources(:shop).tap { it.update!(signature_check: "github") }), params: { source: { signing_secret: "a secret" }, keep: "none" } } }
     assert_notice(/\ASent a sample\. It is event \d+\.\z/) { post source_samples_path(@github) }
-    assert_notice("Sent one with a wrong signature. postie answered 401 and kept no event.") { post source_samples_path(@github, forged: 1) }
     @github.update!(signature_check: nil)
-    assert_notice("Let 2 requests in, oldest first.") { post source_admission_path(@github) }
+    assert_notice("Let 1 request in, oldest first.") { post source_admission_path(@github) }
     assert_notice(/\ASent event \d+ to 1 connection\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }
     connect(@github, "ops")
     assert_notice(/\ASent event \d+ to 2 connections\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }

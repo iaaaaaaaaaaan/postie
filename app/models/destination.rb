@@ -96,7 +96,7 @@ class Destination < ApplicationRecord
   end
 
   def goes_along
-    Connection.where(destination: self).includes(:source, :destination)
+    connections.includes(:source, :destination)
   end
 
   def belongings

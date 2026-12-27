@@ -10,7 +10,7 @@ module Source::Checks
   end
 
   def another_sender_that_seems_to_check
-    lately = refused_requests.kept.newest_first.limit(5).pluck(:check_of)
+    lately = refused_requests.newest_first.limit(5).pluck(:check_of)
     kind = Source::Kind.find(lately.compact.first)
     kind unless kind == sender
   end

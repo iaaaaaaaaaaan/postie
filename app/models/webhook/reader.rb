@@ -12,21 +12,21 @@ class Webhook::Reader
 
   def read
     if !@body.valid_encoding?
-      Webhook::Unreadable.new(400, "The body is not in UTF-8.")
+      Webhook::Refusal.new(400, "The body is not in UTF-8.")
     elsif json
       json
     elsif type_of_any_body? && @body.include?("\0")
-      Webhook::Unreadable.new(400, "The body has a null character.")
+      Webhook::Refusal.new(400, "The body has a null character.")
     elsif excess_of_json
-      Webhook::Unreadable.new(400, excess_of_json)
+      Webhook::Refusal.new(400, excess_of_json)
     elsif @body.strip.blank? || broken_json?
-      Webhook::Unreadable.new(400, "The body is not JSON in UTF-8.")
+      Webhook::Refusal.new(400, "The body is not JSON in UTF-8.")
     elsif @type == FORM && @body.include?("=")
       Webhook::Form.new(@body).read
     elsif type_of_any_body?
       Webhook::Reading.new("text", JSON.generate(@body))
     else
-      Webhook::Unreadable.new(415, "The body came as #{@type.truncate(100)}. #{READ_TYPES}")
+      Webhook::Refusal.new(415, "The body came as #{@type.truncate(100)}. #{READ_TYPES}")
     end
   end
 

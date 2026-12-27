@@ -1,10 +1,10 @@
-# A source with requests that postie refused and still keeps.
+# A source with requests that postie refused.
 class Wire::Refusal < Data.define(:newest, :count, :passing)
   class << self
-    def all = among(RefusedRequest.kept)
+    def all = among(RefusedRequest.all)
 
     # Nil without one.
-    def of(source) = among(source.refused_requests.kept).first
+    def of(source) = among(source.refused_requests).first
 
     private
       def among(refused_requests)

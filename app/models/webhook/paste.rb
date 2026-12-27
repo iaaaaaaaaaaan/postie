@@ -14,15 +14,15 @@ class Webhook::Paste
 
   def read
     if @text.empty?
-      Webhook::Unreadable.new(422, "Paste a JSON body first.")
+      Webhook::Refusal.new(422, "Paste a JSON body first.")
     elsif @text.bytesize > MAX_SIZE
-      Webhook::Unreadable.new(413, TOO_LARGE)
+      Webhook::Refusal.new(413, TOO_LARGE)
     elsif @reading.json?
       webhook
     elsif @reading.like_json?
-      Webhook::Unreadable.new(422, @reading.excess || "That is not JSON: #{parse_error}.")
+      Webhook::Refusal.new(422, @reading.excess || "That is not JSON: #{parse_error}.")
     else
-      Webhook::Unreadable.new(422, "That is not JSON.")
+      Webhook::Refusal.new(422, "That is not JSON.")
     end
   end
 

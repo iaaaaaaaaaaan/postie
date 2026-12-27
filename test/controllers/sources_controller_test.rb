@@ -206,14 +206,15 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Webhook URL", "Latest events", "Signature check" ], rows
     assert_select ".field-hint", /postie has one, and does not show it again/
     assert_no_match "a readable secret", response.body
-    assert_select "button", "Send one with a wrong signature"
   end
 
   test "show says what a sender of Standard Webhooks does with the secret, and what to do when it has another one, or signs in another way" do
     shop = sources(:shop).tap { it.update!(signature_check: "generic") }
     refused = -> { get(source_path(shop)) && css_select(".list-item").find { it.text.include?("Refused requests") }.text.squish }
 
-    shop.receive(shop.sample(shop.sender, forged: true))
+    another_secret = StandardWebhooks.new_secret
+    headers = StandardWebhooks.headers(id: "msg_1", body: "{}", secret: another_secret)
+    shop.receive(Webhook.new(headers:, body: "{}"))
     assert_match(/The signature did not match\. It cannot come in now\. If the sender signs with a secret of its own, paste it/, refused.call)
     assert_select "a[href=?]", "https://www.standardwebhooks.com", "Standard Webhooks"
 
@@ -321,12 +322,6 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     Event.delete_all
     get source_path(@source)
     assert_equal [ "Copy the webhook URL" ], leads
-
-    travel(7.days + 1.minute) do
-      sign_in_as users(:one)
-      get source_path(@source)
-    end
-    assert_not_includes rows, "Refused requests"
   end
 
   test "show says how many refused requests pass now, before the latest events" do

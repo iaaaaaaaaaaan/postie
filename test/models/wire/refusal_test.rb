@@ -3,10 +3,7 @@ require "test_helper"
 class Wire::RefusalTest < ActiveSupport::TestCase
   setup { @github, @shop = sources(:github), sources(:shop) }
 
-  test "each source has the requests that it refused and still keeps, the newest first" do
-    travel_to(8.days.ago) { refuse @github }
-    assert_empty Wire::Refusal.all
-
+  test "each source has the requests that it refused, the newest first" do
     refuse @shop
     3.times { refuse @github }
     @github.refused_requests.newest_first.second.update!(passes: true)

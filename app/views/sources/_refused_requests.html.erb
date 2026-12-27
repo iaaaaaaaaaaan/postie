@@ -1,6 +1,6 @@
 <%# locals: (source:, refusal:, next_step:) -%>
 <% passing = refusal.passing %>
-<% if passing.positive? && source.checker.nil? && source.refused_requests.kept.passing.unsigned.any?
+<% if passing.positive? && source.checker.nil?
      forged = ui_warning("postie cannot tell which ones are forged. They pass only because the signature check is off.")
    end %>
 <% if passing.positive?
