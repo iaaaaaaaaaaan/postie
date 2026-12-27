@@ -29,7 +29,6 @@ module ChangesHelper
     change = Change.at(thing.change_place).newest_first.first
     return if change.nil?
 
-    shows dom_id(thing, :change)
     link_to safe_join([ "Last change ", time_ago(change.created_at), " by ", change.actor_name ]),
       changes_path(at: thing.change_place)
   end

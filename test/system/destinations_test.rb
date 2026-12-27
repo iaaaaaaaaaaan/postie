@@ -135,7 +135,7 @@ class DestinationsTest < ApplicationSystemTestCase
     assert_selector "code", text: secret
     find("[aria-label='Replace the signing secret']").click
     within("dialog") { click_on "Replace" }
-    assert_selector "#flash-notice", text: "Replaced the signing secret of billing.", visible: :all
+    assert_selector "#flash-notice", text: "Replaced the signing secret of billing."
     assert_no_selector "code", text: secret
     assert_selector "code", text: destination.reload.signing_secret
   end

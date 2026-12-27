@@ -24,6 +24,13 @@ class DeletedThingsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the events of a deleted source cannot all be sent again" do
+    @source.delete_later
+    get new_resend_path(all: 1, source_id: @source)
+
+    assert_redirected_to changes_path(at: @source.change_place)
+  end
+
   private
     # Each route below the thing, with 1 for every other id. An open draft says it on its own page.
     def addresses_of(list, thing)

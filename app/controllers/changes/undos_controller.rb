@@ -5,7 +5,7 @@ class Changes::UndosController < ApplicationController
     if !change.undo
       redirect_back_or_to changes_path, status: :see_other, alert: change.errors.full_messages.to_sentence
     elsif change.subject.staying?
-      redirect_back_or_to changes_path, status: :see_other, notice: undone(change), about: nil
+      redirect_back_or_to changes_path, status: :see_other, notice: undone(change)
     else
       redirect_back_or_to changes_path, status: :see_other, flash: { info: still_deleted(change) }
     end

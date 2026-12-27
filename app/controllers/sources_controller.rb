@@ -32,7 +32,9 @@ class SourcesController < ApplicationController
 
   def update
     if @source.change_setup(source_params)
-      redirect_to @source, status: :see_other, notice: [ "Saved #{@source.name}.", helpers.check_gone(@source) ].compact.join(" "), about: helpers.dom_id(@source, :change)
+      # The page has the name as its title, and does not say the kind.
+      redirect_to @source, status: :see_other, notice: [ "Saved #{@source.name}.", helpers.check_gone(@source) ].compact.join(" "),
+        about: (helpers.dom_id(@source) unless @source.saved_change_to_kind?)
     else
       render :edit, status: :unprocessable_content
     end

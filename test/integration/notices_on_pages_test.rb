@@ -15,20 +15,35 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     receive_event(@github, { @connection => :delivered }).deliveries.sole.update!(delivered_at: 2.hours.ago)
   end
 
-  test "the page of a source shows what is new or other there" do
-    assert_shown("Created web shop.", /web shop.*Last change just now by one@example\.com/) { post sources_path(source: { name: "web shop", kind: "github" }) }
-    assert_shown("Saved web store.", /web store.*Last change just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "github" }) }
-    assert_shown("Saved web store.", /Last change just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "sns" }) }
-    assert_shown("Replaced the URL of github. The old one works for 1 day more.", /Last change just now by one@example\.com.*Old URL.*Works until/) { patch source_token_path(@github), params: { keep: "day" } }
-    assert_shown("The old URL stopped working.", /Last change just now by one@example\.com/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
+  test "the page of a source shows its name and whether it checks signatures" do
+    assert_shown("Created web shop.", /\Aweb shop/) { post sources_path(source: { name: "web shop", kind: "github" }) }
+    assert_shown("Saved web store.", /\Aweb store/) do
+      patch source_path(Source.last, source: { name: "web store", kind: "github" })
+    end
 
-    assert_shown("postie checks signatures now.", /Last change just now by one@example\.com.*Signature check On/) { patch source_signature_check_path(@github), params: { source: { signature_check: "github" } } }
-    assert_shown("Made a new secret. The old one works for 1 day more.", /Last change just now by one@example\.com.*Old secret.*Works until/) { post source_signing_secret_path(@github), params: { keep: "day" } }
-    assert_shown("The old secret stopped working.", /Last change just now by one@example\.com/) { delete source_retired_credential_path(@github, @github.retired_credentials.sole) }
-    assert_shown("postie does not check signatures now.", /Last change just now by one@example\.com.*Signature check Off/) { patch source_signature_check_path(@github), params: { source: { signature_check: "" } } }
+    assert_shown("postie checks signatures now.", /Signature check On/) { check_signatures_with "github" }
+    assert_shown("postie does not check signatures now.", /Signature check Off/) { check_signatures_with "" }
+  end
 
-    shop = sources(:shop).tap { it.update!(signature_check: "github") }
-    assert_shown("Saved the secret. The old one stopped working.", /Last change just now by one@example\.com/) { patch source_signing_secret_path(shop), params: { source: { signing_secret: "a secret" }, keep: "none" } }
+  test "the page of a source does not say that something else of its setup changed, so the notice does" do
+    check_signatures_with "github"
+    sources(:shop).update!(signature_check: "github")
+
+    assert_notice("Replaced the URL of github. The old one works for 1 day more.") do
+      patch source_token_path(@github), params: { keep: "day" }
+    end
+    assert_notice("The old URL stopped working.") { stop_the_old_one }
+    assert_notice("Made a new secret. The old one works for 1 day more.") do
+      post source_signing_secret_path(@github), params: { keep: "day" }
+    end
+    assert_notice("The old secret stopped working.") { stop_the_old_one }
+    assert_notice("Saved the secret. The old one stopped working.") do
+      patch source_signing_secret_path(sources(:shop)), params: { source: { signing_secret: "a secret" }, keep: "none" }
+    end
+    assert_notice("Saved GitHub. postie checks no signatures now, because that check was for another service.") do
+      patch source_path(@github, source: { name: "GitHub", kind: "sns" })
+    end
+    assert_notice("Saved GitHub.") { patch source_path(@github, source: { name: "GitHub", kind: "generic" }) }
   end
 
   test "the page of a source does not show at once what came in, what went out and what was refused, so the notice does" do
@@ -45,11 +60,11 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_notice(/\ASent event \d+ to 2 connections\.\z/) { post event_release_path(repeat), headers: from(source_path(@github)) }
   end
 
-  test "the page of a destination shows its new secret, and not that it was saved for the first time" do
+  test "the page of a destination does not say that it was saved for the first time, or that its secret is another" do
     assert_notice("Created orders.") { post destinations_path(kind: "http", destination: { name: "orders", url: "https://api.example.com/orders" }) }
     assert_equal edit_destination_path(Destination.last), path
 
-    assert_shown("Replaced the signing secret of orders.", /Last change just now by one@example\.com/) { patch destination_signing_secret_path(Destination.last) }
+    assert_notice("Replaced the signing secret of orders.") { patch destination_signing_secret_path(Destination.last) }
   end
 
   test "a list can be too long to show a new or changed row at once, and does not say of a row that it came back" do
@@ -173,6 +188,14 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
   private
     def from(page) = { "Referer" => "http://#{host}#{page}" }
+
+    def check_signatures_with(key)
+      patch source_signature_check_path(@github), params: { source: { signature_check: key } }
+    end
+
+    def stop_the_old_one
+      delete source_retired_credential_path(@github, @github.retired_credentials.sole)
+    end
 
     # An event with the id of the one before, so it waits for a person.
     def repeat
