@@ -152,6 +152,14 @@ class FailuresTest < ApplicationSystemTestCase
       receive_event(@github, body: '{"note":"meanwhile"}')
       tick events.last
       assert_text "1 of 50 chosen"
+
+      click_on "Go on"
+      assert_selector "h1", text: "Send event #{events.last.id} again"
+      page.go_back
+      tick(events.last).uncheck
+      assert_text "Tick the events to send again."
+      tick events.last
+
       click_on "Show older events"
       assert_selector ".line", count: 53
       assert_text "1 of 53 chosen"

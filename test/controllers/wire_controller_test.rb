@@ -744,6 +744,25 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a search that looked through everything says no more than that it found nothing" do
+    receive_event(@github)
+
+    get root_path(find: "needle")
+
+    assert_select ".empty-state h2", "No event here has “needle”."
+    assert_select ".empty-state-body", 0
+  end
+
+  test "a search that finds nothing says what postie did not look through" do
+    3.times { receive_event(@github, body: { rest: "a" * 64.kilobytes }.to_json) }
+
+    stub_const(Wire, :SEARCHED, 2) { get root_path(find: "needle") }
+
+    newest = "postie looked through the newest 2 events."
+    too_large = "postie did not search 2 payloads over 64 KB."
+    assert_select ".empty-state-body", "#{newest} #{too_large}"
+  end
+
   test "an empty wire of one source leads to its URL, and says how far back postie can tell" do
     receive_event(@github)
 

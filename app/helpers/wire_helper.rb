@@ -339,8 +339,7 @@ module WireHelper
 
   def empty_wire(wire, bare: false)
     if wire.find
-      { title: "No event here has “#{wire.find}”#{" in this time" if wire.range}.", body: ("postie looked through the newest #{number_with_delimiter Wire::SEARCHED} events." if wire.last_searched),
-        action: ui_button("Clear the search", href: root_path(wire.with(find: nil)), data: { turbo_action: "replace" }) }
+      nothing_found(wire)
     elsif wire.range
       { title: "No event in this time.", action: ui_button("Any time", href: root_path(wire.with(range: nil)), data: { turbo_action: "replace" }) }
     elsif wire.attention?
@@ -359,6 +358,36 @@ module WireHelper
   end
 
   private
+    def nothing_found(wire)
+      without_search = root_path(wire.with(find: nil))
+
+      {
+        title: nothing_found_title(wire),
+        body: limits_of_search(wire).join(" ").presence,
+        action: ui_button("Clear the search", href: without_search, data: { turbo_action: "replace" })
+      }
+    end
+
+    def nothing_found_title(wire)
+      if wire.range
+        "No event here has “#{wire.find}” in this time."
+      else
+        "No event here has “#{wire.find}”."
+      end
+    end
+
+    def limits_of_search(wire)
+      newest = number_with_delimiter(Wire::SEARCHED)
+      largest = number_to_human_size(Event::Wired::DESCRIBED)
+      too_large = wire.payloads_too_large_to_search
+      payloads = "#{number_with_delimiter(too_large)} #{"payload".pluralize(too_large)}"
+
+      limits = []
+      limits << "postie looked through the newest #{newest} events." if wire.last_searched
+      limits << "postie did not search #{payloads} over #{largest}." if too_large.positive?
+      limits
+    end
+
     # The next turn takes the oldest that is due. Read once for the page, since a line can be long.
     def first_in_line?(delivery)
       @first_in_line ||= Delivery.waiting.due.joins(:connection).group("connections.destination_id").minimum(:id)

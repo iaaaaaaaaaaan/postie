@@ -65,6 +65,10 @@ module Event::Wired
     end
   end
 
+  def settled?
+    ordered_deliveries.any? && ordered_deliveries.none?(&:pending?)
+  end
+
   # The worst thing that happened to it, or nil when no connection took it.
   def state
     Delivery::STATES.find { |state| current_deliveries.any? { it.state == state } }

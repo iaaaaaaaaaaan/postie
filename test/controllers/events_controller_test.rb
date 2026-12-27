@@ -56,16 +56,16 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "A sample", facts.last
   end
 
-  test "the page of an event hears of the wire while a delivery waits, since why it waits is up to others" do
+  test "the page of an event hears of the wire until the event is settled" do
     event = create_event "{}"
-    delivery = event.deliveries.create!(connection: Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello")))
-    { "pending" => :wire, "delivered" => event }.each do |status, stream|
-      delivery.update!(status:)
+    assert_hears_of :wire, event
 
-      get event_path(event)
+    connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
+    delivery = event.deliveries.create!(connection:)
+    assert_hears_of :wire, event
 
-      assert_select "turbo-cable-stream-source[signed-stream-name=?]", Turbo::StreamsChannel.signed_stream_name(stream)
-    end
+    delivery.update!(status: :delivered)
+    assert_hears_of event, event
   end
 
   test "show says how and when the webhook arrived" do
@@ -481,6 +481,13 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def assert_hears_of(stream, event)
+      get event_path(event)
+
+      name = Turbo::StreamsChannel.signed_stream_name(stream)
+      assert_select "turbo-cable-stream-source[signed-stream-name=?]", name
+    end
+
     def pressed(delivery) = css_select("#delivery_#{delivery.id} .list-actions").css("button, a").map { it.text.squish }
     def filled = css_select(".button-primary").map { it.text.squish }
     def deliveries = css_select(".list-item").map { |row| [ *row.css(".list-title, .badge").map(&:text), row.css("> .list-body").map { it.text.squish } ] }

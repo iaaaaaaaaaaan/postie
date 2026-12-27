@@ -45,6 +45,34 @@ class WireTest < ActiveSupport::TestCase
     end
   end
 
+  test "find takes a text as it reads, however its sender wrote it in JSON" do
+    note = "Renée said \"hi\"\n\tat https://shop.example/x?a=1&b=2 😀"
+    ascii = JSON.generate(note, ascii_only: true)
+    ways = [ JSON.generate(note), note.to_json, ascii, ascii.gsub("/", "\\/") ]
+    events = ways.map { |body| receive_event(@github, body:) }
+
+    [ "renée", "RENÉE SAID", 'said "hi" at', "https://shop.example/x?a", "1&b", "2 😀" ].each do |find|
+      assert_equal events.reverse, Wire.new(find:).lines, find
+    end
+    assert_empty Wire.new(find: "shop.*x").lines
+  end
+
+  test "find takes a Turkish İ for an i, and any space for a space" do
+    note = "İstanbul, 山田　太郎, 10\u00a0000 €"
+    ways = [ JSON.generate(note), JSON.generate(note, ascii_only: true) ]
+    events = ways.map { |body| receive_event(@github, body:) }
+
+    [ "istanbul", "İSTANBUL", "山田 太郎", "10 000 €" ].each do |find|
+      assert_equal events.reverse, Wire.new(find:).lines, find
+    end
+  end
+
+  test "find takes the beginning of a text that is too long for PostgreSQL" do
+    event = receive_event(@github, body: JSON.generate("é" * 1_000))
+
+    assert_equal [ event ], Wire.new(find: "é" * 4_000).lines
+  end
+
   test "find leaves a body that is too large" do
     receive_event(@github, body: { note: "needle", rest: "a" * 64.kilobytes }.to_json)
 
