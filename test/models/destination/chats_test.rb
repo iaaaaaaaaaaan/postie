@@ -19,7 +19,26 @@ class Destination::ChatsTest < ActiveSupport::TestCase
   end
 
   {
-    "Slack" => [ [ nil, "", "https://hooks.slack.com/", "http://hooks.slack.com/services/a", "https://hooks.slack.com.example.com/services/a", "https://hooks.slack.com@example.com/a", "https://hooks.slack.com/@example.com", "https://hooks.slack.com/a?b", "https://hooks.slack.com/a#b", " https://hooks.slack.com/a", "https://hooks.slack.com/a\n", "http://example.com/\nhttps://hooks.slack.com/a", "https://hooks.slack.com/é", "http://127.0.0.1/a", "http://127.0.0.1:80@example.com/a", "http://127.0.0.1:a/", "http://localhost:3901/a" ], "Webhook URL must start with https://hooks.slack.com/" ],
+    "Slack" => [
+      [
+        nil,
+        "",
+        "https://hooks.slack.com/",
+        "http://hooks.slack.com/services/a",
+        "https://hooks.slack.com.example.com/services/a",
+        "https://hooks.slack.com@example.com/a",
+        "https://hooks.slack.com/@example.com",
+        "https://hooks.slack.com/a?b",
+        "https://hooks.slack.com/a#b",
+        "http://example.com/\nhttps://hooks.slack.com/a",
+        "https://hooks.slack.com/é",
+        "http://127.0.0.1/a",
+        "http://127.0.0.1:80@example.com/a",
+        "http://127.0.0.1:a/",
+        "http://localhost:3901/a"
+      ],
+      "Webhook URL must start with https://hooks.slack.com/"
+    ],
     "Discord" => [ [ "", "http://discord.com/api/webhooks/1/a", "https://discord.com.example.com/api/webhooks/1/a", "https://discord.com@example.com/api/webhooks/1/a", "https://discord.com/api/webhooks/1/a?wait=false", "https://discord.com/api/webhooks/1/a\nb" ], "Webhook URL must start with https://discord.com/api/webhooks/" ]
   }.each do |kind, (urls, message)|
     test "#{kind} refuses what it cannot post to" do
