@@ -6,29 +6,14 @@ module Event::Repeat
 
   included do
     before_create :find_original, if: :sender_id?
-
-    scope :held_back, -> { where(sent_anyway_at: nil).where.not(repeat_of_id: nil) }
   end
 
   def repeat?
     repeat_of_id?
   end
 
-  def held_back?
-    repeat? && sent_anyway_at.nil?
-  end
-
-  # Returns how many connections took it.
-  def send_anyway
-    with_lock do
-      if held_back?
-        sent = deliver_later
-        touch :sent_anyway_at if sent.positive?
-        sent
-      else
-        0
-      end
-    end
+  def sent_anyway?
+    repeat? && sent_at?
   end
 
   private
@@ -36,5 +21,14 @@ module Event::Repeat
       # The first query of a transaction waits for any other that writes, so of two copies the second finds the first.
       same = source.events.lock.where(sender_id:, created_at: SAME_WITHIN.ago..).order(:id).last
       self.repeat_of_id = same.repeat_of_id || same.id if same
+    end
+
+    def dismiss_failed_copies
+      Delivery.where(event: copies, connection: deliveries.select(:connection_id)).dismiss(by: nil)
+    end
+
+    def copies
+      same_id = source.events.where(sender_id:)
+      same_id.where(id: repeat_of_id).or(same_id.where(repeat_of_id:)).excluding(self)
     end
 end

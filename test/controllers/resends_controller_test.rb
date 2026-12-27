@@ -64,12 +64,28 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
   end
 
+  test "an event does not go again with the others once a person sent a repeat of it, unless somebody ticks it" do
+    original = receive_event(@github, { @deploys => :failed }, sender_id: "1")
+    receive_event(@github, sender_id: "1").release
+    another = receive_event(@github, { @deploys => :failed })
+    get new_resend_path(all: 1, source_id: @github)
+
+    assert_equal [
+      [ "again[]", true, "1 did not arrive: github to #deploys", "It goes as a new message." ],
+      [ "again[]", false, "1 is not needed any more: github to #deploys", "It goes as a new message." ]
+    ], parts
+    assert_equal [ another, original ].map { it.deliveries.sole.id.to_s }, css_select("input[type=checkbox]").pluck("value")
+  end
+
   test "a message to an endpoint goes again with its ID, which a chat message does not have" do
     endpoint = Connection.create!(source: @github, destination: Destination::Http.create!(name: "Billing API", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
-    get new_resend_path(event_ids: [ receive_event(@github, { endpoint => :failed }), receive_event(@github, { endpoint => :delivered }) ])
+    lost, unneeded, arrived = %i[ failed failed delivered ].map { receive_event(@github, { endpoint => it }) }
+    unneeded.deliveries.dismiss(by: users(:one))
+    get new_resend_path(event_ids: [ lost, unneeded, arrived ])
 
     assert_equal [
       [ "again[]", true, "1 did not arrive: github to Billing API", "It goes with the same ID as before." ],
+      [ "again[]", false, "1 is not needed any more: github to Billing API", "It goes with the same ID as before." ],
       [ "second[]", false, "1 arrived already: github to Billing API", "It goes a second time with a new ID, so Billing API gets it twice." ]
     ], parts
   end
@@ -207,15 +223,6 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(event_ids: [ receive_event(@github, { @eng => :queued }).id ])
     assert_select ".empty-state", /Nothing of this can go again now/
     assert_select "li", "1 delivery is on the way already."
-  end
-
-  test "a copy that its sender sent later counts instead of the original" do
-    original = receive_event(@github, { @deploys => :failed }, sender_id: "evt_1")
-    receive_event(@github, { @deploys => :delivered }, sender_id: "evt_1")
-    get new_resend_path(event_id: original.id)
-
-    assert_select "input[type=checkbox]", false
-    assert_select "li", /1 delivery did not arrive, but the sender sent the event again/
   end
 
   test "the page of an event sends one delivery, says who asked, and that it went out twice" do

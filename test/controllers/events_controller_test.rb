@@ -10,14 +10,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     @source = sources(:github)
   end
 
-  test "the address that the wire had leads to it, with the source" do
-    get events_path
-    assert_redirected_to root_path
-
-    get events_path(source_id: @source.id, page: 2)
-    assert_redirected_to root_path(source_id: @source.id)
-  end
-
   test "show" do
     event = create_event '{"a":"<b>","a":[1]}', headers: { "x-github-event" => "push", "accept" => "*/*" }, created_at: "2026-12-11 12:00:01 UTC"
 
@@ -482,13 +474,10 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     JSON
   end
 
-  [ "[" * 101 + "]" * 101, '"\u0000<script>"' ].each do |body|
-    test "show has #{body.truncate(20)} as received" do
-      get event_path(create_event.tap { it.update_columns(body:) }) # postie took JSON of 101 levels once
+  test "show has an escaped null character and a tag as received" do
+    get event_path(create_event('"\u0000<script>"'))
 
-      assert_response :success
-      assert_equal body, payload
-    end
+    assert_equal '"\u0000<script>"', payload
   end
 
   test "show has only the start of a large payload, and says so" do

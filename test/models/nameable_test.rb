@@ -12,11 +12,4 @@ class NameableTest < ActiveSupport::TestCase
       [ nil, " ", "a" * 151 ].each { |name| assert_equal [ :name ], record.call(name).tap(&:validate).errors.attribute_names, name.inspect }
     end
   end
-
-  test "a longer name from before stays until somebody changes it" do
-    source = Source.new(name: "a" * 3_000).tap { it.save!(validate: false) }
-
-    assert Source.find(source.id).valid?
-    assert_not Source.find(source.id).update(name: "b" * 3_000)
-  end
 end

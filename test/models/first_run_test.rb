@@ -75,13 +75,6 @@ class FirstRunTest < ActiveSupport::TestCase
     assert_equal :source, step
   end
 
-  test "a delivered message without a time is no news" do
-    source = Source.create!(name: "GitHub")
-    receive_event(source, { connect(source) => :delivered })
-
-    assert_equal :over, step
-  end
-
   test "a delivery from the start that is taken late does not bring the first run back" do
     source = Source.create!(name: "GitHub")
     connection = connect(source)

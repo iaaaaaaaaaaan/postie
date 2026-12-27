@@ -69,8 +69,6 @@ module EventsHelper
     else
       Event::JsonStart.new(event.shown_start).pretty
     end
-  rescue JSON::NestingError
-    event.shown_body
   end
 
   def signature_that_matched(event)
@@ -114,13 +112,13 @@ module EventsHelper
 
   private
     def why_it_may_have_arrived(event, places)
-      gone = "A connection of #{event.source.name} was deleted after this event came, and its deliveries with it."
+      went = safe_join [
+        "This event went to a connection at ", clock(event.sent_at),
+        ". The connection was deleted later, and its deliveries with it."
+      ]
+      what_next = "Once there is another, you can send this event from here." if places.none?
 
-      if places.any?
-        gone
-      else
-        "#{gone} Once there is another, you can send this event from here."
-      end
+      safe_join [ went, what_next ].compact, " "
     end
 
     def parse_with_numbers_as_sent(json)

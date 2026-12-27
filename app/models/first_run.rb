@@ -40,7 +40,7 @@ class FirstRun
   private
     # The step, or nil when something that it is about went meanwhile.
     def read
-      return :over if Delivery.delivered.exists?(delivered_at: [ nil, (...NEWS.ago) ]) || sources.exists?(created_at: ...Event::KEPT_FOR.ago)
+      return :over if Delivery.delivered.exists?(delivered_at: ...NEWS.ago) || sources.exists?(created_at: ...Event::KEPT_FOR.ago)
 
       own = deliveries.where(connection: connections).order(:id)
       find_ends deliveries.delivered.order(:delivered_at, :id).first || own.where.not(status: :skipped).last

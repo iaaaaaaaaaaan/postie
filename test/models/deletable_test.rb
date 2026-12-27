@@ -63,7 +63,7 @@ class DeletableTest < ActiveSupport::TestCase
 
     Delivery.delete_all # As the first batches do, while the connection is still there.
     assert_equal :connection_deleted, Event.find(event.id).undelivered_state
-    assert_equal 0, Event.find(event.id).send_late
+    assert_equal 0, Event.find(event.id).release
   end
 
   test "a second press gives no more time" do

@@ -9,7 +9,8 @@ module DeliveryTestHelper
       event.deliveries.destroy_all
       outcomes.each do |connection, outcome|
         status = { retrying: :pending, queued: :pending }.fetch(outcome, outcome)
-        delivery = event.deliveries.create!(connection:, status:, created_at: at, next_attempt_at: 5.minutes.from_now)
+        delivered_at = 1.day.ago if outcome == :delivered
+        delivery = event.deliveries.create!(connection:, status:, created_at: at, next_attempt_at: 5.minutes.from_now, delivered_at:)
         next if outcome.in?(%i[ queued skipped ])
 
         answer = { delivered: [ 200, "ok" ], failed: [ 404, "no_service" ], retrying: [ 503, "busy" ] }.fetch(outcome)

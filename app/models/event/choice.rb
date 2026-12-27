@@ -4,9 +4,10 @@ class Event::Choice
   LIMIT = 5_000 # events, so that one click has an end
   TICKED = 250 # of them by hand, because those travel in the address of the next page, and servers stop reading one at 8 KB
 
-  # lost     did not arrive, and goes as it is
-  # skipped  the connection sent nothing, and gets to decide again
-  # arrived  is there, and goes a second time
+  # lost      did not arrive, and goes as it is
+  # unneeded  did not arrive either, and nobody needs it any more
+  # skipped   the connection sent nothing, and gets to decide again
+  # arrived   is there, and goes a second time
   # Each at the place `from` that it went to, and what goes again goes where its connection leads now.
   Part = Data.define(:connection, :from, :kind, :ids) do
     delegate :one?, to: :ids
@@ -28,7 +29,7 @@ class Event::Choice
         Delivery.where(id: ids).distinct.pluck(:cause_id)
       end
   end
-  KINDS = { "failed" => :lost, "dismissed" => :lost, "skipped" => :skipped, "delivered" => :arrived }
+  KINDS = { "failed" => :lost, "dismissed" => :unneeded, "skipped" => :skipped, "delivered" => :arrived }
 
   attr_reader :events
 
@@ -55,11 +56,6 @@ class Event::Choice
     current.count { |_, status, _| status == "pending" }
   end
 
-  # Those whose sender sent the event again, and that copy is there or on its way.
-  def copies
-    current.count { |_, status, id| copy?(status, id) }
-  end
-
   # Events that no connection ever took.
   def nowhere
     events.size - Delivery.where(event_id: events).distinct.count(:event_id)
@@ -67,15 +63,7 @@ class Event::Choice
 
   private
     def sendable
-      current.reject { |_, status, id| status == "pending" || copy?(status, id) }
-    end
-
-    def copy?(status, id)
-      status != "delivered" && copy_ids.include?(id)
-    end
-
-    def copy_ids
-      @copy_ids ||= Delivery.where(event_id: events).where.not(status: %i[ delivered pending ]).as_copies.ids.to_set
+      current.reject { |_, status, _| status == "pending" }
     end
 
     def current

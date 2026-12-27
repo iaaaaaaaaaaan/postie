@@ -378,22 +378,6 @@ class CauseTest < ActiveSupport::TestCase
     assert_empty Cause.unsettled
   end
 
-  test "of an event and the copy that its sender sent later, only one goes again" do
-    fail_with 401, 1
-    original = first_delivery.event.tap { it.update_columns(sender_id: "evt_1") }
-    copy = sources(:github).events.create!(body: original.body, headers: {}, sender_id: "evt_1")
-    copy.send_anyway
-    run_due_jobs
-    assert_equal 2, Delivery.failed.count
-    @got.clear
-
-    @answer = 200
-    check
-    assert_equal [ 1 ], @got
-    assert_equal({ original.id => "delivered", copy.id => "dismissed" }, Delivery.pluck(:event_id, :status).to_h)
-    assert Cause.sole.settled_at?
-  end
-
   private
     def connection_to(destination, source: sources(:github))
       Connection.create!(source:, destination:, transform: Transform.starter("http"))

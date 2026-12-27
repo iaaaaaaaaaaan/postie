@@ -9,6 +9,7 @@ class Source < ApplicationRecord
   records_changes names: %i[ name ], shows: %i[ kind signature_check ], hides: %i[ token signing_secret ], skips: %i[ signing_secret_made ]
   has_many :events
   has_many :connections
+  has_many :working_connections, -> { working }, class_name: "Connection"
   has_many :refused_requests
 
   normalizes :kind, :signature_check, with: ->(key) { key.presence }
@@ -34,35 +35,6 @@ class Source < ApplicationRecord
   def why_not_back(name, side)
     "Its next webhook would say again what sends to it." if name == "kind" && side.value.nil?
   end
-
-  # From when until when each connection was there that had been at this source and is deleted. The deliveries of its events went
-  # with it, and only the change log still knows, also of one that somebody moved to another source before. One that is older than
-  # the log has no beginning.
-  def lost_connections
-    Source.find_lost_connections [ self ] unless defined? @lost_connections
-    @lost_connections
-  end
-
-  # Reads that for all of these at once.
-  def self.find_lost_connections(sources)
-    return if sources.empty?
-
-    places = sources.map(&:change_place).uniq
-    known = Change.at_each(places).where(subject_type: "Connection").distinct.pluck("place.value", :subject_id).group_by(&:first).transform_values { |rows| rows.map { "connection:#{it.last}" } }
-    deletions = Change.gone.at_each(places + known.values.flatten).distinct.pluck(:places, :deletes_at, :updated_at)
-    lost = deletions.flat_map do |places, deletes_at, updated_at|
-      places.grep(/\Aconnection:/).map { |connection| [ connection, places, deletes_at || updated_at ] }
-    end
-    made = Change.created.at_each(lost.map(&:first)).pluck("place.value", :created_at).to_h
-
-    # A destination takes the connections of all its sources along. Where the log knows one of them, it knows its source.
-    sources.each do |source|
-      here = lost.select { |connection, places, _| known[source.change_place]&.include?(connection) || (made[connection].nil? && places.include?(source.change_place)) }
-      source.lost_connections = here.map { |connection, _, at| made[connection]..at }
-    end
-  end
-
-  attr_writer :lost_connections
 
   def sender
     Kind.find(kind)

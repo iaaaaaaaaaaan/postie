@@ -31,8 +31,6 @@ class Change < ApplicationRecord
   scope :at_each, ->(places) { from("changes, json_each(changes.places) AS place").where("place.value IN (?)", places) }
   scope :leaving, -> { where.not(deletes_at: nil) }
   scope :due, -> { where(deletes_at: ..Time.current) }
-  # Deletions that happened or happen now, and that nobody took back in time.
-  scope :gone, -> { deleted.where(deletes_at: [ nil, ..Time.current ]).where.missing(:undone_by) }
 
   class << self
     # All saves of one thing in one transaction are one change. A deletion that was announced has its line already.

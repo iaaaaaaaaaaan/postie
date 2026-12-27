@@ -91,7 +91,7 @@ class OpenPagesTest < ActionCable::TestCase
     _, repeat = Array.new(2) { receive_event(sources(:github), sender_id: "1") }
 
     assert_broadcasts("wire", 1) do
-      assert_broadcasts(repeat.to_gid_param, 1) { repeat.send_anyway }
+      assert_broadcasts(repeat.to_gid_param, 1) { repeat.release }
     end
   end
 
