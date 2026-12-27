@@ -129,6 +129,16 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
     assert_reply :bad_request, ""
   end
 
+  test "an outcome that postie has no answer for is no success" do
+    source = Object.new
+    source.define_singleton_method(:receive) { |webhook| :unknown }
+    Source.define_singleton_method(:at) { |token| [ source, nil ] }
+
+    assert_raises(RuntimeError) { send_webhook "{}" }
+  ensure
+    Source.singleton_class.remove_method :at
+  end
+
   test "an event keeps the method and the query" do
     post hook_path(@source.token, params: { a: "1 2" }), params: +"{}"
 

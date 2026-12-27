@@ -4,7 +4,7 @@ module SourcesHelper
   end
 
   def signature_check_options
-    [ [ "Off: only the URL", "" ], *Source::Kind.signing.map { |kind| [ kind.check, kind.key ] } ]
+    [ [ "Off: only the URL", "" ], *Source::Kind.signing.map { |kind| [ kind.signature_title, kind.key ] } ]
   end
 
   def keep_options
@@ -76,7 +76,7 @@ module SourcesHelper
     safe_join [ checker.secret_hint, " See ", guide_to(checker), "." ]
   end
 
-  def guide_to(checker) = link_to(checker.check, checker.guide, target: "_blank", rel: "noreferrer")
+  def guide_to(checker) = link_to(checker.signature_title, checker.guide, target: "_blank", rel: "noreferrer")
 
   def signing_secret_hint(source)
     if source.signing_secret_made? then "When the sender has a secret already, paste it here. It replaces the one that postie made."

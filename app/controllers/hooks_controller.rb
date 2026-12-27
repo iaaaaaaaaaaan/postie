@@ -24,6 +24,8 @@ class HooksController < ActionController::Metal
       when Source::Intake::Refusal
         headers["allow"] = "POST" if outcome.status == 405
         reply status: outcome.status, body: "#{outcome.reason}\n"
+      else
+        raise "postie has no answer for #{outcome.inspect}."
       end
     end
 

@@ -14,7 +14,7 @@ class Source::Kind::Generic < Source::Kind
     StandardWebhooks
   end
 
-  def check
+  def signature_title
     "Standard Webhooks"
   end
 
@@ -46,7 +46,7 @@ class Source::Kind::Generic < Source::Kind
   end
 
   private
-    def id_header
+    def delivery_id_header
       "webhook-id"
     end
 

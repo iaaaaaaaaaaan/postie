@@ -57,7 +57,7 @@ class Source::Kind::Github < Source::Kind
   end
 
   private
-    def id_header
+    def delivery_id_header
       "x-github-delivery"
     end
 

@@ -51,7 +51,7 @@ A lambda is fine where Rails asks for one: a scope, a condition of a callback, a
 
 ## Ask the object
 
-We use `if` and `case … when`, and questions that an object answers. We do not use pattern matching (`case … in`, `=>`) to take an object apart.
+We use `if` and `case … when`, and questions that an object answers. We do not use pattern matching (`case … in`, `=>`) to take an object apart. `case … in` raises for a value that it does not know, and `case … when` goes on without a word. So a `case … when` that has to know every value ends in an `else` that raises.
 
 ```ruby
 # Bad

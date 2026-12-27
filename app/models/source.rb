@@ -138,7 +138,7 @@ class Source < ApplicationRecord
     def words_for(name, value)
       case name
       when "kind" then Kind.find(value)&.title || super
-      when "signature_check" then Kind.find(value)&.check || super
+      when "signature_check" then Kind.find(value)&.signature_title || super
       else super
       end
     end

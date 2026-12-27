@@ -25,6 +25,7 @@ class Source::Kind::Sns < Source::Kind
     subscription = Source::SnsSubscription.new(webhook.fields["TopicArn"], webhook.fields["Token"])
 
     if unsubscribes?(webhook)
+      # Its confirm_url would start the subscription again.
       { status: 200, passed: true, note: end_of(subscription) }
     elsif subscription.valid?
       {
@@ -66,7 +67,7 @@ class Source::Kind::Sns < Source::Kind
   end
 
   private
-    def id_header
+    def delivery_id_header
       "x-amz-sns-message-id"
     end
 
@@ -106,7 +107,6 @@ class Source::Kind::Sns < Source::Kind
       type_of(webhook) == "SubscriptionConfirmation"
     end
 
-    # Its token would start the subscription again, so postie must not visit AWS with it.
     def unsubscribes?(webhook)
       type_of(webhook) == "UnsubscribeConfirmation"
     end

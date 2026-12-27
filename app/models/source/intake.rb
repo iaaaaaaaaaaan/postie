@@ -9,7 +9,7 @@ module Source::Intake
   # The user agent of a webhook that postie sends to itself.
   SAMPLED_BY = "postie"
 
-  # Returns an Event, a Refusal, or the Answer to a check of the URL.
+  # Returns an Event, a Refusal, or the UrlCheck that a check of the URL made.
   def receive(webhook)
     if kind = checked_by(webhook)
       answer_check webhook, kind

@@ -45,7 +45,7 @@ class Source::Kind
   def signature
   end
 
-  def check
+  def signature_title
     title
   end
 
@@ -75,7 +75,7 @@ class Source::Kind
   end
 
   def sender_id(webhook)
-    one_line webhook.headers[id_header]
+    one_line webhook.headers[delivery_id_header]
   end
 
   private
@@ -106,6 +106,6 @@ class Source::Kind
     def page(webhook)
     end
 
-    def id_header
+    def delivery_id_header
     end
 end
