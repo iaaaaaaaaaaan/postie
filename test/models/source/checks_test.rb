@@ -42,6 +42,14 @@ class Source::ChecksTest < ActiveSupport::TestCase
     assert_equal [ "It says that the subscription to deploys ended, so nothing more comes from it.", nil ], @source.url_checks.sole.values_at(:note, :confirm_url)
   end
 
+  test "a request that is no POST is no check, whatever its headers say" do
+    become "sns"
+    headers = { "x-amz-sns-message-type" => "SubscriptionConfirmation" }
+
+    assert_equal 405, @source.receive(Webhook.new(request_method: "GET", headers:)).status
+    assert_empty @source.url_checks
+  end
+
   test "a source answers no check of another kind, and says whose it was" do
     assert_equal "This looks like Amazon SNS's check of the URL, which only an Amazon SNS source answers.", @source.receive(confirmation).reason
 
@@ -57,6 +65,15 @@ class Source::ChecksTest < ActiveSupport::TestCase
     assert_nil @source.reload.kind
     @source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
     assert_equal "github", @source.reload.kind
+  end
+
+  test "the standing check is one by the sender that the source has now" do
+    become "sns"
+    @source.receive(confirmation)
+    assert_equal "sns", @source.standing_url_check.kind
+
+    become "github"
+    assert_nil @source.standing_url_check
   end
 
   test "a source keeps its last 20 checks" do
@@ -78,7 +95,7 @@ class Source::ChecksTest < ActiveSupport::TestCase
     end
 
     def assert_answer(status, answer)
-      assert_instance_of Source::Handshake::Answer, answer
+      assert_instance_of UrlCheck, answer
       assert_equal status, answer.status
     end
 end

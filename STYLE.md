@@ -1,6 +1,6 @@
 # Style
 
-We write code for the next person who reads it. When a method is hard to follow, we make it simpler before we explain it.
+We write code for the next person who reads it. The code itself shows what it is for, so most files need no comment. When a method is hard to follow, we make it simpler instead of explaining it.
 
 ## One thought on a line
 
@@ -18,9 +18,9 @@ end
 
 ## Say it in code
 
-A comment says what the code cannot: a rule of another system, with a link to it, or a danger that nobody sees, such as the order of two locks. It takes a sentence. It never says what the next line does, how the code came to be, or what somebody measured. What Rails writes into a file of its own, such as those in `config/`, stays. An example is fine where a pattern is hard to read, or a text is put together: `# As in "#418: Charge each invoice once"`.
+A name says what a thing is for: a class, a method, a constant, a variable in the middle of a method. When we feel the need for a comment, we look for the name first.
 
-When a method needs a comment to be understood, change its name or split it.
+A comment is the exception. It says what no name can: a rule of another system, with a link to it, or a danger that nobody sees, such as the order of two locks. It takes a sentence. It never says what the next line does, how the code came to be, or what somebody measured. What Rails writes into a file of its own, such as those in `config/`, stays. An example is fine where a pattern is hard to read, or a text is put together: `# As in "#418: Charge each invoice once"`.
 
 ```ruby
 # Bad
@@ -51,7 +51,7 @@ A lambda is fine where Rails asks for one: a scope, a condition of a callback, a
 
 ## Ask the object
 
-We use `if` and `case … when`, and questions that an object answers. We do not use pattern matching (`case … in`, `=>`) to take an object apart.
+We use `if` and `case … when`, and questions that an object answers. We do not use pattern matching (`case … in`, `=>`) to take an object apart. `case … in` raises for a value that it does not know, and `case … when` goes on without a word. So a `case … when` that has to know every value ends in an `else` that raises.
 
 ```ruby
 # Bad

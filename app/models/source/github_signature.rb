@@ -1,15 +1,21 @@
-# How GitHub signs a webhook: one header with the HMAC-SHA256 of the body in hexadecimal digits. It takes any text as the secret.
 # https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
 module Source::GithubSignature
   HEADER = "x-hub-signature-256"
 
   class << self
-    def header = HEADER
-    def new_secret = SecureRandom.base58(32)
-    def flaw_in_secret(_) = nil
+    def header
+      HEADER
+    end
+
+    def new_secret
+      SecureRandom.base58(32)
+    end
+
+    def flaw_in_secret(secret)
+    end
 
     def sign(webhook, secret)
-      webhook.with_headers(HEADER => "sha256=#{OpenSSL::HMAC.hexdigest("SHA256", secret, webhook.body)}")
+      webhook.with_headers(HEADER => signature(webhook, secret))
     end
 
     def flaw_in(webhook)
@@ -17,7 +23,12 @@ module Source::GithubSignature
     end
 
     def signed?(webhook, secret)
-      ActiveSupport::SecurityUtils.secure_compare(sign(webhook, secret).headers[HEADER], webhook.headers[HEADER])
+      ActiveSupport::SecurityUtils.secure_compare(signature(webhook, secret), webhook.headers[HEADER])
     end
+
+    private
+      def signature(webhook, secret)
+        "sha256=#{OpenSSL::HMAC.hexdigest("SHA256", secret, webhook.body)}"
+      end
   end
 end

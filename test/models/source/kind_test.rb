@@ -40,6 +40,8 @@ class Source::KindTest < ActiveSupport::TestCase
     "an event of an app on SNS" => [ "order.paid: Order 1042", :sns, { Message: { type: "order.paid", data: { name: "Order 1042" } }.to_json } ],
     "JSON on SNS that says nothing" => [ "Amazon S3 Notification", :sns, { Subject: "Amazon S3 Notification", Message: { Records: [ {} ] }.to_json } ],
     "SNS that says nothing" => [ "Notification", :sns, { Message: { Records: [ {} ] }.to_json } ],
+    "a message on SNS that is no text" => [ "Notification", :sns, { Message: { id: 1 } } ],
+    "a text after 10,000 spaces" => [ nil, :sns, { Subject: "#{" " * 10_000}late" } ],
     "a null character on SNS" => [ "Backup finished", :sns, { Subject: "Backup finished", Message: "42\0 GB" } ],
     "a thin event" => [ "contact.created", nil, { type: "contact.created", timestamp: "2026-12-27T09:30:00Z", data: { id: "1f81eb52-5198-4599-803e-771906343485" } } ],
     "a full event" => [ "contact.created: Fern Studio", nil, { type: "contact.created", timestamp: "2026-12-27T09:30:00Z", data: { id: "1f81eb52-5198-4599-803e-771906343485", type: "contact", fullName: "Fern Studio", phoneNumber: "555-0100" } } ],
