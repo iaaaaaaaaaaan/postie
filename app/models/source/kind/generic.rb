@@ -68,12 +68,10 @@ class Source::Kind::Generic < Source::Kind
     end
 
     def told_by(webhook)
-      payload = webhook.reading.payload if webhook.reading.is_a?(Webhook::Reading)
-
-      if payload.is_a?(Hash)
-        first_line text_for_a_chat(payload)
+      if webhook.payload.is_a?(Hash)
+        first_line text_for_a_chat(webhook.payload)
       else
-        first_line payload
+        first_line webhook.payload
       end
     end
 

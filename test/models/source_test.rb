@@ -44,6 +44,17 @@ class SourceTest < ActiveSupport::TestCase
     assert_equal secrets.uniq, secrets
   end
 
+  test "an old secret goes with the check that it was for" do
+    source = sources(:github)
+    source.update!(signature_check: "github")
+    source.remake_signing_secret(keep: 1.day)
+    assert_equal 1, source.retired_credentials.count
+
+    source.update!(signature_check: "generic")
+
+    assert_empty source.retired_credentials.reload
+  end
+
   test "a pasted secret replaces the one that postie made, and goes when the check goes" do
     source = sources(:github)
     source.update!(signature_check: "github")

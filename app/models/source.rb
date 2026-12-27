@@ -1,7 +1,6 @@
 class Source < ApplicationRecord
   include Checks, Deletable, Examples, Intake, Nameable, NextStep, Recorded, Rotation
 
-  # The name of a first source until its first webhook says what sends to it.
   FIRST_NAME = "Webhooks"
 
   has_secure_token
@@ -17,16 +16,11 @@ class Source < ApplicationRecord
 
   validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
-  validate on: :signing_secret do
-    if checker.nil? then errors.add(:base, "Turn on a signature check first.")
-    elsif signing_secret.nil? then errors.add(:base, "Paste the secret first.")
-    elsif flaw = checker.signature.flaw_in_secret(signing_secret) then errors.add(:base, flaw)
-    end
-  end
+  validate :signing_secret_is_usable, on: :signing_secret
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
   before_save :renew_signing_secret, if: -> { signature_check_changed? || kind_changed? }
-  after_destroy_commit -> { Cause.settle } # its deliveries are gone
+  after_destroy_commit -> { Cause.settle }
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
   def goes_along
@@ -64,17 +58,15 @@ class Source < ApplicationRecord
 
   attr_writer :lost_connections
 
-  # What sends to the source, or nil until its first webhook says so.
   def sender
     Kind.find(kind)
   end
 
-  # The name, unless postie gave it: that of a first source, or that of its sender.
   def given_name
     name unless name.in?([ FIRST_NAME, sender&.title ])
   end
 
-  # Another name or sender, as a person has it in the form. The lock makes a webhook that starts the check wait.
+  # The lock makes a webhook that starts the check wait.
   def change_setup(attributes)
     with_lock(Change::LOCK) do
       assign_setup attributes
@@ -82,51 +74,64 @@ class Source < ApplicationRecord
     end
   end
 
-  # Another sender, or nil for whatever the first webhook says, because a person picked the wrong one. That is only for a
-  # source without an event, and the lock makes a first webhook wait. The URL stays, and so does a name that the person gave.
+  # The lock makes a first webhook wait.
   def change_sender(kind)
     with_lock do
-      next false if events.exists?
-
-      assign_setup kind:, name: given_name || Kind.find(kind)&.title || FIRST_NAME
-      save!
+      if events.exists?
+        false
+      else
+        assign_setup kind:, name: given_name || Kind.find(kind)&.title || FIRST_NAME
+        save!
+      end
     end
   end
 
-  # The check that a person picks. Without one, no secret waits either, or the next signed webhook would turn it on again.
   def change_check(kind)
     with_lock(Change::LOCK) do
-      assign_attributes(signing_secret: nil, signing_secret_made: false) if kind.blank?
+      drop_signing_secret if kind.blank?
       update!(signature_check: kind)
     end
   end
 
-  # The kind whose signature the source checks, or nil.
   def checker
     Kind.find(signature_check)
   end
 
-  # Whether the signing secret waits for the first webhook that is signed with it, which turns the check on. See
-  # Source::Intake#start_check.
   def secret_waits?
     checker.nil? && signing_secret.present?
   end
 
-  # The kind that the signing secret is for.
   def signer
     checker || (sender if secret_waits?)
   end
 
-  # Whether the sender signs with another secret than the one that waits.
   def signed_with_another?
     secret_waits? && last_from_sender&.headers&.key?(signer.signature.header) || false
   end
 
   private
-    # The check of another sender goes, because it would refuse every webhook of this one.
     def assign_setup(attributes)
       assign_attributes(attributes)
-      self.signature_check = nil if kind_changed? && signature_check != kind
+      self.signature_check = nil if check_of_another_sender?
+    end
+
+    def check_of_another_sender?
+      kind_changed? && signature_check != kind
+    end
+
+    def drop_signing_secret
+      assign_attributes(signing_secret: nil, signing_secret_made: false)
+    end
+
+    def signing_secret_is_usable
+      if checker.nil?
+        errors.add :base, "Turn on a signature check first."
+      elsif signing_secret.nil?
+        errors.add :base, "Paste the secret first."
+      else
+        flaw = checker.signature.flaw_in_secret(signing_secret)
+        errors.add :base, flaw if flaw
+      end
     end
 
     # Another sender takes along a secret that waits. Nobody misses it, so an undo need not bring it back.
@@ -143,15 +148,23 @@ class Source < ApplicationRecord
       end
     end
 
-    # Another check has another secret, and no old one. A sender whose form asks for a secret gets one before the check is on, and
-    # the check starts with that one. A person who turns the check off wants none.
     def renew_signing_secret
-      before = Kind.find(signature_check_was) || (Kind.find(kind_was) if signing_secret_was)
-      now = checker || (sender if sender&.form && kind_changed?)
-      return if now == before
+      if next_signer != signer_before
+        self.signing_secret = next_signer&.signature&.new_secret
+        self.signing_secret_made = next_signer.present?
+        retired_credentials.secrets.each(&:destroy!)
+      end
+    end
 
-      self.signing_secret_made = now.present?
-      self.signing_secret = now&.signature&.new_secret
-      retired_credentials.secrets.each(&:destroy!)
+    def signer_before
+      Kind.find(signature_check_was) || (Kind.find(kind_was) if signing_secret_was)
+    end
+
+    def next_signer
+      checker || (sender if new_sender_asks_for_a_secret?)
+    end
+
+    def new_sender_asks_for_a_secret?
+      kind_changed? && sender&.form.present?
     end
 end

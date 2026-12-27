@@ -1,5 +1,4 @@
-# A sender that got no answer in time sends the same webhook again, with the same id. postie keeps the copy as an event,
-# and sends it nowhere until a person says so.
+# A sender that got no answer in time sends the same webhook again, with the same id.
 module Event::Repeat
   extend ActiveSupport::Concern
 
@@ -19,19 +18,29 @@ module Event::Repeat
     repeat? && sent_anyway_at.nil?
   end
 
-  # Sends a repeat after all, once. Returns how many connections took it.
+  # Returns how many connections took it.
   def send_anyway
     with_lock do
-      held_back? ? deliver_later.tap { |sent| touch(:sent_anyway_at) if sent.positive? } : 0
+      if held_back?
+        sent = deliver_later
+        touch :sent_anyway_at if sent.positive?
+        sent
+      else
+        0
+      end
     end
   end
 
   private
-    # The lock makes a copy that arrives at the same moment wait, and then it finds this event.
     def find_original
-      self.class.lease_connection.execute self.class.sanitize_sql([ "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "#{source_id} #{sender_id}" ])
+      wait_for_a_copy_that_arrives_now
 
       same = source.events.where(sender_id:, created_at: SAME_WITHIN.ago..).order(:id).last
-      self.repeat_of_id = same && (same.repeat_of_id || same.id)
+      self.repeat_of_id = same.repeat_of_id || same.id if same
+    end
+
+    def wait_for_a_copy_that_arrives_now
+      sql = "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"
+      self.class.lease_connection.execute self.class.sanitize_sql([ sql, "#{source_id} #{sender_id}" ])
     end
 end
