@@ -38,7 +38,7 @@ module AttemptsHelper
 
   def pretty_json(text)
     if Webhook::Reading.new("json", text).json?
-      JSON.pretty_generate(JSON.parse(text))
+      JSON.pretty_generate(JSON.parse(text, decimal_class: JSON::Fragment))
     else
       text
     end
