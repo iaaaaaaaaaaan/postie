@@ -127,7 +127,7 @@ module SourcesHelper
 
   def time_of_check(url_check)
     format = today?(url_check.created_at) ? :second : :day_and_second
-    shown_time url_check.created_at, format, class: "note line-time"
+    shown_time url_check.created_at, format, class: "note mono line-time"
   end
 
   def earlier_check_in_words(url_check)

@@ -94,7 +94,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get source_path(@source)
 
-    assert_equal 5.downto(1).map { "push refs/heads/#{it} deploys Queued" }, css_select(".line").map { it.css("strong, .line-detail, .badge").map(&:text).join(" ") }
+    assert_equal 5.downto(1).map { "push refs/heads/#{it} deploys Queued" }, css_select(".line").map { it.css("strong, .line-words .mono, .badge").map(&:text).join(" ") }
     assert_equal @source.events.newest_first.first(5).map { event_path(it) }, css_select(".line-link").pluck("href")
     assert_select "a[href=?]", root_path(source_id: @source, anchor: "events"), "All events"
     assert_select ".facts", /Last event just now/

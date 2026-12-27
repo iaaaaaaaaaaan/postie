@@ -6,6 +6,7 @@
     gap: var(--gap-part);
     inline-size: fit-content;
     min-block-size: var(--target-min);
+    padding-block: 0;
   }
 
   .link-back {

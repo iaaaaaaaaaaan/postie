@@ -1,13 +1,5 @@
 @layer components {
   .menu {
-    & > summary {
-      list-style: none;
-
-      &::-webkit-details-marker {
-        display: none;
-      }
-    }
-
     &[open] > summary {
       background: var(--color-hover);
 

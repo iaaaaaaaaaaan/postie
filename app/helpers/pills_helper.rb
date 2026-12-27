@@ -15,17 +15,27 @@ module PillsHelper
   # as the person chose for the page.
   def pill_tag(pill, value = nil)
     shown = ShownValue.new(value)
-    look = pill.mention? ? "flow-token" : "flow-kind-#{shown.kind}"
+    tone = pill.mention? ? "tone-warning" : tone_of(shown)
 
     tag.span(
       pill_words(pill, shown),
-      class: [ "flow-pill", look ],
+      class: [ "flow-pill", tone ],
       contenteditable: "false",
       tabindex: 0,
       role: "button",
       title: pill_title(pill, shown),
       data: { part: pill.to_json }
     )
+  end
+
+  # Another one than most values have, for one that has more in it, or nothing.
+  def tone_of(shown)
+    case shown.kind
+    when :list, :object
+      "tone-warning"
+    when :missing
+      "tone-neutral"
+    end
   end
 
   # In a rule, only the name of the field.
@@ -44,7 +54,7 @@ module PillsHelper
   # A setting of a format in the menu of a pill.
   def format_field(format, index, name, label, **)
     data = format_setting(index, name)
-    small_text_field(nil, format[name], id: nil, form: "", look: "input-code", label:, data:, **)
+    small_text_field(nil, format[name], id: nil, form: "", look: "mono", label:, data:, **)
   end
 
   def format_setting(index, name)

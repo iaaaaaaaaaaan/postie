@@ -25,7 +25,7 @@
     overflow-wrap: anywhere;
   }
 
-  h1, h2, h3, h4, p, ul, dl, dd, figure, pre {
+  h1, h2, h3, h4, p, ul, ol, dl, dd, figure, pre {
     margin: 0;
   }
 
@@ -41,7 +41,7 @@
     font-weight: 600;
   }
 
-  ul {
+  ul, ol {
     padding: 0;
     list-style: none;
   }
@@ -68,7 +68,7 @@
     font-family: "Figtree", sans-serif;
   }
 
-  code, pre {
+  code, pre, .mono {
     font-family: var(--font-mono);
     font-size: var(--text-code);
     line-height: var(--line-code);
@@ -82,8 +82,25 @@
     color: var(--color-accent-text);
   }
 
+  /* Large enough to tap in a sentence, without moving the lines around it. */
+  p a {
+    padding-block: var(--space-4);
+  }
+
+  summary {
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
   turbo-cable-stream-source {
     display: none;
+  }
+
+  [hidden] {
+    display: none !important;
   }
 
   :focus-visible {

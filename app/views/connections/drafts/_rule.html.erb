@@ -15,7 +15,7 @@
     <% unless rule.unary? || rule.list? %>
       <%= small_text_field "#{name}[words]", rule.words,
             id: "#{id}-words",
-            look: "input-code flow-right",
+            look: "mono flow-right",
             list: "#{id}-seen",
             placeholder: "value",
             label: "Value" %>
@@ -26,7 +26,7 @@
     <%= text_area_tag "#{name}[words]", rule.words,
           id: "#{id}-words",
           rows: 1,
-          class: "input input-sm input-code flow-right",
+          class: "input input-sm mono flow-right",
           placeholder: "one value on each line",
           spellcheck: false,
           aria: { label: "Value" } %>

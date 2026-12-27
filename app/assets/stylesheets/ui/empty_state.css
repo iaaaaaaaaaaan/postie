@@ -21,10 +21,6 @@
       line-height: var(--line-xl);
     }
 
-    p a {
-      padding-block: var(--space-4);
-    }
-
     /* All that its page has. */
     &:has(> h1) {
       padding-block-start: var(--space-128);

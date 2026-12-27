@@ -5,9 +5,6 @@
     display: flex;
     flex-wrap: wrap;
     inline-size: fit-content;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-raised);
   }
 
   .tab {

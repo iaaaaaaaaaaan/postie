@@ -6,7 +6,7 @@
   <%= render "wire/first_mark", here: :waiting %>
   <div class="beacon-waits"><p role="status" id="first-news"><%= first_wait source %></p><%= sender_control source %></div>
   <h1 class="page-title">Send a webhook here</h1>
-  <div class="beacon-ways">
+  <div class="stack beacon-ways">
     <% if form = kind&.form %>
       <p><%= kind.setup %></p>
       <%= render "ui/code_block", title: form.url, code: url %>
@@ -31,9 +31,9 @@
 
   <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
   <%= another_event_control source %>
-  <div id="<%= dom_id source, :paste %>" class="paste"><%= render "sources/pastes/form", source: %></div>
+  <div id="<%= dom_id source, :paste %>" class="beacon-ways"><%= render "sources/pastes/form", source: %></div>
   <% unless source.checker %>
-    <div class="beacon-ways">
+    <div class="stack beacon-ways">
       <%= render "ui/code_block", title: "Or try it from a terminal", of: "the command", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
     </div>
   <% end %>

@@ -22,7 +22,6 @@ module UiHelper
     plus: "M8 3v10M3 8h10",
     refresh: "M13 8a5 5 0 1 1-1.5-3.5M13.5 2v3h-3",
     route: "M4 2.5v11M4 10c0-3 2-4.5 5-4.5h4M11 3.5l2 2-2 2",
-    search: "M11 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM10 10l3.5 3.5",
     sign_out: "M6.5 2.5H3v11h3.5M6.5 8H14M10.5 4.5 14 8l-3.5 3.5",
     sources: "M2.5 8H10M6.5 4.5 10 8l-3.5 3.5M9 2.5h4.5v11H9",
     users: "M8.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM1.5 13.5a4.5 4.5 0 0 1 9 0M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 9.4a4.5 4.5 0 0 1 2.5 4.1",
@@ -141,7 +140,7 @@ module UiHelper
 
   # The panes of one page. A person sees the one whose tab they press.
   def ui_tablist(name, **attrs, &)
-    tag.div role: "tablist", aria: { label: name }, **attrs, class: token_list("tabs", attrs[:class]), &
+    tag.div role: "tablist", aria: { label: name }, **attrs, class: token_list("surface tabs", attrs[:class]), &
   end
 
   def ui_tab(label, **attrs)

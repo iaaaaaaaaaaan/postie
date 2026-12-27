@@ -5,7 +5,7 @@
   <div class="menu-head"><strong>Add a value</strong> <span class="note">From your recent events</span></div>
   <% values.each do |value| %>
     <% address = draft_address(:rules, :update, id: number, value:) %>
-    <%= menu_row tag.span(value, class: "editor-mono"), **sends_draft(address, method: :patch) %>
+    <%= menu_row tag.span(value, class: "mono"), **sends_draft(address, method: :patch) %>
   <% end %>
   <% if values.empty? %>
     <p class="note">The list has every value that came.</p>

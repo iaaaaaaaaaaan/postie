@@ -70,7 +70,7 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#menu .menu-item[formaction*='path=body.ref']", /ref\s*main/
 
     get connection_draft_fields_path(@connection, list: "body.commits"), headers: { "Turbo-Frame" => "menu" }
-    assert_equal [ "message" ], css_select(".menu-item .editor-mono").map(&:text)
+    assert_equal [ "message" ], css_select(".menu-item .mono").map(&:text)
   end
 
   test "the menu of a pill has each format with its result" do

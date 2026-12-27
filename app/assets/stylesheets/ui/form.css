@@ -46,8 +46,9 @@
     gap: var(--gap-item);
     color: var(--color-danger-text);
 
-    &[hidden] {
-      display: none;
+    /* On the first line of the words. */
+    & > .icon {
+      block-size: var(--line-md);
     }
   }
 
@@ -97,12 +98,6 @@
   /* Wide enough to press while there is nothing in it. */
   input.input-sm {
     min-inline-size: var(--space-48);
-  }
-
-  .input-code {
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
   }
 
   .input-number,

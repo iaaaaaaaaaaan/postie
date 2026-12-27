@@ -33,6 +33,13 @@
     }
   }
 
+  /* What has no room in its line loses its end. */
+  .one-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* Words that step back behind the ones beside them. */
   .note,
   .label {
@@ -47,13 +54,8 @@
     margin-block-start: var(--space-4);
 
     .icon {
-      flex: none;
       block-size: var(--line-md);
       color: var(--tone-text);
-    }
-
-    a {
-      padding-block: var(--space-4);
     }
   }
 

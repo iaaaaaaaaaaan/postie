@@ -1,9 +1,4 @@
 @layer components {
-  .list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .list-item {
     --name: var(--line-md);
 
@@ -42,6 +37,10 @@
       --below-words: var(--space-8);
 
       scroll-margin-block: var(--space-16);
+
+      .list-body {
+        max-inline-size: var(--space-768);
+      }
     }
   }
 
@@ -88,10 +87,6 @@
     grid-column: 1 / -1;
   }
 
-  .list-body a {
-    padding-block: var(--space-4);
-  }
-
   /* Under the words, from the start of the line, and the button that matters most comes first. */
   .list-actions {
     display: flex;
@@ -115,10 +110,6 @@
     .menu {
       margin-inline-end: calc((var(--control-md) - var(--space-16)) / -2 - 2px);
     }
-  }
-
-  .list-item:has(.list-title > :is(h2, h3)) .list-body {
-    max-inline-size: var(--space-768);
   }
 
   /* In a row that is news of its own, and in one with buttons and dots, the buttons have one order at every width. */

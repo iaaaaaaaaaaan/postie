@@ -158,11 +158,6 @@
     --lifted: var(--color-raised);
 
     position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin: 0;
-    padding: 0;
-    list-style: none;
 
     &::before {
       position: absolute;
@@ -211,12 +206,6 @@
   }
 
   /* To choose one: its box stands before the time, and the rest of the line still opens it. */
-  .choice {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-group);
-  }
-
   .choice-bar {
     position: sticky;
     z-index: 5;
@@ -268,12 +257,6 @@
     cursor: pointer;
   }
 
-  .line-time {
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
-  }
-
   /* On the first line of the words, which can be more than one. */
   .line-bead {
     display: grid;
@@ -292,12 +275,6 @@
     align-items: baseline;
     gap: 0 var(--gap-group);
     min-inline-size: 0;
-  }
-
-  .line-detail {
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
   }
 
   /* In a box, on the page of their source, which needs no name there. */
@@ -490,25 +467,9 @@
   }
 
   .beacon-ways {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-group);
     inline-size: 100%;
     color: var(--color-text);
     text-align: start;
-  }
-
-  /* A body or a command, for a first event without a sender. */
-  .paste {
-    inline-size: 100%;
-    color: var(--color-text);
-    text-align: start;
-
-    textarea {
-      font-family: var(--font-mono);
-      font-size: var(--text-code);
-      line-height: var(--line-code);
-    }
   }
 
   /* An event, a line and its destination. Before the two are connected, only the event is there, in the middle. */

@@ -4,7 +4,7 @@
   <div class="menu-head" data-tells-again>
     <strong>Add a case</strong> <span class="note">From your recent events</span>
   </div>
-  <%= tag.div class: "editor-menu-field",
+  <%= tag.div class: "actions",
         data: { controller: "lookup", lookup_url_value: draft_address(:cases, :new, route:, event_id: event) } do %>
     <label for="case-field">Values of</label>
     <%= small_select "path", grouped_options_for_select(@case_fields.groups, @path, prompt: "Pick a field…"),
@@ -14,7 +14,7 @@
   <% end %>
   <% @values.each do |value| %>
     <% taken = @taken.include?(value) %>
-    <% name = tag.span(Event::Fields.short(@path), class: "editor-mono") %>
+    <% name = tag.span(Event::Fields.short(@path), class: "mono") %>
     <% words = tag.span(safe_join([ name, " is ", tag.strong(value.presence || '""') ])) %>
     <% added = tag.span("added", class: "note") if taken %>
     <%= menu_choice words, added, disabled: taken, **address.(path: @path, value:) %>

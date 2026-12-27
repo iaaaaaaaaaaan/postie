@@ -53,7 +53,7 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector ".field-error", exact_text: "This is not a Slack ID. It starts with U, W or S, like U04MINAPRK."
     fill_in "Slack ID", with: " S0614TZR7 "
     send_keys :enter
-    assert_selector ".flow-token", exact_text: "@S0614TZR7"
+    assert_selector ".flow-pill", exact_text: "@S0614TZR7"
     send_keys "and "
     mention "U04MINAPRK"
     assert_equal [ "@S0614TZR7", "@U04MINAPRK" ], all(".output-mention", count: 2).map(&:text)
@@ -61,7 +61,7 @@ class ChatsTest < ApplicationSystemTestCase
 
     select "eng", from: "Destination"
     assert_text "Discord has no @S0614TZR7 and no @U04MINAPRK, so the message goes without. Choose the destination from before, and it is there again."
-    assert_no_selector ".flow-token"
+    assert_no_selector ".flow-pill", text: "@"
     assert_selector "[popover][aria-label='Insert a mention']", count: 1, visible: :all
     mention "80351110224678912"
     assert_selector ".output-payload", text: "<@80351110224678912>"

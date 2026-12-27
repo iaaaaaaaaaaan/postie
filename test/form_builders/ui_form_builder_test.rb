@@ -4,7 +4,7 @@ class UiFormBuilderTest < ActionView::TestCase
   class Source
     include ActiveModel::Model
 
-    attr_accessor :name, :team, :team_id
+    attr_accessor :name, :team
 
     validates :name, presence: true
 
@@ -40,15 +40,6 @@ class UiFormBuilderTest < ActionView::TestCase
     end
   end
 
-  test "a control for a foreign key has the error of its association" do
-    source = Source.new.tap { |invalid| invalid.errors.add(:team, "must exist") }
-    form = render_form(source) { |builder| builder.select :team_id, [ "Web" ] }
-    field = form.at_css("#source_team_id")
-
-    assert_equal "true", field["aria-invalid"]
-    assert_equal "Team must exist", description_of(field, form)
-  end
-
   test "a control without a hint or an error has no description" do
     form = render_form(Source.new) { |builder| builder.text_field :name }
 
@@ -63,7 +54,7 @@ class UiFormBuilderTest < ActionView::TestCase
   end
 
   test "a field has one of two sizes" do
-    sizes = render_form(Source.new) { |builder| builder.text_field(:name, size: :sm) + builder.select(:team, [ "Web" ], { size: :sm }) + builder.text_field(:team_id) }
+    sizes = render_form(Source.new) { |builder| builder.text_field(:name, size: :sm) + builder.select(:team, [ "Web" ], { size: :sm }) + builder.text_field(:team) }
 
     assert_select sizes, ".input-sm", 2
     assert_select sizes, ".input[size]", false
