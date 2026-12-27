@@ -6,7 +6,7 @@
 <%= render "ui/panel" do %>
   <ul class="list">
     <%= render "ui/list_item", id: dom_id(source, :events), title: tag.h2("Latest events"),
-          data: { live_target: "row" }, status: (ui_status(:not_connected) if nowhere),
+          status: (ui_status(:not_connected) if nowhere),
           body: (no_events_in_words(source) if events.none?),
           actions: (safe_join([ connect, see_all ].compact) if events.any?) do %>
       <%= render "wire/lines", lines: events, at_source: true, ends: !nowhere if events.any? %>

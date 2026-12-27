@@ -171,6 +171,9 @@
       border-inline-start: 2px solid var(--color-border);
       translate: -50%;
       content: "";
+
+      /* Or a browser holds this line in its place, and not the event that a person reads. */
+      overflow-anchor: none;
     }
   }
 

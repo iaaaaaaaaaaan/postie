@@ -66,15 +66,6 @@ class Wire
     end
   end
 
-  # The wire of an open page that someone reads still ends with the event that it ended with. It grows with each new one
-  # up to LONGEST, and then leaves out the newest. What arrives after the count is for the next time, because it would
-  # push out the last one.
-  def down_to(last)
-    ids = events.where(id: last..).order(:id).limit(LONGEST + 1).ids
-
-    Wire.new(source:, cause:, find:, range:, attention: attention?, before: ids[LONGEST] || before, limit: [ ids.size, limit ].max, newest: ids.last)
-  end
-
   def with(**changes)
     { source_id: source&.id, cause_id: cause&.id, find:, range:, attention: (1 if attention?), choose: (1 if choosing?), before:, limit: (limit if limit > PAGE), **changes }.compact
   end

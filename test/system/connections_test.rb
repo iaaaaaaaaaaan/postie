@@ -403,7 +403,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       find("button[aria-label='Resume and send 2, github to deploys']").click
       assert_selector "a:focus", text: "github to deploys"
-      read_again
+      refresh_page
       assert_equal rows, all(".list-item").map { it.rect.y }, "a row that was left moves the ones below it"
     end
   end
@@ -446,7 +446,7 @@ class ConnectionsTest < ApplicationSystemTestCase
         click_on "Pause"
         click_on "Save"
         assert_text "Updated github to deploys.", wait: CATCH_UP
-        read_again
+        refresh_page
         assert_equal place == "first", connection.reload.paused?, "the next page does not wait for the pause"
       end
     end
@@ -463,6 +463,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     find("button[aria-label='Resume, github to deploys']").click
     assert_selector ".shell-place", text: "1 of 2 paused", wait: CATCH_UP
+    find("h1").hover
     github.reload.pause
     assert_selector ".badge", text: "Paused", count: 2, wait: CATCH_UP
     assert_selector "a:focus", text: "github to deploys"
@@ -476,104 +477,26 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_no_text "shop to deploys", wait: CATCH_UP
   end
 
-  test "the page of a connection follows what others and its destination do, and leaves alone what a user works on" do
+  test "a user sees why the page of a connection cannot save their flow" do
     record_events
     connection = connect_github(sending("Saved"))
     sign_in_as users(:one)
     visit edit_connection_path(connection)
-    find(".flow-gap").send_keys(" not yet", :left, :left, :left)
-    assert_selector ".output-message-body", text: "Saved not yet"
-    focused = page.active_element
-
-    panes = -> { find(".editor-panes").rect.y }
-    before = panes.call
-    connection.pause
-    assert_selector ".page-header", text: /Paused.*Resume/m, wait: CATCH_UP
-    assert_selector ".shell-place", text: "1 of 1 paused"
-    send_keys "ever "
-    assert_selector ".output-message-body", text: "Saved not ever yet"
-    assert_equal focused, page.active_element
-
-    page.execute_script "document.querySelector('.editor').dataset.pane = 'output'"
-    connection.resume
-    assert_button "Pause", wait: CATCH_UP
-    assert_no_selector ".page-header .badge"
-    go_down connection
-    assert_selector ".page-header .badge[title^='deploys down since']", text: "Retrying", wait: CATCH_UP
-    assert_equal before, panes.call, "news of the connection moves what a person works on"
-    assert_selector ".editor[data-pane=output]"
-    assert_selector ".output-message-body", text: "Saved not ever yet"
-
-    refresh
-    assert_selector ".page-header-words", text: "deploys down since"
-    before = panes.call
-    Delivery.delete_all
-    connection.destination.update!(health: "up")
-    connection.touch
-    assert_no_selector ".page-header .badge", wait: CATCH_UP
-    assert_no_selector ".page-header-words"
-    assert_equal before, panes.call, "news of the connection moves what a person works on"
-  end
-
-  test "a user keeps what they typed when someone else deletes the connection" do
-    record_events
-    connection = connect_github(sending("Saved"))
-    sign_in_as users(:one)
-    visit edit_connection_path(connection)
-    read_again
-    find(".flow-gap").send_keys(" not yet")
-    page.execute_script "window.answers = []; document.addEventListener('turbo:before-fetch-response', (event) => answers.push(event.detail.fetchResponse.response.url))"
-
-    connection.destroy!
-
-    # The page goes on to ask, for all that it knows is that this answer was not its own.
-    Timeout.timeout(2 * CATCH_UP) { sleep 0.1 until page.evaluate_script("answers").many? { it.include?(changes_path) } }
-    assert_current_path edit_connection_path(connection)
-    assert_selector ".output-message-body", text: "Saved not yet"
-  end
-
-  test "a user sees why the page of a connection cannot save their flow, also after it reads itself again" do
-    record_events
-    connection = connect_github(sending("Saved"))
-    sign_in_as users(:one)
-    visit edit_connection_path(connection)
-    read_again
 
     page.execute_script "document.querySelector('#connection_transform').value = '{}'"
     click_on "Save"
     assert_text "postie cannot save this flow"
     assert_events
-
-    read_again
-    assert_text "postie cannot save this flow"
   end
 
-  test "a user sees why postie refuses their flow, also when the page reads itself again while the answer is on its way" do
-    record_events
-    connection = connect_github(sending("Saved"))
-    sign_in_as users(:one)
-    visit edit_connection_path(connection)
-    read_again
-    page.execute_script "document.querySelector('#connection_transform').value = '{}'"
-    cdp "Network.enable"
-    cdp "Network.emulateNetworkConditions", offline: false, latency: 0, downloadThroughput: 8.kilobytes, uploadThroughput: -1
-
-    click_on "Save"
-    Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: sending("Meanwhile"))
-
-    assert_text "postie cannot save this flow", wait: 30 # the answer takes several seconds to arrive
-  ensure
-    cdp "Network.disable"
-  end
-
-  test "a notice stays when its page reads itself again" do
+  test "a notice stays when its page refreshes" do
     connection = connect_github(sending("Hello"))
     sign_in_as users(:one)
     visit edit_connection_path(connection)
     click_on "Save"
     assert_text "Updated github to deploys."
 
-    read_again
+    refresh_page
 
     assert_text "Updated github to deploys."
     click_on "Destinations"
@@ -899,6 +822,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     sign_in_as users(:one)
 
     visit edit_connection_path(connection, event_id: push.id)
+    assert_events
     click_on "Add a step here", match: :first
     click_on "Only continue if"
     click_on "+ Rule"

@@ -69,104 +69,82 @@ class WirePageTest < ApplicationSystemTestCase
     assert page.evaluate_script("window.firstDocument")
   end
 
-  test "a page that lost its stream catches up when it has it again, and so does one whose element moved" do
+  test "a page shows what nobody told it of, and follows a wire that never rests" do
+    sign_in_as users(:one)
+    arrives "told"
+    Event.insert!({ source_id: @github.id, headers: {}, body: '"untold"' })
+    assert_selector ".line", text: "untold", wait: CATCH_UP
+
+    signals = Thread.new do
+      loop do
+        OpenPages.refresh(:wire)
+        sleep 0.05
+      end
+    end
+    arrives "in between"
+  ensure
+    signals&.kill
+  end
+
+  test "what a person chose goes through when the page is about to refresh" do
     sign_in_as users(:one)
     visit root_path
-    read_again
-
-    Event.insert!({ source_id: @github.id, headers: {}, body: '"missed"' })
-    assert_no_selector ".line", text: "missed"
-    read_again
-    assert_selector ".line", text: "missed"
-    assert_selector "turbo-cable-stream-source[connected]", visible: :all
+    slow_down 2500
 
     page.execute_script <<~JS
-      const wire = document.querySelector(".wire")
-      document.querySelector("turbo-cable-stream-source").setAttribute("connected", "")
-      setTimeout(() => wire.parentElement.append(wire))
+      const range = document.querySelector("[aria-label='How far back']")
+      Turbo.renderStreamMessage('<turbo-stream action="refresh" method="morph" scroll="preserve"></turbo-stream>')
+      range.value = "hour"
+      range.dispatchEvent(new Event("change", { bubbles: true }))
     JS
-    arrives "after"
-  end
-
-  test "a page that is slow to load still follows a wire that never rests, and is asked for less often" do
-    sign_in_as users(:one)
-    visit root_path
-    slow_down 300
-    page.execute_script <<~JS
-      window.reads = []
-      document.addEventListener("turbo:visit", () => reads.push({ asked: performance.now() }))
-      document.addEventListener("turbo:load", () => {
-        reads.at(-1).came = performance.now()
-        document.title = `Read ${reads.length}`
-      })
-      setInterval(() => Turbo.renderStreamMessage('<turbo-stream action="refresh"></turbo-stream>'), 200)
-    JS
-    assert_title "Read 4", wait: 2 * CATCH_UP
-
-    reads = page.evaluate_script("reads")
-    *before, after = reads.pluck("asked").each_cons(2).map { |asked, again| (again - asked).ceil }
-    assert_operator before.min, :>=, 1000
-    longest = 5 * reads.first(2).map { it["came"] - it["asked"] }.min + 2500 # A busy computer can stop for 2 s.
-    assert_includes (5 * 300)..longest, after, "five times as long as the page took to load"
-  end
-
-  test "the page holds no news back because it was slow to load once" do
-    sign_in_as users(:one)
-    visit root_path
-    arrives "before"
-
-    slow_down 2500
-    arrives "slowly"
-    slow_down 0
-    arrives "after"
-  end
-
-  test "the page does not read itself again while a person leaves it, and is busy only then" do
-    sign_in_as users(:one)
-    visit root_path
-    page.execute_script "document.addEventListener('turbo:visit', () => setTimeout(() => document.title = `Busy: ${document.documentElement.ariaBusy}`))"
-    slow_down 2500
-
-    receive_event(@github)
-    assert_title "Busy: null", wait: CATCH_UP
-    click_on "Users"
-    assert_title "Busy: true"
-    receive_event(@github)
-
-    assert_selector "h1", text: "Users", wait: 10
-  end
-
-  test "the page does not read itself again while what a person chose is on its way" do
-    sign_in_as users(:one)
-    visit root_path
-    receive_event(@github)
-    assert_selector ".line", count: 2, wait: CATCH_UP
-    slow_down 2500
-
-    find("[aria-label='How far back']").select "Last hour"
-    page.execute_script "Turbo.session.pageBecameInteractive()" # as Turbo does once the last font of the first page is here
-    receive_event(@github)
 
     assert_filters range: "hour"
   end
 
-  test "the page goes on after a form that did not arrive, with the news that it was about to show" do
+  test "a page that nobody looks at rests, and catches up when somebody does" do
     sign_in_as users(:one)
     visit root_path
-    read_again
+    arrives "before"
+
+    show_page false
+    assert_rests { receive_event(@github, body: '{"note":"meanwhile"}') }
+    show_page true
+
+    assert_selector ".line", text: "meanwhile", wait: 2
+  end
+
+  test "in Safari before 27, the wire rests while a person reads further down, and catches up at the top" do
+    fill_wire
+    sign_in_as users(:one)
     page.execute_script <<~JS
-      document.addEventListener("turbo:visit", () => document.title = "On its way")
-      document.addEventListener("turbo:submit-end", () => window.over = true)
+      CSS.supports = () => false
+      document.querySelector(".line:nth-child(10)").scrollIntoView()
     JS
-    slow_down 2500
-    cdp "Network.setBlockedURLs", urls: [ "*range=hour*" ]
 
-    receive_event(@github, body: '{"note":"after"}')
-    assert_title "On its way", wait: CATCH_UP
-    find("[aria-label='How far back']").select "Last hour"
+    assert_rests { receive_event(@github, body: '{"note":"meanwhile"}') }
+    page.execute_script "scrollTo(0, 0)"
 
-    assert_selector ".line", text: "after", wait: CATCH_UP
-    assert page.evaluate_script("over")
+    assert_selector ".line", text: "meanwhile", wait: CATCH_UP
+  end
+
+  test "a search has all that a person typed, also while the answer to its first letters comes" do
+    receive_event(@github, body: '{"note":"beat 1"}')
+    receive_event(@github, body: '{"note":"beat 2"}')
+    sign_in_as users(:one)
+    has_typed = Queue.new
+    answer_late = ->(payload) { has_typed.pop if payload[:request].params[:find] == "beat" }
+
+    as_starts "process_action.action_controller", answer_late do
+      find_field("Find in events").send_keys "beat"
+      assert_selector ".wire-filters[aria-busy]"
+      find_field("Find in events").send_keys " 2"
+      has_typed.close
+
+      assert_selector ".line", count: 1, text: "beat 2"
+      assert_filters find: "beat 2"
+    end
+  ensure
+    has_typed&.close
   end
 
   { "before the first one leaves" => false, "while the first one is on its way" => true }.each do |moment, on_its_way|
@@ -192,101 +170,80 @@ class WirePageTest < ApplicationSystemTestCase
     end
   end
 
-  test "a line stays where a person reads it or has the keyboard, while one above it grows and shrinks and more events arrive than a page has" do
-    eng = connect(@github, "eng")
-    fill_wire 20
-    above = receive_event(@github, { eng => :queued })
-    fill_wire 20
-    emulate(scheme: "light", width: 320, touch: true)
+  test "a line stays where a person reads it while events come in above" do
+    fill_wire
     sign_in_as users(:one)
-    page.driver.browser.action.move_to_location(0, 0).perform # beside the lines
-    page.execute_script "document.getElementById(arguments[0]).scrollIntoView(); scrollBy(0, 20)", "line_event_#{above.id}"
+    page.execute_script "document.querySelector('.line:nth-child(10)').scrollIntoView()"
 
-    assert_stays line_at(0) do
-      above.deliveries.sole.update!(status: :failed, last_error: "The request to the endpoint failed. #{LONG_NAME}")
-      assert_selector ".line-end", text: "Failed", wait: CATCH_UP
+    assert_stays line_at(100) do
+      2.times { |number| arrives "above #{number}" }
     end
-    page.execute_script "scrollBy(0, -200)"
-    page.execute_script "document.getElementById(arguments[0]).querySelector('a').focus({ preventScroll: true })", line = line_at(500)
-    rest_mouse
-
-    assert_stays line do
-      above.deliveries.sole.update!(status: :delivered, last_error: nil)
-      assert_selector ".line-end", text: "Delivered", wait: CATCH_UP
-      fill_wire Wire::LONGEST
-      receive_event(@github)
-      assert_selector ".line", count: Wire::LONGEST, wait: CATCH_UP
-    end
-    assert_link "Back to the newest"
   end
 
-  test "a line stays under the mouse of a person at the top, and opens, while what is above it goes and comes, and after postie settled it" do
-    eng = connect(@github, "eng")
-    receive_event(@github, { eng => :delivered }, at: 1.day.ago) # past the first message, whose guide would speak for the row
-    event, *, failed = [ :retrying, :retrying, :failed ].map { receive_event(@github, { eng => it }) }
-    sign_in_as users(:one)
-    visit root_path(attention: 1)
-    assert_selector ".list-item", text: "1 failed"
-    point_at line = "line_event_#{event.id}"
-
-    assert_stays line do
-      failed.deliveries.sole.update!(status: :delivered)
-      assert_no_selector ".list-item", text: "1 failed", wait: CATCH_UP
-      event.deliveries.sole.update!(status: :delivered)
-      2.times { |index| arrives "push #{index}", { eng => :retrying } }
-    end
-    page.driver.browser.action.click.perform
-
-    assert_current_path event_path(event)
-  end
-
-  test "a row of what needs a person stays under their mouse, also one that rests, and says there what became of it" do
-    eng, deploys, ops = %w[ eng deploys ops ].map { connect(@github, it) }
+  test "a button stays under the mouse that is on it, and the page catches up once the mouse is elsewhere" do
+    eng, ops = connect(@github, "eng"), connect(@github, "ops")
     receive_event(@github, { eng => :delivered }) # past the first message, whose guide would speak for the row
-    waiting = receive_event(@github, { eng => :retrying })
-    receive_event(@github, { ops => :queued }).then { ops.pause }
+    failed = receive_event(@github, { eng => :failed }).deliveries.sole
+    ops.pause
     sign_in_as users(:one)
-    row = "wire_connection_#{eng.id}"
-    page.driver.browser.action.move_to(find("##{row} .button").native).perform
-    rest_mouse
+    find_button("Resume").hover
 
     assert_stays "wire_connection_#{ops.id}" do
-      waiting.deliveries.sole.update!(status: :delivered)
-      assert_selector "##{row}", text: /Healthy\s+Events go out as they come\./, wait: CATCH_UP
+      failed.cause.dismiss(by: users(:two), failed_until: Time.current)
+      refresh_page
+      assert_selector "#cause_#{failed.cause_id}"
     end
 
-    page.driver.browser.action.move_by(1, 1).perform
-    failure = assert_stays row do
-      receive_event(@github, { deploys => :failed }).deliveries.sole.tap { assert_selector ".list-item", text: "1 failed", wait: CATCH_UP }
-    end
+    find(".shell-place[aria-current=page]").hover
+    assert_no_selector "#cause_#{failed.cause_id}", wait: CATCH_UP
+  end
 
-    page.driver.browser.action.move_to(find_link("Edit deploys").native).perform
-    read_again
-    assert_no_selector "##{row}"
-    page.execute_script "scrollTo(0, 0)"
-    page.driver.browser.action.move_to(find_link("Edit deploys").native).perform
-    assert_stays "wire_connection_#{ops.id}" do
-      failure.reload.cause.dismiss(by: users(:two), failed_until: Time.current)
-      assert_selector ".list-item", text: /deploys\s+Marked as not needed\./, wait: CATCH_UP
-    end
+  test "a double click on a button that goes with its row presses nothing in the next one" do
+    connections = %w[ eng ops ].map { |name| connect(@github, name) }
+    connections.each { |connection| lose connection, "body.number" }
+    receive_event(@github, { connections.first => :delivered }) # past the first message
+    sign_in_as users(:one)
+    button = find("#lost_fields_connection_#{connections.first.id}").find_button("Got it")
+    x, y = button.evaluate_script("(({ x, y, width, height }) => [ x + width / 2, y + height / 2 ])(this.getBoundingClientRect())")
+
+    press_at(x, y, count: 1)
+    assert_no_selector "#lost_fields_connection_#{connections.first.id}"
+    press_at(x, y, count: 2)
+
+    refresh_page
+    assert_selector "#lost_fields_connection_#{connections.second.id}"
+    assert_equal [ connections.second ], LostField.open.map(&:connection)
+  end
+
+  test "what came of a press shows while the mouse rests on the button" do
+    connection = connect(@github)
+    sign_in_as users(:one)
+    visit source_path(@github)
+
+    click_on "Send a sample"
+    assert_text "Sent a sample."
+    Delivery.find_by!(connection:).update!(status: :delivered, delivered_at: Time.current)
+
+    assert_selector ".line-end", text: "Delivered", wait: CATCH_UP
   end
 
   test "a person goes back from an event to the place on the wire that they left" do
     fill_wire 70
     sign_in_as users(:one)
-    page.execute_script "document.querySelector('.line:last-child').scrollIntoView({ block: 'center' })"
-    line = line_at(400)
+    click_on "Show older events"
+    assert_selector ".line", count: 71
+    page.execute_script "document.querySelector('.line:nth-child(60)').scrollIntoView()"
+    line = line_at(100)
+    refresh_page
 
-    assert_stays line do
-      fill_wire 5
-      click_on "Show older events"
-      assert_selector ".line", count: 76
-      read_again
-      find("##{line} .line-link").click
-      assert_link "Back to the wire"
-      receive_event(@github, body: '{"note":"meanwhile"}')
-      click_on "Back to the wire"
-      assert_selector ".line", text: "meanwhile", wait: CATCH_UP
+    [ -> { page.go_back }, -> { click_on "Back to the wire" } ].each do |go_back|
+      assert_stays line do
+        find("##{line} .line-link").click
+        assert_link "Back to the wire"
+        refresh_page
+        go_back.call
+        assert_selector ".line", count: 71
+      end
     end
 
     visit users_path
@@ -295,42 +252,21 @@ class WirePageTest < ApplicationSystemTestCase
     assert_selector ".line"
   end
 
-  test "a person whose session ended while they read further down comes back to a wire that begins with the newest event" do
-    fill_wire 20
+  test "an open page stays as it is while postie restarts, and catches up afterwards" do
     sign_in_as users(:one)
-    page.execute_script "document.querySelector('.line:last-child').scrollIntoView()"
-    Session.delete_all
-    fill_wire Wire::LONGEST
-    newest = receive_event(@github)
-    assert_current_path new_session_path, wait: CATCH_UP
+    visit root_path
+    out_of_order = ->(payload) { raise ActionController::NotImplemented if payload[:controller] == "WireController" }
 
-    fill_in "Email address", with: "one@example.com"
-    fill_in "Password", with: "password"
-    click_on "Sign in"
+    as_starts("process_action.action_controller", out_of_order) { refresh_page }
+    assert_selector ".line"
 
-    assert_selector "#line_event_#{newest.id}:first-child"
-    assert_current_path root_path
-  end
+    cdp "Network.enable"
+    cdp "Network.setBlockedURLs", urls: [ page.current_url ]
+    refresh_page
+    assert_selector ".line"
 
-  test "a person at the top sees each event come in, also with a mouse that rests" do
-    fill_wire
-    sign_in_as users(:one)
-    page.execute_script "addEventListener('pointermove', (event) => window.lastMove = event)"
-    point_at line_at(500)
-    arrives "while the mouse points"
-    assert_operator page.evaluate_script("scrollY"), :>, 0
-
-    page.driver.browser.action.move_to(find(".wire-find").native).perform
-    drifted = page.evaluate_script("scrollY")
-    arrives "on the way to the filters"
-    assert_equal drifted, page.evaluate_script("scrollY")
-
-    rest_mouse
-    # In Safari, a mouse that rests also moves when the page scrolls under it.
-    page.execute_script "document.querySelector('.wire').dispatchEvent(new PointerEvent('pointermove', window.lastMove))"
-    arrives "while the mouse rests"
-    assert_equal 0, page.evaluate_script("scrollY")
-    assert_selector ".line", count: 50
+    cdp "Network.setBlockedURLs", urls: []
+    arrives "afterwards"
   end
 
   test "the count of failed deliveries leads the eye and the keyboard to the first row that says what to do, and Back to where a person was" do
@@ -343,7 +279,7 @@ class WirePageTest < ApplicationSystemTestCase
 
     find(".shell-alarm").send_keys :enter
     assert_selector "#needs:focus", visible: :all
-    read_again
+    refresh_page
 
     assert_equal [ 0, "needs" ], [ page.evaluate_script("scrollY"), page.active_element[:id] ]
     page.send_keys :tab
@@ -431,20 +367,32 @@ class WirePageTest < ApplicationSystemTestCase
       page.evaluate_script("[...document.querySelectorAll('.line')].find((line) => line.getBoundingClientRect().top > arguments[0]).id", height)
     end
 
-    def point_at(line)
-      page.driver.browser.action.move_to(find("##{line} .line-link").native).perform
-    end
-
-    # As if it did not move for a minute, and nobody pressed a key.
-    def rest_mouse
-      page.execute_script "const now = performance.now(); performance.now = () => now + 60_000"
-    end
-
     def assert_stays(line)
       top = -> { page.evaluate_script("document.getElementById(arguments[0]).getBoundingClientRect().top", line) }
       before = top.call
 
       yield.tap { assert_in_delta before, top.call, 1 }
+    end
+
+    def show_page(visible)
+      page.execute_script <<~JS, !visible
+        Object.defineProperty(document, "hidden", { value: arguments[0], configurable: true })
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+      JS
+    end
+
+    # Longer than a signal takes.
+    def assert_rests
+      lines = page.evaluate_script("document.querySelector('.lines').textContent")
+      yield
+      sleep 2
+      assert_equal lines, page.evaluate_script("document.querySelector('.lines').textContent")
+    end
+
+    def press_at(x, y, count:)
+      %w[ mousePressed mouseReleased ].each do |type|
+        cdp "Input.dispatchMouseEvent", type:, x:, y:, button: "left", clickCount: count
+      end
     end
 
     def slow_down(milliseconds)

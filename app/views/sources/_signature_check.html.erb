@@ -1,6 +1,5 @@
 <%# locals: (source:) -%>
 <%= render "ui/list_item", id: dom_id(source, :signature_check), title: tag.h2("Signature check"),
-      data: WireHelper::STEADY_ROW,
       status: ui_status(source.checker ? :on : :off), body: signature_check_in_words(source) do %>
   <%= render "ui/disclosure", title: "Change", id: dom_id(source, :change_signature_check), button: true do %>
     <div class="stack">

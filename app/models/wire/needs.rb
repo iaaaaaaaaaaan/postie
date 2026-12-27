@@ -12,22 +12,13 @@ class Wire::Needs
     @staying = []
   end
 
-  # Those that the block chooses have a row, however many come before them. Returns them.
+  # Those that the block chooses have a row, however many come before them.
   def keep(&)
-    all.select(&).tap { @staying |= it }
-  end
-
-  # Gives the row of a person who is in it, once it needs nobody, the place that it had.
-  def put(over, at:)
-    @over, @at = over, at
+    @staying = all.select(&)
   end
 
   def rows
-    @rows ||= begin
-      room = ROWS - @staying.size - (@over ? 1 : 0)
-      rows = all & [ *(all - @staying).first([ room, 0 ].max), *@staying ]
-      @over ? rows.insert(@at.clamp(0, rows.size), @over) : rows
-    end
+    @rows ||= all & [ *(all - @staying).first(ROWS - @staying.size), *@staying ]
   end
 
   # The others that need somebody, without what only answers.

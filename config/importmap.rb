@@ -1,6 +1,7 @@
 # Pin npm packages by running ./bin/importmap
 
 pin "application"
+pin "refresh"
 pin "second_press"
 pin "time_zone"
 pin "under_way"

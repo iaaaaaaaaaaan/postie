@@ -83,7 +83,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     get source_path(@source)
 
     assert_select "h1", "github"
-    assert_select "[data-controller=live] .line", 1, "The page follows what comes in."
+    assert_select "turbo-cable-stream-source[channel=LiveChannel] ~ * .line", 1, "The page follows what comes in."
     assert_equal [ [ "Webhook URL", "http://postie.test:8080/hooks/#{@source.token}", "Copy the webhook URL" ] ], values
   end
 

@@ -53,7 +53,7 @@
 
     <% if !@wire.choosing? && older = @wire.older %>
       <div class="actions">
-        <%= ui_button "Show older events", href: root_path(**older, anchor: "events"), data: ({ turbo_action: "replace", live_target: "older" } if older[:before] == @wire.before) %>
+        <%= ui_button "Show older events", href: root_path(**older, anchor: "events"), data: ({ turbo_action: "replace" } if older[:before] == @wire.before) %>
       </div>
     <% end %>
   <% end %>

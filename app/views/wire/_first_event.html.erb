@@ -5,7 +5,7 @@
   <%= render "wire/first_steps", done: 1 %>
   <%= render "wire/first_mark", here: :waiting %>
   <div class="beacon-waits"><p role="status" id="first-news"><%= first_wait source %></p><%= sender_control source %></div>
-  <h1 class="page-title" tabindex="-1" data-live-target="landing">Send a webhook here</h1>
+  <h1 class="page-title">Send a webhook here</h1>
   <div class="beacon-ways">
     <% if form = kind&.form %>
       <p><%= kind.setup %></p>

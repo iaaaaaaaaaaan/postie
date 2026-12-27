@@ -314,7 +314,6 @@ Style/EndlessMethod:
     - 'app/models/transform.rb'
     - 'app/models/user.rb'
     - 'app/models/wire/health.rb'
-    - 'app/models/wire/over.rb'
     - 'app/models/wire/problem.rb'
     - 'app/models/wire/recovery.rb'
     - 'app/models/wire/refusal.rb'

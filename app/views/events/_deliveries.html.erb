@@ -21,8 +21,7 @@
              decision = render("events/decision", delivery:, press:)
            end %>
         <%= render "ui/list_item", id: dom_id(delivery), title: delivery.place.name,
-              status: ui_status(delivery_status(delivery)), body: delivery_story(delivery), actions: decision,
-              data: WireHelper::STEADY_ROW do %>
+              status: ui_status(delivery_status(delivery)), body: delivery_story(delivery), actions: decision do %>
           <% tries_by_answer(delivery).each do |attempts| %>
             <%= render "events/tries", attempts:, delivery:, event: %>
           <% end %>

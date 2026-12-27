@@ -8,7 +8,6 @@
        variant: next_step == :let_in ? :primary : :secondary)
    end %>
 <%= render "ui/list_item", id: dom_id(source, :refused_requests), title: tag.h2("Refused requests"),
-      data: WireHelper::STEADY_ROW,
       body: [ refused_requests_in_words(refusal), forged ].compact,
       note: (why_none_comes_in(refusal) if passing.zero?),
       actions: safe_join([ see_refused_requests(source, refusal), let_in ].compact) do %>

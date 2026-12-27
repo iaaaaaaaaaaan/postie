@@ -54,6 +54,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the editor does not refresh, so it keeps what a person writes there" do
+    get edit_connection_path(@connection)
+
+    assert_select "turbo-cable-stream-source", 0
+  end
+
   test "the page of a connection has its name, and says how it is only when something is wrong" do
     get edit_connection_path(@connection)
     assert_select "title", "github to deploys · Postie"

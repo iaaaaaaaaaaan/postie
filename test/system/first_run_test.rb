@@ -54,7 +54,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     end
   end
 
-  test "the next step of a first run shows from its top, with the keyboard, to a person who was further down in the step before" do
+  test "the next step of a first run shows from its top to a person who was further down in the step before" do
     source = Source.create!(name: "Shop orders", kind: "github")
     cdp "Emulation.setDeviceMetricsOverride", width: 390, height: 664, deviceScaleFactor: 1, mobile: true
     sign_in_as users(:one)
@@ -63,8 +63,8 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
     source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
 
-    assert_selector "h1", text: "Where should it go?", wait: 10
-    assert_equal [ 0, "Where should it go?" ], page.evaluate_script("[ scrollY, document.activeElement.textContent ]")
+    assert_selector "h1", text: "Where should it go?"
+    assert_equal 0, page.evaluate_script("scrollY")
   end
 
   test "a person who reads what went wrong with a first message, or types in the search below, stays there while webhooks come in" do
@@ -87,6 +87,20 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     delivery.update!(status: :delivered, delivered_at: Time.current)
     assert_selector "h1", text: "deploys has your first message", wait: 10
     assert_equal place, page.evaluate_script("scrollY")
+  end
+
+  test "a person who reads the wire below a first run stays there when its next step comes" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    30.times { receive_event(source) }
+    cdp "Emulation.setDeviceMetricsOverride", width: 1280, height: 640, deviceScaleFactor: 1, mobile: false
+    sign_in_as users(:one)
+    assert_selector "h1", text: "Where should it go?"
+    page.execute_script "document.querySelector('.line:nth-child(15)').scrollIntoView()"
+
+    connect(source)
+
+    assert_selector "h1", text: "Send the first message"
+    assert_operator page.evaluate_script("scrollY"), :>, 0
   end
 
   test "a person who picked the wrong service picks another at the same URL, which Back and a reload keep, and the keyboard goes on from there" do
@@ -152,7 +166,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     sign_in_as users(:one)
     paste "Deploy is done"
     assert_selector "#paste_text_error", text: "That is not JSON."
-    read_again
+    refresh_page
     assert_selector "#paste_text_error", text: "That is not JSON."
     assert_field "Or paste JSON", with: "Deploy is done", focused: true
     assert_empty Event.all
@@ -184,7 +198,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector "#paste_text_error"
 
     newest = Source.create!(name: "Shop orders")
-    read_again
+    refresh_page
     assert_selector ".code-block", text: hook_url(newest.token, host: page.server.host, port: page.server.port)
     assert_no_selector "#paste_text_error"
 
@@ -256,14 +270,14 @@ class FirstRunSystemTest < ApplicationSystemTestCase
           words.selectNode(document.createTreeWalker(document.querySelector(".progress ~ [role=status], .progress ~ * [role=status]"), NodeFilter.SHOW_TEXT).nextNode())
           return {
             steps: [ ...document.querySelectorAll(".progress-bead") ].map(place), mark: place(document.querySelector(".progress + *")),
-            line: place(words)[1], title: place(document.querySelector("[data-live-target=landing]"))[1]
+            line: place(words)[1], title: place(document.querySelector(".beacon h1"))[1]
           }
         })()
       JS
     end
 
     def assert_step(title, places)
-      assert_selector "[data-live-target=landing]", text: title, wait: 10
+      assert_selector ".beacon h1", text: title, wait: 10
       assert_equal places, places_of_scene, title
       assert_no_selector "[id^=flash-]"
     end

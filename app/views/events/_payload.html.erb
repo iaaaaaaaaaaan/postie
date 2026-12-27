@@ -4,9 +4,7 @@
 <% note = [ how_payload_came(event), start_of_payload(event) ].compact.join(" ") %>
 <%= render "ui/panel", title: "Payload", id: dom_id(event, :payload),
       actions: render("ui/copy", of: "the payload") { download },
-      data: {
-        live_target: "line", controller: "clipboard", action: "turbo:before-cache@window->clipboard#clear"
-      } do %>
+      data: { controller: "clipboard", action: "turbo:before-cache@window->clipboard#clear" } do %>
   <div class="stack">
     <%= tag.p note, class: "note" if note.present? %>
     <pre><code data-clipboard-target="source"><%= pretty_payload(event) %></code></pre>
