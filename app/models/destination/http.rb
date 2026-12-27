@@ -66,7 +66,7 @@ class Destination::Http < Destination
         **StandardWebhooks.headers(id: message.id, body:, secret: signing_secret)
       }
 
-      Request.new(URI(url), headers, body)
+      Request.new(uri_of(url), headers, body)
     end
 
     def sign_in_headers
@@ -87,9 +87,8 @@ class Destination::Http < Destination
     def secrets
       [
         token,
-        password,
         (basic if sign_in == "basic"),
-        (user if user_is_key?),
+        *secrets_of_basic(user, password),
         *header_value_and_parts,
         signing_secret,
         signing_secret&.delete_prefix("whsec_")
@@ -97,16 +96,23 @@ class Destination::Http < Destination
     end
 
     # Many services take a key as the user, with any password.
-    def user_is_key?
-      user.to_s.size >= SHORTEST_KEY
+    def secrets_of_basic(user, password)
+      user_is_key = user.to_s.size >= SHORTEST_KEY
+      [ (user if user_is_key), password ]
     end
 
-    # An endpoint can also repeat a part of it: the token after "Bearer", or the value of a cookie.
+    # An endpoint can also repeat a part of it: the token after "Bearer", the password in "Basic", or the value of a
+    # cookie.
     def header_value_and_parts
       header = header_value.to_s
-      after_scheme = header.split(" ", 2).last
+      scheme, credential = header.split(" ", 2)
       named_values = header.scan(/=\s*"?([^;,\s"]+)/).flatten
+      password, user = decoded(credential).split(":", 2).reverse if scheme&.casecmp?("basic")
 
-      [ header, after_scheme, *named_values ]
+      [ header, credential, *named_values, *secrets_of_basic(user, password) ]
+    end
+
+    def decoded(credential)
+      credential.to_s.unpack1("m").force_encoding(Encoding::UTF_8).scrub
     end
 end

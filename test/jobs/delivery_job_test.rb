@@ -58,6 +58,15 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
+  test "a URL that postie cannot read is not in the log" do
+    log = capture_log do
+      assert_raises(Minitest::UnexpectedError) { deliver_to "https://hooks.slack.com/a-secret|path" }
+    end
+
+    assert_match "postie cannot read the URL of destination", log
+    assert_no_match "a-secret", log
+  end
+
   test "a run whose result postie cannot read fails, and is not left pending" do
     slack = start_slack
     unreadable = "#{Transform::SOURCE};\nfunction postieRun() { return JSON.stringify({ status: \"send\", payload: { text: \"\\ud83c\" } }) }"

@@ -51,6 +51,13 @@ module Destination::OverHttp
   end
 
   private
+    # The error of URI has the whole URL in it, which can be a secret, and a job writes its error into the log.
+    def uri_of(url)
+      URI(url)
+    rescue URI::Error
+      raise ArgumentError, "postie cannot read the URL of destination #{id}.", cause: nil
+    end
+
     # A kind says what its own answers mean, and leaves the rest to this.
     def meaning(code, body)
       case code

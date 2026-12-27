@@ -20,11 +20,11 @@ module Destination::IncomingWebhook
     end
 
     def uri
-      URI(webhook_url)
+      uri_of(webhook_url)
     end
 
     def secrets
-      uri = URI(webhook_url)
+      uri = uri_of(webhook_url)
       [ uri.path, *URI.decode_www_form(uri.query.to_s).map(&:last) ]
     end
 end

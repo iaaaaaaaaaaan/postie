@@ -74,6 +74,15 @@ class Destination::HttpTest < ActiveSupport::TestCase
     end
   end
 
+  test "a URL that postie cannot read is not in the error" do
+    signing_secret = StandardWebhooks.new_secret
+    destination = Destination::Http.new(id: 7, url: "https://example.com/a-secret|path", signing_secret:)
+
+    error = assert_raises(ArgumentError) { destination.preview(carrying("a")) }
+
+    assert_equal [ "postie cannot read the URL of destination 7.", nil ], [ error.message, error.cause ]
+  end
+
   test "each endpoint gets its own signing secret, which can be replaced" do
     first, second = Array.new(2) { forward(url: URL) }
 
@@ -135,7 +144,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
 
   {
     "Authorization" => [ "Bearer a/secret\"1", "a/secret\"1" ],
-    "authorization" => [ "Token a-secret", "a-secret" ],
+    "authorization" => [ "Basic #{Base64.strict_encode64("postie:a-secret")}", "a-secret" ],
     "Proxy-Authorization" => [ "Token token=\"a-secret\"", "a-secret" ],
     "cookie" => [ "team=a; session=a-secret", "a-secret" ],
     "x-api-key" => [ "a-secret", "a-secret" ]
@@ -147,7 +156,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
 
       assert_equal header_value, endpoint.requests.pop(true).headers[header_name.downcase]
       assert_match "[FILTERED]", exchange.response_body
-      assert_no_match(/secret/, exchange.to_h.to_json)
+      assert_no_match(/secret|#{Base64.strict_encode64("postie:a-secret")}/, exchange.to_h.to_json)
     end
   end
 
