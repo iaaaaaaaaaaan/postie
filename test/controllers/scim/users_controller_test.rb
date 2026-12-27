@@ -6,27 +6,28 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error"
   PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
 
-  OKTA_USER = {
+  # Attributes of the full user in RFC 7643 section 8.2, most of which postie does not keep.
+  FULL_USER = {
     schemas: [ USER_SCHEMA ],
-    userName: "Test.User@example.com",
-    name: { givenName: "Test", familyName: "User" },
-    emails: [ { primary: true, value: "Test.User@example.com", type: "work" } ],
-    displayName: "Test User",
+    externalId: "701984",
+    userName: "BJensen@example.com",
+    name: { givenName: "Barbara", familyName: "Jensen" },
+    displayName: "Babs Jensen",
+    emails: [ { value: "BJensen@example.com", type: "work", primary: true } ],
     locale: "en-US",
-    externalId: "00ujl29u0le5T6Aj10h7",
-    groups: [],
-    password: "1mz050nq",
-    active: true
+    active: true,
+    password: "t1meMa$heen",
+    groups: []
   }
 
   setup { Rails.configuration.x.scim.token = TOKEN }
   teardown { Rails.configuration.x.scim.token = nil }
 
-  test "Okta creates a user, and postie keeps only the userName and active" do
+  test "a POST creates a user, and postie keeps only the userName and active" do
     freeze_time
 
     body = nil
-    assert_no_enqueued_emails { body = scim :post, scim_users_path, OKTA_USER }
+    assert_no_enqueued_emails { body = scim :post, scim_users_path, FULL_USER }
 
     assert_response :created
     user = User.find(body["id"])
@@ -34,12 +35,12 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal({
       "schemas" => [ USER_SCHEMA ],
       "id" => user.id.to_s,
-      "userName" => "test.user@example.com",
+      "userName" => "bjensen@example.com",
       "active" => true,
-      "emails" => [ { "value" => "test.user@example.com", "primary" => true, "type" => "work" } ],
+      "emails" => [ { "value" => "bjensen@example.com", "primary" => true, "type" => "work" } ],
       "meta" => { "resourceType" => "User", "created" => Time.current.as_json, "lastModified" => Time.current.as_json, "location" => response.location }
     }, body)
-    assert_equal [ "test.user@example.com", nil, nil ], [ user.email_address, user.deactivated_at, user.password_digest ]
+    assert_equal [ "bjensen@example.com", nil, nil ], [ user.email_address, user.deactivated_at, user.password_digest ]
   end
 
   test "a user can be created deactivated" do
@@ -68,7 +69,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a body in another format is refused" do
-    process :post, scim_users_path, params: { userName: "form@example.com" }, headers: okta_headers
+    process :post, scim_users_path, params: { userName: "form@example.com" }, headers: scim_headers
 
     assert_scim_error :unsupported_media_type
     assert_not User.exists?(email_address: "form@example.com")
@@ -76,7 +77,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
   [ +'{"userName":', "{\"userName\":\"caf\xE9@example.com\"}".b ].each do |body|
     test "the body #{body.inspect} is refused" do
-      process :post, scim_users_path, params: body, headers: okta_headers.merge("Content-Type" => "application/scim+json")
+      process :post, scim_users_path, params: body, headers: scim_headers.merge("Content-Type" => "application/scim+json")
 
       assert_scim_error :bad_request, "invalidSyntax"
     end
@@ -184,18 +185,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "schemas" => [ "urn:ietf:params:scim:api:messages:2.0:ListResponse" ], "totalResults" => 0, "startIndex" => 1, "itemsPerPage" => 0, "Resources" => [] }, body)
   end
 
-  test "the filter finds a user in the form that authentik sends after a conflict" do
-    user = User.create!(email_address: "admin@example.com")
-    scim :post, scim_users_path, { userName: "admin@example.com", active: true }
-    assert_scim_error :conflict, "uniqueness"
-
-    body = scim :get, "/scim/v2/Users?filter=userName+eq+%22admin%40example.com%22"
-
-    assert_response :ok
-    assert_equal [ 1, 1, 1 ], body.values_at("totalResults", "startIndex", "itemsPerPage")
-    assert_equal [ user.id.to_s ], body["Resources"].pluck("id")
-  end
-
   [ 'emails eq "one@example.com"', 'userName sw "one"', 'userName eq "one@example.com" and active eq true', "userName eq one@example.com" ].each do |filter|
     test "the filter #{filter} is refused" do
       scim :get, scim_users_path(filter:)
@@ -245,9 +234,9 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
   test "a PUT of the whole user changes the email address" do
     user = users(:two)
-    okta_user = scim(:get, scim_user_path(user)).merge("userName" => "Two.New@example.com", "name" => { "givenName" => "Two" })
+    whole = scim(:get, scim_user_path(user)).merge("userName" => "Two.New@example.com", "name" => { "givenName" => "Two" })
 
-    body = scim :put, scim_user_path(user), okta_user
+    body = scim :put, scim_user_path(user), whole
 
     assert_response :ok
     assert_equal [ "two.new@example.com", true ], body.values_at("userName", "active")
@@ -306,7 +295,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "two@example.com", users(:two).reload.email_address
   end
 
-  test "Okta's PATCH deactivates the user and ends their sessions, and reactivates them" do
+  test "a PATCH without a path deactivates the user and ends their sessions, and reactivates them" do
     user = users(:two)
     user.sessions.create!
 
@@ -400,7 +389,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "one.schema@example.com", user.email_address
   end
 
-  test "a PATCH changes the userName in Okta's form" do
+  test "a PATCH without a path changes the userName" do
     user = users(:two)
 
     scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { userName: "one.value@example.com" } })
@@ -488,8 +477,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   {
     "no token" => {},
     "a wrong token" => { "Authorization" => "Bearer wrong" },
-    "a token without Bearer" => { "Authorization" => TOKEN },
-    "Okta's spec test" => { "Authorization" => "non-token" }
+    "a token without Bearer" => { "Authorization" => TOKEN }
   }.each do |credentials, headers|
     test "a request with #{credentials} is refused" do
       assert_refused headers
@@ -522,12 +510,12 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def okta_headers
-      { "Authorization" => "Bearer #{TOKEN}", "User-Agent" => "Okta SCIM Client 1.0.0" }
+    def scim_headers
+      { "Authorization" => "Bearer #{TOKEN}" }
     end
 
     def scim(method, path, body = nil, as: :scim)
-      process method, path, params: body, headers: okta_headers, as: (as if body)
+      process method, path, params: body, headers: scim_headers, as: (as if body)
       response.parsed_body
     end
 

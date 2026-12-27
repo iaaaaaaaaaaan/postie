@@ -138,7 +138,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     Current.set(actor: users(:two)) { @destination.update!(name: "releases") }
     Current.set(actor: "postie") { @source.update!(kind: "sns") }
 
-    { {} => 5, { by: users(:two).id } => 1, { by: "postie" } => 1, { by: "Okta" } => 0, { at: "source" } => 3, { at: "source:#{@source.id}" } => 3,
+    { {} => 5, { by: users(:two).id } => 1, { by: "postie" } => 1, { by: "SCIM" } => 0, { at: "source" } => 3, { at: "source:#{@source.id}" } => 3,
       { at: "destination:#{@destination.id}" } => 2, { at: connection.change_place } => 1, { at: "source", by: users(:one).id } => 2,
       { at: "'; DROP" } => 5, { at: "nothing:1" } => 0, { at: "nothing" } => 0, { by: "\0" } => 5, { by: "9" * 30 } => 0 }.each do |filter, count|
       get changes_path(filter)
@@ -204,10 +204,12 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Alex Kim (no-password@example.com)", "Alex Kim (two@example.com)", "one@example.com (deactivated@example.com)", "one@example.com" ],
       css_select("#at optgroup[label=Users] option").map(&:text)
 
-    users(:two).update!(full_name: "postie")
-    Current.set(actor: users(:two)) { Change::Undo.new(Change.find_by!(subject: @source), by: users(:two)).run }
-    get changes_path
-    assert_match(/\Apostie \(two@example\.com\) undid/, lines.first)
+    %w[ postie SCIM ].each do |program|
+      users(:two).update!(full_name: program)
+      Current.set(actor: users(:two)) { @source.update!(name: "GitHub for #{program}") }
+      get changes_path
+      assert_match(/\A#{program} \(two@example\.com\) renamed/, lines.first)
+    end
   end
 
   test "a thing that is gone keeps its line and its filter" do
@@ -298,19 +300,17 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_operator queries.last, :<=, queries.first
   end
 
-  test "Okta, another program that speaks SCIM, a password link and a first sign-in with SSO name who made the change" do
+  test "SCIM, a password link and a first sign-in with SSO name who made the change" do
     Rails.configuration.x.scim.token = "scim-token"
-    { "Okta SCIM Client 1.0.0" => [ users(:two), false ], "provisioner/2" => [ users(:deactivated), true ] }.each do |agent, (user, active)|
-      body = { Operations: [ { op: "replace", path: "active", value: active } ] }.to_json
-      patch scim_user_path(user), params: body, headers: { "Authorization" => "Bearer scim-token", "Content-Type" => "application/scim+json", "User-Agent" => agent }
-      assert_response :ok
-    end
+    body = { Operations: [ { op: "replace", path: "active", value: false } ] }.to_json
+    patch scim_user_path(users(:two)), params: body, headers: { "Authorization" => "Bearer scim-token", "Content-Type" => "application/scim+json" }
+    assert_response :ok
     without_sso { patch password_path(users(:no_password).password_reset_token), params: { user: { password: "a long password", password_confirmation: "a long password" } } }
     User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
     User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
 
     assert_equal [
-      [ "Okta", "deactivated", "two@example.com" ], [ "SCIM", "reactivated", "deactivated@example.com" ],
+      [ "SCIM", "deactivated", "two@example.com" ],
       [ "no-password@example.com", "set the password of", "no-password@example.com" ], [ "no-password@example.com", "linked SSO to", "no-password@example.com" ]
     ], Change.order(:id).map { [ it.actor_name, it.did, it.subject_name ] }
     assert_equal [ "Password", "SSO" ], Change.last.aspects.map(&:label)

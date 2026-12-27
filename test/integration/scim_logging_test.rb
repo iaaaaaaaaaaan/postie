@@ -11,25 +11,25 @@ class ScimLoggingTest < ActionDispatch::IntegrationTest
     user = users(:two)
 
     log = capture_log do
-      get scim_users_path(filter: 'userName eq "Hidden.Filter@example.com"', startIndex: 1, count: 100), headers: okta_headers
+      get scim_users_path(filter: 'userName eq "Hidden.Filter@example.com"', startIndex: 1, count: 100), headers: scim_headers
       assert_response :ok
 
-      post scim_users_path, params: { userName: "Hidden.Post@example.com", name: { givenName: "Hidden" }, password: "hidden" }.to_json, headers: okta_headers
+      post scim_users_path, params: { userName: "Hidden.Post@example.com", name: { givenName: "Hidden" }, password: "hidden" }.to_json, headers: scim_headers
       assert_response :created
 
-      post scim_users_path, params: { userName: "Hidden.Post@example.com" }.to_json, headers: okta_headers
+      post scim_users_path, params: { userName: "Hidden.Post@example.com" }.to_json, headers: scim_headers
       assert_response :conflict
 
-      put scim_user_path(user), params: { userName: "Hidden.Put@example.com", active: true }.to_json, headers: okta_headers
+      put scim_user_path(user), params: { userName: "Hidden.Put@example.com", active: true }.to_json, headers: scim_headers
       assert_response :ok
 
-      patch scim_user_path(user), params: { Operations: [ { op: "replace", path: "userName", value: "Hidden.Patch@example.com" } ] }.to_json, headers: okta_headers
+      patch scim_user_path(user), params: { Operations: [ { op: "replace", path: "userName", value: "Hidden.Patch@example.com" } ] }.to_json, headers: scim_headers
       assert_response :ok
 
-      post scim_users_path, params: +'{"userName":"Hidden.Malformed@example.com",', headers: okta_headers
+      post scim_users_path, params: +'{"userName":"Hidden.Malformed@example.com",', headers: scim_headers
       assert_response :bad_request
 
-      post scim_users_path, params: "{\"userName\":\"Hidden.Encoding\xFF@example.com\"}".b, headers: okta_headers
+      post scim_users_path, params: "{\"userName\":\"Hidden.Encoding\xFF@example.com\"}".b, headers: scim_headers
       assert_response :bad_request
 
       get new_session_path
@@ -41,7 +41,7 @@ class ScimLoggingTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def okta_headers
-      { "Authorization" => "Bearer #{TOKEN}", "Content-Type" => "application/scim+json", "User-Agent" => "Okta SCIM Client 1.0.0" }
+    def scim_headers
+      { "Authorization" => "Bearer #{TOKEN}", "Content-Type" => "application/scim+json" }
     end
 end

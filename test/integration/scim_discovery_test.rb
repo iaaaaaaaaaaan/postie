@@ -7,7 +7,7 @@ class ScimDiscoveryTest < ActionDispatch::IntegrationTest
   teardown { Rails.configuration.x.scim.token = nil }
 
   test "ServiceProviderConfig tells what postie supports" do
-    get "/scim/v2/ServiceProviderConfig", headers: authentik_headers
+    get "/scim/v2/ServiceProviderConfig", headers: scim_headers
 
     assert_response :ok
     assert_equal "application/scim+json", response.media_type
@@ -26,7 +26,7 @@ class ScimDiscoveryTest < ActionDispatch::IntegrationTest
 
   test "Groups is an empty list, on every page" do
     { "" => 1, "?startIndex=1&count=100" => 1, "?startIndex=101&count=100" => 101, "?startIndex=0&count=-1" => 1 }.each do |query, start_index|
-      get "/scim/v2/Groups#{query}", headers: authentik_headers
+      get "/scim/v2/Groups#{query}", headers: scim_headers
 
       assert_response :ok
       assert_equal "application/scim+json", response.media_type
@@ -36,7 +36,7 @@ class ScimDiscoveryTest < ActionDispatch::IntegrationTest
 
   test "discovery needs the token" do
     [ "/scim/v2/ServiceProviderConfig", "/scim/v2/Groups" ].each do |path|
-      get path, headers: authentik_headers.merge("Authorization" => "Bearer wrong")
+      get path, headers: scim_headers.merge("Authorization" => "Bearer wrong")
 
       assert_scim_error :unauthorized
     end
@@ -44,15 +44,15 @@ class ScimDiscoveryTest < ActionDispatch::IntegrationTest
 
   test "every other method and path of Groups and ServiceProviderConfig is not found" do
     [ [ :post, "/scim/v2/Groups" ], [ :get, "/scim/v2/Groups/1" ], [ :put, "/scim/v2/Groups/1" ], [ :patch, "/scim/v2/Groups/1" ], [ :delete, "/scim/v2/Groups/1" ], [ :put, "/scim/v2/ServiceProviderConfig" ] ].each do |method, path|
-      process method, path, params: { displayName: "postie-users" }.to_json, headers: authentik_headers
+      process method, path, params: { displayName: "postie-users" }.to_json, headers: scim_headers
 
       assert_scim_error :not_found
     end
   end
 
   private
-    def authentik_headers
-      { "Authorization" => "Bearer #{TOKEN}", "Accept" => "application/scim+json", "Content-Type" => "application/scim+json", "User-Agent" => "authentik@2026.11.0" }
+    def scim_headers
+      { "Authorization" => "Bearer #{TOKEN}", "Accept" => "application/scim+json", "Content-Type" => "application/scim+json" }
     end
 
     def assert_scim_error(status)

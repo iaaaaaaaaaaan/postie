@@ -168,9 +168,9 @@ class ChangeTest < ActiveSupport::TestCase
     first.update!(email_address: "old-desk@example.com")
     second = User.create!(email_address: "desk@example.com")
     Current.set(actor: second) { @source.update!(name: "b") }
-    Current.set(actor: "Okta") { @source.update!(name: "c") }
+    Current.set(actor: "SCIM") { @source.update!(name: "c") }
 
-    assert_equal [ [ "Okta", "Okta" ], [ "desk@example.com", second.id.to_s ], [ "old-desk@example.com, earlier desk@example.com", first.id.to_s ], [ "one@example.com", @person.id.to_s ], [ "postie", "postie" ] ], Change.authors
+    assert_equal [ [ "SCIM", "SCIM" ], [ "desk@example.com", second.id.to_s ], [ "old-desk@example.com, earlier desk@example.com", first.id.to_s ], [ "one@example.com", @person.id.to_s ], [ "postie", "postie" ] ], Change.authors
     assert_equal [ "a" ], Change.by(first.id.to_s).map(&:subject_name)
   end
 
