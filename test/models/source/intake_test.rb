@@ -146,9 +146,9 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
   test "the sender gets its answer when postie cannot keep the request, and the log does not have the request" do
     refusal = nil
-    log = capture_log { refusal = @source.receive(Webhook.new(query_string: "\0", body: "a private note")) }
+    log = capture_log { refusal = @source.receive(Webhook.new(request_method: nil, body: "a private note")) }
 
-    assert_equal 400, refusal.status
+    assert_equal 405, refusal.status
     assert_empty RefusedRequest.all
     assert_match "A refused request of source #{@source.id} was not kept", log
     assert_no_match "private note", log
@@ -285,7 +285,11 @@ class Source::IntakeTest < ActiveSupport::TestCase
     Source.delete_all
     first = Source.create!(name: Source::FIRST_NAME)
 
-    assert_raises(ArgumentError) { first.receive(Webhook.new(query_string: "\0", headers: { "x-github-event" => "push" }, body: "{}")) }
+    Event.lease_connection.add_check_constraint :events, "false", name: "refused"
+
+    assert_raises ActiveRecord::CheckViolation do
+      first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
+    end
 
     assert_equal [ nil, Source::FIRST_NAME ], [ first.reload.kind, first.name ]
   end

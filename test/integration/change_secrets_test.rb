@@ -84,7 +84,7 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     assert_no_match secrets, log
     assert_no_match(/example\.com"/, log.lines.grep(/"changes"/).join, "the log of postie has no address of a person")
     assert_match(/INSERT INTO "changes"/, log)
-    assert_no_match(/canary/, Change.connection.select_values("SELECT changes::text FROM changes").join)
+    assert_no_match(/canary/, Change.connection.select_rows("SELECT * FROM changes").join)
   end
 
   test "a transform and an event stay out of the change log" do

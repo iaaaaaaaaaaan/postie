@@ -74,11 +74,10 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
   end
 
   test "a restored backup does not give the session of one user to another" do
-    Session.connection.reset_pk_sequence!(:sessions)
     sign_in_as users(:one)
 
     Session.delete_all
-    Session.connection.reset_pk_sequence!(:sessions)
+    Session.connection.execute("DELETE FROM sqlite_sequence")
     users(:two).sessions.create!
     get users_path
 

@@ -6,8 +6,9 @@ module Delivery::Claim
   # Longer than a transform and a request take together.
   CLAIMED_FOR = Deadline::LIMIT * 2
 
-  # Linux and macOS let go of the lock on this file when a process ends, however it ends.
-  LARGE_TURN = Rails.root.join("tmp/large_delivery.lock")
+  # Linux and macOS let go of the lock on this file when a process ends, however it ends. The file is beside the
+  # databases, so that containers which share those share it too.
+  LARGE_TURN = Rails.root.join("storage/large_delivery.lock")
 
   included do
     scope :unclaimed, -> { where(claimed_until: [ nil, ..Time.current ]) }

@@ -6,11 +6,6 @@ require "test_helpers/production_boot"
 class ProductionPostie < RunningPostie
   include ProductionBoot
 
-  def initialize(database_server: DATABASE_SERVER)
-    @database_server = database_server
-    super()
-  end
-
   # Makes a source that sends each event as it is to this URL, and gives the URL for its webhooks.
   def connect(url)
     ask <<~RUBY
@@ -64,13 +59,8 @@ class ProductionPostie < RunningPostie
       @key ||= encrypt(CREDENTIALS, "#{@directory}/credentials.yml.enc")
 
       {
-        **super, "RAILS_ENV" => "production", "BASE_URL" => url, "RAILS_MASTER_KEY" => @key, "CACHE_DATABASE_URL" => url_of("#{@name}_cache"),
-        "SOLID_QUEUE_IN_PUMA" => "true", "RAILS_MAX_THREADS" => nil, "WEB_CONCURRENCY" => nil, "JOB_CONCURRENCY" => nil,
-        "PGGSSENCMODE" => "disable" # as config/database.yml has it outside of production
+        **super, "RAILS_ENV" => "production", "BASE_URL" => url, "RAILS_MASTER_KEY" => @key,
+        "SOLID_QUEUE_IN_PUMA" => "true", "RAILS_MAX_THREADS" => nil, "WEB_CONCURRENCY" => nil, "JOB_CONCURRENCY" => nil
       }
     end
-
-    def databases = [ *super, "#{@name}_cache" ]
-
-    def url_of(database) = @database_server.dup.tap { it.path = "/#{database}" }.to_s
 end

@@ -6,7 +6,7 @@
     <p>It was signed with another secret, so copy the <%= link_to "signing secret", source_path(event.source), class: "link" %> to <%= event.source.signer.title %> again.</p>
   <% end %>
   <p>Pick a place, and postie makes a message of the event. Nothing goes out before you have seen it.</p>
-  <% if (destinations = Destination.staying.order(:name).limit(6).to_a).any? %>
+  <% if (destinations = Destination.staying.by_name.limit(6).to_a).any? %>
     <div class="actions beacon-choices">
       <% destinations.each do |destination| %>
         <%= ui_button destination.name, href: ends.(destination), variant: destinations.one? ? :primary : :secondary %>

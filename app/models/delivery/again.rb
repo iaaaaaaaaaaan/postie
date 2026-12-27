@@ -24,7 +24,9 @@ module Delivery::Again
     scope :unsettled, -> { where(status: %i[ pending failed ]) }
 
     # The last one of each connection for an event. A person sees this one, and decides on it.
-    scope :newest, -> { where.not(Delivery.from("deliveries resends").where("resends.resend_of_id = deliveries.id").arel.exists) }
+    scope :newest, -> {
+      where.not(Delivery.from("deliveries resends").where("resends.resend_of_id = deliveries.id").select("1").arel.exists)
+    }
 
     # Those whose event is there as another copy, or on its way. Of two copies that go together, the first is the one.
     scope :as_copies, ->(together = none) {
@@ -56,7 +58,8 @@ module Delivery::Again
     def send_second_time(by:)
       now = Time.current
       rows = delivered.joins(:connection).order(:event_id, :id).pluck(:id, :event_id, :connection_id, "connections.destination_id").map do |id, event_id, connection_id, destination_id|
-        { resend_of_id: id, event_id:, connection_id:, destination_id:, resent_at: now, resent_by_id: by.id, next_attempt_at: now }
+        { resend_of_id: id, event_id:, connection_id:, destination_id:, resent_at: now, resent_by_id: by.id,
+          next_attempt_at: now, give_up_at: now + Delivery::GIVE_UP_AFTER }
       end
       return 0 if rows.empty?
 

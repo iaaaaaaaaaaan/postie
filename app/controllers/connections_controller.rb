@@ -5,7 +5,7 @@ class ConnectionsController < ApplicationController
   before_action :set_ends, except: %i[ index destroy ]
 
   def index
-    @connections = Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id)
+    @connections = Connection.by_name
     @deletions = Change.deletions_of(@connections)
     @backlogs = Delivery.pending.group(:connection_id).count
   end
@@ -53,8 +53,8 @@ class ConnectionsController < ApplicationController
 
     # Nothing new connects to what is about to go. A connection keeps the ends that it has.
     def set_ends
-      @sources = Source.staying.or(Source.where(id: @connection&.source_id)).order(:name)
-      @destinations = Destination.staying.or(Destination.where(id: @connection&.destination_id)).order(:name)
+      @sources = Source.staying.or(Source.where(id: @connection&.source_id)).by_name
+      @destinations = Destination.staying.or(Destination.where(id: @connection&.destination_id)).by_name
     end
 
     # The connection that was made on the page of this address, as the editor gives it both ends when a person creates one. After

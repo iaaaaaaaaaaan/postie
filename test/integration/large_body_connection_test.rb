@@ -1,7 +1,7 @@
 require "test_helper"
 require "test_helpers/endpoint_test_helper"
 
-# libpq keeps a buffer as large as the largest value that a connection sent or read, so a connection that took a large body
+# A connection keeps the values that its prepared statements got last, so a connection that took a large body
 # starts again. A test in a transaction would keep its connection.
 class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
   include EndpointTestHelper

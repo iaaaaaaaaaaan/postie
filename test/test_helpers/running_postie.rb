@@ -4,14 +4,12 @@ require "test_helpers/fake_slack"
 class RunningPostie
   OWNER_EMAIL = "admin@example.com"
   OWNER_PASSWORD = "postie-development"
-  DATABASE_SERVER = URI(ENV.fetch("DATABASE_URL", "postgres://postgres:postgres@localhost:5433"))
 
   attr_reader :url, :slack
 
   def initialize
     at_exit { stop } # An interrupted run has no teardown.
-    @name = "#{ActiveRecord::Base.connection_db_config.database}_#{SecureRandom.hex(4)}" # beside the database of the tests
-    @directory = Dir.mktmpdir(@name)
+    @directory = Dir.mktmpdir("postie")
     @slack = FakeSlack.new
     @port = Addrinfo.tcp("127.0.0.1", 0).bind { it.local_address.ip_port }
     @url = "http://127.0.0.1:#{@port}"
@@ -27,7 +25,6 @@ class RunningPostie
 
       stop_process if @process
       @slack&.stop
-      drop_databases
       FileUtils.remove_entry @directory
       @stopped = true
     end
@@ -38,11 +35,15 @@ class RunningPostie
   # Makes all that it has a day older. Until then a new postie shows its first message above everything else. Its jobs have ended by
   # then too: one that waits for the next turn of a destination would not find that turn any more.
   def wait_a_day
-    database = connect_to(@name)
-    Timeout.timeout(10) { sleep 0.1 until database.exec("SELECT FROM destinations WHERE next_turn_at IS NOT NULL").none? }
-    times = database.exec("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND data_type LIKE 'timestamp%'")
-    times.group_by { it["table_name"] }.each do |table, columns|
-      database.exec "UPDATE #{table} SET #{columns.map { "#{it["column_name"]} = #{it["column_name"]} - interval '1 day'" }.join(", ")}"
+    database = SQLite3::Database.new(database_file("primary"))
+    database.busy_timeout = 5_000
+    Timeout.timeout(10) { sleep 0.1 until database.execute("SELECT 1 FROM destinations WHERE next_turn_at IS NOT NULL").none? }
+    times = database.execute(<<~SQL)
+      SELECT tables.name, columns.name FROM sqlite_schema AS tables, pragma_table_info(tables.name) AS columns
+      WHERE tables.type = 'table' AND columns.type LIKE 'datetime%'
+    SQL
+    times.each do |table, column|
+      database.execute "UPDATE #{table} SET #{column} = datetime(#{column}, '-1 day') || substr(#{column}, 20)"
     end
   ensure
     database&.close
@@ -78,13 +79,15 @@ class RunningPostie
 
     def environment
       {
-        "RAILS_ENV" => "development", "PORT" => @port.to_s, "LETTERS_LOCATION" => "#{@directory}/letters", "OIDC_ISSUER" => nil, "PRIMARY_DATABASE_URL" => nil,
-        "DATABASE_URL" => url_of(@name), "QUEUE_DATABASE_URL" => url_of("#{@name}_queue"), "CABLE_DATABASE_URL" => url_of("#{@name}_cable"),
+        "RAILS_ENV" => "development", "PORT" => @port.to_s, "LETTERS_LOCATION" => "#{@directory}/letters", "OIDC_ISSUER" => nil,
+        **%w[ primary queue cable cache ].to_h { |name| [ "#{name.upcase}_DATABASE_URL", "sqlite3:#{database_file(name)}" ] },
         "POSTIE_OWNER_EMAIL" => OWNER_EMAIL, "POSTIE_OWNER_PASSWORD" => OWNER_PASSWORD
       }
     end
 
-    def url_of(database) = DATABASE_SERVER.dup.tap { it.path = "/#{database}" }.to_s
+    def database_file(name)
+      "#{@directory}/#{name}.sqlite3"
+    end
 
     def wait_until_up
       600.times do
@@ -99,20 +102,6 @@ class RunningPostie
       Net::HTTP.get_response(URI("#{url}/up")).is_a?(Net::HTTPOK)
     rescue SystemCallError
       false
-    end
-
-    def connect_to(database)
-      user, password = [ DATABASE_SERVER.user, DATABASE_SERVER.password ].map { it && URI.decode_uri_component(it) }
-      PG.connect({ host: DATABASE_SERVER.hostname, port: DATABASE_SERVER.port || 5433, user:, password:, dbname: database, gssencmode: "disable" }.compact) # The port of config/database.yml
-    end
-
-    def databases = [ @name, "#{@name}_queue", "#{@name}_cable" ]
-
-    def drop_databases
-      connection = connect_to("postgres")
-      databases.each { connection.exec "DROP DATABASE IF EXISTS #{connection.quote_ident(it)} WITH (FORCE)" }
-    ensure
-      connection&.close
     end
 
     def fail_with(reason)

@@ -28,9 +28,9 @@ class RetiredCredential < ApplicationRecord
     source.events.where(token ? { old_url_id: id } : { old_secret_id: id })
   end
 
-  # How many events came by it, and when the last one came, in one query.
+  # How many events came by it, and when the last one came.
   def uses
-    @uses ||= events.pick(Arel.star.count, Event.arel_table[:created_at].maximum)
+    @uses ||= [ events.count, events.maximum(:created_at) ]
   end
 
   def still_used?

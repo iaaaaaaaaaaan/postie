@@ -67,10 +67,10 @@ class WireTest < ActiveSupport::TestCase
     end
   end
 
-  test "find takes the beginning of a text that is too long for PostgreSQL" do
-    event = receive_event(@github, body: JSON.generate("é" * 1_000))
+  test "find ignores the case of every script, in the body, in the names and in what happened" do
+    event = receive_event(@github, body: '{"note":"ÉTÉ 決済"}', name: "ОПЛАТА", what: "ÀLEX pushed")
 
-    assert_equal [ event ], Wire.new(find: "é" * 4_000).lines
+    [ "été 決", "оплата", "àlex" ].each { |find| assert_equal [ event ], Wire.new(find:).lines, find }
   end
 
   test "find leaves a body that is too large" do
@@ -158,7 +158,7 @@ class WireTest < ActiveSupport::TestCase
     3.times { receive_event(@github) }
 
     stub_const(Wire, :COUNTED, 1) do
-      assert_equal [ [ "github", 2, false ], [ "shop", 0, true ] ], Wire.sources.map { [ it.name, it.events_count, it.connected ] }
+      assert_equal [ [ "github", 2, 0 ], [ "shop", 0, 1 ] ], Wire.sources.map { [ it.name, it.events_count, it.connections_count ] }
     end
   end
 

@@ -29,9 +29,9 @@ class Change < ApplicationRecord
   scope :newest_first, -> { order(id: :desc) }
   scope :by, ->(author) { author.match?(/\A\d+\z/) ? where(actor_id: author) : where(actor_id: nil, actor_name: author) }
   # One thing, as "source:1", or all of a kind, as "source".
-  scope :at, ->(place) { place.include?(":") ? where("changes.places @> ARRAY[?]::varchar[]", place) : where(subject_type: place.classify) }
+  scope :at, ->(place) { place.include?(":") ? where("? IN (SELECT value FROM json_each(changes.places))", place) : where(subject_type: place.classify) }
   # One row for each of these places that a change is at.
-  scope :at_each, ->(places) { from("changes CROSS JOIN unnest(changes.places) AS place").where("changes.places && ARRAY[:places]::varchar[] AND place IN (:places)", places:) }
+  scope :at_each, ->(places) { from("changes, json_each(changes.places) AS place").where("place.value IN (?)", places) }
   scope :leaving, -> { where.not(deletes_at: nil) }
   # Deletions that happened, and that nobody took back in time.
   scope :gone, -> { deleted.where(deletes_at: nil).where.missing(:undone_by) }
@@ -84,7 +84,7 @@ class Change < ApplicationRecord
 
     private
       def last_at(places)
-        newest = at_each(places).group("place").maximum("changes.id")
+        newest = at_each(places).group("place.value").maximum("changes.id")
         changes = where(id: newest.values).includes(:undoes).index_by(&:id)
 
         newest.transform_values { changes.fetch(it) }

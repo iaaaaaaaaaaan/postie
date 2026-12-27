@@ -140,9 +140,9 @@ class DeliveryJobTest < ActiveJob::TestCase
 
   {
     "an event with a null character" => [ { body: '{"note":"a\u0000b"}' }, 200, "ok" ],
-    "an answer that PostgreSQL refuses" => [ {}, 200, "caf\xE9\0 ok".b ],
-    "a huge answer that PostgreSQL refuses" => [ {}, 200, "caf\xE9\0 ok".b * 100_000 ],
-    "a busy answer that PostgreSQL refuses" => [ {}, 503, "caf\xE9\0 busy".b ]
+    "an answer that is not UTF-8" => [ {}, 200, "caf\xE9\0 ok".b ],
+    "a huge answer that is not UTF-8" => [ {}, 200, "caf\xE9\0 ok".b * 100_000 ],
+    "a busy answer that is not UTF-8" => [ {}, 503, "caf\xE9\0 busy".b ]
   }.each do |problem, (event, status, answer)|
     test "Slack takes a message once, with #{problem}" do
       slack = start_slack_answering [ status, {}, [ answer ] ]

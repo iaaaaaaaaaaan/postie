@@ -17,6 +17,7 @@ class User < ApplicationRecord
   validates :deactivated_at, absence: true, if: :owner?
 
   scope :active, -> { where(deactivated_at: nil) }
+  scope :by_name, -> { order(Arel.sql("full_name COLLATE NOCASE NULLS LAST"), :email_address) }
   scope :with_password, -> { where.not(password_digest: nil) }
 
   # Everyone but the owner, which is outside SSO and SCIM, so the identity provider neither sees it nor changes it.

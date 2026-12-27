@@ -8,6 +8,9 @@ class Connection < ApplicationRecord
   has_many :lost_fields, -> { order(:id) }
 
   scope :paused, -> { where.not(paused_at: nil) }
+  scope :by_name, -> {
+    eager_load(:source, :destination).order("sources.name COLLATE NOCASE", "destinations.name COLLATE NOCASE", :id)
+  }
 
   # A person can type a key into a message, so the log has no transform.
   records_changes shows: %i[ source_id destination_id paused_at ], hides: %i[ transform ]

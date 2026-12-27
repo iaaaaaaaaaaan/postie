@@ -11,9 +11,6 @@
 # It's strongly recommended that you check this file into your version control system.
 
 ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
-  # These are extensions that must be enabled in order to support this database
-  enable_extension "pg_catalog.plpgsql"
-
   create_table "attempts", force: :cascade do |t|
     t.bigint "delivery_id", null: false
     t.datetime "sent_at", null: false
@@ -25,7 +22,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "request_line"
-    t.jsonb "request_headers"
+    t.json "request_headers"
     t.bigint "destination_id"
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
   end
@@ -39,7 +36,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["cause_id"], name: "index_cause_checks_on_cause_id"
-    t.index ["cause_id"], name: "index_cause_checks_running", unique: true, where: "(ended_at IS NULL)"
+    t.index ["cause_id"], name: "index_cause_checks_running", unique: true, where: "ended_at IS NULL"
   end
 
   create_table "causes", force: :cascade do |t|
@@ -51,10 +48,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "settled_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["connection_id", "reason"], name: "index_causes_unsettled_of_connection", unique: true, where: "(settled_at IS NULL)"
-    t.index ["destination_id", "reason"], name: "index_causes_unsettled_of_destination", unique: true, where: "(settled_at IS NULL)"
+    t.index ["connection_id", "reason"], name: "index_causes_unsettled_of_connection", unique: true, where: "settled_at IS NULL"
+    t.index ["destination_id", "reason"], name: "index_causes_unsettled_of_destination", unique: true, where: "settled_at IS NULL"
     t.index ["settled_at"], name: "index_causes_on_settled_at"
-    t.check_constraint "num_nonnulls(destination_id, connection_id) = 1", name: "causes_have_one_place"
+    t.check_constraint "(destination_id IS NULL) <> (connection_id IS NULL)", name: "causes_have_one_place"
   end
 
   create_table "changes", force: :cascade do |t|
@@ -63,7 +60,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.string "subject_name", null: false
     t.string "action", null: false
     t.text "aspects"
-    t.string "places", null: false, array: true
+    t.json "places", null: false
     t.bigint "actor_id"
     t.string "actor_name", null: false
     t.bigint "undoes_id"
@@ -71,8 +68,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["created_at"], name: "index_changes_on_created_at"
-    t.index ["deletes_at"], name: "index_changes_on_deletes_at", where: "(deletes_at IS NOT NULL)"
-    t.index ["places"], name: "index_changes_on_places", using: :gin
+    t.index ["deletes_at"], name: "index_changes_on_deletes_at", where: "deletes_at IS NOT NULL"
     t.index ["subject_type", "subject_id"], name: "index_changes_on_subject_type_and_subject_id"
     t.index ["undoes_id"], name: "index_changes_on_undoes_id", unique: true
   end
@@ -81,7 +77,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.bigint "connection_id", null: false
     t.bigint "user_id"
     t.string "kind", null: false
-    t.jsonb "transform", null: false
+    t.json "transform", null: false
     t.datetime "created_at", null: false
     t.index ["connection_id"], name: "index_connection_versions_on_connection_id"
     t.index ["user_id"], name: "index_connection_versions_on_user_id"
@@ -92,7 +88,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.bigint "destination_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.jsonb "transform", null: false
+    t.json "transform", null: false
     t.datetime "paused_at"
     t.index ["destination_id"], name: "index_connections_on_destination_id"
     t.index ["source_id"], name: "index_connections_on_source_id"
@@ -107,7 +103,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "next_attempt_at", null: false
-    t.datetime "give_up_at", default: -> { "(now() + 'P3D'::interval)" }, null: false
+    t.datetime "claimed_until"
+    t.datetime "give_up_at", null: false
     t.bigint "cause_id"
     t.bigint "resend_of_id"
     t.datetime "resent_at"
@@ -116,17 +113,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.bigint "dismissed_by_id"
     t.text "skip_reason"
     t.bigint "destination_id"
-    t.jsonb "fields_found"
-    t.datetime "claimed_until"
-    t.index ["cause_id", "status", "id"], name: "index_deliveries_on_cause_id_and_status_and_id", where: "(cause_id IS NOT NULL)"
-    t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "((status)::text = 'pending'::text)"
-    t.index ["connection_id", "status", "created_at"], name: "index_deliveries_on_connection_id_and_status_and_created_at", include: ["event_id"]
+    t.json "fields_found"
+    t.index ["cause_id", "status", "id"], name: "index_deliveries_on_cause_id_and_status_and_id", where: "cause_id IS NOT NULL"
+    t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "status = 'pending'"
+    t.index ["connection_id", "status", "created_at", "event_id"], name: "index_deliveries_on_connection_id_and_status_and_created_at"
     t.index ["created_at"], name: "index_deliveries_on_created_at"
-    t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true, where: "(resend_of_id IS NULL)"
+    t.index ["event_id", "connection_id"], name: "index_deliveries_on_event_id_and_connection_id", unique: true, where: "resend_of_id IS NULL"
     t.index ["event_id", "id"], name: "index_deliveries_on_event_id_and_id"
-    t.index ["event_id"], name: "index_deliveries_on_event_id_unless_settled", where: "(((status)::text = 'pending'::text) OR ((status)::text = 'failed'::text))"
-    t.index ["next_attempt_at"], name: "index_deliveries_on_next_attempt_at", where: "((status)::text = 'pending'::text)"
-    t.index ["resend_of_id"], name: "index_deliveries_on_resend_of_id", unique: true, where: "(resend_of_id IS NOT NULL)"
+    t.index ["event_id"], name: "index_deliveries_on_event_id_unless_settled", where: "status = 'pending' OR status = 'failed'"
+    t.index ["next_attempt_at"], name: "index_deliveries_on_next_attempt_at", where: "status = 'pending'"
+    t.index ["resend_of_id"], name: "index_deliveries_on_resend_of_id", unique: true, where: "resend_of_id IS NOT NULL"
   end
 
   create_table "destinations", force: :cascade do |t|
@@ -144,7 +140,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
 
   create_table "events", force: :cascade do |t|
     t.bigint "source_id", null: false
-    t.jsonb "headers", null: false
+    t.json "headers", null: false
     t.text "body", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -165,18 +161,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.text "what"
     t.text "link"
     t.index ["created_at"], name: "index_events_on_created_at"
-    t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "(old_secret_id IS NOT NULL)"
-    t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "(old_url_id IS NOT NULL)"
-    t.index ["pasted_by_id"], name: "index_events_on_pasted_by_id", where: "(pasted_by_id IS NOT NULL)"
+    t.index ["old_secret_id"], name: "index_events_on_old_secret_id", where: "old_secret_id IS NOT NULL"
+    t.index ["old_url_id"], name: "index_events_on_old_url_id", where: "old_url_id IS NOT NULL"
+    t.index ["pasted_by_id"], name: "index_events_on_pasted_by_id", where: "pasted_by_id IS NOT NULL"
     t.index ["source_id", "id"], name: "index_events_on_source_id_and_id"
-    t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "(sender_id IS NOT NULL)"
+    t.index ["source_id", "sender_id"], name: "index_events_on_source_id_and_sender_id", where: "sender_id IS NOT NULL"
     t.index ["source_id", "topic", "id"], name: "index_events_on_source_id_and_topic_and_id"
   end
 
   create_table "lost_fields", force: :cascade do |t|
     t.bigint "connection_id", null: false
     t.string "path", null: false
-    t.string "topics", default: [], null: false, array: true
+    t.json "topics", default: [], null: false
     t.datetime "since", null: false
     t.datetime "closed_at"
     t.datetime "created_at", null: false
@@ -191,7 +187,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.boolean "passes", null: false
     t.string "request_method", null: false
     t.text "query_string", null: false
-    t.jsonb "headers", null: false
+    t.json "headers", null: false
     t.bigint "size", null: false
     t.binary "body"
     t.datetime "created_at", null: false
@@ -210,10 +206,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "updated_at", null: false
     t.index ["source_id"], name: "index_retired_credentials_on_source_id"
     t.index ["token"], name: "index_retired_credentials_on_token", unique: true
-    t.check_constraint "num_nonnulls(token, signing_secret) = 1", name: "retired_credentials_is_one"
+    t.check_constraint "(token IS NULL) <> (signing_secret IS NULL)", name: "retired_credentials_is_one"
   end
 
-  create_table "sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "sessions", id: :string, force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "ip_address"
     t.string "user_agent"

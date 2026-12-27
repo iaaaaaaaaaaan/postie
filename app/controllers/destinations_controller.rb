@@ -4,7 +4,7 @@ class DestinationsController < ApplicationController
   before_action :set_destination, only: %i[ edit update destroy ]
 
   def index
-    @destinations = Destination.order(:name)
+    @destinations = Destination.by_name
     @deletions = Change.deletions_of(@destinations)
   end
 

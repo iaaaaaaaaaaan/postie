@@ -30,24 +30,29 @@ module SetupWatch
           "Change it through a save, or skip the column in records_changes when it is no setup."
       end
 
-      # Each row of the setup with its place in the log and a digest, and the log itself, all at one moment. No test counts
-      # or logs a query of the schema.
+      # Each row of the setup with its place in the log, and the log itself.
       def rows
         Rails.application.eager_load!
-        ApplicationRecord.with_connection { it.select_rows((models.map { rows_of(it) } << log).join(" UNION ALL "), "SCHEMA") }
+        [ *models.flat_map { |model| rows_of(model) }, *log ]
       end
 
       def rows_of(model)
         subject = model.part_of ? model.reflect_on_association(model.part_of) : model
         id = model.part_of ? subject.foreign_key : "id"
         type = model.part_of ? subject.klass.change_type : model.change_type
-        skipped = [ "updated_at", *model.columns_skipped ].map { "'#{it}'" }.join(", ")
 
-        "SELECT '#{model.table_name}', '#{type}:' || #{id}, id, md5((to_jsonb(setup) - ARRAY[#{skipped}])::text) FROM #{model.table_name} AS setup"
+        select_all_from(model.table_name).map do |row|
+          [ model.table_name, "#{type}:#{row[id]}", row.except("updated_at", *model.columns_skipped) ]
+        end
       end
 
       def log
-        "SELECT 'changes', array_to_string(places, ' '), id, md5(changes::text) FROM changes"
+        select_all_from("changes").map { |row| [ "changes", JSON.parse(row["places"]).join(" "), row ] }
+      end
+
+      # No test counts or logs a query of the schema.
+      def select_all_from(table)
+        ApplicationRecord.with_connection { |connection| connection.select_all("SELECT * FROM #{table}", "SCHEMA").to_a }
       end
   end
 end
