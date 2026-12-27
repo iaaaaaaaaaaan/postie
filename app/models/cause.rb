@@ -11,7 +11,7 @@
 class Cause < ApplicationRecord
   belongs_to :destination, optional: true
   belongs_to :connection, optional: true
-  has_many :deliveries
+  has_many :deliveries, -> { staying }
   has_many :checks, -> { order(:id) }, inverse_of: :cause
 
   enum :reason, %w[ credential setup outage message large moved ].index_by(&:itself)
@@ -138,8 +138,8 @@ class Cause < ApplicationRecord
 
   # What a check can send, oldest first. While the destination is down, that is also what waits for it.
   def candidates
-    failed = deliveries.failed.where.not(connection: Connection.stopped)
-    candidates = outage? && destination.down? ? failed.or(Delivery.waiting.where(connection: destination.connections)) : failed
+    failed = deliveries.failed.where.not(connection: Connection.paused)
+    candidates = outage? && destination.down? ? failed.or(waiting_there) : failed
 
     candidates.order(:id)
   end
@@ -147,8 +147,8 @@ class Cause < ApplicationRecord
   # What goes out once a message of a check arrived: what the cause failed, and while its destination is down, what waits for
   # it, which the answer lets go. What waits for a paused connection stays.
   def followers
-    failed = deliveries.failed.where.not(connection: Connection.stopped)
-    target.down? ? failed.or(Delivery.waiting.where(connection: target.connections)) : failed
+    failed = deliveries.failed.where.not(connection: Connection.paused)
+    target.down? ? failed.or(waiting_there) : failed
   end
 
   # A message that arrived lets the others follow, as what waits for a paused connection does when someone resumes it.
@@ -162,6 +162,10 @@ class Cause < ApplicationRecord
   end
 
   private
+    def waiting_there
+      Delivery.waiting.staying.where(connection: target.connections)
+    end
+
     # A delivery, or a check, which leaves its delivery as it was.
     def failed_since?(time)
       checks.where.not(error: nil).exists?(ended_at: time..) || deliveries.failed.exists?(updated_at: time..)

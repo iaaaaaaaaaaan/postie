@@ -21,6 +21,10 @@ class Delivery < ApplicationRecord
 
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }
 
+  # A person sees these, and only these change with what they press. With IN in place of NOT IN, SQLite would read all
+  # deliveries of each connection.
+  scope :staying, -> { where.not(connection: Connection.where.not(id: Connection.staying)) }
+
   # A paused connection keeps its deliveries pending. They are in no line, and postie does not give up on them.
   scope :waiting, -> { pending.where.not(connection: Connection.stopped) }
 
@@ -94,7 +98,9 @@ class Delivery < ApplicationRecord
   # Sends it, and gives the outcome and when it went out, or nil when there was no request. When another job sends it, or
   # just did, this one does nothing.
   def deliver
-    claim_from(Delivery.waiting.where(next_attempt_at:)) { run }
+    in_large_turn do
+      claim_from(Delivery.waiting.where(next_attempt_at:)) { run }
+    end
   end
 
   # After a fault of postie.

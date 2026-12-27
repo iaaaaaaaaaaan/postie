@@ -14,6 +14,6 @@ class Connections::PausesController < ApplicationController
 
   private
     def set_connection
-      @connection = Connection.find(params[:connection_id])
+      @connection = Connection.staying.find(params[:connection_id])
     end
 end

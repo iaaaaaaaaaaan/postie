@@ -29,7 +29,7 @@ module Delivery::Again
     # These wait for their turn again, with their 3 days from now. Whatever else they became since a person saw them stays: one
     # that arrived, one that waits already, and one that a check sends right now. Returns how many go.
     def send_again(by:)
-      ended = where(status: %i[ failed skipped dismissed ])
+      ended = staying.where(status: %i[ failed skipped dismissed ])
 
       in_lines_of(ended) do
         change ended, status: :pending, next_attempt_at: Time.current, give_up_at: Delivery::GIVE_UP_AFTER.from_now,
@@ -40,19 +40,21 @@ module Delivery::Again
     # Sends these events once more on purpose. Of two people who ask for the same one, the first gets it. Returns how many go.
     def send_second_time(by:)
       now = Time.current
-      rows = delivered.joins(:connection).order(:event_id, :id).pluck(:id, :event_id, :connection_id, "connections.destination_id").map do |id, event_id, connection_id, destination_id|
+      arrived = staying.delivered
+      rows = arrived.joins(:connection).order(:event_id, :id).pluck(:id, :event_id, :connection_id, "connections.destination_id").map do |id, event_id, connection_id, destination_id|
         { resend_of_id: id, event_id:, connection_id:, destination_id:, resent_at: now, resent_by_id: by.id,
           next_attempt_at: now, give_up_at: now + Delivery::GIVE_UP_AFTER }
       end
       return 0 if rows.empty?
 
-      in_lines_of(delivered) { unscoped { insert_all(rows, unique_by: :index_deliveries_on_resend_of_id).length } }
+      in_lines_of(arrived) { unscoped { insert_all(rows, unique_by: :index_deliveries_on_resend_of_id).length } }
     end
 
     def dismiss(by:)
-      causes = Cause.where(id: failed.distinct.pluck(:cause_id))
+      unneeded = staying.failed
+      causes = Cause.where(id: unneeded.distinct.pluck(:cause_id))
 
-      change(failed, **dismissed_by(by)).tap { unscoped { causes.settle } }
+      change(unneeded, **dismissed_by(by)).tap { unscoped { causes.settle } }
     end
 
     private
@@ -116,7 +118,9 @@ module Delivery::Again
   # there is no message, or nil when another job has it. Only a message that arrived changes more of it than where it went. The
   # block gets the first two in the same transaction.
   def check(by:, &)
-    claim_from(Delivery.unsettled) { run_check(by, &) }
+    in_large_turn do
+      claim_from(Delivery.unsettled.staying) { run_check(by, &) }
+    end
   end
 
   private

@@ -349,6 +349,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".shell-nav", { text: /paused/, count: 0 }
     assert_select ".wire-idle li", /github\s+Not connected/
 
+    get root_path(attention: 1)
+    assert_empty lines
+
     get new_resend_path(event_ids: [ failed.id, arrived.event_id ])
     assert_select ".empty-state", /Nothing of this can go again now\./
     assert_select ".list-item", 0

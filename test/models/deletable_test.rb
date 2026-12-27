@@ -16,7 +16,7 @@ class DeletableTest < ActiveSupport::TestCase
     assert_equal @source, Source.at(@source.token).first
 
     travel 29.seconds
-    @source.receive(@source.sample(@source.sender))
+    @source.receive(Webhook.new(body: "{}"))
     assert_equal 1, Delivery.count
     Deletable.finish_deletions
     assert Source.exists?(@source.id)
@@ -77,11 +77,47 @@ class DeletableTest < ActiveSupport::TestCase
     assert_not connection.update(destination: elsewhere)
     assert_equal [ "This connection is deleted." ], connection.errors.full_messages
     assert_empty Delivery.waiting
-    assert_empty @source.receive(@source.sample(@source.sender)).deliveries
+    assert_empty @source.receive(Webhook.new(body: "{}")).deliveries
 
     Delivery.delete_all # As the first batches do, while the connection is still there.
     assert_equal :connection_deleted, Event.find(event.id).undelivered_state
     assert_equal 0, Event.find(event.id).release
+  end
+
+  test "a webhook goes to a deleted connection too, and what a person presses for only to what stays" do
+    alerts = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
+    stays = Connection.create!(source: @source, destination: alerts, transform: sending("A push"))
+    @source.update!(signature_check: "github")
+    @source.receive(Webhook.new(body: "{}"))
+    @source.update!(signature_check: nil)
+    @connection.delete_later
+
+    webhook = @source.receive(Webhook.new(body: "{}"))
+    assert_equal [ @connection, stays ], webhook.deliveries.map(&:connection)
+
+    sample = @source.receive(@source.sample(@source.sender))
+    pasted = @source.paste("{}", by: @person)
+    @source.let_in_refused_requests
+    [ sample, pasted, Event.last ].each { |event| assert_equal [ stays ], event.deliveries.map(&:connection) }
+    assert Event.last.let_in?
+  end
+
+  test "a large message whose turn comes after the end does not go" do
+    delivery = @source.receive(@source.sample(@source.sender)).deliveries.sole
+    @connection.delete_later
+    waits_for_turn = -> { travel 31.seconds }
+    delivery.define_singleton_method(:in_large_turn) do |&message|
+      waits_for_turn.call
+      message.call
+    end
+
+    assert_nil delivery.deliver
+  end
+
+  test "each page and each press finds a source, a destination or a connection among those that stay" do
+    code = Rails.root.glob("app/controllers/**/*.rb").flat_map(&:readlines)
+
+    assert_empty code.grep(/\b(Source|Destination|Connection)\.(find|where|all|by_name|exists\?|first|last)\b/)
   end
 
   test "what waits at another destination, or for another connection, stays" do

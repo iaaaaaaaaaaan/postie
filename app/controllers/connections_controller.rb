@@ -1,5 +1,5 @@
 class ConnectionsController < ApplicationController
-  include DraftScoped, DeletionKnown
+  include DraftScoped
 
   def index
     @connections = Connection.staying.by_name

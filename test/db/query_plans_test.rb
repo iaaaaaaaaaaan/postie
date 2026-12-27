@@ -21,6 +21,7 @@ class QueryPlansTest < ActiveSupport::TestCase
 
       assert_empty plan.grep(/SCAN events/), plan.join("\n")
       assert_empty plan.grep(/events USING .*\(source_id=\?\)/), plan.join("\n")
+      assert_empty plan.grep(/deliveries USING .*\(connection_id=\?\)/), plan.join("\n")
     end
   end
 

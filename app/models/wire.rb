@@ -95,7 +95,7 @@ class Wire
       events = events.where(id: ...before) if before
       events = events.where(id: ..@newest) if @newest
       events = events.where(id: cause.deliveries.select(:event_id)) if cause
-      events = events.where(id: Delivery.in_trouble.select(:event_id)) if attention?
+      events = events.where(id: Delivery.in_trouble.staying.select(:event_id)) if attention?
       events
     end
 

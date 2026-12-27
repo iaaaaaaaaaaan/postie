@@ -52,6 +52,36 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an undo of a connection whose source is deleted too says what is missing" do
+    connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("A push"))
+    [ connection, @source ].each(&:delete_later)
+
+    from = { "Referer" => "http://www.example.com#{edit_connection_path(connection)}" }
+    post change_undo_path(connection.deletion), headers: from
+    2.times { follow_redirect! }
+    words = "Its source or its destination is deleted too. Undo that as well to keep github to deploys."
+    assert_select "#flash-info", words
+
+    post change_undo_path(@source.deletion)
+    assert_includes Connection.staying, connection
+  end
+
+  test "a press on a page from before the deletion changes nothing, and leads to the log" do
+    connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("A push"))
+    @source.delete_later
+
+    patch source_token_path(@source, keep: "none")
+    assert_redirected_to changes_path(at: @source.change_place)
+    follow_redirect!
+    assert_select "#flash-info", "This source is deleted."
+
+    post connection_pause_path(connection)
+    assert_redirected_to changes_path(at: connection.change_place)
+    follow_redirect!
+    assert_select "#flash-info", "This connection is deleted."
+    assert_equal [ @source.token, false ], [ @source.reload.token, connection.reload.paused? ]
+  end
+
   test "a press on Undo that comes too late says so" do
     @source.delete_later
     travel 31.seconds

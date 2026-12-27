@@ -38,6 +38,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
     get event_path(@original)
     assert_select ".list-item", /Not sent\s+Arrived before its connection/
+    connect.delete_later
     press "Send it now"
     assert_redirected_to @original
     assert_equal "Sent event #{@original.id} to 1 connection.", flash[:notice]
@@ -53,6 +54,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     slack = ->(name) { Connection.create!(source: @source, destination: Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello")) }
     {
       "the connection" => ->(old) { old.destroy! },
+      "the connection, a moment ago" => ->(old) { old.delete_later },
       "its destination" => ->(old) { old.destination.destroy! },
       "the connection, at another source by then" => ->(old) { old.update!(source: sources(:shop)) && old.destroy! }
     }.each do |what, delete|
@@ -68,7 +70,7 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
       assert_select "dialog", /Send it to new\?.*If new has it already, it gets it twice\./m, what
       press "Send it now"
       assert_equal "Sent event #{event.id} to 1 connection.", flash[:notice], what
-      assert_equal [ new ], event.deliveries.map(&:connection), what
+      assert_equal [ new ], event.deliveries.staying.map(&:connection), what
 
       Current.set(actor: users(:one)) { new.destroy! }
     end
@@ -88,11 +90,25 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
     assert_unsent event, /Not sent\s+Not connected/
   end
 
+  test "an event of a deleted source goes with it, and has no button" do
+    connect
+    went = @source.receive(Webhook.new(body: "{}"))
+    @source.delete_later
+
+    [ went, @repeat, @original ].each do |event|
+      assert_unsent event, /github is deleted, and its events go with it\.\z/
+      assert_select ".list-actions", false
+    end
+  end
+
   test "an event is not offered to a deleted destination" do
     came_before = @source.receive(Webhook.new(body: "{}"))
     connect
     went = @source.receive(Webhook.new(body: "{}"))
     destinations(:deploys).delete_later
+    post event_release_path(went)
+    assert_equal "github has no connection that can send it.", flash[:alert]
+
     travel Deletable::TIME_TO_TAKE_BACK + 1.second
     Delivery.delete_all # The first batches do this while the connection is still there.
 

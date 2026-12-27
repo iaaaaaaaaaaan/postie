@@ -268,9 +268,7 @@ Layout/LineLength:
 # SupportedStyles: allow_single_line, allow_always, disallow, require_single_line, require_always
 Style/EndlessMethod:
   Exclude:
-    - 'app/controllers/concerns/deletion_known.rb'
     - 'app/controllers/connections_controller.rb'
-    - 'app/controllers/sources/pastes_controller.rb'
     - 'app/models/cause/check.rb'
     - 'app/models/change.rb'
     - 'app/models/change/aspect.rb'

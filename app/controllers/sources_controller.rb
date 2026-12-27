@@ -1,6 +1,4 @@
 class SourcesController < ApplicationController
-  include DeletionKnown
-
   LATEST = 5 # events, on the page of their source
 
   before_action :set_source, only: %i[ show edit update destroy ]

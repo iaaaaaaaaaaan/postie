@@ -1,4 +1,5 @@
-# The page of something that is gone leads to the change log, which says who deleted it, and when.
+# The page of something that is deleted leads to the change log, which says who deleted it, and when. So does a press on
+# a page from before.
 module DeletionKnown
   extend ActiveSupport::Concern
 
@@ -8,13 +9,12 @@ module DeletionKnown
 
   private
     def show_deletion(missing)
-      place = place_in_log
+      kind = missing.model.to_s.underscore
+      place = "#{kind}:#{missing.id}"
       raise missing unless Change.at(place).exists?
 
       flash.keep
-      flash[:info] = "This #{place[/\w+/]} is deleted." unless flash[:alert]
+      flash[:info] ||= "This #{kind} is deleted." unless flash[:alert]
       redirect_to changes_path(at: place), status: :see_other
     end
-
-    def place_in_log = "#{controller_name.singularize}:#{params[:id]}"
 end
