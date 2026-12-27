@@ -50,6 +50,22 @@ class DeletableTest < ActiveSupport::TestCase
     end
   end
 
+  test "when the time is over, a connection cannot move away from a destination that goes, and sends nothing more" do
+    event = @source.receive(@source.sample(@source.sender))
+    elsewhere = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
+    @destination.delete_later
+    travel 31.seconds
+
+    connection = Connection.find(@connection.id)
+    assert_not connection.update(destination: elsewhere)
+    assert_equal [ "This connection is deleted." ], connection.errors.full_messages
+    assert_empty @source.receive(@source.sample(@source.sender)).deliveries
+
+    Delivery.delete_all # As the first batches do, while the connection is still there.
+    assert_equal :connection_deleted, Event.find(event.id).undelivered_state
+    assert_equal 0, Event.find(event.id).send_late
+  end
+
   test "a second press gives no more time" do
     @source.delete_later
     at = Change.last.deletes_at

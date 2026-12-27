@@ -33,14 +33,8 @@ module Event::Repeat
 
   private
     def find_original
-      wait_for_a_copy_that_arrives_now
-
+      # The first query of a transaction waits for any other that writes, so of two copies the second finds the first.
       same = source.events.lock.where(sender_id:, created_at: SAME_WITHIN.ago..).order(:id).last
       self.repeat_of_id = same.repeat_of_id || same.id if same
-    end
-
-    # SQLite lets in one transaction that writes at a time, and Rails starts it only with its first query.
-    def wait_for_a_copy_that_arrives_now
-      self.class.lease_connection.materialize_transactions
     end
 end

@@ -11,7 +11,7 @@ module Deletable
       where.not(id: Change.leaving.where(subject_type: polymorphic_name).select(:subject_id))
     end
 
-    # What a person can still take back works too.
+    # What a deletion takes is gone for everybody when its time is over, though it takes a while until all of it is.
     def working
       where.not(id: Change.due.where(subject_type: polymorphic_name).select(:subject_id))
     end

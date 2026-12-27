@@ -17,6 +17,7 @@ class Connection < ApplicationRecord
 
   validate :transform_runs, if: :destination
   validate :ends_stay
+  validate :still_works, on: :update
 
   # Another source has other events, and another message can do without a field.
   after_update -> { lost_fields.destroy_all }, if: :saved_change_to_source_id?
@@ -58,6 +59,10 @@ class Connection < ApplicationRecord
 
   # A connection goes with either end.
   def self.staying = super.where(source: Source.staying, destination: Destination.staying)
+
+  def self.working
+    super.where(source: Source.working, destination: Destination.working)
+  end
 
   # Reads all ids, which is one query for a whole page of changes.
   def why_not_back(name, side)
@@ -151,6 +156,10 @@ class Connection < ApplicationRecord
       { source_id: source, destination_id: destination }.each do |name, thing|
         errors.add(name, "is about to be deleted. Take that back first.") if thing && attribute_changed?(name.to_s) && thing.going?
       end
+    end
+
+    def still_works
+      errors.add(:base, "This connection is deleted.") unless self.class.working.lock.exists?(id)
     end
 
     # What waits now for a destination that is down has its outage, which ended when nothing waited there.

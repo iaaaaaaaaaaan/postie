@@ -28,4 +28,21 @@ class Changes::DeletionsControllerTest < ActionDispatch::IntegrationTest
     get change_deletion_path(0)
     assert_equal({ "seconds" => nil }, response.parsed_body)
   end
+
+  test "when the time is over, the page of what goes leads to the change log, also when postie is late" do
+    source, destination = sources(:github), destinations(:deploys)
+    connection = Connection.create!(source:, destination:, transform: sending("A push"))
+    pages = { source => source_path(source), destination => edit_destination_path(destination) }
+
+    pages.merge(connection => edit_connection_path(connection)).each do |thing, page|
+      thing.delete_later
+      get page
+      assert_response :success
+
+      travel 31.seconds
+      get page
+      assert_redirected_to changes_path(at: thing.change_place)
+      Change.last.update_columns(deletes_at: nil)
+    end
+  end
 end

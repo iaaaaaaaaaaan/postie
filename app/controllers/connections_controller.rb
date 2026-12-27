@@ -48,7 +48,7 @@ class ConnectionsController < ApplicationController
   private
     # In one query, so that a connection whose source or destination is being deleted comes whole or not at all.
     def set_connection
-      @connection = Connection.eager_load(:source, :destination).find(params[:id])
+      @connection = Connection.working.eager_load(:source, :destination).find(params[:id])
     end
 
     # Nothing new connects to what is about to go. A connection keeps the ends that it has.

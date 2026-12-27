@@ -100,7 +100,7 @@ class Event < ApplicationRecord
     # Returns how many connections took it.
     def deliver_later
       job = DeliveryJob.for(body.bytesize)
-      connections = source.connections.lock
+      connections = source.connections.working.lock
 
       connections.each { |connection| job.perform_later(deliveries.create!(connection:).id) }.size
     end

@@ -9,8 +9,12 @@ module LockTestHelper
       Thread.list.select { |thread| thread.backtrace.to_a.any? { |line| line.include?("busy_handler_timeout=") } }
     end
 
-    # SQLite lets one transaction write at a time, and this one is first.
+    # SQLite lets one transaction write at a time, and this one is first. The columns of a model come from a query too,
+    # for which the other threads would wait in another way.
     def while_nobody_else_writes(&)
+      Rails.application.eager_load!
+      ApplicationRecord.descendants.each(&:load_schema)
+
       ApplicationRecord.transaction do
         ApplicationRecord.lease_connection.materialize_transactions
         yield

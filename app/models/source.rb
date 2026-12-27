@@ -49,8 +49,10 @@ class Source < ApplicationRecord
 
     places = sources.map(&:change_place).uniq
     known = Change.at_each(places).where(subject_type: "Connection").distinct.pluck("place.value", :subject_id).group_by(&:first).transform_values { |rows| rows.map { "connection:#{it.last}" } }
-    lost = Change.gone.at_each(places + known.values.flatten).distinct.pluck(:places, :updated_at)
-      .flat_map { |places, at| places.grep(/\Aconnection:/).map { [ it, places, at ] } }
+    deletions = Change.gone.at_each(places + known.values.flatten).distinct.pluck(:places, :deletes_at, :updated_at)
+    lost = deletions.flat_map do |places, deletes_at, updated_at|
+      places.grep(/\Aconnection:/).map { |connection| [ connection, places, deletes_at || updated_at ] }
+    end
     made = Change.created.at_each(lost.map(&:first)).pluck("place.value", :created_at).to_h
 
     # A destination takes the connections of all its sources along. Where the log knows one of them, it knows its source.

@@ -42,7 +42,7 @@ class DestinationsController < ApplicationController
 
   private
     def set_destination
-      @destination = Destination.find(params[:id])
+      @destination = Destination.working.find(params[:id])
     end
 
     # A signed destination shows its secret first. While nothing is connected, the way goes on to what is still missing.

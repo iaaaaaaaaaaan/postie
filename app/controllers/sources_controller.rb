@@ -48,7 +48,7 @@ class SourcesController < ApplicationController
 
   private
     def set_source
-      @source = Source.find(params[:id])
+      @source = Source.working.find(params[:id])
     end
 
     def source_params
