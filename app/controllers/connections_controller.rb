@@ -45,7 +45,7 @@ class ConnectionsController < ApplicationController
     connection = Connection.staying.find(params[:id])
     connection.delete_later
     redirect_to connections_path, status: :see_other, undo: connection.deletion.id,
-      notice: "Deleted #{connection.name}.", about: nil
+      notice: "Deleted #{connection.name}."
   end
 
   private

@@ -7,7 +7,7 @@ class Sources::AdmissionsController < ApplicationController
       source.recheck_refused_requests
       redirect_to source, status: :see_other, alert: "None of the refused requests pass now."
     else
-      redirect_to source, status: :see_other, notice: "Let #{helpers.pluralize count, "request"} in, oldest first.", about: nil
+      redirect_to source, status: :see_other, notice: "Let #{helpers.pluralize count, "request"} in, oldest first."
     end
   end
 end

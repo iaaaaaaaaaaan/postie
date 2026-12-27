@@ -91,7 +91,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   test "the sign-in page leads with the button for SSO, its one primary action" do
     get new_session_path
 
-    assert_select "form[action='/auth/oidc'][method=post] button", "Sign in with SSO"
+    assert_select "form[action='/auth/oidc'][method=post] button[data-turbo=false]", "Sign in with SSO"
     assert_equal [ "Sign in with SSO", "email_address", "password", "Sign in", "Forgot password?" ],
       css_select("main button, main input:not([type=hidden]), main a").map { it.text.strip.presence || it["name"] }
     assert_equal [ "Sign in with SSO" ], css_select(".button-primary").map { it.text.strip }
@@ -148,7 +148,7 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "form[action='/auth/oidc'][method=post]" do
       assert_select "input[name=authenticity_token]"
-      assert_select "button", "Sign in with SSO"
+      assert_select "button[data-turbo=false]", "Sign in with SSO"
     end
   end
 

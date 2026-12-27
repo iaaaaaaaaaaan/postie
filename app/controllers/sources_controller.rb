@@ -41,7 +41,7 @@ class SourcesController < ApplicationController
   def destroy
     @source.delete_later
     redirect_to sources_path, status: :see_other, undo: @source.deletion.id,
-      notice: "Deleted #{@source.name}.", about: nil
+      notice: "Deleted #{@source.name}."
   end
 
   private

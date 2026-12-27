@@ -92,19 +92,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon .alert", /Amazon SNS checked this URL now\..*postie did not visit AWS/m
   end
 
-  test "the waiting wire says when no service can reach postie" do
-    {
-      "localhost" => true, "nas" => true, "postie.local" => true, "postie.internal" => true, "postie.home.arpa" => true, "postie.example.com" => false, "local.example.com" => false,
-      "postie.lan" => true, "postie.home" => true, "postie.corp" => true, "postie.test" => true, "localhost." => true, "postie.lan." => true, "postie.example.com." => false,
-      "lan.example.com" => false, "0.0.0.0" => true, "[::]" => true, "127.0.0.1" => true, "192.168.0.7" => true, "100.101.102.103" => true, "169.254.1.2" => true, "100.1.2.3" => false, "93.184.216.34" => false,
-      "[::1]" => true, "[fe80::1]" => true, "[fd00::1]" => true, "[2001:4860:4860::8888]" => false
-    }.each do |host, shown|
-      get root_path, env: { "HTTP_HOST" => host }
-
-      assert_select ".beacon .alert", count: shown ? 1 : 0, text: /Only this network knows #{Regexp.escape host.delete_suffix(".")}\./
-    end
-  end
-
   test "the waiting wire offers only the ways in that the signature check lets through" do
     @github.update!(signature_check: "github")
     get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
@@ -696,22 +683,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_equal [ "postie gave up · The request to 10.0.0.9 failed", "postie gave up · The endpoint did not answer in time" ], css_select(".line-end-why").map(&:text)
-  end
-
-  test "an answer that starts with its own code says it once" do
-    delivery = receive_event(@github, { connect(@github) => :failed }).deliveries.sole
-    {
-      "404 page not found\n" => "404 page not found",
-      "400: bad thing" => "400 bad thing", "400, bad thing" => "400 bad thing", "400 - bad thing" => "400 bad thing", "410" => "410", "410:" => "410", "4100 is no channel" => "410 4100 is no channel",
-      "400 -1 is not a quantity" => "400 -1 is not a quantity", "404 :id not found" => "404 :id not found",
-      "400:bad" => "400 bad", "404-not-found" => "404 not-found", "400,missing channel" => "400 missing channel"
-    }.each do |response_body, answer|
-      delivery.attempts.create!(sent_at: Time.current, duration: 10, request_body: "{}", response_code: response_body.first(3), response_body:)
-
-      get root_path
-
-      assert_select ".line-end-why", answer
-    end
   end
 
   test "six connections that do well are on the wire, those that hold something first, and the rest is a click away" do

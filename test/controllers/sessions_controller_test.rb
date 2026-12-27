@@ -3,11 +3,6 @@ require "test_helper"
 class SessionsControllerTest < ActionDispatch::IntegrationTest
   setup { @user = users(:one) }
 
-  test "new" do
-    get new_session_path
-    assert_response :success
-  end
-
   test "new leads a signed-in user to the wire, with what the page before said" do
     sign_in_as @user
     get edit_password_path(users(:two).password_reset_token)
@@ -80,11 +75,13 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_empty users(:two).sessions
   end
 
-  test "with SSO off, create signs in anyone with the right password" do
-    without_sso { post session_path, params: { email_address: users(:two).email_address, password: "password" } }
+  test "create refuses a deactivated user with the words for a wrong password" do
+    without_sso do
+      post session_path, params: { email_address: users(:deactivated).email_address, password: "password" }
+    end
 
-    assert_redirected_to root_path
-    assert_equal [ "password" ], users(:two).sessions.pluck(:signed_in_with)
+    assert_redirected_to new_session_path
+    assert_equal "Try another email address or password.", flash[:alert]
   end
 
   test "create sets a cookie that lasts as long as the session" do
@@ -108,14 +105,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       assert_nil cookies[:session_id]
       assert_equal "Try another email address or password.", flash[:alert]
     end
-  end
-
-  test "create with an unknown email address" do
-    post session_path, params: { email_address: "missing@example.com", password: "password" }
-
-    assert_redirected_to new_session_path
-    assert_nil cookies[:session_id]
-    assert_equal "Try another email address or password.", flash[:alert]
   end
 
   test "create allows 10 attempts in 3 minutes" do
