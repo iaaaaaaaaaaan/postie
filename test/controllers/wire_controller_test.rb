@@ -689,16 +689,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".healthy a[href='#{connections_path}']", "2 more in Connections"
   end
 
-  test "the page of someone who reads it still ends with its last line" do
-    Event.insert_all!(Array.new(60) { { source_id: @github.id, headers: {}, body: "1" } })
-    last = Event.order(:id).ids[4]
-
-    get root_path, headers: { "X-Wire-Last" => last }
-
-    lines = css_select(".line").pluck("id")
-    assert_equal [ 56, "line_event_#{last}" ], [ lines.size, lines.last ]
-  end
-
   test "an older page, and the way back from it, lead to their events and not to the top of the wire" do
     Event.insert_all!(Array.new(260) { { source_id: @github.id, headers: {}, body: "1" } })
     oldest = Event.order(:id).ids[60]
@@ -871,9 +861,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal "replace", button.at_css("button")["data-turbo-action"]
     delete button["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
     assert_redirected_to root_path(find: "x")
-    follow_redirect! headers: { "X-Wire-Row" => { id: "lost_fields_connection_#{eng.id}", name: eng.name, at: 0 }.to_query }
-    assert_equal [ [ eng.name, "Healthy", [ "Closed. postie tells you when another field is gone." ] ], [ deploys.name, "1 field gone" ] ], [ rows.first.first(3), rows.second.first(2) ], "for the person who pressed"
-    get root_path
+    follow_redirect!
     assert_equal [ deploys.name ], rows.map(&:first)
   end
 
@@ -955,38 +943,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ [ root_path(anchor: "needs"), "1 down Show it" ] ], [ "github to deploys" ] ], [ alarms, rows.map(&:first) ]
   end
 
-  test "a row tells the person who is in it what became of it, at its place, and nobody else" do
-    eng, deploys, paused = %w[ eng deploys paused ].map { connect(@github, it) }
-    receive_event(@github, { deploys => :delivered }) # past the first message
-    paused.pause
-    delivery = receive_event(@github, { eng => :retrying }).deliveries.sole
-    row = { id: "wire_connection_#{eng.id}", name: "github to eng", at: 0 }
-    get root_path
-    assert_equal [ [ "github to eng", "Retrying · 1 held" ], [ "github to paused", "Paused" ] ], rows.map { it.first(2) }
-    assert_equal row.values_at(:id, :name), css_select(".list-item").first.then { [ it["id"], it["data-name"] ] }
-
-    delivery.update!(status: :delivered, delivered_at: Time.current)
-    get root_path
-    assert_equal [ "github to paused" ], rows.map(&:first)
-    assert_equal [ [ "github to eng", "Healthy", [ "Events go out as they come." ], [] ], "github to paused" ], rows_in(row).then { [ it.first, it.last.first ] }
-
-    delivery.update!(status: :failed)
-    cause = find_cause(delivery).cause
-    failed = "eng does not take what postie sends"
-    assert_equal [ [ failed, "1 failed" ], [ "github to eng", nil ], [ "github to paused", "Paused" ] ], rows_in({ **row, at: 1 }).map { it.first(2) }
-    assert_equal [ "Another row says more: #{failed}." ], rows.second.third
-
-    row = { id: "cause_#{cause.id}", name: "eng", at: 0 }
-    cause.dismiss(by: users(:two), failed_until: Time.current)
-    assert_equal [ [ "eng", nil, [ "Marked as not needed." ], [] ], "github to paused" ], rows_in(row).then { [ it.first, it.last.first ] }
-    receive_event(@github, { eng => :retrying })
-    cause.deliveries.update_all(status: "delivered", dismissed_by_id: nil)
-    assert_equal [ "eng", nil, [ "Another row says more: github to eng." ], [] ], rows_in(row).first
-
-    gone = { id: "refusal_source_0", name: "<Status>", at: 9 }
-    assert_equal [ "<Status>", nil, [ "Nothing here needs you any more." ], [] ], rows_in(gone).last
-  end
-
   test "failures that leave while the wire is read, as after a press on Send, are no error" do
     connection = connect(@github, "eng")
     receive_event(@github, { connection => :delivered }) # past the first message
@@ -1018,21 +974,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
         raise ActiveRecord::Rollback
       end
     end
-  end
-
-  test "a row that a person is in stays one of the five, however many come before it" do
-    deploys, failing = connect(@github, "deploys"), 6.times.map { connect(@github, "ops #{it}") }
-    receive_event(@github, { deploys => :delivered }) # past the first message
-    receive_event(@github, { deploys => :retrying, **failing.index_with(:failed) })
-    get root_path
-    names = rows.map(&:first)
-    assert_equal 5, names.size
-    assert_not_includes names, "github to deploys"
-
-    assert_equal [ *names.first(4), "github to deploys" ], rows_in(id: "wire_connection_#{deploys.id}", name: "github to deploys", at: 4).map(&:first)
-    assert_select "summary", "2 more need you"
-    assert_equal [ *names.first(2), "Gone", *names[2, 2] ], rows_in(id: "cause_0", name: "Gone", at: 2).map(&:first)
-    assert_select "summary", "3 more need you"
   end
 
   test "the navigation leads to each place, and says who is signed in" do
@@ -1071,12 +1012,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       css_select(".panel:has(#needs) .list-item").map do |row|
         [ row.at_css("h3").text, row.at_css(".badge")&.text, row.css(".list-body").map { it.text.squish }, row.css(".list-actions a").map { [ it.text.squish, it["href"] ] } ]
       end
-    end
-
-    # As the page asks for them when a person is in one of them.
-    def rows_in(row)
-      get root_path, headers: { "X-Wire-Row" => row.to_query }
-      rows
     end
 
     def alarms = css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
