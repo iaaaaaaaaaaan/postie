@@ -36,13 +36,13 @@ module Source::Rotation
     end
   end
 
-  # Makes another secret in place of one that postie made.
+  # Makes another secret in place of one that postie made. Of one that waits, nothing works that could go on.
   def remake_signing_secret(keep: nil)
     with_lock("FOR NO KEY UPDATE") do
       next false unless signing_secret_made?
 
-      retire({ signing_secret: }, keep)
-      update!(signing_secret: checker.signature.new_secret)
+      retire({ signing_secret: }, keep) unless secret_waits?
+      update!(signing_secret: signer.signature.new_secret)
     end
   end
 
@@ -50,7 +50,7 @@ module Source::Rotation
   # whatever became of the old one.
   def sender_has_secret?
     last = last_from_sender
-    return false if last.nil? || last.old_secret_id || last.signature_check != signature_check
+    return false if last.nil? || signed_with_another? || last.old_secret_id || last.signature_check != signature_check
 
     Change.updated.where(subject: self, created_at: last.created_at..).none? { |change| change.aspects.any? { it.name == "signing_secret" } }
   end

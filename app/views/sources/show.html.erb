@@ -1,14 +1,14 @@
 <% content_for :title, @source.name %>
 <%= shows dom_id(@source) %>
-<% lead = source_lead(@source, last_event: @events.first, refusal: @refusal) %>
+<% lead, waits = source_lead(@source, refusal: @refusal), @source.last_from_sender.nil? %>
 <%= render "sources/header", source: @source, last_event: @events.first %>
 <%= render "changes/here", thing: @source %>
 
 <%= live_page :wire, class: "stack source" do %>
-  <%= render "sources/address", source: @source, waits: @events.none?, url_checks: @url_checks, lead: %>
+  <%= render "sources/address", source: @source, waits:, url_checks: @url_checks, lead: %>
   <%# What needs a person comes before what came. %>
   <% settings = render("sources/settings", source: @source, refusal: @refusal, lead:) %>
-  <% urgent = lead.in?(%i[ let_in change_kind copy_secret ]) %>
+  <% urgent = lead.in?(%i[ let_in change_kind copy_secret ]) || (waits && @source.secret_waits?) %>
   <%= settings if urgent %>
   <%= render "sources/events", source: @source, events: @events %>
   <%= settings unless urgent %>

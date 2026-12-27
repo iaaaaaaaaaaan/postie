@@ -34,8 +34,8 @@ class SourcesController < ApplicationController
   end
 
   def update
-    if @source.update(source_params)
-      redirect_to @source, status: :see_other, notice: "Saved #{@source.name}.", about: helpers.dom_id(@source, :change)
+    if @source.change_setup(source_params)
+      redirect_to @source, status: :see_other, notice: [ "Saved #{@source.name}.", helpers.check_gone(@source) ].compact.join(" "), about: helpers.dom_id(@source, :change)
     else
       render :edit, status: :unprocessable_content
     end

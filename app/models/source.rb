@@ -26,9 +26,9 @@ class Source < ApplicationRecord
   end
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.exists? }
-  before_save :replace_signing_secret, if: :signature_check_changed?
+  before_save :renew_signing_secret, if: -> { signature_check_changed? || kind_changed? }
   after_destroy_commit -> { Cause.settle } # its deliveries are gone
-  after_update :recheck_refused_requests, if: :saved_change_to_signing_secret?
+  after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
   def goes_along
     connections.includes(:source, :destination)
@@ -75,14 +75,30 @@ class Source < ApplicationRecord
     name unless name.in?([ FIRST_NAME, sender&.title ])
   end
 
+  # Another name or sender, as a person has it in the form. The lock makes a webhook that starts the check wait.
+  def change_setup(attributes)
+    with_lock(Change::LOCK) do
+      assign_setup attributes
+      save
+    end
+  end
+
   # Another sender, or nil for whatever the first webhook says, because a person picked the wrong one. That is only for a
-  # source without an event, and the lock makes a first webhook wait. The URL stays, and so does a name that the person
-  # gave. The check of another sender goes, because it would refuse every webhook of this one.
+  # source without an event, and the lock makes a first webhook wait. The URL stays, and so does a name that the person gave.
   def change_sender(kind)
     with_lock do
       next false if events.exists?
 
-      update!(kind:, name: given_name || Kind.find(kind)&.title || FIRST_NAME, signature_check: (signature_check if signature_check == kind))
+      assign_setup kind:, name: given_name || Kind.find(kind)&.title || FIRST_NAME
+      save!
+    end
+  end
+
+  # The check that a person picks. Without one, no secret waits either, or the next signed webhook would turn it on again.
+  def change_check(kind)
+    with_lock(Change::LOCK) do
+      assign_attributes(signing_secret: nil, signing_secret_made: false) if kind.blank?
+      update!(signature_check: kind)
     end
   end
 
@@ -91,7 +107,35 @@ class Source < ApplicationRecord
     Kind.find(signature_check)
   end
 
+  # Whether the signing secret waits for the first webhook that is signed with it, which turns the check on. See
+  # Source::Intake#start_check.
+  def secret_waits?
+    checker.nil? && signing_secret.present?
+  end
+
+  # The kind that the signing secret is for.
+  def signer
+    checker || (sender if secret_waits?)
+  end
+
+  # Whether the sender signs with another secret than the one that waits.
+  def signed_with_another?
+    secret_waits? && last_from_sender&.headers&.key?(signer.signature.header) || false
+  end
+
   private
+    # The check of another sender goes, because it would refuse every webhook of this one.
+    def assign_setup(attributes)
+      assign_attributes(attributes)
+      self.signature_check = nil if kind_changed? && signature_check != kind
+    end
+
+    # Another sender takes along a secret that waits. Nobody misses it, so an undo need not bring it back.
+    def record_change(action, before, after, **)
+      before = before.except("signing_secret") if saved_change_to_kind? && before["signature_check"].nil?
+      super
+    end
+
     def words_for(name, value)
       case name
       when "kind" then Kind.find(value)&.title || super
@@ -100,10 +144,15 @@ class Source < ApplicationRecord
       end
     end
 
-    # Another check has another secret, and no old one.
-    def replace_signing_secret
-      self.signing_secret_made = checker.present?
-      self.signing_secret = checker&.signature&.new_secret
+    # Another check has another secret, and no old one. A sender whose form asks for a secret gets one before the check is on, and
+    # the check starts with that one. A person who turns the check off wants none.
+    def renew_signing_secret
+      before = Kind.find(signature_check_was) || (Kind.find(kind_was) if signing_secret_was)
+      now = checker || (sender if sender&.form && kind_changed?)
+      return if now == before
+
+      self.signing_secret_made = now.present?
+      self.signing_secret = now&.signature&.new_secret
       retired_credentials.secrets.each(&:destroy!)
     end
 end

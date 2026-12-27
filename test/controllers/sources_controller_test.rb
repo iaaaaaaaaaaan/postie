@@ -142,13 +142,44 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-body", /In Amazon SNS, add a subscription to the topic/
 
     get source_path(@source)
-    assert_select ".disclosure", /How to send to it.*In the settings of a repository on GitHub.*A sample is an event like any other/m
+    assert_select ".disclosure", /How to send to it.*In a repository on GitHub.*Paste this URL as the Payload URL\. .*A sample is an event like any other/m
     assert_select "form[action=?] button", source_samples_path(@source), "Send a sample"
 
     @source.update_columns(kind: nil)
     get source_path(@source)
     assert_select ".disclosure", /The first webhook that postie accepts tells it/
     assert_select ".menu form button", Source::Kind::ALL.size
+  end
+
+  test "show has the secret that waits for GitHub, says when the check starts, and why it has not" do
+    source = Source.create!(name: "Shop repository", kind: "github")
+    receive = ->(secret) { source.receive(Source::GithubSignature.sign(Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}"), secret)) }
+
+    get source_path(source)
+    assert_equal [ "Signing secret", source.signing_secret, "Copy the signing secret" ], values.last
+    source.receive(source.sample(source.sender))
+    get source_path(source)
+    assert_equal [ [ "Copy the webhook URL" ], [ "Webhook URL", "Signature check", "Signing secret", "Latest events" ] ], [ leads, rows ], "GitHub has neither yet"
+    assert_select ".list-body", /Paste this URL as the Payload URL, and the signing secret as the Secret\./
+    assert_select "#source_signature_check_hint", "Off drops the signing secret, so the check does not start by itself."
+    assert_select "#signature_check_source_#{source.id}", /Off.*The check starts by itself with the first webhook that is signed with the secret below\./m
+
+    source.receive(Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}"))
+    get source_path(source)
+    assert_select "#signature_check_source_#{source.id}", { text: /another secret/, count: 0 }, "a person can leave the secret out"
+
+    receive.("another secret")
+    get source_path(source)
+    assert_select "#signature_check_source_#{source.id}", /Off.*signed with another secret, so the check has not started\. Copy the secret below to GitHub again\./m
+    assert_equal [ "Copy the signing secret" ], leads
+
+    receive.(source.signing_secret)
+    get source_path(source)
+    assert_select "#signature_check_source_#{source.id}", /On.*postie answers 401/m
+
+    source.reload.receive(Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}"))
+    get source_path(source)
+    assert_select ".list-item", /header is missing\. It cannot come in now\. If it came from another repository, give that repository the signing secret too\./
   end
 
   test "show has the secret that postie made, and it is what to copy now until the sender signs with it" do
@@ -323,9 +354,12 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update sets what sends to a source" do
+    @source.update!(signature_check: "github")
+
     patch source_path(@source), params: { source: { name: "github", kind: "sns" } }
 
-    assert_equal "sns", @source.reload.kind
+    assert_equal [ "sns", nil ], @source.reload.values_at(:kind, :signature_check)
+    assert_equal "Saved github. postie checks no signatures now, because that check was for another service.", flash[:notice]
   end
 
   test "update without a name" do

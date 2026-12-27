@@ -101,7 +101,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_no_selector ".menu-item"
     assert_equal "Not GitHub? Pick another service", page.evaluate_script("document.activeElement.textContent").squish
     assert_no_selector "#flash-notice"
-    assert_text "In the settings of a repository on GitHub, open Webhooks"
+    assert_text "In a repository on GitHub, open Settings, then Webhooks"
 
     page.refresh
     assert_text "Listening for the first webhook from GitHub"

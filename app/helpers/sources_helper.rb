@@ -12,10 +12,10 @@ module SourcesHelper
   end
 
   # What a person does first on the page of a source, or nil when nothing there waits for them. Its button is the one to press.
-  def source_lead(source, last_event:, refusal:)
+  def source_lead(source, refusal:)
     if refusal&.passing.to_i.positive? then :let_in
     elsif refusal && other_sender(source) && source.last_from_sender.nil? then :change_kind
-    elsif last_event.nil? then :copy_url
+    elsif source.last_from_sender.nil? then :copy_url
     elsif source.signing_secret_made? && !source.sender_has_secret? then :copy_secret
     end
   end
@@ -34,16 +34,39 @@ module SourcesHelper
 
   # What to set at the sender of a source, or what to send to it.
   def how_to_send(source)
+    if form = source.sender&.form
+      return safe_join [ source.sender.setup, " Paste this URL as the #{form.url}#{", and the signing secret as the #{form.secret}" if source.signing_secret_made?}. ", events_to_select(form) ]
+    end
     return source.sender.setup if source.sender&.setup
 
     [ "Send JSON, form fields or plain text to this URL with POST.", *("The first webhook that postie accepts tells it what sends to this source." if source.sender.nil?) ].join(" ")
   end
 
+  def events_to_select(form)
+    safe_join [ "Either content type works. For the events, choose ", tag.strong(form.choice), " and select #{form.events.to_sentence(last_word_connector: " and ")}." ]
+  end
+
   # What keeps strangers out.
   def signature_check_in_words(source)
-    return "Anyone who has the URL can send events, so keep it secret." unless source.checker
+    unless source.checker
+      return [ "Anyone who has the URL can send events, so keep it secret.", (when_check_starts(source) if source.secret_waits?) ].compact.join(" ")
+    end
 
     safe_join [ "postie answers 401 to a webhook whose ", tag.code(source.checker.signature.header), " does not match. It makes no event, and keeps the request for 7 days." ]
+  end
+
+  # Until the check starts, postie takes a webhook with a wrong signature as it takes one without.
+  def when_check_starts(source)
+    if source.signed_with_another?
+      "The last webhook was signed with another secret, so the check has not started. Copy the secret below to #{source.signer.title} again."
+    else
+      "The check starts by itself with the first webhook that is signed with the secret below."
+    end
+  end
+
+  # What a person has to know after a change of the sender that took the check along, or nil.
+  def check_gone(source)
+    "postie checks no signatures now, because that check was for another service." if source.saved_change_to_signature_check?
   end
 
   # What to do with the secret that postie made.
@@ -69,6 +92,7 @@ module SourcesHelper
 
   # What a person loses with another choice, before they make it.
   def signature_check_warning(source)
+    return "Off drops the signing secret, so the check does not start by itself." if source.secret_waits?
     return unless source.checker
 
     unsigned = source.refused_requests.kept.unsigned.count
@@ -135,6 +159,7 @@ module SourcesHelper
     if refused_request.reason == Source::Intake::MISMATCH then "If the sender signs with a secret of its own, paste it in the signature check."
     elsif checker&.guide && checker.signature.missing_from(refused_request.headers)
       safe_join [ "The sender may not follow ", guide_to(checker), ". If it does not, turn the signature check off." ]
+    elsif checker&.form then "If it came from another repository, give that repository the signing secret too."
     end
   end
 

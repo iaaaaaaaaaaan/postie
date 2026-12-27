@@ -47,10 +47,10 @@ module Source::Intake
     refused_requests.kept.passing.order(:id).ids.count { |id| let_in id }
   end
 
-  # The newest event that its sender sent, and not postie for a person with a sample or a paste. What it came with, not its body.
+  # The newest event that its sender sent, and not postie for a person with a sample or a paste. Without its body.
   def last_from_sender
     events.where(pasted_by_id: nil).where("events.headers ->> 'user-agent' IS DISTINCT FROM ?", SAMPLED_BY)
-      .select(:id, :created_at, :signature_check, :old_secret_id).newest_first.first
+      .select(:id, :created_at, :headers, :signature_check, :old_secret_id).newest_first.first
   end
 
   # Only a signature can turn out to be right later, or wrong.
@@ -94,6 +94,7 @@ module Source::Intake
     # that of the sender whose signature it has, because the headers that name another one are not signed.
     def accept(webhook, refused_at: nil, pasted_by: nil)
       settle_kind webhook unless webhook.sample? || pasted_by
+      start_check webhook
       kind = Source::Kind.of(webhook)
       attributes = {
         request_method: webhook.request_method, query_string: webhook.query_string, headers: webhook.headers,
@@ -105,6 +106,23 @@ module Source::Intake
       reading = webhook.reading
 
       events.create!(**attributes, reading:, raw_body: (webhook.body unless reading.body == webhook.body))
+    end
+
+    # The first webhook that is signed with the secret shows that the sender has it, so from then on each one needs it. Before, the
+    # sender may have none, and postie takes what comes. The lock waits for a person who turns the check on or off, or changes the
+    # sender.
+    def start_check(webhook)
+      return unless secret_waits? && signed_by_sender?(webhook)
+
+      with_lock("FOR NO KEY UPDATE") do
+        self.signature_check = signer.key if signed_by_sender?(webhook)
+        save!(validate: false) # A webhook is not refused over the setup of its source.
+      end
+    end
+
+    def signed_by_sender?(webhook)
+      signature = signer&.signature
+      signature.present? && signature.flaw_in(webhook).nil? && signature.signed?(webhook, signing_secret)
     end
 
     # The lock makes a new secret wait, so that no request is kept without a check against it. An error here must not change

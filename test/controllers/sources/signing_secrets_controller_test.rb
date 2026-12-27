@@ -31,6 +31,19 @@ class Sources::SigningSecretsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "postie did not make the secret of this source.", flash[:alert]
   end
 
+  test "create puts another secret in the place of one that waits, and nothing of that one works on" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    old = source.signing_secret
+    get source_path(source)
+    assert_select "#replace-signing-secret select", 0
+
+    post source_signing_secret_path(source), params: { keep: css_select("#replace-signing-secret input[name=keep]").sole["value"] }
+
+    assert_equal "Made a new secret.", flash[:notice]
+    assert_not_includes [ nil, old ], source.reload.signing_secret
+    assert_empty source.retired_credentials
+  end
+
   test "update without a check keeps no secret, and the source still opens" do
     @source.update!(signature_check: nil)
 

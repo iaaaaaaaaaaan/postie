@@ -41,9 +41,24 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", "Send a webhook here"
     assert_select "[aria-current=step]", /First event/
     assert_equal hook_url(@github.token), css_select(".code-block code").first.text
-    assert_select ".beacon", /open Webhooks and click Add webhook\. Paste this URL as the Payload URL/
+    assert_select ".beacon", /open Settings, then Webhooks, and click Add webhook\. Payload URL .* events and select Issue comments, Issues, Pull request reviews, Pull requests, Pushes, Releases and Workflow runs\./
     assert_equal [ "curl", "-X", "POST", hook_url(@github.token), "-H", "content-type: application/json", "-d", %({"hello":"postie"}) ], Shellwords.split(css_select(".code-block code").last.text)
     assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
+
+    source = Source.create!(name: "GitHub", kind: "github")
+    get root_path(source_id: source.id)
+    assert_equal [ hook_url(source.token), source.signing_secret ], css_select(".code-block code").first(2).map(&:text)
+    assert_equal [ "Copy Payload URL", "Copy Secret", "Copy the command" ], css_select(".copy-button").pluck("aria-label")
+    assert_select ".beacon > p", "GitHub sends a ping at once, and it shows up here by itself."
+
+    source.change_check("")
+    get root_path(source_id: source.id)
+    assert_select ".beacon > p", /Keep the URL secret/
+
+    source.update!(signature_check: "github")
+    source.paste_signing_secret("one that GitHub has")
+    get root_path(source_id: source.id)
+    assert_no_match "one that GitHub has", response.body
   end
 
   test "without an event, the wire offers every other service for the source that waits" do
@@ -119,6 +134,15 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     destination.delete_later
     without_mail { get root_path }
     assert_select ".beacon a", text: "deploys", count: 0
+  end
+
+  test "the first event says that it was signed with another secret, while a person has GitHub open" do
+    source = Source.create!(name: "GitHub", kind: "github")
+    source.receive(Source::GithubSignature.sign(Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}"), "another secret"))
+
+    get root_path
+    assert_select ".beacon > p", "It was signed with another secret, so copy the signing secret to GitHub again."
+    assert_select ".beacon > p a[href=?]", source_path(source)
   end
 
   test "the first event leaves the room of the line that waited for it, whichever name it gives the source" do
