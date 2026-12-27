@@ -5,4 +5,4 @@
 <%= render "ui/list_item", id: dom_id(event, :unsent), status: ui_status(state),
       title: state == :connection_deleted ? "May have arrived" : "Not sent",
       body: safe_join([ why_unsent(event, state, places), goes_to ].compact, " "),
-      actions: unsent_control(event, state, places), data: WireHelper::STEADY_ROW %>
+      actions: unsent_control(event, state, places) %>

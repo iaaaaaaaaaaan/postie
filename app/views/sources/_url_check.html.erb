@@ -2,7 +2,7 @@
 <% hint = source.sender&.url_check_hint %>
 <% last, *earlier = url_checks %>
 <%= shows dom_id(source, :url_check) if last %>
-<%= render "ui/list_item", id: dom_id(source, :url_check), title: tag.h2("URL check"), data: WireHelper::STEADY_ROW,
+<%= render "ui/list_item", id: dom_id(source, :url_check), title: tag.h2("URL check"),
       status: (ui_status(url_check_status(last)) if last),
       body: last ? last_url_check(last) : "No check has come yet. #{hint}" do %>
   <% if last && (hint || earlier.any?) %>

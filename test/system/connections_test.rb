@@ -403,7 +403,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
       find("button[aria-label='Resume and send 2, github to deploys']").click
       assert_selector "a:focus", text: "github to deploys"
-      read_again
+      refresh_page
       assert_equal rows, all(".list-item").map { it.rect.y }, "a row that was left moves the ones below it"
     end
   end
@@ -446,7 +446,7 @@ class ConnectionsTest < ApplicationSystemTestCase
         click_on "Pause"
         click_on "Save"
         assert_text "Updated github to deploys.", wait: CATCH_UP
-        read_again
+        refresh_page
         assert_equal place == "first", connection.reload.paused?, "the next page does not wait for the pause"
       end
     end
@@ -463,6 +463,7 @@ class ConnectionsTest < ApplicationSystemTestCase
 
     find("button[aria-label='Resume, github to deploys']").click
     assert_selector ".shell-place", text: "1 of 2 paused", wait: CATCH_UP
+    find("h1").hover
     github.reload.pause
     assert_selector ".badge", text: "Paused", count: 2, wait: CATCH_UP
     assert_selector "a:focus", text: "github to deploys"
@@ -488,14 +489,14 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_events
   end
 
-  test "a notice stays when its page reads itself again" do
+  test "a notice stays when its page refreshes" do
     connection = connect_github(sending("Hello"))
     sign_in_as users(:one)
     visit edit_connection_path(connection)
     click_on "Save"
     assert_text "Updated github to deploys."
 
-    read_again
+    refresh_page
 
     assert_text "Updated github to deploys."
     click_on "Destinations"

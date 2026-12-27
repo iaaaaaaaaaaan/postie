@@ -40,7 +40,7 @@ class FailuresTest < ApplicationSystemTestCase
       assert_design "what needs a person #{label}"
 
       open_more "#deploys"
-      read_again # so that the page holds the row that a person is in
+      refresh_page
       assert_design "the dots of a row #{label}", within: "details[open].menu"
       click_on "Mark as not needed"
       assert_selector "dialog[open]", text: "Mark these 2 as not needed?"
@@ -65,7 +65,7 @@ class FailuresTest < ApplicationSystemTestCase
     end
   end
 
-  test "a person goes to the first row, repairs, presses once, and the row answers at its place until all of it arrived" do
+  test "a person goes to the first row, repairs, presses once, and the row answers until all of it arrived" do
     slack = start_slack
     connection = connect(@github, "#deploys")
     first_message_sent connection
@@ -81,17 +81,8 @@ class FailuresTest < ApplicationSystemTestCase
     click_on "Save"
     assert_text "Updated #builds."
     assert_selector ".button-primary", text: "Send all 3 again", wait: CATCH_UP
-    place = ->(row) { row.evaluate_script("(({ top, height }) => [ top, height ])(this.getBoundingClientRect())").map(&:round) }
-    first = place.(row = find("#cause_#{Cause.sole.id}"))
 
-    # Safari takes a finger beside a button that is off for one on the next button.
-    button = find_button("Send all 3 again")
-    button.execute_script <<~JS, find_link("Edit #builds")
-      const { x, y } = this.getBoundingClientRect(), [ next ] = arguments
-      const again = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: x + 4, clientY: y + 20 })
-      addEventListener("turbo:submit-start", () => setTimeout(() => next.dispatchEvent(again), 100), { once: true })
-    JS
-    page.driver.browser.action.move_to(button.native, 4 - (button.rect.width / 2).to_i, 0).double_click.perform
+    find_button("Send all 3 again").double_click
     assert_selector ".list-item", text: "postie is sending one message to #builds."
     assert_button "Sending one…", disabled: true
 
@@ -102,42 +93,31 @@ class FailuresTest < ApplicationSystemTestCase
     nil until perform_enqueued_jobs.zero? # a job for each turn of the line
     assert_selector ".list-item", text: "#builds delivers again", wait: CATCH_UP
     assert_no_selector ".shell-alarm"
-    assert_equal first, place.(row), "so a later press at the same place presses nothing of the row below"
     assert_text "Updated #builds."
 
-    # As in Safari, which gives no focus to a button that is pressed, and with a finger, which points at nothing.
-    page.driver.browser.action.move_to_location(0, 0).perform
-    last = place.(row = find(".list-item", text: "Paused"))
-    find_button("Resume").execute_script "this.click()"
+    click_on "Resume"
     assert_selector ".list-item", text: "Resumed now."
-    assert_equal last, place.(row)
     assert_current_path root_path
   end
 
-  test "a question that a person opens while the wire reads itself again stays open" do
+  test "a question stays open while the page behind it changes, also when somebody else answers it" do
     sign_in_as users(:one)
     first_message_sent deploys = connect(@github, "#deploys")
-    receive_event(@github, { deploys => :failed })
-    assert_selector ".list-item", text: "#deploys", wait: 10
-    open_more "#deploys"
-    page.execute_script <<~JS, find_button("Mark as not needed")
-      addEventListener("turbo:before-fetch-request", () => arguments[0].click(), { once: true })
-      addEventListener("turbo:load", () => document.title = "Read again", { once: true })
-    JS
-
-    receive_event(@github, body: '{"note":"meanwhile"}')
-    assert_title "Read again", wait: 10
-    assert_selector "dialog[open]", text: "Mark this one as not needed?"
-    assert_no_selector ".line", text: "meanwhile"
-
-    within("dialog[open]") { click_on "Cancel" }
-    assert_selector ".line", text: "meanwhile", wait: 10
-
+    failure = receive_event(@github, { deploys => :failed }).deliveries.sole
+    assert_selector ".list-item", text: "#deploys"
     open_more "#deploys"
     click_on "Mark as not needed"
-    within("dialog[open]") { click_on "Mark as not needed" }
-    assert_selector ".line", text: "Not needed"
-    assert_no_selector "#needs", visible: :all
+
+    receive_event(@github, body: '{"note":"meanwhile"}')
+    assert_selector ".line", text: "meanwhile", wait: CATCH_UP
+    assert_selector "dialog[open]", text: "Mark this one as not needed?"
+
+    failure.cause.dismiss(by: users(:two), failed_until: Time.current)
+    refresh_page
+    assert_selector "dialog[open]", text: "Mark this one as not needed?"
+
+    within("dialog[open]") { click_on "Cancel" }
+    assert_no_selector "#needs", visible: :all, wait: CATCH_UP
   end
 
   test "a person ticks events, finds older ones with them still ticked, hears how many are too many, and sends exactly those" do

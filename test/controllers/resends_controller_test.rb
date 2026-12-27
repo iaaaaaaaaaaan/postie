@@ -19,7 +19,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='event_ids[]']", false
 
     get root_path(choose: 1, source_id: @github.id)
-    assert_select "[data-controller~=live], turbo-cable-stream-source", false
+    assert_select "turbo-cable-stream-source", false
     assert_equal events.reverse.map { it.id.to_s }, css_select("form[action='#{new_resend_path}'] input[name='event_ids[]']").map { it["value"] }
     assert_select ".choice-bar a[href=?]", new_resend_path(source_id: @github.id, all: 1, newest: events.last.id), "Take all 2"
     assert_select ".choice-bar a[href=?]", root_path(source_id: @github.id, anchor: "events"), "Cancel"

@@ -1,6 +1,6 @@
 <%# locals: (event:) -%>
 <% stored_at = shown_time(event.created_at, :millisecond) %>
-<%= render "ui/panel", title: "Headers", id: dom_id(event, :headers), data: { live_target: "line" } do %>
+<%= render "ui/panel", title: "Headers", id: dom_id(event, :headers) do %>
   <div class="stack">
     <p class="note">
       <%= request_line event %><%= ", no query" if event.query_string.blank? %>.

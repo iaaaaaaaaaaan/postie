@@ -1,6 +1,6 @@
 <%# locals: (event:, chosen: nil, at_source: false, ends: true) -%>
 <%# On the page of its source, the name of that is said already, and maybe also that nothing takes it. -%>
-<li class="<%= token_list "line", "line-choice": chosen %>" id="<%= dom_id event, :line %>" data-live-target="line">
+<li class="<%= token_list "line", "line-choice": chosen %>" id="<%= dom_id event, :line %>">
   <% if chosen %>
     <label class="line-pick">
       <%= check_box_tag "event_ids[]", event.id, chosen.include?(event.id), id: nil, class: "checkbox", aria: { label: "#{event.source.name} #{event.summary.title}, #{words_of_time event.created_at, :second}" }, data: { choice_target: "box", action: "choice#count" } %>

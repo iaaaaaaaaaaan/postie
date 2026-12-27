@@ -65,8 +65,7 @@ class EventsTest < ApplicationSystemTestCase
     find("summary", text: "Slack answered 503").click
     assert_no_text "busy"
 
-    # The page reads itself again when it starts to listen. Only then does a change prove that it hears.
-    read_again
+    refresh_page
     assert_no_text "busy"
 
     delivery.attempts.create!(sent_at: Time.current, duration: 80, request_body: "{}", response_code: 200, response_body: "ok")

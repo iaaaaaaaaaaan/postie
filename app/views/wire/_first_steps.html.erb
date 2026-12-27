@@ -1,2 +1,4 @@
 <%# locals: (done:) -%>
-<%= render "ui/progress", title: "From nothing to a first message", items: [ "What sends", "First event", "Where it goes", "First message" ], done: %>
+<%= render "ui/progress", title: "From nothing to a first message", done:,
+      items: [ "What sends", "First event", "Where it goes", "First message" ],
+      id: "first-steps", data: { controller: "steps", steps_done_value: done } %>

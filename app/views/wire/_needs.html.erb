@@ -4,8 +4,10 @@
   <%= render "ui/panel" do %>
     <%= render "wire/needs_place" %>
     <ul class="list">
-      <% needs.rows.each do |need| %>
-        <%= render_need need, **({ lead: lead && need == needs.lead } if need.is_a?(Wire::Problem)) %>
+      <%= unbroken do %>
+        <% needs.rows.each do |need| %>
+          <%= render_need need, **({ lead: lead && need == needs.lead } if need.is_a?(Wire::Problem)) %>
+        <% end %>
       <% end %>
     </ul>
 

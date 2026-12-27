@@ -1,28 +1,14 @@
 module WireHelper
   RANGES = { "hour" => "Last hour", "6_hours" => "Last 6 hours", "day" => "Last day", "week" => "Last 7 days" }.freeze
 
-  # A page that reads itself again on each signal of the stream.
   def live_page(stream, **options, &)
-    content = safe_join([ turbo_stream_from(stream, data: { live_target: "stream" }), capture(&) ])
+    tag.div(**options) { turbo_stream_from(stream, channel: "LiveChannel") + capture(&) }
+  end
 
-    tag.div(content, **options, data: { controller: "live", action: <<~ACTIONS.squish })
-      turbo:before-stream-render@document->live#hear
-      visibilitychange@document->live#look
-      turbo:submit-start@document->live#leave
-      turbo:visit@document->live#leave
-      turbo:load@document->live#arrive
-      turbo:before-fetch-request@document->live#reach
-      turbo:before-fetch-response@document->live#receive
-      turbo:fetch-request-error@document->live#miss
-      turbo:before-render@document->live#hold
-      turbo:before-render@document->live#follow
-      turbo:before-morph-element@document->live#keepNotice
-      turbo:before-morph-element@document->live#spareElement
-      turbo:before-morph-attribute@document->live#spareAttribute
-      click@document->live#touch
-      pointermove->live#move
-      focusin->live#point
-    ACTIONS
+  # A list without the spaces between its rows. With them, Turbo moves every row when a new one comes, and the browser loses
+  # the place of a person who reads there.
+  def unbroken(&)
+    capture(&).to_s.gsub(/>\s+<li/, "><li").strip.html_safe
   end
 
   def first_run
@@ -122,14 +108,8 @@ module WireHelper
     end
   end
 
-  # A row stays under the pointer while the page reads itself again, and as high as it was after a press in it.
-  STEADY_ROW = { live_target: "row", controller: "steady", action: "turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep" }.freeze
-
-  # The page says its name when it asks what became of it, for what it is about can be gone by then.
   def need_row(need, title:, **options, &)
-    data = { **STEADY_ROW, name: need_name(need) }
-
-    render "ui/list_item", id: need_id(need), title: tag.h3(title), status: need_status(need), data:, **options, &
+    render "ui/list_item", id: need_id(need), title: tag.h3(title), status: need_status(need), **options, &
   end
 
   # Each kind of row draws itself with its own partial.
