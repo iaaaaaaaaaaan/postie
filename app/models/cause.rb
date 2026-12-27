@@ -21,7 +21,7 @@ class Cause < ApplicationRecord
   LASTING = %w[ credential setup message large ]
 
   # What a person can change at a place without repairing anything.
-  NO_REPAIR = %w[ name source_id paused_at bundle_over bundle_within ]
+  NO_REPAIR = %w[ name source_id paused_at ]
 
   scope :unsettled, -> { where(settled_at: nil) }
   scope :settled, -> { where.not(settled_at: nil) }
@@ -43,7 +43,7 @@ class Cause < ApplicationRecord
     end
 
     # Ends those that are over. The lock comes first, because a delivery can fail for that cause at this moment, and one
-    # at a time, because a bundle can hold one while its message is on its way.
+    # at a time, so that no two who do this wait for each other.
     def settle
       unsettled.order(:id).ids.each do |id|
         transaction do

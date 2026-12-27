@@ -7,7 +7,7 @@ class ConnectionsController < ApplicationController
   def index
     @connections = Connection.eager_load(:source, :destination).order("sources.name", "destinations.name", :id)
     @deletions = Change.deletions_of(@connections)
-    @backlogs = Connection::Backlog.all
+    @backlogs = Delivery.pending.group(:connection_id).count
   end
 
   def new
@@ -76,6 +76,6 @@ class ConnectionsController < ApplicationController
     end
 
     def connection_params
-      params.expect(connection: [ :source_id, :destination_id, :transform, :bundle_over, :bundle_within ])
+      params.expect(connection: [ :source_id, :destination_id, :transform ])
     end
 end

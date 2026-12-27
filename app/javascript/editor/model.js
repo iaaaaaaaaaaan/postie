@@ -75,7 +75,7 @@ export function convert(flow, from, to) {
   }
   const value = (v) => ({ ...v, fns: v.fns.filter((f) => Core.FNS[f.fn] || to.fns[f.fn]) })
   const parts = (list) => normText(without(list, (part) => !keeps(part))
-    .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, most: to.bundle.cannot ? undefined : part.most, list: value(part.list), parts: parts(part.parts) } : part)))
+    .map((part) => (part.t === "value" ? { ...part, value: value(part.value) } : part.t === "each" ? { ...part, most: to.forProgram ? undefined : part.most, list: value(part.list), parts: parts(part.parts) } : part)))
   forSteps(flow, (step) => {
     if (step.type === "send") {
       const heading = parts(step.fields[from.heading] || []), main = parts(step.fields[from.main])

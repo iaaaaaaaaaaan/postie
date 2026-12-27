@@ -36,10 +36,10 @@ module Transform
     end
 
     # What Transform::Engine#call gives for postieRun. `uncut` says whether the kind sends text as the transform writes it.
-    def run(engine, kind:, transform:, nonce:, line:, uncut:)
+    def run(engine, kind:, transform:, nonce:, uncut:)
       flow = JSON.parse(transform)
       input, moved = projected(flow.is_a?(Hash) ? flow : {}, uncut)
-      engine.call("postieRun", kind, moved || transform, input, nonce, line).tap { it[:json] &&= filled(it[:json]) }
+      engine.call("postieRun", kind, moved || transform, input, nonce).tap { it[:json] &&= filled(it[:json]) }
     end
 
     # What JSON.stringify of QuickJS writes for a value that JSON.parse made. Keys that are indexes come first, in their

@@ -33,7 +33,7 @@ let submitted = null // what the editor had when the user saved. The page comes 
 // same files the server runs, and the hidden field holds it for Save. The server makes the request that
 // Output shows.
 export default class extends Controller {
-  static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "bursts", "bundle", "bundleSize", "bundleHint", "bundlePreview", "going" ]
+  static targets = [ "field", "source", "destination", "ends", "input", "flow", "output", "parts", "popover", "tab", "notice", "test", "history", "fix", "refusal", "going" ]
   static values = { new: Boolean, starter: Boolean, lost: Number, moved: Object, away: Object, refused: Boolean }
 
   connect() {
@@ -618,16 +618,6 @@ export default class extends Controller {
     event.preventDefault()
     this.goingTarget.textContent = goes(state.groups, (input) => going.includes(input))
     this.dispatch("stop", { target: this.goingTarget })
-  }
-
-  changeBundle() {
-    for (const size of this.bundleSizeTargets) size.disabled = !this.bundleTarget.checked
-    this.outputPane.bursts()
-  }
-
-  // One message for these results, oldest first, as the server makes it of a burst that went on for so many seconds.
-  bundle(results, seconds) {
-    return Edges.bundle(this.kind, results.map((result) => Edges.line(this.kind, result)), { source: this.state.sourceName, seconds })
   }
 
   // Enter in a field of the editor does not submit the form. One that is held down on Send test sends no other message.

@@ -2,7 +2,6 @@ class Delivery < ApplicationRecord
   GIVE_UP_AFTER = 3.days
   LOST_AFTER = 5.minutes
   GAVE_UP = "postie gave up after #{GIVE_UP_AFTER.inspect}."
-  BUNDLED = 200 # deliveries in one message, at most. Each can need a process for its transform, all within one turn.
   LARGE_TURN = 0x706f7374 # the lock that a large event holds while it is delivered, see LargeDeliveryJob
 
   belongs_to :event
@@ -67,12 +66,12 @@ class Delivery < ApplicationRecord
   end
 
   # Why it waits while it is pending: its connection is :paused, its destination is :throttled or :down, or it waits for
-  # the rest of its :burst, for its next :retry, or for its :turn in the line of its destination. Nil when it is on its way.
+  # its next :retry, or for its :turn in the line of its destination. Nil when it is on its way.
   def wait
     return unless pending?
 
     if (hold = connection.hold).in?(%i[ paused throttled down ]) then hold
-    elsif next_attempt_at.future? then bundle_at&.future? ? :burst : :retry
+    elsif next_attempt_at.future? then :retry
     elsif target.next_turn_at? then :turn
     end
   end
@@ -82,23 +81,14 @@ class Delivery < ApplicationRecord
     before_in_line.count
   end
 
-  # How many others went out in the same message. They were delivered at the same moment.
-  def others_in_message
-    bundle_at && delivered? ? connection.deliveries.where(delivered_at:, bundle_at:).count - 1 : 0
-  end
-
-  # Sends it now, or lets it wait for its turn. Only the first of a bundle has a job, so it brings the others along.
+  # Sends it now, or lets it wait for its turn.
   def deliver_or_line_up
-    if lines_up?
+    if target.line?
       target.line_up(next_attempt_at)
     else
       outcome, sent_at = deliver
       target.hear(self, outcome, sent_at) if outcome
     end
-  end
-
-  def lines_up?
-    target.line? || connection.bundles? || bundle_at?
   end
 
   # Sends it, and gives the outcome and when it went out, or nil when there was no request. The lock on its row
@@ -107,33 +97,28 @@ class Delivery < ApplicationRecord
     transaction { Delivery.waiting.lock("FOR UPDATE SKIP LOCKED").find_by(id:, next_attempt_at:)&.run }
   end
 
-  # After a fault of postie. A burst comes apart, since one of its events can be the reason: each goes by itself again,
-  # and what is still too much for that makes a new burst.
+  # After a fault of postie.
   def put_off
-    if bundle_at
-      Delivery.pending.where(connection_id:, bundle_at:).update_all(bundle_at: nil)
-    else
-      update_columns(next_attempt_at: Time.current + backoff)
-    end
+    update_columns(next_attempt_at: Time.current + backoff)
   end
 
   protected
+    def run
+      return fail_for(:outage, GAVE_UP) if give_up_at.past?
+
+      sent = settle(transformed) or return
+      post(sent)
+    end
+
+  private
     def before_in_line
       Delivery.waiting.due.where(connection: target.connections, id: ...id)
     end
 
-    def run
-      return fail_for(:outage, GAVE_UP) if give_up_at.past?
-      return run_bundle if bundle_at && connection.bundles?
-
-      sent = settle(transformed) or return
-      (time = connection.next_bundle_at) ? wait_for_bundle(time) : post(sent)
-    end
-
-    def transformed(**)
+    def transformed
       Transform.too_large(event_bytes) || begin
         take_large_turn if Transform.large?(event_bytes)
-        Transform.run_event(connection.transform, event, target.kind, **)
+        Transform.run_event(connection.transform, event, target.kind)
       end
     end
 
@@ -147,36 +132,24 @@ class Delivery < ApplicationRecord
       end
     end
 
-    # Sends one message for these deliveries. Each keeps the try and the answer as its own, and the time of this one as
-    # its bundle_at, so an event that comes later joins another bundle, and this one can go again as it was.
-    def post(sent, deliveries = [ self ])
-      outcome, sent_at = send_out(sent, deliveries)
-      answered_at = Time.current
-      again_at = answered_at + (outcome.wait || backoff) if outcome.is_a?(Destination::Retry)
-
-      deliveries.each do |delivery|
-        delivery.bundle_at = (sent_at if deliveries.many?)
-        delivery.keep(outcome, answered_at:, again_at:)
-      end
-      deliveries.find(&:pending?)&.then { DeliveryJob.for(it.event_bytes).set(wait_until: again_at).perform_later(it.id) }
+    def post(sent)
+      outcome, sent_at = send_out(sent)
+      keep outcome
       [ outcome, sent_at ]
     rescue Destination::Unsendable => error
-      deliveries.each { it.fail_for error.is_a?(Destination::Unready) ? :setup : :message, error.message }
-      nil
+      fail_for error.is_a?(Destination::Unready) ? :setup : :message, error.message
     end
 
-    # The request itself, which each delivery keeps as a try of its own. Gives the outcome and when it went out.
-    def send_out(sent, deliveries = [ self ])
-      message = Destination::Message.new(id: message_id(deliveries), payload: sent.payload, event:)
+    # The request itself, which it keeps as a try. Gives the outcome and when it went out.
+    def send_out(sent)
+      message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
       sent_at = Time.current
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
       outcome = target.deliver(message)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
 
-      deliveries.each do |delivery|
-        delivery.went_to target
-        delivery.record(sent_at:, duration:, **outcome.exchange.to_h)
-      end
+      went_to target
+      record(sent_at:, duration:, **outcome.exchange.to_h)
       [ outcome, sent_at ]
     end
 
@@ -188,12 +161,19 @@ class Delivery < ApplicationRecord
       self.destination = place
     end
 
-    def keep(outcome, answered_at:, again_at:)
+    def keep(outcome)
       case outcome
-      in Destination::Delivered then update!(status: :delivered, delivered_at: answered_at, last_error: nil)
+      in Destination::Delivered then update!(status: :delivered, delivered_at: Time.current, last_error: nil)
       in Destination::Rejected(exchange:) then fail_for target.down? ? :outage : target.fault_in(exchange)
-      in Destination::Retry then again_at > give_up_at ? fail_for(:outage, GAVE_UP) : update!(next_attempt_at: again_at, last_error: nil)
+      in Destination::Retry(wait:) then try_again_at Time.current + (wait || backoff)
       end
+    end
+
+    def try_again_at(time)
+      return fail_for(:outage, GAVE_UP) if time > give_up_at
+
+      update!(next_attempt_at: time, last_error: nil)
+      DeliveryJob.for(event_bytes).set(wait_until: time).perform_later(id)
     end
 
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.
@@ -218,44 +198,10 @@ class Delivery < ApplicationRecord
       logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
     end
 
-  private
     # A large event waits until no other is delivered, also in the line of another destination, whose job cannot know
     # before its turn whether its event is large. The lock ends with the transaction of the delivery, whatever happens.
     def take_large_turn
       self.class.lease_connection.execute("SELECT pg_advisory_xact_lock(#{LARGE_TURN})")
-    end
-
-    # The other side can take an ID that it knows for a repeat, also after a try that postie got no answer to. So other
-    # deliveries in a message mean another ID.
-    def message_id(deliveries)
-      ids = deliveries.map(&:id)
-
-      "postie-#{ids.one? ? ids.sole : "bundle-#{Digest::SHA256.hexdigest(ids.join(" ")).first(32)}"}"
-    end
-
-    def wait_for_bundle(time)
-      opens = connection.deliveries.pending.where(bundle_at: time).none?
-      update!(bundle_at: time, next_attempt_at: time)
-      DeliveryJob.for(event_bytes).set(wait_until: time).perform_later(id) if opens
-      nil
-    end
-
-    # Every delivery that waits for the same moment goes in one message. Events can be large, so one at a time is in memory.
-    def run_bundle
-      bundle = connection.deliveries.pending.where(bundle_at:).order(:id).limit(BUNDLED).lock("FOR UPDATE SKIP LOCKED")
-      going = bundle.filter_map do |delivery|
-        sent = delivery.settle(delivery.transformed(line: true))
-        delivery.association(:event).reset
-        [ delivery, sent ] if sent
-      end
-      return if going.empty?
-
-      deliveries, all_sent = going.transpose
-      deliveries.first.post(deliveries.one? ? all_sent.first : one_for_all(all_sent, deliveries), deliveries)
-    end
-
-    def one_for_all(all_sent, deliveries)
-      Transform::Sent.new(payload: Transform.bundle(all_sent.map(&:line), target.kind, source: event.source.name, seconds: deliveries.last.created_at - deliveries.first.created_at))
     end
 
     # A minute first, then as long as it waited so far, up to 30 minutes.

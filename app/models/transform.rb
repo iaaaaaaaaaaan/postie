@@ -8,10 +8,9 @@
 module Transform
   extend self
 
-  # `shown` is the text of the message in pieces, and `cut` says that its end is missing, both for the editor. `line` is the
-  # message as one line of a bundle, for a run that asks for it.
-  Sent = Data.define(:payload, :shown, :cut, :line) do
-    def initialize(payload:, shown: nil, cut: nil, line: nil) = super
+  # `shown` is the text of the message in pieces, and `cut` says that its end is missing, both for the editor.
+  Sent = Data.define(:payload, :shown, :cut) do
+    def initialize(payload:, shown: nil, cut: nil) = super
   end
   Skipped = Data.define(:reason)
   Failed = Data.define(:message)
@@ -20,7 +19,6 @@ module Transform
   TIME_LIMIT = 100 # milliseconds, once to load the files and once to run the transform
   MEMORY_LIMIT = 32.megabytes
   MAX_SIZE = 64.kilobytes
-  LISTED = 10 # lines of a bundle, at most, as in edges.js
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so larger ones can reach MEMORY_LIMIT
   # A larger event gets a process of its own with more memory, one at a time, see LargeDeliveryJob.
   LARGE_EVENT_MEMORY_LIMIT = 64.megabytes
@@ -38,13 +36,12 @@ module Transform
   def self.script(name) = Rails.root.join("app/javascript/transform/#{name}.js").read
 
   SOURCE = [ script("core"), script("rich_text"), script("edges"), <<~JS ].join(";\n")
-    function postieRun(kind, transform, input, nonce, lined) {
+    function postieRun(kind, transform, input, nonce) {
       const flow = JSON.parse(transform)
       const result = PostieEdges.deliver(kind, flow, JSON.parse(input), nonce)
       const { status, payload, message, shown, cut } = result
-      const line = lined && status === "send" ? PostieEdges.line(kind, result) : undefined
       const reason = status === "skip" ? PostieCore.whyNothing(flow, result, true) : undefined
-      return JSON.stringify({ status, payload, message, shown, cut, line, reason })
+      return JSON.stringify({ status, payload, message, shown, cut, reason })
     }
     function postieValidate(kind, transform) {
       const fault = PostieEdges.validate(kind, JSON.parse(transform))
@@ -56,12 +53,6 @@ module Transform
     }
     function postieStarter(kind, sourceKind) {
       return JSON.stringify(PostieEdges.starter(kind, PostieEdges.sources[sourceKind]))
-    }
-    function postieBundles(kind) {
-      return JSON.stringify(!PostieEdges.destinations[kind].bundle.cannot)
-    }
-    function postieBundle(kind, lines, about) {
-      return JSON.stringify(PostieEdges.bundle(kind, JSON.parse(lines), JSON.parse(about)).payload)
     }
   JS
   READS = [ script("reads"), <<~JS ].join(";\n")
@@ -94,20 +85,20 @@ module Transform
 
   # The outcome for an event. A flow that sends the body as it is to an endpoint sends the body as it came, without a run.
   # A large? event has more memory, and only what the flow reads of it is in QuickJS.
-  def run_event(transform, event, kind, line: false)
+  def run_event(transform, event, kind)
     bytes = event.body.bytesize
     large = large?(bytes)
 
-    too_large(bytes) || as_it_came(transform, event.body, kind) || run(transform, large ? event.envelope_json : event.envelope, kind, line:, large:)
+    too_large(bytes) || as_it_came(transform, event.body, kind) || run(transform, large ? event.envelope_json : event.envelope, kind, large:)
   end
 
   # The outcome for an envelope, which can come as its JSON. A large one comes as JSON, so that it is no tree of Ruby objects
   # while it waits for its transform.
-  def run(transform, envelope, kind, line: false, large: false)
+  def run(transform, envelope, kind, large: false)
     flow, nonce = json_of(transform), SecureRandom.hex(8)
     envelope = envelope.to_json unless envelope.is_a?(String)
 
-    outcome_of large ? run_large(envelope, kind:, transform: flow, nonce:, line:) : evaluate([ [ "postieRun", kind, flow, envelope, nonce, line ] ]).sole
+    outcome_of large ? run_large(envelope, kind:, transform: flow, nonce:) : evaluate([ [ "postieRun", kind, flow, envelope, nonce ] ]).sole
   rescue Fault => fault
     Failed.new(fault.message)
   end
@@ -164,19 +155,6 @@ module Transform
     transform
   end
 
-  # Whether this kind of destination takes a burst of events as one message.
-  def bundles?(kind)
-    (@bundles ||= {}).fetch(kind) { @bundles[kind] = read(evaluate([ [ "postieBundles", kind ] ]).sole) }
-  end
-
-  # The payload of one message for events whose messages have these lines. Past the first ones it only counts them, and
-  # mentions their people, so a burst of any size stays within the limits of one event.
-  def bundle(lines, kind, source:, seconds:)
-    lines = lines.each_with_index.map { |line, index| index < LISTED ? line : line.select { it["t"] == "mention" } }
-
-    read evaluate([ [ "postieBundle", kind, lines.to_json, { source:, seconds: }.to_json ] ]).sole
-  end
-
   private
     # For a valid flow of one Send whose body is the body of the event, with no format, and a body that is an object or a list.
     # The flow would write the same JSON, but in its own way: without spaces, with 1.0 as 1, with one of two keys of the same
@@ -226,7 +204,7 @@ module Transform
       result = read(evaluated)
 
       case result["status"]
-      when "send" then Sent.new(payload: result["payload"], shown: result["shown"], cut: result["cut"], line: result["line"])
+      when "send" then Sent.new(payload: result["payload"], shown: result["shown"], cut: result["cut"])
       when "skip" then Skipped.new(reason: result["reason"].to_s.truncate(500))
       else Failed.new(message: evaluated[:refused] ? needed_more(evaluated[:memory_limit]) : result["message"].to_s.truncate(500))
       end

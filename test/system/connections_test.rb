@@ -124,10 +124,6 @@ class ConnectionsTest < ApplicationSystemTestCase
         assert_design "edit connection #{label}, menu", within: ".page-header details[open]"
         send_keys :escape
       end
-      show_pane "Output", width
-      check "Bundle a burst"
-      assert_text "Below: how that message looks."
-      assert_design "edit connection #{label}, with bursts"
     end
 
     test "a request to an endpoint #{label} meets the design criteria" do
@@ -582,43 +578,6 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "Updated github to deploys."
     click_on "Destinations"
     assert_no_text "Updated github to deploys."
-  end
-
-  test "a user bundles a burst, and the editor shows the message as Slack gets it" do
-    record_events
-    forward(url: "https://api.example.com/hooks")
-    connection = connect_github(sending({ path: "headers.x-github-event" }, " <!here>\nand more"))
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    within(".bursts") do
-      assert_text "Off: each event goes to deploys as a message of its own."
-      assert_no_selector ".output-message"
-      check "Bundle a burst"
-      assert_text "The first 5 events in a minute go to deploys one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them. Below: how that message looks."
-      select "10", from: "More than"
-      select "15 minutes", from: "events within"
-      assert_text "The first 10 events in 15 minutes go to deploys one by one."
-
-      lines = sources(:github).events.newest_first.limit(12).reverse.map { Transform.run(connection.transform, it.envelope, "slack", line: true).line }
-      assert_equal Transform.bundle(lines, "slack", source: "github", seconds: 900)["text"].gsub("&lt;", "<").gsub("&gt;", ">"), find(".output-message-body").text
-    end
-
-    select "billing", from: "Destination"
-    assert_text "No bundles here: the endpoint reads one event from each request."
-    assert_no_field "Bundle a burst", disabled: :all
-    assert_no_selector ".bursts .output-message"
-    select "deploys", from: "Destination"
-    assert_checked_field "Bundle a burst"
-    click_on "Save"
-    assert_text "Updated github to deploys."
-    assert_equal [ 10, 900 ], connection.reload.values_at(:bundle_over, :bundle_within)
-
-    visit edit_connection_path(connection)
-    uncheck "Bundle a burst"
-    click_on "Save"
-    assert_text "Updated github to deploys."
-    assert_nil connection.reload.bundle_over
   end
 
   test "each kind of destination gives back what the user made for it" do

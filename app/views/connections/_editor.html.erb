@@ -41,7 +41,6 @@
     <%= tag.section id: "editor-output", class: "editor-pane editor-output", role: "tabpanel", aria: { labelledby: "editor-tab-output" }, data: { transform_editor_target: "output" } do %>
       <%= render "connections/chooser", connection:, title: "Output", name: :destination, options: destinations.map { [ it.name, it.id, { data: { kind: it.kind, preview_url: destination_preview_path(it), test_url: destination_test_path(it), edit_url: edit_destination_path(it), obstacle: it.class.obstacle } } ] },
             data: { transform_editor_target: "destination", action: "transform-editor#changeDestination" } %>
-      <%= render "connections/bursts", connection: %>
     <% end %>
     <p class="surface surface-over editor-notice" role="status" data-transform-editor-target="notice"></p>
   </div>

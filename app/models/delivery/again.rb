@@ -48,7 +48,7 @@ module Delivery::Again
       in_lines_of(ended) do
         change(failed.as_copies(ended), **dismissed_by(nil))
         change ended.excluding(ended.as_copies(ended)), status: :pending, next_attempt_at: Time.current, give_up_at: Delivery::GIVE_UP_AFTER.from_now,
-          bundle_at: nil, last_error: nil, skip_reason: nil, resent_at: Time.current, resent_by_id: by.id, dismissed_at: nil, dismissed_by_id: nil
+          last_error: nil, skip_reason: nil, resent_at: Time.current, resent_by_id: by.id, dismissed_at: nil, dismissed_by_id: nil
       end
     end
 
@@ -133,7 +133,7 @@ module Delivery::Again
       return result unless result.is_a?(Transform::Sent)
 
       outcome, sent_at = send_out(result)
-      if outcome.is_a?(Destination::Delivered) then update!(status: :delivered, delivered_at: Time.current, last_error: nil, bundle_at: nil, resent_at: sent_at, resent_by: user)
+      if outcome.is_a?(Destination::Delivered) then update!(status: :delivered, delivered_at: Time.current, last_error: nil, resent_at: sent_at, resent_by: user)
       else update_columns(destination_id:)
       end
       yield outcome, sent_at

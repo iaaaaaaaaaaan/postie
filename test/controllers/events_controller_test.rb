@@ -190,8 +190,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     "on its way, next to others" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) }, nil ],
     "first in line" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) }, nil ],
     "first in line, in the pause after another" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) && destination.update_columns(next_turn_at: 1.second.from_now) }, "It goes out next." ],
-    "waiting for a burst" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 14, 3), next_attempt_at: Time.utc(2026, 12, 19, 14, 3)) }, "It goes out at 14:03 UTC, in one message with the rest of its burst." ],
-    "waiting for another try of a burst" => [ -> { update!(bundle_over: 3) && deliveries.update_all(bundle_at: Time.utc(2026, 12, 19, 13, 59), next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "Next try: again in 1 min, in one message with the rest of its burst." ],
     "waiting for another try" => [ -> { deliveries.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "Next try: again in 1 min." ]
   }.each do |state, (change, words)|
     test "show says why a delivery waits that is #{state}, and leads to its connection" do
@@ -220,16 +218,6 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       assert_select ".list-item .badge", "Skipped"
       assert_select ".list-item p", "The <b>Closed</b> case took this event and had no Send, so postie sent nothing. See github to deploys."
       assert_select ".list-item a[href=?]", edit_connection_path(connection, event_id: event.id), "github to deploys"
-    end
-  end
-
-  test "show says that a message had more events than this one" do
-    event = create_event
-    create_delivery event, :delivered, bundle_at: Time.utc(2026, 12, 19, 14), delivered_at: Time.utc(2026, 12, 19, 14, 0, 1)
-    [ "It went out in one message with 1 other event.", "It went out in one message with 2 other events." ].each do |words|
-      create_event.deliveries.sole.update!(status: "delivered", bundle_at: Time.utc(2026, 12, 19, 14), delivered_at: Time.utc(2026, 12, 19, 14, 0, 1))
-      get event_path(event)
-      assert_select ".list-item p", words
     end
   end
 

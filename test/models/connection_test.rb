@@ -7,14 +7,14 @@ class ConnectionTest < ActiveSupport::TestCase
   include EndpointTestHelper
   include QueueTestHelper
 
-  test "a connection is made once, and one that sends another message, or bundles another way, is another one" do
+  test "a connection is made once, and one that sends another message is another one" do
     first = made(transform: sending("Hello").to_json)
 
     assert_equal first, made(transform: sending("Hello").to_json)
     first.pause
     assert_equal first, made(transform: sending("Hello"))
-    [ { transform: sending("Paid") }, { source: sources(:shop) }, { bundle_over: 5 } ].each { |other| assert_not_equal first, made(**other) }
-    assert_equal 4, Connection.count
+    [ { transform: sending("Paid") }, { source: sources(:shop) } ].each { |other| assert_not_equal first, made(**other) }
+    assert_equal 3, Connection.count
   end
 
   test "a connection that is about to be deleted can be made again" do
@@ -98,17 +98,17 @@ class ConnectionTest < ActiveSupport::TestCase
     assert_equal 3, Delivery.failed.count
   end
 
-  test "its backlog waits first for what holds all of it, then for tries of its own, then for its burst or its turn" do
+  test "its backlog waits first for what holds all of it, then for tries of its own, then for its turn" do
     connection = create_connection
-    burst = Connection::Backlog.new(count: 2, burst_at: 1.minute.from_now)
+    assert_nil connection.wait(2)
 
-    assert_nil connection.wait(Connection::Backlog::NONE)
-    assert_equal :in_line, connection.wait(burst)
-    assert_equal :retrying, connection.wait(burst, retrying: 1)
+    connection.destination.update_columns(next_turn_at: Time.current)
+    assert_equal [ nil, nil, :in_line ], (0..2).map { connection.wait(it) }, "one alone is on its way"
+    assert_equal :retrying, connection.wait(2, retrying: 1)
     connection.destination.update_columns(health: "down")
-    assert_equal :down, connection.wait(burst, retrying: 1)
+    assert_equal :down, connection.wait(2, retrying: 1)
     connection.pause
-    assert_equal :paused, connection.wait(burst, retrying: 1)
+    assert_equal :paused, connection.wait(2, retrying: 1)
   end
 
   test "a paused connection holds up no other connection to its destination" do
@@ -129,14 +129,6 @@ class ConnectionTest < ActiveSupport::TestCase
     assert connection.reload.paused?
     connection.resume
     assert_not connection.reload.paused?
-  end
-
-  test "a burst is one of the sizes and times that the editor offers" do
-    connection = create_connection
-    assert connection.update(bundle_over: "", bundle_within: 900)
-    assert connection.update(bundle_over: "5")
-    assert_not connection.update(bundle_over: 0)
-    assert_not connection.update(bundle_over: 5, bundle_within: 1)
   end
 
   private

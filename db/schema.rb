@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_182907) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_230335) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -94,8 +94,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_182907) do
     t.datetime "updated_at", null: false
     t.jsonb "transform", null: false
     t.datetime "paused_at"
-    t.integer "bundle_over"
-    t.integer "bundle_within", default: 60, null: false
     t.index ["destination_id"], name: "index_connections_on_destination_id"
     t.index ["source_id"], name: "index_connections_on_source_id"
   end
@@ -110,7 +108,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_182907) do
     t.datetime "updated_at", null: false
     t.datetime "next_attempt_at", null: false
     t.datetime "give_up_at", default: -> { "(now() + 'P3D'::interval)" }, null: false
-    t.datetime "bundle_at"
     t.bigint "cause_id"
     t.bigint "resend_of_id"
     t.datetime "resent_at"
@@ -120,7 +117,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_182907) do
     t.text "skip_reason"
     t.bigint "destination_id"
     t.index ["cause_id", "status", "id"], name: "index_deliveries_on_cause_id_and_status_and_id", where: "(cause_id IS NOT NULL)"
-    t.index ["connection_id", "delivered_at"], name: "index_deliveries_on_connection_id_and_delivered_at"
     t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "((status)::text = 'pending'::text)"
     t.index ["connection_id", "status", "created_at"], name: "index_deliveries_on_connection_id_and_status_and_created_at", include: ["event_id"]
     t.index ["created_at"], name: "index_deliveries_on_created_at"

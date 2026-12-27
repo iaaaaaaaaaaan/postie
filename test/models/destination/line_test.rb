@@ -145,20 +145,6 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal 3, other.deliveries.delivered.count
   end
 
-  test "a burst in one message that a chat always stumbles over counts as one" do
-    got = []
-    slack = start_endpoint do |request|
-      got << JSON.parse(request.body)["text"]
-      [ got.last.include?("events from") ? 500 : 200, {}, [] ]
-    end
-    @connection.update!(destination: Destination::Slack.create!(name: "deploys", webhook_url: "#{slack.url}/services/a"), transform: sending("push ", path: "body.n"), bundle_over: 3)
-    receive 1..8
-    run_jobs_for 5.minutes
-
-    assert_operator got.count { it.include?("5 events from") }, :>=, 3
-    assert @connection.reload.destination.up?
-  end
-
   test "an event that makes no request does not cost a try" do
     @connection.update!(transform: Transform.starter("http").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "is not", "right" => "1" } ]) })
     receive 1..4

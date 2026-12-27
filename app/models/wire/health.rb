@@ -15,7 +15,7 @@ class Wire::Health
     troubles = troubles.index_by { it.connection.id }
 
     Connection.where(id: troubles.keys).or(Connection.where(destination: Destination.down)).with_ends
-      .map { new(it, [], troubles[it.id], Connection::Backlog::NONE) }.select { it.needy? && !it.connection.paused? }
+      .map { new(it, [], troubles[it.id], 0) }.select { it.needy? && !it.connection.paused? }
   end
 
   def self.all(troubles)
@@ -23,14 +23,14 @@ class Wire::Health
     hour = Delivery.where(created_at: (now - BARS * BAR)..)
     bar = Arel.sql(Delivery.sanitize_sql([ "#{BARS - 1} - floor(extract(epoch FROM :now - deliveries.created_at) / #{BAR.to_i})::int", now: ]))
     counts = hour.group(:connection_id, bar, Delivery.arel_table[:status].eq("delivered")).count
-    backlogs = Connection::Backlog.all
+    backlogs = Delivery.pending.group(:connection_id).count
     troubles = troubles.index_by { it.connection.id }
 
     healths = Connection.with_ends.map do |connection|
       bars = BARS.times.map do |index|
         Bar.new(delivered: counts.fetch([ connection.id, index, true ], 0), unsent: counts.fetch([ connection.id, index, false ], 0))
       end
-      new(connection, bars, troubles[connection.id], backlogs[connection.id])
+      new(connection, bars, troubles[connection.id], backlogs.fetch(connection.id, 0))
     end
     healths.sort_by { [ STATES.index(it.state), it.connection.name.downcase, it.connection.id ] }
   end

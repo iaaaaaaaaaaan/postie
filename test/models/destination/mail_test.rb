@@ -79,17 +79,12 @@ class Destination::MailTest < ActiveSupport::TestCase
     assert_equal [ "down", "451 4.3.0 Try again later" ], connection.destination.reload.values_at(:health, :last_answer)
   end
 
-  test "a burst that mail is off for fails as one" do
-    freeze_time
-    connect_team(sending("Build ", path: "body.n")).update!(bundle_over: 3)
-    start_smtp
-    (1..8).each { |n| sources(:github).events.create!(headers: {}, body: { n: }.to_json) }
-    run_due_jobs
+  test "an event that comes while mail is off fails, and what is wrong is the setup" do
+    connect_team(sending("Build"))
+    sources(:github).events.create!(headers: {}, body: "{}")
+    without_mail { run_due_jobs }
 
-    travel 1.minute
-    without_mail { Delivery.due.order(:id).first.deliver }
-
-    assert_equal [ [ "delivered", nil ] ] * 3 + [ [ "failed", Destination::Mail::OFF ] ] * 5, Delivery.order(:id).pluck(:status, :last_error)
+    assert_equal [ "failed", Destination::Mail::OFF, "setup" ], Delivery.sole.then { [ it.status, it.last_error, it.cause.reason ] }
   end
 
   private

@@ -18,37 +18,13 @@ export class OutputPane {
     this.output = h("div", { class: "output" })
     this.test = h("div", { class: "output-test", role: "status" })
     after(element.querySelector(".editor-pane-header"),
-      h("div", { class: "editor-scroll", tabindex: "0", role: "region", "aria-label": "Output of the selected event" }, this.output, editor.burstsTarget), this.test)
+      h("div", { class: "editor-scroll", tabindex: "0", role: "region", "aria-label": "Output of the selected event" }, this.output), this.test)
   }
 
   render() {
     this.output.setAttribute("aria-busy", String(this.editor.state.asking))
     this.output.replaceChildren(...this.body())
-    this.bursts()
     this.tell()
-  }
-
-  // What a burst becomes: the recent events that the flow sends, bundled. Or why this destination takes no bundles.
-  bursts() {
-    const { state, destination, chosen, burstsTarget, bundleTarget, bundleHintTarget, bundlePreviewTarget, bundleSizeTargets: [ over, within ] } = this.editor
-    burstsTarget.hidden = !this.editor.hasDestination
-    const { cannot } = destination.bundle
-    burstsTarget.disabled = Boolean(cannot)
-    if (cannot) {
-      bundleHintTarget.textContent = cannot
-      return bundlePreviewTarget.replaceChildren()
-    }
-    const on = bundleTarget.checked
-    const sent = on ? state.events.map((input, i) => ({ input, ...state.results[i] })).filter((r) => r.status === "send").slice(0, 12) : []
-    const name = chosen.textContent
-    bundleHintTarget.textContent = on
-      ? `The first ${over.value} events in ${within.selectedOptions[0].textContent} go to ${name} one by one. Any more wait until that time is over, and then go together as one message that lists up to 10 of them.${sent.length > 1 ? " Below: how that message looks." : ""}`
-      : `Off: each event goes to ${name} as a message of its own.`
-    bundlePreviewTarget.replaceChildren(...(sent.length > 1 ? [ this.bundled(sent[0].input, this.editor.bundle(sent.toReversed(), Number(within.value))) ] : []))
-  }
-
-  bundled(input, bundle) {
-    return this.editor.destination.frame === "mail" ? this.letter(bundle.payload) : this.message(input, bundle)
   }
 
   // A screen reader says whatever changes here, so only news does.
@@ -155,20 +131,15 @@ export class OutputPane {
   mail(payload, input) {
     const { state: { request } } = this.editor
     if (!request || request.id !== input.event.id) return [ h("p", { class: "note editor-note", text: "Preparing the mail…" }) ]
-    const { subject, ...headers } = request.request_headers
+    const { from, subject, "message-id": id } = request.request_headers
     return [
       heading(this.editor.destination.words.preview),
-      this.letter({ From: headers.from, To: request.request_line.replace(/^To: /, ""), subject, text: request.request_body }),
-      h("p", { class: "note" }, "Plain text, with the Message-ID ", h("code", { text: headers["message-id"] }))
+      h("div", { class: "surface output-request" },
+        h("dl", { class: "output-headers" }, entry("From", from), entry("To", request.request_line.replace(/^To: /, ""))),
+        h("p", { class: "output-subject", text: subject }),
+        h("p", { class: "output-message-body", text: request.request_body })),
+      h("p", { class: "note" }, "Plain text, with the Message-ID ", h("code", { text: id }))
     ]
-  }
-
-  letter({ subject, text, ...headers }) {
-    const entries = Object.entries(headers).map(([ name, value ]) => entry(name, value))
-    return h("div", { class: "surface output-request" },
-      entries.length > 0 && h("dl", { class: "output-headers" }, entries),
-      h("p", { class: "output-subject", text: subject }),
-      h("p", { class: "output-message-body", text }))
   }
 
   // A message as a reader sees it, built from text pieces: a webhook's text is never markup here.

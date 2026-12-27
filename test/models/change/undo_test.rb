@@ -24,7 +24,6 @@ class Change::UndoTest < ActiveSupport::TestCase
       -> { @connection.update!(destination: other) } => @connection,
       -> { @connection.update!(source: sources(:shop)) } => @connection,
       -> { @connection.pause } => @connection,
-      -> { @connection.update!(bundle_over: 5, bundle_within: 300) } => @connection,
       -> { mina.deactivate } => mina
     }.each do |change, thing|
       before = state(thing.reload)

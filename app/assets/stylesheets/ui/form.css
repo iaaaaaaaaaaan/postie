@@ -187,27 +187,13 @@
     cursor: pointer;
   }
 
-  .field-check {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--gap-item);
-
-    & > * {
-      grid-column: 2;
-    }
-
-    & > input {
-      grid-area: 1 / 1;
-    }
-  }
-
-  .checkbox,
-  .switch {
+  .checkbox {
     display: grid;
     align-items: center;
     inline-size: var(--target-min);
     block-size: var(--target-min);
-    margin: 0;
+    margin-block: 0;
+    margin-inline: 0 calc(var(--space-16) - var(--target-min));
     appearance: none;
     cursor: pointer;
 
@@ -227,22 +213,15 @@
     }
 
     &::before {
+      inline-size: var(--space-16);
+      block-size: var(--space-16);
       border: 1px solid var(--color-border-control);
+      border-radius: var(--radius-sm);
       background: var(--color-raised);
     }
 
     &:checked::before {
       background: var(--color-accent);
-    }
-  }
-
-  .checkbox {
-    margin-inline-end: calc(var(--space-16) - var(--target-min));
-
-    &::before {
-      inline-size: var(--space-16);
-      block-size: var(--space-16);
-      border-radius: var(--radius-sm);
     }
 
     &:checked::after {
@@ -261,33 +240,8 @@
     }
   }
 
-  .switch {
-    inline-size: var(--space-36);
-
-    &::before {
-      inline-size: var(--space-36);
-      block-size: var(--space-20);
-      border-radius: var(--radius-full);
-    }
-
-    &::after {
-      justify-self: start;
-      inline-size: var(--space-12);
-      block-size: var(--space-12);
-      margin-inline: var(--space-4);
-      border-radius: var(--radius-full);
-      background: var(--color-border-control);
-    }
-
-    &:checked::after {
-      justify-self: end;
-      background: var(--color-on-accent);
-    }
-  }
-
   @media (forced-colors: active) {
-    .checkbox,
-    .switch {
+    .checkbox {
       appearance: auto;
 
       &::before,

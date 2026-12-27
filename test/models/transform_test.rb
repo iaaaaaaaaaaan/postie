@@ -22,43 +22,6 @@ class TransformTest < ActiveSupport::TestCase
   end
   include Build
 
-  test "a bundle lists the first line of 10 messages, and counts the rest" do
-    parts = [ text("\n  Push *"), value("body.n"), text("* to "), link("body.way", "body.url"), text("  \nby octocat") ]
-    messages = (1..12).map { [ { n: it, way: "the long\nway", url: "https://example.com/#{it}" }, *parts ] }
-
-    assert_equal <<~TEXT.chomp, bundle_of(*messages, seconds: 65)
-      12 events from git&lt;!here&gt;hub in 1 min:
-      #{(1..10).map { "• Push *#{it}* to <https://example.com/#{it}|the long way>" }.join("\n")}
-      …and 2 more
-    TEXT
-  end
-
-  test "a bundle for Slack stays one message, with no line or link cut in half" do
-    long_url = [ { title: "View & merge", url: "https://example.com/#{"a" * 280}" }, link("body.title", "body.url"), text(" now") ]
-    long_title = [ { title: "of #{"a < b " * 60}", url: "https://example.com/1" }, text("*Build* "), link("body.title", "body.url") ]
-    emoji, escaped = [ "🎉" * 5_000, "<" * 1_000 ].map { [ {}, text(it) ] }
-
-    message = bundle_of(long_url, long_url, emoji, long_title, *[ escaped ] * 8)
-
-    assert_operator message.size, :<=, 4_000
-    lines = message.lines(chomp: true)
-    assert_equal [ "• View &amp; merge now" ] * 2, lines[1..2]
-    assert_equal "• #{"🎉" * 149}…", lines[3]
-    assert_match(/\A• \*Build\* of (a &lt; b )+.*…\z/, lines[4])
-    assert_match(/\A…and [4-8] more\z/, lines.last)
-    assert_empty message.scan(/<[^<>]*$/)
-  end
-
-  { 10 => "1 min", 840 => "14 min", 10_800 => "3 h", 260_000 => "3 d" }.each do |seconds, words|
-    test "a bundle of #{seconds} seconds says #{words}" do
-      assert_match(/\A2 events from git&lt;!here&gt;hub in #{words}:$/, bundle_of([ {}, text("a") ], [ {}, text("b") ], seconds:))
-    end
-  end
-
-  test "a chat and a mailbox take a burst as one message, and an endpoint gets each event by itself" do
-    assert_equal %w[ slack discord mail ], Destination.kinds.map(&:kind).select { Transform.bundles?(it) }
-  end
-
   test "the first message says what happened, with a link to its page, and where, for the kinds that people read" do
     first = ->(name, body, **event) { run_flow(Transform.starter("slack", name), { body:, headers: {}, event: { url: "https://postie.example.com/events/1", **event }, source: { name: "Ops <b>" } }) }
     merged = { kind: "pull_request · merged", what: "mina merged pull request #418: <!channel> Charge > twice", link: "https://github.com/acme/shop/pull/418" }
@@ -488,13 +451,6 @@ class TransformTest < ActiveSupport::TestCase
   end
 
   private
-    # Each message is the body of an event, and the parts that postie sends for it.
-    def bundle_of(*messages, seconds: 60)
-      lines = messages.map { |body, *parts| Transform.run(send_flow(*parts), envelope(body), "slack", line: true).line }
-
-      Transform.bundle(lines, "slack", source: "git<!here>hub", seconds:)["text"]
-    end
-
     # The parts of a text with ‹fields› of the body.
     def typing(string) = string.split(/(‹.*?›)/).map { it.start_with?("‹") ? value("body.#{it[1..-2]}") : text(it) }
 

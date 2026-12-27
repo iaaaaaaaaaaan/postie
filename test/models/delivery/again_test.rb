@@ -71,6 +71,15 @@ class Delivery::AgainTest < ActiveSupport::TestCase
     assert_equal [ "delivered", nil ], delivery.reload.values_at(:status, :skip_reason)
   end
 
+  test "one that waits to go again no longer says what was wrong" do
+    @connection.update!(transform: posting({ path: "body.missing" }))
+    delivery = receive
+    assert_equal [ "failed", "The body is empty." ], delivery.values_at(:status, :last_error)
+
+    Delivery.where(id: delivery).send_again(by: users(:one))
+    assert_equal [ "pending", nil ], delivery.reload.values_at(:status, :last_error)
+  end
+
   test "an event whose copy arrived does not go again, and nobody has to decide about it" do
     @answer = 404
     delivery = receive

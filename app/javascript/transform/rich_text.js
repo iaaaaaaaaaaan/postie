@@ -144,26 +144,7 @@
     return { pieces: pieces.flatMap(linked), whole: !start }
   }
 
-  // ---------- lines ----------
-
-  // The pieces of each line of a message. Only a text breaks a line.
-  function lines(pieces) {
-    const out = [ [] ]
-    for (const piece of pieces) {
-      const parts = piece.t === "text" ? piece.text.split("\n") : [ piece.text.replace(/\s+/g, " ") ]
-      parts.forEach((string, k) => {
-        if (k) out.push([])
-        if (string) out[out.length - 1].push(Object.assign({}, piece, { text: string }))
-      })
-    }
-    return out
-  }
-
-  const trim = (line) => line.map((piece, k) => {
-    if (piece.t !== "text") return piece
-    const start = k === 0 ? piece.text.trimStart() : piece.text
-    return Object.assign({}, piece, { text: k === line.length - 1 ? start.trimEnd() : start })
-  })
+  // ---------- the start of a message ----------
 
   // Whether a place is inside what a person sees as one character: between the halves of an emoji, before a mark or a
   // part that joins the character before it, after one that joins the next, or between the two letters of a flag.
@@ -184,17 +165,14 @@
     return string.slice(0, end).trimEnd()
   }
 
-  // A text of at most `most` characters.
-  const cut = (string, most) => (string.length > most ? `${start(string, most - 1)}…` : string)
-
   const say = (string) => ({ t: "text", text: string })
   const asText = ({ bold, italic, strike, code, text: string }) => ({ ...say(string), bold, italic, strike, code })
   // In the style of what is before it, since not every kind ends a style right before a "…".
   const ended = (pieces) => [ ...pieces, { ...asText(pieces[pieces.length - 1] || say("")), text: "…", code: undefined } ]
 
-  // The start of pieces that are too long, in at most `most` of what `size` counts: characters, with the URL of a link.
-  // A text is cut, a link leaves its label, and no other piece is cut.
-  function shorten(pieces, most, size = (some) => plain(some).length) {
+  // The start of pieces that are too long, in at most `most` of what `size` counts. A text is cut, a link leaves its label,
+  // and no other piece is cut.
+  function shorten(pieces, most, size) {
     const out = [], queue = [ ...pieces ], dots = size([ say("…") ])
     let room = most - dots
     while (queue.length) {
@@ -220,7 +198,7 @@
   }
 
   // Whom these pieces mention and the others do not.
-  function mentioned(pieces, already = []) {
+  function mentioned(pieces, already) {
     const known = new Set(already.filter((piece) => piece.t === "mention").map((piece) => piece.id))
     return pieces.filter((piece) => piece.t === "mention" && !known.has(piece.id) && known.add(piece.id)).flatMap((piece) => [ say(" "), piece ])
   }
@@ -262,5 +240,5 @@
   const visible = (pieces) => pieces.map((piece) => piece.text).join("")
   const plain = (pieces) => pieces.map((piece) => (piece.t === "link" && piece.text !== piece.href ? `${piece.text} (${piece.href})` : piece.text)).join("")
 
-  root.PostieRichText = { MOST, helpers, parse, lines, trim, say, cut, shorten, beginning, mentioned, write, visible, plain, utc }
+  root.PostieRichText = { MOST, helpers, parse, beginning, write, visible, plain, utc }
 })(globalThis)

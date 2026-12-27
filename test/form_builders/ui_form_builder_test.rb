@@ -18,9 +18,7 @@ class UiFormBuilderTest < ActionView::TestCase
     password: ->(form, **options) { form.password_field :name, options },
     search: ->(form, **options) { form.search_field :name, options },
     textarea: ->(form, **options) { form.textarea :name, options },
-    select: ->(form, **options) { form.select :name, %w[ github sentry ], options },
-    checkbox: ->(form, **options) { form.checkbox :name, options },
-    switch: ->(form, **options) { form.switch :name, options }
+    select: ->(form, **options) { form.select :name, %w[ github sentry ], options }
   }
 
   CONTROLS.each do |kind, control|
@@ -76,12 +74,6 @@ class UiFormBuilderTest < ActionView::TestCase
     form = fragment(view.form_with(url: "/", scope: :source, builder: UiFormBuilder) { |builder| builder.text_field :name })
 
     assert_nil form.at_css("#source_name")["aria-invalid"]
-  end
-
-  test "a switch is a checkbox with the switch role" do
-    form = render_form(Source.new) { |builder| builder.switch :name }
-
-    assert_select form, "input[type=checkbox][role=switch]"
   end
 
   test "submit looks like a button and names its action" do
