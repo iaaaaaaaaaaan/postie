@@ -291,14 +291,18 @@ module Transform
         return value unless uncut && large
 
         @placed << value
-        "#{@mark}-#{@placed.size - 1}-"
+        value.is_a?(String) ? %(<"#{@mark}":#{@placed.size - 1}>) : { @mark => @placed.size - 1 }
       end
 
-      # The result of a flow, with the text of each marked value in its place, written as JSON.
+      # The result of a flow, with the text of each marked value in its place. The quotes of a mark were escaped with the text
+      # around it, once in the JSON of the result and once more where that text is JSON itself, and so is the value.
       def filled(json)
         return json if @placed.empty?
 
-        json.gsub(/#{@mark}-(\d+)-/) { JSON.generate(self.class.text(@placed[$1.to_i]))[1...-1] }
+        json.gsub(/[<{](\\+)"#{@mark}\\+":(\d+)[>}]/) do
+          value, times = @placed[$2.to_i], Math.log2($1.size + 1).to_i
+          times.times.reduce(self.class.text(value)) { |text, _| JSON.generate(text)[1...-1] }
+        end
       end
   end
 end

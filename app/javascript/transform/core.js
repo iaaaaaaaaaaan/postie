@@ -8,7 +8,7 @@
 //   Part     = text { text } | value { value } | token { token } | each { list, sep, parts, most? }
 //
 // `most` is how many items an each writes. It counts the others, and without a `most` it writes them all.
-// An edge with `literal` gets the values of the event through its text helper, so typed markup can differ from theirs.
+// An edge says how the values of an event go into a text (`fill`), so that they are never read as what a person typed.
 //
 // Steps run top to bottom. A send sends and ends the run. A filter that fails skips; one without rules
 // lets every event through. A route ends the run: the first case whose rules match runs its steps,
@@ -391,7 +391,7 @@
       })
       return owner.match === "any" ? oks.some(Boolean) : oks.every(Boolean)
     }
-    const render = (parts, scope, rec, key, item) => {
+    const render = (parts, write, scope, rec, key, item) => {
       let out = ""
       parts.forEach((part, i) => {
         const k = key + "." + i
@@ -399,7 +399,7 @@
         else if (part.t === "value") {
           const v = evalValue(part.value, scope, ctx)
           rec.value(k, v, item)
-          out += edge.literal ? ctx.helpers.text(v) : text(v)
+          out += write(v, part)
         } else if (part.t === "token") out += ctx.helpers.mention(part.token)
         else {
           const items = list(evalValue(part.list, scope, ctx))
@@ -407,7 +407,8 @@
           const shown = items.slice(0, part.most), rest = items.length - shown.length
           const written = part.parts.reduce((n, p) => n + (p.t === "text" ? p.text.length : 0), part.sep.length)
           charge(shown.length * (PART_COST * (1 + part.parts.length) + written))
-          out += [ ...shown.map((one, j) => render(part.parts, one, rec, k, j)), ...(rest ? [ andMore(rest) ] : []) ].join(part.sep)
+          if (!shown.length) out += part.none || ""
+          else out += [ ...shown.map((one, j) => render(part.parts, write, one, rec, k, j)), ...(rest && !part.bare ? [ andMore(rest) ] : []) ].join(part.sep)
         }
       })
       return out
@@ -415,9 +416,10 @@
     const fields = (step, rec) => {
       const output = {}
       for (const f of edge.fields) {
-        const parts = step.fields[f.name]
-        if (!f.required && !(parts && parts.length)) continue
-        output[f.name] = render(parts || [], input, rec, step.id + "." + f.name, null)
+        const typed = step.fields[f.name] || []
+        if (!f.required && !typed.length) continue
+        const { parts, write, end = (string) => string } = edge.fill(typed)
+        output[f.name] = end(render(parts, write, input, rec, step.id + "." + f.name, null))
       }
       return output
     }

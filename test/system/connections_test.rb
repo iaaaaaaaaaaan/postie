@@ -242,8 +242,12 @@ class ConnectionsTest < ApplicationSystemTestCase
     find(".menu-item[data-field='headers.x-github-event']").click
     assert_marks "push" => "Sends", "issues · opened" => "Skips"
     all(".flow-gap").first.send_keys '{"event":'
+    broken = "This looks like JSON, but it is not, so it goes out as plain text. Check its quotes, commas and brackets."
+    assert_selector ".output-warnings", text: broken
+    assert_selector "dd", text: "text/plain; charset=utf-8"
     all(".flow-gap").last.send_keys "}"
     assert_selector ".output-body", text: /\A\{\s+"event": \{\s+"ref"/
+    assert_no_text broken
     shown = find(".output-body").text
     assert_text "The body is laid out here for reading. The signature is of the body as postie sends it."
 

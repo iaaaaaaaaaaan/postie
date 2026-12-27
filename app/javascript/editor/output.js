@@ -87,7 +87,7 @@ export class OutputPane {
       h("div", { class: "output-status" }, alert(status.tone, `${status.label} · ${this.editor.describe(input)} #${input.event.id}`, state.asking ? meanwhile("Updating…", why) : why))
     ]
     const { obstacle } = this.editor.chosen.dataset
-    const warnings = [ obstacle, ...(result.status === "send" ? this.plainCalls(result) : []) ].filter(Boolean)
+    const warnings = [ obstacle, ...(result.status === "send" ? [ ...this.plainCalls(result), this.brokenJson(input) ] : []) ].filter(Boolean)
     if (warnings.length) out.push(h("div", { class: "output-warnings" }, warnings.map((text) => alert("warning", text))))
     if (result.status === "send") out.push(...this[destination.frame](result.payload, input, result))
     return out
@@ -98,6 +98,13 @@ export class OutputPane {
     const { state: { flow }, destination } = this.editor, calls = []
     forSteps(flow, ({ id, fields }) => { if (id === trace.stop.step) calls.push(...typedCalls(fields[destination.main], destination.tokens)) })
     return calls.map((call) => `${call} is plain text in this message, so it notifies nobody. Insert it with @ to notify people.`)
+  }
+
+  // The server says what goes out as JSON. A text such as "[main] Deployed" only starts like a list.
+  brokenJson(input) {
+    const { state: { request }, destination } = this.editor
+    if (destination.frame !== "request" || request?.id !== input.event.id || request.request_headers["content-type"].startsWith("application/json")) return null
+    return /^\s*(\{\s*"|\[\s*[[{"]|\{[^]*\}\s*$)/.test(request.request_body) && "This looks like JSON, but it is not, so it goes out as plain text. Check its quotes, commas and brackets."
   }
 
   // Why many events can fail at once after a correct change.
