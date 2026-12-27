@@ -94,8 +94,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
   test "the waiting wire offers only the ways in that the signature check lets through" do
     @github.update!(signature_check: "github")
-    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost" }
+    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost." }
 
+    assert_select ".beacon .alert-title", "Only this network knows localhost."
     assert_select ".beacon .alert", /A sample or a paste works from here, because postie signs them with the secret of the check\./
     assert_select ".beacon", { text: /terminal/, count: 0 }
     assert_select ".beacon form[action=?]", source_samples_path(@github)
