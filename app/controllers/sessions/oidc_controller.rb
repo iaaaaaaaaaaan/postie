@@ -23,7 +23,7 @@ class Sessions::OidcController < ApplicationController
   def initiate
     if authenticated?
       redirect_to root_path
-    elsif params[:iss].present? && origin(params[:iss]) != origin(Rails.configuration.x.oidc.issuer)
+    elsif params[:iss].present? && params[:iss] != Rails.configuration.x.oidc.issuer
       redirect_to new_session_path, alert: "That link is from an identity provider that Postie does not use."
     else
       render layout: "signed_out"
@@ -31,13 +31,6 @@ class Sessions::OidcController < ApplicationController
   end
 
   private
-    # An identity provider can send its own address as iss, which differs in its path from the issuer that postie uses.
-    def origin(url)
-      uri = URI.parse(url.to_s)
-      uri.origin if uri.is_a?(URI::HTTP)
-    rescue URI::InvalidURIError
-    end
-
     def auth
       request.env["omniauth.auth"]
     end

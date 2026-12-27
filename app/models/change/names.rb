@@ -3,7 +3,7 @@
 class Change::Names
   ADDRESS = / \([^()\s]+@[^()\s]+\)\z/
   UNSEEN = /[[:space:]\p{Cf}]/
-  PROGRAMS = [ Change::POSTIE, "Okta", "SCIM" ] # Nobody passes for one, also where it changed nothing.
+  PROGRAMS = [ Change::POSTIE, "SCIM" ] # Nobody passes for one, also where it changed nothing.
 
   def initialize(changes)
     signed = (changes + changes.filter_map(&:undoes)).map { [ it.actor_id, it.actor_name ] }
