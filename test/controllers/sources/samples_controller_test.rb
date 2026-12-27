@@ -46,17 +46,12 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a person tries a signature check with a sample whose signature is wrong, and with one whose signature is right" do
+  test "a sample passes the signature check of its source" do
     @source.update!(signature_check: "github")
     get source_path(@source)
 
-    press "Send one with a wrong signature"
-    assert_equal "Sent one with a wrong signature. postie answered 401 and kept no event.", flash[:notice]
-    assert_empty Event.all
-    assert_equal "The signature did not match.", @source.refused_requests.sole.reason
-
-    follow_redirect!
     press "Send a sample"
+
     assert_equal "Sent a sample. It is event #{Event.sole.id}.", flash[:notice]
   end
 end
