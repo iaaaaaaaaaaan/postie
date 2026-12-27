@@ -340,7 +340,6 @@
       inset-block-end: 0;
       flex-flow: row wrap;
       grid-row: 3;
-      justify-content: stretch;
       gap: 0 var(--gap-part);
       padding: 0 var(--space-4) env(safe-area-inset-bottom);
       border-block-start: 1px solid var(--color-border);

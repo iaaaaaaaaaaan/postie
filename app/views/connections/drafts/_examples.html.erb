@@ -12,8 +12,8 @@
             data: { example_target: ("best" if one == best) } do %>
         <%= marks_of [ one ] %>
         <span class="editor-event-text">
-          <span class="editor-event-name"><%= one.what || "Webhook" %></span>
-          <span class="note editor-event-meta">#<%= one.id %> <%= clock(one.created_at) %></span>
+          <span class="editor-event-name one-line"><%= one.what || "Webhook" %></span>
+          <span class="note mono editor-event-meta">#<%= one.id %> <%= clock(one.created_at) %></span>
         </span>
       <% end %>
     </li>

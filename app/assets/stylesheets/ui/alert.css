@@ -23,10 +23,6 @@
     font-weight: 600;
   }
 
-  .alert-body {
-    overflow-wrap: anywhere;
-  }
-
   .alert-actions {
     margin-block-start: var(--space-8);
   }

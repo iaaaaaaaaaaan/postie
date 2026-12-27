@@ -1,9 +1,9 @@
 <%# locals: (step:, place:) -%>
 <% id = step["id"] %>
-<div class="flow-route-wrap" id="step-<%= id %>">
+<div id="step-<%= id %>">
   <%= tag.div **flow_node("flow-route", reached: preview.reached?(id), added: step == @added, takes_field: true) do %>
     <%= render "connections/drafts/drop", address: draft_address(:cases, :create, route: id) %>
-    <div class="flow-head">
+    <div class="actions flow-head">
       <span class="flow-icon"><%= ui_icon :route %></span>
       <h3>Route</h3>
       <span class="note">the first case that matches runs</span>

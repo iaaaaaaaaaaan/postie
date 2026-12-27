@@ -3,7 +3,7 @@
 <% kinds = kinds_taken_by(route_id, "otherwise") %>
 <%= tag.div id: "otherwise-#{route_id}", class: [ "flow-branch flow-otherwise", "is-taken": taken ] do %>
   <%= tag.div **flow_node("flow-case", reached: taken) do %>
-    <div class="flow-head">
+    <div class="actions flow-head">
       <%= ui_tag "Else" %>
       <h4>Everything else</h4>
       <%= render "connections/drafts/end", id: (route_id if taken), kinds:, without_send: true %>

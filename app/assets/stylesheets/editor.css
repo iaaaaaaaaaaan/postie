@@ -5,7 +5,6 @@
   .shell-main:has(.editor) {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
     padding-block-end: var(--space-24);
 
     .editor {
@@ -15,10 +14,6 @@
 
   .editor > :is(.page-header, .editor-head) {
     order: -1;
-  }
-
-  .editor-head {
-    display: block;
   }
 
   .editor-form,
@@ -216,12 +211,6 @@
     line-height: var(--line-lg);
   }
 
-  .editor-mono {
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
-  }
-
   .editor-scroll {
     min-block-size: 0;
     overflow: auto;
@@ -293,22 +282,6 @@
 
   .editor-event-name {
     min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-
-  /* What an example says is cut at the end of its line, since the event below shows all of it. */
-  .editor-event-text > .editor-event-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .editor-events summary {
-    list-style: none;
-
-    &::-webkit-details-marker {
-      display: none;
-    }
   }
 
   :is(.editor-events, .tree) [open] > summary > .icon:first-child {
@@ -327,29 +300,15 @@
 
   .editor-event-meta {
     overflow: hidden;
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
     white-space: nowrap;
-  }
-
-  .editor-empty {
-    display: grid;
-    align-content: start;
-    gap: var(--gap-group);
-    padding: var(--space-16);
   }
 
   .editor-envelope {
     padding: var(--space-8) var(--space-4);
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
   }
 
   .editor-json {
     padding-inline: var(--space-8);
-    white-space: pre-wrap;
   }
 
   .tree ul {
@@ -369,15 +328,9 @@
   }
 
   .tree summary {
-    list-style: none;
     cursor: pointer;
 
-    &::-webkit-details-marker {
-      display: none;
-    }
-
     & > .icon {
-      flex: none;
       color: var(--color-text-muted);
     }
   }
@@ -393,12 +346,6 @@
     &[draggable] {
       cursor: grab;
     }
-  }
-
-  .tree-value {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .tree-value-text {
@@ -424,9 +371,6 @@
   /* ---------- Transform ---------- */
 
   .flow {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
     padding: var(--space-12);
   }
 
@@ -447,13 +391,6 @@
     }
   }
 
-  .flow-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-  }
-
   .flow-icon {
     display: inline-flex;
     flex: none;
@@ -472,9 +409,6 @@
   /* The names of kinds change with each key in a rule, and nothing around them moves. */
   .flow-kinds {
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* A warning keeps all its words. */
@@ -569,11 +503,6 @@
     text-align: center;
   }
 
-  .flow-route-wrap {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* The line at its side comes out of the Route and holds the cases together. */
   .flow-cases {
     --step-in: var(--space-12);
@@ -591,19 +520,12 @@
     }
   }
 
-  .flow-branch {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-
-    &.is-taken > .flow-case {
-      border-color: var(--color-accent);
-      box-shadow: 0 0 0 1px var(--color-accent);
-    }
+  .flow-branch.is-taken > .flow-case {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 1px var(--color-accent);
   }
 
   .flow-branch-steps {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
     padding-inline-start: var(--space-16);
 
     /* As far to the start as the flow itself, so that every + is on one axis. */
@@ -744,9 +666,6 @@
   .flow-left {
     overflow: hidden;
     color: var(--color-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
     text-overflow: ellipsis;
   }
 
@@ -761,7 +680,6 @@
     border-radius: var(--radius-full);
     background: var(--tone-bg, var(--color-info-bg));
     color: var(--tone-text, var(--color-info-text));
-    font-family: var(--font-sans);
     font-size: var(--text-md);
     line-height: var(--line-md);
     cursor: pointer;
@@ -782,20 +700,6 @@
     line-height: var(--line-code);
   }
 
-  .flow-token,
-  .flow-kind-list,
-  .flow-kind-object {
-    --tone-border: var(--color-warning-border);
-    --tone-bg: var(--color-warning-bg);
-    --tone-text: var(--color-warning-text);
-  }
-
-  .flow-kind-missing {
-    --tone-border: var(--color-neutral-border);
-    --tone-bg: var(--color-neutral-bg);
-    --tone-text: var(--color-neutral-text);
-  }
-
   .editor-history {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -807,8 +711,7 @@
   }
 
   .history {
-    padding: 0;
-    list-style: none;
+    margin-block: var(--space-12);
   }
 
   /* It comes with a press in the list, so it stands on the line above that, and moves nothing there. */
@@ -846,7 +749,6 @@
     & > :first-child {
       flex: 1 1 var(--space-224);
       min-inline-size: 0;
-      overflow-wrap: anywhere;
     }
 
     /* As high with a state in the place of the button, so the list stays where a person presses. */
@@ -970,13 +872,6 @@
     font-weight: 600;
   }
 
-  .output-message-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-  }
-
   .output-message-body {
     white-space: pre-wrap;
   }
@@ -996,22 +891,12 @@
 
   .output-payload {
     padding: var(--inset-12);
-    white-space: pre-wrap;
   }
 
   .output-request {
     display: grid;
     gap: var(--gap-item);
     padding: var(--inset-12);
-    overflow-wrap: anywhere;
-  }
-
-  .output-request-line,
-  .output-headers {
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
-    overflow-wrap: anywhere;
   }
 
   .output-headers {
@@ -1031,12 +916,10 @@
     border-radius: var(--radius-md);
     background: var(--color-sunken);
     overflow-y: auto;
-    white-space: pre-wrap;
   }
 
   .editor-output {
     grid-template-rows: auto minmax(0, 1fr) auto;
-
   }
 
   .output-test:not(:empty) {
@@ -1048,13 +931,6 @@
     max-block-size: var(--space-96);
     margin-block-start: var(--space-4);
     overflow-y: auto;
-    white-space: pre-wrap;
-  }
-
-  /* Beside the first line. */
-  .editor .field-error > .icon {
-    flex: none;
-    block-size: var(--line-md);
   }
 
   /* ---------- menus ---------- */
@@ -1094,13 +970,6 @@
     padding: 0;
   }
 
-  .editor-menu-field {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap-item);
-  }
-
   /* The arguments of a format may wrap; its remove button stays beside their first line. */
   .editor-menu-applied {
     display: flex;
@@ -1138,18 +1007,12 @@
 
   .flow-result {
     max-inline-size: 50%;
-    overflow: hidden;
     color: var(--tone-text, var(--color-text-muted));
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* On a phone a long value gives way to the name of its field. */
   @media (width <= 640px) {
-    .editor-popover .menu-item > .editor-mono {
+    .editor-popover .menu-item > .mono:first-child {
       flex: none;
       max-inline-size: calc(100% - var(--space-80));
     }

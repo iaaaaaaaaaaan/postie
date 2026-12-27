@@ -7,7 +7,6 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
       field(method, options) { |attributes| super(method, attributes) }
     end
   end
-  alias_method :text_area, :textarea
 
   def select(method, choices = nil, options = {}, html_options = {}, &block)
     field(method, { **html_options, **options.slice(:label, :hint, :size) }) do |attributes|
@@ -16,10 +15,8 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
     end
   end
 
-  def submit(value = nil, options = {})
-    value, options = nil, value if value.is_a?(Hash)
-
-    @template.ui_button(value || submit_default_value, type: "submit", variant: :primary, **options)
+  def submit(value = submit_default_value, **options)
+    @template.ui_button(value, type: "submit", variant: :primary, **options)
   end
 
   private
@@ -60,10 +57,6 @@ class UiFormBuilder < ActionView::Helpers::FormBuilder
     end
 
     def error_for(method)
-      return unless object.respond_to?(:errors)
-
-      [ method.to_s, method.to_s.delete_suffix("_id") ].uniq
-        .flat_map { |attribute| object.errors.full_messages_for(attribute) }
-        .to_sentence.presence
+      object.errors.full_messages_for(method).to_sentence.presence if object.respond_to?(:errors)
     end
 end

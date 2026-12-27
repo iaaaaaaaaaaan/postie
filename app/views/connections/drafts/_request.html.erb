@@ -8,8 +8,8 @@
   <% end %>
   <h3 class="label output-title">Request</h3>
   <div class="surface output-request">
-    <p class="output-request-line"><%= request[:request_line] %></p>
-    <dl class="output-headers">
+    <p class="mono output-request-line"><%= request[:request_line] %></p>
+    <dl class="mono output-headers">
       <% request[:request_headers].each do |name, value| %>
         <div><dt class="note"><%= name %>:</dt> <dd><%= value %></dd></div>
       <% end %>

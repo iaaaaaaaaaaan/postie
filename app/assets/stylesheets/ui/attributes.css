@@ -3,9 +3,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--space-480)), 1fr));
     column-gap: var(--gap-section);
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--line-code);
   }
 
   .attributes-item {
@@ -16,7 +13,6 @@
     min-block-size: var(--space-28);
     padding-block: var(--space-4) var(--inset-4);
     border-block-end: 1px solid var(--color-border);
-    overflow-wrap: anywhere;
 
     dt {
       color: var(--color-text-muted);

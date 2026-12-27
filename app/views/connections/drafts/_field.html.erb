@@ -16,7 +16,7 @@
     <% why = "A flow cannot read a key that has a dot or no name, or the fields under it" %>
     <span class="tree-key" title="<%= why %>"><%= key %></span>
   <% end %>
-  <span class="tree-value tree-value-<%= shown.kind %> pill-value"><%= shown.words(60) %></span>
+  <span class="one-line tree-value-<%= shown.kind %> pill-value"><%= shown.words(60) %></span>
 <% end %>
 <li>
   <% if children.empty? %>

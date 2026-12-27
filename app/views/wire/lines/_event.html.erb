@@ -7,7 +7,7 @@
     </label>
   <% end %>
   <%= link_to event_path(event), class: "line-link" do %>
-    <%= shown_time event.created_at, :second, class: "note line-time" %>
+    <%= shown_time event.created_at, :second, class: "note mono line-time" %>
     <span class="line-bead"><%= ui_mark line_status(event) %></span>
     <span class="note line-words">
       <% if at_source %>
@@ -17,7 +17,7 @@
         <span><%= event.summary.title %></span>
       <% end %>
       <% if event.summary.detail %>
-        <span class="line-detail"><%= event.summary.detail %></span>
+        <span class="mono"><%= event.summary.detail %></span>
       <% end %>
       <% line_notes(event).each do |note| %>
         <span class="line-note"><%= note %></span>

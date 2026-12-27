@@ -34,8 +34,8 @@ class UiHelperTest < ActionView::TestCase
   end
 
   test "an icon is hidden from assistive technology unless it has a label" do
-    assert_select fragment(view.ui_icon(:search)), "svg[aria-hidden=true]"
-    assert_select fragment(view.ui_icon(:search, label: "Search")), "svg[role=img][aria-label=Search]"
+    assert_select fragment(view.ui_icon(:close)), "svg[aria-hidden=true]"
+    assert_select fragment(view.ui_icon(:close, label: "Close")), "svg[role=img][aria-label=Close]"
   end
 
   test "a state is an icon and its words, or its icon alone with the words as its name" do

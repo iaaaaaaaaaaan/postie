@@ -2,7 +2,7 @@
 <% all, older = wire.events.limit(Event::Choice::LIMIT + 1).count, wire.older %>
 <% further = { limit: older[:limit], before: older[:before] }.compact.except(*(:before if older[:limit])) if older %>
 <% elsewhere = chosen - wire.lines.map(&:id) %>
-<%= form_with url: new_resend_path, method: :get, class: "choice", data: { controller: "choice", choice_most_value: Event::Choice::TICKED } do %>
+<%= form_with url: new_resend_path, method: :get, class: "stack choice", data: { controller: "choice", choice_most_value: Event::Choice::TICKED } do %>
   <% (older || wire.with(limit: nil)).except(*further&.keys).each do |name, value| %>
     <%= hidden_field_tag name, value, id: nil %>
   <% end %>

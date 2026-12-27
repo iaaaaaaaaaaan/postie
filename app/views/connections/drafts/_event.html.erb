@@ -3,12 +3,12 @@
   <% if event %>
     <div class="editor-section-header">
       <h3 class="label" id="chosen-event">Selected event</h3>
-      <span class="tabs" role="radiogroup" aria-label="Show the event as">
+      <span class="surface tabs" role="radiogroup" aria-label="Show the event as">
         <label class="tab"><input type="radio" name="event" id="event-as-tree" form="" checked> Tree</label>
         <label class="tab"><input type="radio" name="event" id="event-as-json" form=""> JSON</label>
       </span>
     </div>
-    <div class="editor-scroll editor-envelope" tabindex="0" role="region" aria-labelledby="chosen-event">
+    <div class="editor-scroll editor-envelope mono" tabindex="0" role="region" aria-labelledby="chosen-event">
       <% envelope = Event::Fields.new(event).envelope %>
       <ul class="tree">
         <% envelope.slice(*Event::Fields::ROOTS).each do |field| %>

@@ -4,7 +4,7 @@
 <%= tag.div id: "case-#{id}", class: [ "flow-branch", "is-taken": taken ] do %>
   <%= tag.div **flow_node("flow-case", reached: taken, added: one == @added, takes_field: true) do %>
     <%= render "connections/drafts/drop", address: draft_address(:rules, :create, owner: id) %>
-    <div class="flow-head">
+    <div class="actions flow-head">
       <%= ui_tag index.zero? ? "If" : "Else if" %>
       <%= small_text_field "draft[labels][#{id}]", one["label"],
             id: "case-#{id}-label",

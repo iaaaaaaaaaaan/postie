@@ -5,7 +5,7 @@
       autofocus: @focus == "draft-flow",
       aria: { label: "Flow" } do %>
   <div class="surface flow-node flow-webhook">
-    <div class="flow-head">
+    <div class="actions flow-head">
       <span class="flow-icon"><%= ui_icon :sources %></span>
       <h3>On webhook</h3>
       <span class="note"><%= draft.source&.name || "the source" %> · every event starts here</span>

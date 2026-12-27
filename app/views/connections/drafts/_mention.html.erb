@@ -24,11 +24,11 @@
       <strong><%= mentions.whose %></strong><br>
       <span class="note">Notifies only them, by their <%= mentions.id %></span>
     </label>
-    <div class="editor-menu-field">
+    <div class="actions">
       <%= small_text_field "id", nil,
             id: "#{menu}-id",
             form: "",
-            look: "input-code",
+            look: "mono",
             placeholder: mentions.id,
             autocapitalize: "off",
             aria: { describedby: "#{menu}-help" },

@@ -3,7 +3,7 @@
 <% node = flow_node("flow-filter", reached: preview.reached?(id), added: step == @added, takes_field: true) %>
 <%= tag.div id: "step-#{id}", **node do %>
   <%= render "connections/drafts/drop", address: draft_address(:rules, :create, owner: id) %>
-  <div class="flow-head">
+  <div class="actions flow-head">
     <span class="flow-icon"><%= ui_icon :filter %></span>
     <h3>Only continue if</h3>
     <%= render "connections/drafts/match", owner: step %>

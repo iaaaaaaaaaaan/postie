@@ -11,7 +11,7 @@
   <div class="surface output-message">
     <span class="output-avatar" aria-hidden="true">p</span>
     <div>
-      <p class="output-message-head">
+      <p class="actions">
         <strong>postie</strong> <%= ui_tag "App" %> <span class="note"><%= clock event.created_at %></span>
       </p>
       <p class="output-message-body"><%= safe_join(preview.pieces.map { |piece| message_piece(piece) }) %></p>
