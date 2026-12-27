@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Without SSO, where everyone has a password. test/integration/sso_only_sign_in_test.rb has the links with SSO on.
+# Without SSO, where everyone has a password, but for the test that turns it on.
 class PasswordsControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:no_password)
@@ -127,6 +127,29 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     @user.reactivate
 
     assert_link_rejected token
+  end
+
+  test "with SSO on, the owner alone gets a link, and the link of anyone else sets no password" do
+    Rails.configuration.x.oidc.issuer = @issuer
+    person = users(:two)
+
+    assert_no_emails { ask_for_link person.email_address }
+    assert_equal "Password link sent (if a user with that email address exists).", flash[:notice]
+    assert_emails(1) { ask_for_link users(:one).email_address }
+
+    assert_no_changes -> { person.reload.password_digest } do
+      set_password person.password_reset_token, "a stolen password"
+    end
+    assert_equal "You sign in with SSO now, so this password link works no more.", flash[:alert]
+  end
+
+  test "with SSO off again, a user whose password SSO took sets a new one with the mail" do
+    @user.update!(oidc_issuer: @issuer, oidc_subject: "jun")
+
+    mail = capture_emails { ask_for_link @user.email_address }.sole
+    set_password mail.text_part.decoded[%r{/passwords/(\S+)/edit}, 1], "a new password"
+
+    assert_sign_in "a new password"
   end
 
   {

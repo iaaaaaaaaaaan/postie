@@ -73,7 +73,12 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   test "with SSO off, every user adds and deactivates users, but nobody deactivates the owner" do
     sign_in_as users(:two)
 
-    without_sso { get users_path }
+    without_sso do
+      assert_difference -> { User.count } do
+        post users_path, params: { user: { email_address: "new@example.com" } }
+      end
+      get users_path
+    end
 
     assert_includes listed_users, [ "one@example.com", "Owner", [] ]
     assert_includes listed_users, [ "no-password@example.com", "No password", [ "Deactivate" ] ]
@@ -130,11 +135,12 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "no screen shows the password link of another user" do
-    get "/users/#{users(:two).id}/password_link"
-    assert_response :not_found
+    without_sso do
+      post users_path, params: { user: { email_address: "new@example.com" } }
+      follow_redirect!
+    end
 
-    post users_path, params: { user: { email_address: "new@example.com" } }
-    follow_redirect!
+    assert_select ".list-item", /new@example\.com/
     assert_no_match "/passwords/", response.body
   end
 

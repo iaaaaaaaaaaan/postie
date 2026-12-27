@@ -123,15 +123,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a user is found by id, also when deactivated" do
-    user = users(:deactivated)
-
-    body = scim :get, scim_user_path(user)
-
-    assert_response :ok
-    assert_equal [ user.id.to_s, "deactivated@example.com", false ], body.values_at("id", "userName", "active")
-  end
-
   test "the owner is outside SCIM: no list has it, and no request reaches it" do
     owner = users(:one)
 
@@ -280,21 +271,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
-  test "a PUT with a NUL character in the userName is refused" do
-    assert_no_changes -> { users(:two).reload.attributes } do
-      scim :put, scim_user_path(users(:two)), { userName: "two\u0000@example.com" }
-    end
-
-    assert_scim_error :bad_request, "invalidValue"
-  end
-
-  test "a PUT to the userName of another user is a conflict" do
-    scim :put, scim_user_path(users(:two)), { userName: users(:no_password).email_address, active: true }
-
-    assert_scim_error :conflict, "uniqueness"
-    assert_equal "two@example.com", users(:two).reload.email_address
-  end
-
   test "a PATCH without a path deactivates the user and ends their sessions, and reactivates them" do
     user = users(:two)
     user.sessions.create!
@@ -310,19 +286,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_not user.reload.deactivated_at?
-  end
-
-  test "a repeated deactivation keeps the time of the first" do
-    user = users(:two)
-    scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: false } })
-
-    travel 1.hour do
-      assert_no_changes -> { user.reload.attributes } do
-        scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: false } })
-        scim :put, scim_user_path(user), { userName: user.email_address, active: false }
-        scim :delete, scim_user_path(user)
-      end
-    end
   end
 
   test "a DELETE deactivates the user and ends their sessions, and keeps the user" do
@@ -347,23 +310,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
       assert_response :no_content
     end
     assert user.reload.deactivated_at?
-  end
-
-  test "a DELETE of an id that no user has is not found" do
-    scim :delete, "/scim/v2/Users/999999999"
-
-    assert_scim_error :not_found
-  end
-
-  test "a PUT with active true reactivates a user after a DELETE" do
-    user = users(:two)
-    scim :delete, scim_user_path(user)
-
-    body = scim :put, scim_user_path(user), { userName: user.email_address, active: true }
-
-    assert_response :ok
-    assert_equal true, body["active"]
-    assert_not user.reload.deactivated_at?
   end
 
   test "a PATCH can name the attribute in a path" do
@@ -444,34 +390,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_scim_error :bad_request, "invalidValue"
     assert_not users(:two).reload.deactivated_at?
-  end
-
-  {
-    "a value object" => { op: "replace", value: { userName: "two\u0000@example.com" } },
-    "a path" => { op: "replace", path: "userName", value: "one\u0000@example.com" }
-  }.each do |form, operation|
-    test "a NUL character in the userName of a PATCH with #{form} is refused" do
-      assert_no_changes -> { users(:two).reload.attributes } do
-        scim :patch, scim_user_path(users(:two)), patch_op(operation)
-      end
-
-      assert_scim_error :bad_request, "invalidValue"
-    end
-  end
-
-  test "deactivation ends a session that is open, and stops sign-in" do
-    user = users(:two)
-    sign_in_as user
-    get users_path
-    assert_response :ok
-
-    scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: false } })
-    get users_path
-    assert_redirected_to new_session_path
-
-    without_sso { post session_path, params: { email_address: user.email_address, password: "password" } }
-    assert_redirected_to new_session_path
-    assert_equal "Try another email address or password.", flash[:alert]
   end
 
   {

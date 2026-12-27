@@ -19,7 +19,7 @@ class Sources::SigningSecretsController < ApplicationController
     elsif @source.saved_change_to_signing_secret?
       redirect_to @source, status: :see_other, notice: "Saved the secret. #{old_one_works}", about: helpers.dom_id(@source, :change)
     else
-      redirect_to @source, status: :see_other, notice: "postie has this secret already.", about: nil
+      redirect_to @source, status: :see_other, notice: "postie has this secret already."
     end
   end
 

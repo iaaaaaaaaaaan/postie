@@ -33,6 +33,10 @@ class AskBeforeJourneyChangesTest < ActiveSupport::TestCase
     write "#{JOURNEYS}/second_test.rb", "a draft"
     git "init", "--quiet", elsewhere = "#{@repository}/tmp/elsewhere"
     write "tmp/elsewhere/#{JOURNEY}", "of another repository"
+    author = %w[ -c user.name=Ada -c user.email=ada@example.com -c commit.gpgsign=false ]
+    git "-C", elsewhere, "add", "."
+    git "-C", elsewhere, *author, "commit", "--quiet", "--message", "Begin"
+    git "-C", elsewhere, "update-ref", "refs/remotes/origin/main", "HEAD"
 
     [ "app/models/event.rb", "test/system/events_test.rb", "#{JOURNEYS}/second_test.rb", "#{JOURNEYS}/new/third_test.rb", "#{elsewhere}/#{JOURNEY}", "/nowhere/#{JOURNEY}" ].each { |path| assert_nil question("Edit", file_path: path), path }
   end

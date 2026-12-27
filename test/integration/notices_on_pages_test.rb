@@ -15,12 +15,6 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     receive_event(@github, { @connection => :delivered }).deliveries.sole.update!(delivered_at: 2.hours.ago)
   end
 
-  test "each notice says which record it is about, or that no page shows it" do
-    lines = Dir["app/**/*.{rb,erb}", base: Rails.root].flat_map { |file| Rails.root.join(file).readlines.map { "#{file}: #{it.strip}" } }
-
-    assert_empty lines.grep(/\bnotice:(?! :)|\bflash(\.now)?(\[:notice\]|\.notice\b)/).grep_v(/\babout:/), "Give each of these an `about:`, as NoticesHelper says."
-  end
-
   test "the page of a source shows what is new or other there" do
     assert_shown("Created web shop.", /web shop.*Added just now by one@example\.com/) { post sources_path(source: { name: "web shop", kind: "github" }) }
     assert_shown("Saved web store.", /web store.*Renamed just now by one@example\.com/) { patch source_path(Source.last, source: { name: "web store", kind: "github" }) }

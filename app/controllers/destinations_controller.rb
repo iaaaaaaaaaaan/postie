@@ -15,7 +15,7 @@ class DestinationsController < ApplicationController
     @destination = kind.new(destination_params(kind))
 
     if made = @destination.save_once
-      redirect_to after_create(made), notice: "Created #{made.name}.", about: helpers.dom_id(made)
+      redirect_to after_create(made), notice: "Created #{made.name}."
     else
       render :new, status: :unprocessable_content
     end
@@ -35,7 +35,7 @@ class DestinationsController < ApplicationController
   def destroy
     @destination.delete_later
     redirect_to destinations_path, status: :see_other, undo: @destination.deletion.id,
-      notice: "Deleted #{@destination.name}.", about: nil
+      notice: "Deleted #{@destination.name}."
   end
 
   private
