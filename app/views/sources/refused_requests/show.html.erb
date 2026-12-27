@@ -15,6 +15,8 @@
     <p>postie did not read the body, because it is over the limit.</p>
   <% elsif @refused_request.body.empty? %>
     <p>The request has no body.</p>
+  <% elsif @refused_request.large? %>
+    <%= render "sources/refused_requests/start_of_body", source: @source, refused_request: @refused_request %>
   <% else %>
     <%= render "ui/code_block", title: "Body", code: pretty_json(@refused_request.webhook.body.scrub) %>
   <% end %>

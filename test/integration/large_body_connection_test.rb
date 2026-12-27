@@ -33,6 +33,19 @@ class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the connection that read large refused bodies to check them starts again" do
+    @source.update!(signature_check: "github")
+    @source.receive(Webhook.new(body: "x" * 1.kilobyte))
+    connection = ApplicationRecord.lease_connection.raw_connection
+
+    RecheckRefusedRequestsJob.perform_now(@source.id)
+
+    assert_not ApplicationRecord.lease_connection.raw_connection.equal?(connection)
+  ensure
+    RefusedRequest.delete_all
+    @source.update!(signature_check: nil)
+  end
+
   test "the connection of a large delivery starts again" do
     site = start_endpoint
     Connection.create!(source: @source, destination: forward(url: site.url), transform: Transform.starter("http"))

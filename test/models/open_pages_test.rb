@@ -16,6 +16,10 @@ class OpenPagesTest < ActionCable::TestCase
     assert_broadcasts("wire", 1) { sources(:github).receive(Webhook.new(body: "private")) }
   end
 
+  test "large refused requests that postie checked again are a signal to the wire" do
+    assert_broadcasts("wire", 1) { RecheckRefusedRequestsJob.perform_now(sources(:github).id) }
+  end
+
   test "a sender that checks the URL of a source is a signal to the wire" do
     sources(:github).update!(kind: "sns")
 

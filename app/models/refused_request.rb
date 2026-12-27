@@ -2,6 +2,7 @@
 class RefusedRequest < ApplicationRecord
   KEPT = 200
   KEPT_FOR = 7.days
+  SMALL = Webhook::MAX_BODY_SIZE / KEPT
 
   belongs_to :source
 
@@ -15,9 +16,20 @@ class RefusedRequest < ApplicationRecord
   scope :newest_first, -> { order(id: :desc) }
   # A body can be large, and a list does not show it.
   scope :without_bodies, -> { select(column_names - %w[ body ]) }
+  scope :with_start_of_body, -> { without_bodies.select(start_of_body.as("body")) }
+  scope :small, -> { where(size: ..SMALL) }
+  scope :large, -> { where.not(size: ..SMALL) }
+
+  def self.start_of_body
+    Arel::Nodes::NamedFunction.new("substr", [ arel_table[:body], 1, SMALL ])
+  end
 
   def self.expire
     where(created_at: ...KEPT_FOR.ago).delete_all
+  end
+
+  def large?
+    size > SMALL
   end
 
   def webhook

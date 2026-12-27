@@ -68,6 +68,19 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show has the start of a large body as it came, however deep its lists are, and the way to all of it" do
+    body = "[" * 88 + "1," * 100.kilobytes + "1" + "]" * 88
+    @source.receive(Webhook.new(request_method: "PUT", body:))
+    refused_request = @source.refused_requests.sole
+
+    get source_refused_request_path(@source, refused_request)
+
+    assert_equal body.first(128.kilobytes), css_select("pre code").text
+    note = "Here are the first 128 KB of its 200 KB, as they came. The download has all of it."
+    assert_equal note, css_select(".panel .note").text.squish
+    assert_select ".panel a[href=?]", source_refused_request_body_path(@source, refused_request), "Download"
+  end
+
   test "show finds no request of another source, and none that is older than 7 days" do
     @source.receive(Webhook.new(body: "hello"))
     request = @source.refused_requests.sole

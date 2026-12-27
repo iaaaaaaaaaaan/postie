@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Source::IntakeTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     Event.delete_all
     @source = sources(:github)
@@ -151,6 +153,41 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal refused.values_at(1, 2), @source.refused_requests.order(:id)
   end
 
+  test "a large refused request fails until a job has checked it with the new secret" do
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("wrong")
+    @source.receive signed("{}", "right")
+    @source.receive signed(large_body, "right")
+
+    @source.paste_signing_secret("right")
+    assert_equal [ "{}" ], @source.refused_requests.passing.map(&:body)
+    assert_equal 1, @source.let_in_refused_requests
+
+    perform_enqueued_jobs only: RecheckRefusedRequestsJob
+    assert_equal [ large_body ], @source.refused_requests.passing.map(&:body)
+  end
+
+  test "a large refused request that passed fails again with the next secret" do
+    @source.update!(signature_check: "github")
+    @source.receive signed(large_body, "right")
+    @source.refused_requests.update_all(passes: true)
+
+    @source.paste_signing_secret("next")
+
+    assert_empty @source.refused_requests.passing
+  end
+
+  test "a job checks a large refused request with the secret that a person saved meanwhile" do
+    @source.update!(signature_check: "github")
+    @source.paste_signing_secret("wrong")
+    @source.receive signed(large_body, "right")
+    save_secret = -> { Source.find(@source.id).paste_signing_secret("right") }
+
+    before_query(2, save_secret) { RecheckRefusedRequestsJob.perform_now(@source.id) }
+
+    assert_equal 1, @source.refused_requests.passing.count
+  end
+
   test "a request that came in goes through the connections of its source" do
     @source.update!(signature_check: "github")
     @source.receive(Webhook.new(body: "{}"))
@@ -164,11 +201,11 @@ class Source::IntakeTest < ActiveSupport::TestCase
 
   test "a source without a check lets in what failed only the check" do
     @source.update!(signature_check: "github")
-    [ "{}", "hello" ].each { |body| @source.receive(Webhook.new(body:)) }
+    [ "{}", "hello", large_body ].each { |body| @source.receive(Webhook.new(body:)) }
 
     @source.update!(signature_check: nil)
 
-    assert_equal [ "{}" ], @source.refused_requests.passing.map(&:body)
+    assert_equal [ "{}", large_body ], @source.refused_requests.passing.order(:id).map(&:body)
   end
 
   test "a refused request leaves after 7 days" do
@@ -329,6 +366,14 @@ class Source::IntakeTest < ActiveSupport::TestCase
   end
 
   private
+    def signed(body, secret)
+      Source::GithubSignature.sign(Webhook.new(body:), secret)
+    end
+
+    def large_body
+      { note: "x" * 128.kilobytes }.to_json
+    end
+
     def signed_ping(secret)
       ping = Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}")
       secret ? Source::GithubSignature.sign(ping, secret) : ping
