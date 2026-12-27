@@ -3,6 +3,7 @@ class Destination::Http < Destination
   SIGN_INS = { "none" => "No sign-in", "bearer" => "Bearer token", "basic" => "User and password", "header" => "A header of its own" }
   HEADER_NAME = /\A[a-z0-9-]{1,64}\z/i
   OWN_HEADERS = /\A(webhook-(id|timestamp|signature)|x-postie-.*|host|connection|content-length|content-type|transfer-encoding|user-agent)\z/i
+  SHORTEST_KEY = 16 # characters. A shorter user is a name, such as "postie", which is in too many other texts.
   ONE_LINE = { format: { without: /[\r\n\0]/, message: "must be one line" }, length: { maximum: 4096 } }
 
   setup :url, as: :url, label: "Endpoint URL", placeholder: "https://api.example.com/webhooks",
@@ -84,6 +85,28 @@ class Destination::Http < Destination
     def credential?(name) = sign_in_headers.key?(name)
 
     def secrets
-      [ token, password, header_value, (basic if sign_in == "basic"), signing_secret, signing_secret&.delete_prefix("whsec_") ]
+      [
+        token,
+        password,
+        (basic if sign_in == "basic"),
+        (user if user_is_key?),
+        *header_value_and_parts,
+        signing_secret,
+        signing_secret&.delete_prefix("whsec_")
+      ]
+    end
+
+    # Many services take a key as the user, with any password.
+    def user_is_key?
+      user.to_s.size >= SHORTEST_KEY
+    end
+
+    # An endpoint can also repeat a part of it: the token after "Bearer", or the value of a cookie.
+    def header_value_and_parts
+      header = header_value.to_s
+      after_scheme = header.split(" ", 2).last
+      named_values = header.scan(/=\s*"?([^;,\s"]+)/).flatten
+
+      [ header, after_scheme, *named_values ]
     end
 end

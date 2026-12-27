@@ -135,7 +135,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
 
   {
     "Authorization" => [ "Bearer a/secret\"1", "a/secret\"1" ],
-    "authorization" => [ "Basic #{Base64.strict_encode64("postie:a-secret")}", "a-secret" ],
+    "authorization" => [ "Token a-secret", "a-secret" ],
     "Proxy-Authorization" => [ "Token token=\"a-secret\"", "a-secret" ],
     "cookie" => [ "team=a; session=a-secret", "a-secret" ],
     "x-api-key" => [ "a-secret", "a-secret" ]
@@ -147,8 +147,32 @@ class Destination::HttpTest < ActiveSupport::TestCase
 
       assert_equal header_value, endpoint.requests.pop(true).headers[header_name.downcase]
       assert_match "[FILTERED]", exchange.response_body
-      assert_no_match(/secret|#{Base64.strict_encode64("postie:a-secret")}/, exchange.to_h.to_json)
+      assert_no_match(/secret/, exchange.to_h.to_json)
     end
+  end
+
+  test "each secret is taken out of an answer that has it alone, all of it, however its slashes are written" do
+    destination = nil
+    endpoint = start_endpoint do
+      repeated = [
+        destination.user,
+        destination.password,
+        destination.password.gsub("/", "\\/"),
+        destination.signing_secret,
+        destination.signing_secret.delete_prefix("whsec_")
+      ]
+      [ 400, {}, [ repeated.join(", ") ] ]
+    end
+    destination = forward(
+      url: endpoint.url,
+      sign_in: "basic",
+      user: "a/key/of/16/characters",
+      password: "a/key/of/16/characters/and/more"
+    )
+
+    exchange = destination.deliver(carrying("a")).exchange
+
+    assert_equal Array.new(5, "[FILTERED]").join(", "), exchange.response_body
   end
 
   # Many services take a key as the user, with any password.
