@@ -18,7 +18,7 @@ postie turns webhooks into messages. A service such as GitHub sends its webhooks
 
 ## Install
 
-You need Docker, a PostgreSQL 16 server, and at least 2 GB of memory for postie.
+You need Docker, and at least 2 GB of memory for postie.
 
 1. Get postie and build its image:
 
@@ -56,22 +56,19 @@ You need Docker, a PostgreSQL 16 server, and at least 2 GB of memory for postie.
    ```sh
    RAILS_MASTER_KEY=<the content of config/master.key>
    BASE_URL=https://postie.example.com
-   DATABASE_URL=postgres://postie:password@db.example.com/postie_production
-   CACHE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cache
-   QUEUE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_queue
-   CABLE_DATABASE_URL=postgres://postie:password@db.example.com/postie_production_cable
    SOLID_QUEUE_IN_PUMA=true
    POSTIE_OWNER_EMAIL=postie-owner@example.com
    POSTIE_OWNER_PASSWORD=<at least 12 characters>
    ```
 
-   postie creates the four databases when its database user may do so. Otherwise, create them first. In a container, `localhost` is the container itself, so give the database server another name or address.
-
 5. Start postie:
 
    ```sh
-   docker run --detach --name postie --restart unless-stopped --publish 80:80 --env-file .env postie
+   docker run --detach --name postie --restart unless-stopped --publish 80:80 --env-file .env \
+     --volume postie_storage:/rails/storage postie
    ```
+
+   The volume `postie_storage` holds postie's data, in SQLite databases. It has to be on a disk of the server, not on a network drive.
 
    After a change of `.env` or of the image, run `docker stop postie && docker rm postie`, and start postie again.
 
@@ -100,7 +97,6 @@ docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com
 | --- | --- |
 | `RAILS_MASTER_KEY` | Required. The content of `config/master.key`. |
 | `BASE_URL` | Required. The address at which people open postie. |
-| `DATABASE_URL`, `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL`, `CABLE_DATABASE_URL` | Required. The URLs of the four PostgreSQL databases. |
 | `SOLID_QUEUE_IN_PUMA` | `true` runs the background jobs, which send every message and mail, in this container. Leave it out only when another container runs `./bin/jobs`. |
 | `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | [The owner](#the-owner). postie needs them only to create it. |
 | `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link. |
@@ -166,24 +162,26 @@ Deactivating a person in authentik takes effect at once. A change of the group w
 
 ## Backup and upgrade
 
-Back up `config/master.key`, `config/credentials.yml.enc` and the database of `DATABASE_URL`. Without the two files, nobody can read the secrets in the database. The other three databases need no backup.
+Back up `config/master.key`, `config/credentials.yml.enc` and the database. Without the two files, nobody can read the secrets in the database. These commands copy the database while postie runs, and need as much free space in the volume as the database takes:
 
 ```sh
-docker exec postie sh -c 'pg_dump "$DATABASE_URL"' > ~/postie.sql
+docker exec postie sqlite3 storage/production.sqlite3 "VACUUM INTO 'storage/backup.sqlite3'"
+docker cp postie:/rails/storage/backup.sqlite3 ~/postie.sqlite3
+docker exec postie rm storage/backup.sqlite3
 ```
 
-To restore the backup, put the two files back and build the image. Load the database into an empty one, before postie starts on it:
+To restore the backup, put the two files back and build the image. Put the copy into an empty volume, before postie starts on it:
 
 ```sh
-docker run --rm --env-file .env postie ./bin/rails db:create
-docker run --rm --interactive --env-file .env postie sh -c 'psql "$DATABASE_URL"' < ~/postie.sql
+docker run --rm --interactive --volume postie_restored:/rails/storage postie \
+  sh -c 'cat > storage/production.sqlite3' < ~/postie.sqlite3
 ```
 
-PostgreSQL 16 prints an error about `transaction_timeout`, which does no harm. Then start postie as in step 5 of [Install](#install).
+Then start postie as in step 5 of [Install](#install), with `postie_restored` in place of `postie_storage`.
 
 postie deletes events after 90 days, refused webhooks after 7 days, and its change log after a year.
 
-To upgrade, make a backup and build the new version. Then start postie again as in step 5 of [Install](#install). postie updates its databases when it starts.
+To upgrade, make a backup and build the new version. Then start postie again as in step 5 of [Install](#install). postie updates its database when it starts.
 
 ```sh
 git pull --no-rebase
@@ -198,18 +196,18 @@ docker stop postie && docker rm postie
 1. Set your servers, registry and `BASE_URL` in `config/deploy.yml`. For HTTPS, read the comment above `proxy` there.
 2. Uncomment `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD` there, and `POSTIE_OWNER_PASSWORD` in `.kamal/secrets`.
 3. Commit `config/deploy.yml`, `.kamal/secrets` and `config/credentials.yml.enc`, because Kamal builds the image from your last commit.
-4. Export the four database URLs and `POSTIE_OWNER_PASSWORD` in your shell, and run `bin/kamal setup`. To upgrade postie later, run `git pull --no-rebase` and `bin/kamal deploy`.
+4. Export `POSTIE_OWNER_PASSWORD` in your shell, and run `bin/kamal setup`. To upgrade postie later, run `git pull --no-rebase` and `bin/kamal deploy`.
 
 ## Develop
 
-You need Docker, Chrome, and the Ruby version in `.ruby-version`.
+You need Chrome, and the Ruby version in `.ruby-version`.
 
 ```sh
 bin/setup   # prepares everything and runs postie at http://localhost:3000
 bin/ci      # runs the style, security and test checks
 ```
 
-[STYLE.md](STYLE.md) says how postie's code is written. `compose.dev.yaml` has the PostgreSQL of development, and a mock identity provider to try SSO.
+[STYLE.md](STYLE.md) says how postie's code is written. `compose.dev.yaml` has a mock identity provider to try SSO.
 
 ## License
 
