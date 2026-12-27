@@ -3,7 +3,7 @@ class Connections::Drafts::PillsController < ApplicationController
 
   # What a person can make of a pill.
   def show
-    @pill = MessageText::Pill.new(JSON.parse(params[:part]))
+    @pill = MessageText::Pill.read(params[:part])
     @menu = MessageText::PillMenu.new(
       @pill,
       destination: draft.flow.destination,

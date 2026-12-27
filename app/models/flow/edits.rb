@@ -13,7 +13,7 @@ class Flow::Edits
     each_of("matches") { |owner, match| owner["match"] = match }
     each_of("labels") { |one, label| one["label"] = label }
     each_of("rules") { |owner, rules| write_rules(owner, rules) }
-    each_of("texts") { |step, json| @flow.write_text(step, MessageText.read(JSON.parse(json))) }
+    each_of("texts") { |step, json| @flow.write_text(step, MessageText.read(json)) }
     write_lists
   end
 
@@ -25,26 +25,21 @@ class Flow::Edits
       end
     end
 
+    # All rules as the page has them. In the draft, one can be gone by now, and the next ones have moved up.
     def write_rules(owner, rules)
-      rules.each do |index, fields|
-        hash = owner["rules"][index.to_i]
-        write_rule(hash, fields) if hash
-      end
+      owner["rules"] = rules.map { |index, fields| rule_from(fields, owner["rules"][index.to_i]) }
     end
 
-    def write_rule(hash, fields)
-      hash["value"] = JSON.parse(fields["pill"])["value"] if fields["pill"]
-      rule = Flow::Rule.new(hash)
-      rule.write(check: fields["check"], words: fields["words"])
-      hash["right"] = with_known_kinds(hash["right"]) if rule.path == "event.kind" && KIND_CHECKS.include?(rule.check)
+    def rule_from(fields, before)
+      rule = Flow::Rule.new("value" => MessageText::Pill.read(fields["pill"]).value)
+      rule.write(check: fields["check"], words: fields["words"] || before&.dig("was"))
+      find_kinds(rule) if rule.path == "event.kind" && KIND_CHECKS.include?(rule.check)
+      rule.hash
     end
 
-    def with_known_kinds(right)
-      if right.is_a?(Array)
-        right.map { |words| kinds.find(words) }
-      else
-        kinds.find(right)
-      end
+    def find_kinds(rule)
+      right = rule.hash["right"]
+      rule.hash["right"] = right.is_a?(Array) ? right.map { |words| kinds.find(words) } : kinds.find(right)
     end
 
     def kinds
@@ -60,7 +55,7 @@ class Flow::Edits
     end
 
     def write_list(pill, fields)
-      text = MessageText.read(JSON.parse(fields["text"]))
+      text = MessageText.read(fields["text"])
       pill.part.update("parts" => text.about_items_of(pill.path).parts, "sep" => fields["sep"])
       pill.part.delete("most")
       pill.part["most"] = fields["most"].to_i if fields["most"].present?

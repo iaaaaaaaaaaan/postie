@@ -86,11 +86,6 @@ export default class extends Controller {
     if (this.waiting?.length > 0) this.sendNext()
   }
 
-  // An answer to what the form had before the last key would take that key away. The next answer has it.
-  skipOld(event) {
-    if (this.changed && event.target.target?.startsWith("draft-")) event.preventDefault()
-  }
-
   // The form tries again until postie answers, whatever it was that got no answer.
   giveUp() {
     this.letNextGo()

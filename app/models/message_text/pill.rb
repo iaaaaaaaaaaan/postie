@@ -3,11 +3,36 @@
 class MessageText::Pill
   FORMATS = {
     "after" => "text after", "before" => "text before", "count" => "count", "date" => "date", "fallback" => "if empty",
-    "line" => "first line", "link" => "link", "localTime" => "local time", "lower" => "lower", "replace" => "replace",
-    "upper" => "upper"
+    "first" => "first", "line" => "first line", "link" => "link", "localTime" => "local time", "lower" => "lower",
+    "replace" => "replace", "upper" => "upper"
   }
 
   attr_reader :part
+
+  def self.read(json)
+    part = JSON.parse(json)
+    raise MessageText::Unknown unless known?(part)
+
+    new(part)
+  end
+
+  # Whether a message can have this part.
+  def self.known?(part)
+    return false unless part.is_a?(Hash)
+
+    case part["t"]
+    when "text" then part["text"].is_a?(String)
+    when "token" then part["token"].is_a?(String)
+    when "value" then known_value?(part["value"])
+    when "each" then known_value?(part["list"]) && part["parts"].all? { |inner| known?(inner) }
+    end
+  end
+
+  def self.known_value?(value)
+    return false unless value.is_a?(Hash) && value["path"].is_a?(String) && value["fns"].is_a?(Array)
+
+    value["fns"].all? { |format| FORMATS.key?(format["fn"]) && (format["fn"] != "link" || known_value?(format["url"])) }
+  end
 
   def self.for_field(path)
     new("t" => "value", "value" => { "path" => path, "fns" => [] })
@@ -58,7 +83,7 @@ class MessageText::Pill
   def format_names
     return [] if mention?
 
-    formats.map { |format| format["fn"] == "first" ? "first #{format["n"]}" : FORMATS.fetch(format["fn"]) }
+    formats.map { |format| [ FORMATS.fetch(format["fn"]), format["n"] ].compact.join(" ") }
   end
 
   def with_formats(formats)

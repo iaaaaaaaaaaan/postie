@@ -34,6 +34,7 @@ class ChatsTest < ApplicationSystemTestCase
       visit new_connection_path
       join_ends width, destination: "eng"
       show_pane "Transform", width
+      assert_text "Send to Discord"
       mention "80351110224678912"
       assert_design "chat editor #{label}"
       show_pane "Output", width
@@ -61,6 +62,7 @@ class ChatsTest < ApplicationSystemTestCase
     select "eng", from: "Destination"
     assert_text "Discord has no @S0614TZR7 and no @U04MINAPRK, so the message goes without. Choose the destination from before, and it is there again."
     assert_no_selector ".flow-token"
+    assert_selector "[popover][aria-label='Insert a mention']", count: 1, visible: :all
     mention "80351110224678912"
     assert_selector ".output-payload", text: "<@80351110224678912>"
     assert_selector ".output-mention", exact_text: "@80351110224678912"

@@ -1,6 +1,7 @@
 require "application_system_test_case"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
+require "test_helpers/flow_parts_test_helper"
 require "test_helpers/live_page_test_helper"
 require "test_helpers/slack_test_helper"
 
@@ -8,6 +9,7 @@ require "test_helpers/slack_test_helper"
 class EditorTest < ApplicationSystemTestCase
   include DeliveryTestHelper
   include DesignAudit
+  include FlowPartsTestHelper
   include LivePageTestHelper
   include SlackTestHelper
 
@@ -39,12 +41,22 @@ class EditorTest < ApplicationSystemTestCase
     assert_selector "#draft-output .alert", text: "the text is empty"
     compose "café"
     send_keys " and "
-    paste "<b>bold</b> <i>words</i>", "bold words\nof another page"
-    assert_preview "café and bold words\nof another page"
+    paste %(<b data-part="label">bold</b> <i>words</i>), "bold words\nof another page"
+    send_keys :enter, "the end", :enter
+    assert_preview "café and bold words\nof another page\nthe end"
 
     click_on "Save"
     assert_text "Updated github to deploys."
-    assert_equal sending("café and bold words\nof another page"), @connection.reload.transform
+    assert_equal sending("café and bold words\nof another page\nthe end\n"), @connection.reload.transform
+  end
+
+  test "a field that a person drops into the text stays there, and their next words stand behind it" do
+    open_connection
+
+    drop "ref", at: message_field
+    send_keys "then "
+
+    assert_preview "refs/heads/main then Hello"
   end
 
   test "an answer leaves alone the text in which a person writes, and the list of events" do
@@ -60,6 +72,17 @@ class EditorTest < ApplicationSystemTestCase
     assert_preview "Hello one two"
     assert_equal text, page.active_element
     assert_no_text "cleo"
+  end
+
+  test "when the event that a person looks at is gone, the next answer opens another one" do
+    open_connection
+    @source.events.where(topic: "push").destroy_all
+
+    message_field.click
+    send_keys " there"
+
+    assert_selector "details[open] .editor-event[aria-current=true]", text: "ben"
+    assert_preview "Hello there"
   end
 
   test "an answer to older words takes no later ones away, also when the person goes on to another field" do
@@ -90,6 +113,21 @@ class EditorTest < ApplicationSystemTestCase
     send_keys "ref", :enter
 
     assert_preview "Hello there refs/heads/main"
+  end
+
+  test "a press holds when a person goes on to type before its answer is there" do
+    steps = [ filter_step("s1", rule("event.kind", "is", "push")), send_step("s2", words("Hello")) ]
+    @connection.update!(transform: { "steps" => steps })
+    open_connection
+
+    slowly(0.5) do
+      find("[aria-label='Delete this rule']").click
+      message_field.click
+      send_keys " there"
+      assert_preview "Hello there"
+    end
+
+    assert_no_selector ".flow-rule"
   end
 
   test "words that postie is slow to take never come after later ones" do
@@ -133,6 +171,7 @@ class EditorTest < ApplicationSystemTestCase
     assert_equal sending("Hello"), @connection.reload.transform
 
     click_on "Discard draft"
+    within("#discard-draft") { click_on "Discard" }
     assert_preview "Hello"
     assert_text "Saved less than a minute ago"
   end
@@ -310,9 +349,25 @@ class EditorTest < ApplicationSystemTestCase
       find(".tree-key", exact_text: field).drag_to find(target, match: :first)
     end
 
-    # The first requests of the draft take so many seconds each.
+    # As the browser does it, at the start of a text.
+    def drop(field, at:)
+      html = evaluate_script(<<~JS, find(".tree-key", exact_text: field))
+        (() => {
+          const dataTransfer = new DataTransfer()
+          arguments[0].dispatchEvent(new DragEvent("dragstart", { dataTransfer, bubbles: true }))
+          return dataTransfer.getData("text/html")
+        })()
+      JS
+      data = { items: [ { mimeType: "text/html", data: html } ], dragOperationsMask: 1 }
+      %w[ dragEnter dragOver drop ].each do |type|
+        cdp "Input.dispatchDragEvent", type:, x: at.rect.x + 10, y: at.rect.y + 20, data:
+      end
+    end
+
+    # The first changes of the draft take so many seconds each.
     def slowly(*seconds, &)
-      wait = ->(payload) { sleep seconds.shift.to_f if payload[:controller] == "Connections::DraftsController" }
+      changes = ->(payload) { payload[:controller].start_with?("Connections::Drafts") && payload[:method] != "GET" }
+      wait = ->(payload) { sleep seconds.shift.to_f if changes.call(payload) }
       as_starts "process_action.action_controller", wait, &
     end
 

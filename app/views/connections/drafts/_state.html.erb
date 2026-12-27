@@ -2,15 +2,14 @@
 <% silent = "postie does not answer. What you write stays here, and postie tries again." %>
 <% refused = "postie cannot take this. Make the message shorter, or load the page again." %>
 <div id="draft-state" class="draft-state">
-  <p class="draft-words" role="status">
+  <p class="draft-words" id="draft-words" role="status">
     <% if @connection&.errors&.any? %>
       <%= ui_warning refusal_in_words(@connection) %>
     <% elsif draft.outdated? %>
       <% name = draft.connection.versions.first&.user&.name || "Somebody" %>
       <%= ui_warning "#{name} saved this connection after you began, and your draft does not have that." %>
     <% elsif draft.persisted? && draft.connection %>
-      <% saved_at = draft.connection.versions.first&.created_at || draft.connection.created_at %>
-      <%= ui_status :draft %> Not saved. postie still sends what was saved <%= time_since saved_at %>.
+      <%= ui_status :draft %> Not saved. postie still sends what was saved <%= time_of_save draft.connection %>.
     <% elsif draft.persisted? %>
       <%= ui_status :draft %> <%= ends_in_words %>. postie sends nothing yet.
     <% elsif draft.connection %>
@@ -21,7 +20,5 @@
   </p>
   <p class="draft-words draft-silence" role="alert" hidden data-autosave-target="silence"><%= ui_warning silent %></p>
   <p class="draft-words draft-silence" role="alert" hidden data-autosave-target="refusal"><%= ui_warning refused %></p>
-  <% if draft.persisted? %>
-    <%= ui_button "Discard draft", size: :sm, **sends_draft(draft_address(:draft, :destroy), method: :delete) %>
-  <% end %>
+  <%= render "connections/drafts/discard" if draft.persisted? %>
 </div>

@@ -431,10 +431,10 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     silent = { "steps" => [] }
 
     save_connection @connection, transform: silent
-    assert_select "dialog", /Save a change that stops every message\?.*Now push goes to deploys\./m
+    assert_select "#save-connection", /Save a change that stops every message\?.*Now push goes to deploys\./m
     assert_equal sending("Hello"), @connection.reload.transform
 
-    patch css_select("dialog [formaction]").sole["formaction"], params: { draft: fields_of(Draft.sole) }
+    patch css_select("#save-connection [formaction]").sole["formaction"], params: { draft: fields_of(Draft.sole) }
     assert_equal silent, @connection.reload.transform
 
     save_connection @connection, transform: { "steps" => [ { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [] } ] }

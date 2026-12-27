@@ -2,21 +2,25 @@ module DraftsHelper
   STYLES = { "code" => :code, "strike" => :s, "italic" => :em, "bold" => :strong } # and the elements for them
   PANES = { "input" => "Input", "flow" => "Transform", "output" => "Output" }
 
-  # Where postie answers about the draft, or changes it. Until there is a draft of a new connection, the address says
-  # what the page started with.
+  # Where postie answers about the draft, or changes it. Until the draft of a new connection has its source and its
+  # destination, the address says them.
   def draft_address(name, action, **params)
     controller = name == :draft ? "/connections/drafts" : "/connections/drafts/#{name}"
     connection_id = draft.connection || DraftScoped::NEW
-    ends = { source_id: draft.source, destination_id: draft.destination } unless draft.connection || draft.persisted?
+    ends = { source_id: draft.source, destination_id: draft.destination } if !draft.connection && draft.changed?
 
     url_for controller:, action:, connection_id:, only_path: true, **ends.to_h, **params
   end
 
-  # What a person starts from. A connection can be older than the first version that postie kept.
+  # What a person starts from.
   def saved_in_words(connection)
-    version = connection.versions.first
-    by = " by #{version.user.name}" if version&.user
-    safe_join([ "Saved ", time_since(version&.created_at || connection.created_at), by, "." ].compact)
+    person = connection.versions.first&.user
+    safe_join([ "Saved ", time_of_save(connection), (" by #{person.name}" if person), "." ].compact)
+  end
+
+  # A connection can be older than the first version that postie kept.
+  def time_of_save(connection)
+    time_since connection.versions.first&.created_at || connection.created_at
   end
 
   def time_since(time)
@@ -54,9 +58,10 @@ module DraftsHelper
         input->autosave#later change->autosave#later change->autosave#now focusout->autosave#now
         turbo:visit@document->autosave#leave pagehide@window->autosave#leave
         submit->autosave#takeTurn turbo:submit-start->autosave#start turbo:submit-end->autosave#end
-        turbo:before-fetch-response->autosave#receive turbo:before-stream-render@document->autosave#skipOld
+        turbo:before-fetch-response->autosave#receive
         turbo:frame-missing@document->autosave#giveUp:prevent turbo:fetch-request-error@document->autosave#giveUp
-        focusin->own-field#hold focusout->own-field#release turbo:before-morph-attribute->own-field#keepOpen
+        focusin->own-field#hold focusout->own-field#release input->own-field#change change->own-field#change
+        turbo:submit-start->own-field#start turbo:before-morph-attribute->own-field#keepOpen
         formdata@document->pills#write pills:menu->popover#load turbo:submit-end->popover#tellAgain
       ACTIONS
     }

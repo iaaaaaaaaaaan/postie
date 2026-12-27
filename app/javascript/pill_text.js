@@ -1,22 +1,27 @@
 // A text with pills in an element that the browser edits. All that is written goes through the browser, so its undo has
 // it.
 
-// The text as postie keeps it: words, line breaks and what each pill stands for.
+const PILL = ".flow-pill[data-part]"
+
+// The text as postie keeps it: words, line breaks and what each pill stands for. The last line break only holds the last
+// line open.
 export function partsIn(text) {
-  return nodesIn(text).map((node) => {
+  const parts = flatNodes(text).map((node) => {
     if (node.dataset?.part) return JSON.parse(node.dataset.part)
 
     return { t: "text", text: node.localName === "br" ? "\n" : wordsIn(node) }
   })
+  const last = parts.at(-1)
+  if (last?.t === "text") last.text = last.text.replace(/\n$/, "")
+  return parts
 }
 
-// With a space, since Safari lets nobody type right behind a pill that a script put there. A mention is a word of its
-// own.
+// A mention is a word of its own.
 export function insertPill(text, caret, html) {
   select(text, caret)
   const isMention = JSON.parse(elementFrom(html).dataset.part).t === "token"
   const before = isMention && !/(^|[\s\p{Ps}\p{Pi}"'*_~,;])$/u.test(wordsBefore(text)) ? " " : ""
-  write(`${before}${undoable(html)} ${isAtEnd(text) ? "<br>" : ""}`)
+  write(`${before}${undoable(html)}${behindPill(text)}`)
 }
 
 // The element stays, so what the browser can undo stays true. To write another one in its place would take the line
@@ -34,9 +39,10 @@ export function removePill(pill) {
   document.execCommand("delete")
 }
 
+// What a person pastes or drops.
 export function writeAt(text, range, html) {
   select(text, range)
-  write(html)
+  write(`${html}${endsInPill(html) ? behindPill(text) : ""}`)
 }
 
 export function caretAtEnd(text) {
@@ -89,15 +95,10 @@ export function elementFrom(html) {
   return template.content.firstElementChild
 }
 
-// The last line break only holds the last line open.
-function nodesIn(text) {
-  const nodes = flatNodes(text)
-  return nodes.at(-1)?.localName === "br" ? nodes.slice(0, -1) : nodes
-}
-
+// Another page can have a data-part of its own.
 function flatNodes(element) {
   return [ ...element.childNodes ].flatMap((node) => {
-    if (node.nodeType === Node.TEXT_NODE || node.localName === "br" || node.dataset?.part) return node
+    if (node.nodeType === Node.TEXT_NODE || node.localName === "br" || node.matches?.(PILL)) return node
 
     return flatNodes(node)
   })
@@ -131,6 +132,18 @@ function pillWith(part, words) {
     return element
   }))
   return pill
+}
+
+// A space, since Safari lets nobody type right behind a pill that a script put there, and any browser would write into the
+// pill.
+function behindPill(text) {
+  return isAtEnd(text) ? " <br>" : " "
+}
+
+function endsInPill(html) {
+  const template = document.createElement("template")
+  template.innerHTML = html
+  return flatNodes(template.content).at(-1)?.matches?.(PILL)
 }
 
 function write(html) {

@@ -4,6 +4,7 @@
   <%= hidden_field_tag "draft[event_id]", event&.id, id: nil %>
   <%= hidden_field_tag "draft[tree]", event&.id, id: nil %>
   <%= hidden_field_tag "draft[newest_id]", newest_id, id: nil if event %>
+  <%= hidden_field_tag "draft[kind]", draft.kind, id: nil %>
   <%= hidden_field_tag "draft[sender]", draft.sender, id: nil %>
   <%= hidden_field_tag "draft[began_from]", draft.began_from, id: nil %>
   <% draft_fields.fetch("older", {}).each do |topic, count| %>

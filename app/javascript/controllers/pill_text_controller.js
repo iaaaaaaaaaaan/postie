@@ -7,9 +7,14 @@ export default class extends Controller {
   static values = { name: String }
 
   // A menu stays as it is while the page around it is drawn again. A page that comes with this mark would have the menu
-  // taken out for a moment, which closes it.
+  // taken out for a moment, which closes it. One about another event or another destination takes its place.
   menuTargetConnected(menu) {
     menu.toggleAttribute("data-turbo-permanent", true)
+    this.menuTargets.filter((other) => !this.hasButtonFor(other)).forEach((other) => other.remove())
+  }
+
+  hasButtonFor(menu) {
+    return Boolean(this.element.querySelector(`[popovertarget="${menu.id}"]`))
   }
 
   // A pill that postie made for what a person typed.
@@ -111,7 +116,7 @@ function asRange({ startContainer, startOffset, endContainer, endOffset }) {
 
 function plainFrom(data) {
   const html = data.getData("text/html")
-  return html.includes("data-part") ? cleaned(html) : escaped(data.getData("text/plain"))
+  return html.includes("flow-pill") ? cleaned(html) : escaped(data.getData("text/plain"))
 }
 
 function escaped(words) {

@@ -8,7 +8,6 @@ class ConnectionsController < ApplicationController
   end
 
   def new
-    draft.join(source: named(Source), destination: named(Destination)) if sources.any? && destinations.any?
     flash.now[:alert] = going_words if going_words
   end
 
@@ -51,6 +50,11 @@ class ConnectionsController < ApplicationController
   end
 
   private
+    # Only the page on which a person works has a place for words about that.
+    def tell_deletion(missing)
+      action_name == "update" && request.format.turbo_stream? ? super : show_deletion(missing)
+    end
+
     # As in connections/new.
     def connection_id
       params[:id] || NEW

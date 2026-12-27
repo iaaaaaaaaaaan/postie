@@ -2,25 +2,50 @@ import { Controller } from "@hotwired/stimulus"
 
 const FIELDS = "input, select, textarea, [contenteditable=true]"
 
-// The field in which a person works stays as it is while an answer draws the page around it, also while they are in a
-// menu about it. What they opened stays open, and an answer can open more.
+// An answer draws the page around the field in which a person works, also while they are in a menu about it, and around
+// what they changed after the request went out, which the answer does not know. What they opened stays open, and an
+// answer can open more.
 export default class extends Controller {
+  connect() {
+    this.changed = new Set()
+  }
+
   hold({ target }) {
     if (target.closest("[popover]")) return
 
     this.letGo()
     this.field = target.closest(FIELDS)
-    this.field?.toggleAttribute("data-turbo-permanent", true)
+    this.mark(this.field)
   }
 
   release({ target, relatedTarget }) {
-    if (relatedTarget) keepFocusFrom(target)
+    keepFocusFrom(target)
     if (!relatedTarget?.closest("[popover]")) this.letGo()
   }
 
   letGo() {
-    this.field?.toggleAttribute("data-turbo-permanent", false)
+    const { field } = this
     this.field = null
+    this.mark(field)
+  }
+
+  change({ target }) {
+    const field = target.closest(FIELDS) ?? target
+    this.changed.add(field)
+    this.mark(field)
+  }
+
+  // A request takes all along that changed so far.
+  start({ target }) {
+    if (target !== this.element) return
+
+    const fields = [ ...this.changed ]
+    this.changed.clear()
+    fields.forEach((field) => this.mark(field))
+  }
+
+  mark(field) {
+    field?.toggleAttribute("data-turbo-permanent", field === this.field || this.changed.has(field))
   }
 
   keepOpen(event) {

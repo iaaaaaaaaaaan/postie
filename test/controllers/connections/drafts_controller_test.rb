@@ -18,7 +18,7 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
 
   test "what a person types is kept, and the answer shows what comes of it" do
     message = [ words("New: "), field("body.ref") ]
-    rules = { s1: { "0" => { check: "is not", words: "v1" } } }
+    rules = { s1: { "0" => { pill: field("body.ref").to_json, check: "is not", words: "v1" } } }
 
     patch connection_draft_path(@connection), params: page(texts: { s2: message.to_json }, rules:)
 
@@ -40,7 +40,7 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a press adds a step, a case or a rule to all that stands on the page, and takes it away again" do
-    rules = { s1: { "0" => { check: "is", words: "typed" } } }
+    rules = { s1: { "0" => { pill: field("body.ref").to_json, check: "is", words: "typed" } } }
     post connection_draft_steps_path(@connection, type: "route", place: "top", before: "s2"), params: page(rules:)
     assert_equal [ "typed", "route" ], [ flow.rules.first["right"], flow.steps.last["type"] ]
 
@@ -160,6 +160,44 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[aria-label='Message text']", "Paid"
     assert_select "#draft_source_id [selected]", "shop"
     assert_select "#draft-state", /shop to deploys\. postie sends nothing yet\./
+  end
+
+  test "a person who comes back to a draft from another source and another chat gets the fields of that source" do
+    chat = Destination::Discord.create!(name: "ops", webhook_url: "https://discord.com/api/webhooks/1/a")
+    form = { source_id: sources(:shop).id, destination_id: chat.id, kind: "discord", sender: "generic" }
+    patch connection_draft_path("new"), params: { draft: { **form, texts: { s1: [ words("Half ") ].to_json } } }
+
+    get new_connection_path(source_id: sources(:github), destination_id: destinations(:deploys))
+    assert_equal sources(:shop), Draft.sole.source, "a page that a person only looks at changes nothing"
+    get css_select("turbo-frame[src*='/fields']").first["src"], headers: { "Turbo-Frame" => "menu" }
+    assert_select ".menu-item", /refs\/heads\/main/
+
+    page = { **fields_of(Draft.sole), source_id: sources(:github).id, destination_id: destinations(:deploys).id }
+    message = [ words("Half "), mention("here") ]
+    patch connection_draft_path("new"), params: { draft: { **page, kind: "slack", texts: { s1: message.to_json } } }
+    draft = Draft.sole
+    assert_equal [ "slack", message ], [ draft.kind, draft.flow.text_of(draft.flow.steps.last).parts ]
+  end
+
+  test "a draft goes on when the event that a person looked at is gone" do
+    @event.destroy!
+
+    patch connection_draft_path(@connection), params: page(texts: { s2: [ words("Later") ].to_json })
+
+    assert_response :success
+    assert_equal [ words("Later") ], flow.text_of(flow.steps.last).parts
+  end
+
+  test "an open page says that its connection is deleted, also after Save, and leaves alone what a person wrote" do
+    @connection.delete_later
+    travel 31.seconds
+
+    [ connection_draft_path(@connection), connection_path(@connection) ].each do |address|
+      patch address, params: { draft: { began_from: "x" } }, as: :turbo_stream
+      assert_response :not_found
+      assert_select "turbo-stream", count: 2
+      assert_select "[target=draft-words]", /This connection is deleted, so postie keeps nothing that you write here\./
+    end
   end
 
   test "each person sees only their own draft" do

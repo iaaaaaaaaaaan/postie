@@ -63,16 +63,14 @@ class Flow::Rule
     end
   end
 
-  # A check without a value keeps the one there was, for a person who only tries it.
+  # A check without a value keeps the words that there were, for a person who only tries it. A space can be a part of a
+  # value.
   def write(check:, words:)
-    words ||= hash["was"] || ""
     hash["op"] = check
     if unary?
-      hash["was"] = words
-      hash.delete("right")
+      hash["was"] = words.to_s
     else
-      hash.delete("was")
-      values = words.lines.map(&:strip).compact_blank
+      values = words.to_s.split(/\r?\n/).reject(&:empty?)
       hash["right"] = list? ? values : values.join(", ")
     end
   end

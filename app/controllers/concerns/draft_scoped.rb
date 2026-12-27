@@ -8,7 +8,10 @@ module DraftScoped
 
   included do
     helper DraftsHelper, FlowsHelper, PillsHelper
-    helper_method :draft, :draft_fields, :examples, :newest_id, :preview, :event, :sources, :destinations
+    rescue_from ActiveRecord::RecordNotFound, with: :tell_deletion
+    rescue_from MessageText::Unknown, JSON::ParserError, with: -> { head :unprocessable_content }
+    helper_method :connection_id, :draft, :draft_fields, :sources, :destinations
+    helper_method :examples, :newest_id, :preview, :event
   end
 
   private
@@ -70,14 +73,22 @@ module DraftScoped
 
     def draft_fields
       @draft_fields ||= params.fetch(:draft, {}).permit(
-        :source_id, :destination_id, :event_id, :newest_id, :tree, :sender, :began_from,
+        :source_id, :destination_id, :event_id, :newest_id, :tree, :kind, :sender, :began_from,
         matches: {}, labels: {}, rules: {}, texts: {}, lists: {}, older: {}
       ).to_h
     end
 
+    # A page that is still open keeps what a person wrote, and says why postie does not.
+    def tell_deletion(missing)
+      is_gone = connection_id != NEW && !Connection.working.exists?(connection_id)
+      raise missing unless is_gone && request.format.turbo_stream?
+
+      render "connections/drafts/deleted", formats: :turbo_stream, status: :not_found
+    end
+
     def find_draft
       if connection_id == NEW
-        Draft.of_new_connection(Current.user, source: first_source, destination: first_destination)
+        draft_of_new_connection
       else
         # In one query, so that a connection whose source or destination is being deleted comes whole or not at all.
         Draft.of_connection(Connection.working.eager_load(:source, :destination).find(connection_id), Current.user)
@@ -88,7 +99,14 @@ module DraftScoped
       params[:connection_id]
     end
 
-    # The page of a new connection says in its links what it starts with, until there is a draft.
+    # A person can come back to their draft from another source. The draft takes that with the first change, and until
+    # then the page says so in its links.
+    def draft_of_new_connection
+      draft = Draft.of_new_connection(Current.user, source: first_source, destination: first_destination)
+      draft.join(source: named(Source), destination: named(Destination)) if request.get? || request.head?
+      draft
+    end
+
     def first_source
       named(Source) || heard_last || Source.staying.by_name.first
     end

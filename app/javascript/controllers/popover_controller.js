@@ -20,7 +20,8 @@ export default class extends Controller {
 
   // For a menu that says what is so already, such as which cases there are.
   tellAgain() {
-    if (this.frameTarget.querySelector("[data-tells-again]")) this.frameTarget.reload()
+    const isOpen = this.popoverTarget.matches(":popover-open")
+    if (isOpen && this.frameTarget.querySelector("[data-tells-again]")) this.frameTarget.reload()
   }
 
   morph({ detail }) {

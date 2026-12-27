@@ -1,23 +1,13 @@
 require "test_helper"
 
 class Flow::RuleTest < ActiveSupport::TestCase
-  test "each line of a list is a value, also one with a comma" do
-    rule = Flow::Rule.new("op" => "is one of", "right" => [ "Doe, Jane", "Smith" ], "value" => {})
-    assert_equal "Doe, Jane\nSmith", rule.words
+  test "each line of a list is a value, also one with a comma, and its spaces are a part of it" do
+    rule = Flow::Rule.new("op" => "is one of", "right" => [ "Doe, Jane", "Re " ], "value" => {})
+    assert_equal "Doe, Jane\nRe ", rule.words
 
-    rule.write(check: "is one of", words: "Doe, Jane\r\n Smith \n\nLee")
+    rule.write(check: "is one of", words: "Doe, Jane\r\nRe \r\n\r\nLee")
 
-    assert_equal [ "Doe, Jane", "Smith", "Lee" ], rule.hash["right"]
-  end
-
-  test "a check without a value keeps the one there was, for a person who only tries it" do
-    rule = Flow::Rule.new("op" => "is", "right" => "main", "value" => {})
-
-    rule.write(check: "is empty", words: "main")
-    assert_not rule.hash.key?("right")
-
-    rule.write(check: "is one of", words: nil)
-    assert_equal [ "main" ], rule.hash["right"]
+    assert_equal [ "Doe, Jane", "Re ", "Lee" ], rule.hash["right"]
   end
 
   {

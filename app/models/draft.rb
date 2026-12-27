@@ -38,7 +38,8 @@ class Draft < ApplicationRecord
   # Takes over what stands on the page. The page says what it was made from, since that can be something else by now.
   def write(fields)
     self.began_from = fields["began_from"]
-    self.event_id = fields["event_id"]
+    self.event = Event.find_by(id: fields["event_id"])
+    move_to fields["kind"] if fields["kind"].present? && fields["kind"] != kind
     @flow = Flow.new(transform || first_transform(fields["sender"]), kind)
     Flow::Edits.new(flow, fields, source:).write
     keep_flow unless transform.nil? && flow == Flow.new(first_transform(fields["sender"]), kind)

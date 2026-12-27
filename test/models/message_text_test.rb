@@ -9,7 +9,7 @@ class MessageTextTest < ActiveSupport::TestCase
     first_line = [ words("Hi "), user, words(" "), words("\n") ]
     page = [ *first_line, user, words(" "), user, words(" and "), words("more "), user, words(" ") ]
 
-    written = MessageText.read(page).parts
+    written = MessageText.read(page.to_json).parts
 
     assert_equal [ words("Hi "), user, words("\n"), user, words(" "), user, words(" and more "), user ], written
   end

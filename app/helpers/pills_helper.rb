@@ -3,7 +3,7 @@ module PillsHelper
   def message_text(text, step:, list: nil)
     text.parts.each_with_object([]) { |part, html|
       if part["t"] == "text"
-        html.concat part["text"].split("\n", -1).flat_map { |line| [ tag.br, line ] }.drop(1)
+        html.concat part["text"].split(/\r?\n/, -1).flat_map { |line| [ tag.br, line ] }.drop(1)
       else
         pill = MessageText::Pill.new(part)
         html << pill_tag(pill, preview_value(pill, step, list))

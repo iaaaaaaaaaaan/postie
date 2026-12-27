@@ -4,8 +4,15 @@ class MessageText
 
   GONE = "\0" # in the place of a pill
 
+  # A page sent what no person can write here.
+  class Unknown < StandardError
+  end
+
   # From the page, where a line break and a pill are elements, and a pill brings a space behind it.
-  def self.read(parts)
+  def self.read(json)
+    parts = JSON.parse(json)
+    raise Unknown unless parts.all? { |part| Pill.known?(part) }
+
     new(parts).tidied
   end
 
