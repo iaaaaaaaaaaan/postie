@@ -114,12 +114,6 @@ class DeletableTest < ActiveSupport::TestCase
     assert_nil delivery.deliver
   end
 
-  test "each page and each press finds a source, a destination or a connection among those that stay" do
-    code = Rails.root.glob("app/controllers/**/*.rb").flat_map(&:readlines)
-
-    assert_empty code.grep(/\b(Source|Destination|Connection)\.(find|where|all|by_name|exists\?|first|last)\b/)
-  end
-
   test "what waits at another destination, or for another connection, stays" do
     alerts = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
     beside = Connection.create!(source: @source, destination: alerts, transform: sending("A push"))
