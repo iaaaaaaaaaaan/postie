@@ -37,24 +37,6 @@
     }
   }
 
-  /* Several old URLs, a line and its dots each. */
-  .old-ones {
-    display: grid;
-    gap: var(--gap-part);
-
-    & > li {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      column-gap: var(--gap-group);
-    }
-
-    /* The dots end where the buttons of other rows do. */
-    .menu {
-      margin-inline-end: calc((var(--control-md) - var(--space-16)) / -2 - 2px);
-    }
-  }
-
   /* The checks of the URL, a line each: when, how it went, and what came of it. */
   .checks {
     display: grid;

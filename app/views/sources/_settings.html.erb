@@ -11,8 +11,8 @@
             note: where_the_secret_goes(source.signer),
             other: render("sources/replace_signing_secret_dialog", source:) %>
     <% end %>
-    <%= render "sources/old_credentials", source:, thing: "secret", old_credentials: old_ones.secrets.to_a %>
-    <%= render "sources/old_credentials", source:, thing: "URL", old_credentials: old_ones.urls.to_a %>
+    <%= render "sources/old_credentials", thing: "secret", old_credentials: old_ones.secrets %>
+    <%= render "sources/old_credentials", thing: "URL", old_credentials: old_ones.urls %>
     <%= refused unless refused_first %>
   </ul>
 <% end %>
