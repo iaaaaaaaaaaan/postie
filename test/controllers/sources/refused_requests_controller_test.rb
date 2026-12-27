@@ -12,8 +12,7 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
 
     get source_refused_requests_path(@source)
 
-    assert_equal [ "2 Bytes", "1 Byte" ], css_select(".log-row td:nth-child(5)").map(&:text)
-    assert_equal @source.refused_requests.newest_first.map { source_refused_request_path(@source, it) }, css_select(".log-row a").pluck("href")
+    assert_equal @source.refused_requests.newest_first.map { source_refused_request_path(@source, it) }, css_select(".disclosure a").pluck("href")
   end
 
   test "index without refused requests says so, and leads back to the source" do

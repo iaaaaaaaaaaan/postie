@@ -122,10 +122,10 @@ class UiPartsTest < ApplicationSystemTestCase
     assert_copies_payload { assert_text "Copied" }
   end
 
-  test "after Back, a log row is still open and closes again, and its code block no longer says that it copied" do
+  test "after Back, a row is still open and closes again, and its code block no longer says that it copied" do
     visit_refused_requests
-    find(".log-toggle").click
-    within ".log-details" do
+    find(".disclosure > summary").click
+    within ".disclosure-body" do
       click_on "Copy"
       assert_text "Copied"
     end
@@ -133,19 +133,20 @@ class UiPartsTest < ApplicationSystemTestCase
     click_on "Sources"
     assert_selector "h1", exact_text: "Sources"
     go_back
-    assert_selector ".log-details"
+    assert_selector ".disclosure[open]"
     assert_no_text "Copied"
 
-    find(".log-toggle[aria-expanded=true]").click
-    assert_no_selector ".log-details"
+    find(".disclosure > summary").click
+    assert_no_selector ".disclosure[open]"
   end
 
-  test "the navigation, the details of a log and a code block are readable without JavaScript" do
+  test "the navigation, the details of a row and a code block are readable without JavaScript" do
     visit_refused_requests
     emulate(scheme: "light", width: 320, touch: false, javascript: false)
     page.refresh
 
     assert_link "Targets"
+    find(".disclosure > summary").click
     click_on "Open refused request"
     assert_text '"pusher": "octocat"'
     assert_no_button "Copy"
