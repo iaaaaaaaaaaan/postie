@@ -7,9 +7,8 @@ class Source < ApplicationRecord
   encrypts :token, deterministic: true
   encrypts :signing_secret
   records_changes(
-    names: %i[ name ],
-    shows: %i[ kind signature_check ],
-    hides: %i[ token signing_secret ],
+    undoes: %i[ name kind deletes_at ],
+    shows: %i[ signature_check ],
     skips: %i[ signing_secret_made_at ]
   )
   has_many :events
@@ -21,6 +20,7 @@ class Source < ApplicationRecord
   normalizes :signing_secret, with: ->(secret) { secret.strip.presence }
 
   validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }
+  validates :kind, presence: true, if: -> { kind_was && events.exists? }
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
   validate :signing_secret_is_usable, on: :signing_secret
 
@@ -30,15 +30,11 @@ class Source < ApplicationRecord
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
   def goes_along
-    connections.includes(:source, :destination)
+    connections.where(deletes_at: nil).includes(:source, :destination)
   end
 
   def belongings
     [ Delivery.where(connection: connections), events, refused_requests ]
-  end
-
-  def why_not_back(name, side)
-    "Its next webhook would say again what sends to it." if name == "kind" && side.value.nil?
   end
 
   def sender
@@ -119,20 +115,6 @@ class Source < ApplicationRecord
       else
         flaw = checker.signature.flaw_in_secret(signing_secret)
         errors.add :base, flaw if flaw
-      end
-    end
-
-    # Another sender takes along a secret that waits. Nobody misses it, so an undo need not bring it back.
-    def record_change(action, before, after, **)
-      before = before.except("signing_secret") if saved_change_to_kind? && before["signature_check"].nil?
-      super
-    end
-
-    def words_for(name, value)
-      case name
-      when "kind" then Kind.find(value)&.title || super
-      when "signature_check" then Kind.find(value)&.signature_title || super
-      else super
       end
     end
 

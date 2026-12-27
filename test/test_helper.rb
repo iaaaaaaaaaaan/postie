@@ -33,6 +33,14 @@ module ActiveSupport
       ActionMailer::Base.perform_deliveries = true
     end
 
+    # As when a person deleted them, and nobody took that back.
+    def delete_for_good(*things)
+      things.each do |thing|
+        thing.delete_later
+        thing.destroy!
+      end
+    end
+
     # In the block, SSO is off, as when OIDC_ISSUER is not set.
     def without_sso(&) = Rails.configuration.x.oidc.with(issuer: nil, &)
 

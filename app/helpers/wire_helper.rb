@@ -48,7 +48,7 @@ module WireHelper
   # The log has that change just before the event, by postie.
   def named_by_first_event?(source)
     first = source.events.order(:id).pick(:created_at)
-    first.present? && Change.updated.at(source.change_place).exists?(created_at: 1.second.before(first)..first)
+    first.present? && Change.updated.where(subject: source).exists?(created_at: 1.second.before(first)..first)
   end
 
   def stuck_title(delivery)

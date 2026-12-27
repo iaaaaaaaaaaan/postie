@@ -48,11 +48,10 @@ module ConnectionsHelper
   # The source or the destination went while the person worked. Its list shows none then, because any other there would be one
   # that nobody chose, and the next save would take it.
   def why_choose_again(connection, name)
-    return if (connection.errors.attribute_names & [ name, :"#{name}_id" ]).empty?
+    return if connection.errors[name].empty?
 
-    deletions = Change.deleted.newest_first
-    if gone = deletions.find_by(subject_type: name.to_s.classify, subject_id: draft_fields["#{name}_id"])
-      "#{gone.subject_name} was deleted. Choose another #{name}."
+    if gone = Change.last_name_of(name.to_s.classify, draft_fields["#{name}_id"])
+      "#{gone} was deleted. Choose another #{name}."
     else
       "Choose a #{name}."
     end

@@ -63,7 +63,7 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create says that the source is gone, when another tab deleted it" do
-    @source.destroy!
+    delete_for_good @source
 
     post source_pastes_path(@source), params: { paste: { text: %({"zen": "Keep it simple."}) } }, headers: TURBO
 

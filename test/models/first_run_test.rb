@@ -38,7 +38,7 @@ class FirstRunTest < ActiveSupport::TestCase
     { connection => :place, connection.destination => :place, source => :source }.each do |thing, before_it|
       thing.delete_later
       assert_equal before_it, step, thing.name
-      assert_nil Change::Undo.new(Change.last, by: users(:one)).run
+      assert Change.last.undo
       assert_equal :message, step
     end
   end

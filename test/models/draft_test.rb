@@ -153,7 +153,7 @@ class DraftTest < ActiveSupport::TestCase
     end
 
     def undo_deletion_of(thing)
-      assert_nil Change::Undo.new(thing.deletion, by: users(:one)).run
+      assert thing.reload.last_change.undo
     end
 
     def draft_of_connection

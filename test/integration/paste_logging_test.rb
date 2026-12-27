@@ -52,7 +52,7 @@ class PasteLoggingTest < ActionDispatch::IntegrationTest
     post source_pastes_path(source), params: { paste: { text: "a private note" } }
 
     assert_equal 1, enqueued_jobs.size
-    assert_no_match(/private note|#{source.token}/, [ enqueued_jobs, Change.all.map(&:aspects) ].inspect)
+    assert_no_match(/private note|#{source.token}/, [ enqueued_jobs, Change.all.map(&:attributes) ].inspect)
     assert_empty RefusedRequest.all
   end
 end

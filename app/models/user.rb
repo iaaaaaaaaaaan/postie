@@ -5,7 +5,7 @@ class User < ApplicationRecord
   has_many :sessions, dependent: :destroy
   has_many :drafts
 
-  records_changes names: %i[ email_address ], shows: %i[ deactivated_at ], hides: %i[ password_digest oidc_subject ], skips: %i[ oidc_issuer owner full_name ]
+  records_changes undoes: %i[ deactivated_at ], shows: %i[ email_address ], skips: %i[ oidc_issuer owner full_name ]
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 
@@ -15,7 +15,9 @@ class User < ApplicationRecord
   validates :password, presence: true, on: :set_password
   validates :password, length: { minimum: 12 }, confirmation: true, allow_nil: true
   validate { errors.add(:password, :password_too_long) if password && password.bytesize > MAX_PASSWORD_LENGTH_ALLOWED }
-  validates :deactivated_at, absence: true, if: :owner?
+  validate :access_may_change, if: :deactivated_at_changed?
+
+  after_update -> { sessions.destroy_all }, if: :saved_change_to_deactivated_at?
 
   scope :active, -> { where(deactivated_at: nil) }
   scope :by_name, -> { order(Arel.sql("full_name COLLATE NOCASE NULLS LAST"), :email_address) }
@@ -67,7 +69,6 @@ class User < ApplicationRecord
   def deactivate
     with_lock do
       update!(deactivated_at: Time.current) unless deactivated_at?
-      sessions.destroy_all
     end
   end
 
@@ -88,29 +89,27 @@ class User < ApplicationRecord
   # page that shows the address beside the full name anyway, or that names the user to themselves, shows the full name.
   def name = full_name.in?([ nil, email_address ]) ? email_address : "#{full_name} (#{email_address})"
 
-  # The log knows that a person has no access, and since when from its own line.
-  def setup_values
-    { **super, "deactivated_at" => deactivated_at? || nil }
+  # The full name alone, unless it reads like that of somebody else, or like an address or a program.
+  def name_in_log
+    mine = as_read(full_name)
+    taken = [ "postie", "scim", *User.where.not(id:).pluck(:full_name).map { |name| as_read(name) } ]
+
+    mine.empty? || mine.include?("@") || mine.in?(taken) ? name : full_name
   end
 
-  def side_of(name, value)
-    case name
-    when "deactivated_at" then value ? Change::Side.whole(true, "deactivated") : Change::Side.whole(nil, "active")
-    when "oidc_subject" then value ? Change::Side.word("linked") : super
-    else super
+  private
+    # Without what nobody sees, such as a space of no width.
+    def as_read(name)
+      name.to_s.unicode_normalize(:nfkc).gsub(/[[:space:]\p{Cf}]/, "").downcase
     end
-  end
 
-  def put_back(values)
-    values["deactivated_at"] ? deactivate : reactivate
-  end
-
-  def refusal_for(person, values)
-    return unless values.key?("deactivated_at")
-
-    if person.under_sso? then "Only the owner deactivates or reactivates users while SSO is on."
-    elsif values["deactivated_at"] && owner? then "The owner cannot be deactivated."
-    elsif values["deactivated_at"] && person == self then "You cannot deactivate yourself."
+    def access_may_change
+      if Current.user&.under_sso?
+        errors.add(:base, "Only the owner deactivates or reactivates users while SSO is on.")
+      elsif deactivated_at? && owner?
+        errors.add(:base, "The owner cannot be deactivated.")
+      elsif deactivated_at? && Current.user == self
+        errors.add(:base, "You cannot deactivate yourself.")
+      end
     end
-  end
 end

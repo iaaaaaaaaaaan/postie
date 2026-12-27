@@ -57,12 +57,12 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     [ connection, @source ].each(&:delete_later)
 
     from = { "Referer" => "http://www.example.com#{edit_connection_path(connection)}" }
-    post change_undo_path(connection.deletion), headers: from
+    post change_undo_path(connection.last_change), headers: from
     2.times { follow_redirect! }
     words = "Its source or its destination is deleted too. Undo that as well to keep github to deploys."
     assert_select "#flash-info", words
 
-    post change_undo_path(@source.deletion)
+    post change_undo_path(@source.last_change)
     assert_includes Connection.staying, connection
   end
 
@@ -88,7 +88,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     from = { "Referer" => "http://www.example.com#{sources_path}" }
 
     2.times do
-      post change_undo_path(@source.deletion), headers: from
+      post change_undo_path(@source.last_change), headers: from
       follow_redirect!
       assert_equal sources_path, path
       assert_select "#flash-alert", "It is too late. github is deleted."
@@ -96,7 +96,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     end
     assert_not Source.exists?(@source.id)
 
-    post change_undo_path(@source.deletion), headers: { "Referer" => "http://www.example.com#{source_path(@source)}" }
+    post change_undo_path(@source.last_change), headers: { "Referer" => "http://www.example.com#{source_path(@source)}" }
     2.times { follow_redirect! }
     assert_equal changes_path(at: @source.change_place), request.fullpath
     assert_equal [ "flash-alert" ], css_select("[id^=flash-]").pluck("id")

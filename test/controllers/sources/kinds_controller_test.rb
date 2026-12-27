@@ -78,17 +78,14 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "github", source.kind
   end
 
-  test "update is one change in the log, which a person can undo, and a second press is none" do
+  test "update is one change in the log, which a person can undo where no secret came or went, and a second press is none" do
+    change_to "generic"
     assert_difference -> { Change.count } => 1 do
       2.times { change_to "sns" }
     end
 
     post change_undo_path(Change.last)
-    assert_equal [ "GitHub", "github" ], source.values_at(:name, :kind)
-
-    [ "sns", "github" ].each { change_to it }
-    post change_undo_path(Change.last)
-    assert_equal [ "Amazon SNS", "sns", nil ], source.values_at(:name, :kind, :signing_secret)
+    assert_equal [ "Generic webhook", "generic" ], source.values_at(:name, :kind)
   end
 
   test "update leads back to the wire that a person came from" do

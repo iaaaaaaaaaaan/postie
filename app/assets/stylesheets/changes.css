@@ -76,12 +76,6 @@
     }
   }
 
-  .change-sentence {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--gap-part) var(--gap-item);
-  }
-
   .change-rest {
     display: flex;
     flex-wrap: wrap;

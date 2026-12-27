@@ -42,7 +42,7 @@ class Delivery::PlaceTest < ActiveSupport::TestCase
     delivery = receive
     @connection.update!(destination: @new, transform: Transform.starter("http"))
     slack.update!(name: "#operations")
-    slack.destroy!
+    delete_for_good slack
 
     assert_equal [ "#operations", "Slack answered 200 OK.", true ], delivery.reload.then { [ it.place.name, it.place.explain(200), it.moved? ] }
     Change.delete_all

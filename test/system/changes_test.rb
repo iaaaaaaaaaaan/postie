@@ -24,8 +24,8 @@ class ChangesTest < ApplicationSystemTestCase
       source.update!(name: LONG_NAME)
       destination.update!(name: LONG_NAME, url: "https://api.example.com/#{"orders/" * 30}", sign_in: "bearer", token: "a-token")
       users(:two).deactivate
-      Change::Undo.new(Change.last, by: users(:one)).run
-      connection.destroy!
+      Change.last.undo
+      connection.delete_later
       Connection.create!(source:, destination: destinations(:deploys), transform: sending("Hello"))
       source.delete_later
 
@@ -49,7 +49,7 @@ class ChangesTest < ApplicationSystemTestCase
     click_on "Sources"
     assert_selector "h1", text: "Sources"
     click_on "GitHub main"
-    find("a", text: /\ARenamed .+ by two@example\.com\z/).click
+    find("a", text: /\ALast change .+ by two@example\.com\z/).click
     assert_selector "h1", text: "Changes"
     assert_equal "GitHub main", find("#at").find("option:checked").text
     assert_selector ".change", count: 1
@@ -60,10 +60,11 @@ class ChangesTest < ApplicationSystemTestCase
     find("#by").select "two@example.com"
     assert_selector ".change", count: 1
     find("button[aria-label='Undo: two@example.com renamed GitHub main']").click
-    assert_selector ".change", text: "two@example.com renamed GitHub main\nUndone"
+    assert_selector "#flash-notice", text: "Undid “two@example.com renamed GitHub main”."
+    assert_no_button "Undo"
 
-    refresh
-    assert_selector ".change", text: "Undone"
+    find("#by").select "Anyone"
+    assert_selector ".change", text: "one@example.com renamed github\nGitHub main github\nUndo"
     click_on "Sources"
     assert_link "github"
     assert_no_link "GitHub main"
@@ -93,7 +94,7 @@ class ChangesTest < ApplicationSystemTestCase
     within_window colleague do
       assert_selector "#flash-info", text: "This source is deleted."
       click_on "Undo"
-      assert_selector ".change", text: "Undone"
+      assert_selector ".change", text: "one@example.com restored the source github"
       assert_no_selector "#flash-info"
     end
     assert_link "github"

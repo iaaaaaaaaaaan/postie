@@ -1,141 +1,126 @@
-# One change of the setup: who made it, to what, when, and what it was before. Recorded writes it, and Change::Undo takes
-# it back. It has nothing of an event, and no secret. It keeps the names of the person and of the thing, because both can
-# be gone by the time that somebody reads it.
+# One change of the setup, as Recorded writes it. It keeps the names of the person and of the thing, because both can be
+# gone by the time that somebody reads it. Its details have what each column was and is, or null for one whose values
+# postie does not keep.
 class Change < ApplicationRecord
+  include Undoable
+
   KEPT_FOR = 1.year
   KEPT = 50_000
   PAGE = 50
-  LONGEST_NAME = 150
-  POSTIE = "postie"
+
+  # What the details have beside the columns, for whoever reads them.
+  NOTES = %w[ connections names type ]
+
+  # What it means that a column got a value, or lost it.
+  SWITCHES = {
+    "paused_at" => %w[ paused resumed ],
+    "deactivated_at" => %w[ deactivated reactivated ],
+    "signature_check" => [ "turned on signature checks for", "turned off signature checks for" ]
+  }
+
+  # The first of these that changed gives its words to the change.
+  WORDS = {
+    "kind" => "changed the kind of",
+    "signature_check" => "changed the signature check of",
+    "token" => "replaced the URL of",
+    "signing_secret" => "replaced the signing secret of",
+    "config.signing_secret" => "replaced the signing secret of",
+    "old_url" => "stopped the old URL of",
+    "old_secret" => "stopped the old secret of",
+    "source_id" => "changed the source of",
+    "destination_id" => "changed the destination of",
+    "transform" => "changed the message of",
+    "oidc_subject" => "linked SSO to",
+    "password_digest" => "changed the password of",
+    "email_address" => "changed the email address of",
+    "name" => "renamed"
+  }
 
   belongs_to :subject, polymorphic: true, optional: true
-  belongs_to :undoes, class_name: "Change", optional: true
-  has_one :undone_by, class_name: "Change", foreign_key: :undoes_id
 
-  serialize :aspects, coder: Aspect::List
-  encrypts :aspects
-
-  enum :action, %w[ created updated deleted kept ].index_by(&:itself)
+  enum :action, %w[ created updated ].index_by(&:itself)
 
   scope :newest_first, -> { order(id: :desc) }
-  scope :by, ->(author) { author.match?(/\A\d+\z/) ? where(actor_id: author) : where(actor_id: nil, actor_name: author) }
-  # One thing, as "source:1", or all of a kind, as "source".
-  scope :at, ->(place) { place.include?(":") ? where("? IN (SELECT value FROM json_each(changes.places))", place) : where(subject_type: place.classify) }
 
   class << self
-    # All saves of one thing in one transaction are one change.
-    def record(subject, action, aspects, along: [])
-      undoes = Current.undoing if Current.undoing&.about?(subject)
-      change = open_changes[subject] || new(subject:, action:, aspects: [], places: [], undoes:, **signature)
-
-      change.take_in(subject, action, aspects, along)
-      open_changes[subject] = change
+    def record(subject, action, details = {})
+      create!(subject:, subject_name: subject.name_in_log, action:, details:, actor_name: Current.actor_name)
     end
 
-    # Everyone who made one of them, as [ name, value for `by` ]. A person is called by what they are now, then by every
-    # other name that the log has of them, newest first: an address can be somebody else's by now, and a name can change.
-    def authors
-      names = group(:actor_id, :actor_name).maximum(:id).sort_by { -it.last }.map(&:first)
-      now = User.where(id: names.map(&:first)).to_h { [ it.id, it.name ] }
+    # Of one thing with its connections, as "source:1", or of all of a kind, as "source".
+    def at(place)
+      type, id = place.split(":", 2)
+      of_kind = where(subject_type: type.classify)
 
-      names.group_by { |id, name| id || name }.map do |by, of_them|
-        latest, *earlier = [ now[by], *of_them.map(&:last) ].compact.uniq
-        [ [ latest, ("earlier #{earlier.to_sentence}" if earlier.any?) ].compact.join(", "), by.to_s ]
-      end.sort
+      if id.nil?
+        of_kind
+      elsif type.in?(%w[ source destination ])
+        of_kind.where(subject_id: id).or(where(subject: Connection.staying.where("#{type}_id": id)))
+      else
+        of_kind.where(subject_id: id)
+      end
+    end
+
+    def last_name_of(type, id)
+      newest_first.where(subject_type: type, subject_id: id).pick(:subject_name)
     end
 
     def expire
       where(created_at: ...KEPT_FOR.ago).delete_all
       newest_first.offset(KEPT).delete_all
     end
-
-    private
-      # The changes of this transaction, by what they are about.
-      def open_changes
-        transaction, changes = Current.open_changes
-        return changes if transaction == current_transaction.uuid
-
-        {}.tap { Current.open_changes = [ current_transaction.uuid, it ] }
-      end
-
-      def signature
-        case Current.actor
-        in User => person then { actor_id: person.id, actor_name: person.name }
-        in String => program then { actor_name: program }
-        end
-      end
   end
 
-  # Adds what one more save did.
-  def take_in(subject, action, saved, along)
-    if action == "deleted"
-      self.action = action
-      self.aspects = saved + [ Aspect.of_connections(along) ].compact
+  def columns
+    details.except(*NOTES)
+  end
+
+  # As in "mina@example.com renamed github".
+  def did
+    if created?
+      "added the #{thing}"
+    elsif deletion?
+      "deleted the #{thing}"
+    elsif columns.key?("deletes_at")
+      "restored the #{thing}"
     else
-      self.aspects = in_order((aspects + saved).group_by(&:name).values.map { it.first.with(is: it.last.is) })
-    end
-
-    self.subject_name = subject.name.truncate(LONGEST_NAME)
-    # An undo reaches every page that the change reached, so that none of them says the change last.
-    self.places |= [ subject, *along ].flat_map(&:change_places) | Array(undoes&.places)
-    save!
-  end
-
-  # What it did, as in "mina@example.com renamed github", and as in "Renamed by mina@example.com". An undo says of what, and a
-  # page can have another name for whoever did that.
-  def did(by: undoes&.actor_name)
-    if undoes then "undid “#{undoes.done} by #{by}” on"
-    elsif undoes_id then "undid a change of"
-    else words.fetch(:did)
+      switched || WORDS[column_in_words] || "changed the setup of"
     end
   end
 
-  def done(by: undoes&.actor_name)
-    if undoes then "“#{undoes.done} by #{by}” undone"
-    elsif undoes_id then "A change undone"
-    else words.fetch(:done)
+  def sentence
+    "#{actor_name} #{did} #{subject_name}"
+  end
+
+  def resumed?
+    columns.key?("paused_at") && columns["paused_at"].last.nil?
+  end
+
+  # The column that the words are about.
+  def column_in_words
+    [ *SWITCHES.keys, *WORDS.keys ].find { |column| columns.key?(column) }
+  end
+
+  # The columns of which there is more to say than the words do.
+  def rest
+    columns.reject do |column, values|
+      column == "deletes_at" || (column == column_in_words && (values.nil? || switched.present?))
     end
-  end
-
-  # Whether the words say which part of the thing changed, as "renamed" and "replaced the URL of" do.
-  def mentions?(aspect)
-    did.downcase.include?(aspect.label.downcase)
-  end
-
-  # Words about one thing: those for retired_credential.url, or else those for any retired credential.
-  def phrase(scope, name)
-    [ name, Aspect.group(name) ].uniq.filter_map { I18n.t(it, scope: [ :changes, type, scope ], default: nil) }.first
-  end
-
-  def about?(record)
-    subject_type == record.class.polymorphic_name && subject_id == record.id
   end
 
   private
-    # As the words list them, so that the first one is what a person did.
-    def in_order(aspects)
-      order = I18n.t("changes.#{type}.aspects").keys
-      aspects.sort_by.with_index { |aspect, index| [ order.index(aspect.group.to_sym) || order.size, index ] }
+    def thing
+      subject_type.downcase
     end
 
-    # Those of the one thing that changed, or of the first one that leads. Or only that something did.
-    def words
-      return I18n.t(action, scope: [ :changes, type ]) unless updated?
+    def switched
+      on, off = SWITCHES[column_in_words]
+      was, is = columns[column_in_words]
 
-      known = aspects.map { words_of(it) }
-      one = known.uniq.one? ? known.first : known.compact.find { it[:leads] }
-
-      one || I18n.t("changes.#{type}.updated")
+      if was.nil?
+        on
+      elsif is.nil?
+        off
+      end
     end
-
-    # An older line can name a part that has no words any more, of a group that has words for its other parts only.
-    def words_of(aspect)
-      happened = if aspect.set? then :set elsif aspect.cleared? then :cleared else :changed end
-      words = phrase(:aspects, aspect.name)
-      said = words && (words[happened] || words[:changed])
-
-      said && { leads: words[:leads], **said }
-    end
-
-    def type = subject_type.underscore
 end

@@ -485,7 +485,6 @@ DEPENDENCIES
   omniauth-rails_csrf_protection (~> 2.0)
   omniauth_openid_connect (>= 0.8.2)
   propshaft
-  public_suffix (~> 7.1)
   puma (>= 5.0)
   quickjs (~> 0.22.1)
   rails (~> 8.1.4, >= 8.1.4.1)

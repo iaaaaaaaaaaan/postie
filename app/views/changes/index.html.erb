@@ -6,7 +6,7 @@
 <% else %>
   <%= render "ui/page_header", title: "Changes" %>
   <%= form_with url: changes_path, method: :get, class: "change-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>
-    <%= form.select :by, options_for_select(@authors, @by), { label: false, include_blank: "Anyone" }, aria: { label: "Who" }, data: { action: "filter#submit" } %>
+    <%= form.select :by, author_options(@by), { label: false, include_blank: "Anyone" }, aria: { label: "Who" }, data: { action: "filter#submit" } %>
     <%= form.select :at, place_options(@at), { label: false, include_blank: "Anywhere" }, aria: { label: "Where" }, data: { action: "filter#submit" } %>
     <%= ui_button "Show", type: "submit", class: "change-filters-go" %>
   <% end %>
@@ -15,7 +15,7 @@
     <%= render "ui/panel" do %>
       <ol class="changes" role="list">
         <% @changes.each do |change| %>
-          <%= render "changes/change", change:, names: @names %>
+          <%= render "changes/change", change: %>
         <% end %>
       </ol>
     <% end %>

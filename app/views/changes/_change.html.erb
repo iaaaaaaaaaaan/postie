@@ -1,18 +1,11 @@
-<%# locals: (change:, names:) -%>
+<%# locals: (change:) -%>
 <%# A second press after an Undo is not for the line that came to its place. -%>
-<% who, did, name = names.author(change), change.did(by: change.undoes && names.author(change.undoes)), names.subject(change) %>
-<% kind, rest = kind_of_thing(change, name), rest_of_change(change, name) %>
+<% rest = rest_of_change(change) %>
 <li class="change" id="<%= dom_id change %>" data-controller="steady"
     data-action="turbo:submit-start->steady#press turbo:before-morph-attribute->steady#keep">
   <%= day_and_minute change.created_at, class: "note" %>
   <div class="change-words">
-    <div class="change-sentence">
-      <p><%= who %> <span class="note"><%= did %></span> <strong><%= changed_thing change, name %></strong> <%= tag.span kind, class: "note" if kind %></p>
-      <% if change.undone_by %>
-        <%= shows dom_id(change) %>
-        <%= ui_status :undone %>
-      <% end %>
-    </div>
+    <p><%= change.actor_name %> <span class="note"><%= change.did %></span> <strong><%= changed_thing change %></strong></p>
     <% if rest.any? %>
       <div class="change-rest">
         <% rest.each do |label, words| %>
@@ -21,5 +14,5 @@
       </div>
     <% end %>
   </div>
-  <%= undo_button change, says: [ who, did, name ].join(" ") unless Change::Undo.new(change, by: Current.user).obstacle %>
+  <%= undo_button change if change.undoable? %>
 </li>

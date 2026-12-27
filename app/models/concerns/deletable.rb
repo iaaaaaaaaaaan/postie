@@ -6,8 +6,6 @@ module Deletable
   TIME_TO_TAKE_BACK = 30.seconds
 
   included do
-    has_one :deletion, -> { deleted.newest_first }, class_name: "Change", as: :subject
-
     after_commit -> { OpenPages.refresh(:wire) }
   end
 
@@ -50,10 +48,7 @@ module Deletable
 
   def delete_later
     with_lock do
-      if deletes_at.nil?
-        update_attribute :deletes_at, TIME_TO_TAKE_BACK.from_now
-        record_change "deleted", setup_values, {}, along: goes_along.to_a
-      end
+      update_attribute :deletes_at, TIME_TO_TAKE_BACK.from_now if deletes_at.nil?
     end
   end
 
@@ -70,9 +65,22 @@ module Deletable
     []
   end
 
+  # The connections that go when it goes.
+  def goes_along
+    []
+  end
+
   private
-    # The log said it when a person deleted it.
-    def deletion_is_news?
-      super && deletes_at.nil?
+    # What goes along has no line of its own in the change log.
+    def change_details
+      if deleted_now?
+        super.merge("connections" => goes_along.map(&:name))
+      else
+        super
+      end
+    end
+
+    def deleted_now?
+      saved_change_to_deletes_at? && deletes_at?
     end
 end

@@ -319,14 +319,12 @@ class Source::IntakeTest < ActiveSupport::TestCase
     end
   end
 
-  test "an undo of the start of the check turns it off for good" do
+  test "the start of the check has no undo, which would let everybody in and drop the secret" do
     source = Source.create!(name: "GitHub", kind: "github")
-    secret = source.signing_secret
-    receive_ping(source, secret)
+    receive_ping(source, source.signing_secret)
 
-    assert_nil Change::Undo.new(Change.where(subject: source).last, by: users(:one)).run
-    assert_equal [ Event, nil ], receive_ping(source, secret)
-    assert_equal [ nil, nil ], source.reload.values_at(:signature_check, :signing_secret)
+    assert_equal "postie turned on signature checks for GitHub", Change.last.sentence
+    assert_not_predicate Change.last, :undoable?
   end
 
   test "what the check refused passes only while it is off" do

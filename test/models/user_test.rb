@@ -113,6 +113,19 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ :password, :password, :password_link, nil ], without_sso { people.map(&:sign_in_way) }
   end
 
+  test "the log calls a person by their name alone, unless it reads like somebody else, a program or an address" do
+    ada, grace = users(:two, :no_password)
+    assert_equal "two@example.com", ada.name_in_log
+    ada.update!(full_name: "Ada Lovelace")
+    grace.update!(full_name: "Grace Hopper")
+    assert_equal [ "Ada Lovelace", "Grace Hopper" ], [ ada, grace ].map(&:name_in_log)
+
+    [ "Grace Hopper", "Grace\u00A0 hopper\u200B ", "Postie", "SCIM", "one@example.com" ].each do |name|
+      ada.full_name = name
+      assert_equal "#{name} (two@example.com)", ada.name_in_log
+    end
+  end
+
   test "deactivating again keeps the time of the first deactivation" do
     user = users(:deactivated)
 

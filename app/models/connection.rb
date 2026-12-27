@@ -14,10 +14,9 @@ class Connection < ApplicationRecord
     eager_load(:source, :destination).order("sources.name COLLATE NOCASE", "destinations.name COLLATE NOCASE", :id)
   }
 
-  # A person can type a key into a message, so the log has no transform.
-  records_changes shows: %i[ source_id destination_id paused_at ], hides: %i[ transform ]
+  records_changes undoes: %i[ source_id destination_id paused_at deletes_at ]
 
-  validate :transform_runs, if: :destination
+  validate :transform_runs, if: :destination, unless: :paused_at_changed?
   validate :ends_stay
   validate :still_works, on: :update
 
@@ -27,6 +26,8 @@ class Connection < ApplicationRecord
 
   # What waited for the destination before goes to this one, and so does what failed there, once a person sends it again.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?
+  after_update :let_go, if: :resumed?
+  after_update_commit :line_up, if: :resumed?
   after_destroy_commit -> { Cause.settle }
 
   def name
@@ -74,20 +75,6 @@ class Connection < ApplicationRecord
     includes(:source, :destination).select(&:staying?)
   end
 
-  # Reads all ids, which is one query for a whole page of changes.
-  def why_not_back(name, side)
-    ends = { "source_id" => Source, "destination_id" => Destination }[name]
-
-    "#{side.text} is deleted." if ends && ends.staying.ids.exclude?(side.value)
-  end
-
-  # Also at the ends that it had before it moved.
-  def change_places
-    ends = [ attributes, @setup_before || {} ].flat_map { [ "source:#{it["source_id"]}", "destination:#{it["destination_id"]}" ] if it.any? }
-
-    [ change_place, *ends.compact.uniq ]
-  end
-
   def paused? = paused_at?
 
   # Why all its deliveries wait: it is :paused, or its destination is :throttled, :down or :catching_up. Or nil.
@@ -123,47 +110,50 @@ class Connection < ApplicationRecord
     update_attribute(:paused_at, Time.current) unless paused?
   end
 
-  # What waited goes out, oldest first, and has its 3 days from now. While the destination is down, it waits for that again,
-  # and so does the outage, which ended when nothing waited.
+  # What waited goes out, oldest first.
   def resume
-    return unless paused?
-
-    transaction do
-      update_attribute(:paused_at, nil)
-      Delivery.make_due(deliveries, give_up_at: Delivery::GIVE_UP_AFTER.from_now)
-    end
-    Cause.behind(:outage, destination, since: destination.failing_since) if destination.down?
-    destination.line_up
+    update_attribute(:paused_at, nil) if paused?
   end
 
-  # The log knows that a connection is paused, and since when from its own line.
-  def setup_values
-    { **super, "paused_at" => paused? || nil }
-  end
-
-  def side_of(name, value)
-    name == "paused_at" ? Change::Side.whole(value || nil, value ? "paused" : "on") : super
-  end
-
-  # To take back a pause resumes, so what waited goes out.
-  def put_back(values)
-    (values["paused_at"] ? pause : resume) if values.key?("paused_at")
-    values = values.except("paused_at")
-    values.empty? || super(values)
+  # How many messages that wait go out when this is saved.
+  def sent_by_save
+    lets_go = paused_at_changed? || destination_id_changed?
+    lets_go && hold.in?([ nil, :catching_up ]) ? backlog : 0
   end
 
   private
-    def words_for(name, value)
-      case name
-      when "source_id" then Source.find_by(id: value)&.name || "a deleted source"
-      when "destination_id" then Destination.find_by(id: value)&.name || "a deleted destination"
-      else super
-      end
+    # An end can have another name later, or be gone.
+    def change_details
+      details = super
+      moves = details.slice("source_id", "destination_id")
+      details["names"] = names_of_ends(moves) if moves.any?
+      details
+    end
+
+    def names_of_ends(moves)
+      ends = { "source_id" => Source, "destination_id" => Destination }
+      moves.to_h { |column, ids| [ column, ids.map { |id| ends[column].find(id).name } ] }
+    end
+
+    def resumed?
+      saved_change_to_paused_at? && !paused?
+    end
+
+    # What waited has its 3 days from now.
+    def let_go
+      Delivery.make_due(deliveries, give_up_at: Delivery::GIVE_UP_AFTER.from_now)
+    end
+
+    # While the destination is down, what waited waits for that again, and so does the outage, which ended when nothing
+    # waited.
+    def line_up
+      Cause.behind(:outage, destination, since: destination.failing_since) if destination.down?
+      destination.line_up
     end
 
     def ends_stay
-      { source_id: source, destination_id: destination }.each do |name, thing|
-        errors.add(name, "is deleted.") if thing && attribute_changed?(name.to_s) && !thing.staying?
+      { source:, destination: }.each do |name, thing|
+        errors.add(name, "is deleted.") if thing && attribute_changed?("#{name}_id") && !thing.staying?
       end
     end
 
