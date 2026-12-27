@@ -172,18 +172,28 @@ class MessageHistoryTest < ApplicationSystemTestCase
     end
   end
 
-  test "the keyboard goes on from the message after Got it, at any width" do
+  test "the keyboard goes on from the message after Got it, at any width, also when the events come after that" do
     lose connect_as(users(:one), "By ", { path: "body.sender.login" }), "body.sender.login"
     sign_in_as users(:one)
 
     { 1440 => [ "region", "Flow" ], 320 => [ "tab", "Output" ] }.each do |width, place|
       LostField.update_all(closed_at: nil)
       emulate(scheme: "light", width:, touch: false)
-      visit edit_connection_path(Connection.last)
-      click_on "Output" if width == 320
-      find_button("Got it").send_keys :enter
-      assert_no_text "A field is missing"
-      assert_equal place, page.active_element.then { [ it["role"], it["aria-label"] || it.text ] }
+      come = Queue.new
+
+      as_starts "process_action.action_controller", ->(payload) { come.pop if payload[:controller] == "Sources::EventsController" } do
+        visit edit_connection_path(Connection.last)
+        click_on "Output" if width == 320
+        find_button("Got it").send_keys :enter
+        assert_no_text "A field is missing"
+        assert_equal place, focused
+
+        come.close
+        assert_selector ".editor-event[aria-current=true]", visible: :all
+        assert_equal place, focused
+      end
+    ensure
+      come&.close
     end
   end
 
@@ -321,6 +331,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
       assert_selector ".editor-pane-header"
     end
 
+    def focused = page.active_element.then { [ it["role"], it["aria-label"] || it.text ] }
     def draft = JSON.parse(find("#connection_transform", visible: :hidden).value)
 
     def versions_shown
