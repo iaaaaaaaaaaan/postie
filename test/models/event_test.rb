@@ -18,10 +18,6 @@ class EventTest < ActiveSupport::TestCase
     end
   end
 
-  test "a body that is not JSON is refused" do
-    assert_predicate sources(:github).events.new(headers: {}, body: "hello"), :invalid?
-  end
-
   test "postie keeps an event for 90 days, sent or not, and all of its deliveries go with it" do
     Event.delete_all
     connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello"))

@@ -7,7 +7,6 @@ module Nameable
   included do
     scope :by_name, -> { order("#{table_name}.name COLLATE NOCASE") }
 
-    validates :name, presence: true
-    validates :name, length: { maximum: LONGEST_NAME }, if: :name_changed? # A longer one from before must not stop a save.
+    validates :name, presence: true, length: { maximum: LONGEST_NAME }
   end
 end

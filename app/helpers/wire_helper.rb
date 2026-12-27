@@ -188,7 +188,7 @@ module WireHelper
   def line_notes(event)
     [
       ("Let in, sent #{ago event.refused_at}" if event.let_in?),
-      ("Repeat, sent anyway" if event.sent_anyway_at),
+      ("Repeat, sent anyway" if event.sent_anyway?),
       *resent_note(event),
       ("Old URL" if event.old_url_id),
       ("Old secret" if event.old_secret_id),

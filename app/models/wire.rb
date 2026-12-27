@@ -22,8 +22,9 @@ class Wire
 
   # What a line needs of its event.
   def self.drawn(events)
-    events.described.includes(source: :connections, deliveries: [ :last_attempt, :resent_by, :destination, connection: :destination ]).select(&:source)
-      .tap { |events| Source.find_lost_connections events.select { it.current_deliveries.empty? }.map(&:source) }
+    deliveries = [ :last_attempt, :resent_by, :destination, connection: :destination ]
+
+    events.described.includes(source: :working_connections, deliveries:).select(&:source)
   end
 
   def initialize(source: nil, cause: nil, find: nil, range: nil, attention: nil, choose: nil, before: nil, limit: nil, newest: nil)

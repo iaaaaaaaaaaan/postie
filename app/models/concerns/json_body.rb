@@ -17,7 +17,6 @@ module JsonBody
   LONG_DIGITS = "0" * (LONGEST_NUMBER + 1)
   KEPT_DIGITS = 4 # of a long run: a \u ends within them
 
-  # An event from before these limits can be over them, and is still read.
   def payload(**options)
     JSON.parse(body, allow_duplicate_key: true, **options)
   end

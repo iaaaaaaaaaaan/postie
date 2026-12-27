@@ -53,7 +53,6 @@ class Cause < ApplicationRecord
     def recover
       Check.recover
       follow_connections
-      Delivery.failed.where(cause: unsettled).dismiss_copies
       settle
     end
 
@@ -132,7 +131,6 @@ class Cause < ApplicationRecord
 
   # Sends one message, and once it arrived all the others. Gives why not, when it cannot.
   def check(by:)
-    deliveries.failed.dismiss_copies
     Cause.where(id:).settle
 
     reload.obstacle || (:checking unless Check.start(cause: self, user: by))

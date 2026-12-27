@@ -7,9 +7,9 @@
    end %>
 <%= render "ui/panel", title: "Deliveries", footer: do %>
   <div class="stack">
-    <% if event.sent_anyway_at %>
+    <% if event.sent_anyway? %>
       <p class="list-body note">
-        This repeats <%= original_of event %>. A person sent it anyway at <%= clock event.sent_anyway_at %>.
+        This repeats <%= original_of event %>. A person sent it anyway at <%= clock event.sent_at %>.
       </p>
     <% end %>
     <ul class="list">

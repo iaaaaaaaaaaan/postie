@@ -163,14 +163,15 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a first connection offers the event that came before it, and the wire says what becomes of it" do
-    connection = connect(@github)
     event = receive_event(@github, name: "push")
+    connection = connect(@github)
 
     get root_path
     assert_select "[aria-current=step]", /First message/
     assert_select ".beacon", /github is connected to deploys.*Send the first message.*push came before the connection/m
     assert_select ".beacon form[action=?]", event_release_path(event), "Send it now"
 
+    event.release
     Current.set(actor: users(:one)) { connection.destroy! }
     connection = connect(@github)
     get root_path
@@ -466,7 +467,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     eng = connect(@github, "eng")
     receive_event(@github, { eng => :delivered }, sender_id: "1", old_url_id: 1, old_secret_id: 2)
     repeat = receive_event(@github, sender_id: "1")
-    receive_event(@github, { eng => :delivered }, sender_id: "1").update!(sent_anyway_at: Time.current)
+    receive_event(@github, { eng => :delivered }, sender_id: "1").update!(sent_at: Time.current)
 
     get root_path
 
@@ -477,7 +478,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       [ [ "Old URL", "Old secret" ], "Delivered", [ "eng Delivered" ] ]
     ], notes
 
-    repeat.update!(sent_anyway_at: Time.current)
+    repeat.update!(sent_at: Time.current)
     get root_path
     assert_select ".line-end", text: "A repeat, not sent again", count: 0
   end

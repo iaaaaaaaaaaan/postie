@@ -140,7 +140,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
     presses = []
 
     while_nobody_else_writes do
-      presses = Array.new(2) { Thread.new { Event.find(repeat.id).send_anyway } }
+      presses = Array.new(2) { Thread.new { Event.find(repeat.id).release } }
       wait_until_blocked presses.size
     end
 

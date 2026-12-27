@@ -17,8 +17,7 @@ class Event::RepeatTest < ActiveSupport::TestCase
 
     assert_not original.repeat?
     assert_equal [ original.id ] * 2, repeats.map(&:repeat_of_id)
-    assert_equal repeats, Event.held_back.order(:id)
-    assert_equal 0, repeats.first.send_late
+    assert_equal [ original ], Event.where.not(sent_at: nil)
     assert_empty repeats.flat_map(&:deliveries)
   end
 
@@ -57,9 +56,41 @@ class Event::RepeatTest < ActiveSupport::TestCase
     assert_equal original.id, receive("72d3162e").repeat_of_id
   end
 
+  test "nobody needs the failed message of an event any more where a person sends a repeat of it" do
+    here, moved = connect, connect
+    long_ago = travel_to(8.days.ago) { receive("72d3162e") }
+    original, repeat, another = receive("72d3162e"), receive("72d3162e"), receive("another")
+    fail_at here, long_ago, original, another
+    fail_at moved, original
+    moved.update!(source: sources(:shop))
+
+    repeat.release
+
+    unneeded = Delivery.dismissed.sole
+    assert_equal [ original, here, nil ], [ unneeded.event, unneeded.connection, unneeded.dismissed_by ]
+    assert_equal 3, Delivery.failed.count
+  end
+
+  test "of two repeats that a person sends, nobody needs the first where it failed, and its cause is over" do
+    connection = connect
+    _, first, second = Array.new(3) { receive("72d3162e") }
+    first.release
+    fail_at connection, first
+
+    second.release
+
+    assert_predicate first.deliveries.sole, :dismissed?
+    assert_empty Cause.unsettled
+  end
+
   private
     def connect
       Connection.create!(source: @source, destination: @destination, transform: sending("Hello"))
+    end
+
+    def fail_at(connection, *events)
+      cause = Cause.behind(:setup, @destination)
+      connection.deliveries.where(event: events).update_all(status: :failed, cause_id: cause.id)
     end
 
     def receive(id, source: @source)

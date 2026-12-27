@@ -197,9 +197,10 @@ module Source::Intake
         pasted_by:
       }
       webhook.forget_payload
-      raw_body = webhook.body unless webhook.reading.body == webhook.body
+      reading = webhook.reading
+      raw_body = webhook.body unless reading.body == webhook.body
 
-      events.create!(**attributes, reading: webhook.reading, raw_body:)
+      events.create!(**attributes, read_as: reading.read_as, body: reading.body, raw_body:)
     end
 
     def words_of(webhook)

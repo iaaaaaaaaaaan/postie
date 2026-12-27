@@ -5,16 +5,6 @@
 module Delivery::Again
   extend ActiveSupport::Concern
 
-  # The sender sent the event again, and another copy goes through the same connection. A CROSS JOIN keeps SQLite to this
-  # order. By itself it reads all deliveries of the connection for each of these.
-  COPIES = <<~SQL
-    SELECT 1 FROM events mine
-    CROSS JOIN events copies ON copies.source_id = mine.source_id AND copies.sender_id = mine.sender_id AND copies.id <> mine.id
-      AND coalesce(copies.repeat_of_id, copies.id) = coalesce(mine.repeat_of_id, mine.id)
-    CROSS JOIN deliveries others ON others.event_id = copies.id AND others.connection_id = deliveries.connection_id
-    WHERE mine.id = deliveries.event_id
-  SQL
-
   included do
     belongs_to :cause, optional: true
     belongs_to :resent_by, class_name: "User", optional: true
@@ -25,14 +15,7 @@ module Delivery::Again
     scope :unsettled, -> { where(status: %i[ pending failed ]) }
 
     # The last one of each connection for an event. A person sees this one, and decides on it.
-    scope :newest, -> {
-      where.not(Delivery.from("deliveries resends").where("resends.resend_of_id = deliveries.id").select("1").arel.exists)
-    }
-
-    # Those whose event is there as another copy, or on its way. Of two copies that go together, the first is the one.
-    scope :as_copies, ->(together = none) {
-      where("EXISTS (#{COPIES} AND (others.status IN ('delivered', 'pending') OR (others.id < deliveries.id AND others.id IN (?))))", together.select(:id))
-    }
+    scope :newest, -> { where.missing(:resend) }
 
     # The cause that it leaves can be over now.
     after_update_commit if: :saved_change_to_status? do
@@ -49,8 +32,7 @@ module Delivery::Again
       ended = where(status: %i[ failed skipped dismissed ])
 
       in_lines_of(ended) do
-        change(failed.as_copies(ended), **dismissed_by(nil))
-        change ended.excluding(ended.as_copies(ended)), status: :pending, next_attempt_at: Time.current, give_up_at: Delivery::GIVE_UP_AFTER.from_now,
+        change ended, status: :pending, next_attempt_at: Time.current, give_up_at: Delivery::GIVE_UP_AFTER.from_now,
           last_error: nil, skip_reason: nil, resent_at: Time.current, resent_by_id: by.id, dismissed_at: nil, dismissed_by_id: nil
       end
     end
@@ -71,11 +53,6 @@ module Delivery::Again
       causes = Cause.where(id: failed.distinct.pluck(:cause_id))
 
       change(failed, **dismissed_by(by)).tap { unscoped { causes.settle } }
-    end
-
-    # Nobody has to decide about these.
-    def dismiss_copies
-      change failed.as_copies, **dismissed_by(nil)
     end
 
     private

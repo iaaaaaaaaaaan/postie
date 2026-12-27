@@ -60,7 +60,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
       event.deliveries.sole.update!(resent_at: Time.current, resent_by: users(:one))
       receive_event(source, { connection => :failed }, refused_at: 1.day.ago, request_method: "POST").deliveries.sole.update!(status: "dismissed", dismissed_at: Time.current, dismissed_by: users(:one))
       receive_event(source, request_method: "POST", pasted_by: users(:one))
-      receive_event(source).update_columns(repeat_of_id: event.id, sent_anyway_at: Time.current)
+      receive_event(source).update_columns(repeat_of_id: event.id, sent_at: Time.current)
       source.replace_token(keep: 1.day)
       source.retired_credentials.sole.destroy!
       source.replace_token(keep: 1.day)

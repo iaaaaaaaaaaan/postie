@@ -7,9 +7,8 @@ class Event < ApplicationRecord
   belongs_to :pasted_by, class_name: "User", optional: true
   has_many :deliveries
 
-  validate -> { errors.add(:body, "must be JSON in UTF-8") unless body_checked? || json? }
-
-  after_create :deliver_later, unless: :repeat?
+  before_create -> { self.sent_at = Time.current }, if: :goes_out?
+  after_create :deliver_later, if: :sent_at?
 
   scope :newest_first, -> { order(id: :desc) }
 
@@ -30,12 +29,6 @@ class Event < ApplicationRecord
     Transform.large?(body.bytesize)
   end
 
-  def reading=(reading)
-    self.read_as = reading.read_as
-    self.body = reading.body
-    @checked_body = reading.body
-  end
-
   def url
     Rails.application.routes.url_helpers.event_url(self)
   end
@@ -53,13 +46,14 @@ class Event < ApplicationRecord
   end
 
   # Returns how many connections took it.
-  def send_late
+  def release
     with_lock do
-      if held_back? || deliveries.exists?
+      if deliveries.exists?
         0
       else
         sent = deliver_later
-        touch if sent.positive?
+        touch :sent_at if sent.positive?
+        dismiss_failed_copies if repeat?
         sent
       end
     end
@@ -93,15 +87,18 @@ class Event < ApplicationRecord
       }
     end
 
-    def body_checked?
-      !@checked_body.nil? && body == @checked_body
+    def goes_out?
+      !repeat? && takers.exists?
     end
 
     # Returns how many connections took it.
     def deliver_later
       job = DeliveryJob.for(body.bytesize)
-      connections = source.connections.working.lock
 
-      connections.each { |connection| job.perform_later(deliveries.create!(connection:).id) }.size
+      takers.each { |connection| job.perform_later(deliveries.create!(connection:).id) }.size
+    end
+
+    def takers
+      source.connections.working.lock
     end
 end

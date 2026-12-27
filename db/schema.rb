@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_105037) do
   create_table "attempts", force: :cascade do |t|
     t.bigint "delivery_id", null: false
     t.datetime "sent_at", null: false
@@ -151,7 +151,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "refused_at"
     t.string "read_as", default: "json", null: false
     t.bigint "repeat_of_id"
-    t.datetime "sent_anyway_at"
+    t.datetime "sent_at"
     t.bigint "old_url_id"
     t.bigint "old_secret_id"
     t.bigint "pasted_by_id"

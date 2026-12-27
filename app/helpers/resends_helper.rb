@@ -27,7 +27,7 @@ module ResendsHelper
   end
 
   def left_out_in_words(choice)
-    [ on_the_way(choice.waiting), sent_as_copy(choice.copies), at_no_connection(choice.nowhere) ].compact
+    [ on_the_way(choice.waiting), at_no_connection(choice.nowhere) ].compact
   end
 
   private
@@ -37,6 +37,8 @@ module ResendsHelper
       case part.kind
       when :lost
         "#{count} did not arrive"
+      when :unneeded
+        part.one? ? "1 is not needed any more" : "#{count} are not needed any more"
       when :arrived
         "#{count} arrived already"
       when :skipped
@@ -79,10 +81,10 @@ module ResendsHelper
     def as_what(part)
       if !part.to.class.ids?
         part.one? ? "as a new message" : "as new messages"
-      elsif part.kind == :lost
-        "with the same ID as before"
-      else
+      elsif part.kind == :arrived
         part.one? ? "with a new ID" : "with new IDs"
+      else
+        "with the same ID as before"
       end
     end
 
@@ -130,13 +132,6 @@ module ResendsHelper
         "1 delivery is on the way already."
       elsif count.positive?
         "#{number_with_delimiter(count)} deliveries are on the way already."
-      end
-    end
-
-    def sent_as_copy(count)
-      if count.positive?
-        "#{count_of(count, "delivery")} did not arrive, but the sender sent the event again, " \
-          "and that copy did or is on its way."
       end
     end
 

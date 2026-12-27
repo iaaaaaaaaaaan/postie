@@ -80,30 +80,6 @@ class Delivery::AgainTest < ActiveSupport::TestCase
     assert_equal [ "pending", nil ], delivery.reload.values_at(:status, :last_error)
   end
 
-  test "an event whose copy arrived does not go again, and nobody has to decide about it" do
-    @answer = 404
-    delivery = receive
-    delivery.event.update_columns(sender_id: "evt_1")
-    @answer = 200
-    copy = sources(:github).events.create!(body: "{}", headers: {}, sender_id: "evt_1")
-    copy.send_anyway
-    send_due
-
-    assert_equal 0, Delivery.where(id: delivery).send_again(by: users(:one))
-    assert_equal [ "dismissed", nil ], delivery.reload.values_at(:status, :dismissed_by_id)
-  end
-
-  test "a copy that is held back keeps nothing from going" do
-    @answer = 404
-    delivery = receive
-    delivery.event.update_columns(sender_id: "evt_1")
-    sources(:github).events.create!(body: "{}", headers: {}, sender_id: "evt_1")
-    @answer = 200
-
-    assert_equal 1, send_again(delivery, by: users(:one))
-    assert delivery.reload.delivered?
-  end
-
   private
     def receive(answer: @answer)
       @answer, before = answer, @answer

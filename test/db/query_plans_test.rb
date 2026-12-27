@@ -11,7 +11,7 @@ class QueryPlansTest < ActiveSupport::TestCase
     },
     "the events that need attention" => -> { Wire.new(attention: "1").events.newest_first },
     "the events of a cause" => -> { Wire.new(cause: Cause.new(id: 1)).events.newest_first },
-    "the failed deliveries that are there as copies" => -> { Delivery.failed.as_copies(Delivery.failed) },
+    "the other copies of a repeat" => -> { events(:push).tap { it.sender_id, it.repeat_of_id = "1", 1 }.send(:copies) },
     "the events that are too old" => -> { Event.where(created_at: ...Event::KEPT_FOR.ago).limit(100).select(:id) }
   }
 
@@ -19,8 +19,8 @@ class QueryPlansTest < ActiveSupport::TestCase
     test "SQLite finds #{what} by an index" do
       plan = steps_of(instance_exec(&query))
 
-      assert_empty plan.grep(/SCAN (events|mine|copies|others)/), plan.join("\n")
-      assert_empty plan.grep(/(events|copies|others) USING .*\((connection_id|source_id)=\?\)/), plan.join("\n")
+      assert_empty plan.grep(/SCAN events/), plan.join("\n")
+      assert_empty plan.grep(/events USING .*\(source_id=\?\)/), plan.join("\n")
     end
   end
 

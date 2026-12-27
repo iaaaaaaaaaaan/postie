@@ -74,14 +74,16 @@ module Event::Wired
     deliveries_to_decide.find { |delivery| delivery.failed? && delivery.first_press }
   end
 
-  # Why no delivery of it is there, as the name of a state. Nobody can tell whether an event arrived after its connection was
-  # deleted, also when that happened while this event was read. A connection that was made after it could not take it, unless a
-  # person sent it later.
+  # Why no delivery of it is there, as the name of a state. Deliveries go with their connection.
   def undelivered_state
-    if held_back? then :repeat
-    elsif deliveries.any? || source.lost_connections.any? { it.overlap?(created_at..updated_at) } then :connection_deleted
-    elsif source.connections.any? then :before_connection
-    else :not_connected
+    if sent_at?
+      :connection_deleted
+    elsif repeat?
+      :repeat
+    elsif source.working_connections.any?
+      :before_connection
+    else
+      :not_connected
     end
   end
 
