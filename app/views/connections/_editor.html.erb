@@ -6,7 +6,7 @@
 <% transform = connection.transform.is_a?(Hash) ? connection.transform : starter %>
 <% shown = first_pane(connection) %>
 <%= tag.div class: "editor", data: {
-      controller: "transform-editor", pane: shown, live_target: "own", action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit turbo:submit-end->transform-editor#submitEnd turbo:morph@document->transform-editor#renderDraft turbo:before-morph-element->transform-editor#holdWords",
+      controller: "transform-editor", pane: shown, action: "keydown->transform-editor#keepForm turbo:before-cache@window->transform-editor#putAway turbo:submit-start->transform-editor#submit turbo:submit-end->transform-editor#submitEnd",
       transform_editor_new_value: connection.new_record?, transform_editor_starter_value: connection.new_record? && transform == starter, transform_editor_refused_value: connection.errors.any?
     } do %>
   <%= head %>
@@ -21,7 +21,6 @@
   <template data-transform-editor-target="refusal">
     <div id="connection_transform_error" role="alert"><%= render "ui/alert", title: "postie cannot save this flow", body: "The transform is larger than #{Transform::MAX_SIZE / 1.kilobyte} KB.", tone: :danger %></div>
   </template>
-  <%# A frame, so a field that goes missing meanwhile shows up here too. %>
   <%= turbo_frame_tag(connection, :lost_fields, class: "editor-alarm", target: "_top") { render("connections/lost_fields", connection:) } if connection.persisted? %>
 
   <%= ui_tablist "Panes", class: "editor-tabs", data: { action: "keydown->transform-editor#moveTab" } do %>

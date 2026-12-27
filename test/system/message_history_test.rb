@@ -97,29 +97,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     end
   end
 
-  test "a version that someone else saves shows up in the history that a person has open, and their draft stays" do
-    connection = connect_as users(:one), "First"
-    save_as users(:one), connection, "Second"
-    sign_in_as users(:one)
-
-    visit edit_connection_path(connection)
-    find("summary", text: "History 1 earlier version").click
-    save_as users(:two), connection, "Third"
-    assert_selector "summary", text: "History 2 earlier versions", wait: CATCH_UP
-    assert_equal [ "Saved, Use this version", "In the draft", "Use this version" ], versions_shown.map(&:last)
-
-    find(".flow-gap", text: "Second").send_keys " draft", :left
-    save_as users(:two), connection, "Fourth"
-    assert_selector "summary", text: "History 3 earlier versions", wait: CATCH_UP
-    assert_equal [ "two@example.com changed the message", "Saved, Use this version" ], versions_shown.first
-    send_keys "ef"
-    assert_preview "Second drafeft"
-    use_version 1
-    assert_preview "Fourth"
-    click_on "Back to your draft"
-    assert_preview "Second drafeft"
-  end
-
   test "a version that was made for another kind of destination says so, and gives what this kind can take" do
     connection = connect_as users(:one), "Pushed by ", { path: "body.pusher.name" }
     connection.update!(transform: sending("Pushed ").tap { it["steps"][0]["fields"]["text"] << { "t" => "token", "token" => "here" } << { "t" => "text", "text" => " by someone" } })
@@ -190,33 +167,6 @@ class MessageHistoryTest < ApplicationSystemTestCase
     ensure
       come&.close
     end
-  end
-
-  test "the page of a connection goes on following what others do after Got it" do
-    lose connection = connect_as(users(:one), "By ", { path: "body.sender.login" }), "body.sender.login"
-    sign_in_as users(:one)
-    visit edit_connection_path(connection)
-    read_again
-
-    click_on "Got it"
-    assert_no_text "A field is missing"
-    connection.pause
-
-    assert_selector ".page-header", text: /Paused.*Resume/m, wait: CATCH_UP
-  end
-
-  test "a field that goes missing while the editor is open shows up above the draft, until someone knows of it" do
-    connection = connect_as users(:one), "By ", { path: "body.sender.login" }
-    sign_in_as users(:one)
-    visit edit_connection_path(connection)
-    find(".flow-gap", text: "By").send_keys "Hello, "
-    read_again
-
-    lose connection, "body.sender.login"
-    assert_text "A field is missing from the events of github", wait: CATCH_UP
-    connection.lost_fields.each(&:close)
-    assert_no_text "A field is missing", wait: CATCH_UP
-    assert_selector ".flow-gap", text: /By.*Hello,/
   end
 
   test "the wire says without a reload that a field is gone, and leads to an event without it, where a person repairs the message" do

@@ -102,15 +102,6 @@
     justify-items: start;
     gap: var(--gap-item);
 
-    &[hidden] {
-      display: none;
-    }
-
-    /* Words that are over leave their room until the next visit. */
-    &[data-over] {
-      visibility: hidden;
-    }
-
     /* Large enough to tap, without moving the lines. */
     a {
       padding-block: var(--space-4);

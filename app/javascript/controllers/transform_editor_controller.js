@@ -364,21 +364,6 @@ export default class extends Controller {
     }
   }
 
-  // postie can say by itself how the connection is while a person works below. Its state has room beside the name. The words
-  // under that come and go with the next visit, so the panes stay where they are. On a phone the state is under the name too, and
-  // the words have the button that a paused connection waits for.
-  holdWords({ target, detail: { newElement } }) {
-    if (!target.matches(".page-header") || matchMedia("(width < 768px)").matches) return
-    const [ now, next ] = [ target, newElement ].map((header) => header.querySelector(".page-header-words"))
-    if (next && (!now || now.hidden)) {
-      next.hidden = true
-      newElement.querySelector(".badge").title = next.querySelector("p").textContent
-    } else if (now && !now.hidden && !next) {
-      newElement.append(now.cloneNode(true))
-      newElement.lastElementChild.toggleAttribute("data-over", true)
-    }
-  }
-
   // Only postie answers with a head. While it restarts, an error page comes, and the head stays as it was.
   keepHead(event) {
     event.preventDefault()
