@@ -75,7 +75,7 @@ class SourcesTest < ApplicationSystemTestCase
       assert_selector "#flash-notice", text: "Made a new secret."
       2.times { source.replace_token(keep: 7.days) }
       visit source_path(source)
-      assert_text "Old URLs"
+      assert_text "Old URL", count: 2
       find("summary", exact_text: "Change").click
       assert_field "Secret of the sender"
       assert_design "source #{label}, with a secret that postie made, and old URLs and an old secret"

@@ -37,16 +37,20 @@ class Sources::RetiredCredentialsControllerTest < ActionDispatch::IntegrationTes
     assert_select ".list-item", /Old URL\s+Quiet\s+Works until .+\. Nothing came by it in the last 1 day\./
   end
 
-  test "several old URLs have one title and a line each, and it says when one of them is still used" do
+  test "several old URLs have a row each, which says whether that one is still used" do
     travel_to Time.utc(2026, 12, 11, 12, 0)
     [ 1.day, 7.days ].each { |keep| @source.replace_token(keep:) }
     @source.receive(Webhook.new(body: "{}", old_url_id: @source.retired_credentials.maximum(:id)))
 
     get source_path(@source)
 
-    assert_select ".list-item", /Old URLs\s+Still used/
-    assert_equal [ "Works until 12:00 UTC on December 12. Nothing came by it yet.", "Works until 12:00 UTC on December 18. 1 event came by it, the last one just now." ], css_select(".old-ones li > p").map { it.text.squish }
-    assert_equal @source.retired_credentials.order(:id).map { source_retired_credential_path(@source, it) }, css_select(".old-ones form").pluck("action")
+    first, second = @source.retired_credentials.order(:id).map do |old_url|
+      row = css_select("##{dom_id(old_url)}")
+      assert_equal source_retired_credential_path(@source, old_url), row.css("form").sole["action"]
+      row.text.squish
+    end
+    assert_match(/\AOld URL Quiet Works until 12:00 UTC on December 12\. Nothing came by it yet\./, first)
+    assert_match(/\AOld URL Still used Works until 12:00 UTC on December 18\. 1 event came by it, the last one just now\./, second)
   end
 
   test "destroy stops an old URL early" do
