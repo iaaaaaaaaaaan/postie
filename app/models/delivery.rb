@@ -117,12 +117,8 @@ class Delivery < ApplicationRecord
 
   private
     def run
-      if give_up_at.past?
-        finish { fail_for(:outage, GAVE_UP) }
-      else
-        result = transformed
-        result.is_a?(Transform::Sent) ? post(result) : finish { end_with(result) }
-      end
+      result = transformed
+      result.is_a?(Transform::Sent) ? post(result) : finish { end_with(result) }
     end
 
     def transformed
@@ -188,6 +184,7 @@ class Delivery < ApplicationRecord
       end
     end
 
+    # Giving up follows a try and never takes its place. So what waited while postie did not run has one, however late.
     def try_again_at(time)
       if time > give_up_at
         fail_for :outage, GAVE_UP
@@ -197,10 +194,14 @@ class Delivery < ApplicationRecord
       end
     end
 
-    # After a fault of postie.
+    # After a fault of postie, which was a try too. The message can have arrived before the fault.
     def put_off
-      update_columns(next_attempt_at: Time.current + backoff)
-      target.deliver_later(next_attempt_at)
+      if pending? && give_up_at.past?
+        fail_for :outage, GAVE_UP
+      else
+        update_columns(next_attempt_at: Time.current + backoff)
+        target.deliver_later(next_attempt_at)
+      end
     end
 
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.

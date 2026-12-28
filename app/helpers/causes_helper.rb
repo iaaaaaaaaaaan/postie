@@ -80,7 +80,8 @@ module CausesHelper
 
   # The same button while a check runs. Its words are shorter.
   def sending_label(problem)
-    words = if problem.state == :down then "Trying it…"
+    words = if standstill then "Waiting…"
+    elsif problem.state == :down then "Trying it…"
     elsif problem.failed == 1 then "Sending it…"
     else "Sending one…"
     end

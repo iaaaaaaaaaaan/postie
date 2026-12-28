@@ -1032,8 +1032,28 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       ],
       []
     ], rows.first
-    assert_equal [ [ wire_path(anchor: "needs"), "1 waiting Show it" ] ], alarms
+    alarm = [ [ wire_path(anchor: "needs"), "1 waiting Show it" ] ]
+    assert_equal alarm, alarms
     assert_select ".healthy", 0
+
+    get users_path
+    assert_equal alarm, alarms
+  end
+
+  test "while postie sends nothing, neither what was settled nor what was resumed is healthy" do
+    create_queue_tables
+    deploys, eng, paused = connect(@github), connect(@github, "eng"), connect(@github, "paused").tap(&:pause)
+    receive_event(@github, { deploys => :delivered }, at: 1.day.ago)
+    receive_event(@github, { deploys => :failed })
+    arrive Delivery.failed
+    receive_event(@github, { eng => :queued }).deliveries.sole.update_columns(next_attempt_at: 2.minutes.ago)
+    paused.resume
+    get wire_path
+    assert_equal [ "postie is not sending" ], rows.map(&:first)
+
+    start_worker
+    get wire_path
+    assert_equal [ "deploys delivers again", "github to paused" ], rows.map(&:first)
   end
 
   test "the navigation has no alarm while nothing needs a person" do

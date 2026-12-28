@@ -59,6 +59,13 @@ module Delivery::Again
       count
     end
 
+    # Those whose time is over, after another one showed that their destination is still down.
+    def give_up(cause)
+      over = where(give_up_at: ..Time.current)
+      change over, status: :failed, cause_id: cause.id, destination_id: cause.destination_id,
+        last_error: Delivery::GAVE_UP
+    end
+
     private
       def sent_again_by(user)
         {

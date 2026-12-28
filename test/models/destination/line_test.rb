@@ -164,9 +164,12 @@ class Destination::LineTest < ActiveSupport::TestCase
     travel 1.day
     receive 4..4
     travel 2.days + 1.second
+    @got.clear
     run_due_jobs
 
     assert_equal [ [ "postie gave up after 3 days." ] * 3, 1 ], [ Delivery.failed.map(&:last_error), Delivery.waiting.count ]
+    assert_equal [ 1, 4 ], numbers, "the try of the oldest stands for the others that waited too long"
+    assert_equal [ [ "outage", 3 ] ], Cause.unsettled.map { |cause| [ cause.reason, cause.deliveries.failed.count ] }
 
     @answer = 200
     run_jobs_for 5.minutes
@@ -403,6 +406,32 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal [ 2, 4, 5 ], numbers
     assert_operator faults, :<, 20
     assert @destination.reload.up?
+  end
+
+  test "postie gives up on a message that it fails on itself, 3 days after it came" do
+    receive 1..1
+    delivery = event(1).deliveries.sole
+    Event.where(id: event(1)).update_all(FAULTY)
+    travel 3.days - 1.second
+    assert_raises(NoMethodError) { DeliveryJob.perform_now(@destination.id) }
+    assert_predicate delivery.reload, :pending?
+
+    travel 31.minutes
+    assert_raises(NoMethodError) { DeliveryJob.perform_now(@destination.id) }
+    assert_equal [ "failed", "postie gave up after 3 days." ], delivery.reload.values_at(:status, :last_error)
+  end
+
+  test "a late message that arrived before postie failed is not one that postie gave up on" do
+    receive 1..1
+    clear_enqueued_jobs
+    travel 4.days
+    delivery = event(1).deliveries.sole
+    delivery.target.define_singleton_method(:hear) { |*| raise ActiveRecord::StatementTimeout, "database is locked" }
+    assert_raises(ActiveRecord::StatementTimeout) { delivery.claim.deliver }
+
+    assert_equal [ 1 ], numbers
+    assert_equal "delivered", delivery.reload.status
+    assert_empty Cause.all
   end
 
   private
