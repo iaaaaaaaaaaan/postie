@@ -6,6 +6,11 @@ require "test_helpers/production_boot"
 class ProductionPostie < RunningPostie
   HISTORY = 90_000 # events, as a busy team has them after the 30 days that postie keeps them
 
+  def initialize(**settings)
+    @settings = settings
+    super()
+  end
+
   # Makes a source that sends each event as it is to this URL, as it did with many before. Gives the URL for its webhooks.
   def connect(url, most_per_second: nil)
     webhook_url = ask <<~RUBY
@@ -100,7 +105,8 @@ class ProductionPostie < RunningPostie
         "SOLID_QUEUE_IN_PUMA" => "true",
         "RAILS_MAX_THREADS" => nil,
         "WEB_CONCURRENCY" => nil,
-        "JOB_CONCURRENCY" => nil
+        "JOB_CONCURRENCY" => nil,
+        **@settings
       }
     end
 end

@@ -1,4 +1,5 @@
 require "test_helper"
+require "test_helpers/fake_mail_server"
 require "test_helpers/raw_server"
 
 # Each of these answers sends something all the time, or leaves postie waiting where no other limit counts. So without the
@@ -43,13 +44,15 @@ class DeadlineTest < ActiveJob::TestCase
 
   # Each answer comes well within the read timeout, and all of them together take longer than the deadline of a request.
   test "a password mail to a server that is slow and honest goes out once" do
-    use_mail_server pause: 0.3
+    @server = FakeMailServer.new { sleep 0.3 }
+    PasswordsMailer.delivery_method = :smtp
+    PasswordsMailer.smtp_settings = { address: "127.0.0.1", port: @server.port, read_timeout: 30 }
     PasswordsMailer.reset(users(:one)).deliver_later
 
     stub_const(Deadline, :LIMIT, 1) { perform_enqueued_jobs }
 
     assert_no_enqueued_jobs
-    assert_equal [ 1, 1 ], [ @taken, @server.clients.size ]
+    assert_equal [ [ "Set your Postie password" ], 1 ], [ @server.subjects, @server.clients.size ]
   end
 
   test "the confirmation of a subscription ends in time, and is tried again" do
@@ -85,28 +88,5 @@ class DeadlineTest < ActiveJob::TestCase
       assert_equal [ "pending", error, nil ], [ delivery.status, attempt.error, attempt.response_code ]
       assert_operator delivery.next_attempt_at, :>, Time.current
       assert_equal 1, @server.clients.size
-    end
-
-    # An SMTP server that answers as it should, after a pause.
-    def use_mail_server(pause:)
-      @taken = 0
-      @server = RawServer.new do |client|
-        answer = ->(right) { sleep(pause) && client.write("#{right}\r\n") }
-
-        answer.call "220 fake"
-        while line = client.gets
-          case line[/\A\w+/].upcase
-          when "DATA"
-            client.write "354 Go on\r\n"
-            nil until client.gets == ".\r\n"
-            @taken += 1
-            answer.call "250 Queued"
-          when "QUIT" then answer.call "221 Bye"
-          else answer.call "250 OK"
-          end
-        end
-      end
-      PasswordsMailer.delivery_method = :smtp
-      PasswordsMailer.smtp_settings = { address: "127.0.0.1", port: @server.port, read_timeout: 30 }
     end
 end

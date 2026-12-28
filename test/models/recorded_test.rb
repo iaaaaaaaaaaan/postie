@@ -10,6 +10,7 @@ class RecordedTest < ActiveSupport::TestCase
     "url_checks" => "what came in",
     "deliveries" => "what went out",
     "attempts" => "what went out",
+    "alerts" => "what goes out",
     "causes" => "what went out",
     "cause_checks" => "what went out",
     "sessions" => "who is signed in",

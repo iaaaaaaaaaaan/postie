@@ -42,10 +42,10 @@ class Destination::Discord < Destination
   def meaning(code, body)
     case value_in(body, "code")
     when UNKNOWN_WEBHOOK
-      Meaning.new(:setup, "Someone deleted this webhook or its channel. Make a new webhook.")
+      Meaning.new(:setup, "Someone deleted this webhook or its channel.", "Make a new webhook.")
     when NEEDS_THREAD
-      words = "This webhook posts to a forum. Add ?thread_id= and the ID of one of its posts to the URL."
-      Meaning.new(:setup, words)
+      repair = "Add ?thread_id= and the ID of one of its posts to the URL."
+      Meaning.new(:setup, "This webhook posts to a forum.", repair)
     else
       super
     end
