@@ -183,7 +183,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon a[href=?]", edit_connection_path(connection)
 
     delivery.update!(status: :failed, last_error: "The transform stopped: no text.")
-    find_cause delivery
+    fail_as_postie_does delivery
     get root_path
     assert_select ".beacon", /postie could not send the message.*The transform stopped: no text\./m
     assert_equal [ [ "Edit the connection", edit_connection_path(connection) ] ], css_select(".beacon-choices a").map { [ it.text.squish, it["href"] ] }

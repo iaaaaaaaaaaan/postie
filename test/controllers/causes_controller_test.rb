@@ -63,7 +63,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "the first row that failed has the filled button: the repair, and after that or where another try can help, to send again" do
     setup, outage = receive_event(@github, { @deploys => :failed }), receive_event(@github, { connect(@github, "#eng") => :retrying })
-    outage.deliveries.sole.update!(status: :failed, last_error: Delivery::GAVE_UP).then { find_cause(outage.deliveries.sole) }
+    outage.deliveries.sole.update!(status: :failed, last_error: Delivery::GAVE_UP).then { fail_as_postie_does(outage.deliveries.sole) }
     get root_path
     assert_equal [ [ "Edit #deploys" ], [] ], filled
 
@@ -87,7 +87,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     endpoint = connect_endpoint("Billing API")
     receive_event(@github, { endpoint => :failed }).deliveries.sole.tap { |delivery| put_under(delivery, 401) }
     broken = receive_event(@github, { @deploys => :queued }).deliveries.sole.tap { it.update!(status: :failed, last_error: "The transform stopped: no text.") }
-    find_cause(broken)
+    fail_as_postie_does(broken)
     receive_event(@github, { @deploys => :delivered })
     get root_path
 
@@ -99,7 +99,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "an event too large to transform has a row of its own, which offers only what can help" do
     receive_event(@github, { @deploys => :queued }).deliveries.sole.update!(status: :failed, last_error: "The transform stopped: no text.")
-    find_cause(Delivery.failed.sole)
+    fail_as_postie_does(Delivery.failed.sole)
     large = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) { perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * (2.kilobytes - 11)}"})) } }
     get root_path
 
@@ -284,7 +284,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   { "the destination refused" => nil, "the connection made no message of" => "The transform stopped: no text." }.each do |failed, error|
     test "what #{failed} says how it goes once it is on its way again" do
       first, second = 2.times.map do
-        receive_event(@github, { @deploys => error ? :queued : :failed }).deliveries.sole.tap { |delivery| delivery.update!(status: :failed, last_error: error).then { find_cause(delivery) } }
+        receive_event(@github, { @deploys => error ? :queued : :failed }).deliveries.sole.tap { |delivery| delivery.update!(status: :failed, last_error: error).then { fail_as_postie_does(delivery) } }
       end
       assert_equal error ? @deploys : @deploys.destination, Cause.sole.place
 
@@ -315,7 +315,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
         receive_event(@github, { connection => :retrying }).deliveries.sole.tap do |delivery|
           delivery.attempts.sole.update!(response_code: nil, error: "#{who} did not answer in time.")
           delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
-          find_cause(delivery)
+          fail_as_postie_does(delivery)
         end
       end
       delivery = Delivery.failed.where(connection:).first
@@ -345,7 +345,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
       receive_event(@github, { endpoint => :retrying }).deliveries.sole.tap do |delivery|
         delivery.attempts.sole.update!(response_code: nil, error: "The endpoint did not answer in time.")
         delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
-        find_cause(delivery)
+        fail_as_postie_does(delivery)
       end
     end
     check = cause.checks.create!(user: users(:one), delivery: deliveries.first)
@@ -362,7 +362,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     delivery = receive_event(@github, { @deploys => :retrying }).deliveries.sole
     delivery.attempts.sole.update!(response_code: nil, error: "Slack did not answer in time.")
     delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
-    find_cause(delivery)
+    fail_as_postie_does(delivery)
     check = cause.checks.create!(user: users(:one), delivery:)
     delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 500, response_body: "")
     check.stop("Slack answered 500 Internal Server Error.")
@@ -382,7 +382,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
       receive_event(@github, { connection => :retrying }).deliveries.sole.tap do |delivery|
         delivery.attempts.sole.update!(response_code: 404) unless connection == @deploys
         delivery.update!(status: :failed, last_error: (Delivery::GAVE_UP if connection == @deploys))
-        find_cause(delivery)
+        fail_as_postie_does(delivery)
       end
     end
     deliveries.each { |delivery| delivery.cause.checks.create!(user: users(:one), delivery:).stop(Cause::Check::STOPPED) }
@@ -523,7 +523,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     travel 11.minutes
     gave_up = 2.times.map { receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) } }
-    gave_up.each { find_cause(it) }
+    gave_up.each { fail_as_postie_does(it) }
     assert_not_equal outage, cause
     travel 1.hour
     gave_up.first.update!(status: :delivered, delivered_at: Time.current)
@@ -532,7 +532,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "1 delivery that had failed arrived. Settled now.", words(rows.sole).first
 
     travel 11.minutes
-    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { find_cause(it) }
+    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { fail_as_postie_does(it) }
     travel 1.hour
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
     get root_path
@@ -540,7 +540,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an outage that its connection left is no news, since its destination never answered" do
-    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { find_cause(it) }
+    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { fail_as_postie_does(it) }
     travel 3.hours
     @deploys.update!(destination: Destination::Slack.create!(name: "#eng", webhook_url: "http://127.0.0.1:9/b"))
     get root_path
@@ -552,7 +552,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "a failure that nobody repaired goes with its event, and that is no news" do
     destination = @deploys.destination
     destination.update_columns(health: "down", failing_since: 3.hours.ago)
-    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { find_cause(it) }
+    receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { fail_as_postie_does(it) }
     destination.hear(Delivery.last, Destination::Delivered.new(exchange: nil), Time.current)
     get root_path
     assert_equal [ "#deploys was down too long" ], rows.map { it.at_css("h3").text }
@@ -634,7 +634,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     def put_under(delivery, code)
       Cause.delete_all
       delivery.attempts.sole.update!(response_code: code)
-      find_cause(delivery.reload)
+      fail_as_postie_does(delivery.reload)
     end
 
     def queries

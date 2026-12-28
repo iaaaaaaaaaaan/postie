@@ -35,7 +35,8 @@ module Delivery::Again
       in_lines_of(ended) { change ended, **sent_again_by(by) }
     end
 
-    # Of two people who ask for the same one, the first gets it. Returns how many go.
+    # Sends these events once more on purpose. Of two people who ask for the same one, the first gets it. Returns how
+    # many go.
     def send_second_time(by:)
       arrived = staying.delivered
       repeats = repeats_of(arrived, by)
@@ -160,7 +161,7 @@ module Delivery::Again
     end
 
     def goes_next?
-      wait.nil? || (wait == :turn && deliveries_before_this_one.none?)
+      wait.nil? || (wait == :turn && due_deliveries_before_this_one.none?)
     end
 
     def run_check(user)

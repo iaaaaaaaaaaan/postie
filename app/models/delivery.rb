@@ -87,7 +87,7 @@ class Delivery < ApplicationRecord
     end
   end
 
-  def deliveries_before_this_one
+  def due_deliveries_before_this_one
     Delivery.waiting.due.where(connection: target.connections, id: ...id)
   end
 
@@ -147,13 +147,13 @@ class Delivery < ApplicationRecord
     def send_out(sent)
       message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
       sent_at = Time.current
-      started = milliseconds
+      started = milliseconds_on_the_clock
       outcome = target.deliver(message)
 
-      [ outcome, sent_at, milliseconds - started ]
+      [ outcome, sent_at, milliseconds_on_the_clock - started ]
     end
 
-    def milliseconds
+    def milliseconds_on_the_clock
       Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
     end
 
