@@ -71,6 +71,13 @@
     white-space: nowrap;
   }
 
+  /* On a phone, the words after a state have a line of their own, so that all rows are alike. */
+  @media (width < 768px) {
+    .disclosure-title > .badge + span {
+      display: block;
+    }
+  }
+
   .disclosure-body {
     padding-block: var(--space-4) var(--space-12);
 

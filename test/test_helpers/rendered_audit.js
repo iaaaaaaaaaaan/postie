@@ -315,7 +315,7 @@
   const scrollable = visible("*").filter(element => element.scrollWidth > element.clientWidth && [ "auto", "scroll" ].includes(style(element).overflowX))
   for (const element of scrollable) {
     if (element.tabIndex < 0) fail(element, "scrolls but cannot take focus")
-    if (matchMedia("(width: 320px)").matches && !element.matches(".log-table")) fail(element, "scrolls sideways on a phone, and only a log table does")
+    if (matchMedia("(width: 320px)").matches) fail(element, "scrolls sideways on a phone")
   }
 
   // Only what keeps a row under the pointer of a person sets one, see steady_controller.js.

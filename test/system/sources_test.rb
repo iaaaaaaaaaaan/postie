@@ -90,11 +90,12 @@ class SourcesTest < ApplicationSystemTestCase
 
       click_on "See all 6"
       assert_selector "h1", text: "Refused requests of github"
-      all(".log-toggle").last.click
+      all(".disclosure > summary").last.click
+      scroll_to find(".disclosure[open]")
       assert_text "x-name"
       assert_design "refused requests #{label}, row expanded"
 
-      all(".log-row a").last.click
+      click_on "Open refused request"
       assert_selector "h1", text: "Refused request #{source.refused_requests.minimum(:id)}"
       assert_design "refused request #{label}"
 
@@ -176,13 +177,13 @@ class SourcesTest < ApplicationSystemTestCase
     visit source_refused_requests_path(source)
     assert_no_text "x-name"
 
-    find(".log-toggle[aria-expanded=false]").click
-    within(".log-details") { assert_text("x-name") && click_on("github") }
+    find(".disclosure > summary").click
+    within(".disclosure-body") { assert_text("x-name") && click_on("github") }
     assert_current_path source_path(source)
 
     visit source_refused_requests_path(source)
     Session.destroy_all
-    find(".log-toggle[aria-expanded=false]").click
+    find(".disclosure > summary").click
     assert_current_path new_session_path
     fill_in "Email address", with: "one@example.com"
     fill_in "Password", with: "password"

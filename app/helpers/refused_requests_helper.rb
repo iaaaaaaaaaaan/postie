@@ -20,6 +20,16 @@ module RefusedRequestsHelper
     end
   end
 
+  def refused_request_title(refused_request)
+    state = refused_request.passes? ? "Passes now" : "Fails now"
+
+    safe_join [
+      tag.span(received_at(refused_request), class: "note"),
+      ui_status(refused_request_status(refused_request), state),
+      tag.span(refused_request.reason)
+    ], " "
+  end
+
   def refused_request_status(refused_request)
     refused_request.passes? ? :passes : :fails
   end
