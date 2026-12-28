@@ -16,7 +16,7 @@ class Owner::ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".changes-foot", "Only you see this page: who came to postie or went, and how they sign in."
 
     Current.set(actor: users(:one)) { Project.create!(name: "Payments") }
-    users(:one).memberships.destroy_all # An owner who is in no project reads them too.
+    Membership.where(user: users(:one)).delete_all # An owner who is in no project reads them too.
     get owner_changes_path
     assert_equal "one@example.com added the project Payments", lines.first
     assert_select ".changes-foot", /and what became of its projects\. All else is in the changes of each project\./

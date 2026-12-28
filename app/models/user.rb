@@ -45,7 +45,16 @@ class User < ApplicationRecord
     end
   end
 
-  # With SSO on, everyone but the owner signs in with SSO alone, and only the owner adds, deactivates or reactivates users.
+  # Whose name and end they decide on.
+  def projects_to_run
+    if owner?
+      Project.all
+    else
+      projects.where(memberships: { admin: true })
+    end
+  end
+
+  # With SSO on, everyone but the owner signs in with SSO alone.
   def under_sso?
     !owner? && Rails.configuration.x.oidc.issuer.present?
   end

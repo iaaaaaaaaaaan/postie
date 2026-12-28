@@ -1,6 +1,7 @@
 class ProjectsController < ApplicationController
   include OwnerOnly
 
+  skip_before_action :require_owner, only: %i[ edit update destroy ]
   before_action :set_project, only: %i[ edit update destroy ]
 
   def index
@@ -36,7 +37,7 @@ class ProjectsController < ApplicationController
 
   def destroy
     if @project.destroy
-      redirect_to Project.many? ? projects_path : account_path, status: :see_other,
+      redirect_to after_deletion_path, status: :see_other,
         notice: "Deleted #{@project.name}.", about: helpers.dom_class(Project)
     else
       redirect_to edit_project_path(@project), status: :see_other, alert: "#{@project.name} was not deleted."
@@ -45,7 +46,17 @@ class ProjectsController < ApplicationController
 
   private
     def set_project
-      @project = Project.find(params[:id])
+      @project = Current.user.projects_to_run.find(params[:id])
+    end
+
+    def after_deletion_path
+      if !Current.user.owner?
+        root_path
+      elsif Project.many?
+        projects_path
+      else
+        account_path
+      end
     end
 
     def project_params

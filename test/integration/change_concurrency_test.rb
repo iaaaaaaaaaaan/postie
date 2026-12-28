@@ -94,14 +94,4 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
       change.undo
       change.errors.full_messages
     end
-
-    # Starts them behind one lock, so that each comes as far as it can without the others.
-    def at_once(count)
-      threads = []
-      while_nobody_else_writes do
-        threads = Array.new(count) { |i| Thread.new { yield i } }
-        wait_until_blocked count
-      end
-      threads.map(&:value)
-    end
 end

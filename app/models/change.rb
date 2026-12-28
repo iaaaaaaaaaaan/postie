@@ -14,6 +14,7 @@ class Change < ApplicationRecord
   # What it means that a column got a value, or lost it.
   SWITCHES = {
     "project_id" => [ "added the user", "removed the user" ],
+    "admin" => [ "gave admin rights to", "took admin rights from" ],
     "paused_at" => %w[ paused resumed ],
     "deactivated_at" => %w[ deactivated reactivated ],
     "signature_check" => [ "turned on signature checks for", "turned off signature checks for" ]
@@ -126,9 +127,9 @@ class Change < ApplicationRecord
       on, off = SWITCHES[column_in_words]
       was, is = columns[column_in_words]
 
-      if was.nil?
+      if !was
         on
-      elsif is.nil?
+      elsif !is
         off
       end
     end

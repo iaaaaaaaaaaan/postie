@@ -84,7 +84,6 @@ module UiHelper
     passed: { label: "Passed", look: :calm, tone: :success, icon: :check_circle },
     signature_checked: { label: "Signature checked", look: :calm, tone: :success, icon: :check_circle },
     on: { label: "On", look: :calm, tone: :success, icon: :check_circle },
-    active: { label: "Active", look: :calm, tone: :success, icon: :check_circle },
     saved: { label: "Saved", look: :calm, tone: :success, icon: :check_circle },
 
     queued: { label: "Queued", look: :calm, tone: :info, icon: :clock },
@@ -102,6 +101,7 @@ module UiHelper
     dismissed: { label: "Not needed", look: :calm, tone: :neutral, icon: :check },
     quiet: { label: "Quiet", look: :calm, tone: :neutral, icon: :clock },
     owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
+    admin: { label: "Admin", look: :calm, tone: :neutral, icon: :person },
     no_password: { label: "No password", look: :calm, tone: :neutral, icon: :info },
     deactivated: { label: "Deactivated", look: :calm, tone: :neutral, icon: :minus_circle },
     draft: { label: "Draft", look: :soft, tone: :info, icon: :info },

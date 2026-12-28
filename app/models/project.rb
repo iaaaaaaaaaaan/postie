@@ -15,6 +15,9 @@ class Project < ApplicationRecord
   has_many :memberships, dependent: :delete_all
   has_many :users, through: :memberships
 
+  # Those who can sign in.
+  has_many :admins, -> { active.where(memberships: { admin: true }) }, through: :memberships, source: :user
+
   records_changes shows: %i[ name ]
 
   # Two names that look the same on a page are the same.

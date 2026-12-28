@@ -11,9 +11,13 @@ class MembershipsController < ApplicationController
   end
 
   def destroy
-    membership = Current.user.memberships.find(params[:id]).destroy!
+    membership = Current.user.memberships.find(params[:id])
 
-    redirect_to projects_path, status: :see_other,
-      notice: "You left #{membership.project.name}.", about: helpers.dom_class(Project)
+    if membership.destroy
+      redirect_to projects_path, status: :see_other,
+        notice: "You left #{membership.project.name}.", about: helpers.dom_class(Project)
+    else
+      redirect_to projects_path, status: :see_other, alert: membership.errors.full_messages.to_sentence
+    end
   end
 end
