@@ -44,7 +44,8 @@ class Cause::AlertsTest < ActiveSupport::TestCase
 
       Repair it in postie: #{url}
     TEXT
-    assert_equal [ url ], Nokogiri::HTML(last_mail.html_part.decoded).css("a").pluck("href")
+    choice = "http://example.com/projects/#{projects(:main).id}/destinations#alerts"
+    assert_equal [ url, choice ], Nokogiri::HTML(last_mail.html_part.decoded).css("a").pluck("href")
   end
 
   test "each reason has words that say what a person can do" do
@@ -278,8 +279,9 @@ class Cause::AlertsTest < ActiveSupport::TestCase
       ActionMailer::Base.deliveries.last
     end
 
+    # Without the last lines, which say why it came by mail.
     def text_of_last_mail
-      last_mail.text_part.decoded.gsub("\r\n", "\n").strip
+      last_mail.text_part.decoded.gsub("\r\n", "\n")[/\A.*(?=\n\nAlerts come by mail because no channel is chosen)/m]
     end
 
     # The title, the sentences and the words of the link.

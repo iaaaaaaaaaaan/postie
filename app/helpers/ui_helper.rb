@@ -74,6 +74,7 @@ module UiHelper
     down: { label: "Retrying", look: :soft, tone: :warning, icon: :refresh },
     paused: { label: "Paused", look: :soft, tone: :info, icon: :pause },
     field_gone: { label: "Field gone", look: :soft, tone: :warning, icon: :alert },
+    silent: { label: "Nobody hears", look: :soft, tone: :warning, icon: :alert },
     refused: { label: "Refused", look: :soft, tone: :warning, icon: :alert },
     still_used: { label: "Still used", look: :soft, tone: :warning, icon: :clock },
     locked_out: { label: "Cannot sign in", look: :soft, tone: :warning, icon: :alert },

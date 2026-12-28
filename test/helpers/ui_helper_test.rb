@@ -50,7 +50,7 @@ class UiHelperTest < ActionView::TestCase
     painted = UiHelper::STATUSES.values.group_by { it[:look] }.except(:calm).transform_values { |states| states.pluck(:label).uniq }
 
     assert_equal({ loud: [ "Not sending", "Failed", "Failing", "Fails" ],
-      soft: [ "Retrying", "Paused", "Field gone", "Refused", "Still used", "Cannot sign in", "Draft" ] }, painted)
+      soft: [ "Retrying", "Paused", "Field gone", "Nobody hears", "Refused", "Still used", "Cannot sign in", "Draft" ] }, painted)
   end
 
   test "a person who sees no color tells what is broken from the rest, and the states of a delivery apart" do

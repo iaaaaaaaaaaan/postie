@@ -21,11 +21,12 @@ class Cause::News
     arrived = @cause.deliveries.delivered.count
 
     if arrived.positive?
-      { title: "#{name} delivers again", sentences: [ "#{messages(arrived)} that had failed arrived." ] }
+      { good: true, title: "#{name} delivers again", sentences: [ "#{messages(arrived)} that had failed arrived." ] }
     elsif outage_alone? && @cause.answered_at?
-      { title: "#{name} delivers again", sentences: [ [ downtime, what_goes_out_now ].compact.join(" ") ] }
+      sentence = [ downtime, what_goes_out_now ].compact.join(" ")
+      { good: true, title: "#{name} delivers again", sentences: [ sentence ] }
     else
-      { title: "Nothing is left to do for #{name}", sentences: [ nothing_waits ] }
+      { good: true, title: "Nothing is left to do for #{name}", sentences: [ nothing_waits ] }
     end
   end
 

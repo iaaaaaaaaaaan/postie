@@ -9,6 +9,8 @@
 #   down         it answers "try again", so postie tries it every 5 minutes, until a message gets through
 #   catching_up  it answers again, and gets what waited
 #
+# An alert goes before all others, see Alert.
+#
 # Whoever took a turn comes back at next_turn_at. So a job that comes too early, or finds no free place, has nothing
 # to do. For a job that was lost, Delivery.recover makes another.
 module Destination::Line
@@ -91,7 +93,7 @@ module Destination::Line
     def start_turn
       return unless turn_now? && free_place?
 
-      turn = Cause::Check.waiting_for(self).first || next_delivery
+      turn = next_alert || Cause::Check.waiting_for(self).first || next_delivery
 
       if turn.nil?
         end_line
@@ -107,6 +109,11 @@ module Destination::Line
     def free_place?
       taken = Delivery.claimed.joins(:connection).pluck("connections.destination_id").count(id)
       taken < places
+    end
+
+    # One takes no place from the messages, and no try while the destination is down.
+    def next_alert
+      alerts.next_ones.unclaimed.first unless down?
     end
 
     def next_delivery

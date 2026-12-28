@@ -3,11 +3,11 @@ default: &default
   dispatchers:
     - polling_interval: 0.1
       batch_size: 500
-  # Two slow destinations take two threads each, see Destination::Line, and a slow mail server takes one, see AlertJob.
-  # That leaves one to the others.
+  # Two slow destinations take two threads each, see Destination::Line. An alert to a slow channel takes one, and a slow
+  # mail server another, see AlertJob. That leaves one to the others.
   workers:
     - queues: "*"
-      threads: 6
+      threads: 7
       processes: <%= ENV.fetch("JOB_CONCURRENCY", 1) %>
       polling_interval: 0.1
 

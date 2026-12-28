@@ -1,6 +1,7 @@
 class Membership < ApplicationRecord
   belongs_to :project
   belongs_to :user
+  has_many :alerts
 
   scope :admins, -> { where(admin: true, user: User.active) }
 

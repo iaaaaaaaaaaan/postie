@@ -58,6 +58,7 @@ Rails.application.routes.draw do
       end
     end
     resource :lost_fields, only: :destroy
+    resource :alert_channel, only: :update
     resources :destinations, except: :show do
       scope module: :destinations do
         resource :signing_secret, only: :update
