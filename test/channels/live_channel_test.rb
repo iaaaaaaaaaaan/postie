@@ -19,6 +19,15 @@ class LiveChannelTest < ActionCable::Channel::TestCase
     assert_has_stream_for events(:push)
   end
 
+  test "somebody in the project hears one signal of a change, and goes on listening" do
+    subscribe_to @project
+
+    3.times { subscription.send(:refresh_if_changed) }
+
+    assert_equal 1, transmissions.size
+    assert_has_stream_for @project
+  end
+
   test "somebody who is not in the project hears nothing of it, nor of its events" do
     users(:two).memberships.destroy_all
 
