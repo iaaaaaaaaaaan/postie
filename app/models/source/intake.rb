@@ -117,18 +117,20 @@ module Source::Intake
       end
     end
 
-    # Anybody can have a topic, and Amazon SNS signs for all of them.
+    # Anybody can have a topic, and Amazon SNS signs for all of them. The first message decides, also of a subscription
+    # that postie confirmed long ago.
     def refusal_of_account(webhook)
       account = Source::SnsTopic.new(webhook.fields["TopicArn"]).account
-      settled = url_of(webhook).pick(:aws_account)
+      url = url_of(webhook)
+      url.where(aws_account: nil).update_all(aws_account: account)
 
-      if settled && account != settled
+      if account != url.pick(:aws_account)
         reason = "It is from the AWS account #{account}, and this source takes messages from another account only."
         Webhook::Refusal.new(403, reason)
       end
     end
 
-    # An old URL that still works keeps the account that it had.
+    # An old URL keeps the account that it had, and takes nothing once it has ended.
     def url_of(webhook)
       if webhook.old_url_id
         retired_credentials.where(id: webhook.old_url_id)
@@ -213,10 +215,7 @@ module Source::Intake
     end
 
     def accept(webhook, refused_at: nil, pasted_by: nil)
-      unless webhook.sample? || pasted_by
-        settle_kind Source::Kind.of(webhook)
-        settle_account webhook
-      end
+      settle_kind Source::Kind.of(webhook) unless webhook.sample? || pasted_by
       start_check webhook
 
       attributes = {
@@ -274,14 +273,6 @@ module Source::Intake
         unsettled.name = sender.title if unsettled.name == Source::FIRST_NAME
         unsettled.kind = sender.key
         unsettled.save!(validate: false)
-      end
-    end
-
-    # The first message decides, also of a subscription that postie confirmed long ago.
-    def settle_account(webhook)
-      if needs_signature_of_amazon_sns?(webhook)
-        account = Source::SnsTopic.new(webhook.fields["TopicArn"]).account
-        url_of(webhook).where(aws_account: nil).update_all(aws_account: account)
       end
     end
 

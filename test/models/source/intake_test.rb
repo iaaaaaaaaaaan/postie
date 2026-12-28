@@ -176,7 +176,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal [ 403, false ], sns.refused_requests.last.values_at(:status, :passes)
   end
 
-  test "of two AWS accounts that send at the same moment, the first one stays" do
+  test "of two AWS accounts that send at the same moment, only the first one gets in" do
     sns = Source.create!(name: "Alarms", kind: "sns")
     waiting = [ "210987654321" ]
     another_is_first = lambda do |payload|
@@ -184,7 +184,9 @@ class Source::IntakeTest < ActiveSupport::TestCase
       sns.update_columns(aws_account: another) if another
     end
 
-    as_starts("sql.active_record", another_is_first) { Source.find(sns.id).receive(notification) }
+    as_starts("sql.active_record", another_is_first) do
+      assert_equal 403, Source.find(sns.id).receive(notification).status
+    end
 
     assert_equal "210987654321", sns.reload.aws_account
   end
@@ -229,6 +231,35 @@ class Source::IntakeTest < ActiveSupport::TestCase
     receive_by_old_url(sns, notification, old_url.id)
 
     assert_equal [ "123456789012", nil ], [ old_url.reload.aws_account, sns.reload.aws_account ]
+  end
+
+  test "a message that came by an old URL cannot be let in once that URL has ended" do
+    sns = Source.create!(name: "Alarms", kind: "sns", aws_account: "123456789012")
+    sns.replace_token(keep: 1.day)
+    old_url = sns.retired_credentials.sole
+    another = notification(TopicArn: "arn:aws:sns:us-west-2:210987654321:deploys")
+    aws.pages.clear
+    assert_equal 503, receive_by_old_url(sns, another, old_url.id).status
+    start_aws
+    old_url.destroy!
+
+    assert_equal 0, sns.let_in_refused_requests
+
+    assert_equal [ 403 ], sns.refused_requests.map(&:status)
+    assert_nil sns.reload.aws_account
+  end
+
+  test "postie confirms no subscription by an old URL that ends while it waits for the certificate" do
+    sns = Source.create!(name: "Alarms", kind: "sns", aws_account: "123456789012")
+    sns.replace_token(keep: 1.day)
+    old_url = sns.retired_credentials.sole
+    start_aws { old_url.destroy! }
+
+    assert_no_enqueued_jobs only: ConfirmSubscriptionJob do
+      another = confirmation(TopicArn: "arn:aws:sns:us-west-2:210987654321:deploys")
+      assert_equal 403, receive_by_old_url(sns, another, old_url.id).status
+    end
+    assert_empty sns.url_checks
   end
 
   test "a message that a person lets in settles the AWS account as well" do
