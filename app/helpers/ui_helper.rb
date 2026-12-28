@@ -76,6 +76,7 @@ module UiHelper
     field_gone: { label: "Field gone", look: :soft, tone: :warning, icon: :alert },
     refused: { label: "Refused", look: :soft, tone: :warning, icon: :alert },
     still_used: { label: "Still used", look: :soft, tone: :warning, icon: :clock },
+    no_admin: { label: "No admin", look: :soft, tone: :warning, icon: :alert },
     locked_out: { label: "Cannot sign in", look: :soft, tone: :warning, icon: :alert },
 
     delivered: { label: "Delivered", look: :calm, tone: :success, icon: :check_circle },
