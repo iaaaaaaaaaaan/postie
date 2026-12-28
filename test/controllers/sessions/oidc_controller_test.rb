@@ -66,16 +66,25 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to wire_path
   end
 
-  test "with SCIM on, sign-in refuses whom the identity provider has not told postie of" do
-    Rails.configuration.x.scim.with(token: "a-scim-token") do
-      assert_no_difference -> { User.count } do
-        sign_in_with_sso subject: "luis", email: "luis@example.com"
-      end
-      assert_refused
+  test "with SCIM on, sign-in refuses whom the identity provider has not told postie of, also with an account of before" do
+    users(:no_password).update!(oidc_issuer: "https://idp.example.com", oidc_subject: "jun")
+    people = { "luis" => "luis@example.com", "jun" => "no-password@example.com", "two" => "two@example.com" }
 
-      Current.set(actor: "SCIM") { User.new.provision(email_address: "luis@example.com") }
-      sign_in_with_sso subject: "luis", email: "luis@example.com"
-      assert_redirected_to root_path
+    with_scim do
+      people.each do |subject, email|
+        assert_no_difference -> { User.count } do
+          sign_in_with_sso(subject:, email:)
+        end
+        assert_refused
+      end
+
+      users(:no_password).provision
+      User.new.provision(email_address: "luis@example.com")
+      people.first(2).each do |subject, email|
+        sign_in_with_sso(subject:, email:)
+        assert_redirected_to root_path
+        delete session_path
+      end
     end
   end
 

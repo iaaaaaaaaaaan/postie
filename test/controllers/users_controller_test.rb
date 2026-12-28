@@ -76,7 +76,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       "Remove: one@example.com (deactivated@example.com)",
       "Reactivate one@example.com (deactivated@example.com)"
     ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
-    assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", user_deactivation_path(users(:two))
+    assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", owner_user_deactivation_path(users(:two))
   end
 
   test "somebody who is no admin sees no button, and postie refuses each press" do
@@ -181,17 +181,41 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/waiting/i, response.body)
   end
 
-  test "with SCIM on, an admin adds only whom the identity provider has told postie of" do
-    Rails.configuration.x.scim.with(token: "a-scim-token") do
-      assert_no_difference -> { User.count } do
-        post users_path, params: { user: { email_address: "new@example.com" } }
-      end
-      assert_select ".field-error", "Email address has not come from your identity provider yet"
+  test "with one project, the owner deactivates somebody who waits, and an admin does not" do
+    luis = User.create!(email_address: "luis@example.com")
+    luis.sessions.create!(signed_in_with: :sso)
+    make_admin users(:two)
 
-      Current.set(actor: "SCIM") { User.new.provision(email_address: "new@example.com") }
-      post users_path, params: { user: { email_address: "new@example.com" } }
-      assert_equal [ projects(:main) ], User.find_by!(email_address: "new@example.com").projects
+    sign_in_as users(:two)
+    get users_path
+    assert_equal [ "luis@example.com", nil, [] ], listed_users.first
+
+    sign_in_as users(:one)
+    get users_path
+    assert_equal [ "luis@example.com", nil, [ "Deactivate" ] ], listed_users.first
+    post css_select(".list-item form").find { |one| one.text.strip == "Deactivate" }["action"]
+    assert_empty User.waiting
+  end
+
+  test "with SCIM on, the owner reads what the identity provider did, and reactivates only whom they deactivated" do
+    with_scim do
+      users(:two).provision(active: false)
+      users(:deactivated).provision
+
+      get users_path
+
+      assert_equal [
+        [ "deactivated@example.com", "Deactivated", [ "Remove", "Reactivate" ] ],
+        [ "no-password@example.com", "Cannot sign in", [ "Make admin", "Remove", "Deactivate" ] ],
+        [ "one@example.com", "Owner", [] ],
+        [ "two@example.com", "Deactivated", [ "Remove" ] ]
+      ], listed_users
+      assert_equal [ "Your identity provider deactivated them, and only it can reactivate them." ],
+        css_select(".list-body").map(&:text)
     end
+
+    get users_path
+    assert_equal [ "two@example.com", nil, [ "Make admin", "Remove", "Deactivate" ] ], listed_users.last, "without SCIM"
   end
 
   test "a user that another issuer linked cannot sign in under SSO, also with a password from before" do

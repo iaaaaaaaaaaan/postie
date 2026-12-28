@@ -78,6 +78,20 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 0 ], people.map { |user| user.sessions.count }
   end
 
+  test "with SCIM on, a session waits until the identity provider tells of the person, but not that of the owner" do
+    with_scim do
+      { users(:one) => :success, users(:two) => :redirect }.each do |user, outcome|
+        sign_in_as user
+        get users_path
+        assert_response outcome
+      end
+
+      users(:two).provision
+      get users_path
+      assert_response :success
+    end
+  end
+
   test "reactivation does not bring back a session" do
     sign_in_as users(:two)
     Current.set(session: nil) do

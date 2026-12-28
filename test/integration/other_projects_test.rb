@@ -16,7 +16,7 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
   OF_NO_PROJECT = %w[
     / /account /cable /up /ready /*path
     /projects /projects/new /projects/:id /projects/:id/edit
-    /memberships /memberships/:id /changes /changes/:change_id/undo
+    /memberships /memberships/:id /changes /changes/:change_id/undo /users/:user_id/deactivation
     /session /session/new /auth/oidc/callback /auth/oidc/initiate /auth/failure
     /passwords /passwords/new /passwords/:token /passwords/:token/edit /passwords/*token
     /hooks/*token
@@ -28,15 +28,11 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
   # Those of them that nobody opens without a session.
   OF_SOMEBODY = %w[
     / /account /*path /projects /projects/new /projects/:id /projects/:id/edit
-    /memberships /memberships/:id /changes /changes/:change_id/undo
+    /memberships /memberships/:id /changes /changes/:change_id/undo /users/:user_id/deactivation
   ]
 
-  # Nobody changes their own place, and only the owner deactivates somebody.
-  NOT_FOR_ME = %w[
-    /projects/:project_id/users/:id
-    /projects/:project_id/users/:user_id/admin
-    /projects/:project_id/users/:user_id/deactivation
-  ]
+  # Nobody changes their own place.
+  NOT_FOR_ME = %w[ /projects/:project_id/users/:id /projects/:project_id/users/:user_id/admin ]
 
   # They have no row. postie looks for them in the draft of the connection.
   PARTS_OF_A_DRAFT = { "steps" => "s1", "cases" => "c1", "rules" => "c1-0" }
@@ -135,6 +131,22 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     [ *addresses, *addresses_of(OF_SOMEBODY) ].each do |verb, path|
       status = verb == "get" ? 200 : 403
       assert_equal "#{status}#{waiting}", answer(verb, filled(path, MINE)), "#{verb} #{path}"
+    end
+  end
+
+  test "whoever is no admin changes no user, no place in a project, and no project" do
+    other = User.create!(email_address: "colleague@example.com", projects: [ Project.find(MINE) ])
+    ids = { "users" => other.id, "memberships" => other.memberships.sole.id }
+    params = { **FORM, ids: [ 0 ], project: { name: "new project" }, project_id: THEIRS }
+    Membership.where(user_id: MINE, project_id: MINE).update_all(admin: false)
+    was = people_and_projects
+
+    [ *addresses, *addresses_of(OF_SOMEBODY) ].reject { |verb, _| verb == "get" }.each do |verb, path|
+      ActiveRecord::Base.transaction(requires_new: true) do
+        without_sso { process verb, filled(path, MINE, ids), params:, headers: ACCEPT }
+        assert_equal was, people_and_projects, "#{verb} #{path}"
+        raise ActiveRecord::Rollback
+      end
     end
   end
 
@@ -265,6 +277,10 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     def params_with(id, names)
       ids = names.to_h { |name| [ name.to_sym, name.end_with?("ids") ? [ id ] : id ] }
       { **ids, draft: ids }
+    end
+
+    def people_and_projects
+      [ User, Membership, Project ].map { |kind| kind.order(:id).map(&:attributes) }
     end
 
     # Each row that is of their project or that names something of it.

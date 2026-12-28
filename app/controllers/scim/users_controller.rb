@@ -26,10 +26,19 @@ class Scim::UsersController < Scim::BaseController
     render_scim resource(User.people.find(request.path_parameters[:id]))
   end
 
+  # For an account of before, the answer has to be a conflict, and the provider looks for the account then. What it said of
+  # the person counts all the same. It would say it again with its next sync only, which can be hours away.
   def create
-    user = User.new
-    user.provision(**user_attributes)
-    render_scim resource(user), status: :created, location: scim_user_url(user)
+    attributes = user_attributes
+    user = User.people.find_or_initialize_by(attributes.slice(:email_address))
+    is_new = user.new_record?
+    user.provision(active: true, **attributes)
+
+    if is_new
+      render_scim resource(user), status: :created, location: scim_user_url(user)
+    else
+      render_taken
+    end
   end
 
   def update
@@ -43,7 +52,7 @@ class Scim::UsersController < Scim::BaseController
   end
 
   def destroy
-    User.transaction { User.people.lock.find(request.path_parameters[:id]).deactivate }
+    User.transaction { User.people.lock.find(request.path_parameters[:id]).provision(active: false) }
     head :no_content
   end
 
@@ -109,7 +118,7 @@ class Scim::UsersController < Scim::BaseController
         schemas: [ USER_SCHEMA ],
         id: user.id.to_s,
         userName: user.email_address,
-        active: user.deactivated_at.nil?,
+        active: user.active_at_provider?,
         emails: [ { value: user.email_address, primary: true, type: "work" } ],
         meta: { resourceType: "User", created: user.created_at, lastModified: user.updated_at, location: scim_user_url(user) }
       }

@@ -7,7 +7,7 @@ class User < ApplicationRecord
   has_many :memberships
   has_many :projects, through: :memberships
 
-  records_changes undoes: %i[ deactivated_at ], shows: %i[ email_address ], skips: %i[ oidc_issuer owner full_name ]
+  records_changes undoes: %i[ deactivated_at ], shows: %i[ email_address active_at_provider ], skips: %i[ oidc_issuer owner full_name ]
 
   generates_token_for(:password_reset, expires_in: 24.hours) { [ password_salt&.last(10), updated_at ] }
 
@@ -18,13 +18,26 @@ class User < ApplicationRecord
   validates :password, length: { minimum: 12 }, confirmation: true, allow_nil: true
   validate { errors.add(:password, :password_too_long) if password && password.bytesize > MAX_PASSWORD_LENGTH_ALLOWED }
   validate :access_may_change, if: :deactivated_at_changed?
-  validate :known_to_identity_provider, on: :create, unless: :owner?
 
-  after_update -> { sessions.destroy_all }, if: :saved_change_to_deactivated_at?
+  after_update -> { sessions.destroy_all }, unless: :active?
 
-  scope :active, -> { where(deactivated_at: nil) }
   scope :by_name, -> { order(Arel.sql("full_name COLLATE NOCASE NULLS LAST"), :email_address) }
   scope :with_password, -> { where.not(password_digest: nil) }
+
+  # Those who may sign in. With SCIM on, the identity provider has to say so of everyone but the owner.
+  def self.active
+    allowed = where(deactivated_at: nil)
+
+    if scim?
+      allowed.where("users.owner OR users.active_at_provider")
+    else
+      allowed
+    end
+  end
+
+  def self.scim?
+    Rails.configuration.x.scim.token.present?
+  end
 
   # Everyone but the owner, which is outside SSO and SCIM, so the identity provider neither sees it nor changes it.
   scope :people, -> { where(owner: false) }
@@ -38,7 +51,7 @@ class User < ApplicationRecord
   def self.find_or_create_by_oidc(issuer:, subject:, email_address:, email_verified:, full_name: nil)
     transaction do
       user = if linked = people.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
-        linked unless linked.deactivated_at?
+        linked if linked.active?
       elsif email_verified.to_s != "false"
         # postie takes the address from its one issuer, unless the issuer says that it has not verified it. Some identity
         # providers send no email_verified, and some send it as a string.
@@ -52,7 +65,8 @@ class User < ApplicationRecord
 
   # Nobody, when the address is taken. Whoever has it may not come in, or came as somebody else.
   def self.newcomer(email_address)
-    new(email_address:).then { |user| user if user.valid? }
+    user = new(email_address:)
+    user if user.active? && user.valid?
   end
   private_class_method :newcomer
 
@@ -73,13 +87,26 @@ class User < ApplicationRecord
   # How the user signs in: with :sso, with their :password, by a :password_link that sets one, or nil when no way is open.
   # Under SSO, postie refuses a password and sends no link, and SSO does not find a user that another issuer linked.
   def sign_in_way
-    return if deactivated_at?
+    return unless active?
 
     if under_sso?
       :sso if oidc_issuer.in?([ nil, Rails.configuration.x.oidc.issuer ])
     else
       password_digest? ? :password : :password_link
     end
+  end
+
+  def active?
+    deactivated_at.nil? && (active_at_provider? || !under_scim?)
+  end
+
+  def deactivated?
+    deactivated_at? || deactivated_by_provider?
+  end
+
+  # The owner cannot take that back, as the provider cannot take back what the owner did.
+  def deactivated_by_provider?
+    under_scim? && active_at_provider == false
   end
 
   def deactivate
@@ -93,12 +120,9 @@ class User < ApplicationRecord
   end
 
   # As the identity provider asks through SCIM: this address, and whether the person may sign in. A new user is saved.
-  # Whoever was deactivated comes back through the owner alone.
-  def provision(email_address: self.email_address, active: true)
-    transaction do
-      update!(email_address:)
-      deactivate unless active
-    end
+  # Whoever it tells of may, until it says that they may not.
+  def provision(email_address: self.email_address, active: active_at_provider != false)
+    update!(email_address:, active_at_provider: active)
   end
 
   # What postie calls the user: the full name with the email address after it, or the address alone when there is no
@@ -115,16 +139,13 @@ class User < ApplicationRecord
   end
 
   private
+    def under_scim?
+      !owner? && User.scim?
+    end
+
     # Without what nobody sees, such as a space of no width.
     def as_read(name)
       name.to_s.unicode_normalize(:nfkc).gsub(/[[:space:]\p{Cf}]/, "").downcase
-    end
-
-    # With SCIM on, it says who there is, since it also says who left.
-    def known_to_identity_provider
-      if Rails.configuration.x.scim.token.present? && Current.actor != "SCIM"
-        errors.add :email_address, "has not come from your identity provider yet"
-      end
     end
 
     def access_may_change
