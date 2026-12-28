@@ -45,12 +45,12 @@ class Wire::HealthTest < ActiveSupport::TestCase
 
     eng.pause
     assert_equal :paused, healths.sole.state
-    assert_empty Wire::Trouble.all
+    assert_empty Wire::Trouble.all(projects(:main))
     assert_empty Delivery.in_trouble
   end
 
   private
     def healths
-      Wire::Health.all(Wire::Trouble.all)
+      Wire::Health.all(projects(:main), Wire::Trouble.all(projects(:main)))
     end
 end

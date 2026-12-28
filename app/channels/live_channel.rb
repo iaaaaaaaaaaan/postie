@@ -1,4 +1,7 @@
 # Refreshes an open page once a second at most, however much changes, and every 10 seconds for the times on it.
+#
+# A page has the signed name of its project, or of its event. Whoever read it once keeps that name, so the signals go by
+# another one, which no page has. They come only through here, where somebody has to be in the project.
 class LiveChannel < ActionCable::Channel::Base
   extend Turbo::Streams::StreamName
   include Turbo::Streams::StreamName::ClassMethods
@@ -9,9 +12,10 @@ class LiveChannel < ActionCable::Channel::Base
   def subscribed
     # What changed before this page listened, at first or after a sleep, reached nobody.
     @changed = true
+    @thing = GlobalID.parse(verified_stream_name_from_params)
 
-    if name = verified_stream_name_from_params
-      stream_from(name) { @changed = true }
+    if in_project?
+      stream_for(@thing) { @changed = true }
     else
       reject
     end
@@ -22,8 +26,22 @@ class LiveChannel < ActionCable::Channel::Base
       refresh if @changed
     end
 
+    # The last signal leads somebody who is not in the project any more to a page that says so.
     def refresh
       @changed = false
       transmit ApplicationController.helpers.turbo_stream_refresh_tag(method: :morph, scroll: :preserve)
+      unsubscribe_from_channel unless in_project?
+    end
+
+    def in_project?
+      @thing.present? && User.active.joins(:projects).exists?(id: current_user.id, projects: { id: project_id })
+    end
+
+    def project_id
+      if @thing.model_class == Event
+        Source.where(id: Event.where(id: @thing.model_id).select(:source_id)).pick(:project_id)
+      else
+        @thing.model_id
+      end
     end
 end

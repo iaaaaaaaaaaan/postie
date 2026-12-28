@@ -8,8 +8,8 @@ module Event::Wired
   RAW_SHOWN = 10_000 # characters
 
   included do
-    after_create_commit -> { OpenPages.refresh(:wire) }
-    after_update_commit -> { OpenPages.refresh(:wire, self) }
+    after_create_commit -> { OpenPages.refresh { project } }
+    after_update_commit -> { OpenPages.refresh { [ project, self ] } }
 
     scope :described, -> { without_body("CASE WHEN octet_length(events.body) <= #{DESCRIBED} THEN events.body END AS described_body") }
     scope :shown, -> do

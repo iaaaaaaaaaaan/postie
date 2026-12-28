@@ -9,7 +9,7 @@ class Wire::RefusalTest < ActiveSupport::TestCase
     @github.refused_requests.newest_first.second.update!(passes: true)
 
     assert_equal [ [ @github.refused_requests.maximum(:id), 3, 1 ], [ @shop.refused_requests.sole.id, 1, 0 ] ],
-      Wire::Refusal.all.map { [ it.newest.id, it.count, it.passing ] }
+      Wire::Refusal.all(projects(:main)).map { [ it.newest.id, it.count, it.passing ] }
     assert_equal [ @shop.refused_requests.sole, 1 ], Wire::Refusal.of(@shop).then { [ it.newest, it.count ] }
   end
 
@@ -17,7 +17,7 @@ class Wire::RefusalTest < ActiveSupport::TestCase
     stub_const(RefusedRequest, :KEPT, 2) do
       helpers = ApplicationController.helpers
 
-      assert_equal [ 1, "2+", "2+" ], Array.new(3) { refuse(@github) && helpers.refused_count(Wire::Refusal.all.sole) }
+      assert_equal [ 1, "2+", "2+" ], Array.new(3) { refuse(@github) && helpers.refused_count(Wire::Refusal.all(projects(:main)).sole) }
     end
   end
 

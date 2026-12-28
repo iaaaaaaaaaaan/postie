@@ -4,8 +4,9 @@ class RefusedRequest < ApplicationRecord
   SMALL = Webhook::MAX_BODY_SIZE / KEPT
 
   belongs_to :source
+  delegate :project, to: :source, allow_nil: true
 
-  after_create_commit -> { OpenPages.refresh(:wire) }
+  after_create_commit -> { OpenPages.refresh { project } }
 
   scope :passing, -> { where(passes: true) }
   scope :unsigned, -> { where(status: 401) }

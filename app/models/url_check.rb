@@ -9,12 +9,13 @@ class UrlCheck < ApplicationRecord
   class Unconfirmed < StandardError; end
 
   belongs_to :source
+  delegate :project, to: :source, allow_nil: true
 
   # It has a token. postie visits it once, to say that the source wants what the sender has.
   encrypts :confirm_url
 
   after_create_commit :confirm_later, if: :confirm_url
-  after_save_commit -> { OpenPages.refresh(:wire) }
+  after_save_commit -> { OpenPages.refresh { project } }
 
   scope :newest_first, -> { order(id: :desc) }
   scope :confirming, -> { where.not(confirm_url: nil) }

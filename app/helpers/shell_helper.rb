@@ -14,21 +14,24 @@ module ShellHelper
 
   # Read together with the problems, or a delivery that fails while a page is made would be in one part of it alone.
   def troubles
-    @troubles ||= Wire::Trouble.all.tap { problems }
+    @troubles ||= Wire::Trouble.all(Current.project).tap { problems }
   end
 
   def problems
-    @problems ||= Wire::Problem.all
+    @problems ||= Wire::Problem.all(Current.project)
   end
 
   def lost_fields
-    @lost_fields ||= Wire::LostFields.all
+    @lost_fields ||= Wire::LostFields.all(Current.project)
   end
 
   # What needs a person, a row each on the wire. The wire asks first, with what else it shows there, and then the navigation
   # counts these same ones.
   def needs(healths: nil, **others)
-    @needs ||= Wire::Needs.new(problems:, healths: healths || Wire::Health.needy(troubles), lost_fields:, **others)
+    @needs ||= begin
+      healths ||= Wire::Health.needy(Current.project, troubles)
+      Wire::Needs.new(problems:, healths:, lost_fields:, **others)
+    end
   end
 
   ALARMS = {

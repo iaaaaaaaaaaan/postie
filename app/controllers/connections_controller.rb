@@ -79,5 +79,7 @@ class ConnectionsController < ApplicationController
     end
 
     # The wire goes on with a first run once there is a connection.
-    def first_run? = FirstRun.new.step.in?(%i[ event message ])
+    def first_run?
+      FirstRun.new(Current.project).step.in?(%i[ event message ])
+    end
 end

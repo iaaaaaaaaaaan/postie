@@ -50,11 +50,11 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   test "the page of an event hears of the wire until the event is settled" do
     event = create_event "{}"
-    assert_hears_of :wire, event
+    assert_hears_of projects(:main), event
 
     connection = Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))
     delivery = event.deliveries.create!(connection:)
-    assert_hears_of :wire, event
+    assert_hears_of projects(:main), event
 
     delivery.update!(status: :delivered)
     assert_hears_of event, event

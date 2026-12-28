@@ -63,7 +63,7 @@ module Source::Intake
   def recheck_large_refused_requests
     refused_requests.unsigned.large.find_each(batch_size: 1) { |request| recheck_with_latest_secret request }
 
-    OpenPages.refresh :wire
+    OpenPages.refresh { project }
   end
 
   private

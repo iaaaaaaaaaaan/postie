@@ -1,6 +1,6 @@
 class Causes::DismissalsController < ApplicationController
   def create
-    cause = Cause.find(params[:cause_id])
+    cause = Current.project.causes.find(params[:cause_id])
     count = cause.dismiss(by: Current.user, failed_until: Time.zone.iso8601(params.expect(:failed_until)))
 
     deliveries = helpers.pluralize(helpers.number_with_delimiter(count), "delivery")

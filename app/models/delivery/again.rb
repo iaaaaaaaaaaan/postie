@@ -108,11 +108,12 @@ module Delivery::Again
       # The page of each event hears of it too, as of a change to one delivery.
       def change(deliveries, **changes)
         transaction do
-          changing = deliveries.unclaimed.lock.pluck(:id, :event_id).to_h
-          events = changing.values.uniq.map { |id| Event.new(id:) }
-          count = unscoped { where(id: changing.keys).update_all(updated_at: Time.current, **changes) }
+          ids, event_ids, connection_ids = deliveries.unclaimed.lock.pluck(:id, :event_id, :connection_id).transpose
+          projects = Project.where(id: Connection.where(id: connection_ids).select(:project_id)).to_a
+          events = event_ids.to_a.uniq.map { |id| Event.new(id:) }
+          count = unscoped { where(id: ids).update_all(updated_at: Time.current, **changes) }
 
-          ActiveRecord.after_all_transactions_commit { OpenPages.refresh(:wire, *events) } if count.positive?
+          ActiveRecord.after_all_transactions_commit { OpenPages.refresh { [ *projects, *events ] } } if count.positive?
           count
         end
       end

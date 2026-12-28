@@ -12,17 +12,17 @@ class WireTest < ActiveSupport::TestCase
   test "lines are the newest events first, of one source or of all" do
     older, newer = receive_event(@github), receive_event(@shop)
 
-    assert_equal [ newer, older ], Wire.new.lines
-    assert_equal [ older ], Wire.new(source: @github).lines
+    assert_equal [ newer, older ], Wire.new(projects(:main)).lines
+    assert_equal [ older ], Wire.new(projects(:main), source: @github).lines
   end
 
   test "a range leaves the events of that time" do
     recent = receive_event(@github, at: 59.minutes.ago)
     older = receive_event(@github, at: 61.minutes.ago)
 
-    assert_equal [ recent ], Wire.new(range: "hour").lines
-    assert_equal [ older, recent ], Wire.new(range: "day").lines
-    assert_equal [ older, recent ], Wire.new(range: "century").lines
+    assert_equal [ recent ], Wire.new(projects(:main), range: "hour").lines
+    assert_equal [ older, recent ], Wire.new(projects(:main), range: "day").lines
+    assert_equal [ older, recent ], Wire.new(projects(:main), range: "century").lines
   end
 
   test "attention leaves the events with a failed delivery, or with one that is tried again" do
@@ -33,7 +33,7 @@ class WireTest < ActiveSupport::TestCase
     receive_event(@github, { eng => :queued })
     receive_event(@github)
 
-    assert_equal [ retrying, failed ], Wire.new(attention: "1").lines
+    assert_equal [ retrying, failed ], Wire.new(projects(:main), attention: "1").lines
   end
 
   test "find looks in the body, in the name of the event, in what happened and in the name of the source" do
@@ -41,7 +41,7 @@ class WireTest < ActiveSupport::TestCase
     order = receive_event(@shop, body: '{"total":100}')
 
     { "refs/HEADS" => [ push ], "push" => [ push ], "Mina pushed" => [ push ], "SHOP" => [ order ], "100" => [ order, push ], "100%_m" => [ push ], "%" => [ push ], "nothing" => [], "  " => [ order, push ] }.each do |find, events|
-      assert_equal events, Wire.new(find:).lines, find
+      assert_equal events, Wire.new(projects(:main), find:).lines, find
     end
   end
 
@@ -52,9 +52,9 @@ class WireTest < ActiveSupport::TestCase
     events = ways.map { |body| receive_event(@github, body:) }
 
     [ "renée", "RENÉE SAID", 'said "hi" at', "https://shop.example/x?a", "1&b", "2 😀" ].each do |find|
-      assert_equal events.reverse, Wire.new(find:).lines, find
+      assert_equal events.reverse, Wire.new(projects(:main), find:).lines, find
     end
-    assert_empty Wire.new(find: "shop.*x").lines
+    assert_empty Wire.new(projects(:main), find: "shop.*x").lines
   end
 
   test "find takes a Turkish İ for an i, and any space for a space" do
@@ -63,31 +63,31 @@ class WireTest < ActiveSupport::TestCase
     events = ways.map { |body| receive_event(@github, body:) }
 
     [ "istanbul", "İSTANBUL", "山田 太郎", "10 000 €" ].each do |find|
-      assert_equal events.reverse, Wire.new(find:).lines, find
+      assert_equal events.reverse, Wire.new(projects(:main), find:).lines, find
     end
   end
 
   test "find ignores the case of every script, in the body, in the names and in what happened" do
     event = receive_event(@github, body: '{"note":"ÉTÉ 決済"}', name: "ОПЛАТА", what: "ÀLEX pushed")
 
-    [ "été 決", "оплата", "àlex" ].each { |find| assert_equal [ event ], Wire.new(find:).lines, find }
+    [ "été 決", "оплата", "àlex" ].each { |find| assert_equal [ event ], Wire.new(projects(:main), find:).lines, find }
   end
 
   test "find leaves a body that is too large" do
     receive_event(@github, body: { note: "needle", rest: "a" * 64.kilobytes }.to_json)
 
-    assert_empty Wire.new(find: "needle").lines
+    assert_empty Wire.new(projects(:main), find: "needle").lines
   end
 
   test "find looks at the newest events, and then leads to older ones" do
     stub_const(Wire, :SEARCHED, 3) do
       needle, second, * = Array.new(4) { |index| receive_event(@github, body: index.zero? ? '"needle"' : "1") }
-      wire = Wire.new(find: "needle")
+      wire = Wire.new(projects(:main), find: "needle")
 
       assert_empty wire.lines
       assert_equal({ find: "needle", before: second.id }, wire.older)
 
-      older = Wire.new(**wire.older)
+      older = Wire.new(projects(:main), **wire.older)
       assert_equal [ needle ], older.lines
       assert_nil older.older
     end
@@ -95,8 +95,8 @@ class WireTest < ActiveSupport::TestCase
 
   test "older events come 50 at a time, and from 200 on a page of their own" do
     Event.insert_all!(Array.new(260) { { source_id: @github.id, headers: {}, body: "1" } })
-    wires = [ Wire.new(source: @github) ]
-    5.times { wires << Wire.new(source: @github, **wires.last.older.except(:source_id)) }
+    wires = [ Wire.new(projects(:main), source: @github) ]
+    5.times { wires << Wire.new(projects(:main), source: @github, **wires.last.older.except(:source_id)) }
     ids = @github.events.order(id: :desc).ids
 
     assert_equal [ 50, 100, 150, 200, 50, 60 ], wires.map { it.lines.size }
@@ -107,13 +107,13 @@ class WireTest < ActiveSupport::TestCase
   end
 
   test "a page has at least 50 events and at most 200, whatever the address says" do
-    assert_equal [ 50, 50, 50, 120, 200 ], [ nil, "0", "x", "120", "9" * 30 ].map { Wire.new(limit: it).limit }
-    assert_nil Wire.new(before: "x").before
+    assert_equal [ 50, 50, 50, 120, 200 ], [ nil, "0", "x", "120", "9" * 30 ].map { Wire.new(projects(:main), limit: it).limit }
+    assert_nil Wire.new(projects(:main), before: "x").before
   end
 
   test "a line comes without its body when this is large, and never with the whole of it" do
     receive_event(@github, body: { type: "big", rest: "a" * 64.kilobytes }.to_json)
-    line = Wire.new.lines.sole
+    line = Wire.new(projects(:main)).lines.sole
 
     assert_equal [ "event", nil ], [ line.summary.title, line.described_body ]
     [ line, Event.shown.first ].product(%i[ body raw_body ]).each { |event, whole| assert_not event.has_attribute?(whole), whole }
@@ -124,7 +124,7 @@ class WireTest < ActiveSupport::TestCase
     3.times { receive_event(@github) }
 
     stub_const(Wire, :COUNTED, 1) do
-      assert_equal [ [ "github", 2, 0 ], [ "shop", 0, 1 ] ], Wire.sources.map { [ it.name, it.events_count, it.connections_count ] }
+      assert_equal [ [ "github", 2, 0 ], [ "shop", 0, 1 ] ], Wire.sources(projects(:main)).map { [ it.name, it.events_count, it.connections_count ] }
     end
   end
 

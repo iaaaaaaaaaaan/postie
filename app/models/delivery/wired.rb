@@ -28,7 +28,7 @@ module Delivery::Wired
     scope :in_trouble, -> { failed.or(retrying) }
 
     # Only the ID of the event says which page this is. The event itself can be large.
-    after_update_commit -> { OpenPages.refresh(:wire, Event.new(id: event_id)) }
+    after_update_commit -> { OpenPages.refresh { [ project, Event.new(id: event_id) ] } }
   end
 
   def state

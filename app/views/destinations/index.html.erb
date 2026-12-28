@@ -3,7 +3,7 @@
 
 <%= render "ui/page_header", title: "Destinations", actions: list_actions("destination") if @destinations.any? %>
 
-<%= live_page :wire do %>
+<%= live_page Current.project do %>
   <% if @destinations.any? %>
     <%= render "ui/panel" do %>
       <ul class="list">

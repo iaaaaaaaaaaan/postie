@@ -19,7 +19,8 @@ class FirstRun
 
   # Reads the step together with all that its scene speaks of. What is deleted meanwhile takes along what belongs to it, and then
   # another step can be true, so all is read again. Not from the query cache of the request, which would say the same each time.
-  def initialize
+  def initialize(project)
+    @project = project
     ActiveRecord::Base.uncached { @step = read until step }
   end
 
@@ -35,7 +36,8 @@ class FirstRun
   private
     # The step, or nil when something that it is about went meanwhile.
     def read
-      return :over if Delivery.delivered.exists?(delivered_at: ...NEWS.ago) || sources.exists?(created_at: ...Event::KEPT_FOR.ago)
+      return :over if @project.deliveries.delivered.exists?(delivered_at: ...NEWS.ago)
+      return :over if sources.exists?(created_at: ...Event::KEPT_FOR.ago)
 
       own = deliveries.order(:id)
       find_ends deliveries.delivered.order(:delivered_at, :id).first || own.where.not(status: :skipped).last
@@ -73,7 +75,13 @@ class FirstRun
       Delivery.where(connection: connections).includes(:last_attempt, :destination, connection: %i[ source destination ])
     end
 
-    def sources = Source.staying
-    def connections = Connection.staying
+    def sources
+      @project.sources.staying
+    end
+
+    def connections
+      @project.connections.staying
+    end
+
     def events = Event.described.includes(:source).where(source: sources).newest_first
 end

@@ -4,6 +4,7 @@ class Event < ApplicationRecord
   KEPT_FOR = Rails.configuration.x.event_retention
 
   belongs_to :source
+  delegate :project, to: :source, allow_nil: true
   belongs_to :pasted_by, class_name: "User", optional: true
   has_many :deliveries
 

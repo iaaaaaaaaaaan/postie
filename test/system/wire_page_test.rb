@@ -76,13 +76,13 @@ class WirePageTest < ApplicationSystemTestCase
 
     signals = Thread.new do
       loop do
-        OpenPages.refresh(:wire)
+        OpenPages.refresh { projects(:main) }
         sleep 0.05
       end
     end
     arrives "in between"
   ensure
-    signals&.kill
+    signals&.kill&.join # which raises what stopped it before
   end
 
   test "what a person chose goes through when the page is about to refresh" do

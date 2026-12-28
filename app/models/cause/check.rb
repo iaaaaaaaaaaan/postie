@@ -20,7 +20,7 @@ class Cause::Check < ApplicationRecord
     running.where(delivery_id: nil, cause: causes).order(:id)
   }
 
-  after_commit -> { OpenPages.refresh(:wire) }
+  after_commit -> { OpenPages.refresh { cause.project } }
 
   class << self
     # Nil when one runs already, whoever asked for it.

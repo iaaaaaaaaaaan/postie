@@ -1,6 +1,6 @@
 class Events::ReleasesController < ApplicationController
   def create
-    event = Event.find(params[:event_id])
+    event = Current.project.events.find(params[:event_id])
     sent = event.release
 
     if sent.positive?

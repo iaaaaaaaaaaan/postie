@@ -1,6 +1,7 @@
 module DeliveryTestHelper
   def connect(source, name = "deploys")
-    Connection.create!(source:, destination: Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a"), transform: sending("Hello"))
+    destination = Destination::Slack.create!(project: source.project, name:, webhook_url: "http://127.0.0.1:9/a")
+    Connection.create!(source:, destination:, transform: sending("Hello"))
   end
 
   # An event with what became of it on each connection, such as { connection => :failed }. A try that is not over is :retrying.

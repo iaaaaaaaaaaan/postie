@@ -6,6 +6,7 @@ class Delivery < ApplicationRecord
   belongs_to :connection
   belongs_to :destination, optional: true # of its last try, or the one that it was made for
   has_many :attempts, -> { order(:id) }, inverse_of: :delivery
+  delegate :project, to: :connection, allow_nil: true
 
   # One that failed waits for a person, who sends it again or dismisses it: nobody needs it any more.
   enum :status, %w[ pending delivered skipped failed dismissed ].index_by(&:itself)

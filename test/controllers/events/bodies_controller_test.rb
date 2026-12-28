@@ -16,6 +16,7 @@ class Events::BodiesControllerTest < ActionDispatch::IntegrationTest
 
     stub_const(ApplicationRecord, :PIECE, 2) do
       Event.cache do
+        Event.lease_connection.clear_query_cache
         pieces = event.in_pieces(:body).to_a
 
         assert_equal [ '{"', 'a"', ':"', "éé", "  ", "éé", '!"', "}" ], pieces

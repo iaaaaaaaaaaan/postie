@@ -4,7 +4,7 @@
 <% waits = @source.waits_for_first_webhook? %>
 <%= render "sources/header", source: @source, last_event: @events.first %>
 
-<%= live_page :wire, class: "stack source" do %>
+<%= live_page Current.project, class: "stack source" do %>
   <%= render "sources/address", source: @source, waits:, url_checks: @url_checks, next_step: %>
   <% settings = render("sources/settings", source: @source, refusal: @refusal, next_step:) %>
   <% urgent = next_step.in?(%i[ let_in change_kind copy_secret ]) || (waits && @source.secret_waits?) %>

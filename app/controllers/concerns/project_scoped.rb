@@ -14,7 +14,7 @@ module ProjectScoped
 
   private
     def set_project
-      if params.key?(:project_id)
+      if request.path_parameters.key?(:project_id)
         Current.project = project_in_address
       else
         Current.project = Current.user.projects.first
@@ -22,7 +22,7 @@ module ProjectScoped
     end
 
     def project_in_address
-      project = Current.user.projects.find_by(id: params[:project_id])
+      project = Current.user.projects.find_by(id: request.path_parameters[:project_id])
       project || raise(ActionController::RoutingError, "No project has this address.")
     end
 end

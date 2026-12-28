@@ -5,7 +5,7 @@
 <%# A deletion can put the first run back before the wire had events. The wire says nothing of it then. %>
 <% guided = !waiting && !@wire.choosing? && first_run.step.in?(%i[ place message done ]) %>
 <% unless waiting || @wire.choosing? %>
-  <% healths = Wire::Health.all(troubles) %>
+  <% healths = Wire::Health.all(Current.project, troubles) %>
   <% in_need = wire_needs(@wire, healths) %>
 <% end %>
 <%# Without an event there is nothing to filter, and without a connection or a need the page has nothing else to say. %>
@@ -21,7 +21,7 @@
   <% elsif waiting %>
     <% source = @sources.find { it == @wire.source } || @sources.max_by(&:id) %>
     <%= render "wire/first_event", source: %>
-    <%= render "wire/needs", needs: needs(refusals: Wire::Refusal.all) %>
+    <%= render "wire/needs", needs: needs(refusals: Wire::Refusal.all(Current.project)) %>
   <% else %>
     <%# The guide speaks for its message, so the count in the navigation leads to it when nothing else failed. %>
     <%= render "wire/needs_place" if guided && in_need.rows.none? && alarm %>

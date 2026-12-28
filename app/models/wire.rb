@@ -6,14 +6,17 @@ class Wire
   COUNTED = 1_000
   RANGES = { "hour" => 1.hour, "6_hours" => 6.hours, "day" => 1.day, "week" => 7.days }
 
-  attr_reader :source, :find, :range, :cause, :limit, :before
+  attr_reader :project, :source, :find, :range, :cause, :limit, :before
 
-  def self.sources
+  def self.sources(project)
     counted = Event.where("events.source_id = sources.id").limit(COUNTED + 1).select("1")
     connections = Connection.staying.where("connections.source_id = sources.id").select("count(*)")
 
-    Source.staying.by_name.select("sources.*", "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
-      "(#{connections.to_sql}) AS connections_count")
+    project.sources.staying.by_name.select(
+      "sources.*",
+      "(SELECT count(*) FROM (#{counted.to_sql}) AS counted) AS events_count",
+      "(#{connections.to_sql}) AS connections_count"
+    )
   end
 
   # The newest events of one source, as the wire has them.
@@ -28,7 +31,19 @@ class Wire
     events.described.includes(source: :staying_connections, deliveries:).select(&:source)
   end
 
-  def initialize(source: nil, cause: nil, find: nil, range: nil, attention: nil, choose: nil, before: nil, limit: nil, newest: nil)
+  def initialize(
+    project,
+    source: nil,
+    cause: nil,
+    find: nil,
+    range: nil,
+    attention: nil,
+    choose: nil,
+    before: nil,
+    limit: nil,
+    newest: nil
+  )
+    @project = project
     @source = source
     @cause = cause
     @find = find.to_s.squish.presence
@@ -89,7 +104,7 @@ class Wire
 
     # While SQLite reads, no other request goes on. So each filter finds its events in an index first.
     def matching
-      events = source ? source.events : Event.all
+      events = source ? source.events : project.events
       events = events.where(id: Event.where(created_at: RANGES.fetch(range).ago..).select(:id)) if range
       events = events.where(id: ...before) if before
       events = events.where(id: ..@newest) if @newest
@@ -106,7 +121,7 @@ class Wire
 
     def ids_with_text
       pattern = Wire::JsonPattern.new(find).to_regexp
-      names = Source.pluck(:id, :name).to_h
+      names = project.sources.pluck(:id, :name).to_h
 
       with_text = searched.described.find_each.select do |event|
         texts = [ names[event.source_id], event.name, event.what, event.described_body ]

@@ -1,11 +1,12 @@
 class WireController < ApplicationController
   def show
-    source = Source.staying.find(params.expect(:source_id)) if params[:source_id].present?
+    project = Current.project
+    source = project.sources.staying.find(params.expect(:source_id)) if params[:source_id].present?
+    cause = project.causes.find_by(id: params[:cause_id]) if params[:cause_id].present?
+    filters = params.permit(:find, :range, :attention, :choose, :before, :limit).to_h.symbolize_keys
 
-    cause = Cause.find_by(id: params[:cause_id]) if params[:cause_id].present?
-
-    @wire = Wire.new(source:, cause:, **params.permit(:find, :range, :attention, :choose, :before, :limit).to_h.symbolize_keys)
-    @first_run = FirstRun.new # read before the sources, which then show what was deleted since
-    @sources = Wire.sources.to_a
+    @wire = Wire.new(project, source:, cause:, **filters)
+    @first_run = FirstRun.new(project) # read before the sources, which then show what was deleted since
+    @sources = Wire.sources(project).to_a
   end
 end

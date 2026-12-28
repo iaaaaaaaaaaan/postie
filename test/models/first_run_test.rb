@@ -55,8 +55,8 @@ class FirstRunTest < ActiveSupport::TestCase
     receive_event(source, { connect(source, "deploys") => :failed })
     Source.create!(name: "Shop")
 
-    assert_predicate FirstRun.new, :over?
-    assert_not_predicate FirstRun.new, :stuck?
+    assert_predicate FirstRun.new(projects(:main)), :over?
+    assert_not_predicate FirstRun.new(projects(:main)), :stuck?
   end
 
   test "a postie with a source that is older than any event is past the first run, whatever is left of its messages" do
@@ -93,7 +93,7 @@ class FirstRunTest < ActiveSupport::TestCase
     late.update!(delivered_at: 1.minute.ago)
     early.update!(delivered_at: 2.minutes.ago)
 
-    assert_equal early, FirstRun.new.delivery
+    assert_equal early, FirstRun.new(projects(:main)).delivery
   end
 
   test "a first message that did not arrive is stuck, and one that waits for its first try is not" do
@@ -103,7 +103,7 @@ class FirstRunTest < ActiveSupport::TestCase
     { queued: false, retrying: true, failed: true }.each do |outcome, stuck|
       event = receive_event(source, { connection => outcome })
 
-      first_run = FirstRun.new
+      first_run = FirstRun.new(projects(:main))
       assert_equal [ :message, stuck, event, connection ], [ first_run.step, first_run.stuck?, first_run.event, first_run.connection ], outcome
     end
   end
@@ -112,26 +112,26 @@ class FirstRunTest < ActiveSupport::TestCase
     source = Source.create!(name: "GitHub", kind: "github")
     ping, run = { "ping" => {}, "workflow_run" => { action: "requested" } }.map { |event, body| source.receive(Webhook.new(headers: { "x-github-event" => event }, body: body.to_json)) }
     connection = connect(source).tap { it.update!(transform: Transform.starter("slack", "github")) }
-    assert_equal [ :message, ping, nil ], FirstRun.new.then { [ it.step, it.event, it.delivery ] }
+    assert_equal [ :message, ping, nil ], FirstRun.new(projects(:main)).then { [ it.step, it.event, it.delivery ] }
 
     skipped = run.deliveries.create!(connection:, status: :skipped)
-    assert_equal [ :message, ping, nil ], FirstRun.new.then { [ it.step, it.event, it.delivery ] }
+    assert_equal [ :message, ping, nil ], FirstRun.new(projects(:main)).then { [ it.step, it.event, it.delivery ] }
 
     ping.deliveries.create!(connection:, status: :skipped)
-    assert_equal [ :message, ping, true ], FirstRun.new.then { [ it.step, it.event, it.stuck? ] }, "what had a delivery is not sent as if it had none"
+    assert_equal [ :message, ping, true ], FirstRun.new(projects(:main)).then { [ it.step, it.event, it.stuck? ] }, "what had a delivery is not sent as if it had none"
 
     ping.delete
-    assert_equal [ :message, run, skipped, true ], FirstRun.new.then { [ it.step, it.event, it.delivery, it.stuck? ] }
+    assert_equal [ :message, run, skipped, true ], FirstRun.new(projects(:main)).then { [ it.step, it.event, it.delivery, it.stuck? ] }
   end
 
   test "before a delivery, it is about the newest event of the connection's source" do
     github, shop = Source.create!(name: "GitHub"), Source.create!(name: "Shop")
     event = receive_event(github)
     newest = receive_event(shop)
-    assert_equal newest, FirstRun.new.event
+    assert_equal newest, FirstRun.new(projects(:main)).event
 
     connect(github)
-    assert_equal event, FirstRun.new.event
+    assert_equal event, FirstRun.new(projects(:main)).event
   end
 
   test "a connection that goes while a page reads the first run stays what the page is about" do
@@ -140,7 +140,7 @@ class FirstRunTest < ActiveSupport::TestCase
     receive_event(shop)
     connection = connect(github)
 
-    first_run = FirstRun.new
+    first_run = FirstRun.new(projects(:main))
     assert_equal :message, first_run.step
     connection.destination.delete_later
 
@@ -155,11 +155,11 @@ class FirstRunTest < ActiveSupport::TestCase
 
     { connection => [ :place, nil, "GitHub", nil ], connection.destination => [ :place, nil, "GitHub", nil ], source => [ :source, nil, nil, nil ] }.each do |thing, rest|
       read = []
-      (0..queries_of { FirstRun.new }).each do |number|
+      (0..queries_of { FirstRun.new(projects(:main)) }).each do |number|
         ActiveRecord::Base.transaction(requires_new: true) do
           ActiveRecord::Base.lease_connection.materialize_transactions
           before_query(number, -> { thing.class.where(id: thing.id).delete_all }) do
-            read << FirstRun.new.then { [ it.step, it.connection&.name, it.event&.source&.name, it.delivery&.last_attempt&.response_code ] }
+            read << FirstRun.new(projects(:main)).then { [ it.step, it.connection&.name, it.event&.source&.name, it.delivery&.last_attempt&.response_code ] }
           end
           raise ActiveRecord::Rollback
         end
@@ -171,6 +171,6 @@ class FirstRunTest < ActiveSupport::TestCase
 
   private
     def step
-      FirstRun.new.step
+      FirstRun.new(projects(:main)).step
     end
 end

@@ -1,11 +1,50 @@
 require "test_helper"
 
 class LiveChannelTest < ActionCable::Channel::TestCase
-  test "only a name that postie signed is a stream" do
-    subscribe signed_stream_name: "wire"
-    assert subscription.rejected?
-
-    subscribe signed_stream_name: LiveChannel.signed_stream_name(:wire)
-    assert_has_stream "wire"
+  setup do
+    @project = projects(:main)
+    stub_connection current_user: users(:two)
   end
+
+  test "only a name that postie signed is a stream" do
+    [ @project.to_gid_param, LiveChannel.signed_stream_name("everybody") ].each do |name|
+      subscribe signed_stream_name: name
+      assert subscription.rejected?
+    end
+
+    subscribe_to @project
+    assert_has_stream_for @project
+
+    subscribe_to events(:push)
+    assert_has_stream_for events(:push)
+  end
+
+  test "somebody who is not in the project hears nothing of it, nor of its events" do
+    users(:two).memberships.destroy_all
+
+    [ @project, events(:push), Event.new(id: 0) ].each do |thing|
+      subscribe_to thing
+      assert subscription.rejected?, thing.class.name
+    end
+  end
+
+  {
+    "leaves the project" => ->(user) { user.memberships.destroy_all },
+    "is deactivated" => ->(user) { user.deactivate }
+  }.each do |what, happens|
+    test "somebody who #{what} while a page is open gets one last signal" do
+      subscribe_to @project
+      happens.call users(:two)
+
+      subscription.send(:refresh)
+
+      assert_equal 1, transmissions.size
+      assert_no_streams
+    end
+  end
+
+  private
+    def subscribe_to(thing)
+      subscribe signed_stream_name: LiveChannel.signed_stream_name(thing)
+    end
 end

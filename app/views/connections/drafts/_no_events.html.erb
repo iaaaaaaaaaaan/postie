@@ -1,6 +1,6 @@
 <%# locals: (source:, too_large:) -%>
 <%# The page refreshes until the first event is there. After that, it follows nobody. %>
-<%= turbo_stream_from :wire, channel: "LiveChannel" %>
+<%= turbo_stream_from Current.project, channel: "LiveChannel" %>
 <div class="stack note editor-note">
   <p><strong><%= too_large ? "No events to show" : "No events #{so_far source}" %></strong></p>
   <p>
