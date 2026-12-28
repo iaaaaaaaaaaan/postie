@@ -520,6 +520,22 @@ class EditorTest < ApplicationSystemTestCase
     assert_text "Saved less than a minute ago"
   end
 
+  test "a menu that a person closes right after a key in it stays closed, and the field has what they typed" do
+    open_connection_with field("body.ref"), words(" by ")
+
+    find(".flow-text .flow-pill").click
+    click_on "First 7 characters"
+    find("[aria-label=Characters]").set "4"
+    send_keys :escape
+    message_field.click
+    press "moveToEndOfDocument"
+    sleep 0.4 # The menu waits a moment for the next key before it shows what comes of them.
+    type "ana"
+
+    assert_preview "refs by ana"
+    assert_no_selector "[popover]:popover-open"
+  end
+
   test "a person writes a line for each item of a list, and shapes what stands in it" do
     open_connection
 
@@ -532,7 +548,7 @@ class EditorTest < ApplicationSystemTestCase
     find(".flow-each .flow-pill").click
     click_on "First 7 characters"
     find("[aria-label=Characters]").set "4"
-    assert_selector ".menu-head .flow-result", text: "0f6b"
+    assert_selector ".menu-head .flow-result", exact_text: "0f6b"
     send_keys :escape
     find("[aria-label='Text for each of commits']").click
     send_keys "/", "message", :enter

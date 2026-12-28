@@ -44,7 +44,8 @@ export default class extends Controller {
     this.tell()
   }
 
-  // A setting of a format goes into the pill at once, and the menu shows a moment later what comes of it.
+  // A setting of a format goes into the pill at once, and the menu shows a moment later what comes of it. A person can have
+  // closed it by then, or opened another one.
   set({ target, params: { format, setting } }) {
     const part = JSON.parse(this.pill.dataset.part)
     part.value.fns[format][setting] = setting === "url" ? { path: target.value, fns: [] } : target.value
@@ -53,7 +54,9 @@ export default class extends Controller {
     this.tell()
 
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.showMenu(), PAUSE)
+    this.timer = setTimeout(() => {
+      if (target.closest(":popover-open")) this.showMenu()
+    }, PAUSE)
   }
 
   // The menu brings the pill with its words. One that a person changed meanwhile comes with the next menu.
