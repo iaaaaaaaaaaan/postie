@@ -35,6 +35,8 @@ class ProductionTest < ActiveSupport::TestCase
       browser.get("https://postie.example.com/scim/v2/ServiceProviderConfig", headers).status
     end
 
+    page = browser.get("http://postie.example.com/session/new")
+
     puts({
       link: Rails.application.routes.url_helpers.event_url(1, 7),
       link_in_mail: ApplicationMailer.new.new_password_url,
@@ -46,7 +48,10 @@ class ProductionTest < ActiveSupport::TestCase
       sso: Rails.configuration.x.oidc,
       sso_paths: [ browser.get("/auth/oidc/callback"), browser.get("/auth/failure") ].map(&:status),
       scim: [ scim.call("a-scim-token"), scim.call("a-wrong-token"), scim.call("") ],
-      events_kept_for: Event::KEPT_FOR.inspect
+      events_kept_for: Event::KEPT_FOR.inspect,
+      page_over_http: page.status,
+      browsers_use_https_for: page.headers["strict-transport-security"],
+      secure_cookies: Array(page.headers["set-cookie"]).map { |cookie| cookie.include?("; secure") }
     }.to_json)
   RUBY
 
@@ -79,6 +84,9 @@ class ProductionTest < ActiveSupport::TestCase
     )
     assert_equal [ 200, 401, 401 ], settings[:scim]
     assert_equal "7 days", settings[:events_kept_for]
+    assert_equal 200, settings[:page_over_http]
+    assert_equal "max-age=#{1.week.to_i}", settings[:browsers_use_https_for]
+    assert_equal [ true ], settings[:secure_cookies]
   end
 
   test "with every other variable empty, mail, SSO and SCIM are off" do
@@ -92,6 +100,9 @@ class ProductionTest < ActiveSupport::TestCase
     assert_equal [ 404, 404 ], settings[:sso_paths]
     assert_equal [ 401, 401, 401 ], settings[:scim]
     assert_equal "30 days", settings[:events_kept_for]
+    assert_equal 200, settings[:page_over_http]
+    assert_nil settings[:browsers_use_https_for]
+    assert_equal [ false ], settings[:secure_cookies]
   end
 
   { "not set" => {}, "empty" => OPTIONAL.except(*MAIL.keys).transform_values { "" } }.each do |state, others|

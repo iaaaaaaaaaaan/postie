@@ -63,7 +63,7 @@ You need Docker, and at least 2 GB of memory for postie.
 
 5. Open `BASE_URL` and sign in as the owner. If postie does not start, `docker logs postie` says why.
 
-postie serves HTTP on port 80. For an `https` address, put a proxy in front of it that sends the `X-Forwarded-Proto: https` header, and lets through WebSocket connections and webhooks of up to 25 MiB.
+postie serves HTTP on port 80. For an `https` address, put a proxy in front of it that redirects `http` to `https`, and lets through WebSocket connections and webhooks of up to 25 MiB.
 
 ### The owner
 
@@ -81,7 +81,7 @@ docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com
 
 | Variable | Value |
 | --- | --- |
-| `BASE_URL` | Required. The address at which people open postie. |
+| `BASE_URL` | Required. The address at which people open postie. With `https`, a browser that has opened postie opens this address only over HTTPS for a week. |
 | `SECRET_KEY_BASE` | Required. A new one signs everybody out. |
 | `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | Required. The keys to the secrets in the database. Never change them. |
 | `SOLID_QUEUE_IN_PUMA` | `true` runs the background jobs, which send every message and mail, in this container. Leave it out only when another container runs `./bin/jobs`. |

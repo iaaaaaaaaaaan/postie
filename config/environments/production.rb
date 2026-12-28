@@ -21,15 +21,6 @@ Rails.application.configure do
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.
   # config.asset_host = "http://assets.example.com"
 
-  # Assume all access to the app is happening through a SSL-terminating reverse proxy.
-  # config.assume_ssl = true
-
-  # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
-  # config.force_ssl = true
-
-  # Skip http-to-https redirect for the default health check endpoint.
-  # config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
-
   # Log to STDOUT with the current request id as a default log tag.
   config.log_tags = [ :request_id ]
   config.logger   = ActiveSupport::TaggedLogging.logger(STDOUT)
@@ -78,6 +69,18 @@ Rails.application.configure do
 
     # The host of a link in a mail never comes from a request, because a visitor can forge it.
     config.action_mailer.default_url_options = { protocol: base_url.scheme, host: base_url.host, port: base_url.port }
+
+    if base_url.scheme == "https"
+      # Assume all access to the app is happening through a SSL-terminating reverse proxy. So postie itself never
+      # redirects, which would make a loop behind a proxy that does not say https, and lose webhooks.
+      config.assume_ssl = true
+
+      # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
+      config.force_ssl = true
+
+      # The domain is not postie's own: a week, as long as a session, and no other name below it.
+      config.ssl_options = { hsts: { expires: 1.week, subdomains: false } }
+    end
   end
 
   # Mail is off until SMTP_ADDRESS is set.
