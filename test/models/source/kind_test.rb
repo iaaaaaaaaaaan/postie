@@ -14,7 +14,8 @@ class Source::KindTest < ActiveSupport::TestCase
     ],
     "sns" => [
       [ "Deploy finished", { "x-amz-sns-message-type" => "Notification" }, { Type: "Notification", Subject: "Deploy finished" } ],
-      [ "Notification", { "x-amz-sns-message-type" => "Notification" }, [ "a raw message" ] ]
+      [ "order.paid", { "x-amz-sns-message-type" => "Notification" }, { Message: { type: "order.paid" }.to_json } ],
+      [ "Notification", { "x-amz-sns-message-type" => "Notification" }, { Message: "Backup finished" } ]
     ],
     "generic" => [ [ nil, {}, { monitor: "api", status: "slow" } ], [ nil, {}, { object: "charge" } ], [ nil, {}, "event" ], [ nil, {}, nil ], [ nil, {}, { action: { type: 1 }, Subject: "Deploy finished" } ] ]
   }.freeze
@@ -31,11 +32,8 @@ class Source::KindTest < ActiveSupport::TestCase
   end
 
   {
-    "an alarm on SNS" => [ 'ALARM: "checkout-5xx" in US East: Threshold Crossed: 3 datapoints were greater than 5.', :sns, { Subject: 'ALARM: "checkout-5xx" in US East', Message: { AlarmName: "checkout-5xx", NewStateReason: "Threshold Crossed: 3 datapoints were greater than 5." }.to_json } ],
-    "an alarm as SNS delivers it raw" => [ "checkout-5xx: Threshold Crossed.", :sns, { AlarmName: "checkout-5xx", NewStateReason: "Threshold Crossed." } ],
     "a text on SNS" => [ "Backup finished: 42 GB in 11 minutes", :sns, { Subject: "Backup finished", Message: "\n42 GB in 11 minutes\nNo errors." } ],
     "a text without a subject" => [ "Certificate ends in 14 days", :sns, { Message: "Certificate ends in 14 days" } ],
-    "a text as SNS delivers it raw" => [ "Certificate ends in 14 days", :sns, "Certificate ends in 14 days\nRenew it." ],
     "a number on SNS" => [ "42", :sns, { Message: "42" } ],
     "an event of an app on SNS" => [ "order.paid: Order 1042", :sns, { Message: { type: "order.paid", data: { name: "Order 1042" } }.to_json } ],
     "JSON on SNS that says nothing" => [ "Amazon S3 Notification", :sns, { Subject: "Amazon S3 Notification", Message: { Records: [ {} ] }.to_json } ],

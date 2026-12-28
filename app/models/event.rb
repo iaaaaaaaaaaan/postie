@@ -65,15 +65,25 @@ class Event < ApplicationRecord
     !sample? && pasted_by_id.nil?
   end
 
+  # The headers tell, and what a person pasted has none.
+  def sender
+    pasted_kind = source.sender if pasted_by_id?
+    pasted_kind || Source::Kind.of(self)
+  end
+
   def envelope
-    { body: payload, **envelope_around_body }
+    { body: JSON.parse(opened_body, allow_duplicate_key: true), **envelope_around_body }
   end
 
   def envelope_json
-    %({"body":#{body},#{envelope_around_body.to_json.delete_prefix("{")})
+    %({"body":#{opened_body},#{envelope_around_body.to_json.delete_prefix("{")})
   end
 
   private
+    def opened_body
+      sender.opened(body)
+    end
+
     def envelope_around_body
       {
         headers: headers.transform_keys(&:downcase),
