@@ -86,7 +86,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
         assert_response outcome
       end
 
-      users(:two).provision
+      users(:two).provision(active: true)
       get users_path
       assert_response :success
     end

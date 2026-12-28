@@ -16,43 +16,36 @@ class Scim::UsersController < Scim::BaseController
   end
 
   def index
-    users = User.people.where(filter).order(:id)
+    users = User.known_to_provider.where(filter).order(:id)
     page = users.offset(start_index - 1).limit(count).to_a
 
     render_scim({ schemas: [ LIST_SCHEMA ], totalResults: users.count, startIndex: start_index, itemsPerPage: page.size, Resources: page.map { resource(it) } })
   end
 
   def show
-    render_scim resource(User.people.find(request.path_parameters[:id]))
+    render_scim resource(User.known_to_provider.find(request.path_parameters[:id]))
   end
 
-  # For an account of before, the answer has to be a conflict, and the provider looks for the account then. What it said of
-  # the person counts all the same. It would say it again with its next sync only, which can be hours away.
+  # An account that the provider does not know, such as one of before, is not there for it. So it makes that one its own.
   def create
     attributes = user_attributes
-    user = User.people.find_or_initialize_by(attributes.slice(:email_address))
-    is_new = user.new_record?
+    user = User.people.find_or_initialize_by(active_at_provider: nil, **attributes.slice(:email_address))
     user.provision(active: true, **attributes)
-
-    if is_new
-      render_scim resource(user), status: :created, location: scim_user_url(user)
-    else
-      render_taken
-    end
+    render_scim resource(user), status: :created, location: scim_user_url(user)
   end
 
   def update
     attributes = request.put? ? user_attributes : patched_attributes
 
     User.transaction do
-      user = User.people.lock.find(request.path_parameters[:id])
+      user = User.known_to_provider.lock.find(request.path_parameters[:id])
       user.provision(**attributes)
       render_scim resource(user)
     end
   end
 
   def destroy
-    User.transaction { User.people.lock.find(request.path_parameters[:id]).provision(active: false) }
+    User.transaction { User.known_to_provider.lock.find(request.path_parameters[:id]).update!(active_at_provider: nil) }
     head :no_content
   end
 

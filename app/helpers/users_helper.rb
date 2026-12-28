@@ -34,8 +34,12 @@ module UsersHelper
     actions_for user, [ change_of_access(user) ] if Current.user.owner? && !many_projects?
   end
 
-  def why_deactivated(user)
-    if Current.user.owner? && user.deactivated_by_provider?
+  def word_of_provider(user)
+    if !Current.user.owner? || !user.under_scim? || user.deactivated_at?
+      nil
+    elsif user.active_at_provider.nil?
+      "They can sign in once your identity provider tells postie of them."
+    elsif !user.active_at_provider
       "Your identity provider deactivated them, and only it can reactivate them."
     end
   end

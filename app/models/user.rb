@@ -42,6 +42,9 @@ class User < ApplicationRecord
   # Everyone but the owner, which is outside SSO and SCIM, so the identity provider neither sees it nor changes it.
   scope :people, -> { where(owner: false) }
 
+  # Of whom the provider told postie, and whom it did not delete since.
+  scope :known_to_provider, -> { people.where.not(active_at_provider: nil) }
+
   # Those who signed in, and whom nobody added to a project yet. They wait no more when their session is over.
   scope :waiting, -> { people.where.missing(:memberships).where(id: Session.live.select(:user_id)) }
 
@@ -84,6 +87,11 @@ class User < ApplicationRecord
     !owner? && Rails.configuration.x.oidc.issuer.present?
   end
 
+  # With SCIM on, the identity provider says of everyone but the owner whether they may sign in.
+  def under_scim?
+    !owner? && User.scim?
+  end
+
   # How the user signs in: with :sso, with their :password, by a :password_link that sets one, or nil when no way is open.
   # Under SSO, postie refuses a password and sends no link, and SSO does not find a user that another issuer linked.
   def sign_in_way
@@ -120,8 +128,7 @@ class User < ApplicationRecord
   end
 
   # As the identity provider asks through SCIM: this address, and whether the person may sign in. A new user is saved.
-  # Whoever it tells of may, until it says that they may not.
-  def provision(email_address: self.email_address, active: active_at_provider != false)
+  def provision(email_address: self.email_address, active: active_at_provider)
     update!(email_address:, active_at_provider: active)
   end
 
@@ -139,10 +146,6 @@ class User < ApplicationRecord
   end
 
   private
-    def under_scim?
-      !owner? && User.scim?
-    end
-
     # Without what nobody sees, such as a space of no width.
     def as_read(name)
       name.to_s.unicode_normalize(:nfkc).gsub(/[[:space:]\p{Cf}]/, "").downcase

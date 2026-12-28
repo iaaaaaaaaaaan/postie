@@ -12,7 +12,7 @@
       <% @users.each do |user| %>
         <% admin = @admins.include?(user) %>
         <%= render "ui/list_item", title: user_title(user), subtitle: user_subtitle(user),
-              status: user_status(user, admin:), body: why_deactivated(user), actions: user_menu(user, admin:) %>
+              status: user_status(user, admin:), body: word_of_provider(user), actions: user_menu(user, admin:) %>
       <% end %>
     </ul>
   <% end %>

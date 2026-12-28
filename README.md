@@ -133,7 +133,7 @@ In authentik, for example:
 
 ## SCIM
 
-An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. With SCIM on, only people of whom the provider has told postie can sign in, so after you turn it on, everybody but the owner waits for the provider's first sync. A new person is in no project until an admin adds them to one. The provider can reactivate a person whom it deactivated, but nobody whom the owner deactivated. postie has no groups.
+An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. With SCIM on, only people of whom the provider has told postie can sign in, so after you turn it on, everybody but the owner waits for the provider's first sync. A new person is in no project until an admin adds them to one. The provider can reactivate a person whom it deactivated, but nobody whom the owner deactivated. When you turn SCIM off, whoever only the provider had stopped can sign in again. postie has no groups.
 
 In authentik, for example:
 

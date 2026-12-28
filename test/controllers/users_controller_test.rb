@@ -200,7 +200,6 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   test "with SCIM on, the owner reads what the identity provider did, and reactivates only whom they deactivated" do
     with_scim do
       users(:two).provision(active: false)
-      users(:deactivated).provision
 
       get users_path
 
@@ -210,8 +209,10 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
         [ "one@example.com", "Owner", [] ],
         [ "two@example.com", "Deactivated", [ "Remove" ] ]
       ], listed_users
-      assert_equal [ "Your identity provider deactivated them, and only it can reactivate them." ],
-        css_select(".list-body").map(&:text)
+      assert_equal [
+        "They can sign in once your identity provider tells postie of them.",
+        "Your identity provider deactivated them, and only it can reactivate them."
+      ], css_select(".list-body").map(&:text)
     end
 
     get users_path

@@ -10,7 +10,7 @@ class Sessions::OidcController < ApplicationController
       start_new_session_for user, signed_in_with: :sso
       redirect_to after_authentication_url
     else
-      redirect_to new_session_path, alert: "Your SSO account has no access to Postie. Ask the owner of Postie to let you in."
+      redirect_to new_session_path, alert: refusal
     end
   end
 
@@ -31,6 +31,16 @@ class Sessions::OidcController < ApplicationController
   end
 
   private
+    def refusal
+      if User.exists?(owner: true, email_address: claims[:email_address])
+        "The owner of Postie signs in with a password, and not with SSO."
+      elsif User.scim? && !User.known_to_provider.exists?(email_address: claims[:email_address])
+        "Your identity provider has not told Postie of you yet. Try again later."
+      else
+        "Your SSO account has no access to Postie. Ask the owner of Postie to let you in."
+      end
+    end
+
     def auth
       request.env["omniauth.auth"]
     end

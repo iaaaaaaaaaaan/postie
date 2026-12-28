@@ -210,6 +210,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "SCIM, a password link and a first sign-in with SSO name who made the change" do
+    users(:two).update_columns(active_at_provider: true)
     body = { Operations: [ { op: "replace", path: "active", value: false } ] }.to_json
     headers = { "Authorization" => "Bearer a-scim-token", "Content-Type" => "application/scim+json" }
     with_scim { patch scim_user_path(users(:two)), params: body, headers: }
