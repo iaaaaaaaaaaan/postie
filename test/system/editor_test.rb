@@ -501,6 +501,25 @@ class EditorTest < ApplicationSystemTestCase
     assert_no_text "postie does not answer."
   end
 
+  test "the last letters are there when a person leaves the page while a slow line still carries them" do
+    open_connection
+    message_field.click
+    execute_script(<<~JS)
+      const { fetch } = window
+      window.fetch = async (...request) => {
+        await new Promise((go) => setTimeout(go, 1000))
+        return fetch(...request)
+      }
+    JS
+    send_keys " there"
+    sleep 0.25 # The request goes out 0.15 seconds after the last key.
+    click_on "Sources"
+    assert_selector "h1", text: "Sources"
+
+    go_back
+    assert_preview "Hello there"
+  end
+
   test "a draft is there after a visit to another page right after the last key, and says that it is not saved" do
     open_connection
     message_field.click
