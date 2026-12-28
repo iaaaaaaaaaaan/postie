@@ -220,6 +220,7 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     assert_equal over, mails.last.last
     assert_equal [ "moved", nil ], cause.then { |moved| [ moved.reason, moved.alerted_at ] }, "whoever moved it knows"
     assert_equal 4, mails.size
+    assert_no_match(/could not tell/, capture_log { AlertJob.perform_now })
   end
 
   { destination: 404, source: 422 }.each do |thing, answer|
@@ -256,12 +257,21 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     assert_equal 1, mails.size
   end
 
+  test "a project whose admins cannot sign in tells nobody, and its causes stay untold" do
+    @user.update_columns(deactivated_at: Time.current)
+    @answer = 404
+    receive 1
+
+    assert_empty mails
+    assert_nil cause.alerted_at
+  end
+
   test "nobody hears of failures while all of them are on their way again" do
     @answer = 404
     without_mail { receive 1 }
     Delivery.failed.send_again(by: @user)
-    AlertJob.perform_now
 
+    assert_no_match(/could not tell/, capture_log { AlertJob.perform_now })
     assert_empty mails
   end
 
@@ -282,6 +292,7 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     add.call(projects(:main), "second", admin: true)
     add.call(projects(:main), "gone", admin: true).user.update_columns(deactivated_at: Time.current)
     add.call(other, "other", admin: true)
+    other.memberships.create!(user: @user, admin: true)
 
     @answer = 404
     receive 1
