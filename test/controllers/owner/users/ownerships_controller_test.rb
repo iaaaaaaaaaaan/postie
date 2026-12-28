@@ -41,6 +41,27 @@ class Owner::Users::OwnershipsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "with SCIM on, whoever was the owner waits until the identity provider tells of them, whatever it said before" do
+    with_scim do
+      @theo.provision(active: true)
+      @theo.sessions.create!(signed_in_with: :sso)
+
+      post owner_user_ownership_path(@theo)
+      assert_redirected_to new_session_path
+      assert_equal "Theo Brandt (two@example.com) is the owner now. " \
+        "You can sign in again once your identity provider has told Postie of you.", flash[:notice]
+      assert_equal 1, @theo.sessions.count, "nobody signs the new owner out"
+
+      @dana.reload.provision(active: true)
+      assert @theo.reload.hand_over_to(@dana), "as on the server"
+      assert_empty @theo.sessions.reload
+      assert_not_predicate @theo, :active?
+
+      @theo.provision(active: true)
+      assert_predicate @theo, :active?
+    end
+  end
+
   test "nobody becomes the owner who cannot sign in, or who is it" do
     with_scim do
       @theo.provision(active: false)

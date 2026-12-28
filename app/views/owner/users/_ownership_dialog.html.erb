@@ -7,7 +7,7 @@
   <% elsif !user.password_digest? %>
     The owner signs in with a password, and <%= name %> has none yet.
   <% end %>
-  <% if User.scim? && !Current.user.active_at_provider? %>
+  <% if User.scim? %>
     You are signed out now. You can sign in again once your identity provider has told postie of you.
   <% elsif Rails.configuration.x.oidc.issuer %>
     You are signed out now, and sign in with SSO from then on.

@@ -127,7 +127,8 @@ class User < ApplicationRecord
     update!(deactivated_at: nil)
   end
 
-  # postie has one owner, so both change at once. Whoever was the owner stays an admin where they are.
+  # postie has one owner, so both change at once. Whoever was the owner stays an admin where they are. postie does not
+  # hear what the identity provider says of an owner, so its last word would be an old one when they are no owner any more.
   def hand_over_to(heir)
     transaction do
       [ self, heir ].each(&:lock!)
@@ -135,6 +136,7 @@ class User < ApplicationRecord
       if owner? && !heir.owner? && heir.active?
         update!(owner: false)
         heir.update!(owner: true)
+        heir.update_columns(active_at_provider: nil)
         heir.memberships.update_all(admin: true)
         Change.record(heir, "updated", { "owner" => [ false, true ] })
       end
