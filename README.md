@@ -53,7 +53,7 @@ You need Docker, and at least 2 GB of memory for postie.
 4. Start postie:
 
    ```sh
-   docker run --detach --name postie --restart unless-stopped --publish 80:80 --env-file .env \
+   docker run --detach --name postie --restart unless-stopped --stop-timeout 30 --publish 80:80 --env-file .env \
      --volume postie_storage:/rails/storage postie
    ```
 

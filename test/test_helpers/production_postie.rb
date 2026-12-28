@@ -34,6 +34,11 @@ class ProductionPostie < RunningPostie
 
   def start_again = start_server
 
+  def restart
+    stop_process
+    start_server
+  end
+
   def kill_worker
     Process.kill :KILL, worker.fetch(:pid)
   end

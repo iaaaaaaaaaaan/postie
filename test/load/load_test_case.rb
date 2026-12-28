@@ -2,7 +2,7 @@ require "test_helper"
 require "test_helpers/fake_endpoint"
 require "test_helpers/production_postie"
 
-# What postie promises under load, when it is killed, and when a destination is slow. Each file
+# What postie promises under load, when it is stopped or killed, and when a destination is slow. Each file
 # in this folder starts a postie in production mode, with its job processes and with databases of its own, sends webhooks to
 # it, and looks at what arrives at an endpoint of the test. It prints the times, and fails when postie misses a promise.
 #
