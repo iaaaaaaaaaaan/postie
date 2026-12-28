@@ -42,7 +42,7 @@ You need a server with [Docker](https://docs.docker.com/engine/install/) and 2 G
    ```sh
    BASE_URL=https://postie.example.com
    TLS_DOMAIN=postie.example.com
-   POSTIE_OWNER_EMAIL=postie-owner@example.com
+   POSTIE_OWNER_EMAIL=you@example.com
    POSTIE_OWNER_PASSWORD=''
    ```
 
@@ -84,14 +84,17 @@ The proxy has to redirect `http` to `https`, and let through WebSocket connectio
 
 ### The owner
 
-The first start creates the owner. It is an account for the people who run postie. Give it a group mailbox, and choose with care who reads it: they can set its password.
+The first start creates the owner, who makes projects and deactivates users. postie has one owner. To make somebody else the owner, choose **Make owner** in their menu on the page of the users. When the owner cannot sign in, do it on the server:
 
 ```sh
+# Make another user the owner:
+docker compose exec postie bin/rails users:make_owner EMAIL=ada@example.com
+
 # Print a link that sets a new password, also for any other user. Open it at your BASE_URL:
-docker compose exec postie bin/rails users:password_link EMAIL=postie-owner@example.com
+docker compose exec postie bin/rails users:password_link EMAIL=ada@example.com
 
 # Give the owner another email address:
-docker compose exec postie bin/rails users:owner_email EMAIL=new-owner@example.com
+docker compose exec postie bin/rails users:owner_email EMAIL=ada@example.com
 ```
 
 ## Settings

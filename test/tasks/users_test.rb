@@ -76,7 +76,33 @@ class UsersTaskTest < ActiveSupport::TestCase
     assert_equal [ "ada@example.com" ], User.pluck(:email_address)
   end
 
+  test "makes another user the owner, who then gets a link for a password also under SSO" do
+    owner = User.create!(email_address: "dana@example.com", owner: true, password: "a long password")
+    ada = User.create!(email_address: "ada@example.com")
+
+    output = execute("users:make_owner", "EMAIL" => "Ada@example.com")
+
+    assert_match(/\Aada@example\.com is the owner now, and signs in with a password\.$/, output)
+    assert_equal [ false, true ], [ owner, ada ].map { |user| user.reload.owner? }
+    assert_equal "postie gave the ownership of postie to ada@example.com", Change.last.sentence
+    assert_equal ada, User.find_by_password_reset_token(password_link("ada@example.com")[%r{/passwords/(.+)/edit}, 1])
+  end
+
+  test "makes nobody the owner who cannot be it, and says why" do
+    User.create!(email_address: "old@example.com", deactivated_at: Time.current)
+    assert_match(/No owner exists/, refusal_of("old@example.com"))
+
+    User.create!(email_address: "dana@example.com", owner: true)
+    assert_match(/Set EMAIL to the email address of an active user/, refusal_of("old@example.com"))
+    assert_match(/Set EMAIL to the email address of an active user/, refusal_of(nil))
+    assert_match(/dana@example\.com is the owner\./, refusal_of("dana@example.com"))
+  end
+
   private
+    def refusal_of(email)
+      assert_raises(SystemExit) { execute("users:make_owner", "EMAIL" => email) }.message
+    end
+
     def password_link(email)
       execute "users:password_link", "EMAIL" => email
     end

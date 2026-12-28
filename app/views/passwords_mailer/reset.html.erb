@@ -1,4 +1,7 @@
 <p>
+  <% if @user.owner? %>
+    You are the owner of Postie, and the owner signs in with a password.
+  <% end %>
   You can set your Postie password on
   <%= link_to "the Set password page", edit_password_url(@user.password_reset_token) %>.
 
