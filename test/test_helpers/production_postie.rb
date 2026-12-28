@@ -79,8 +79,8 @@ class ProductionPostie < RunningPostie
           ORDER BY events.id;
 
           INSERT INTO attempts
-            (delivery_id, destination_id, sent_at, duration, response_code, request_body, response_body, created_at, updated_at)
-          SELECT id, destination_id, created_at, 50, 200, '{}', 'ok', created_at, created_at
+            (delivery_id, destination_id, sent_at, duration, response_code, request_body, created_at, updated_at)
+          SELECT id, destination_id, created_at, 50, 200, '{}', created_at, created_at
           FROM deliveries WHERE connection_id = (SELECT max(id) FROM connections);
           COMMIT;
         SQL

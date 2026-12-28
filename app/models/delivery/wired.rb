@@ -7,9 +7,7 @@ module Delivery::Wired
 
   included do
     has_one :last_attempt, -> {
-      start_of_answer = "substr(response_body, 1, 100) AS response_body"
-
-      select(:id, :delivery_id, :sent_at, :duration, :response_code, :error, start_of_answer)
+      select(:id, :delivery_id, :sent_at, :duration, :response_code, :response_body, :error)
         .where("attempts.id = (SELECT max(id) FROM attempts tries WHERE tries.delivery_id = attempts.delivery_id)")
     }, class_name: "Attempt"
 
