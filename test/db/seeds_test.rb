@@ -69,6 +69,19 @@ class SeedsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  { sources: :token, destinations: :config }.each do |table, column|
+    test "stops when it cannot read the #{column} of the #{table}, as with another key" do
+      ApplicationRecord.connection.execute "UPDATE #{table} SET #{column} = 'from another key ' || id"
+
+      output, error, success = seed(email: "admin@example.com", password: "first password")
+
+      assert_not success
+      assert_empty output
+      assert_match "The ACTIVE_RECORD_ENCRYPTION_* keys are not those of this database.", error
+      assert_empty User.all
+    end
+  end
+
   private
     # Returns what bin/rails db:seed prints to stdout and to stderr, and whether it succeeds.
     def seed(email: nil, password: nil)

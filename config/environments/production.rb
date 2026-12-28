@@ -69,7 +69,11 @@ Rails.application.configure do
     missing = required.select { |name| ENV[name].blank? }
     raise "postie does not start without #{missing.to_sentence}." if missing.any?
 
-    base_url = URI(ENV["BASE_URL"])
+    begin
+      base_url = URI(ENV["BASE_URL"])
+    rescue URI::InvalidURIError
+      base_url = nil
+    end
     raise "BASE_URL must be an http or https URL." unless base_url.is_a?(URI::HTTP) && base_url.host.present?
 
     # The host of a link in a mail never comes from a request, because a visitor can forge it.
@@ -78,7 +82,7 @@ Rails.application.configure do
 
   # Mail is off until SMTP_ADDRESS is set.
   if ENV["SMTP_ADDRESS"].present?
-    smtp_port = Integer(ENV["SMTP_PORT"].presence || 587)
+    smtp_port = Integer(ENV["SMTP_PORT"].presence || 587, exception: false) || raise("SMTP_PORT must be a number.")
 
     config.action_mailer.default_options = { from: ENV["MAILER_FROM_ADDRESS"].presence || raise("SMTP_ADDRESS needs MAILER_FROM_ADDRESS.") }
 

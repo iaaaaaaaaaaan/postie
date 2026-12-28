@@ -52,7 +52,7 @@ module Postie
 
     days = ENV["EVENT_RETENTION_DAYS"].presence || "30"
     unless days.match?(/\A[1-9]\d*\z/)
-      raise "EVENT_RETENTION_DAYS must be a whole number, 1 or more, not #{days.inspect}."
+      raise "EVENT_RETENTION_DAYS must be a whole number, 1 or more."
     end
     config.x.event_retention = days.to_i.days
 

@@ -8,6 +8,14 @@
 #     MovieGenre.find_or_create_by!(name: genre_name)
 #   end
 
+# The container runs this file at each start, so postie does not start with other keys than before.
+begin
+  Source.first&.token
+  Destination.first&.config
+rescue ActiveRecord::Encryption::Errors::Decryption
+  abort "postie cannot read the secrets in its database. The ACTIVE_RECORD_ENCRYPTION_* keys are not those of this database."
+end
+
 # The owner is an account, not a person, that a group mailbox can hold. It comes when none exists, also after SCIM made
 # users. The address of a user is taken, so a person never becomes the owner.
 unless User.exists?(owner: true)

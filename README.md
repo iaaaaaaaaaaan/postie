@@ -35,16 +35,16 @@ You need Docker, and at least 2 GB of memory for postie.
    docker run --rm postie ./bin/rails db:encryption:init
    ```
 
-3. Write your [settings](#settings) to a file named `.env`, with the output of the first command for `SECRET_KEY_BASE`, and the three keys of the second:
+3. Write your [settings](#settings) to a file named `.env`, without quotes. The first command gives you `SECRET_KEY_BASE`, and the second the three keys. The password of the owner needs 12 characters or more.
 
    ```sh
    BASE_URL=https://postie.example.com
-   SECRET_KEY_BASE=<the output of the first command>
-   ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=<primary_key>
-   ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=<deterministic_key>
-   ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=<key_derivation_salt>
+   SECRET_KEY_BASE=
+   ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=
+   ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=
+   ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=
    POSTIE_OWNER_EMAIL=postie-owner@example.com
-   POSTIE_OWNER_PASSWORD=<at least 12 characters>
+   POSTIE_OWNER_PASSWORD=
    SOLID_QUEUE_IN_PUMA=true
    ```
 

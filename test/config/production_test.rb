@@ -123,7 +123,17 @@ class ProductionTest < ActiveSupport::TestCase
   %w[ 0 -1 30.5 30d "30" ].each do |days|
     test "postie does not start with #{days} for EVENT_RETENTION_DAYS" do
       assert_does_not_start REQUIRED.merge("EVENT_RETENTION_DAYS" => days),
-        "EVENT_RETENTION_DAYS must be a whole number, 1 or more, not #{days.inspect}."
+        "EVENT_RETENTION_DAYS must be a whole number, 1 or more."
+    end
+  end
+
+  %w[ BASE_URL SMTP_PORT EVENT_RETENTION_DAYS ].each do |name|
+    test "postie names #{name}, and not the password that somebody put there" do
+      output, status = boot("", REQUIRED.merge(MAIL, name => "a password"))
+
+      assert_not status.success?
+      assert_match "#{name} must be", output
+      assert_no_match "a password", output
     end
   end
 
