@@ -10,82 +10,100 @@ postie turns webhooks into messages. A service such as GitHub sends its webhooks
 
 | What | Checked with |
 | --- | --- |
-| GitHub | The webhooks of a real repository, passed on by the GitHub CLI |
+| GitHub | A real repository |
 | Slack, Discord | A real channel of each |
-| Amazon SNS | The message formats in [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), not an AWS account. postie does not check the signature of a message yet. |
-| Other senders of webhooks | The examples and libraries of [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md). postie checks a signature only in that form. |
+| Amazon SNS | [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), not an AWS account. postie does not check signatures of SNS yet. |
+| Other senders of webhooks | The examples and libraries of [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md). postie checks no other form of signature. |
 | SSO with OpenID Connect, SCIM 2.0 | authentik 2026.11, and no other identity provider |
 
 ## Install
 
-You need Docker, and at least 2 GB of memory for postie.
+> [!NOTE]
+> postie has no release yet, so there is no image to download. Until then, build it yourself before step 3:
+>
+> ```sh
+> git clone https://github.com/iaaaaaaaaaaan/postie.git source
+> docker build --tag ghcr.io/iaaaaaaaaaaan/postie:0 source
+> ```
+>
+> To upgrade, run `git -C source pull` and build it again, in place of `docker compose pull`.
 
-1. Get postie and build its image:
+You need a server with [Docker](https://docs.docker.com/engine/install/) and 2 GB of memory for postie, and a domain that leads to it.
+
+1. Get `compose.yaml`:
 
    ```sh
-   git clone https://github.com/iaaaaaaaaaaan/postie.git
-   cd postie
-   docker build --tag postie .
+   mkdir postie && cd postie
+   curl --remote-name https://raw.githubusercontent.com/iaaaaaaaaaaan/postie/main/compose.yaml
    ```
 
-2. Make the secrets of your postie:
-
-   ```sh
-   docker run --rm postie ./bin/rails secret
-   docker run --rm postie ./bin/rails db:encryption:init
-   ```
-
-3. Write your [settings](#settings) to a file named `.env`, without quotes. The first command gives you `SECRET_KEY_BASE`, and the second the three keys. The password of the owner needs 12 characters or more.
+2. Write your address and the account of [the owner](#the-owner) to a file named `.env`:
 
    ```sh
    BASE_URL=https://postie.example.com
-   SECRET_KEY_BASE=
-   ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=
-   ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=
-   ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=
+   TLS_DOMAIN=postie.example.com
    POSTIE_OWNER_EMAIL=postie-owner@example.com
-   POSTIE_OWNER_PASSWORD=
-   SOLID_QUEUE_IN_PUMA=true
+   POSTIE_OWNER_PASSWORD=''
    ```
 
-   Whoever reads this file can read the secrets in postie's database. Let as few people as possible read it, and keep a copy in a safe place.
+   The password needs 12 characters or more. With `TLS_DOMAIN`, postie gets a certificate from Let's Encrypt. For that, the ports 80 and 443 of the server have to be open to the internet. Leave it out [behind a reverse proxy](#behind-a-reverse-proxy), or to try postie on your own computer with `BASE_URL=http://localhost`.
+
+3. Add the secrets of your postie to the file:
+
+   ```sh
+   chmod 600 .env
+   echo "SECRET_KEY_BASE=$(docker compose run --rm postie bin/rails secret)" >> .env
+   docker compose run --rm postie bin/rails db:encryption:init |
+     awk -F '[: ]+' '/^  /{ print "ACTIVE_RECORD_ENCRYPTION_" toupper($2) "=" $3 }' >> .env
+   ```
+
+   These keys open the secrets in postie's database, and postie does not start on its data without them. Keep a copy of `.env` in a safe place.
 
 4. Start postie:
 
    ```sh
-   docker run --detach --name postie --restart unless-stopped --stop-timeout 30 --publish 80:80 --env-file .env \
-     --volume postie_storage:/rails/storage postie
+   docker compose up --detach --wait
    ```
 
-   The volume `postie_storage` holds postie's data, in SQLite databases. It has to be on a disk of the server, not on a network drive.
+   If it does not start, `docker compose logs postie` says why.
 
-   After a change of `.env` or of the image, run `docker stop postie && docker rm postie`, and start postie again.
+5. Open your address and sign in as the owner. postie leads you to your first message.
 
-5. Open `BASE_URL` and sign in as the owner. If postie does not start, `docker logs postie` says why.
+postie keeps its data in the volume `postie_storage`. The volume has to be on a disk of the server, not on a network drive.
 
-postie serves HTTP on port 80. For an `https` address, put a proxy in front of it that redirects `http` to `https`, and lets through WebSocket connections and webhooks of up to 25 MiB.
+### Behind a reverse proxy
+
+Leave `TLS_DOMAIN` out of `.env`, and write this port into `compose.yaml` in place of the two ports there:
+
+```yaml
+    ports:
+    - "127.0.0.1:3000:80"
+```
+
+The proxy has to redirect `http` to `https`, and let through WebSocket connections and webhooks of up to 25 MiB.
 
 ### The owner
 
-The first start creates the owner from `POSTIE_OWNER_EMAIL` and `POSTIE_OWNER_PASSWORD`. It is an account for the people who run postie. Give it a group mailbox, and choose with care who reads it: they can set its password.
+The first start creates the owner. It is an account for the people who run postie. Give it a group mailbox, and choose with care who reads it: they can set its password.
 
 ```sh
 # Print a link that sets a new password, also for any other user. Open it at your BASE_URL:
-docker exec postie ./bin/rails users:password_link EMAIL=postie-owner@example.com
+docker compose exec postie bin/rails users:password_link EMAIL=postie-owner@example.com
 
 # Give the owner another email address:
-docker exec postie ./bin/rails users:owner_email EMAIL=new-owner@example.com
+docker compose exec postie bin/rails users:owner_email EMAIL=new-owner@example.com
 ```
 
 ## Settings
 
+The settings are in `.env`. Put a password between single quotes. After a change, run `docker compose up --detach --wait`.
+
 | Variable | Value |
 | --- | --- |
-| `BASE_URL` | Required. The address at which people open postie. With `https`, a browser that has opened postie opens this address only over HTTPS for a week. |
-| `SECRET_KEY_BASE` | Required. A new one signs everybody out. |
-| `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | Required. The keys to the secrets in the database. Never change them. |
-| `SOLID_QUEUE_IN_PUMA` | `true` runs the background jobs, which send every message and mail, in this container. Leave it out only when another container runs `./bin/jobs`. |
+| `BASE_URL` | Required. The address at which people and senders of webhooks reach postie. With `https`, a browser that has opened postie opens this host name only over HTTPS for a week, on every port. |
+| `SECRET_KEY_BASE`, `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | Required. The secrets from step 3 of [Install](#install). Do not change them. |
 | `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | Required for the first start, which creates [the owner](#the-owner). |
+| `TLS_DOMAIN` | The domain for which postie gets a certificate. |
 | `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link. |
 | `SMTP_PORT` | `587` by default. `465` uses TLS from the start. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | For a mail server that asks for them. |
@@ -126,44 +144,44 @@ In authentik, for example:
 
 Deactivating a person in authentik takes effect at once. A change of the group waits for authentik's next full sync.
 
-## Backup and upgrade
-
-Back up `.env` and the database, and keep them apart: with both, anybody can read the secrets in the database, and without `.env` nobody can. These commands copy the database while postie runs, and need as much free space in the volume as the database takes:
-
-```sh
-docker exec postie sqlite3 storage/production.sqlite3 "VACUUM INTO 'storage/backup.sqlite3'"
-docker cp postie:/rails/storage/backup.sqlite3 ~/postie.sqlite3
-docker exec postie rm storage/backup.sqlite3
-```
-
-To restore the backup, put `.env` back. Put the copy into an empty volume, before postie starts on it:
-
-```sh
-docker run --rm --interactive --volume postie_restored:/rails/storage postie \
-  sh -c 'cat > storage/production.sqlite3' < ~/postie.sqlite3
-```
-
-Then start postie as in step 4 of [Install](#install), with `postie_restored` in place of `postie_storage`.
+## Watch
 
 `<BASE_URL>/ready` answers 200 while postie stores webhooks and sends messages, and 503 with the reason when it does not. Let a monitor on another server ask it, because a postie that is down cannot tell anybody.
 
-postie deletes events after 30 days, refused webhooks after 7 days, and its change log after a year. Set `EVENT_RETENTION_DAYS` to keep events for a longer or shorter time.
+`docker compose logs postie` shows the log. The URL of a webhook can be in it, and whoever has that URL can send webhooks to your postie. So show the log only to people who run postie.
 
-To upgrade, make a backup and build the new version. Then start postie again as in step 4 of [Install](#install). postie updates its database when it starts.
+## Backup
+
+Back up `.env` and the database, and keep them apart: together they give away the secrets of your sources and destinations. Keep both, because postie does not start on a database without the keys that are in its `.env`.
+
+These commands copy the database while postie runs. They need as much free space in the volume as the database takes:
 
 ```sh
-git pull --no-rebase
-docker build --tag postie .
-docker stop postie && docker rm postie
+docker compose exec postie sqlite3 storage/production.sqlite3 "VACUUM INTO 'storage/backup.sqlite3'"
+docker compose cp postie:/rails/storage/backup.sqlite3 .
+docker compose exec postie rm storage/backup.sqlite3
 ```
 
-## Deploy with Kamal
+To restore a backup, put its `.env` back beside `compose.yaml`, and the copy into a new volume:
 
-`config/deploy.yml` deploys postie with Kamal instead of steps 3 and 4 of [Install](#install).
+```sh
+docker compose down --volumes # deletes the data of the postie that is here now
+docker compose run --rm --no-TTY postie sh -c 'cat > storage/production.sqlite3' < backup.sqlite3
+docker compose up --detach --wait
+```
 
-1. Set your servers, registry, `BASE_URL` and `POSTIE_OWNER_EMAIL` in `config/deploy.yml`. For HTTPS, read the comment above `proxy` there.
-2. Commit `config/deploy.yml`, because Kamal builds the image from your last commit.
-3. Export the secrets that `.kamal/secrets` names in your shell, and run `bin/kamal setup`. To upgrade postie later, run `git pull --no-rebase` and `bin/kamal deploy`.
+## Upgrade
+
+Make a [backup](#backup) first. The only way back to an older version is to restore the backup of that version.
+
+```sh
+docker compose pull
+docker compose up --detach --wait
+```
+
+postie updates its database when it starts. It takes no webhooks until it is back.
+
+`compose.yaml` follows the versions that start with `0`. For a later one, change the number after `postie:` there.
 
 ## Develop
 
@@ -174,7 +192,7 @@ bin/setup   # prepares everything and runs postie at http://localhost:3000
 bin/ci      # runs the style, security and test checks
 ```
 
-[STYLE.md](STYLE.md) says how postie's code is written. `compose.dev.yaml` has a mock identity provider to try SSO.
+[STYLE.md](STYLE.md) says how postie's code is written. `compose.dev.yaml` has a mock identity provider to try SSO, and `config/deploy.yml` is an example for Kamal. [SECURITY.md](SECURITY.md) says how to report a security problem.
 
 ## License
 
