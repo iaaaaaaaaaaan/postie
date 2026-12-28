@@ -9,8 +9,13 @@ class Sources::RefusedRequestsControllerTest < ActionDispatch::IntegrationTest
   test "index lists the refused requests of one source, newest first" do
     [ "a", "bb" ].each { |body| @source.receive(Webhook.new(body:)) }
     sources(:shop).receive(Webhook.new(body: "ccc"))
+    @source.refused_requests.first.update!(passes: true)
 
     get source_refused_requests_path(@source)
+
+    titles = css_select(".disclosure-title").map { |title| title.text.squish }
+    assert_match(/ Fails now The body is not JSON in UTF-8\.\z/, titles.first)
+    assert_match(/ Passes now The body is not JSON in UTF-8\.\z/, titles.last)
 
     assert_equal @source.refused_requests.newest_first.map { source_refused_request_path(@source, it) }, css_select(".disclosure a").pluck("href")
   end
