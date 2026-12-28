@@ -14,6 +14,8 @@
   <%= ui_popover "Fields",
         id: menu,
         class: "editor-popover",
+        tabindex: -1,
+        autofocus: sample.nil?,
         data: { pill_text_target: "menu fields", action: "toggle->pill-text#comeBack" } do %>
     <% if sample %>
       <%= turbo_frame_tag "#{menu}-frame", src: draft_address(:fields, :index, list:, event_id: sample) %>

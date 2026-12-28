@@ -250,6 +250,12 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".output-message-body", "octocat pushed to main · the whole organization"
   end
 
+  test "without events, there is nothing to search for a text, and the note about it takes the focus" do
+    get new_connection_path(source_id: sources(:shop))
+
+    assert_select ".editor-popover[autofocus]", text: /This source has none\./
+  end
+
   test "new has the first message for what sent the newest event of the source that it shows" do
     shop = sources(:shop)
     push = Webhook.new(headers: { "x-github-event" => "push" }, body: { sender: { login: "octocat" }, repository: { full_name: "octocat/hello-world" } }.to_json)

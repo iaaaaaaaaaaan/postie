@@ -266,7 +266,8 @@ class EditorTest < ApplicationSystemTestCase
     open_connection
 
     find("[title='Insert a mention']").click
-    assert_equal [ 0, 390, 900 ], open_menu.rect.then { [ it.x, it.width, it.y + it.height ] }
+    assert_equal [ 0, 390 ], [ open_menu.rect.x, open_menu.rect.width ]
+    assert_equal 900, bottom_of(open_menu)
     send_keys :escape
     click_on "+ Field"
 
@@ -287,6 +288,34 @@ class EditorTest < ApplicationSystemTestCase
     assert_no_selector ".flow-text .flow-pill"
   end
 
+  test "on a phone the menu of mentions takes the keyboard away, and a choice stands where the caret was" do
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+    message_field.click
+    send_keys " there", *[ :arrow_left ] * 6
+
+    find("[title='Insert a mention']").click
+    assert_no_selector "[aria-label='Message text']:focus"
+    find(".menu-item", text: "@here").click
+    send_keys "you"
+
+    assert_preview "Hello @here you there"
+  end
+
+  test "on a phone a press beside a menu closes it, and presses nothing else" do
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+    click_on "Add a step here", match: :first
+    assert_text "Only continue if"
+
+    press_at find("[aria-label='Delete this step']").rect
+    assert_no_selector "[popover]:popover-open"
+    message_field.click
+    send_keys " there"
+
+    assert_preview "Hello there"
+  end
+
   test "a menu stays on the side where it opens when more comes into it" do
     %w[ cleo dan eve finn gus hana ].each { |login| receive "issues", sender: { login: } }
     filter = filter_step("s1", *[ rule("event.kind", "is not", "ping") ] * 4)
@@ -297,7 +326,7 @@ class EditorTest < ApplicationSystemTestCase
 
     click_on "+ Case"
     assert_selector ".menu-item", text: "event.kind is push"
-    assert_no_difference -> { open_menu.rect.then { it.y + it.height } } do
+    assert_no_difference -> { bottom_of(open_menu) } do
       select "sender.login", from: "Values of"
       assert_selector ".menu-item", text: "sender.login is gus"
     end
@@ -313,8 +342,7 @@ class EditorTest < ApplicationSystemTestCase
     message_field.click
     send_keys "/"
 
-    above = open_menu.rect.y
-    assert_in_delta above, 900 - above - open_menu.rect.height, 1
+    assert_in_delta open_menu.rect.y, 900 - bottom_of(open_menu), 1
   end
 
   test "the first event of a source comes by itself, and leaves what a person writes as it is" do
@@ -381,6 +409,10 @@ class EditorTest < ApplicationSystemTestCase
 
     def open_menu
       find("[popover]:popover-open")
+    end
+
+    def bottom_of(element)
+      element.rect.y + element.rect.height
     end
 
     def message_field

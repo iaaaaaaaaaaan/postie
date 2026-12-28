@@ -941,6 +941,10 @@
     max-block-size: min(var(--space-480), calc(100dvh - var(--space-32)));
     overflow-y: auto;
     overscroll-behavior: contain;
+
+    &:focus {
+      outline: none;
+    }
   }
 
   /* It hangs below its button if it fits there, and stands above it otherwise. One of the two sides always has half of the
@@ -967,6 +971,17 @@
 
   /* On a phone it is a sheet at the bottom. The keyboard covers the lower half, so a list to search begins in the upper one. */
   @media (width < 768px) {
+    /* A press beside a sheet closes it, and is not meant for what lies there. In Safari, that of a finger comes only once the
+       sheet is gone. */
+    body:has(.editor-popover) {
+      transition: pointer-events 0s 300ms allow-discrete;
+    }
+
+    body:has(.editor-popover:popover-open) {
+      transition: none;
+      pointer-events: none;
+    }
+
     .editor-popover {
       inset: auto 0 0;
       inline-size: auto;
@@ -976,6 +991,7 @@
       border-width: 1px 0 0;
       border-end-start-radius: 0;
       border-end-end-radius: 0;
+      pointer-events: auto;
 
       &:has(.flow-search) {
         block-size: 100dvh;
