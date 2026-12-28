@@ -65,6 +65,30 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
     assert_delivered "thanks", trusting_the_server { deliver_to("https") }
   end
 
+  test "the status counts when the rest of the answer never comes" do
+    serve { |client| read_request(client) && client.write("#{OK}content-length: 10\r\n\r\nhalf") && sleep }
+
+    stub_const(Destination::OverHttp, :TIMEOUTS, { open_timeout: 5, read_timeout: 0.3 }) do
+      assert_delivered "half", deliver_to("http")
+    end
+  end
+
+  test "the status counts when the connection is reset in the rest of the answer" do
+    serve do |client|
+      read_request(client)
+      client.write "#{OK}content-length: 10\r\n\r\nhalf"
+      client.setsockopt(:SOCKET, :LINGER, [ 1, 0 ].pack("ii"))
+    end
+
+    assert_delivered(/\A(half)?\z/, deliver_to("http"))
+  end
+
+  test "the status counts when the answer breaks off in a chunk" do
+    serve { |client| read_request(client) && client.write("#{OK}transfer-encoding: chunked\r\n\r\nff\r\nhalf") }
+
+    assert_delivered "half", deliver_to("http")
+  end
+
   private
     def serve(&)
       @server = RawServer.new(&)
@@ -128,6 +152,7 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
 
     def assert_delivered(body, outcome)
       assert_instance_of Destination::Delivered, outcome
-      assert_equal [ 200, body, nil ], outcome.exchange.then { [ it.response_code, it.response_body, it.error ] }
+      assert_equal [ 200, nil ], [ outcome.exchange.response_code, outcome.exchange.error ]
+      assert_match body, outcome.exchange.response_body
     end
 end

@@ -238,6 +238,18 @@ class CauseTest < ActiveSupport::TestCase
     assert_match(/422/, Cause::Check.sole.error)
   end
 
+  test "a check whose other messages a person lets go of in between ends with the answer that it has" do
+    fail_with 401, 1..2
+    @answer = 422
+    cause.check(by: @user)
+    DeliveryJob.perform_now(@destination.id)
+    Delivery.where.not(id: first_delivery).dismiss(by: @user)
+
+    run_jobs_for 1.minute
+    assert_equal [ 1 ], @got
+    assert_match(/422/, Cause::Check.sole.error)
+  end
+
   test "a job that comes twice for a check sends one message" do
     fail_with 401, 1..2
     @answer = 403

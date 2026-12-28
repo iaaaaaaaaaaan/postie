@@ -159,8 +159,8 @@ module Destination::OverHttp
             return response, body if body.bytesize > READ_LIMIT || seconds_on_the_clock > over
           end
           return response, body
-        rescue OpenSSL::SSL::SSLError
-          return response, body # with its status, as Net::HTTP does when a connection without TLS breaks here
+        rescue Timeout::Error, SystemCallError, IOError, OpenSSL::SSL::SSLError
+          return response, body # The status has said what became of the message.
         end
       end
     end
