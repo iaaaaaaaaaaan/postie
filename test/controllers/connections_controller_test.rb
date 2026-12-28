@@ -178,7 +178,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item p", /each for up to 30 days\. A field is missing from the events of github\./
 
     @connection.resume
-    @connection.lost_fields.each(&:close)
+    LostField.close @connection.lost_fields
     get connections_path
     assert_select ".list-item .badge, .list-item p", false
   end
@@ -262,6 +262,21 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       assert_select ".output-message-body", message
       assert_select ".output-message-body a[href=?]", event.url
     end
+  end
+
+  test "new has a first message for an alarm of CloudWatch, and the fields and the kinds of alarms to build on" do
+    shop = sources(:shop)
+    alarm = shop.sample(Source::Kind.find("sns"))
+    recovered = alarm.body.sub('NewStateValue\\":\\"ALARM', 'NewStateValue\\":\\"OK')
+    [ recovered, alarm.body ].each { |body| shop.receive Webhook.new(headers: alarm.headers, body:) }
+
+    get new_connection_path(source_id: shop)
+
+    assert_select ".output-message-body", /\AALARM: checkout-5xx in US West \(Oregon\)\s+Threshold Crossed: .*\s+Since .* · shop\z/m
+    assert_select ".output-message-body a[href^='https://us-west-2.console.aws.amazon.com/cloudwatch/']"
+    assert_equal [ "CloudWatch · ALARM", "CloudWatch · OK" ], css_select("strong.editor-event-name").map(&:text)
+    assert_select "details[open] > summary[data-path='body.Message']"
+    assert_select "[data-path='body.Message.AlarmDescription']", /Customers get errors from the checkout API\./
   end
 
   test "new offers nothing that is deleted, because a connection to it would be refused" do

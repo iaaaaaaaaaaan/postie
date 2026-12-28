@@ -1,6 +1,7 @@
 class Membership < ApplicationRecord
   belongs_to :project
   belongs_to :user
+  has_many :alerts
 
   # The owner is an admin wherever they are.
   before_create -> { self.admin ||= user.owner? }

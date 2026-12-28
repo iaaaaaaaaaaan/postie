@@ -5,7 +5,7 @@ class Flow::CaseFields
   FEW = 12
   SUGGESTED = {
     "github" => [ "event.kind", "headers.x-github-event", "body.action" ],
-    "sns" => [ "body.Subject", "body.TopicArn" ],
+    "sns" => [ "event.kind", "body.Message.AlarmName", "body.Message.Region", "body.Subject", "body.TopicArn" ],
     "generic" => [ "event.kind" ]
   }
 

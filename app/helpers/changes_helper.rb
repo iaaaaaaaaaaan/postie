@@ -4,7 +4,8 @@ module ChangesHelper
     "token" => "URL",
     "transform" => "Message",
     "oidc_subject" => "SSO",
-    "password_digest" => "Password"
+    "password_digest" => "Password",
+    "alert_destination_id" => "Alerts go to"
   }
 
   # To the log, with the changes of one kind of thing. Each page of the setup has it.
@@ -61,6 +62,12 @@ module ChangesHelper
     case thing
     when Source
       link_to change.subject_name, source_path(thing)
+    when Project
+      if Current.user.owner? || admin?
+        link_to change.subject_name, edit_project_path(thing)
+      else
+        change.subject_name
+      end
     when User
       thing.id.in?(ids_of_users_here) ? link_to(change.subject_name, users_path) : change.subject_name
     else

@@ -1,0 +1,9 @@
+<% silent = !Current.project.alerts_reach_somebody? %>
+<% status = silence_status if silent %>
+<% choices = alert_choices %>
+<% change = render("ui/menu", title: silent ? "Choose a channel" : "Change", align: :end, items: choices) if choices.any? %>
+<%= render "ui/panel" do %>
+  <ul class="list">
+    <%= render "ui/list_item", id: "alerts", title: alerts_title, status:, note: alerts_note, actions: change %>
+  </ul>
+<% end %>
