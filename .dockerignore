@@ -42,7 +42,10 @@
 /.kamal
 
 # Ignore development files
+/.claude
 /.devcontainer
+/script
+/test
 
 # Ignore Docker-related files
 /.dockerignore

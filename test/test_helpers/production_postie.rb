@@ -4,8 +4,6 @@ require "test_helpers/production_boot"
 # A postie in production mode with its jobs in the web server, as README.md starts it, that can be killed and started again.
 # It has the default threads and processes, whatever the shell of the tests sets.
 class ProductionPostie < RunningPostie
-  include ProductionBoot
-
   HISTORY = 90_000 # events, as a busy team has them after the 30 days that postie keeps them
 
   # Makes a source that sends each event as it is to this URL, as it did with many before. Gives the URL for its webhooks.
@@ -25,7 +23,7 @@ class ProductionPostie < RunningPostie
 
   # What a script of the console prints last.
   def ask(script)
-    output, status = Open3.capture2e(environment, *rails, "runner", script, chdir: Rails.root.to_s)
+    output, status = Open3.capture2e(environment, "bin/rails", "runner", script, chdir: Rails.root.to_s)
     status.success? ? output.lines.last.chomp : raise(output)
   end
 
@@ -88,14 +86,16 @@ class ProductionPostie < RunningPostie
       end
     end
 
-    def rails = rails_with_credentials_in(@directory)
-
     def environment
-      @key ||= encrypt(CREDENTIALS, "#{@directory}/credentials.yml.enc")
-
       {
-        **super, "RAILS_ENV" => "production", "BASE_URL" => url, "RAILS_MASTER_KEY" => @key,
-        "SOLID_QUEUE_IN_PUMA" => "true", "RAILS_MAX_THREADS" => nil, "WEB_CONCURRENCY" => nil, "JOB_CONCURRENCY" => nil
+        **super,
+        **ProductionBoot::REQUIRED,
+        "RAILS_ENV" => "production",
+        "BASE_URL" => url,
+        "SOLID_QUEUE_IN_PUMA" => "true",
+        "RAILS_MAX_THREADS" => nil,
+        "WEB_CONCURRENCY" => nil,
+        "JOB_CONCURRENCY" => nil
       }
     end
 end

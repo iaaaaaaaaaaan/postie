@@ -52,13 +52,16 @@ module Postie
 
     days = ENV["EVENT_RETENTION_DAYS"].presence || "30"
     unless days.match?(/\A[1-9]\d*\z/)
-      raise "EVENT_RETENTION_DAYS must be a whole number, 1 or more, not #{days.inspect}."
+      raise "EVENT_RETENTION_DAYS must be a whole number, 1 or more."
     end
     config.x.event_retention = days.to_i.days
 
     if ENV["OIDC_ISSUER"].present?
       config.x.oidc.issuer = ENV["OIDC_ISSUER"]
       config.x.oidc.client_id = ENV["OIDC_CLIENT_ID"].presence || raise("OIDC_ISSUER needs OIDC_CLIENT_ID.")
+      config.x.oidc.client_secret = ENV["OIDC_CLIENT_SECRET"].presence || raise("OIDC_ISSUER needs OIDC_CLIENT_SECRET.")
     end
+
+    config.x.scim.token = ENV["SCIM_TOKEN"].presence
   end
 end

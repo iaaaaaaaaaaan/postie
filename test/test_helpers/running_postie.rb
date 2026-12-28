@@ -63,10 +63,8 @@ class RunningPostie
 
     # Each command leads a process group, so what it forks, as the job workers, ends with it.
     def start(*command)
-      @process = spawn(environment, *rails, *command, [ :out, :err ] => [ log, "a" ], pgroup: true, chdir: Rails.root.to_s)
+      @process = spawn(environment, "bin/rails", *command, [ :out, :err ] => [ log, "a" ], pgroup: true, chdir: Rails.root.to_s)
     end
-
-    def rails = [ "bin/rails" ]
 
     def stop_process
       Process.kill :TERM, @process

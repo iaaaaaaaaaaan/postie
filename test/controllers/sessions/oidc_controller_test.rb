@@ -98,6 +98,12 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_select "[autofocus]", count: 0
   end
 
+  test "without SSO, the sign-in page leads with the password" do
+    without_sso { get new_session_path }
+
+    assert_equal [ "Sign in" ], css_select(".button-primary").map { it.text.strip }
+  end
+
   test "the owner is outside SSO: no sign-in finds it by its address, or by a subject that it had" do
     sign_in_with_sso subject: "kim", email: "one@example.com"
     assert_refused
