@@ -39,36 +39,6 @@ class UserTest < ActiveSupport::TestCase
     end
   end
 
-  test "create_owner makes one owner, however often it runs" do
-    User.destroy_all
-
-    User.create_owner(email_address: "first@example.com", password: "first password")
-    User.create_owner(email_address: "second@example.com", password: "second password")
-
-    assert_equal [ [ "first@example.com", true ] ], User.pluck(:email_address, :owner)
-    assert User.first.authenticate("first password")
-  end
-
-  test "create_owner makes the owner when users exist and none of them is the owner" do
-    User.update_all(owner: false)
-
-    assert_difference -> { User.count } do
-      User.create_owner(email_address: "owner@example.com", password: "first password")
-    end
-    assert_equal [ "owner@example.com" ], User.where(owner: true).pluck(:email_address)
-  end
-
-  [ [ "first@example.com", "" ], [ "first@example.com", nil ], [ "first", "first password" ], [ "Two@example.com", "first password" ] ].each do |email_address, password|
-    test "create_owner refuses the email address #{email_address.inspect} with the password #{password.inspect}" do
-      User.update_all(owner: false)
-
-      assert_no_difference -> { User.count } do
-        assert_raises(ActiveRecord::RecordInvalid) { User.create_owner(email_address:, password:) }
-      end
-      assert_not User.exists?(owner: true)
-    end
-  end
-
   test "a password reset token lasts as long as password_reset_token_expires_in says" do
     user = users(:one)
     token = user.password_reset_token

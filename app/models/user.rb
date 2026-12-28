@@ -28,12 +28,6 @@ class User < ApplicationRecord
   # Everyone but the owner, which is outside SSO and SCIM, so the identity provider neither sees it nor changes it.
   scope :people, -> { where(owner: false) }
 
-  # The owner is an account, not a person, that a group mailbox can hold. It comes when none exists, also after SCIM made
-  # users. The address of a user is taken, so a person never becomes the owner.
-  def self.create_owner(email_address:, password:)
-    new(email_address:, password:, owner: true).save!(context: :set_password) unless exists?(owner: true)
-  end
-
   # SSO never finds the owner. A user that it finds has SSO in place of a password from then on, so the password goes, and
   # every password link out there with it. The full name comes from the identity provider at each sign-in, and stays when
   # it sends none.

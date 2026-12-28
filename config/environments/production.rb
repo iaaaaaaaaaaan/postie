@@ -59,7 +59,17 @@ Rails.application.configure do
 
   building_image = ENV["SECRET_KEY_BASE_DUMMY"].present?
   unless building_image
-    base_url = URI(ENV.fetch("BASE_URL"))
+    required = %w[
+      BASE_URL
+      SECRET_KEY_BASE
+      ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+      ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+      ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+    ]
+    missing = required.select { |name| ENV[name].blank? }
+    raise "postie does not start without #{missing.to_sentence}." if missing.any?
+
+    base_url = URI(ENV["BASE_URL"])
     raise "BASE_URL must be an http or https URL." unless base_url.is_a?(URI::HTTP) && base_url.host.present?
 
     # The host of a link in a mail never comes from a request, because a visitor can forge it.
@@ -72,10 +82,10 @@ Rails.application.configure do
 
     config.action_mailer.default_options = { from: ENV["MAILER_FROM_ADDRESS"].presence || raise("SMTP_ADDRESS needs MAILER_FROM_ADDRESS.") }
 
-    # Specify outgoing SMTP server. Remember to add smtp/* credentials via bin/rails credentials:edit.
+    # Specify outgoing SMTP server.
     config.action_mailer.smtp_settings = {
-      user_name: Rails.application.credentials.dig(:smtp, :user_name),
-      password: Rails.application.credentials.dig(:smtp, :password),
+      user_name: ENV["SMTP_USERNAME"].presence,
+      password: ENV["SMTP_PASSWORD"].presence,
       address: ENV["SMTP_ADDRESS"],
       port: smtp_port,
       domain: config.action_mailer.default_url_options[:host],
@@ -89,8 +99,9 @@ Rails.application.configure do
     config.action_mailer.perform_deliveries = false
   end
 
-  config.x.oidc.client_secret = Rails.application.credentials.oidc!.client_secret! if config.x.oidc.issuer
-  config.x.scim.token = Rails.application.credentials.dig(:scim, :token)
+  config.active_record.encryption.primary_key = ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"]
+  config.active_record.encryption.deterministic_key = ENV["ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY"]
+  config.active_record.encryption.key_derivation_salt = ENV["ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"]
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).

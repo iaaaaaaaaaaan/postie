@@ -43,10 +43,6 @@ Rails.application.configure do
 
   config.x.destinations.stand_in = %r{http://127\.0\.0\.1:\d+/\S*}
 
-  # A contributor has no key to the credentials, so development reads these secrets from the environment.
-  config.x.oidc.client_secret = ENV["OIDC_CLIENT_SECRET"].presence || raise("OIDC_ISSUER needs OIDC_CLIENT_SECRET.") if config.x.oidc.issuer
-  config.x.scim.token = ENV["SCIM_TOKEN"].presence
-
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log
 

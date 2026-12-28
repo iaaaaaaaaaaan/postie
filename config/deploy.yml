@@ -39,14 +39,16 @@ registry:
 # Inject ENV variables into containers (secrets come from .kamal/secrets).
 env:
   secret:
-    - RAILS_MASTER_KEY
-    # The owner, with POSTIE_OWNER_EMAIL below. postie creates it when it initializes its database.
-    # To create it later, deploy with both and run: bin/kamal app exec --primary --reuse "bin/rails db:seed"
-    # - POSTIE_OWNER_PASSWORD
+    - SECRET_KEY_BASE
+    - ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+    - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+    - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+    # postie needs the owner's email address and password only for its first start.
+    - POSTIE_OWNER_PASSWORD
   clear:
     BASE_URL: https://app.example.com
+    POSTIE_OWNER_EMAIL: postie-owner@example.com
 
-    # POSTIE_OWNER_EMAIL: postie-owner@example.com
     # SMTP_ADDRESS: smtp.example.com
     # MAILER_FROM_ADDRESS: postie@example.com
     # OIDC_ISSUER: https://sso.example.com
@@ -96,7 +98,6 @@ builder:
   #   RUBY_VERSION: ruby-3.4.13
   # secrets:
   #   - GITHUB_TOKEN
-  #   - RAILS_MASTER_KEY
 
 # Use a different ssh user than root
 # ssh:
