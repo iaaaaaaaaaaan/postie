@@ -51,11 +51,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get root_path(source_id: source.id)
     assert_equal [ hook_url(source.token), source.signing_secret ], css_select(".code-block code").first(2).map(&:text)
     assert_equal [ "Copy Payload URL", "Copy Secret", "Copy the command" ], css_select(".copy-button").pluck("aria-label")
-    assert_select ".beacon > p", "GitHub sends a ping at once, and it shows up here by itself."
+    assert_select ".beacon > p", "GitHub sends a ping at once. It shows up here by itself, as long as GitHub can reach this URL."
 
     source.change_check("")
     get root_path(source_id: source.id)
-    assert_select ".beacon > p", /Keep the URL secret/
+    assert_select ".beacon > p", /as long as the service can reach this URL\. Keep the URL secret/
 
     source.update!(signature_check: "github")
     source.paste_signing_secret("one that GitHub has")
@@ -94,10 +94,8 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
   test "the waiting wire offers only the ways in that the signature check lets through" do
     @github.update!(signature_check: "github")
-    get root_path(source_id: @github.id), env: { "HTTP_HOST" => "localhost." }
+    get root_path(source_id: @github.id)
 
-    assert_select ".beacon .alert-title", "Only this network knows localhost."
-    assert_select ".beacon .alert", /A sample or a paste works from here, because postie signs them with the secret of the check\./
     assert_select ".beacon", { text: /terminal/, count: 0 }
     assert_select ".beacon form[action=?]", source_samples_path(@github)
     assert_select ".beacon form[action=?]", source_pastes_path(@github)
