@@ -1,6 +1,7 @@
-<%# locals: (format:, index:, urls:) -%>
-<div class="editor-menu-applied">
-  <span class="flow-args"><%= render "connections/drafts/pills/format", format:, index:, urls: %></span>
+<%# locals: (format:, id:, urls:) -%>
+<%# The ID lets a new menu leave the field in which a person types. %>
+<%= tag.div id: "format-#{id.values.join("-")}", class: "editor-menu-applied" do %>
+  <span class="flow-args"><%= render "connections/drafts/pills/format", format:, id:, urls: %></span>
   <%= small_icon_button :close, "Remove this format",
-        data: { action: "pills#leaveOut", pills_format_param: index } %>
-</div>
+        data: { action: "pills#leaveOut", pills_format_param: id } %>
+<% end %>

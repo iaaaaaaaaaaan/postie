@@ -34,12 +34,15 @@ export default class extends Controller {
 
   // A choice in the menu only says what it changes. The settings stand in the pill, also those that a person typed after
   // postie drew the menu.
-  add({ params: { added, behind } }) {
-    this.shape((formats) => formats.toSpliced(formats.length - behind, 0, added))
+  add({ params: { added, ahead } }) {
+    this.shape((formats) => {
+      const index = formats.findIndex(({ fn }) => ahead.includes(fn))
+      return formats.toSpliced(index < 0 ? formats.length : index, 0, added)
+    })
   }
 
   leaveOut({ params: { format } }) {
-    this.shape((formats) => formats.toSpliced(format, 1))
+    this.shape((formats) => formats.filter((one) => one !== formatOf(formats, format)))
   }
 
   // The menu then shows what else there is.
@@ -59,8 +62,11 @@ export default class extends Controller {
   // closed it by then, or opened another one.
   set({ target, params: { format, setting } }) {
     const { part } = this
-    part.value.fns[format][setting] = setting === "url" ? { path: target.value, fns: [] } : target.value
-    if (setting === "text" && !target.value) delete part.value.fns[format].text
+    const shaped = formatOf(part.value.fns, format)
+    if (!shaped) return
+
+    shaped[setting] = setting === "url" ? { path: target.value, fns: [] } : target.value
+    if (setting === "text" && !target.value) delete shaped.text
     this.part = part
 
     clearTimeout(this.timer)
@@ -95,4 +101,9 @@ export default class extends Controller {
     this.pill.dataset.part = JSON.stringify(part)
     this.pill.dispatchEvent(new InputEvent("input", { bubbles: true }))
   }
+}
+
+// The menu can be older than the pill, so it names a format: the first "replace", or the second.
+function formatOf(formats, { fn, nth }) {
+  return formats.filter((format) => format.fn === fn)[nth]
 }

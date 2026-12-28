@@ -1,25 +1,25 @@
-<%# locals: (format:, index:, urls:) -%>
+<%# locals: (format:, id:, urls:) -%>
 <%# A format of a pill in words, with a field for each of its settings. %>
 <% case format["fn"] %>
 <% when "first" %>
-  First <%= format_field format, index, "n", "Characters", type: "number", min: 1 %> characters
+  First <%= format_field format, id, "n", "Characters", type: "number", min: 1 %> characters
 <% when "after" %>
-  Text after <%= format_field format, index, "find", "Text to find" %>
+  Text after <%= format_field format, id, "find", "Text to find" %>
 <% when "before" %>
-  Text before <%= format_field format, index, "find", "Text to find" %>
+  Text before <%= format_field format, id, "find", "Text to find" %>
 <% when "replace" %>
-  Replace <%= format_field format, index, "find", "Text to find" %>
-  with <%= format_field format, index, "with", "Replacement" %>
+  Replace <%= format_field format, id, "find", "Text to find" %>
+  with <%= format_field format, id, "with", "Replacement" %>
 <% when "fallback" %>
-  If empty, use <%= format_field format, index, "value", "Text if empty" %>
+  If empty, use <%= format_field format, id, "value", "Text if empty" %>
 <% when "date" %>
   <% styles = options_for_select(MessageText::PillMenu::STYLES.invert, format["style"]) %>
-  <%= small_select nil, styles, form: "", label: "Date style", data: format_setting(index, "style") %>
+  <%= small_select nil, styles, form: "", label: "Date style", data: format_setting(id, "style") %>
 <% when "link" %>
   <% path = format["url"]["path"] %>
   <% paths = options_for_select((urls | [ path ]).map { |one| [ Event::Fields.short(one), one ] }, path) %>
-  Link to <%= small_select nil, paths, form: "", label: "URL", data: format_setting(index, "url") %>
-  shown as <%= format_field format, index, "text", "Link text", placeholder: "the value" %>
+  Link to <%= small_select nil, paths, form: "", label: "URL", data: format_setting(id, "url") %>
+  shown as <%= format_field format, id, "text", "Link text", placeholder: "the value" %>
 <% when "localTime" %>
   Reader’s local time
 <% when "line" %>

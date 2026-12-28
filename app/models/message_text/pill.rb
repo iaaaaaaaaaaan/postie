@@ -80,6 +80,12 @@ class MessageText::Pill
     mention? ? "@#{token}" : Event::Fields.short(path)
   end
 
+  # The first "replace", or the second. A number for the place would mean another one once a person changes the others.
+  def format_ids
+    kinds = formats.pluck("fn")
+    kinds.map.with_index { |fn, index| { fn:, nth: kinds.first(index).count(fn) } }
+  end
+
   def format_names
     formats.map { |format| [ FORMATS.fetch(format["fn"]), format["n"] ].compact.join(" ") }
   end

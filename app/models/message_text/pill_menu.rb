@@ -1,7 +1,7 @@
 # What a person can make of a pill: its formats, each with its result in an event.
 class MessageText::PillMenu
-  # The pill that it makes, with the format that it adds and how many others stand behind that one.
-  Choice = Data.define(:group, :title, :pill, :added, :behind, :result)
+  # The pill that it makes, with the format that it adds, which goes ahead of some others.
+  Choice = Data.define(:group, :title, :pill, :added, :ahead, :result)
 
   STYLES = {
     "datetime" => "Date and time in UTC",
@@ -120,14 +120,15 @@ class MessageText::PillMenu
 
       most = MOST_ITEMS unless @destination.for_program?
       each = pill.for_each_item(most:)
-      [ Choice.new(group: "List", title: "For each item, one line", pill: each, added: nil, behind: nil, result: nil) ]
+      [ Choice.new(group: "List", title: "For each item, one line", pill: each, added: nil, ahead: nil, result: nil) ]
     end
 
     # A format of the text goes before one that ends in the markup of a chat.
     def choice(title, format, group = "Format")
-      behind = markup?(format) ? 0 : markup.size
-      formats = pill.formats.dup.insert(-1 - behind, format)
-      Choice.new(group:, title:, pill: pill.with_formats(formats), added: format, behind:, result: nil)
+      ahead = markup?(format) ? [] : Destination::CHAT_FORMATS
+      index = pill.formats.index { |other| ahead.include?(other["fn"]) } || pill.formats.size
+      formats = pill.formats.dup.insert(index, format)
+      Choice.new(group:, title:, pill: pill.with_formats(formats), added: format, ahead:, result: nil)
     end
 
     def markup

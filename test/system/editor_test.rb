@@ -617,6 +617,35 @@ class EditorTest < ApplicationSystemTestCase
     assert_selector ".flow-text .flow-pill", text: "R&D/HEA"
   end
 
+  test "a format of the text that a person chooses right after a link goes before that link" do
+    @source.events.last.update!(body: { ref: "refs/heads/main", url: "https://example.com/1" }.to_json)
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    assert_text "Link to url"
+    slow_the_line
+    click_on "Link to url"
+    click_on "UPPER CASE"
+
+    assert_selector ".output-message-body a", text: "REFS/HEADS/MAIN"
+  end
+
+  test "a key right after a format was taken away goes to its own format, and so do the next ones" do
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    click_on "UPPER CASE"
+    click_on "First 7 characters"
+    assert_selector "[aria-label=Characters]"
+    slow_the_line
+    find("[title='Remove this format']", match: :first).click
+    find("[aria-label=Characters]").set "1"
+    assert_selector ".menu-head .flow-result", exact_text: "r"
+    send_keys "0"
+
+    assert_preview "refs/heads"
+  end
+
   test "a person can take a format away from a field right after a key in another one" do
     open_connection_with field("body.ref")
 

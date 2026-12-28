@@ -14,8 +14,8 @@
   <% end %>
   <% if @pill.formats.any? && !@pill.list? %>
     <p class="label">Applied, in order</p>
-    <% @pill.formats.each_with_index do |format, index| %>
-      <%= render "connections/drafts/pills/applied", format:, index:, urls: @menu.urls %>
+    <% @pill.formats.zip(@pill.format_ids).each do |format, id| %>
+      <%= render "connections/drafts/pills/applied", format:, id:, urls: @menu.urls %>
     <% end %>
   <% end %>
   <% @menu.groups.each do |group, choices| %>
