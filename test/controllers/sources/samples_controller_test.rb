@@ -30,7 +30,7 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
 
     post source_samples_path(@source, kind: "sns")
 
-    assert_equal "Deploy finished", Event.sole.name
+    assert_equal "ALARM: checkout-5xx in US West (Oregon)", Event.sole.name
     assert_equal [ nil, Source::FIRST_NAME ], [ @source.reload.kind, @source.name ]
 
     @source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))

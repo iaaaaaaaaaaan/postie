@@ -22,7 +22,7 @@
   <% if children.empty? %>
     <div class="tree-row" data-path="<%= path %>"><%= row %></div>
   <% else %>
-    <%= tag.details open: path.in?(%w[ body headers ]) do %>
+    <%= tag.details open: path.in?(%w[ body body.Message headers ]) do %>
       <summary class="tree-row" data-path="<%= path %>"><%= ui_icon :chevron_right %> <%= row %></summary>
       <% if children.size <= budget %>
         <%= render "connections/drafts/branch", children:, parent: path, budget: budget / 3, readable: %>

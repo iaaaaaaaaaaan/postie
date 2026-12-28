@@ -51,12 +51,36 @@ class Source::Kind::Sns < Source::Kind
     one_line(webhook.fields["MessageId"]) || super
   end
 
+  # Of a key that is there twice the last one counts, so nothing of the body has to be written anew.
+  def opened(body)
+    message = message_in(JSON.parse(body, allow_duplicate_key: true))
+
+    if message.payload.is_a?(Enumerable)
+      %(#{body.rstrip.delete_suffix("}")},"Message":#{message.reading.body}})
+    else
+      body
+    end
+  end
+
+  # The other short texts of an alarm mislead, such as the state that it had before.
+  def news_in(body)
+    message = message_in(JSON.parse(body, allow_duplicate_key: true))
+    alarm = Source::CloudwatchAlarm.in(message.fields)
+
+    if alarm
+      JSON.generate(title: alarm.description)
+    elsif message.readable?
+      message.reading.body
+    end
+  end
+
   def sample
     id = SecureRandom.uuid
-    topic = "arn:aws:sns:us-west-2:123456789012:deploys"
+    topic = "arn:aws:sns:us-west-2:123456789012:alarms"
+    alarm = sample_alarm(topic)
 
     Sample.new(
-      name: "An Amazon SNS message",
+      name: "A CloudWatch alarm",
       headers: {
         "content-type" => "text/plain; charset=UTF-8",
         "x-amz-sns-message-type" => "Notification",
@@ -67,44 +91,83 @@ class Source::Kind::Sns < Source::Kind
         Type: "Notification",
         MessageId: id,
         TopicArn: topic,
-        Subject: "Deploy finished",
-        Message: "api 1.2.0 is live in us-west-2.",
+        Subject: "ALARM: \"checkout-5xx\" in US West (Oregon)",
+        Message: JSON.generate(alarm),
         Timestamp: Time.current.utc.iso8601(3)
       }
     )
   end
 
   private
+    def sample_alarm(topic)
+      now = Time.current.utc
+
+      {
+        AlarmName: "checkout-5xx",
+        AlarmDescription: "Customers get errors from the checkout API.",
+        AWSAccountId: "123456789012",
+        AlarmConfigurationUpdatedTimestamp: now.last_month.iso8601(3),
+        NewStateValue: "ALARM",
+        NewStateReason: "Threshold Crossed: 1 datapoint [12.0] was greater than the threshold (5.0).",
+        StateChangeTime: now.iso8601(3),
+        Region: "US West (Oregon)",
+        AlarmArn: "arn:aws:cloudwatch:us-west-2:123456789012:alarm:checkout-5xx",
+        OldStateValue: "OK",
+        OKActions: [],
+        AlarmActions: [ topic ],
+        InsufficientDataActions: [],
+        Trigger: {
+          MetricName: "5XXError",
+          Namespace: "AWS/ApiGateway",
+          StatisticType: "Statistic",
+          Statistic: "SUM",
+          Unit: nil,
+          Dimensions: [ { value: "checkout", name: "ApiName" } ],
+          Period: 60,
+          EvaluationPeriods: 1,
+          DatapointsToAlarm: 1,
+          ComparisonOperator: "GreaterThanThreshold",
+          Threshold: 5.0,
+          TreatMissingData: "notBreaching",
+          EvaluateLowSampleCountPercentile: ""
+        }
+      }
+    end
+
     def delivery_id_header
       "x-amz-sns-message-id"
     end
 
     def names(webhook)
-      [ webhook.fields["Subject"] || type_of(webhook) ]
+      [ alarm_in(webhook)&.headline || webhook.fields["Subject"] || topic(webhook) ]
     end
 
     def topics(webhook)
-      [ type_of(webhook) ]
+      [ alarm_in(webhook)&.kind || GENERIC.topic(message_in(webhook.fields)) || type_of(webhook) ]
     end
 
     def sentence(webhook)
-      message = message_in(webhook)
-      headline = webhook.fields["Subject"] || message.fields["AlarmName"]
-      reason = message.fields["NewStateReason"] || GENERIC.tells(message)[:what]
-
-      [ first_line(headline), first_line(reason) ].compact.join(": ")
+      alarm_in(webhook)&.sentence || subject_and_text(webhook)
     end
 
-    def message_in(webhook)
-      if raw_delivery?(webhook)
-        webhook
-      else
-        Webhook.new(headers: { "content-type" => "text/plain" }, body: webhook.fields["Message"])
-      end
+    def page(webhook)
+      alarm_in(webhook)&.page
     end
 
-    def raw_delivery?(webhook)
-      !webhook.fields["Message"].is_a?(String)
+    def alarm_in(webhook)
+      Source::CloudwatchAlarm.in(message_in(webhook.fields).fields)
+    end
+
+    def subject_and_text(webhook)
+      text = GENERIC.tells(message_in(webhook.fields))[:what]
+      [ first_line(webhook.fields["Subject"]), text ].compact.join(": ")
+    end
+
+    # What somebody published, as Amazon SNS sends it: a text, which can be JSON.
+    def message_in(fields)
+      text = fields["Message"] if fields.is_a?(Hash)
+      body = text if text.is_a?(String)
+      Webhook.new(headers: { "content-type" => "text/plain" }, body:)
     end
 
     def type_of(webhook)
