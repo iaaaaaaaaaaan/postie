@@ -38,7 +38,6 @@ Layout/LineLength:
     - 'app/helpers/versions_helper.rb'
     - 'app/helpers/wire_helper.rb'
     - 'app/jobs/mail_delivery_job.rb'
-    - 'app/mailers/owner_mailer.rb'
     - 'app/models/application_record.rb'
     - 'app/models/attempt.rb'
     - 'app/models/concerns/json_body.rb'
