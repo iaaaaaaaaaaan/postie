@@ -4,3 +4,8 @@
 <% if @alert.url %>
   <p><%= link_to @alert.link_text, @alert.url %></p>
 <% end %>
+<% if @channel %>
+  <p>This came by mail because postie could not reach <%= @channel.name %>. <%= link_to "Choose where alerts go", @places %></p>
+<% else %>
+  <p>Alerts come by mail because no channel is chosen for them. <%= link_to "Choose one", @places %></p>
+<% end %>

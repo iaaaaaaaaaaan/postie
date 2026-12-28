@@ -22,6 +22,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_153458) do
     t.datetime "claimed_until"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "destination_id"
+    t.boolean "good", default: false, null: false
+    t.index ["destination_id"], name: "index_alerts_on_destination_id"
     t.index ["membership_id"], name: "index_alerts_on_membership_id"
   end
 
@@ -233,6 +236,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_153458) do
     t.string "name", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "alert_destination_id"
   end
 
   create_table "refused_requests", force: :cascade do |t|
@@ -318,6 +322,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_153458) do
     t.index ["owner"], name: "index_users_on_owner", unique: true, where: "owner"
   end
 
+  add_foreign_key "alerts", "destinations", on_delete: :cascade
   add_foreign_key "alerts", "memberships", on_delete: :cascade
   add_foreign_key "attempts", "deliveries", on_delete: :cascade
   add_foreign_key "cause_checks", "causes", on_delete: :cascade
@@ -349,6 +354,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_153458) do
   add_foreign_key "lost_fields", "connections", on_delete: :cascade
   add_foreign_key "memberships", "projects", on_delete: :restrict
   add_foreign_key "memberships", "users", on_delete: :cascade
+  add_foreign_key "projects", "destinations", column: "alert_destination_id", on_delete: :nullify
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"

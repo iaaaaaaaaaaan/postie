@@ -107,7 +107,7 @@
     }
 
     /* The dots end where the words and the buttons of other rows do, and not the box around them, which nobody sees. */
-    .menu {
+    .menu:has(> .button-icon) {
       margin-inline-end: calc((var(--control-md) - var(--space-16)) / -2 - 2px);
     }
   }
@@ -119,9 +119,9 @@
     justify-content: start;
   }
 
-  /* A menu is so small that it stays beside the name, and takes no more room there than the name. */
+  /* Dots are so small that they stay beside the name, and take no more room there than the name. */
   @media (width < 768px) {
-    .list-item:has(.list-actions > .menu:only-child, .list-actions > .dialog-host:only-child > .menu) {
+    .list-item:has(.list-actions > .menu:only-child > .button-icon, .list-actions > .dialog-host:only-child > .menu) {
       grid-template-columns: minmax(0, 1fr) auto;
 
       .list-actions {

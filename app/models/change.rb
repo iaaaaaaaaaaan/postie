@@ -37,6 +37,7 @@ class Change < ApplicationRecord
     "oidc_subject" => "linked SSO to",
     "password_digest" => "changed the password of",
     "email_address" => "changed the email address of",
+    "alert_destination_id" => "changed the alerts of",
     "name" => "renamed"
   }
 

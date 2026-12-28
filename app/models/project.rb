@@ -1,5 +1,5 @@
 class Project < ApplicationRecord
-  include Nameable, Recorded
+  include Nameable, Recorded, Alerts
 
   # postie is not made for a time without one.
   before_destroy -> { throw :abort unless Project.many? }
@@ -18,7 +18,7 @@ class Project < ApplicationRecord
   # Those who can sign in.
   has_many :admins, -> { active.where(memberships: { admin: true }) }, through: :memberships, source: :user
 
-  records_changes shows: %i[ name ]
+  records_changes shows: %i[ name ], skips: %i[ alert_destination_id ]
 
   # Two names that look the same on a page are the same.
   normalizes :name, with: ->(name) { name.squish }
@@ -28,15 +28,6 @@ class Project < ApplicationRecord
 
   def self.only_one
     one? ? all : none
-  end
-
-  # Tells each admin by mail. False when nobody can hear of it.
-  def alert(title:, **news)
-    title = "#{name}: #{title}" if Project.many?
-    readers = ActionMailer::Base.perform_deliveries ? memberships.where(user: admins) : Membership.none
-
-    readers.each { |membership| Alert.create!(membership:, title:, **news) }
-    readers.any?
   end
 
   def empty?
