@@ -24,6 +24,19 @@ class Sources::RetiredCredentialsControllerTest < ActionDispatch::IntegrationTes
     assert_select ".list-item", text: /Works until/, count: 0
   end
 
+  test "an old URL whose events are deleted does not say that nothing ever came by it" do
+    @source.replace_token(keep: 7.days)
+    @source.receive(Webhook.new(body: "{}", old_url_id: @source.retired_credentials.sole.id))
+    travel 2.days
+
+    stub_const(Event, :KEPT_FOR, 1.day) do
+      Event.expire
+      get source_path(@source)
+    end
+
+    assert_select ".list-item", /Old URL\s+Quiet\s+Works until .+\. Nothing came by it in the last 1 day\./
+  end
+
   test "several old URLs have one title and a line each, and it says when one of them is still used" do
     travel_to Time.utc(2026, 12, 11, 12, 0)
     [ 1.day, 7.days ].each { |keep| @source.replace_token(keep:) }

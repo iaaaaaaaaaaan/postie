@@ -127,9 +127,9 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "All events", count: 0
     assert_equal [ "Copy the webhook URL" ], leads
 
-    @source.update_columns(created_at: 91.days.ago)
+    @source.update_columns(created_at: 31.days.ago)
     get source_path(@source)
-    assert_select ".list-item", /Latest events\s+None in the last 90 days\./
+    assert_select ".list-item", /Latest events\s+None in the last 30 days\./
   end
 
   test "show says how to set up the sender, also after its first event, and offers the sample of its kind" do

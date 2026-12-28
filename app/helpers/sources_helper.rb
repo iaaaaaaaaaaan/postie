@@ -203,7 +203,7 @@ module SourcesHelper
       if count.positive?
         safe_join [ "#{pluralize count, "event"} came by it, the last one ", time_ago(last_at), "." ]
       else
-        "Nothing came by it yet."
+        "Nothing came by it #{so_far old_credential}."
       end
     end
 end

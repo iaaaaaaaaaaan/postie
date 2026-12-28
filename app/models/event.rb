@@ -1,7 +1,7 @@
 class Event < ApplicationRecord
   include JsonBody, Repeat, Wired
 
-  KEPT_FOR = 90.days
+  KEPT_FOR = Rails.configuration.x.event_retention
 
   belongs_to :source
   belongs_to :pasted_by, class_name: "User", optional: true

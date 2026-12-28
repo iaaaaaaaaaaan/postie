@@ -233,7 +233,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     button = find_button("Pause").rect
     click = -> { page.driver.browser.action.move_to_location((button.x + button.width / 2).round, (button.y + button.height / 2).round).click.perform }
     click.call
-    assert_text "New events wait here until you resume, each for up to 90 days."
+    assert_text "New events wait here until you resume, each for up to 30 days."
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
     click.call
     sleep 0.3
@@ -336,7 +336,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_selector ".output-message-body", text: "Saved not yet"
     click_on "Pause"
     assert_selector "button[aria-label='Resume, github to deploys']:focus"
-    assert_text "New events wait here until you resume, each for up to 90 days."
+    assert_text "New events wait here until you resume, each for up to 30 days."
     assert connection.reload.paused?
     assert_selector ".output-message-body", text: "Saved not yet"
 

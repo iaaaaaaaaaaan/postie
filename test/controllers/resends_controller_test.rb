@@ -114,8 +114,8 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     @deploys.pause
     events = 2.times.map { receive_event(@github, { @deploys => :skipped }) }
 
-    { events.first(1) => "it waits until someone resumes it, or until the event is 90 days old.",
-      events => "they wait until someone resumes it, or until the events are 90 days old." }.each do |chosen, words|
+    { events.first(1) => "it waits until someone resumes it, or until the event is 30 days old.",
+      events => "they wait until someone resumes it, or until the events are 30 days old." }.each do |chosen, words|
       get new_resend_path(event_ids: chosen)
       assert_select ".warning", "github to #deploys is paused, so #{words}"
     end

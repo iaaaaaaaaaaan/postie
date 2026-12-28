@@ -9,7 +9,8 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
       deliveries: ActionMailer::Base.perform_deliveries,
       from: ApplicationMailer.default[:from],
       smtp: ActionMailer::Base.smtp_settings,
-      oidc: Rails.configuration.x.oidc
+      oidc: Rails.configuration.x.oidc,
+      events_kept_for: Event::KEPT_FOR.inspect
     }.to_json)
   RUBY
 
@@ -22,7 +23,13 @@ class ProductionBlankVariablesTest < ActiveSupport::TestCase
   end
 
   # Each of postie's own variables that it starts without, with the variables that make it count.
-  { "SMTP_ADDRESS" => MAIL, "SMTP_PORT" => MAIL, "SMTP_AUTHENTICATION" => MAIL, "OIDC_ISSUER" => OIDC }.each do |name, others|
+  {
+    "SMTP_ADDRESS" => MAIL,
+    "SMTP_PORT" => MAIL,
+    "SMTP_AUTHENTICATION" => MAIL,
+    "OIDC_ISSUER" => OIDC,
+    "EVENT_RETENTION_DAYS" => {}
+  }.each do |name, others|
     test "postie takes an empty #{name} as one that is not set" do
       assert_equal settings(others.merge(name => nil)), settings(others.merge(name => ""))
     end

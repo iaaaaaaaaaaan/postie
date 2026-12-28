@@ -18,10 +18,10 @@ class EventTest < ActiveSupport::TestCase
     end
   end
 
-  test "postie keeps an event for 90 days, sent or not, and all of its deliveries go with it" do
+  test "postie keeps an event for 30 days, sent or not, and all of its deliveries go with it" do
     Event.delete_all
     connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("Hello"))
-    old, recent = [ 90.days + 1.minute, 90.days - 1.minute ].map do |age|
+    old, recent = [ 30.days + 1.minute, 30.days - 1.minute ].map do |age|
       travel_to(age.ago) do
         Array.new(3) { sources(:github).receive(Webhook.new(body: "{}")) }.each { it.deliveries.sole.attempts.create!(sent_at: Time.current, duration: 1, request_body: "{}") }
       end

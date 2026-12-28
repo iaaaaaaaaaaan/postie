@@ -79,7 +79,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
 
     connection.destroy!
-    Source.update_all(created_at: 91.days.ago)
+    Source.update_all(created_at: 31.days.ago)
     create.call
     assert_redirected_to new_connection_path(destination_id: Destination.find_by!(name: "alerts"))
 

@@ -61,7 +61,7 @@ class FirstRunTest < ActiveSupport::TestCase
 
   test "a postie with a source that is older than any event is past the first run, whatever is left of its messages" do
     source = Source.create!(name: "GitHub")
-    travel 90.days - 1.minute
+    travel 30.days - 1.minute
     assert_equal :event, step
     travel 2.minutes
     assert_equal :over, step

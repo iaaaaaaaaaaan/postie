@@ -149,7 +149,7 @@ class DeliveryConcurrencyTest < ActiveSupport::TestCase
 
   test "an event that expires while its message is on its way goes at once, and the answer changes nothing" do
     old = @delivery.event
-    old.update_columns(created_at: 91.days.ago)
+    old.update_columns(created_at: 31.days.ago)
     destination.line_up
     job = Thread.new { LineJob.perform_now(destination.id) }
     assert @slack.messages.pop(timeout: 5), "the job sends no message"

@@ -74,7 +74,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the link to an event that is gone says how long postie keeps one, and leads to the wire" do
-    event = create_event created_at: 91.days.ago
+    event = create_event created_at: 31.days.ago
     Event.expire
 
     get event_path(event)
@@ -82,7 +82,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_select "title", "Event #{event.id} · Postie"
     assert_select "h1", "postie does not have this event"
-    assert_select ".empty-state", /It keeps an event for 90 days, or until its source is deleted\./
+    assert_select ".empty-state", /It keeps an event for 30 days, or until its source is deleted\./
     assert_select ".empty-state a[href=?]", root_path, "Back to the wire"
 
     get event_path(event, format: :json)
@@ -174,7 +174,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "paused" => [ -> { pause }, "Its connection is paused, so it waits until someone resumes it, or until the event is 90 days old." ],
+    "paused" => [ -> { pause }, "Its connection is paused, so it waits until someone resumes it, or until the event is 30 days old." ],
     "down" => [ -> { destination.update!(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) }, "deploys has been down since 09:00 UTC. postie tries the oldest delivery every 5 minutes, and sends the others once one gets through." ],
     "asked to wait" => [ -> { destination.update!(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 2)) }, "deploys asked postie to wait until 14:02 UTC." ],
     "catching up" => [ -> { destination.update!(health: "catching_up") }, "deploys answers again. 2 older deliveries go out before this one, up to 1 a second." ],
