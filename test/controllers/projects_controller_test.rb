@@ -53,11 +53,12 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
 
   test "the owner sees all projects, with a way into those that they are in" do
     make_project "Payments", users: [ @owner, users(:two) ]
-    make_project "Platform", users: [ users(:two) ]
+    platform = make_project("Platform", users: [ users(:two), users(:deactivated) ])
+    platform.memberships.find_by!(user: users(:deactivated)).update!(admin: true)
 
     get projects_path
 
-    assert_equal [ "Main 4 users", "Payments 2 users", "Platform 1 user · you are not in it" ],
+    assert_equal [ "Main 3 users", "Payments 2 users", "Platform 1 user · you are not in it No admin" ],
       css_select(".list-head").map { |head| head.text.squish }
     assert_equal [ "Main", "Payments" ], css_select(".list-title a").map(&:text)
 
@@ -106,6 +107,7 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
 
     get edit_project_path(payments)
     assert_select "dialog p", /Nothing is in it any more\..*its 2 users stay in postie/m
+    assert_select "dialog p", /\AWhoever is in no other project waits for access then/
     delete project_path(payments)
 
     assert_redirected_to account_path, "the last project is all that there is again"
@@ -150,7 +152,11 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
 
     get sources_path
 
-    assert_equal [ [ wire_path, "Main", "true" ], [ projects_path, "All projects", nil ] ], ways_to_projects
+    assert_equal [
+      [ wire_path, "Main", "true" ],
+      [ projects_path, "All projects", nil ],
+      [ owner_users_path, "All users", nil ]
+    ], ways_to_projects
   end
 
   test "whoever is in one of several projects sees its name, and nothing of the others" do
