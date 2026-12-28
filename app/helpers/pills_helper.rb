@@ -6,7 +6,7 @@ module PillsHelper
         html.concat part["text"].split(/\r?\n/, -1).flat_map { |line| [ tag.br, line ] }.drop(1)
       else
         pill = MessageText::Pill.new(part)
-        html << pill_tag(pill, preview_value(pill, step, list))
+        html << pill_in_text(pill, preview_value(pill, step, list))
       end
     }.push(tag.br).then { |html| safe_join(html) }
   end
@@ -62,6 +62,12 @@ module PillsHelper
   end
 
   private
+    # In an element that can be edited, or a browser would let nobody write between two pills, or before one that begins
+    # a line. It has a class, since a browser leaves out an element that says nothing.
+    def pill_in_text(pill, value)
+      tag.span(pill_tag(pill, value), class: "pill-room")
+    end
+
     def preview_value(pill, step, list)
       preview.value_of(pill, step, list:) unless pill.mention?
     end

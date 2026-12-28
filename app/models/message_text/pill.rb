@@ -73,7 +73,7 @@ class MessageText::Pill
   end
 
   def formats
-    value["fns"]
+    mention? ? [] : value["fns"]
   end
 
   def name
@@ -81,8 +81,6 @@ class MessageText::Pill
   end
 
   def format_names
-    return [] if mention?
-
     formats.map { |format| [ FORMATS.fetch(format["fn"]), format["n"] ].compact.join(" ") }
   end
 

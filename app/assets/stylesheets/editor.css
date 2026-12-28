@@ -765,6 +765,7 @@
   .input.flow-text {
     --line-pills: calc(var(--target-min) + var(--space-12));
 
+    display: flow-root;
     min-block-size: calc(2 * var(--line-pills) + 2 * var(--space-8));
     padding: var(--inset-8);
     line-height: var(--line-pills);
@@ -781,6 +782,7 @@
     }
 
     & .flow-pill {
+      -webkit-user-modify: read-only; /* Safari takes contenteditable away from what a script puts into a text. */
       display: inline;
       padding-block: var(--inset-4);
       white-space: nowrap;
@@ -796,9 +798,11 @@
       }
     }
 
-    &:not(:has([data-part])):is(:empty, :has(> br:only-child))::before {
+    /* It takes room below the caret, but none beside it. */
+    &.is-empty::before {
       float: inline-start;
-      block-size: 0;
+      inline-size: 100%;
+      margin-inline-end: -100%;
       content: attr(data-placeholder);
       color: var(--color-text-muted);
       pointer-events: none;
@@ -1024,7 +1028,24 @@
   }
 
   .editor-popover .editor-menu-list {
+    display: flex;
+    flex-direction: column;
     padding: 0;
+
+    & > p {
+      min-block-size: var(--control-sm);
+      padding: var(--space-4) var(--space-8);
+    }
+
+    /* Their room is below the others, so the menu stays as large as it is. The note takes that of the last one. */
+    & > .is-left-out {
+      order: 1;
+      visibility: hidden;
+    }
+
+    &:has(> p:not([hidden])) > .is-left-out:last-of-type {
+      display: none;
+    }
   }
 
   /* The arguments of a format may wrap; its remove button stays beside their first line. */

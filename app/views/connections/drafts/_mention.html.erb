@@ -9,11 +9,11 @@
       popovertarget: menu,
       title: "Insert a mention",
       aria: { label: "Insert a mention" },
-      data: { action: "mousedown->pill-text#leave:prevent" } %>
+      data: { action: "mousedown->pill-text#follow:prevent" } %>
 <%= ui_popover "Insert a mention",
       id: menu,
       class: "editor-popover",
-      data: { pill_text_target: "menu", action: "toggle->pill-text#comeBack" } do %>
+      data: { pill_text_target: "menu", action: "toggle->pill-text#dropOldMenus" } do %>
   <div class="menu-head"><strong>Insert a mention</strong></div>
   <% mentions.calls.each do |call, hint| %>
     <% pill = pill_source(MessageText::Pill.for_mention(call)) %>

@@ -7,14 +7,13 @@
      id: "#{id}-add",
      title: add,
      popovertarget: menu,
-     data: { action: "mousedown->pill-text#leave:prevent" }) %>
-<% data = { controller: "pill-text", pill_text_name_value: name, action: "formdata@document->pill-text#write" } %>
-<%= tag.div id: "#{id}-box", class: "flow-text-box", data: do %>
+     data: { action: "mousedown->pill-text#follow:prevent" }) %>
+<%= tag.div id: "#{id}-box", class: "flow-text-box", data: text_box_data(name:, step:, list:) do %>
   <%= yield tools %>
   <%= ui_popover "Fields",
         id: menu,
         class: "editor-popover",
-        data: { pill_text_target: "menu fields", action: "toggle->pill-text#comeBack" } do %>
+        data: { pill_text_target: "menu fields", action: "toggle->pill-text#dropOldMenus" } do %>
     <% if sample %>
       <%= turbo_frame_tag "#{menu}-frame", src: draft_address(:fields, :index, list:, event_id: sample) %>
     <% else %>
@@ -23,10 +22,10 @@
   <% end %>
   <%= tag.div message_text(text, step:, list:),
         id:,
-        class: "input flow-text",
+        class: [ "input flow-text", ("is-empty" if text.blank?) ],
         contenteditable: "true",
         spellcheck: false,
         role: "textbox",
         aria: { multiline: true, label: },
-        data: text_data(step:, list:, placeholder:) %>
+        data: text_data(placeholder:) %>
 <% end %>

@@ -5,7 +5,9 @@
 <%= turbo_frame_tag turbo_frame_request_id do %>
   <div class="menu-head" data-pills-now data-pill="<%= pill_source @pill, @menu.value, in_rule: %>">
     <span class="mono"><%= "each item’s " if params[:list] %><%= @pill.name %></span>
-    <span class="flow-result one-line mono <%= tone_of now %>"><%= now.words(48) %></span>
+    <% unless @pill.mention? %>
+      <span class="flow-result one-line mono <%= tone_of now %>"><%= now.words(48) %></span>
+    <% end %>
   </div>
   <% if @menu.sample && @menu.sample != event %>
     <p class="note">Results for #<%= @menu.sample.id %>, the first event that comes to this Send.</p>
