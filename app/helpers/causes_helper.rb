@@ -100,7 +100,7 @@ module CausesHelper
     elsif check.error
       again = problem.newest_attempt && check.error == problem_complaint(problem.newest_attempt)
 
-      safe_join [ tag.strong("The check failed"), (" in the same way" if again), " at ", clock(check.ended_at), ". ", (sentence(check.error) unless again), " ", lost_answer(problem, check:), ("Nothing else went out." if problem.failed > 1) ]
+      safe_join [ tag.strong("The check failed"), (" in the same way" if again), " at ", clock(check.ended_at), ". ", (sentence(check.error) unless again), " ", lost_answer(problem, check:), (nothing_else_in_words(check) if problem.failed > 1) ]
     elsif (failed = problem.failed_since_check).positive?
       safe_join [ "One message arrived in ", by, clock(check.created_at), ", but #{number_with_delimiter failed} of the others failed again." ]
     end
@@ -145,6 +145,14 @@ module CausesHelper
   end
 
   private
+    def nothing_else_in_words(check)
+      if check.messages_tried > 1
+        "postie tried #{check.messages_tried} messages, and nothing else went out."
+      else
+        "Nothing else went out."
+      end
+    end
+
     # Since when it is so. Of what failed, also where it came from, and what that is when another sentence stands before.
     def problem_facts(problem, named:)
       if problem.state == :down

@@ -1,7 +1,8 @@
 # Whether a cause is repaired: one of its messages goes out again, before the others, for a person who asked. Until it
-# arrives, nothing else about its delivery changes. Then the others follow.
+# arrives, nothing else about its delivery changes. Then the others follow. One that fails for what is in it says
+# nothing about the others, so the next one goes out in its place.
 class Cause::Check < ApplicationRecord
-  FAULTS = 20 # in a row, of a transform that still makes no message, and the others will have the same
+  FAULTS = 20 # in a row, and the others will have the same
   LOST_AFTER = 5.minutes
   NOTHING_TO_SEND = "None of its events makes a message now, so nothing went out."
   STOPPED = "postie stopped before it had an answer, so the message may have arrived."
@@ -33,8 +34,8 @@ class Cause::Check < ApplicationRecord
 
     # A check is never repeated without a person, since its message can be there although its answer got lost.
     def recover
-      running.where(created_at: ...LOST_AFTER.ago).find_each do |check|
-        check.stop(check.delivery_id? ? STOPPED : FORGOTTEN)
+      running.where(updated_at: ...LOST_AFTER.ago).find_each do |check|
+        check.stop(check.delivery_id? ? STOPPED : check.error || FORGOTTEN)
       end
     end
   end
@@ -58,18 +59,23 @@ class Cause::Check < ApplicationRecord
     error.present? && (error == STOPPED || answer_lost?)
   end
 
+  def messages_tried
+    (refused_ids | [ delivery_id ]).compact.size
+  end
+
   # Takes the oldest message that it can send, and ends when there is none. Nil when that one cannot go now.
   def claim
-    oldest = cause.candidates.first
+    oldest = candidates_after(refused_ids.last).first
 
     if oldest.nil?
-      tap { stop NOTHING_TO_SEND }
+      tap { stop first_error }
     elsif oldest.claim
       tap { update!(delivery: oldest) }
     end
   end
 
-  # Gives the outcome once a message went out, or nil when none did.
+  # Gives the outcome once a message went out, or nil when none did. After one that was refused for itself, the check
+  # goes on with its next turn.
   def deliver
     faults = []
 
@@ -78,7 +84,7 @@ class Cause::Check < ApplicationRecord
       return result if result.is_a?(Destination::Outcome)
 
       faults << [ delivery, result.message ] if result.is_a?(Transform::Failed)
-      later = claim_after(delivery) if faults.size < FAULTS
+      later = claim_next if faults.size < FAULTS
       later ? update!(delivery: later) : stop_without_message(*faults.first)
     end
   rescue
@@ -91,23 +97,49 @@ class Cause::Check < ApplicationRecord
   end
 
   private
-    def claim_after(delivery)
-      transaction do
-        cause.candidates.unclaimed.where(id: delivery.id.next..).first&.claim
-      end
+    def claim_next
+      transaction { candidates_after(delivery_id).unclaimed.first&.claim }
+    end
+
+    def candidates_after(id)
+      cause.candidates.where(id: id.to_i.next..)
     end
 
     # In the transaction that keeps the answer, so either all of it is kept, or nothing.
     def end_with(outcome)
+      complaint = cause.target.complaint(outcome.exchange)
+
       if outcome.delivered?
-        update!(ended_at: Time.current)
+        update!(error: nil, ended_at: Time.current)
         cause.send_rest(user)
+      elsif refused_for_itself?(outcome)
+        pass_over(complaint)
       else
-        stop cause.target.complaint(outcome.exchange)
+        stop complaint
       end
     end
 
-    def stop_without_message(delivery = nil, message = NOTHING_TO_SEND)
+    def refused_for_itself?(outcome)
+      outcome.rejected? && !cause.target.down? && cause.target.fault_in(outcome.exchange) == :message
+    end
+
+    def pass_over(complaint)
+      self.refused_ids += [ delivery_id ]
+      self.error ||= complaint
+
+      if refused_ids.size < FAULTS && candidates_after(delivery_id).any?
+        update!(delivery: nil)
+      else
+        stop error
+      end
+    end
+
+    # What a check says that ends without another answer.
+    def first_error
+      error || NOTHING_TO_SEND
+    end
+
+    def stop_without_message(delivery = nil, message = first_error)
       update!(delivery:, error: message, ended_at: Time.current)
       nil
     end

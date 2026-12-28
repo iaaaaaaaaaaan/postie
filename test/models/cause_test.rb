@@ -173,6 +173,71 @@ class CauseTest < ActiveSupport::TestCase
     assert_equal [ 1, 2 ], @got
   end
 
+  test "a message that is refused for itself does not keep the others from a check" do
+    fail_with 401, 1..4
+    @answer = ->(number) { [ number <= 2 ? 422 : 200, {}, [] ] }
+    check
+
+    assert_equal [ 1, 2, 3, 1, 2, 4 ], @got
+    assert_equal [ 3, 4 ], numbers_delivered
+    assert Cause::Check.sole.arrived?
+    assert Cause.credential.sole.settled_at?
+    assert_equal [ "message", @connection, 2 ], [ cause.reason, cause.place, cause.deliveries.failed.count ]
+  end
+
+  test "a check keeps the pace of the destination from a message that is refused for itself to the next" do
+    fail_with 401, 1..3
+    @destination.update!(most_per_second: "1")
+    times = []
+    @answer = ->(number) { times << (Time.current - @start).round(1); [ number == 3 ? 200 : 422, {}, [] ] }
+    @start = Time.current
+    cause.check(by: @user)
+    run_jobs_for 2.seconds
+
+    assert_equal [ [ 1, 2, 3 ], [ 0, 1, 2 ] ], [ @got, times ]
+  end
+
+  test "a check ends with the first answer when each message is refused for itself" do
+    fail_with 401, 1..3
+    before = Delivery.order(:id).map { it.attributes.except("updated_at") }
+    @answer = ->(number) { [ number == 1 ? 413 : 422, {}, [] ] }
+    check
+
+    assert_equal [ 1, 2, 3 ], @got
+    assert_match(/413/, Cause::Check.sole.error)
+    assert_equal before, Delivery.order(:id).map { it.attributes.except("updated_at") }
+
+    stub_const(Cause::Check, :FAULTS, 2) { check }
+    assert_equal [ 1, 2 ], @got.drop(3), "the others will have the same"
+  end
+
+  test "a check of a destination that is down ends with its answer, whatever that says of the message" do
+    fail_with 401, 1..2
+    @destination.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
+    @answer = 422
+    assert_nil cause.check(by: @user)
+    DeliveryJob.perform_now(@destination.id)
+
+    assert_equal [ 1 ], @got
+    assert_not Cause::Check.sole.running?
+  end
+
+  test "a check that postie forgets between two messages ends with the answer that it has, once nothing came of it for a while" do
+    fail_with 401, 1..2
+    @answer = 422
+    cause.check(by: @user)
+    travel 4.minutes
+    DeliveryJob.perform_now(@destination.id)
+    clear_enqueued_jobs
+
+    travel 4.minutes
+    Cause.recover
+    assert Cause::Check.sole.running?
+    travel 2.minutes
+    Cause.recover
+    assert_match(/422/, Cause::Check.sole.error)
+  end
+
   test "a job that comes twice for a check sends one message" do
     fail_with 401, 1..2
     @answer = 403

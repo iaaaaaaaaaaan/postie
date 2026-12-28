@@ -8,9 +8,9 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
   teardown { @server&.stop }
 
   test "a server that hangs up before the connection is secure got nothing, and gets the message again" do
-    serve { |client| client.readpartial(1_000) }
+    serve { |client| client.readpartial(16.kilobytes) }
 
-    assert_not_sent Destination::Retry, /\AThe request to the endpoint failed\. .*SSL/, deliver_to("https")
+    assert_not_sent Destination::Retry, /\AThe request to the endpoint failed\. .*unexpected eof/, deliver_to("https")
   end
 
   test "a server that never agrees on a secure connection got nothing, and gets the message again" do

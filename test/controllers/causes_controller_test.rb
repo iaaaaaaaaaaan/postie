@@ -279,6 +279,11 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     cause.checks.last.update!(error: REFUSED)
     get wire_path
     assert_select ".list-item [role=status]", "The check failed in the same way at 14:03 UTC. Nothing else went out."
+
+    cause.checks.last.update!(delivery: nil, refused_ids: Delivery.failed.ids)
+    get wire_path
+    assert_select ".list-item [role=status]",
+      "The check failed in the same way at 14:03 UTC. postie tried 2 messages, and nothing else went out."
   end
 
   { "the destination refused" => nil, "the connection made no message of" => "The transform stopped: no text." }.each do |failed, error|
