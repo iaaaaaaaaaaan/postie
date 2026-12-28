@@ -1,7 +1,8 @@
 require "test_helper"
+require "test_helpers/sns_test_helper"
 
 class Source::IntakeTest < ActiveSupport::TestCase
-  include ActiveJob::TestHelper
+  include ActiveJob::TestHelper, SnsTestHelper
 
   setup do
     Event.delete_all
@@ -134,6 +135,99 @@ class Source::IntakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "a message that Amazon SNS signed becomes an event, and says so" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    message = notification(MessageId: "da41e39f-ea4d-435a-b922-c6aae3915ebe")
+
+    event = sns.receive(message)
+
+    assert_equal [ "sns", "da41e39f-ea4d-435a-b922-c6aae3915ebe" ], event.values_at(:signature_check, :sender_id)
+    assert_equal message.body, event.body
+    assert_nil sns.receive(sns.sample(sns.sender)).signature_check, "Amazon SNS did not sign a sample"
+  end
+
+  test "a source of Amazon SNS refuses and keeps what Amazon SNS did not sign" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    forged = Webhook.new(headers: notification.headers, body: notification.body.sub("Hello", "Bye"))
+
+    refusals = [ forged, Webhook.new(headers: { "x-github-event" => "push" }, body: "{}") ].map { |webhook| sns.receive(webhook) }
+
+    assert_equal [ 401, 401 ], refusals.map(&:status)
+    assert_empty Event.all
+    assert_equal refusals.map(&:reason), sns.refused_requests.order(:id).map(&:reason)
+  end
+
+  test "a forged message of Amazon SNS does not say what sends to the first source" do
+    Source.delete_all
+    first = Source.create!(name: Source::FIRST_NAME)
+
+    first.receive(Webhook.new(headers: notification.headers, body: notification.body.sub("Hello", "Bye")))
+
+    assert_nil first.reload.kind
+  end
+
+  test "a message that Amazon SNS signed is a repeat, whatever somebody else makes of its headers" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    first = sns.receive(notification)
+
+    [ { "x-amz-sns-message-id" => "1" }, { "x-github-event" => "push", "x-github-delivery" => "1" } ].each do |headers|
+      assert_equal first.id, sns.receive(notification.with_headers(headers)).repeat_of_id
+    end
+  end
+
+  test "a message of Amazon SNS does not get past the check of another signature" do
+    @source.update!(signature_check: "github")
+    unsettled = Source.create!(name: "Webhooks", signature_check: "github").tap { |source| source.update_columns(kind: nil) }
+
+    [ @source, unsettled ].each do |source|
+      assert_equal "The x-hub-signature-256 header is missing.", source.receive(notification).reason
+    end
+  end
+
+  test "what postie could not check for lack of a certificate can come in, when it passes then" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    aws.pages.clear
+    late = notification
+    forged = Webhook.new(headers: late.headers, body: late.body.sub("Hello", "Bye"))
+    [ late, forged, confirmation ].each { |webhook| assert_equal 503, sns.receive(webhook).status }
+
+    assert_equal 0, sns.let_in_refused_requests
+    assert_equal 2, sns.refused_requests.passing.count
+
+    start_aws
+    assert_equal 1, sns.let_in_refused_requests
+    assert_equal late.body, Event.last.body
+    assert_equal [ 401, 503 ], sns.refused_requests.order(:id).map(&:status)
+    assert_empty sns.refused_requests.passing
+  end
+
+  test "letting in ends after a while when AWS does not answer" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    aws.pages.clear
+    3.times { |number| sns.receive(notification(MessageId: number.to_s)) }
+    asked_of_aws
+    start_aws { travel 15.seconds }
+    aws.pages.clear
+
+    assert_equal 0, sns.let_in_refused_requests
+
+    assert_equal 2, asked_of_aws.size
+  end
+
+  test "what Amazon SNS did not sign can come in while its source is another one" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    sns.receive(Webhook.new(headers: notification.headers, body: notification.body.sub("Hello", "Bye")))
+
+    sns.change_setup(kind: "generic")
+    assert_equal 1, sns.refused_requests.passing.count
+    asked_of_aws
+    Rails.cache.clear
+
+    sns.change_setup(kind: "sns")
+    assert_equal 0, sns.refused_requests.passing.count
+    assert_empty asked_of_aws, "Other webhooks would wait for the answer."
+  end
+
   test "a source keeps its last 200 refused requests, and those of no other source" do
     other = sources(:shop)
     other.receive(Webhook.new(body: "other"))
@@ -249,7 +343,7 @@ class Source::IntakeTest < ActiveSupport::TestCase
     first.receive(Webhook.new(body: "hello"))
     assert_nil first.reload.sender
 
-    first.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: "{}"))
+    first.receive(notification)
     assert_equal [ "sns", "Amazon SNS" ], [ first.reload.kind, first.name ]
 
     first.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))

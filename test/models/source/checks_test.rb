@@ -1,9 +1,8 @@
 require "test_helper"
+require "test_helpers/sns_test_helper"
 
 class Source::ChecksTest < ActiveSupport::TestCase
-  include ActiveJob::TestHelper
-
-  TOPIC = "arn:aws:sns:us-west-2:123456789012:deploys"
+  include ActiveJob::TestHelper, SnsTestHelper
 
   setup do
     Event.delete_all
@@ -12,34 +11,35 @@ class Source::ChecksTest < ActiveSupport::TestCase
 
   test "postie confirms a subscription of Amazon SNS in a job, at the address that it makes itself" do
     become "sns"
-    message = confirmation("SubscribeURL" => "https://example.com/")
+    message = confirmation(SubscribeURL: "https://example.com/")
 
     assert_enqueued_with(job: ConfirmSubscriptionJob) { assert_answer 200, @source.receive(message) }
+
     check = @source.url_checks.sole
     assert_equal [ "sns", "POST", 200, true ], check.values_at(:kind, :request_method, :status, :passed)
-    assert_equal "https://sns.us-west-2.amazonaws.com/?Action=ConfirmSubscription&Token=2336412f&TopicArn=arn%3Aaws%3Asns%3Aus-west-2%3A123456789012%3Adeploys", check.confirm_url
+    assert_equal Source::SnsTopic.new(FakeAws::TOPIC).confirm_url("2336412f"), check.confirm_url
     assert_not_includes check.ciphertext_for(:confirm_url), "2336412f"
     assert_empty Event.all
   end
 
-  test "postie visits no address for a confirmation without a topic of Amazon SNS" do
+  test "postie confirms nothing that Amazon SNS did not sign, and keeps it as a refused request" do
     become "sns"
+    forged = Webhook.new(headers: confirmation.headers, body: confirmation.body.sub("deploys", "another"))
 
-    assert_no_enqueued_jobs do
-      [ confirmation("TopicArn" => "arn:aws:sns:example.com/:123456789012:deploys"), confirmation("Token" => nil), Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "hello") ].each do |message|
-        assert_answer 400, @source.receive(message)
-      end
-    end
+    assert_no_enqueued_jobs { assert_equal 401, @source.receive(forged).status }
+
+    assert_empty @source.url_checks + Event.all
+    assert_equal [ 401, false ], @source.refused_requests.sole.values_at(:status, :passes)
   end
 
   test "a message that someone unsubscribed is no event, and its token goes nowhere" do
     become "sns"
 
-    assert_no_enqueued_jobs do
-      assert_answer 200, @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "UnsubscribeConfirmation" }, body: { "TopicArn" => TOPIC, "Token" => "2336412f" }.to_json))
-    end
+    assert_no_enqueued_jobs { assert_answer 200, @source.receive(sns_webhook("UnsubscribeConfirmation")) }
+
     assert_empty Event.all
-    assert_equal [ "It says that the subscription to deploys ended, so nothing more comes from it.", nil ], @source.url_checks.sole.values_at(:note, :confirm_url)
+    note = "It says that the subscription to deploys ended, so nothing more comes from it."
+    assert_equal [ note, nil ], @source.url_checks.sole.values_at(:note, :confirm_url)
   end
 
   test "a request that is no POST is no check, whatever its headers say" do
@@ -57,14 +57,27 @@ class Source::ChecksTest < ActiveSupport::TestCase
     assert_empty @source.url_checks + Event.all
   end
 
-  test "a first source answers the check of any sender, and its first event still says what sends to it" do
+  test "the check of a sender says what sends to the first source, and nobody else gets in after it" do
     Source.delete_all
     @source = Source.create!(name: Source::FIRST_NAME)
 
     assert_answer 200, @source.receive(confirmation)
+
+    assert_equal [ "sns", "Amazon SNS" ], @source.reload.values_at(:kind, :name)
+    assert_equal 401, @source.receive(Webhook.new(body: "{}")).status
+    assert_empty Event.all
+  end
+
+  test "a first source answers no check without a signature, whatever sender its other headers name" do
+    Source.delete_all
+    @source = Source.create!(name: Source::FIRST_NAME)
+    headers = confirmation.headers.merge("x-github-event" => "ping")
+
+    refusal = @source.receive(Webhook.new(headers:, body: confirmation.body.sub("deploys", "another")))
+
+    assert_equal 401, refusal.status
+    assert_empty @source.url_checks
     assert_nil @source.reload.kind
-    @source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
-    assert_equal "github", @source.reload.kind
   end
 
   test "the standing check is one by the sender that the source has now" do
@@ -87,11 +100,6 @@ class Source::ChecksTest < ActiveSupport::TestCase
   private
     def become(kind)
       @source.update!(kind:)
-    end
-
-    def confirmation(changed = {})
-      body = { "Type" => "SubscriptionConfirmation", "TopicArn" => TOPIC, "Token" => "2336412f", "SubscribeURL" => "https://sns.us-west-2.amazonaws.com/?Action=ConfirmSubscription" }.merge(changed)
-      Webhook.new(headers: { "content-type" => "text/plain; charset=UTF-8", "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: body.to_json)
     end
 
     def assert_answer(status, answer)

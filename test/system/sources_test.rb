@@ -1,9 +1,10 @@
 require "application_system_test_case"
 require "test_helpers/design_audit"
 require "test_helpers/live_page_test_helper"
+require "test_helpers/sns_test_helper"
 
 class SourcesTest < ApplicationSystemTestCase
-  include DesignAudit, LivePageTestHelper
+  include DesignAudit, LivePageTestHelper, SnsTestHelper
 
   LONG_NAME = "billing" * 20
 
@@ -104,7 +105,7 @@ class SourcesTest < ApplicationSystemTestCase
       assert_text "No refused requests"
       assert_design "refused requests #{label}, empty"
 
-      checks = %w[ UnsubscribeConfirmation SubscriptionConfirmation ].map { |type| Webhook.new(headers: { "x-amz-sns-message-type" => type }, body: "{}") }
+      checks = %w[ UnsubscribeConfirmation SubscriptionConfirmation ].map { |type| sns_webhook(type) }
       source.receive(checks.last)
       visit source_path(source)
       assert_text "Amazon SNS seems to check this URL."

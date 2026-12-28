@@ -1,17 +1,18 @@
 module Source::Intake
   MISMATCH = "The signature did not match."
   SAMPLED_BY = "postie"
+  LONGEST_TO_LET_IN = 20.seconds
 
   # Returns an Event, a Webhook::Refusal, or the UrlCheck that a check of the URL made.
   def receive(webhook)
-    kind = checked_by(webhook)
-    refusal = refusal_of(webhook) unless kind
+    refusal = refusal_of(webhook)
+    checking = Source::Kind.checking(webhook)
 
-    if kind
-      answer_check webhook, kind
-    elsif refusal
+    if refusal
       keep webhook, refusal
       refusal
+    elsif checking
+      answer_check webhook, checking
     else
       transaction { accept webhook }
     end
@@ -40,8 +41,10 @@ module Source::Intake
     end
   end
 
+  # A certificate that postie still cannot get takes up to 5 seconds each time.
   def let_in_refused_requests
-    refused_requests.passing.order(:id).ids.count { |id| let_in id }
+    ends_at = LONGEST_TO_LET_IN.from_now
+    refused_requests.passing.order(:id).ids.count { |id| ends_at.future? && let_in(id) }
   end
 
   def last_from_sender
@@ -52,7 +55,7 @@ module Source::Intake
   # All refused bodies of a source can have GBs together, and other webhooks wait until this transaction ends.
   def recheck_refused_requests
     unsigned = refused_requests.unsigned
-    unsigned.update_all(passes: checker.nil?)
+    unsigned.update_all(passes: !checks_signatures?)
 
     if checker
       unsigned.small.find_each(batch_size: 10) { |request| recheck request }
@@ -92,9 +95,8 @@ module Source::Intake
       end
     end
 
-    # An event would send the token of the check on.
     def refusal_of_check(webhook)
-      kind = Source::Kind.checking(webhook)
+      kind = another_sender_checking(webhook)
 
       if kind
         title = kind.title
@@ -107,8 +109,17 @@ module Source::Intake
     end
 
     def refusal_of_signature(webhook)
-      fault = signature_fault(webhook)
-      Webhook::Refusal.new(401, fault) if fault
+      if needs_signature_of_amazon_sns?(webhook)
+        Source::SnsSignature.new(webhook).refusal unless webhook.sample?
+      else
+        fault = signature_fault(webhook)
+        Webhook::Refusal.new(401, fault) if fault
+      end
+    end
+
+    def needs_signature_of_amazon_sns?(webhook)
+      kind = sender || Source::Kind.checking(webhook) || Source::Kind.of(webhook)
+      checker.nil? && kind.signs_with_certificate?
     end
 
     def signature_fault(webhook)
@@ -139,7 +150,7 @@ module Source::Intake
           reason: refusal.reason,
           size: webhook.size,
           body: webhook.body,
-          passes: refusal_of(webhook).nil?,
+          passes: !needs_signature_of_amazon_sns?(webhook) && refusal_of(webhook).nil?,
           check_of: Source::Kind.checking(webhook)&.key
         )
         refused_requests.newest_first.offset(RefusedRequest::KEPT).delete_all
@@ -165,26 +176,31 @@ module Source::Intake
       request.update!(passes: signature_fault(request.webhook).nil?)
     end
 
+    # The check comes before the transaction, because it can ask AWS for a certificate.
     def let_in(id)
-      transaction do
-        request = refused_requests.lock.find_by(id:)
+      request = refused_requests.find_by(id:)
+      refusal = refusal_of(request.webhook) if request
 
-        if request && refusal_of(request.webhook).nil?
-          request.destroy!
-          accept request.webhook, refused_at: request.created_at
+      if refusal
+        request.update!(passes: false, **refusal.to_h)
+        false
+      elsif request
+        transaction do
+          still_there = refused_requests.where(id:).delete_all.positive?
+          accept request.webhook, refused_at: request.created_at if still_there
         end
       end
     end
 
     def accept(webhook, refused_at: nil, pasted_by: nil)
-      settle_kind webhook unless webhook.sample? || pasted_by
+      settle_kind Source::Kind.of(webhook) unless webhook.sample? || pasted_by
       start_check webhook
 
       attributes = {
         **request_of(webhook),
         **words_of(webhook),
         sender_id: delivery_id_of(webhook),
-        signature_check:,
+        signature_check: check_passed_by(webhook),
         old_secret_id: old_secret_id_of(webhook),
         refused_at:,
         pasted_by:
@@ -197,14 +213,30 @@ module Source::Intake
     end
 
     def words_of(webhook)
-      kind = Source::Kind.of(webhook)
+      kind = sender_of(webhook)
       { name: kind.event_name(webhook), topic: kind.topic(webhook), **kind.tells(webhook) }
     end
 
-    # Anyone can add the header of another sender, because the signature does not cover it.
     def delivery_id_of(webhook)
-      sender = checker || Source::Kind.of(webhook)
-      sender.sender_id(webhook)
+      kind = checker || sender_of(webhook)
+      kind.sender_id(webhook)
+    end
+
+    def check_passed_by(webhook)
+      if needs_signature_of_amazon_sns?(webhook)
+        sender_of(webhook).key unless webhook.sample?
+      else
+        signature_check
+      end
+    end
+
+    # Anyone can add the headers of another sender, because no signature covers them.
+    def sender_of(webhook)
+      if sender&.signs_with_certificate?
+        sender
+      else
+        Source::Kind.of(webhook)
+      end
     end
 
     def old_secret_id_of(webhook)
@@ -212,11 +244,10 @@ module Source::Intake
     end
 
     # This copy stays without a kind, as it was when it let the webhook in.
-    def settle_kind(webhook)
+    def settle_kind(sender)
       unsettled = Source.lock.find_by(id:, kind: nil) if kind.nil?
 
       if unsettled
-        sender = Source::Kind.of(webhook)
         unsettled.name = sender.title if unsettled.name == Source::FIRST_NAME
         unsettled.kind = sender.key
         unsettled.save!(validate: false)

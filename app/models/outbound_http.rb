@@ -13,6 +13,18 @@ class OutboundHttp < Net::HTTP
   # There was no connection to the server, so it got nothing of the request.
   class NotConnected < StandardError; end
 
+  NO_ANSWER = [
+    NotConnected,
+    Timeout::Error,
+    SystemCallError,
+    IOError,
+    OpenSSL::SSL::SSLError,
+    Net::ProtocolError,
+    Net::HTTPBadResponse,
+    Net::HTTPHeaderSyntaxError,
+    Zlib::Error
+  ]
+
   # OpenSSL says these in the middle of its own state, such as "SSL_connect returned=1 errno=0 state=error: …".
   BAD_CERTIFICATE = /certificate verify failed \((?<reason>.+)\)/
   CERTIFICATE_OF_ANOTHER = /does not match the server certificate/
