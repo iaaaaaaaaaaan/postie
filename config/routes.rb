@@ -20,8 +20,11 @@ Rails.application.routes.draw do
     resources :changes, only: :index do
       resource :undo, only: :create, module: :changes
     end
-    resources :users, only: [] do
-      resource :deactivation, only: %i[ create destroy ], module: :users
+    resources :users, only: :index do
+      scope module: :users do
+        resource :deactivation, only: %i[ create destroy ]
+        resources :memberships, only: :create
+      end
     end
   end
 

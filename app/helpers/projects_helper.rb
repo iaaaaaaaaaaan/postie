@@ -25,7 +25,7 @@ module ProjectsHelper
     items = projects_of_user.map { |project| project_item(project) }
 
     if Current.user.owner?
-      [ *items, :line, { label: "All projects", href: projects_path } ]
+      [ *items, :line, { label: "All projects", href: projects_path }, { label: "All users", href: owner_users_path } ]
     elsif admin?
       [ *items, :line, { label: "Edit #{Current.project.name}", href: edit_project_path(Current.project) } ]
     else

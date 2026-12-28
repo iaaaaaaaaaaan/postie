@@ -16,7 +16,8 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
   OF_NO_PROJECT = %w[
     / /account /cable /up /ready /*path
     /projects /projects/new /projects/:id /projects/:id/edit
-    /memberships /memberships/:id /changes /changes/:change_id/undo /users/:user_id/deactivation
+    /memberships /memberships/:id /changes /changes/:change_id/undo
+    /users /users/:user_id/deactivation /users/:user_id/memberships
     /session /session/new /auth/oidc/callback /auth/oidc/initiate /auth/failure
     /passwords /passwords/new /passwords/:token /passwords/:token/edit /passwords/*token
     /hooks/*token
@@ -28,7 +29,8 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
   # Those of them that nobody opens without a session.
   OF_SOMEBODY = %w[
     / /account /*path /projects /projects/new /projects/:id /projects/:id/edit
-    /memberships /memberships/:id /changes /changes/:change_id/undo /users/:user_id/deactivation
+    /memberships /memberships/:id /changes /changes/:change_id/undo
+    /users /users/:user_id/deactivation /users/:user_id/memberships
   ]
 
   # Nobody changes their own place.

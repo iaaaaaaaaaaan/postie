@@ -32,9 +32,9 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     without_sso do
       get users_path(payments)
       assert_equal [
-        [ "no-password@example.com", "No password", [ "Make admin", "Remove from Payments", "Deactivate" ] ],
+        [ "no-password@example.com", "No password", [ "Make admin", "Remove from Payments" ] ],
         [ "one@example.com", "Owner", [] ],
-        [ "two@example.com", "Admin", [ "Remove as admin", "Remove from Payments", "Deactivate" ] ]
+        [ "two@example.com", "Admin", [ "Remove as admin", "Remove from Payments" ] ]
       ], listed_users
 
       sign_in_as users(:two)
