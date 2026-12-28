@@ -41,7 +41,7 @@ addEventListener("turbo:before-fetch-response", ({ target }) => {
 // Turbo cancels a form when a person goes on, but not once its answer has begun to come in, and that would take them back.
 // A version after 8.0.23 will do without this: https://github.com/hotwired/turbo/pull/1614
 addEventListener("turbo:submit-end", ({ detail: { formSubmission, fetchResponse } }) => {
-  if (fetchResponse?.redirected) answeredForm = formSubmission
+  if (fetchResponse?.redirected && formSubmission === Turbo.navigator.formSubmission) answeredForm = formSubmission
 })
 addEventListener("turbo:visit", cancelAnsweredForm)
 addEventListener("turbo:submit-start", cancelAnsweredForm)
@@ -115,7 +115,9 @@ function keepFocusFrom(element) {
 }
 
 function cancelAnsweredForm() {
-  if (!isRefreshing()) answeredForm?.fetchRequest.cancel()
+  const hasGoneOn = Turbo.navigator.formSubmission !== answeredForm
+
+  if (hasGoneOn && !isRefreshing()) answeredForm?.fetchRequest.cancel()
 }
 
 function isRefreshing() {
