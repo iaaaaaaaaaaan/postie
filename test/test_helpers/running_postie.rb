@@ -35,21 +35,27 @@ class RunningPostie
   # Makes all that it has a day older. Until then a new postie shows its first message above everything else. Its jobs have ended by
   # then too: one that waits for the next turn of a destination would not find that turn any more.
   def wait_a_day
-    database = SQLite3::Database.new(database_file("primary"))
-    database.busy_timeout = 5_000
-    Timeout.timeout(10) { sleep 0.1 until database.execute("SELECT 1 FROM destinations WHERE next_turn_at IS NOT NULL").none? }
-    times = database.execute(<<~SQL)
-      SELECT tables.name, columns.name FROM sqlite_schema AS tables, pragma_table_info(tables.name) AS columns
-      WHERE tables.type = 'table' AND columns.type LIKE 'datetime%'
-    SQL
-    times.each do |table, column|
-      database.execute "UPDATE #{table} SET #{column} = datetime(#{column}, '-1 day') || substr(#{column}, 20)"
+    in_database do |database|
+      Timeout.timeout(10) { sleep 0.1 until database.execute("SELECT 1 FROM destinations WHERE next_turn_at IS NOT NULL").none? }
+      times = database.execute(<<~SQL)
+        SELECT tables.name, columns.name FROM sqlite_schema AS tables, pragma_table_info(tables.name) AS columns
+        WHERE tables.type = 'table' AND columns.type LIKE 'datetime%'
+      SQL
+      times.each do |table, column|
+        database.execute "UPDATE #{table} SET #{column} = datetime(#{column}, '-1 day') || substr(#{column}, 20)"
+      end
     end
-  ensure
-    database&.close
   end
 
   private
+    def in_database
+      database = SQLite3::Database.new(database_file("primary"))
+      database.busy_timeout = 5_000
+      yield database
+    ensure
+      database&.close
+    end
+
     def start_server
       start "server", "--binding=127.0.0.1", "--pid=#{@directory}/server.pid"
       wait_until_up

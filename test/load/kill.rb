@@ -21,6 +21,21 @@ class KillTest < LoadTestCase
     assert_only_repeats [ first ], endpoint
   end
 
+  test "a line whose job is killed goes on without another webhook, oldest first" do
+    endpoint = start_endpoint { |message| sleep 5 if message.number == 3 }
+    start_postie
+    webhooks = send_webhooks(@postie.connect(endpoint.url, most_per_second: 1), pushes(6), per_second: 6)
+
+    assert_comes("The third message", within: 20) { endpoint.messages.any? { it.number == 3 } }
+    @postie.kill_worker
+    killed_at = now
+
+    assert_comes("The last message", within: RECOVERED) { endpoint.messages.any? { it.number == 6 } }
+    assert_all_arrive webhooks, endpoint
+    say "The line went on after #{(endpoint.messages.fourth.at - killed_at).round} s"
+    assert_equal [ 1, 2, 3, 3, 4, 5, 6 ], endpoint.messages.map(&:number)
+  end
+
   test "all of postie is killed under load, and each webhook that had its answer arrives once postie is back" do
     endpoint = start_endpoint { |message| sleep message.number == 100 ? 5 : 0.05 }
     start_postie
