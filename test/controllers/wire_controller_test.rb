@@ -2,10 +2,11 @@ require "test_helper"
 require "test_helpers/draft_test_helper"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/press_test_helper"
+require "test_helpers/worker_test_helper"
 
 class WireControllerTest < ActionDispatch::IntegrationTest
   include DraftTestHelper
-  include DeliveryTestHelper, PressTestHelper
+  include DeliveryTestHelper, PressTestHelper, WorkerTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -267,7 +268,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     press "Send it again"
     other.reload.update!(status: :pending)
     get wire_path
-    assert_equal [ [ "Sending 1 to deploys again", "1 queued" ] ], rows.map { it.first(2) }
+    assert_equal [ [ "Sending 1 to deploys again", "1 waiting" ] ], rows.map { it.first(2) }
 
     other.update!(status: :delivered, delivered_at: Time.current)
     get wire_path
@@ -1004,6 +1005,55 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       [ sources_path, "Sources Sources" ], [ users_path, "Users Users" ], [ account_path, "Your account Account one@example.com" ]
     ], css_select(".shell-place").map { [ it["href"], it.text.squish ] }
     assert_select ".shell-place[aria-current=page]", count: 1, text: /Users/
+  end
+
+  test "while postie sends nothing, the wire says so first, and calls no connection healthy" do
+    create_queue_tables
+    travel_to Time.utc(2026, 12, 19, 12, 36)
+    deploys, eng = connect(@github), connect(@github, "eng")
+    receive_event(@github, { deploys => :failed, eng => :delivered })
+    waiting = receive_event(@github, { eng => :queued }).deliveries.sole
+    waiting.update_columns(next_attempt_at: Time.current)
+    start_worker
+    travel 4.minutes
+    get wire_path
+    assert_equal [ "deploys does not take what postie sends" ], rows.map(&:first)
+    assert_select ".healthy", /github to eng/
+
+    SolidQueue::Process.delete_all
+    get wire_path
+    assert_equal [
+      "postie is not sending",
+      "1 waiting",
+      [
+        "Its background jobs have stopped. Restart postie on its server, or ask whoever runs it. " \
+          "The messages then go out by themselves, and none is lost.",
+        "The oldest has waited since 12:36 UTC."
+      ],
+      []
+    ], rows.first
+    alarm = [ [ wire_path(anchor: "needs"), "1 waiting Show it" ] ]
+    assert_equal alarm, alarms
+    assert_select ".healthy", 0
+
+    get users_path
+    assert_equal alarm, alarms
+  end
+
+  test "while postie sends nothing, neither what was settled nor what was resumed is healthy" do
+    create_queue_tables
+    deploys, eng, paused = connect(@github), connect(@github, "eng"), connect(@github, "paused").tap(&:pause)
+    receive_event(@github, { deploys => :delivered }, at: 1.day.ago)
+    receive_event(@github, { deploys => :failed })
+    arrive Delivery.failed
+    receive_event(@github, { eng => :queued }).deliveries.sole.update_columns(next_attempt_at: 2.minutes.ago)
+    paused.resume
+    get wire_path
+    assert_equal [ "postie is not sending" ], rows.map(&:first)
+
+    start_worker
+    get wire_path
+    assert_equal [ "deploys delivers again", "github to paused" ], rows.map(&:first)
   end
 
   test "the navigation has no alarm while nothing needs a person" do

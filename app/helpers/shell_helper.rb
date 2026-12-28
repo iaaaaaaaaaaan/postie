@@ -44,16 +44,23 @@ module ShellHelper
     @lost_fields ||= Wire::LostFields.all(Current.project)
   end
 
+  def standstill
+    return @standstill if defined? @standstill
+
+    @standstill = Wire::Standstill.of(Current.project)
+  end
+
   # What needs a person, a row each on the wire. The wire asks first, with what else it shows there, and then the navigation
   # counts these same ones.
   def needs(healths: nil, **others)
     @needs ||= begin
       healths ||= Wire::Health.needy(Current.project, troubles)
-      Wire::Needs.new(problems:, healths:, lost_fields:, **others)
+      Wire::Needs.new(standstill:, problems:, healths:, lost_fields:, **others)
     end
   end
 
   ALARMS = {
+    waiting: { tone: :danger, icon: :x_circle },
     failed: { tone: :danger, icon: :x_circle },
     retrying: { tone: :warning, icon: :refresh }, down: { tone: :warning, icon: :refresh }, gone: { tone: :warning, icon: :alert }
   }.freeze

@@ -1,0 +1,5 @@
+<%# locals: (standstill:) -%>
+<%= need_row standstill, title: "postie is not sending",
+      body: "Its background jobs have stopped. Restart postie on its server, or ask whoever runs it. " \
+        "The messages then go out by themselves, and none is lost.",
+      note: safe_join([ "The oldest has waited since ", clock(standstill.since), "." ]) %>

@@ -20,7 +20,7 @@ module CausesHelper
     case problem.state
     when :failing then ui_status(:failed, "#{number_with_delimiter problem.failed} failed")
     when :down then ui_status(:down, status_label(:down, "#{number_with_delimiter problem.waiting} held"))
-    when :going then ui_status(:queued, "#{number_with_delimiter problem.going} queued")
+    when :going then ui_status(:queued, "#{number_with_delimiter problem.going} waiting")
     end
   end
 
@@ -80,7 +80,8 @@ module CausesHelper
 
   # The same button while a check runs. Its words are shorter.
   def sending_label(problem)
-    words = if problem.state == :down then "Trying it…"
+    words = if standstill then "Waiting…"
+    elsif problem.state == :down then "Trying it…"
     elsif problem.failed == 1 then "Sending it…"
     else "Sending one…"
     end
@@ -108,7 +109,7 @@ module CausesHelper
     by = "the check that #{check.user.name} started at "
 
     if check.running?
-      "postie is sending one message to #{problem.target.name}.#{" The others follow once it arrived." if problem.cause.candidates.many?}"
+      running_check_in_words(problem)
     elsif check.error
       again = check.error == problem.newest&.complaint
       lost = lost_answer_in_words(problem.target, problem.target) if check.answer_lost?
@@ -188,6 +189,18 @@ module CausesHelper
   end
 
   private
+    def running_check_in_words(problem)
+      one =
+        if standstill
+          "One message to #{problem.target.name} waits until postie sends again."
+        else
+          "postie is sending one message to #{problem.target.name}."
+        end
+      others = "The others follow once it arrived." if problem.cause.candidates.many?
+
+      [ one, others ].compact.join(" ")
+    end
+
     def nothing_else_in_words(check)
       if check.messages_tried > 1
         "postie tried #{check.messages_tried} messages, and nothing else went out."
@@ -210,7 +223,7 @@ module CausesHelper
       else
         came = "#{named ? count_of(problem.failed, "delivery") : (problem.failed == 1 ? "It" : "They")} came from #{problem_sources(problem)}"
         newest = ago problem.newest.created_at
-        going = " #{number_with_delimiter problem.going} more #{problem.going == 1 ? "is" : "are"} queued again." if problem.going.positive?
+        going = " #{number_with_delimiter problem.going} more #{problem.going == 1 ? "is" : "are"} waiting again." if problem.going.positive?
         waiting = " #{number_with_delimiter problem.waiting} more #{problem.waiting == 1 ? "waits" : "wait"} for it." if problem.cause.outage? && problem.target.down? && problem.waiting.positive?
 
         safe_join [ *(problem.failed == 1 ? "#{came} #{newest}." : [ "#{came} since ", clock(problem.oldest_at), ", the newest #{newest}." ]), *going, *waiting ]

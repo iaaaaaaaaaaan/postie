@@ -1,14 +1,27 @@
-# What needs a person on the wire, a row each, in the order in which it does: what failed, what is tried again, the fields
-# that are gone, what postie refused, and what is paused. What was settled a short time ago answers at the place that it had.
-# The navigation counts what stands here, so it never sends a person to the wire for something that is not there.
+# What needs a person on the wire, a row each, in the order in which it does: that postie sends nothing, what failed,
+# what is tried again, the fields that are gone, what postie refused, and what is paused. What was settled a short time
+# ago answers at the place that it had. The navigation counts what stands here, so it never sends a person to the wire
+# for something that is not there.
 class Wire::Needs
   # More of them would push the events off the first screen, so the others are links.
   ROWS = 5
 
   # The guide of a first run speaks for the delivery `guided`, from its failure until it arrived: a row for that one alone would say
   # it again, but one for more of them can send them all.
-  def initialize(problems: [], recoveries: [], healths: [], resumed: [], lost_fields: [], refusals: [], guided: nil)
-    @problems, @recoveries, @healths, @resumed, @lost_fields, @refusals, @guided = problems, recoveries, healths, resumed, lost_fields, refusals, guided
+  def initialize(
+    standstill: nil,
+    problems: [],
+    recoveries: [],
+    healths: [],
+    resumed: [],
+    lost_fields: [],
+    refusals: [],
+    guided: nil
+  )
+    @standstill, @problems, @healths = standstill, problems, healths
+    @lost_fields, @refusals, @guided = lost_fields, refusals, guided
+    # While postie sends nothing, nothing does well.
+    @recoveries, @resumed = standstill ? [ [], [] ] : [ recoveries, resumed ]
     @staying = []
   end
 
@@ -36,6 +49,7 @@ class Wire::Needs
   # How many there are of each kind, the loudest first. Only of what has a row, or the guide.
   def counts
     {
+      waiting: @standstill&.waiting.to_i,
       failed: @problems.select { it.state == :failing }.sum(&:failed),
       retrying: held.sum { it.trouble&.retrying.to_i },
       down: held.select { it.state == :down }.uniq { it.connection.destination }.size,
@@ -51,7 +65,7 @@ class Wire::Needs
         down, failed = untold.sort_by { it.cause.id }.partition { it.is_a?(Wire::Recovery) ? it.back : it.state == :down }
         paused, waiting = @healths.select(&:needy?).partition { it.connection.paused? }
 
-        [ *failed, *down, *uncovered(waiting), *@lost_fields, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
+        [ *@standstill, *failed, *down, *uncovered(waiting), *@lost_fields, *@refusals, *[ *paused, *@resumed ].sort_by { it.connection.id } ]
       end
     end
 

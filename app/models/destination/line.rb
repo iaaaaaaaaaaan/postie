@@ -183,7 +183,12 @@ module Destination::Line
         last_answer: exchange.error || status_line(exchange.response_code)
       )
       go_down if !down? && failures >= STREAK && others_failed?(delivery)
-      Cause.behind(:outage, self, since: failing_since) if down?
+      give_up_on_what_waited_too_long if down?
+    end
+
+    def give_up_on_what_waited_too_long
+      cause = Cause.behind(:outage, self, since: failing_since)
+      waiting.give_up(cause) if cause
     end
 
     def go_down
