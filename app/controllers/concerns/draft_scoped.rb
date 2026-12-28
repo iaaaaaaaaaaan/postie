@@ -16,7 +16,7 @@ module DraftScoped
 
   private
     def draft
-      @draft ||= find_draft.tap { |draft| draft.event_id = params[:event_id] if params[:event_id] }
+      @draft ||= find_draft.tap { |draft| draft.look_at params[:event_id] if params[:event_id] }
     end
 
     # As it stands on the page.
@@ -47,7 +47,7 @@ module DraftScoped
 
     # The newest event when the page opened.
     def newest_id
-      draft_fields["newest_id"] || Event.maximum(:id)
+      draft_fields["newest_id"] || Current.project.events.newest_first.pick(:id)
     end
 
     def preview
@@ -59,11 +59,11 @@ module DraftScoped
     end
 
     def sources
-      @sources ||= Source.staying.by_name.to_a
+      @sources ||= Current.project.sources.staying.by_name.to_a
     end
 
     def destinations
-      @destinations ||= Destination.staying.by_name.to_a
+      @destinations ||= Current.project.destinations.staying.by_name.to_a
     end
 
     def draft_fields
@@ -75,7 +75,7 @@ module DraftScoped
 
     # A page that is still open keeps what a person wrote, and says why postie does not.
     def tell_deletion(missing)
-      is_gone = connection_id != NEW && !Connection.staying.exists?(connection_id)
+      is_gone = connection_id != NEW && !Current.project.connections.staying.exists?(connection_id)
       raise missing unless is_gone && request.format.turbo_stream?
 
       render "connections/drafts/deleted", formats: :turbo_stream, status: :not_found
@@ -86,7 +86,8 @@ module DraftScoped
         draft_of_new_connection
       else
         # In one query, so that a connection whose source or destination is being deleted comes whole or not at all.
-        Draft.of_connection(Connection.staying.eager_load(:source, :destination).find(connection_id), Current.user)
+        connections = Current.project.connections.staying.eager_load(:source, :destination)
+        Draft.of_connection(connections.find(connection_id), Current.user)
       end
     end
 
@@ -99,23 +100,28 @@ module DraftScoped
     def draft_of_new_connection
       drafts = Current.project.drafts
       draft = drafts.of_new_connection(Current.user, source: first_source, destination: first_destination)
-      draft.join(source: named(Source), destination: named(Destination)) if request.get? || request.head?
+      draft.join(source: named_source, destination: named_destination) if request.get? || request.head?
       draft
     end
 
     def first_source
-      named(Source) || heard_last || Source.staying.by_name.first
+      named_source || heard_last || sources.first
     end
 
     def first_destination
-      named(Destination) || Destination.staying.by_name.first
+      named_destination || destinations.first
     end
 
     def heard_last
-      Source.staying.find_by(id: Event.newest_first.pick(:source_id))
+      newest = Current.project.events.newest_first.pick(:source_id)
+      sources.find { |source| source.id == newest }
     end
 
-    def named(model)
-      model.staying.find_by(id: params["#{model.name.downcase}_id"])
+    def named_source
+      sources.find { |source| source.id.to_s == params[:source_id] }
+    end
+
+    def named_destination
+      destinations.find { |destination| destination.id.to_s == params[:destination_id] }
     end
 end

@@ -11,7 +11,7 @@ module DeletionKnown
     def show_deletion(missing)
       kind = missing.model.to_s.underscore
       place = "#{kind}:#{missing.id}"
-      raise missing unless Change.at(place).exists?
+      raise missing unless Current.project.change_log.at(place).exists?
 
       flash.keep
       flash[:info] ||= "This #{kind} is deleted." unless flash[:alert]

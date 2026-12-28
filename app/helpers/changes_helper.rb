@@ -26,7 +26,7 @@ module ChangesHelper
 
   # In the line below the title of a thing: its last change or that of a connection, with the way to the others.
   def last_change_link(thing)
-    change = Change.at(thing.change_place).newest_first.first
+    change = Current.project.change_log.at(thing.change_place).newest_first.first
     return if change.nil?
 
     link_to safe_join([ "Last change ", time_ago(change.created_at), " by ", change.actor_name ]),

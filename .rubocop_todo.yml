@@ -33,7 +33,6 @@ Layout/LineLength:
     - 'app/helpers/causes_helper.rb'
     - 'app/helpers/connections_helper.rb'
     - 'app/helpers/destinations_helper.rb'
-    - 'app/helpers/lists_helper.rb'
     - 'app/helpers/lost_fields_helper.rb'
     - 'app/helpers/notices_helper.rb'
     - 'app/helpers/shell_helper.rb'

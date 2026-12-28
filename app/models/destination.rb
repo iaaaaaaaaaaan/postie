@@ -111,7 +111,7 @@ class Destination < ApplicationRecord
     end
   end
 
-  belongs_to :project, default: -> { Current.project }
+  belongs_to :project
   has_many :causes
 
   delegate :kind, :title, :who, to: :class
@@ -155,7 +155,7 @@ class Destination < ApplicationRecord
   # One of the same kind and name, with the same in each field of the form. The database cannot compare what is
   # encrypted.
   def twin
-    others = self.class.staying.where(name:).where.not(id:)
+    others = self.class.staying.where(project:, name:).where.not(id:)
     others.find { |other| other.values_of_fields == values_of_fields }
   end
 

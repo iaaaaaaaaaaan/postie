@@ -3,7 +3,7 @@ class Source < ApplicationRecord
 
   FIRST_NAME = "Webhooks"
 
-  belongs_to :project, default: -> { Current.project }
+  belongs_to :project
 
   has_secure_token
   encrypts :token, deterministic: true
@@ -26,7 +26,7 @@ class Source < ApplicationRecord
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
   validate :signing_secret_is_usable, on: :signing_secret
 
-  before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { Source.staying.exists? }
+  before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { project.sources.staying.exists? }
   before_save :renew_signing_secret, if: -> { signature_check_changed? || kind_changed? }
   after_destroy_commit -> { Cause.settle }
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
@@ -45,7 +45,7 @@ class Source < ApplicationRecord
 
   # Whether a person may leave it to the first webhook.
   def kind_open?
-    kind_in_database.nil? && (persisted? || Source.staying.none?)
+    kind_in_database.nil? && (persisted? || project.sources.staying.none?)
   end
 
   def given_name

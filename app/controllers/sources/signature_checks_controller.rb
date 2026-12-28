@@ -1,6 +1,6 @@
 class Sources::SignatureChecksController < ApplicationController
   def update
-    source = Source.staying.find(params[:source_id])
+    source = Current.project.sources.staying.find(params[:source_id])
     source.change_check(params.expect(source: [ :signature_check ])[:signature_check])
 
     if source.checker

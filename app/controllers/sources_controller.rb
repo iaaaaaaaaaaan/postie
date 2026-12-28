@@ -4,7 +4,7 @@ class SourcesController < ApplicationController
   before_action :set_source, only: %i[ show edit update destroy ]
 
   def index
-    @sources = Source.staying.by_name
+    @sources = Current.project.sources.staying.by_name
   end
 
   def show
@@ -14,11 +14,12 @@ class SourcesController < ApplicationController
   end
 
   def new
-    @source = Source.new(name: (Source::FIRST_NAME if Source.staying.none?))
+    sources = Current.project.sources
+    @source = sources.new(name: (Source::FIRST_NAME if sources.staying.none?))
   end
 
   def create
-    @source = Source.new(source_params)
+    @source = Current.project.sources.new(source_params)
 
     if @source.save
       redirect_to FirstRun.new.step == :event ? wire_path : @source,
@@ -49,7 +50,7 @@ class SourcesController < ApplicationController
 
   private
     def set_source
-      @source = Source.staying.find(params[:id])
+      @source = Current.project.sources.staying.find(params[:id])
     end
 
     def source_params

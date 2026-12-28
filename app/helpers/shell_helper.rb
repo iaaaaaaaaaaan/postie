@@ -57,7 +57,7 @@ module ShellHelper
 
     # The alarm says nothing of a pause, because a person chose it.
     def paused_now
-      connections = Connection.staying
+      connections = Current.project.connections.staying
       paused = connections.paused.count
       "#{paused} of #{connections.count} paused" if paused.positive?
     end
