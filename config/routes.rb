@@ -14,6 +14,7 @@ Rails.application.routes.draw do
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
   resource :account, only: :show
+  resources :projects, except: :show
 
   scope "projects/:project_id" do
     get "/", to: "wire#show", as: :wire
@@ -105,4 +106,6 @@ Rails.application.routes.draw do
 
   # Defines the root path route ("/")
   root "home#show"
+
+  get "*path", to: "unknown_addresses#show", format: false
 end

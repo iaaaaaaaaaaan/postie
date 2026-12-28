@@ -1,6 +1,7 @@
 class SessionsController < ApplicationController
   layout "signed_out"
   allow_unauthenticated_access only: %i[ new create ]
+  skip_before_action :enter_project
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: "Try again later." }
 
   # Back leads here too.

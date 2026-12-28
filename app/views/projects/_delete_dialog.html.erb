@@ -1,0 +1,11 @@
+<%# locals: (project:, trigger:) -%>
+<%= render "ui/dialog",
+      id: "delete-project",
+      title: "Delete #{project.name_was}?",
+      trigger:,
+      action: ui_button("Delete project", href: project_path(project), method: :delete, variant: :danger) do %>
+  <p>
+    Nothing is in it any more. Its change log goes with it, and its <%= pluralize project.memberships.size, "user" %>
+    stay in postie. This cannot be undone.
+  </p>
+<% end %>

@@ -10,13 +10,29 @@ class UsersController < ApplicationController
   end
 
   def create
-    @user = User.new(**params.expect(user: [ :email_address ]), projects: [ Current.project ])
+    email_address = params.expect(user: [ :email_address ])[:email_address]
+    @user = User.find_or_initialize_by(email_address:)
+    new_to_postie = @user.new_record?
 
-    if @user.save
-      PasswordsMailer.reset(@user).deliver_later
+    if add_to_project
+      PasswordsMailer.reset(@user).deliver_later if new_to_postie
       redirect_to users_path, notice: "Added #{@user.email_address}."
     else
       render :new, status: :unprocessable_content
     end
   end
+
+  private
+    # In one transaction, so that two presses at once do not both add somebody.
+    def add_to_project
+      Membership.transaction do
+        if Current.project.users.include?(@user)
+          @user.errors.add(:email_address, :taken)
+          false
+        else
+          @user.memberships.new(project: Current.project)
+          @user.save
+        end
+      end
+    end
 end

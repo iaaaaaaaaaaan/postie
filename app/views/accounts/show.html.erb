@@ -10,3 +10,4 @@
     <div><%= ui_button "Sign out", href: session_path, method: :delete %></div>
   </div>
 <% end %>
+<%= render "accounts/projects" if Current.user.owner? %>

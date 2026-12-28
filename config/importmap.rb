@@ -2,6 +2,7 @@
 
 pin "application"
 pin "pill_text"
+pin "project"
 pin "refresh"
 pin "second_press"
 pin "time_zone"

@@ -14,7 +14,8 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
 
   # Whoever adds an address outside of the projects thinks about who may open it, and writes it down here.
   OF_NO_PROJECT = %w[
-    / /account /cable /up /ready
+    / /account /cable /up /ready /*path
+    /projects /projects/new /projects/:id /projects/:id/edit
     /session /session/new /auth/oidc/callback /auth/oidc/initiate /auth/failure
     /passwords /passwords/new /passwords/:token /passwords/:token/edit /passwords/*token
     /hooks/*token
@@ -50,8 +51,8 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
   # As in production, where an error has a page of its own.
   ERRORS = { "action_dispatch.show_exceptions" => :all, "action_dispatch.show_detailed_exceptions" => false }
 
-  # These are new in each answer.
-  NEW_EACH_TIME = %w[ x-request-id x-runtime set-cookie content-security-policy etag ]
+  # These are new in each answer, or follow from the page.
+  NEW_EACH_TIME = %w[ x-request-id x-runtime set-cookie content-security-policy etag content-length ]
 
   setup do
     @errors = Rails.application.env_config.slice(*ERRORS.keys)
@@ -163,11 +164,16 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
         response.status,
         response.headers.to_h.except(*NEW_EACH_TIME),
         flash.to_h,
-        response.body.gsub(/nonce="[^"]*"/, "")
+        page_without_my_list
       ]
       cookies.delete Rails.application.config.session_options[:key]
 
       said.join("\n")
+    end
+
+    # The list of my projects says of each what failed there.
+    def page_without_my_list
+      response.body.gsub(/nonce="[^"]*"/, "").gsub(%r{<span class="project-failed">.*?</span>}, "")
     end
 
     # The block gives an id its place in the request.
@@ -181,7 +187,8 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     # Of the full project also what its own ids give, such as the page to send its events again.
     def answers_in(project_id)
       own = addresses.select { |_, path| project_id == MINE || kinds_in(path).none? }
-      own << [ "get", account_path ] if project_id == MINE # which is around the first of my projects
+      own << [ "get", account_path ] # which is around the project that I looked at last
+      cookies[:project_id] = project_id
 
       own.flat_map { |verb, path|
         choices = [ {}, *(choices_of_names(verb).map { |names| params_with(MINE, names) } if project_id == MINE) ]

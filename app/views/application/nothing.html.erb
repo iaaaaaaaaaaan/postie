@@ -1,0 +1,9 @@
+<% content_for :title, "Nothing here" %>
+<% why = if many_projects?
+     "The address is wrong, or it belongs to a project that you are not in. " \
+       "If somebody sent you this link, ask them to add you."
+   else
+     "The address is wrong, or what was here is gone."
+   end %>
+<%= render "ui/empty_state", level: :h1, title: "There is nothing here", body: why,
+      action: ui_button("See the wire", href: root_path, variant: :primary) %>

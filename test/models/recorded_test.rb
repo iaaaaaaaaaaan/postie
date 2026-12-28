@@ -15,8 +15,7 @@ class RecordedTest < ActiveSupport::TestCase
     "sessions" => "who is signed in",
     "lost_fields" => "what came in, until a person closes it",
     "connection_versions" => "what the message of a connection was, which its page keeps, and the log says when it changed",
-    "projects" => "the one that the seeds make",
-    "memberships" => "the place of the owner in it, which the seeds make",
+    "memberships" => "who is in a project",
     "drafts" => "what a person makes of a connection, which changes nothing until they save it"
   }
 
@@ -31,7 +30,7 @@ class RecordedTest < ActiveSupport::TestCase
   test "of all that a person types, the change log keeps only names, which every page shows" do
     typed = columns_kept.select { |model, column| makes_up?(model, column) }
 
-    assert_equal [ [ Destination, "name" ], [ Source, "name" ], [ User, "email_address" ] ], typed.sort_by(&:to_s)
+    assert_equal [ [ Destination, "name" ], [ Project, "name" ], [ Source, "name" ], [ User, "email_address" ] ], typed.sort_by(&:to_s)
   end
 
   test "the change log keeps no value that is encrypted, or that postie keeps out of its own log" do

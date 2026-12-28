@@ -136,6 +136,22 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Added new@example.com.", flash[:notice]
   end
 
+  test "somebody of another project is added like anybody else, but gets no mail" do
+    payments = Project.create!(name: "Payments", users: [ users(:one) ])
+
+    without_sso do
+      get new_user_path(payments)
+      assert_select ".field-hint",
+        "They are added to Payments only. Somebody who is new to postie gets a password link by mail."
+
+      assert_no_emails { post users_path(payments), params: { user: { email_address: "Two@example.com" } } }
+    end
+
+    assert_redirected_to users_path(payments)
+    assert_equal "Added two@example.com.", flash[:notice]
+    assert_equal [ payments, projects(:main) ], users(:two).projects.order(id: :desc)
+  end
+
   test "no screen shows the password link of another user" do
     without_sso do
       post users_path, params: { user: { email_address: "new@example.com" } }

@@ -50,6 +50,11 @@ class User < ApplicationRecord
     !owner? && Rails.configuration.x.oidc.issuer.present?
   end
 
+  # Whether the user deactivates and reactivates others, which counts in every project.
+  def changes_access?
+    owner? || !(under_sso? || Project.many?)
+  end
+
   # How the user signs in: with :sso, with their :password, by a :password_link that sets one, or nil when no way is open.
   # Under SSO, postie refuses a password and sends no link, and SSO does not find a user that another issuer linked.
   def sign_in_way
@@ -100,8 +105,8 @@ class User < ApplicationRecord
     end
 
     def access_may_change
-      if Current.user&.under_sso?
-        errors.add(:base, "Only the owner deactivates or reactivates users while SSO is on.")
+      if Current.user && !Current.user.changes_access?
+        errors.add(:base, "Only the owner deactivates or reactivates users.")
       elsif deactivated_at? && owner?
         errors.add(:base, "The owner cannot be deactivated.")
       elsif deactivated_at? && Current.user == self

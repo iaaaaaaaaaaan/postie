@@ -1,0 +1,121 @@
+/* The line of the brand, with the name of the project in the place of "Postie". */
+@layer components {
+  .shell-project {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-item);
+    min-block-size: var(--space-44);
+    min-inline-size: 0;
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    text-decoration: none;
+
+    .brand-mark {
+      flex: none;
+      inline-size: var(--space-32);
+      block-size: var(--space-32);
+    }
+  }
+
+  summary.shell-project {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-hover);
+    }
+  }
+
+  .shell-project-name {
+    min-inline-size: 0;
+    overflow: hidden;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: var(--line-lg);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .project-menu {
+    min-inline-size: 0;
+
+    /* Fixed, because the rail scrolls and would cut it off. */
+    & > .menu-panel {
+      position: fixed;
+      z-index: 20;
+      inset-block-start: var(--space-56);
+      inset-inline: var(--space-16);
+      inline-size: auto;
+      min-inline-size: 0;
+      max-block-size: calc(100dvh - var(--space-80));
+      margin: 0;
+      overflow-y: auto;
+    }
+
+    .menu-item[aria-current] {
+      font-weight: 600;
+
+      .icon {
+        color: var(--color-accent-text);
+      }
+    }
+  }
+
+  .project-failed {
+    color: var(--color-danger-text);
+  }
+
+  @media (width < 768px) {
+    .shell-top:has(> .project-menu, > .shell-project) {
+      gap: var(--gap-group);
+
+      .shell-alarm {
+        flex: none;
+      }
+    }
+  }
+
+  /* The name stands under the mark, as each place of the rail does. */
+  @media (768px <= width < 1280px) {
+    .shell-top > :is(.project-menu, .shell-project) {
+      justify-self: stretch;
+    }
+
+    .shell-project {
+      flex-direction: column;
+      gap: var(--gap-part);
+      padding-block: var(--space-4);
+
+      & > .icon {
+        display: none;
+      }
+    }
+
+    .shell-project-name {
+      max-inline-size: 100%;
+      font-size: var(--text-xs);
+      line-height: var(--line-xs);
+    }
+
+    .project-menu > .menu-panel {
+      inset-block-start: var(--space-96);
+      inset-inline: var(--space-8) auto;
+      inline-size: var(--space-240);
+    }
+  }
+
+  @media (width >= 1280px) {
+    .shell-project {
+      padding-inline: var(--space-8);
+
+      & > .icon {
+        margin-inline-start: auto;
+      }
+    }
+
+    .project-menu > .menu-panel {
+      inset-block-start: calc(var(--space-56) + var(--space-8));
+      inset-inline: var(--space-12) auto;
+      inline-size: calc(var(--space-240) - var(--space-24));
+    }
+  }
+}
