@@ -19,9 +19,10 @@ export default class extends Controller {
   }
 
   // An open menu has the focus, or its search has it. If a text kept it, the keyboard of a phone would cover the menu. None
-  // comes with an autofocus from postie, because Turbo would give it the focus after an answer, although it is closed.
+  // comes with an autofocus from postie, because Turbo would give it the focus after an answer, although it is closed. A
+  // question of the editor opens with the same event, and Safari would draw a ring around it.
   takeFocus({ target: menu }) {
-    menu.autofocus = !menu.querySelector("[autofocus]")
+    menu.autofocus = menu.matches("[popover]") && !menu.querySelector("[autofocus]")
   }
 
   // For a menu that says what is so already, such as which cases there are.

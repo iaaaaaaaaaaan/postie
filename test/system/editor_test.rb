@@ -171,6 +171,7 @@ class EditorTest < ApplicationSystemTestCase
     assert_equal sending("Hello"), @connection.reload.transform
 
     click_on "Discard draft"
+    assert_no_selector "dialog[autofocus], dialog:focus"
     within("#discard-draft") { click_on "Discard" }
     assert_preview "Hello"
     assert_text "Saved less than a minute ago"
