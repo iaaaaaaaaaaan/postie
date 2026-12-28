@@ -14,7 +14,7 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
 
   # Whoever adds an address outside of the projects thinks about who may open it, and writes it down here.
   OF_NO_PROJECT = %w[
-    / /account /cable /up
+    / /account /cable /up /ready
     /session /session/new /auth/oidc/callback /auth/oidc/initiate /auth/failure
     /passwords /passwords/new /passwords/:token /passwords/:token/edit /passwords/*token
     /hooks/*token

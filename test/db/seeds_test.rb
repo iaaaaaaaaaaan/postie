@@ -69,7 +69,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  { sources: :token, destinations: :config }.each do |table, column|
+  [ %w[ sources token ], %w[ sources signing_secret ], %w[ destinations config ] ].each do |table, column|
     test "stops when it cannot read the #{column} of the #{table}, as with another key" do
       ApplicationRecord.connection.execute "UPDATE #{table} SET #{column} = 'from another key ' || id"
 

@@ -6,7 +6,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     "GET /session/new", "POST /session", "GET /auth/oidc/initiate", "GET /auth/oidc/callback", "GET /auth/failure",
     "GET /passwords/new", "POST /passwords", "GET /passwords/1/edit", "PATCH /passwords/1", "PUT /passwords/1", "GET /passwords/1",
     "GET /hooks/1",
-    "GET /up",
+    "GET /up", "GET /ready",
     "GET /recede_historical_location", "GET /resume_historical_location", "GET /refresh_historical_location"
   ]
 
