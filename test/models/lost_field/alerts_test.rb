@@ -62,9 +62,11 @@ class LostField::AlertsTest < ActiveSupport::TestCase
       " without amount and currency. Nothing goes to #billing for these events."
   end
 
-  test "whoever still looks for a field hears that nobody needs it any more" do
+  test "whoever still looks for a field hears that postie no longer expects it, by the names from before" do
     ends = {
-      "a save without it" => -> { @connection.update!(transform: sending("Hello")) },
+      "a save without it" => -> {
+        @connection.update!(transform: sending("Hello"), destination: connect(sources(:shop), "#sales").destination)
+      },
       "another source" => -> { @connection.update!(source: sources(:shop)) },
       "a press on Got it" => -> { LostField.close LostField.all },
       "a deletion" => -> {
@@ -78,13 +80,24 @@ class LostField::AlertsTest < ActiveSupport::TestCase
       lose(@connection, AMOUNT, topics: [ "invoice.paid" ])
       run_due_jobs
       ActionMailer::Base.deliveries.clear
+      connection, source = @connection.name, @connection.source.name
 
       finish.call
       run_due_jobs
       assert_equal 1, subjects.size, what
-      assert_match(/\ANothing is left to do for \w+ to #billing\z/, subjects.sole, what)
-      assert_equal "Nobody needs amount of its invoice.paid events any more.", lines_of_last_mail.first
+      assert_equal "Nothing is left to do for #{connection}", subjects.sole, what
+      assert_equal "postie no longer expects amount in invoice.paid events of #{source}.", lines_of_last_mail.first
     end
+  end
+
+  test "a deletion ends no field of another connection" do
+    other = connect(sources(:github), "#ops")
+    [ @connection, other ].each { |connection| lose(connection, AMOUNT, topics: [ "invoice.paid" ]) }
+    @connection.delete_later
+    travel Deletable::TIME_TO_TAKE_BACK + 1.second
+    Deletable.finish_deletions
+
+    assert_equal [ other ], LostField.all.map(&:connection)
   end
 
   test "a fault of postie at the fields of one connection keeps no other news" do

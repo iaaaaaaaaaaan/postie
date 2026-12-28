@@ -25,12 +25,14 @@ class LostField::News
     }
   end
 
-  # The message does without them now, somebody closed them, or the connection is gone.
-  def when_not_needed
+  # The message does without them now, somebody closed them, or the connection is gone or has another source.
+  def when_not_expected
+    source = @connection.source.name
+
     {
       good: true,
       title: "Nothing is left to do for #{@connection.name}",
-      sentences: [ [ "Nobody needs ", *names_of(@fields), " of its #{kinds_of(@fields)} any more." ] ]
+      sentences: [ [ "postie no longer expects ", *names_of(@fields), " in #{kinds_of(@fields)} of #{source}." ] ]
     }
   end
 

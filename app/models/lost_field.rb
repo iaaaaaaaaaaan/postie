@@ -29,7 +29,7 @@ class LostField < ApplicationRecord
       end
     end
 
-    # Takes these away. Whoever heard of them hears that events have them `back`, or that nobody needs them.
+    # Takes these away. Whoever heard of them hears that events have them `back`, or that postie no longer expects them.
     def finish(fields, back: false)
       fields.to_a.group_by(&:connection).each_value do |ended|
         ended.each(&:destroy!)
@@ -89,11 +89,11 @@ class LostField < ApplicationRecord
 
       def tell_end(fields, back: false)
         heard_of = fields.select(&:alerted_at?)
+        return if heard_of.none?
 
-        if heard_of.any?
-          news = News.new(heard_of)
-          tell heard_of, back ? news.when_back : news.when_not_needed
-        end
+        news = News.new(heard_of)
+        tell heard_of, back ? news.when_back : news.when_not_expected
+        AlertJob.perform_later
       end
 
       # The deliveries of a connection for the newest events of a kind.
