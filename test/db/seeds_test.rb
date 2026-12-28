@@ -16,7 +16,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
   end
 
   test "makes one project, with the owner as its admin, once" do
-    [ Source, Destination, Membership, Project ].each(&:destroy_all)
+    forget_projects
 
     2.times { seed(email: "admin@example.com", password: "first password") }
 
@@ -60,7 +60,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
     "an address that is none" => [ { email: "admin" }, "Email address is invalid." ]
   }.each do |problem, (wrong, message)|
     test "fails on #{problem}, makes nothing, and does not print the password" do
-      [ Source, Destination, Membership, Project ].each(&:destroy_all)
+      forget_projects
       variables = { email: "admin@example.com", password: "first password", **wrong }
 
       assert_equal [ "", "Cannot create the owner. #{message}\n", false ], seed(**variables)
@@ -83,6 +83,12 @@ class SeedsTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # As in a new database. postie itself never deletes the last project.
+    def forget_projects
+      [ Source, Destination ].each(&:destroy_all)
+      [ Membership, Change, Project ].each(&:delete_all)
+    end
+
     # Returns what bin/rails db:seed prints to stdout and to stderr, and whether it succeeds.
     def seed(email: nil, password: nil)
       original = ENV.to_h
