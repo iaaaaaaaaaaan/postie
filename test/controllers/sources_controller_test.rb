@@ -303,8 +303,20 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     @source.update!(kind: "sns")
     get source_path(@source)
-    assert_select ".list-item", /Signature check\s+On\s+Any topic of Amazon SNS can send to the URL, so keep it secret\./
+    assert_select ".list-item", /Signature check\s+On\s+The AWS account of the first message is the only one/
     assert_select "form[action=?]", source_signature_check_path(@source), count: 0
+  end
+
+  test "show names the AWS account that can send to it, and says what to do about another one" do
+    @source.update!(kind: "sns")
+    @source.receive(notification)
+    get source_path(@source)
+    assert_select ".list-item", /Signature check\s+On\s+Only the AWS account 123456789012 can send to the URL\./
+    assert_select "dialog", /decides which AWS account can send to it\. While the old one works, it takes messages of the account 123456789012 only\./
+
+    @source.reload.receive(confirmation(TopicArn: "arn:aws:sns:us-west-2:210987654321:alarms"))
+    get source_path(@source)
+    assert_select ".list-item", /It is from the AWS account 210987654321, .*Make another source for that account\. Or, if it is the right one for this source, replace the URL here/m
   end
 
   test "show says when postie has not confirmed a subscription yet" do

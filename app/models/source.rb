@@ -11,7 +11,7 @@ class Source < ApplicationRecord
   records_changes(
     undoes: %i[ name kind deletes_at ],
     shows: %i[ signature_check ],
-    skips: %i[ signing_secret_made_at ]
+    skips: %i[ aws_account signing_secret_made_at ]
   )
   has_many :events
   has_many :connections

@@ -18,7 +18,8 @@ module Source::Rotation
 
   def replace_token(keep: nil)
     with_lock do
-      retire({ token: }, keep)
+      retire({ token:, aws_account: }, keep)
+      self.aws_account = nil
       regenerate_token
     end
   end
