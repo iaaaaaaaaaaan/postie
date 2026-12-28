@@ -4,11 +4,8 @@ class Sources::SamplesController < ApplicationController
     kind = source.sender || Source::Kind.find(params[:kind])
     raise ActionController::BadRequest unless kind
 
-    case source.receive(source.sample(kind, forged: params[:forged].present?))
-    in Event => event
-      redirect_back_or_to source, status: :see_other, notice: "Sent a sample. It is event #{event.id}.", about: helpers.dom_id(event)
-    in Webhook::Refusal(status:)
-      redirect_back_or_to source, status: :see_other, notice: "Sent one with a wrong signature. postie answered #{status} and kept no event.", about: nil
-    end
+    event = source.receive(source.sample(kind))
+    notice = "Sent a sample. It is event #{event.id}."
+    redirect_back_or_to source, status: :see_other, notice:, about: helpers.dom_id(event)
   end
 end

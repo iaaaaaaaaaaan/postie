@@ -16,10 +16,6 @@
           <%= render "sources/keep_field", thing: "secret", namespace: "pasted" %>
           <%= form.submit "Save secret", variant: :secondary %>
         <% end %>
-        <div>
-          <%= ui_button "Send one with a wrong signature", method: :post,
-                href: source_samples_path(source, kind: source.checker.key, forged: true) %>
-        </div>
       <% end %>
     </div>
   <% end %>

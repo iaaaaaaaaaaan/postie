@@ -17,7 +17,7 @@ module Source::Intake
     end
   end
 
-  def sample(kind, forged: false)
+  def sample(kind)
     example = kind.sample
     headers = {
       "content-type" => "application/json",
@@ -25,13 +25,8 @@ module Source::Intake
       "user-agent" => SAMPLED_BY,
       **example.headers
     }
-    webhook = Webhook.new(headers:, body: example.body, sample: true)
 
-    if checker && forged
-      checker.signature.sign(webhook, checker.signature.new_secret)
-    else
-      signed(webhook)
-    end
+    signed Webhook.new(headers:, body: example.body, sample: true)
   end
 
   # Returns an Event, or a Webhook::Refusal.
