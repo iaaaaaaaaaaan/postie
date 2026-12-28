@@ -54,7 +54,8 @@ class PumaTest < ActionDispatch::IntegrationTest
     connection = Connection.create!(source: sources(:github), destination:, transform: Transform.starter("http"))
     form = { draft: { event_id: events(:push).id, began_from: connection.reload.setup_digest } }.to_query
 
-    waiting = open_more_requests_than_puma_has_threads("POST /connections/#{connection.id}/draft/test", form)
+    test = "/projects/#{connection.project_id}/connections/#{connection.id}/draft/test"
+    waiting = open_more_requests_than_puma_has_threads("POST #{test}", form)
     Timeout.timeout(LONGEST_WAIT / 2) { waiting.each { endpoint.clients.pop } }
 
     assert_postie_answers
@@ -67,7 +68,8 @@ class PumaTest < ActionDispatch::IntegrationTest
     body = { note: "x" * 10.megabytes }.to_json
     event = sources(:github).events.create!(headers: {}, body:)
 
-    waiting = open_more_requests_than_puma_has_threads("GET /events/#{event.id}/body")
+    body_of_event = "/projects/#{event.source.project_id}/events/#{event.id}/body"
+    waiting = open_more_requests_than_puma_has_threads("GET #{body_of_event}")
     heads = Timeout.timeout(LONGEST_WAIT / 2) { waiting.map { it.gets("\r\n\r\n") } }
 
     heads.each { assert_match "content-length: #{body.bytesize}\r\n", it }

@@ -11,7 +11,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_select "h1", "No change yet"
-    assert_equal [ [ "See the wire", root_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
+    assert_equal [ [ "See the wire", wire_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
     assert_select "form.change-filters", false
   end
 
@@ -195,9 +195,9 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       assert_response :ok
       get changes_path(before: "9" * 30)
       assert_response :ok
-      get "/changes?before[]=1&at[]=source&by[]=1"
+      get changes_path(before: [ 1 ], at: [ "source" ], by: [ 1 ])
       assert_response :ok
-      get "/changes?before[a]=1&at[a]=source&by[a]=1"
+      get changes_path(before: { a: 1 }, at: { a: "source" }, by: { a: 1 })
       assert_response :ok
     end
   end

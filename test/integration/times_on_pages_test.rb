@@ -9,7 +9,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
   A_TIME = /\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2} Dec\b|\bDec(ember)? \d{1,2}\b|\bUTC\b/
   # JSON, a file, what leads a signed-in person to another page, and menus with the values of an event.
   NO_PAGES = %w[
-    change_deletion event_body source_refused_request_body events
+    root change_deletion event_body source_refused_request_body events
     auth_oidc_callback auth_oidc_initiate auth_failure new_session
     connection_draft_branch connection_draft_fields connection_draft_mention connection_draft_pill new_connection_draft_case
   ]
@@ -35,7 +35,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
 
     [ { health: "down", failing_since: 1.day.ago }, { health: "throttled", next_turn_at: 1.day.from_now }, { health: "up", next_turn_at: Time.current } ].each do |state|
       Destination.update_all(state)
-      pages.slice("root", "event", "connections", "edit_connection", "new_resend").each { |name, paths| Array(paths).each { assert_times_in_seoul "#{name} #{state}", it } }
+      pages.slice("wire", "event", "connections", "edit_connection", "new_resend").each { |name, paths| Array(paths).each { assert_times_in_seoul "#{name} #{state}", it } }
     end
   end
 
@@ -70,7 +70,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
       source.url_checks.create!(kind: "github", request_method: "POST", status: 200, passed: true, note: "It worked.")
 
       {
-        "root" => [ root_path, root_path(choose: 1) ], "event" => Event.ids.map { event_path(it) }, "new_resend" => new_resend_path(event_ids: Event.ids),
+        "wire" => [ wire_path, wire_path(choose: 1) ], "event" => Event.ids.map { event_path(it) }, "new_resend" => new_resend_path(event_ids: Event.ids),
         "connections" => connections_path, "new_connection" => new_connection_path, "edit_connection" => edit_connection_path(connection),
         "destinations" => destinations_path, "new_destination" => new_destination_path, "edit_destination" => edit_destination_path(connection.destination),
         "sources" => sources_path, "new_source" => new_source_path, "edit_source" => edit_source_path(source), "source" => source_path(source),

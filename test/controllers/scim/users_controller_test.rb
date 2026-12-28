@@ -43,6 +43,15 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "bjensen@example.com", nil, nil ], [ user.email_address, user.deactivated_at, user.password_digest ]
   end
 
+  test "a new user is in the only project, and in none once there are more" do
+    scim :post, scim_users_path, { userName: "ada@example.com" }
+    Project.create!(name: "Billing")
+    scim :post, scim_users_path, { userName: "ben@example.com" }
+
+    assert_equal [ projects(:main) ], User.find_by!(email_address: "ada@example.com").projects
+    assert_empty User.find_by!(email_address: "ben@example.com").projects
+  end
+
   test "a user can be created deactivated" do
     body = scim :post, scim_users_path, { userName: "new@example.com", active: false }
 

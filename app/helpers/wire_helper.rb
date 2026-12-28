@@ -95,7 +95,7 @@ module WireHelper
   # Where a row is that has no room on the wire: a cause gets one there, and all others have a page.
   def need_link(need)
     name, path = case need
-    in Wire::Problem then [ problem_title(need), root_path(cause_id: need.cause, anchor: dom_id(need.cause)) ]
+    in Wire::Problem then [ problem_title(need), wire_path(cause_id: need.cause, anchor: dom_id(need.cause)) ]
     in Wire::Health | Wire::LostFields then [ need.connection.name, edit_connection_path(need.connection) ]
     in Wire::Refusal then [ need.newest.source.name, source_path(need.newest.source) ]
     end
@@ -276,14 +276,15 @@ module WireHelper
     if wire.find
       nothing_found(wire)
     elsif wire.range
-      { title: "No event in this time.", action: ui_button("Any time", href: root_path(wire.with(range: nil)), data: { turbo_action: "replace" }) }
+      { title: "No event in this time.", action: wire_button("Any time", wire.with(range: nil)) }
     elsif wire.attention?
       { title: "No event here is in trouble.", body: "What fails or waits for another try shows up here.",
-        action: ui_button("Show every event", href: root_path(wire.with(attention: nil)), data: { turbo_action: "replace" }) }
+        action: wire_button("Show every event", wire.with(attention: nil)) }
     elsif wire.before
       { title: "There is no older event.", body: "postie keeps an event for #{Event::KEPT_FOR.inspect}." }
     elsif wire.cause # such as an outage, whose deliveries wait and do not fail
-      { title: "No event #{failed_where(wire.cause).downcase_first}.", action: ui_button("Show every event", href: root_path(wire.with(cause_id: nil)), data: { turbo_action: "replace" }) }
+      { title: "No event #{failed_where(wire.cause).downcase_first}.",
+        action: wire_button("Show every event", wire.with(cause_id: nil)) }
     elsif wire.source
       { title: "No event from this source #{so_far wire.source}.", action: ui_button("See its URL", href: source_path(wire.source)) }
     else
@@ -298,13 +299,15 @@ module WireHelper
     end
 
     def nothing_found(wire)
-      without_search = root_path(wire.with(find: nil))
-
       {
         title: nothing_found_title(wire),
         body: limits_of_search(wire).join(" ").presence,
-        action: ui_button("Clear the search", href: without_search, data: { turbo_action: "replace" })
+        action: wire_button("Clear the search", wire.with(find: nil))
       }
+    end
+
+    def wire_button(label, filters)
+      ui_button label, href: wire_path(filters), data: { turbo_action: "replace" }
     end
 
     def nothing_found_title(wire)

@@ -37,7 +37,7 @@
     <%= render "wire/filters", wire: @wire, sources: @sources unless quiet %>
 
     <% if @wire.before %>
-      <%= ui_back "Back to the newest", href: root_path(**@wire.with(before: nil, limit: nil), anchor: "events") %>
+      <%= ui_back "Back to the newest", href: wire_path(**@wire.with(before: nil, limit: nil), anchor: "events") %>
     <% end %>
 
     <% if @wire.lines.empty? %>
@@ -50,7 +50,8 @@
 
     <% if !@wire.choosing? && older = @wire.older %>
       <div class="actions">
-        <%= ui_button "Show older events", href: root_path(**older, anchor: "events"), data: ({ turbo_action: "replace" } if older[:before] == @wire.before) %>
+        <% more_of_this_page = { turbo_action: "replace" } if older[:before] == @wire.before %>
+        <%= ui_button "Show older events", href: wire_path(**older, anchor: "events"), data: more_of_this_page %>
       </div>
     <% end %>
   <% end %>

@@ -3,7 +3,7 @@ module ShellHelper
   # most 8 letters, so that all of them fit side by side on a phone.
   def places
     [
-      { label: "The wire", short: "Wire", href: root_path, icon: :wire, current: controller_path.in?(%w[ wire events resends ]) },
+      { label: "The wire", short: "Wire", href: wire_path, icon: :wire, current: on_wire? },
       { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), live: paused_now },
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path) },
       { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path) },
@@ -42,10 +42,15 @@ module ShellHelper
     return @alarm if defined? @alarm
 
     kind, count = needs.counts.find { |_, count| count.positive? }
-    @alarm = { count:, word: (kind == :gone ? "#{"field".pluralize(count)} gone" : kind), href: root_path(anchor: "needs"), **ALARMS.fetch(kind) } if kind
+    word = kind == :gone ? "#{"field".pluralize(count)} gone" : kind
+    @alarm = { count:, word:, href: wire_path(anchor: "needs"), **ALARMS.fetch(kind) } if kind
   end
 
   private
+    def on_wire?
+      controller_path.in?(%w[ wire events resends ])
+    end
+
     def at?(path)
       request.path.start_with?(path)
     end

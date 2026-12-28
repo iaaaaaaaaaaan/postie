@@ -1,6 +1,8 @@
 require "test_helper"
 
 class UiHelperTest < ActionView::TestCase
+  setup { controller.default_url_options = { path_params: { project_id: projects(:main).id } } }
+
   test "a button is a button, a link, or a form by its destination" do
     assert_select fragment(view.ui_button("Save")), "button[type=button]", text: "Save"
     assert_select fragment(view.ui_button("Open", href: "/events")), "a[href='/events']", text: "Open"

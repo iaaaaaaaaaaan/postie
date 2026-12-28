@@ -22,7 +22,7 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
     test "the wire has the times and the days of #{zone || "UTC, without a zone"}" do
       [ [ 4, 59, 59 ], [ 5 ], [ 14, 59, 59 ], [ 15 ], [ 18, 30 ] ].each { receive_event(@github, at: Time.utc(2026, 12, 19, *it)) }
 
-      from(zone) { get root_path }
+      from(zone) { get wire_path }
 
       assert_equal expected, css_select(".lines-day, .line-time").map(&:text)
     end
@@ -43,7 +43,7 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
       RetiredCredential.last.update_columns(works_until: Time.utc(2026, 12, 26, 15))
 
       from zone do
-        get root_path
+        get wire_path
         assert_select ".list-item", /They came from github since #{earlier}, the newest/
         assert_select ".list-item input[name=failed_until][value='2026-12-19T18:45:00.000000Z']"
 
@@ -60,13 +60,13 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
   test "a day of a zone with daylight saving can have 23 or 25 hours, and the time on hover tells two hours of one name apart" do
     travel_as_owner_to Time.utc(2027, 3, 15, 3, 59)
     [ [ 14, 4, 59, 59 ], [ 14, 5 ], [ 14, 6, 59, 59 ], [ 14, 7 ] ].each { receive_event(@github, at: Time.utc(2027, 3, *it)) }
-    from("America/New_York") { get root_path }
+    from("America/New_York") { get wire_path }
     assert_equal [ "03:00:00", "01:59:59", "00:00:00", "Mar 13", "23:59:59" ], css_select(".lines-day, .line-time").map(&:text)
 
     Event.delete_all
     travel_as_owner_to Time.utc(2027, 11, 8, 4, 59)
     [ [ 7, 3, 59, 59 ], [ 7, 4 ], [ 7, 5, 30 ], [ 7, 6, 30 ] ].each { receive_event(@github, at: Time.utc(2027, 11, *it)) }
-    from("America/New_York") { get root_path }
+    from("America/New_York") { get wire_path }
     assert_equal [ "01:30:00", "01:30:00", "00:00:00", "Nov 6", "23:59:59" ], css_select(".lines-day, .line-time").map(&:text)
     assert_equal [ "1:30:00 AM EST", "1:30:00 AM EDT" ], css_select(".line-time").first(2).map { it["title"][/\d+:.*/] }
   end
@@ -76,7 +76,7 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
     last_day = [ [ 13, 15, 59 ], [ 13, 16 ], [ 13, 17 ] ].map { receive_event(@github, at: Time.utc(2027, 3, *it)) }.last(2)
 
     [ *ZONES, nil ].each do |zone|
-      from(zone) { get root_path(range: "day") }
+      from(zone) { get wire_path(range: "day") }
       assert_equal last_day.reverse.map { "line_event_#{it.id}" }, css_select(".line").map { it["id"] }, zone
     end
   end
@@ -95,7 +95,7 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
     receive_event(@github)
 
     [ "", "Moon/Tranquility", "x" * 3000, "../../etc/passwd", "\xFF", "Asia/Seoul\0", "+09:00" ].each do |name|
-      from(name) { get root_path }
+      from(name) { get wire_path }
       assert_select ".line-time[title$=' PM UTC']"
     end
   end

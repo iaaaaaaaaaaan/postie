@@ -119,20 +119,20 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     fail_as_postie_does failed.last
 
     assert_notice("Updated deploys.") { patch destination_path(@deploys), params: { destination: { name: "deploys" } } }
-    assert_equal root_path, path
+    assert_equal wire_path, path
     assert_notice("Updated github to deploys.") { save_connection(@connection) }
-    assert_equal root_path, path
+    assert_equal wire_path, path
 
     assert_notice("Sending 1 delivery again.") { post resends_path, params: { again: failed.first.id } }
     assert_notice("Sending 1 delivery again.") { post resends_path, params: { second: Delivery.delivered.sole.id } }
     assert_notice("Sending 1 delivery again. 1 is not as you saw it any more, so postie left it alone.") { post resends_path, params: { again: "#{failed.first.id} #{failed.third.id}" } }
     assert_shown("1 delivery of deploys no longer counts as failed.", /Not needed/) { post cause_dismissal_path(failed.second.reload.cause), params: { failed_until: Time.current.iso8601(6) } }
 
-    assert_notice("Password link sent (if a user with that email address exists).") { post passwords_path(email_address: "two@example.com") and follow_redirect! }
+    assert_notice("Password link sent (if a user with that email address exists).") { post passwords_path(email_address: "two@example.com") and 2.times { follow_redirect! } }
     without_sso do
-      assert_notice("Password has been set.") { patch password_path(users(:two).password_reset_token, user: { password: "a-long-password", password_confirmation: "a-long-password" }) and follow_redirect! }
+      assert_notice("Password has been set.") { patch password_path(users(:two).password_reset_token, user: { password: "a-long-password", password_confirmation: "a-long-password" }) and 2.times { follow_redirect! } }
     end
-    assert_equal root_path, path
+    assert_equal wire_path, path
   end
 
   test "each scene of a first run says its one thing itself, once, and all else has a notice" do
@@ -143,18 +143,18 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     github = Source.sole
     assert_notice("Created ops.") { post destinations_path(kind: "slack", destination: { name: "ops", webhook_url: "http://127.0.0.1:9/c" }) }
     github.update!(signature_check: "github")
-    assert_notice("postie checks no signatures now, because that check was for another service.") { patch source_kind_path(github, source: { kind: "sns" }), headers: from(root_path) }
-    patch source_kind_path(github, source: { kind: "github" }), headers: from(root_path)
-    assert_said("of what you pasted", "deploy.finished from GitHub is here") { post source_pastes_path(github), params: { paste: { text: { type: "deploy.finished" }.to_json } }, headers: from(root_path) }
+    assert_notice("postie checks no signatures now, because that check was for another service.") { patch source_kind_path(github, source: { kind: "sns" }), headers: from(wire_path) }
+    patch source_kind_path(github, source: { kind: "github" }), headers: from(wire_path)
+    assert_said("of what you pasted", "deploy.finished from GitHub is here") { post source_pastes_path(github), params: { paste: { text: { type: "deploy.finished" }.to_json } }, headers: from(wire_path) }
     assert_notice("Created eng.") { post destinations_path(kind: "slack", destination: { name: "eng", webhook_url: "http://127.0.0.1:9/b" }) }
     assert_select "h1", "New connection"
     assert_said("Created GitHub to billing.", "GitHub is connected to billing") { create_connection(source: github, destination: Destination.first, transform: sending("Paid")) }
-    assert_said("Sent event", "postie sends deploy.finished to billing") { post event_release_path(Event.sole), headers: from(root_path) }
+    assert_said("Sent event", "postie sends deploy.finished to billing") { post event_release_path(Event.sole), headers: from(wire_path) }
   end
 
   test "the scene of a message that is on its way, arrived or failed says that of its own event and delivery" do
     Delivery.delete_all
-    sample = -> { post source_samples_path(@github), headers: from(root_path) }
+    sample = -> { post source_samples_path(@github), headers: from(wire_path) }
     again = -> { post resends_path, params: { again: Delivery.last.id } }
 
     assert_said("Sent a sample.", "postie sends push to deploys", &sample)

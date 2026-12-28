@@ -9,7 +9,6 @@ class WirePageTest < ApplicationSystemTestCase
   include LivePageTestHelper
 
   LONG_NAME = "Überwachung der Zahlungsabwicklung für sämtliche Geschäftskunden #{"señal" * 12}"
-  PLACES = [ "/", "/connections", "/destinations", "/sources", "/users", "/account" ]
 
   setup { @github = sources(:github) }
   teardown { cdp "Network.disable" }
@@ -34,15 +33,15 @@ class WirePageTest < ApplicationSystemTestCase
       Source.find_each { |source| source.receive(Webhook.new(body: "hello")) }
       @github.refused_requests.update_all(passes: true)
 
-      visit root_path
+      visit wire_path
       assert_link "Show older events"
       assert_design "wire #{label}"
 
-      visit root_path(before: Event.maximum(:id), attention: 1, source_id: @github.id, find: "backoff")
+      visit wire_path(before: Event.maximum(:id), attention: 1, source_id: @github.id, find: "backoff")
       assert_link "Back to the newest"
       assert_design "wire #{label}, filtered"
 
-      visit root_path(find: LONG_NAME * 2)
+      visit wire_path(find: LONG_NAME * 2)
       assert_link "Clear the search"
       assert_design "wire #{label}, nothing found"
     end
@@ -88,7 +87,7 @@ class WirePageTest < ApplicationSystemTestCase
 
   test "what a person chose goes through when the page is about to refresh" do
     sign_in_as users(:one)
-    visit root_path
+    visit wire_path
     slow_down 2500
 
     page.execute_script <<~JS
@@ -103,7 +102,7 @@ class WirePageTest < ApplicationSystemTestCase
 
   test "a page that nobody looks at rests, and catches up when somebody does" do
     sign_in_as users(:one)
-    visit root_path
+    visit wire_path
     arrives "before"
 
     show_page false
@@ -153,7 +152,7 @@ class WirePageTest < ApplicationSystemTestCase
       receive_event(@github, body: '{"note":"other"}')
       receive_event(sources(:shop), body: '{"note":"beat 2"}')
       sign_in_as users(:one)
-      visit root_path
+      visit wire_path
       slow_down 1500 if on_its_way
 
       fill_in "Find in events", with: "beat"
@@ -273,7 +272,7 @@ class WirePageTest < ApplicationSystemTestCase
 
   test "an open page stays as it is while postie restarts, and catches up afterwards" do
     sign_in_as users(:one)
-    visit root_path
+    visit wire_path
     out_of_order = ->(payload) { raise ActionController::NotImplemented if payload[:controller] == "WireController" }
 
     as_starts("process_action.action_controller", out_of_order) { refresh_page }
@@ -326,7 +325,8 @@ class WirePageTest < ApplicationSystemTestCase
     12.times { |index| lose connection, "body.field#{index}" }
     sign_in_as users(:one)
 
-    shapes = [ *PLACES, event_path(Event.last), edit_connection_path(connection) ].map do |path|
+    places = [ wire_path, connections_path, destinations_path, sources_path, users_path, account_path ]
+    shapes = [ *places, event_path(Event.last), edit_connection_path(connection) ].map do |path|
       visit path
       assert_selector ".shell-place[aria-current=page]", count: 1
       [ 320, 1279, 1280 ].map do |width|
@@ -385,7 +385,8 @@ class WirePageTest < ApplicationSystemTestCase
     end
 
     def assert_filters(**filters)
-      assert_current_path "/?#{URI.encode_www_form({ source_id: "", attention: nil, find: "", range: "", **filters }.compact)}", wait: 10
+      all = { source_id: "", attention: nil, find: "", range: "", **filters }.compact
+      assert_current_path "#{wire_path}?#{URI.encode_www_form(all)}", wait: 10
     end
 
     # The first line that is whole below this height of the window.

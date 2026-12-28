@@ -28,7 +28,7 @@ class RefusedBodiesTest < LoadTestCase
   setup do
     start_postie
     @url = @postie.ask(<<~RUBY)
-      source = Source.create!(name: "GitHub", kind: "github", signature_check: "github")
+      source = Source.create!(project: Project.first, name: "GitHub", kind: "github", signature_check: "github")
       puts Rails.application.routes.url_helpers.hook_url(source.token)
     RUBY
     @browser = Browser.new(@postie.url)
@@ -39,13 +39,17 @@ class RefusedBodiesTest < LoadTestCase
   test "a person makes a new secret after 24 refused webhooks of 25 MiB, and postie stays under 2 GiB" do
     refuse pushes(24, bytes: Webhook::MAX_BODY_SIZE)
 
-    assert_under_limit("A new secret") { assert_equal "303", @browser.post("/sources/1/signing_secret", keep: "day") }
+    assert_under_limit("A new secret") do
+      assert_equal "303", @browser.post("/projects/1/sources/1/signing_secret", keep: "day")
+    end
   end
 
   test "a person opens a refused webhook of 6 MiB, all of it 90 lists deep, and postie stays under 2 GiB" do
     refuse [ "#{"[" * 90}#{"1," * 3.megabytes}1#{"]" * 90}" ] # postie reads lists up to 90 deep.
 
-    assert_under_limit("Opening it") { assert_equal "200", @browser.get("/sources/1/refused_requests/1") }
+    assert_under_limit("Opening it") do
+      assert_equal "200", @browser.get("/projects/1/sources/1/refused_requests/1")
+    end
   end
 
   private

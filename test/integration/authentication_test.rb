@@ -27,7 +27,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
 
   test "no browser keeps a copy of a page, and no page shows an old copy first, in which a person could write" do
     signed_out = [ new_session_path, new_password_path, edit_password_path(users(:one).password_reset_token) ]
-    signed_in = [ root_path, account_path, users_path, source_path(sources(:github)), edit_destination_path(destinations(:deploys)) ]
+    signed_in = [ wire_path, account_path, users_path, source_path(sources(:github)), edit_destination_path(destinations(:deploys)) ]
 
     { signed_out => -> { }, signed_in => -> { sign_in_as users(:one) } }.each do |pages, arrive|
       arrive.call

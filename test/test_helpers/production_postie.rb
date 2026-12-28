@@ -11,8 +11,11 @@ class ProductionPostie < RunningPostie
   # Makes a source that sends each event as it is to this URL, as it did with many before. Gives the URL for its webhooks.
   def connect(url, most_per_second: nil)
     webhook_url = ask <<~RUBY
-      source = Source.create!(name: "To #{url}", kind: "generic")
-      destination = Destination::Http.create!(name: "#{url}", url: "#{url}", most_per_second: "#{most_per_second}")
+      project = Project.first
+      source = Source.create!(project:, name: "To #{url}", kind: "generic")
+      destination = Destination::Http.create!(
+        project:, name: "#{url}", url: "#{url}", most_per_second: "#{most_per_second}"
+      )
       Connection.create!(source:, destination:, transform: Transform.starter("http"))
       puts Rails.application.routes.url_helpers.hook_url(source.token)
     RUBY

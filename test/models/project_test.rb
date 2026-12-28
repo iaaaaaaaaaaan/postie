@@ -18,7 +18,8 @@ class ProjectTest < ActiveSupport::TestCase
 
   test "a person has one draft of a new connection in each project" do
     Draft.insert!({ user_id: users(:one).id, project_id: @billing.id, kind: "slack" })
-    here = Draft.of_new_connection(users(:one), source: sources(:github), destination: destinations(:deploys))
+    drafts = projects(:main).drafts
+    here = drafts.of_new_connection(users(:one), source: sources(:github), destination: destinations(:deploys))
 
     assert_predicate here, :new_record?
     here.save!

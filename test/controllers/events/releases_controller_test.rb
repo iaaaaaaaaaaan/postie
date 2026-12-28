@@ -31,8 +31,8 @@ class Events::ReleasesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a person sends an event that came before its connection, from the wire and from its page" do
-    post event_release_path(@original), headers: { "Referer" => "http://#{host}/" }
-    assert_redirected_to root_path
+    post event_release_path(@original), headers: { "Referer" => "http://#{host}#{wire_path}" }
+    assert_redirected_to wire_path
     assert_equal "github has no connection that can send it.", flash[:alert]
 
     Connection.create!(source: @source, destination: destinations(:deploys), transform: sending("Hello"))

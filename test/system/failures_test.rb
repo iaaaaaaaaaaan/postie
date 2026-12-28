@@ -36,7 +36,7 @@ class FailuresTest < ApplicationSystemTestCase
 
       3.times { |number| connect(@github, "paused #{number}").pause }
 
-      visit root_path
+      visit wire_path
       assert_selector ".panel:has(#needs) .list-item", count: 5
       find("summary", text: "2 more need you").execute_script "this.parentElement.open = true"
       assert_design "what needs a person #{label}"
@@ -50,12 +50,12 @@ class FailuresTest < ApplicationSystemTestCase
 
       arrive Delivery.where(connection: eng)
       Delivery.where(connection: deploys).send_again(by: users(:one))
-      visit root_path
+      visit wire_path
       assert_selector ".list-item", text: "#eng delivers again"
       assert_selector ".list-item", text: "Sending 2 to #deploys again"
       assert_design "what goes and what arrived #{label}"
 
-      visit root_path(choose: 1)
+      visit wire_path(choose: 1)
       check "All on this page"
       assert_design "the choice #{label}"
 
@@ -98,7 +98,7 @@ class FailuresTest < ApplicationSystemTestCase
 
     click_on "Resume"
     assert_selector ".list-item", text: "Resumed now."
-    assert_current_path root_path
+    assert_current_path wire_path
   end
 
   test "a row tells what came of each message of a press while the mouse stays where it pressed" do
@@ -204,7 +204,7 @@ class FailuresTest < ApplicationSystemTestCase
       assert_button "Go on", disabled: true
 
       # As after 200 lines, when the older ones have a page of their own.
-      visit root_path(choose: 1, before: events[10].id, event_ids: [ events.last.id ])
+      visit wire_path(choose: 1, before: events[10].id, event_ids: [ events.last.id ])
       tick events.first
       assert_text "1 of 10 chosen, and 1 on newer pages"
     end
@@ -225,7 +225,7 @@ class FailuresTest < ApplicationSystemTestCase
 
     # Chrome fails a look at an element of a page that it is leaving, so the address comes first.
     click_on "The wire"
-    assert_current_path root_path
+    assert_current_path wire_path
     fill_in "Find in events", with: "needle"
     click_on "Find"
     assert_current_path(/find=needle/)
@@ -237,7 +237,7 @@ class FailuresTest < ApplicationSystemTestCase
     click_on "Go on"
     assert_current_path new_resend_path, ignore_query: true
     click_on "Send again"
-    assert_current_path root_path
+    assert_current_path wire_path
     assert_text "Sent again by one@example.com, now"
     assert Delivery.sole.pending?
   ensure

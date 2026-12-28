@@ -7,6 +7,6 @@ class Causes::ChecksController < ApplicationController
 
     alert = obstacle == :throttled ? "#{cause.target.name} asked postie to wait." : (helpers.obstacle_in_words(cause, obstacle) if obstacle)
 
-    redirect_back_or_to root_path, status: :see_other, alert:
+    redirect_back_or_to wire_path, status: :see_other, alert:
   end
 end

@@ -97,7 +97,8 @@ module DraftScoped
     # A person can come back to their draft from another source. The draft takes that with the first change, and until
     # then the page says so in its links.
     def draft_of_new_connection
-      draft = Draft.of_new_connection(Current.user, source: first_source, destination: first_destination)
+      drafts = Current.project.drafts
+      draft = drafts.of_new_connection(Current.user, source: first_source, destination: first_destination)
       draft.join(source: named(Source), destination: named(Destination)) if request.get? || request.head?
       draft
     end

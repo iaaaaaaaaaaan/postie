@@ -2,7 +2,7 @@ class ResendsController < ApplicationController
   def new
     @choice = Event::Choice.new(chosen_events, picked: params[:delivery_id].presence&.to_i)
 
-    redirect_to root_path(choose: 1), alert: "Choose at least one event." if @choice.events.empty?
+    redirect_to wire_path(choose: 1), alert: "Choose at least one event." if @choice.events.empty?
   end
 
   # Each field has the deliveries of one connection, as the person saw them.
@@ -30,6 +30,6 @@ class ResendsController < ApplicationController
     end
 
     def after_sending
-      params[:event_id].present? ? event_path(params[:event_id]) : root_path
+      params[:event_id].present? ? event_path(params[:event_id]) : wire_path
     end
 end

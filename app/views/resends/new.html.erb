@@ -15,11 +15,11 @@
       <%= ui_button "Send again", type: "submit", icon: :destinations, variant: :primary,
             data: { turbo_submits_with: "Sending…" } %>
       <%= ui_button "Cancel", variant: :ghost,
-            href: params[:event_id] ? event_path(params[:event_id]) : root_path(anchor: "events") %>
+            href: params[:event_id] ? event_path(params[:event_id]) : wire_path(anchor: "events") %>
     </div>
   <% end %>
 <% else %>
   <%= render "ui/empty_state", title: "Nothing of this can go again now.",
-        action: ui_back("Back to the wire", href: root_path) %>
+        action: ui_back("Back to the wire", href: wire_path) %>
   <%= render "resends/left", choice: @choice %>
 <% end %>

@@ -2,7 +2,8 @@
 <%# What a person seldom does with what failed: to see its events, and to let go of them, which postie asks about first.
     While a check runs, it decides about them. -%>
 <% one, count, name = problem.failed == 1, number_with_delimiter(problem.failed), problem.target.name %>
-<% see = { label: one ? "See the event" : "See the events", href: one ? event_path(problem.newest.event_id) : root_path(cause_id: problem.cause, anchor: "events") } %>
+<% events = one ? event_path(problem.newest.event_id) : wire_path(cause_id: problem.cause, anchor: "events") %>
+<% see = { label: one ? "See the event" : "See the events", href: events } %>
 <% let_go = { label: "Mark as not needed", data: { action: menu_action("dialog#open") } } unless problem.checking? %>
 <%= render "ui/dialog",
       id: dom_id(problem.cause, :dismiss),

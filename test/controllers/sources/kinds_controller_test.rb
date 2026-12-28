@@ -13,7 +13,7 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
     { "sns" => [ "Amazon SNS", "sns", nil ], "" => [ "Webhooks", nil, nil ], "github" => [ "GitHub", "github", nil ] }.each do |kind, expected|
       change_to kind
 
-      assert_redirected_to root_path
+      assert_redirected_to wire_path
       assert_equal expected, [ source.name, source.kind, flash[:notice] ]
     end
     assert_equal before, source.slice(:id, :token)
@@ -22,11 +22,11 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
   test "after an update, the wire says nothing of a check that the service before made" do
     @source.update!(kind: "sns")
     @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "UnsubscribeConfirmation" }, body: "{}"))
-    get root_path
+    get wire_path
     assert_select ".beacon .alert", /Amazon SNS checked this URL/
 
     change_to "github"
-    get root_path
+    get wire_path
     assert_select ".beacon", { text: /checked this URL/, count: 0 }
   end
 
@@ -67,7 +67,7 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
       change_to "sns"
     end
 
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
     assert_equal "GitHub has an event already, so postie changed nothing. You can still edit it under Sources.", flash[:alert]
   end
 
@@ -89,10 +89,10 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update leads back to the wire that a person came from" do
-    get root_path(source_id: @source.id)
+    get wire_path(source_id: @source.id)
     patch source_kind_path(@source), params: { source: { kind: "sns" } }, headers: { "Referer" => request.url }
 
-    assert_redirected_to root_path(source_id: @source.id)
+    assert_redirected_to wire_path(source_id: @source.id)
   end
 
   private

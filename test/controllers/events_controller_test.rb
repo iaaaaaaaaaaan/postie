@@ -83,7 +83,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select "title", "Event #{event.id} · Postie"
     assert_select "h1", "postie does not have this event"
     assert_select ".empty-state", /It keeps an event for 30 days, or until its source is deleted\./
-    assert_select ".empty-state a[href=?]", root_path, "Back to the wire"
+    assert_select ".empty-state a[href=?]", wire_path, "Back to the wire"
 
     get event_path(event, format: :json)
     assert_response :not_found
@@ -522,10 +522,16 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
   test "show leads back to the wire that the person came from" do
     event = create_event
-    get root_path(source_id: @source.id, find: "a b")
+    get wire_path(source_id: @source.id, find: "a b")
     wire = request.url
 
-    { wire => root_path(source_id: @source.id, find: "a b", anchor: "events"), request.base_url + "/" => "/", nil => "/", "http://evil.example/?find=x" => "/", request.base_url + users_path(a: 1) => "/" }.each do |referer, path|
+    {
+      wire => wire_path(source_id: @source.id, find: "a b", anchor: "events"),
+      wire_url => wire_path,
+      nil => wire_path,
+      "http://evil.example#{wire_path}?find=x" => wire_path,
+      users_url(a: 1) => wire_path
+    }.each do |referer, path|
       get event_path(event), headers: { "Referer" => referer }.compact
 
       assert_equal [ path ], css_select("#back-to-wire").pluck("href"), referer

@@ -26,7 +26,8 @@ module CausesHelper
     @failed_for ||= Delivery.failed.distinct.pluck(:connection_id, :cause_id).to_set
 
     problems.select { @failed_for.include?([ connection.id, it.cause.id ]) }.map do |problem|
-      link_to(problem_title(problem), root_path(cause_id: problem.cause, anchor: dom_id(problem.cause)), data: { turbo_frame: "_top" }) + "."
+      row = wire_path(cause_id: problem.cause, anchor: dom_id(problem.cause))
+      link_to(problem_title(problem), row, data: { turbo_frame: "_top" }) + "."
     end
   end
 

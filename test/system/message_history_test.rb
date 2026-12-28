@@ -86,7 +86,7 @@ class MessageHistoryTest < ApplicationSystemTestCase
 
       connect_as users(:one), "About ", { path: "body.repository.full_name" }
       lose connection.source.connections.last, "body.#{LONG_NAME}"
-      visit root_path
+      visit wire_path
       assert_link "Open the message"
       assert_design "a lost field on the wire #{label}"
     end

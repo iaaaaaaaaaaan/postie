@@ -115,7 +115,7 @@ module ResendsHelper
 
     def failing_warning(part, problem)
       them = part.one? ? "it" : "them"
-      title = link_to(problem_title(problem), root_path(anchor: dom_id(problem.cause)))
+      title = link_to(problem_title(problem), wire_path(anchor: dom_id(problem.cause)))
 
       if problem.cause.large?
         safe_join [ title, ". Another try gets the same result." ]

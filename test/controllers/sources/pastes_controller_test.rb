@@ -12,10 +12,10 @@ class Sources::PastesControllerTest < ActionDispatch::IntegrationTest
   test "create makes an event of a pasted body, as of a webhook with it, and leaves it to the first webhook to say what sends" do
     @source.update_columns(kind: nil, name: Source::FIRST_NAME)
 
-    post source_pastes_path(@source), params: { paste: { text: %({"ref": "refs/heads/main", "pusher": {"name": "ada"}}) } }, headers: { "Referer" => "http://#{host}#{root_path}" }
+    post source_pastes_path(@source), params: { paste: { text: %({"ref": "refs/heads/main", "pusher": {"name": "ada"}}) } }, headers: { "Referer" => "http://#{host}#{wire_path}" }
 
     event = Event.sole
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
     assert_equal "postie made event #{event.id} of what you pasted.", flash[:notice]
     assert_equal [ nil, Source::FIRST_NAME ], [ @source.reload.kind, @source.name ]
     assert_equal [ "refs/heads/main", users(:one) ], [ event.payload["ref"], event.pasted_by ]

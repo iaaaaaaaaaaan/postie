@@ -2,7 +2,9 @@
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
 <% if @changes.none? && @at.nil? && @by.nil? && params[:before].nil? %>
-  <%= render "ui/empty_state", level: :h1, title: "No change yet", body: "From now on postie writes down who changed what, and when.", action: ui_button("See the wire", href: root_path, variant: :primary) %>
+  <%= render "ui/empty_state", level: :h1, title: "No change yet",
+        body: "From now on postie writes down who changed what, and when.",
+        action: ui_button("See the wire", href: wire_path, variant: :primary) %>
 <% else %>
   <%= render "ui/page_header", title: "Changes" %>
   <%= form_with url: changes_path, method: :get, class: "change-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>

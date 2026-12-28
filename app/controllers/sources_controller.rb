@@ -21,7 +21,8 @@ class SourcesController < ApplicationController
     @source = Source.new(source_params)
 
     if @source.save
-      redirect_to (FirstRun.new.step == :event ? root_path : @source), notice: "Created #{@source.name}.", about: helpers.dom_id(@source)
+      redirect_to FirstRun.new.step == :event ? wire_path : @source,
+        notice: "Created #{@source.name}.", about: helpers.dom_id(@source)
     else
       render :new, status: :unprocessable_content
     end

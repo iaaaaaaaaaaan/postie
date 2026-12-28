@@ -76,7 +76,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     Event.delete_all
     create.call
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
 
     connection.destroy!
     Source.update_all(created_at: 31.days.ago)
@@ -85,7 +85,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     Source.find_each(&:delete_later)
     create.call
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
   end
 
   test "update leads to the wire while it waits for a first message that did not arrive" do
@@ -93,7 +93,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
     patch destination_path(@destination), params: { destination: { name: "releases", webhook_url: "" } }
 
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
   end
 
   test "only the first destination has a name already, which is that of its kind, so a person starts with the next field" do

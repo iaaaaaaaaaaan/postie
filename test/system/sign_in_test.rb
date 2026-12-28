@@ -117,7 +117,7 @@ class SignInTest < ApplicationSystemTestCase
     visit "/auth/oidc/initiate?iss=https://idp.example.com"
 
     assert_selector ".shell-foot", text: "two@example.com"
-    assert_current_path root_path
+    assert_current_path wire_path
   ensure
     OmniAuth.config.mock_auth[:oidc] = nil
   end
@@ -203,6 +203,6 @@ class SignInTest < ApplicationSystemTestCase
     def assert_signed_in_on_the_wire
       assert_selector ".shell-place[aria-current=page]", text: /wire/i
       assert_no_button "Sign in"
-      assert_current_path root_path
+      assert_current_path wire_path
     end
 end

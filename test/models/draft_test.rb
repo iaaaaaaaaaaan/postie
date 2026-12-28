@@ -23,10 +23,10 @@ class DraftTest < ActiveSupport::TestCase
 
   test "each person has a draft of their own, and another one of a new connection" do
     write draft_of_connection, text: "Mine"
-    write Draft.of_new_connection(users(:one), source: @github, destination: @slack), text: "New"
+    write draft_of_new_connection(users(:one), source: @github, destination: @slack), text: "New"
 
     assert_equal "Pushed", said_by(Draft.of_connection(@connection, users(:two)))
-    assert_equal "New", said_by(Draft.of_new_connection(users(:one), source: @shop, destination: @endpoint))
+    assert_equal "New", said_by(draft_of_new_connection(users(:one), source: @shop, destination: @endpoint))
     assert_raises(ActiveRecord::RecordNotUnique) { Draft.insert!({ user_id: users(:one).id, project_id: projects(:main).id, kind: "slack" }) }
   end
 
@@ -86,7 +86,7 @@ class DraftTest < ActiveSupport::TestCase
   end
 
   test "the first message fits what sends to the source, until a person changes it" do
-    draft = Draft.of_new_connection(users(:one), source: @shop, destination: @slack)
+    draft = draft_of_new_connection(users(:one), source: @shop, destination: @slack)
     assert_equal Transform.starter("slack", "generic"), draft.result.transform
 
     draft.write("source_id" => @github.id, "sender" => "generic")
@@ -99,7 +99,7 @@ class DraftTest < ActiveSupport::TestCase
 
   # The page has the first message for any sender when the first event of GitHub comes in.
   test "a message that a person began before the first event stays theirs" do
-    draft = Draft.of_new_connection(users(:one), source: @github, destination: @slack)
+    draft = draft_of_new_connection(users(:one), source: @github, destination: @slack)
 
     draft.write("sender" => "generic", "texts" => { "s1" => [ words("Mine") ].to_json })
 
@@ -107,7 +107,7 @@ class DraftTest < ActiveSupport::TestCase
   end
 
   test "a draft outlives its source and its destination, and not its connection or its person" do
-    fresh = write(Draft.of_new_connection(users(:two), source: @shop, destination: @endpoint), text: "{}")
+    fresh = write(draft_of_new_connection(users(:two), source: @shop, destination: @endpoint), text: "{}")
     [ @shop, @endpoint ].each(&:destroy!)
     assert_equal [ nil, nil, "{}" ], fresh.reload.then { |draft| [ draft.source, draft.destination, said_by(draft) ] }
 
@@ -129,7 +129,7 @@ class DraftTest < ActiveSupport::TestCase
   end
 
   test "the draft of a new connection has no end that is deleted, until an undo brings it back" do
-    write Draft.of_new_connection(users(:one), source: @shop, destination: @endpoint), text: "New"
+    write draft_of_new_connection(users(:one), source: @shop, destination: @endpoint), text: "New"
     [ @shop, @endpoint ].each(&:delete_later)
     assert_equal [ nil, nil, "New" ], ends_and_words_of(Draft.sole)
 
@@ -154,6 +154,10 @@ class DraftTest < ActiveSupport::TestCase
 
     def undo_deletion_of(thing)
       assert thing.reload.last_change.undo
+    end
+
+    def draft_of_new_connection(user, source:, destination:)
+      projects(:main).drafts.of_new_connection(user, source:, destination:)
     end
 
     def draft_of_connection

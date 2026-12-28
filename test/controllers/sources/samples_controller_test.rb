@@ -20,9 +20,9 @@ class Sources::SamplesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create leads back to the page that asked for the sample" do
-    post source_samples_path(@source), headers: { "Referer" => "http://#{host}#{root_path(source_id: @source.id)}" }
+    post source_samples_path(@source), headers: { "Referer" => "http://#{host}#{wire_path(source_id: @source.id)}" }
 
-    assert_redirected_to root_path(source_id: @source.id)
+    assert_redirected_to wire_path(source_id: @source.id)
   end
 
   test "create sends the sample that a person picks for a first source, and leaves what sends to the first webhook" do

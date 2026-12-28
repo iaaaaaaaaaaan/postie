@@ -104,7 +104,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     beside = Connection.create!(source: sources(:shop), destination: @destination, transform: sending("Hello"))
     events = 2.times.map { receive_event(@source, { @connection => :failed }) }
     receive_event(@source, { @connection => :delivered })
-    row = root_path(cause_id: Cause.sole, anchor: "cause_#{Cause.sole.id}")
+    row = wire_path(cause_id: Cause.sole, anchor: "cause_#{Cause.sole.id}")
 
     { connections_path => "#row_connection_#{@connection.id}", edit_connection_path(@connection) => "turbo-frame" }.each do |path, place|
       get path
@@ -287,7 +287,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       create_connection source: sources(:shop), destination: @destination, transform: sending("Paid")
     end
 
-    assert_redirected_to root_path, "a first connection leads to the wire, which waits for its message"
+    assert_redirected_to wire_path, "a first connection leads to the wire, which waits for its message"
     assert_equal "Created shop to deploys.", flash[:notice]
     connection = sources(:shop).connections.sole
     assert_equal [ @destination, sending("Paid") ], [ connection.destination, connection.transform ]
@@ -300,7 +300,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference [ -> { Connection.count }, -> { Change.count } ] do
       create.call
     end
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
     assert_equal "Created shop to deploys.", flash[:notice]
   end
 
@@ -317,7 +317,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       wait.call
       save_connection @connection, transform: sending("Paid")
 
-      assert_redirected_to root_path
+      assert_redirected_to wire_path
     end
   end
 
@@ -369,7 +369,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
       [ @source, @destination ].each { it.update!(name: character * Nameable::LONGEST_NAME) }
       save_connection @connection
 
-      assert_redirected_to root_path
+      assert_redirected_to wire_path
       follow_redirect!
       assert_select "[role=status]", /Updated #{character}{150} to #{character}{150}\./
     end
@@ -420,7 +420,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
 
     button = css_select("dialog [name='draft[began_from]']").sole
     patch connection_path(@connection), params: page.deep_merge(draft: { began_from: button["value"] })
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
     assert_equal sending("Mine"), @connection.reload.transform
   end
 
@@ -435,7 +435,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal silent, @connection.reload.transform
 
     save_connection @connection, transform: { "steps" => [ { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [] } ] }
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
   end
 
   test "destroy deletes one connection, and neither of its ends" do
