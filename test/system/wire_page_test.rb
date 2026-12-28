@@ -198,6 +198,24 @@ class WirePageTest < ApplicationSystemTestCase
     assert_no_selector "#cause_#{failed.cause_id}", wait: CATCH_UP
   end
 
+  test "a mouse that keeps moving on a button holds news back for ten seconds at most" do
+    connect(@github, "ops").pause
+    sign_in_as users(:one)
+    resume = find_button("Resume")
+    resume.hover
+    receive_event(@github, body: '{"note":"meanwhile"}')
+    refresh_page
+    pass_time 5.seconds
+    refresh_page
+    assert_no_selector ".line", text: "meanwhile"
+
+    pass_time 5.seconds
+    page.driver.browser.action.move_to(resume.native, 2, 2).perform
+    refresh_page
+
+    assert_selector ".line", text: "meanwhile"
+  end
+
   test "a double click on a button that goes with its row presses nothing in the next one" do
     connections = %w[ eng ops ].map { |name| connect(@github, name) }
     connections.each { |connection| lose connection, "body.number" }
@@ -219,6 +237,7 @@ class WirePageTest < ApplicationSystemTestCase
     connection = connect(@github)
     sign_in_as users(:one)
     visit source_path(@github)
+    have_whole_answers
 
     click_on "Send a sample"
     assert_text "Sent a sample."
@@ -395,6 +414,26 @@ class WirePageTest < ApplicationSystemTestCase
       yield
       sleep 2
       assert_equal lines, page.evaluate_script("document.querySelector('.lines').textContent")
+    end
+
+    def pass_time(duration)
+      page.execute_script <<~JS, duration.in_milliseconds
+        const now = performance.now() + arguments[0]
+        performance.now = () => now
+      JS
+    end
+
+    # As Safari often does, the browser has all of an answer once it begins.
+    def have_whole_answers
+      page.execute_script <<~JS
+        addEventListener("turbo:before-fetch-request", ({ detail }) => {
+          const response = fetch(detail.url, detail.fetchOptions).then(async (response) => {
+            const page = await response.text()
+            return Object.assign(response, { clone: () => ({ text: () => page }) })
+          })
+          detail.fetchRequest = { response }
+        })
+      JS
     end
 
     def press_at(x, y, count:)

@@ -1,10 +1,15 @@
 // What a page refresh of Turbo leaves to us, on a page that changes while a person works on it.
 import { Turbo } from "@hotwired/turbo-rails"
+import { isWhereItPressed } from "second_press"
 
 const THEIRS = "details, input:not([type=hidden]), textarea, option"
 const KEPT = [ "open", "value", "checked", "selected" ]
 const NOTICE = "[data-turbo-temporary]"
 const BUTTON_OF_ROW = ".list-actions :is(a, button:enabled, summary):not(.copy *, dialog *)"
+const LONGEST_HOLD = 10_000
+
+let hasPressed = false
+let heldSince = null
 
 // A page rests while nobody looks at it, and where Safari before version 27 would lose the line that somebody reads.
 addEventListener("turbo:before-stream-render", (event) => {
@@ -26,6 +31,11 @@ addEventListener("turbo:before-visit", (event) => {
   if (refreshes && document.querySelector("form[aria-busy]")) event.preventDefault()
 })
 
+// With its answer, a form is no longer on its way. In Safari, the answer can come to the page before Turbo says so.
+addEventListener("turbo:before-fetch-response", ({ target }) => {
+  if (target.matches("form")) target.removeAttribute("aria-busy")
+})
+
 // Nobody waits for a refresh. A screen reader can skip a page that is busy.
 addEventListener("turbo:visit", () => {
   if (isRefreshing()) document.documentElement.removeAttribute("aria-busy")
@@ -39,11 +49,19 @@ addEventListener("turbo:before-fetch-response", (event) => {
   if (serverError || (redirected && document.querySelector("dialog[open]"))) stayOnPage(event)
 })
 
-// No other button comes under a mouse that is on one of a row. LiveChannel tells the page again a little later.
+// No other button comes under a mouse that is on one of a row, for ten seconds at most. Whoever has pressed there waits
+// to see what comes of it. LiveChannel tells the page again a little later.
+addEventListener("click", () => hasPressed = true, true)
+addEventListener("pointermove", (event) => {
+  if (!isWhereItPressed(event)) hasPressed = false
+}, { passive: true })
 addEventListener("turbo:before-render", (event) => {
-  const isAboutToPress = document.querySelector(`${BUTTON_OF_ROW}:hover`)
-
-  if (isRefreshing() && isAboutToPress) event.detail.render = () => {}
+  if (isRefreshing() && isAboutToPress() && !isHeldTooLong()) {
+    heldSince ??= performance.now()
+    event.detail.render = () => {}
+  } else {
+    heldSince = null
+  }
 })
 
 // The answer to a press can bring another button there, so the second press of a double click sends nothing.
@@ -82,6 +100,14 @@ function isResting() {
 
 function isRefreshing() {
   return Boolean(Turbo.navigator.currentVisit?.refresh.method)
+}
+
+function isAboutToPress() {
+  return !hasPressed && document.querySelector(`${BUTTON_OF_ROW}:hover`)
+}
+
+function isHeldTooLong() {
+  return heldSince !== null && performance.now() - heldSince >= LONGEST_HOLD
 }
 
 function stayOnPage(event) {
