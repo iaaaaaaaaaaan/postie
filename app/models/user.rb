@@ -136,7 +136,6 @@ class User < ApplicationRecord
         update!(owner: false)
         heir.update!(owner: true)
         heir.memberships.update_all(admin: true)
-        sessions.destroy_all if under_sso?
         Change.record(heir, "updated", { "owner" => [ false, true ] })
       end
     end
