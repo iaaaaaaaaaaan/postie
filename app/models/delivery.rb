@@ -161,12 +161,17 @@ class Delivery < ApplicationRecord
 
     # Gives the outcome, when the request went out, and how many milliseconds it took.
     def send_out(sent)
-      message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
+      message = Destination::Message.new(id: message_id, payload: sent.payload, event:)
       sent_at = Time.current
       started = milliseconds_on_the_clock
       outcome = target.deliver(message)
 
       [ outcome, sent_at, milliseconds_on_the_clock - started ]
+    end
+
+    # After a backup is restored, the numbers of deliveries come again. An endpoint drops an ID that it knows.
+    def message_id
+      "postie-#{id}-#{created_at.to_i}"
     end
 
     def milliseconds_on_the_clock

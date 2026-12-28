@@ -20,7 +20,7 @@ class EndpointTest < ActionDispatch::IntegrationTest
     assert delivery.delivered?
     first, second = Array.new(2) { endpoint.requests.pop(true) }
     assert_equal [ BODY, BODY ], [ first.body, second.body ]
-    assert_equal [ "postie-#{delivery.id}" ] * 2, [ first, second ].map { it.headers["webhook-id"] }
+    assert_equal [ "postie-#{delivery.id}-#{delivery.created_at.to_i}" ] * 2, [ first, second ].map { it.headers["webhook-id"] }
     assert_equal 60, second.headers["webhook-timestamp"].to_i - first.headers["webhook-timestamp"].to_i
     assert [ first, second ].all? { signed?(it, destination.signing_secret) }
 
@@ -28,6 +28,22 @@ class EndpointTest < ActionDispatch::IntegrationTest
     assert_equal "POST #{endpoint.url}", attempt.request_line
     assert_equal first.headers.slice(*%w[ webhook-id webhook-timestamp webhook-signature ]), attempt.request_headers.slice(*%w[ webhook-id webhook-timestamp webhook-signature ])
     assert_equal "Bearer ••••••••", attempt.request_headers["authorization"]
+  end
+
+  test "a message has an ID of its own when a restored backup gives its delivery the number of a lost one" do
+    endpoint = start_endpoint { [ 200, {}, [] ] }
+    connect_to endpoint.url
+
+    receive BODY
+    lost = Delivery.sole
+    lost.event.destroy!
+    ApplicationRecord.connection.execute "UPDATE sqlite_sequence SET seq = #{lost.id - 1} WHERE name = 'deliveries'"
+    travel 1.minute
+    receive BODY
+
+    lost_id, new_id = Array.new(2) { endpoint.requests.pop(true).headers["webhook-id"] }
+    assert_equal lost.id, Delivery.sole.id
+    assert_not_equal lost_id, new_id
   end
 
   test "the log has no credential, no secret, no message and no answer" do
