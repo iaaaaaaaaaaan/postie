@@ -9,6 +9,7 @@
 #   large       the event is too large for any transform of the connection
 #   moved       the connection failed at another destination before it got the one that it has
 class Cause < ApplicationRecord
+  belongs_to :project, default: -> { place.project }
   belongs_to :destination, optional: true
   belongs_to :connection, optional: true
   has_many :deliveries, -> { staying }

@@ -15,7 +15,7 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
         end
       end
 
-      destination = kind.new(name: "team")
+      destination = kind.new(project: projects(:main), name: "team")
       log = capture_log do
         destination.config = typed.index_with { value[it, 12345] }
         destination.save!(validate: false)

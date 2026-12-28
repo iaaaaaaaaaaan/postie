@@ -1,6 +1,7 @@
 class Connection < ApplicationRecord
   include Deletable, History, MadeOnce, Recorded
 
+  belongs_to :project, default: -> { source&.project || Current.project }
   belongs_to :source
   belongs_to :destination
   has_many :deliveries
@@ -18,6 +19,7 @@ class Connection < ApplicationRecord
 
   validate :transform_runs, if: :destination, unless: :paused_at_changed?
   validate :ends_stay
+  validate :ends_share_project
   validate :still_works, on: :update
 
   # Another source has other events, and another message can do without a field.
@@ -154,6 +156,12 @@ class Connection < ApplicationRecord
     def ends_stay
       { source:, destination: }.each do |name, thing|
         errors.add(name, "is deleted.") if thing && attribute_changed?("#{name}_id") && !thing.staying?
+      end
+    end
+
+    def ends_share_project
+      { source:, destination: }.each do |name, thing|
+        errors.add(name, "is in another project.") if thing && thing.project_id != project_id
       end
     end
 

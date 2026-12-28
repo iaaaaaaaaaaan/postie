@@ -4,7 +4,9 @@ class Attempt < ApplicationRecord
   LINE_LIMIT = 2.kilobytes
 
   belongs_to :delivery
-  belongs_to :destination, optional: true # only when a later try of its delivery went to another one
+  belongs_to :destination, optional: true
+
+  before_create -> { self.destination_id ||= delivery.destination_id }
 
   normalizes :request_body, :response_body, with: ->(body) { body.truncate_bytes(BODY_LIMIT, omission: "\n[postie kept only the first #{BODY_LIMIT / 1.kilobyte} KB.]") }
   normalizes :request_line, with: ->(line) { line.truncate_bytes(LINE_LIMIT) }
@@ -12,7 +14,7 @@ class Attempt < ApplicationRecord
 
   # Where it went, like Delivery#destination.
   def destination
-    destination_id ? super || Destination.gone(destination_id) : delivery.destination
+    super || Destination.gone(destination_id)
   end
 
   def same_answer?(other)

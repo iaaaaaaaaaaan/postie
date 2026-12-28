@@ -164,14 +164,6 @@ class Delivery < ApplicationRecord
       [ outcome, sent_at, duration ]
     end
 
-    # Its tries until now keep the place that they went to.
-    def went_to(place)
-      return if destination_id == place.id
-
-      attempts.where(destination_id: nil).update_all(destination_id:)
-      self.destination = place
-    end
-
     def keep(outcome)
       case outcome
       in Destination::Delivered then update!(status: :delivered, delivered_at: Time.current, last_error: nil)
@@ -194,7 +186,7 @@ class Delivery < ApplicationRecord
     end
 
     def end_as(status, last_error: nil, skip_reason: nil)
-      went_to target
+      self.destination = target
       update!(status:, last_error:, skip_reason:)
       nil
     end
@@ -202,7 +194,7 @@ class Delivery < ApplicationRecord
     # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
     def record(outcome, sent_at, duration)
       transaction(requires_new: true) do
-        went_to target
+        self.destination = target
         attempts.create!(sent_at:, duration:, **outcome.exchange.to_h)
         attempts.reorder(id: :desc).offset(Attempt::KEPT).delete_all
       end

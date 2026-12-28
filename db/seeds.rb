@@ -8,6 +8,8 @@
 #     MovieGenre.find_or_create_by!(name: genre_name)
 #   end
 
+project = Project.first_or_create!(name: "Main")
+
 unless User.exists?(owner: true)
   email_address, password = ENV.values_at("POSTIE_OWNER_EMAIL", "POSTIE_OWNER_PASSWORD").map(&:presence)
 
@@ -23,4 +25,8 @@ unless User.exists?(owner: true)
   else
     puts "No owner exists. Set POSTIE_OWNER_EMAIL and POSTIE_OWNER_PASSWORD, and run bin/rails db:seed to create the owner."
   end
+end
+
+if (owner = User.find_by(owner: true))
+  project.memberships.find_or_create_by!(user: owner) { |membership| membership.admin = true }
 end

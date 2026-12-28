@@ -3,6 +3,8 @@ class Source < ApplicationRecord
 
   FIRST_NAME = "Webhooks"
 
+  belongs_to :project, default: -> { Current.project }
+
   has_secure_token
   encrypts :token, deterministic: true
   encrypts :signing_secret

@@ -17,6 +17,17 @@ class SeedsTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
+  test "makes one project, with the owner as its admin, also when the owner comes later" do
+    [ Source, Destination, Membership, Project ].each(&:destroy_all)
+
+    seed
+    seed(email: "admin@example.com", password: "first password")
+    seed
+
+    assert_equal [ "Main" ], Project.pluck(:name)
+    assert_equal [ [ Project.first, User.first, true ] ], Membership.all.map { [ it.project, it.user, it.admin ] }
+  end
+
   test "creates the owner in a postie whose users came first, as from SCIM" do
     User.create!(email_address: "ada@example.com")
     User.create!(email_address: "old@example.com", deactivated_at: Time.current)

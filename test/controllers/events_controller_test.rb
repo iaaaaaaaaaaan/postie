@@ -67,7 +67,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       { query_string: "", refused_at: at - 3600, signature_check: "generic" } => "POST, no query. Refused at 11:00:01.120, then let in and stored at 12:00:01.120. The signature matched (Standard Webhooks).",
       { query_string: "", signature_check: "generic", old_secret_id: 1, old_url_id: 2 } => "POST, no query. Stored at 12:00:01.120. The signature matched (Standard Webhooks), made with a secret that was replaced. It came by a URL that was replaced, while that one still worked."
     }.each do |attributes, text|
-      get event_path(create_event(created_at: at, request_method: "POST", **attributes))
+      get event_path(create_event(created_at: at, **attributes))
 
       assert_includes css_select("main p").map { |line| line.text.squish }, text
     end

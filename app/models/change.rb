@@ -36,6 +36,7 @@ class Change < ApplicationRecord
     "name" => "renamed"
   }
 
+  belongs_to :project, optional: true
   belongs_to :subject, polymorphic: true, optional: true
 
   enum :action, %w[ created updated ].index_by(&:itself)
@@ -44,7 +45,14 @@ class Change < ApplicationRecord
 
   class << self
     def record(subject, action, details = {})
-      create!(subject:, subject_name: subject.name_in_log, action:, details:, actor_name: Current.actor_name)
+      create!(
+        project_id: subject.try(:project_id),
+        subject:,
+        subject_name: subject.name_in_log,
+        action:,
+        details:,
+        actor_name: Current.actor_name
+      )
     end
 
     # Of one thing with its connections, as "source:1", or of all of a kind, as "source".
