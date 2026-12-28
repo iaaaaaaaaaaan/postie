@@ -6,7 +6,17 @@ module Destination::OverHttp
   extend ActiveSupport::Concern
 
   Request = Data.define(:uri, :headers, :body) # of a POST
-  Meaning = Data.define(:fault, :words) # the fault as the reason of a Cause, when a person has to repair it
+
+  # Of an answer: the fault as the reason of a Cause, when a person has to repair it, and how, when postie knows that.
+  Meaning = Data.define(:fault, :words, :repair) do
+    def initialize(fault:, words:, repair: nil)
+      super
+    end
+
+    def in_full
+      [ words, repair ].compact.join(" ").presence
+    end
+  end
 
   TIMEOUTS = { open_timeout: 5, read_timeout: 10, write_timeout: 10 }
   READ_LIMIT = 64.kilobytes
@@ -44,7 +54,7 @@ module Destination::OverHttp
 
   # An answer in words: what it was, and what it means when it is not a good one.
   def explain(code, body = nil)
-    [ "#{who.upcase_first} answered #{status_line(code)}.", meaning(code, body).words ].compact.join(" ")
+    [ "#{who.upcase_first} answered #{status_line(code)}.", meaning(code, body).in_full ].compact.join(" ")
   end
 
   def status_line(code)
@@ -56,7 +66,8 @@ module Destination::OverHttp
     when 200..299
       Meaning.new(nil, nil)
     when 300..399
-      Meaning.new(:setup, "It points to another URL, and postie follows no redirect. Use the URL that it points to.")
+      words = "It points to another URL, and postie follows no redirect."
+      Meaning.new(:setup, words, "Use the URL that it points to.")
     when 400, 422
       Meaning.new(:message, "It does not take this message.")
     when 401

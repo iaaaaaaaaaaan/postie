@@ -90,7 +90,7 @@ class UserTest < ActiveSupport::TestCase
     grace.update!(full_name: "Grace Hopper")
     assert_equal [ "Ada Lovelace", "Grace Hopper" ], [ ada, grace ].map(&:name_in_log)
 
-    [ "Grace Hopper", "Grace\u00A0 hopper\u200B ", "Postie", "SCIM", "one@example.com" ].each do |name|
+    [ "Grace Hopper", "Grace\u00A0 hopper\u200B ", "Postie", "SCIM", "SSO", "one@example.com" ].each do |name|
       ada.full_name = name
       assert_equal "#{name} (two@example.com)", ada.name_in_log
     end

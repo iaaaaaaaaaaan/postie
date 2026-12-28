@@ -1,6 +1,6 @@
 <% name = @project.name_was %>
 <% content_for :title, name %>
 <%= shows dom_id(@project) %>
-<%= render "ui/page_header", title: name, facts: [ pluralize(@project.memberships.size, "user") ] %>
+<%= render "ui/page_header", title: name, facts: [ pluralize(@project.users.active.count, "user") ] %>
 <% form = render("projects/form", project: @project) %>
 <%= @project.deletable? ? render("projects/delete_dialog", project: @project, trigger: form) : form %>

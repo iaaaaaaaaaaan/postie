@@ -16,19 +16,21 @@ class Scim::UsersController < Scim::BaseController
   end
 
   def index
-    users = User.people.where(filter).order(:id)
+    users = User.known_to_provider.where(filter).order(:id)
     page = users.offset(start_index - 1).limit(count).to_a
 
     render_scim({ schemas: [ LIST_SCHEMA ], totalResults: users.count, startIndex: start_index, itemsPerPage: page.size, Resources: page.map { resource(it) } })
   end
 
   def show
-    render_scim resource(User.people.find(request.path_parameters[:id]))
+    render_scim resource(User.known_to_provider.find(request.path_parameters[:id]))
   end
 
+  # An account that the provider does not know, such as one of before, is not there for it. So it makes that one its own.
   def create
-    user = User.new(projects: Project.only_one)
-    user.provision(**user_attributes)
+    attributes = user_attributes
+    user = User.people.find_or_initialize_by(active_at_provider: nil, **attributes.slice(:email_address))
+    user.provision(active: true, **attributes)
     render_scim resource(user), status: :created, location: scim_user_url(user)
   end
 
@@ -36,14 +38,14 @@ class Scim::UsersController < Scim::BaseController
     attributes = request.put? ? user_attributes : patched_attributes
 
     User.transaction do
-      user = User.people.lock.find(request.path_parameters[:id])
+      user = User.known_to_provider.lock.find(request.path_parameters[:id])
       user.provision(**attributes)
       render_scim resource(user)
     end
   end
 
   def destroy
-    User.transaction { User.people.lock.find(request.path_parameters[:id]).deactivate }
+    User.transaction { User.known_to_provider.lock.find(request.path_parameters[:id]).update!(active_at_provider: nil) }
     head :no_content
   end
 
@@ -109,7 +111,7 @@ class Scim::UsersController < Scim::BaseController
         schemas: [ USER_SCHEMA ],
         id: user.id.to_s,
         userName: user.email_address,
-        active: user.deactivated_at.nil?,
+        active: user.active_at_provider?,
         emails: [ { value: user.email_address, primary: true, type: "work" } ],
         meta: { resourceType: "User", created: user.created_at, lastModified: user.updated_at, location: scim_user_url(user) }
       }

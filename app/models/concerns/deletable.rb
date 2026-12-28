@@ -56,6 +56,9 @@ module Deletable
   def finish_deletion
     if with_lock { due? }
       belongings.each(&:delete_in_batches)
+      # The causes go with their place, and people still have to hear that they are over.
+      Cause.settle
+      Cause.alert
       destroy!
     end
   end

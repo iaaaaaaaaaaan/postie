@@ -5,7 +5,7 @@ class ProjectsController < ApplicationController
   before_action :set_project, only: %i[ edit update destroy ]
 
   def index
-    @projects = Project.by_name.includes(:memberships)
+    @projects = Project.by_name.includes(:memberships, :users)
   end
 
   def new

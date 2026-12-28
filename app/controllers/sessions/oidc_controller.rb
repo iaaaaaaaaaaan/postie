@@ -6,11 +6,11 @@ class Sessions::OidcController < ApplicationController
     # OmniAuth passes a return with neither a code nor an error on to here, without the claims.
     if auth.nil?
       failure
-    elsif user = User.find_or_link_by_oidc(**claims)
+    elsif user = User.find_or_create_by_oidc(**claims)
       start_new_session_for user, signed_in_with: :sso
       redirect_to after_authentication_url
     else
-      redirect_to new_session_path, alert: "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
+      redirect_to new_session_path, alert: refusal
     end
   end
 
@@ -31,6 +31,21 @@ class Sessions::OidcController < ApplicationController
   end
 
   private
+    def refusal
+      if verified? && User.exists?(owner: true, email_address: claims[:email_address])
+        "The owner of Postie signs in with a password, and not with SSO."
+      elsif verified? && User.scim? && !User.known_to_provider.exists?(email_address: claims[:email_address])
+        "Your identity provider has not told Postie of you yet. Try again later."
+      else
+        "Your SSO account has no access to Postie. Ask the owner of Postie to let you in."
+      end
+    end
+
+    # An address that is not can be that of somebody else, so the answer tells nothing about it.
+    def verified?
+      claims[:email_verified].to_s != "false"
+    end
+
     def auth
       request.env["omniauth.auth"]
     end

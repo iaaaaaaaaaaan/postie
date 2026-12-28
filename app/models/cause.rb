@@ -11,6 +11,8 @@
 #   large       the event is too large for any transform of the connection
 #   moved       the connection failed at another destination before it got the one that it has
 class Cause < ApplicationRecord
+  include Alerts
+
   belongs_to :project, default: -> { place.project }
   belongs_to :destination, optional: true
   belongs_to :connection, optional: true
@@ -47,7 +49,8 @@ class Cause < ApplicationRecord
 
     # Ends those that are over.
     def settle
-      unsettled.over.update_all(settled_at: Time.current)
+      count = unsettled.over.update_all(settled_at: Time.current)
+      AlertJob.perform_later if count.positive?
     end
 
     # What a lost job or a deleted connection left behind.
@@ -80,6 +83,28 @@ class Cause < ApplicationRecord
         cause.update!(since:) if since < cause.since
         cause
       end
+  end
+
+  # As in "#deploys does not take what postie sends"
+  def title
+    case reason
+    when "credential"
+      "#{target.name} refuses postie's credential"
+    when "setup"
+      "#{target.name} does not take what postie sends"
+    when "outage"
+      target.down? ? "#{target.name} is down" : "#{target.name} was down too long"
+    when "message"
+      "#{connection.name} cannot send some events"
+    when "memory"
+      "#{connection.name} ran out of memory"
+    when "large"
+      "#{connection.name} cannot send events this large"
+    when "moved"
+      "#{connection.name} has not sent what failed before it came here"
+    else
+      raise ArgumentError, "no title for #{reason}"
+    end
   end
 
   # Where a person repairs it.
