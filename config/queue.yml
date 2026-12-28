@@ -3,7 +3,7 @@ default: &default
   dispatchers:
     - polling_interval: 0.1
       batch_size: 500
-  # Two slow destinations take two threads each, see Destination::Line, and a slow mail server takes one, see AlertJob.
+  # Two slow destinations take two threads each, see Destination::Line, and all alerts together take one, see AlertJob.
   # That leaves one to the others.
   workers:
     - queues: "*"

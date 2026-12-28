@@ -21,11 +21,11 @@ class Cause::News
     arrived = @cause.deliveries.delivered.count
 
     if arrived.positive?
-      { title: delivers_again, sentences: [ arrivals(arrived) ] }
+      { good: true, title: delivers_again, sentences: [ arrivals(arrived) ] }
     elsif outage_alone? && @cause.answered_at?
       when_it_answers_again
     else
-      { title: "Nothing is left to do for #{name}", sentences: [ nothing_waits ] }
+      { good: true, title: "Nothing is left to do for #{name}", sentences: [ nothing_waits ] }
     end
   end
 
@@ -94,9 +94,9 @@ class Cause::News
     def when_it_answers_again
       if @cause.target.throttled?
         sentence = "#{downtime} It asked postie to wait, and gets what waited after that."
-        { title: "#{name} answers again", sentences: [ sentence ] }
+        { good: true, title: "#{name} answers again", sentences: [ sentence ] }
       else
-        { title: delivers_again, sentences: [ "#{downtime} What waited goes out now." ] }
+        { good: true, title: delivers_again, sentences: [ "#{downtime} What waited goes out now." ] }
       end
     end
 

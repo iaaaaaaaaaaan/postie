@@ -277,7 +277,7 @@
     if (looks.size > 2) fail(row, `is a row with buttons that look ${[ ...looks ].join(", ")}, so give them two looks at most`)
 
     // Dots stay beside the name on a phone, and so does one button at the head of a list of events.
-    const beside = ".list-actions > .menu:only-child, .list-actions > .dialog-host:only-child > .menu, .list-actions:has(> :only-child):has(+ .list-details > .lines)"
+    const beside = ".list-actions > .menu:only-child > .button-icon, .list-actions > .dialog-host:only-child > .menu, .list-actions:has(> :only-child):has(+ .list-details > .lines)"
     const under = narrow && !row.querySelector(beside)
     if (!under && title.lines === 1 && Math.abs(middle(actions[0].box) - middle(title)) > 2) fail(row, "is a row with buttons that are not on the line of its name")
     // Nobody sees the box around an icon alone.

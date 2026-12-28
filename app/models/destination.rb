@@ -120,6 +120,12 @@ class Destination < ApplicationRecord
 
   belongs_to :project
   has_many :causes
+  has_many :alerts
+
+  # Those that a person reads.
+  scope :chats, -> { where(type: Destination.kinds.reject(&:for_program?).map(&:name)) }
+
+  before_destroy -> { alerts.order(:id).each(&:mail_instead) }
 
   delegate :kind, :title, :who, to: :class
 

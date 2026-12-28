@@ -45,6 +45,11 @@ module TimesHelper
     shown_time(time) { "#{words_of_time(time, :minute)}#{" UTC" if shows_utc?} on #{words_of_time(time, :long_day)}" }
   end
 
+  # For a mail, which does not know the zone of its reader.
+  def time_in_mail(time)
+    "#{time.utc.to_fs(:long)} UTC"
+  end
+
   # The day that a time is on, from its first moment.
   def shown_day(time)
     shown_time local_time(time).beginning_of_day.utc, :day
