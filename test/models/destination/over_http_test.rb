@@ -22,10 +22,22 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
     end
   end
 
-  test "a server whose certificate is not trusted got nothing, and gets the message again" do
-    serve_tls { |client| read_request(client) }
+  { "IP:127.0.0.1" => "self-signed certificate", "IP:10.0.0.1" => "hostname mismatch" }.each do |name, reason|
+    test "a server whose certificate is not valid, with a #{reason}, got nothing, and the error says what to repair" do
+      serve_tls(name) { |client| client.gets }
+      outcome = reason == "hostname mismatch" ? trusting_the_server { deliver_to("https") } : deliver_to("https")
 
-    assert_not_sent Destination::Retry, /certificate verify failed/, deliver_to("https")
+      error = "The request to the endpoint failed. Its certificate is not valid (#{reason}). Repair it there."
+      assert_not_sent Destination::Retry, error, outcome
+    end
+  end
+
+  test "a server without TLS got nothing, and the error says what to repair" do
+    serve { |client| client.readpartial(16.kilobytes) && client.write("HTTP/1.1 400 Bad Request\r\n\r\n") }
+
+    error = "The request to the endpoint failed. It does not use TLS, though the URL starts with https://. " \
+      "Repair it there or in postie."
+    assert_not_sent Destination::Retry, error, deliver_to("https")
   end
 
   {
@@ -95,9 +107,9 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
     end
 
     # Its connections end as those of a server that dies, without the goodbye of TLS.
-    def serve_tls
+    def serve_tls(name = "IP:127.0.0.1")
       @key = OpenSSL::PKey::EC.generate("prime256v1")
-      @certificate = certificate_for(@key)
+      @certificate = certificate_for(@key, name)
       context = OpenSSL::SSL::SSLContext.new.tap { it.add_certificate(@certificate, @key) }
 
       serve do |client|
@@ -108,7 +120,7 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
       end
     end
 
-    def certificate_for(key)
+    def certificate_for(key, name)
       OpenSSL::X509::Certificate.new.tap do |certificate|
         certificate.version = 2
         certificate.serial = 1
@@ -116,7 +128,7 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
         certificate.not_before = 1.day.ago
         certificate.not_after = 1.day.from_now
         certificate.public_key = key
-        certificate.add_extension OpenSSL::X509::ExtensionFactory.new.create_extension("subjectAltName", "IP:127.0.0.1")
+        certificate.add_extension OpenSSL::X509::ExtensionFactory.new.create_extension("subjectAltName", name)
         certificate.sign key, "SHA256"
       end
     end

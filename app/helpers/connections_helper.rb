@@ -121,7 +121,7 @@ module ConnectionsHelper
 
     def hold_in_words(hold, connection, backlog, counted:, answered:)
       destination, count = connection.destination, number_with_delimiter(backlog)
-      last_answer = "Last answer #{destination.last_answer.delete_suffix(".")}." if destination.last_answer && !answered
+      last_answer = last_answer_of(destination, "Last answer") unless answered
 
       case hold
       when :paused

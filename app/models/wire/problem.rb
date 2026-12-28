@@ -70,21 +70,9 @@ class Wire::Problem
     check&.arrived? ? cause.deliveries.failed.where(resent_at: check.created_at..).count : 0
   end
 
-  # How many of its failures the server stopped for want of memory. More memory helps those, and nothing else.
-  def out_of_memory
-    @out_of_memory ||= cause.deliveries.failed.where(last_error: Transform::OUT_OF_MEMORY).count
-  end
-
   # When the first of those that failed came in.
   def oldest_at
     (@oldest || newest).created_at
-  end
-
-  # The newest failure says best what is wrong now.
-  def newest_attempt
-    return @newest_attempt if defined? @newest_attempt
-
-    @newest_attempt = newest&.attempts&.last
   end
 
   # What waits for a destination that is down, which no delivery of the cause is.

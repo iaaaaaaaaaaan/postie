@@ -23,7 +23,7 @@ module ResendsHelper
 
   def part_warnings(part)
     failing = failing_with(part).map { |problem| failing_warning(part, problem) }
-    [ paused_warning(part), down_warning(part), *failing ].compact
+    [ lost_answer_warning(part), paused_warning(part), down_warning(part), *failing ].compact
   end
 
   def left_out_in_words(choice)
@@ -36,7 +36,7 @@ module ResendsHelper
 
       case part.kind
       when :lost
-        "#{count} did not arrive"
+        "#{count} failed"
       when :unneeded
         part.one? ? "1 is not needed any more" : "#{count} are not needed any more"
       when :arrived
@@ -85,6 +85,12 @@ module ResendsHelper
         part.one? ? "with a new ID" : "with new IDs"
       else
         "with the same ID as before"
+      end
+    end
+
+    def lost_answer_warning(part)
+      if part.kind.in?(%i[ lost unneeded ])
+        lost_answers_in_words(Delivery.where(id: part.ids), part.to, one: part.one?)
       end
     end
 

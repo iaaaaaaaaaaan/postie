@@ -329,8 +329,34 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     get event_path(event)
 
-    assert_select ".list-item > .list-body", "Sent again at 14:04 UTC. It may have arrived all the same, " \
-      "and then Slack shows it twice once it goes again."
+    assert_select ".list-item > .list-body",
+      "Sent again at 14:04 UTC. The message may have arrived in a try that got no answer. If it is sent again, Slack may show it twice."
+  end
+
+  test "a delivery whose answer got lost may have arrived, while postie tries again and also after a person sent it again" do
+    travel_to Time.utc(2026, 12, 19, 14, 3)
+    event = create_event
+    create_delivery event, :pending, [ no_answer ], next_attempt_at: 1.minute.from_now
+    lost = "The message may have arrived in a try that got no answer. If it is sent again, Slack may show it twice."
+    get event_path(event)
+    assert_select ".list-item > .list-body", "Next try: again in 1 min. See github to deploys. #{lost}"
+
+    event.deliveries.sole.update!(status: :failed, resent_at: 1.hour.ago, resent_by: users(:one))
+    get event_path(event)
+    assert_select ".list-item > .list-body", "one@example.com sent it again at 13:03 UTC. #{lost}"
+
+    event.deliveries.sole.update!(status: :delivered)
+    get event_path(event)
+    assert_select ".list-item > .list-body", "one@example.com sent it again at 13:03 UTC."
+  end
+
+  test "a try without an answer that is older than the last 12 is there, and the page says why" do
+    event = create_event
+    create_delivery event, :failed, [ no_answer, *[ { response_code: 503, response_body: "busy" } ] * 12 ]
+    get event_path(event)
+
+    assert_equal "Slack did not answer in time. 212 ms", tries.first
+    assert_select ".panel-footer", "postie keeps the last 12 tries of each delivery, and the last one that got no answer."
   end
 
   test "what went out before its connection moved says where it went, and that it would go to the new place" do
@@ -341,7 +367,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     [ ops, eng ].each { it.update!(destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) }
 
     get event_path(event)
-    assert_equal [ [ "#ops", "Failed", [ "It may have arrived at #ops all the same." ] ], [ "#eng", "Delivered", [] ] ], deliveries
+    assert_equal [ [ "#ops", "Failed", [ "The message may have arrived at #ops in a try that got no answer." ] ], [ "#eng", "Delivered", [] ] ], deliveries
     assert_equal [ [ "Mark as not needed", "Send to ledger" ], [ "Send to ledger…" ] ], [ failed, arrived ].map { pressed(it) }
     assert_select ".list-actions [aria-label^='Send again']", { count: 0 }, "a screen reader hears where it would go too"
     assert_equal [ "Slack answered 404 81 ms", "Slack did not answer in time. 10.0 s", "Slack answered 200 81 ms" ], tries

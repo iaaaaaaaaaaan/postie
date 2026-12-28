@@ -87,6 +87,21 @@ class Delivery < ApplicationRecord
     end
   end
 
+  # Whether what came back is why it did not arrive. After an answer, its transform can still make no message.
+  def stopped_by_answer?
+    last_attempt.present? && last_error.in?([ nil, GAVE_UP ])
+  end
+
+  def complaint
+    answer = attempts.last if stopped_by_answer?
+
+    if answer
+      answer.destination.complaint(answer)
+    else
+      last_error
+    end
+  end
+
   def due_deliveries_before_this_one
     Delivery.waiting.due.where(connection: target.connections, id: ...id)
   end
@@ -127,7 +142,7 @@ class Delivery < ApplicationRecord
       when Transform::TooLarge
         fail_for :large, result.message
       when Transform::Failed
-        fail_for :message, result.message
+        fail_for result.out_of_memory? ? :memory : :message, result.message
       else
         raise "postie cannot end a delivery with #{result.class}."
       end
@@ -184,7 +199,7 @@ class Delivery < ApplicationRecord
 
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.
     def fail_for(reason, error = nil)
-      place = reason.in?(%i[ message large ]) ? connection : target
+      place = reason.in?(%i[ message memory large ]) ? connection : target
       self.cause = Cause.behind(reason, place)
       end_as :failed, last_error: error
     end
@@ -201,10 +216,18 @@ class Delivery < ApplicationRecord
       transaction(requires_new: true) do
         self.destination = target
         attempts.create!(sent_at:, duration:, **outcome.exchange.to_h)
-        attempts.reorder(id: :desc).offset(Attempt::KEPT).delete_all
+        delete_old_attempts
       end
     rescue => error
       logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
+    end
+
+    # The last one without an answer stays, because the message can have arrived in it.
+    def delete_old_attempts
+      newest = attempts.reorder(id: :desc).limit(Attempt::KEPT).ids
+      last_lost = attempts.where(answer_lost: true).maximum(:id)
+
+      attempts.where.not(id: [ *newest, last_lost ]).delete_all
     end
 
     # A minute first, then as long as it waited so far, up to 30 minutes.

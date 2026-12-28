@@ -55,7 +55,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(event_ids: events)
 
     assert_equal [
-      [ "again[]", true, "1 did not arrive: github to #deploys", "It goes as a new message." ],
+      [ "again[]", true, "1 failed: github to #deploys", "It goes as a new message." ],
       [ "again[]", false, "1 was skipped: github to #deploys", "The connection looks at it again, and can skip it again." ],
       [ "second[]", false, "2 arrived already: github to #eng", "They go a second time, so #eng gets each of them twice." ]
     ], parts
@@ -72,7 +72,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(all: 1, source_id: @github)
 
     assert_equal [
-      [ "again[]", true, "1 did not arrive: github to #deploys", "It goes as a new message." ],
+      [ "again[]", true, "1 failed: github to #deploys", "It goes as a new message." ],
       [ "again[]", false, "1 is not needed any more: github to #deploys", "It goes as a new message." ]
     ], parts
     assert_equal [ another, original ].map { it.deliveries.sole.id.to_s }, css_select("input[type=checkbox]").pluck("value")
@@ -85,7 +85,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(event_ids: [ lost, unneeded, arrived ])
 
     assert_equal [
-      [ "again[]", true, "1 did not arrive: github to Billing API", "It goes with the same ID as before." ],
+      [ "again[]", true, "1 failed: github to Billing API", "It goes with the same ID as before." ],
       [ "again[]", false, "1 is not needed any more: github to Billing API", "It goes with the same ID as before." ],
       [ "second[]", false, "1 arrived already: github to Billing API", "It goes a second time with a new ID, so Billing API gets it twice." ]
     ], parts
@@ -99,7 +99,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(event_ids: events)
 
     assert_equal [
-      [ "again[]", true, "1 did not arrive: github to #deploys", "It goes to #eng now, as a new message." ],
+      [ "again[]", true, "1 failed: github to #deploys", "It goes to #eng now, as a new message." ],
       [ "again[]", false, "1 was skipped: github to #deploys", "The connection looks at it again, and can skip it again. What it sends goes to #eng now." ],
       [ "second[]", false, "1 arrived already: github to #deploys", "It goes to #eng now, as a new message." ],
       [ "second[]", false, "1 arrived already: github to #eng", "It goes a second time, so #eng gets it twice." ]
@@ -109,6 +109,21 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     @deploys.update!(destination: Destination::Http.create!(name: "Billing API", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
     get new_resend_path(event_ids: events)
     assert_equal [ "It goes to Billing API now, with the same ID as before.", "It goes to Billing API now, with a new ID." ], parts.map(&:last).values_at(0, 2)
+  end
+
+  test "what may have arrived, because no answer came to it, has a warning" do
+    lost = receive_event(@github, { @deploys => :failed })
+    lost.deliveries.sole.attempts.sole.update!(no_answer)
+    get new_resend_path(event_ids: [ lost ])
+    assert_select ".warning", "The message may have arrived in a try that got no answer. If it is sent again, Slack may show it twice."
+
+    get new_resend_path(event_ids: [ lost, receive_event(@github, { @deploys => :failed }) ])
+    assert_select ".warning", "Some messages may have arrived in tries that got no answer. If they are sent again, Slack may show them twice."
+
+    lost.deliveries.sole.update!(status: :delivered)
+    get new_resend_path(event_ids: [ lost ])
+    assert_select ".list-item p", "It goes a second time, so #deploys gets it twice."
+    assert_select ".warning", { text: /may have arrived/, count: 0 }, "it is there"
   end
 
   test "what a paused connection gets waits there, and the page says until when" do

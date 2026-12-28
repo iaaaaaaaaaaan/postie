@@ -4,13 +4,21 @@ module DeliveriesHelper
     decision = decision_in_words(delivery) unless told_by_its_tries?(delivery)
     in_order = sent_again_before_the_outcome?(delivery) ? [ decision, *outcome ] : [ *outcome, decision ]
 
-    safe_join(in_order.compact, " ").presence
+    safe_join([ *in_order, lost_answer_of(delivery) ].compact, " ").presence
   end
 
   def tries_by_answer(delivery)
     delivery.attempts.slice_when do |earlier, later|
       sent_again_with?(delivery, later) || !later.same_answer?(earlier)
     end.to_a
+  end
+
+  def kept_tries_in_words(deliveries)
+    if deliveries.any? { |delivery| delivery.attempts.size > Attempt::KEPT }
+      "postie keeps the last #{Attempt::KEPT} tries of each delivery, and the last one that got no answer."
+    else
+      "postie keeps the last #{Attempt::KEPT} tries of each delivery."
+    end
   end
 
   def sent_again_with?(delivery, attempt)
@@ -77,7 +85,7 @@ module DeliveriesHelper
       if delivery.dismissed?
         dismissed_in_words(delivery)
       elsif delivery.going_again?
-        going_again_in_words(delivery)
+        safe_join [ "Sent again at ", clock(delivery.resent_at), "." ]
       elsif delivery.resend_of_id
         safe_join [
           who_did(delivery.resent_by), " sent the event once more at ", clock(delivery.resent_at),
@@ -85,8 +93,6 @@ module DeliveriesHelper
         ]
       elsif delivery.resent_at
         safe_join [ who_did(delivery.resent_by), " sent it again at ", clock(delivery.resent_at), "." ]
-      elsif delivery.failed?
-        lost_answer_of(delivery)
       end
     end
 
@@ -100,13 +106,8 @@ module DeliveriesHelper
       end
     end
 
-    def going_again_in_words(delivery)
-      sent_again = safe_join([ "Sent again at ", clock(delivery.resent_at), "." ])
-      safe_join [ sent_again, lost_answer_of(delivery) ].compact, " "
-    end
-
     def lost_answer_of(delivery)
-      place = delivery.answer_lost_at
+      place = delivery.answer_lost_at if delivery.failed? || delivery.pending?
       lost_answer_in_words(place, delivery.target) if place
     end
 

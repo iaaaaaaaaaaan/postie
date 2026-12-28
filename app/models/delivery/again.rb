@@ -13,6 +13,7 @@ module Delivery::Again
     has_one :resend, class_name: "Delivery", foreign_key: :resend_of_id, inverse_of: :resend_of
 
     scope :unsettled, -> { where(status: %i[ pending failed ]) }
+    scope :may_have_arrived, -> { where(Attempt.where("delivery_id = deliveries.id AND answer_lost").arel.exists) }
 
     # The last one of each connection for an event. A person sees this one, and decides on it.
     scope :newest, -> { where.missing(:resend) }

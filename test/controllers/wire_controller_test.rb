@@ -202,6 +202,19 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a first message whose answer got lost may have arrived, and an answer from before is no word about its transform" do
+    delivery = receive_event(@github, { connect(@github) => :failed }).deliveries.sole
+    delivery.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", **no_answer)
+    get wire_path
+    assert_select ".beacon [role=status]", /The message may have arrived in a try that got no answer\. If it is sent again, Slack may show it twice\./
+
+    delivery.update!(last_error: "The transform stopped: no text")
+    get wire_path
+    assert_select ".beacon h1", "postie could not send the message"
+    assert_select ".beacon [role=status]", { text: /did not answer/, count: 0 }
+    assert_select ".beacon [role=status]", /The transform stopped: no text\. The message may have arrived in a try that got no answer\./
+  end
+
   test "a first message that failed has the place to repair and goes again itself, which leads once somebody changed that place" do
     connection = connect(@github)
     delivery = receive_event(@github, { connection => :failed }).deliveries.sole
@@ -439,13 +452,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     skipped = receive_event(@github, { eng => :skipped }, at: "2026-12-11 12:00:01 UTC")
     event = receive_event(@github, { eng => :delivered, deploys => :retrying }, body:, name:)
     failed = receive_event(@github, { eng => :queued, deploys => :failed }, body:, name:)
-    failed.deliveries.last.update!(last_error: "postie gave up.")
+    failed.deliveries.last.update!(last_error: Delivery::GAVE_UP)
 
     get wire_path
 
     clock = Time.current.utc.strftime("%T")
     assert_equal [
-      [ event_path(failed), clock, "github pull_request · opened <b>Retry</b>", [ "eng Queued", "deploys Failed postie gave up · 404 no_service" ] ],
+      [ event_path(failed), clock, "github pull_request · opened <b>Retry</b>", [ "eng Queued", "deploys Failed postie gave up after 3 days · 404 no_service" ] ],
       [ event_path(event), clock, "github pull_request · opened <b>Retry</b>", [ "eng Delivered", "deploys Retrying again in 5 min" ] ],
       [ event_path(skipped), "12:00:01", "github event", [ "eng Skipped" ] ]
     ], lines
@@ -689,12 +702,15 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     errors.each do |error|
       delivery = receive_event(@github, { connect(@github, "eng") => :queued }).deliveries.sole
       delivery.attempts.create!(sent_at: 1.minute.ago, duration: 10, request_body: "{}", error:)
-      delivery.update!(status: :failed, last_error: "postie gave up.")
+      delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
     end
 
     get wire_path
 
-    assert_equal [ "postie gave up · The request to 10.0.0.9 failed", "postie gave up · The endpoint did not answer in time" ], css_select(".line-end-why").map(&:text)
+    assert_equal [
+      "postie gave up after 3 days · The request to 10.0.0.9 failed",
+      "postie gave up after 3 days · The endpoint did not answer in time"
+    ], css_select(".line-end-why").map(&:text)
   end
 
   test "six connections that do well are on the wire, those that hold something first, and the rest is a click away" do
