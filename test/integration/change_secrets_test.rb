@@ -69,7 +69,7 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
       patch source_signing_secret_path(@source), params: { source: { signing_secret: "canary2" }, keep: "hour" }
       patch source_token_path(@source), params: { keep: "day" }
       without_sso { patch password_path(users(:two).password_reset_token), params: { user: { password: "canary password", password_confirmation: "canary password" } } }
-      User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "id-of-a-person", email_address: "no-password@example.com", email_verified: true)
+      User.find_or_create_by_oidc(issuer: "https://idp.example.com", subject: "id-of-a-person", email_address: "no-password@example.com", email_verified: true)
 
       users(:one).update!(email_address: "ada@example.com")
 
