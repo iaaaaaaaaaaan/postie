@@ -1,6 +1,6 @@
 class Destinations::SigningSecretsController < ApplicationController
   def update
-    destination = Destination.staying.find(params[:destination_id])
+    destination = Current.project.destinations.staying.find(params[:destination_id])
     raise ActiveRecord::RecordNotFound unless destination.signed?
 
     destination.replace_signing_secret

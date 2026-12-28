@@ -1,6 +1,6 @@
 class Sources::PastesController < ApplicationController
   def create
-    @source = Source.staying.find(params[:source_id])
+    @source = Current.project.sources.staying.find(params[:source_id])
     @text = params.expect(paste: [ :text ])[:text]
     outcome = @source.paste(@text, by: Current.user)
 

@@ -2,17 +2,17 @@ class DestinationsController < ApplicationController
   before_action :set_destination, only: %i[ edit update destroy ]
 
   def index
-    @destinations = Destination.staying.by_name
+    @destinations = Current.project.destinations.staying.by_name
   end
 
   def new
-    @destination = kind.new(name: (kind.title if Destination.staying.none?))
+    @destination = new_destination(name: (kind.title if Current.project.destinations.staying.none?))
     # Also for the frame, whose page has another URL. Turbo learns that URL only from a page with the same head.
     render layout: "application"
   end
 
   def create
-    @destination = kind.new(destination_params(kind))
+    @destination = new_destination(destination_params(kind))
 
     if made = @destination.save_once
       redirect_to after_create(made), notice: "Created #{made.name}."
@@ -43,16 +43,24 @@ class DestinationsController < ApplicationController
 
   private
     def set_destination
-      @destination = Destination.staying.find(params[:id])
+      @destination = Current.project.destinations.staying.find(params[:id])
     end
 
     # A signed destination shows its secret first. While nothing is connected, the way goes on to what is still missing.
     def after_create(destination)
       if destination.signed? then edit_destination_path(destination)
       elsif FirstRun.new.step.in?(%i[ source event ]) then wire_path
-      elsif Source.staying.exists? && Connection.staying.none? then new_connection_path(destination_id: destination)
+      elsif connection_comes_next? then new_connection_path(destination_id: destination)
       else destinations_path
       end
+    end
+
+    def connection_comes_next?
+      Current.project.sources.staying.exists? && Current.project.connections.staying.none?
+    end
+
+    def new_destination(attributes)
+      kind.new(project: Current.project, **attributes)
     end
 
     def kind

@@ -1,7 +1,7 @@
 # What a person makes of a connection until they save it, or of a new one. Each person has a draft of their own, and a
 # row is there only once it differs from what postie does.
 class Draft < ApplicationRecord
-  belongs_to :project, default: -> { connection&.project }
+  belongs_to :project
   belongs_to :user
   belongs_to :connection, optional: true
   belongs_to :source, -> { staying }, optional: true
@@ -11,6 +11,7 @@ class Draft < ApplicationRecord
   def self.of_connection(connection, user)
     find_or_initialize_by(user:, connection:) do |draft|
       draft.assign_attributes(
+        project: connection.project,
         source: connection.source,
         destination: connection.destination,
         kind: connection.destination.kind,
@@ -39,12 +40,17 @@ class Draft < ApplicationRecord
   # Takes over what stands on the page. The page says what it was made from, since that can be something else by now.
   def write(fields)
     self.began_from = fields["began_from"]
-    self.event = Event.find_by(id: fields["event_id"])
+    look_at fields["event_id"]
     move_to fields["kind"] if fields["kind"].present? && fields["kind"] != kind
     @flow = Flow.new(transform || first_transform(fields["sender"]), kind)
     Flow::Edits.new(flow, fields, source:).write
     keep_flow unless transform.nil? && flow == Flow.new(first_transform(fields["sender"]), kind)
     move fields
+  end
+
+  # With which event the person tries the message.
+  def look_at(event_id)
+    self.event_id = project.events.where(id: event_id).pick(:id)
   end
 
   def keep
@@ -103,7 +109,7 @@ class Draft < ApplicationRecord
 
   # The connection as a save makes it.
   def result
-    result = connection ? Connection.find(connection.id) : Connection.new
+    result = connection ? Connection.find(connection.id) : project.connections.new
     result.assign_attributes(source:, destination:, transform: flow.finished.to_transform)
     result
   end
@@ -133,8 +139,10 @@ class Draft < ApplicationRecord
     end
 
     def move(fields)
-      self.source = Source.staying.find_by(id: fields["source_id"]) if fields.key?("source_id")
-      self.destination = Destination.staying.find_by(id: fields["destination_id"]) if fields.key?("destination_id")
+      self.source = project.sources.staying.find_by(id: fields["source_id"]) if fields.key?("source_id")
+      if fields.key?("destination_id")
+        self.destination = project.destinations.staying.find_by(id: fields["destination_id"])
+      end
       @sender = nil
       @flow = nil
       move_to destination.kind if destination && destination.kind != kind

@@ -1,7 +1,7 @@
 class Connection < ApplicationRecord
   include Deletable, History, MadeOnce, Recorded
 
-  belongs_to :project, default: -> { source&.project || Current.project }
+  belongs_to :project, default: -> { source&.project }
   belongs_to :source
   belongs_to :destination
   has_many :deliveries

@@ -50,7 +50,7 @@ module ConnectionsHelper
   def why_choose_again(connection, name)
     return if connection.errors[name].empty?
 
-    if gone = Change.last_name_of(name.to_s.classify, draft_fields["#{name}_id"])
+    if gone = Current.project.change_log.last_name_of(name.to_s.classify, draft_fields["#{name}_id"])
       "#{gone} was deleted. Choose another #{name}."
     else
       "Choose a #{name}."

@@ -2,8 +2,8 @@ class ConnectionsController < ApplicationController
   include DraftScoped
 
   def index
-    @connections = Connection.staying.by_name
-    @backlogs = Delivery.pending.group(:connection_id).count
+    @connections = Current.project.connections.staying.by_name
+    @backlogs = Current.project.deliveries.pending.group(:connection_id).count
   end
 
   def new
@@ -45,7 +45,7 @@ class ConnectionsController < ApplicationController
   end
 
   def destroy
-    connection = Connection.staying.find(params[:id])
+    connection = Current.project.connections.staying.find(params[:id])
     connection.delete_later
     redirect_to connections_path, status: :see_other, undo: connection.last_change.id,
       notice: "Deleted #{connection.name}."

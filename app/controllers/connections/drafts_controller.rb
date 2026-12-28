@@ -10,7 +10,7 @@ class Connections::DraftsController < ApplicationController
   def destroy
     draft.destroy if draft.persisted?
     @draft = nil
-    draft.event_id = draft_fields["event_id"]
+    draft.look_at draft_fields["event_id"]
     draw focus: "draft-flow"
   end
 end

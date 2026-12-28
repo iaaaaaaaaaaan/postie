@@ -1,6 +1,6 @@
 <%# While postie has no connection to show or to make: what it has, and a button for the one thing that comes next. -%>
 <% says, missing =
-     case [ Source.staying.exists?, Destination.staying.exists? ]
+     case [ Current.project.sources.staying.exists?, Current.project.destinations.staying.exists? ]
      in [ false, false ] then [ "First comes a source: what postie listens to.", :source ]
      in [ false, true ] then [ "You have a destination. Next comes a source: what postie listens to.", :source ]
      in [ true, false ] then [ "You have a source. Next comes a destination, such as a Slack channel.", :destination ]

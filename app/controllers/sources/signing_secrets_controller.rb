@@ -25,6 +25,6 @@ class Sources::SigningSecretsController < ApplicationController
 
   private
     def set_source
-      @source = Source.staying.find(params[:source_id])
+      @source = Current.project.sources.staying.find(params[:source_id])
     end
 end

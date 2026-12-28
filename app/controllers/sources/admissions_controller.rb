@@ -1,6 +1,6 @@
 class Sources::AdmissionsController < ApplicationController
   def create
-    source = Source.staying.find(params[:source_id])
+    source = Current.project.sources.staying.find(params[:source_id])
     count = source.let_in_refused_requests
 
     if count.zero?

@@ -23,8 +23,8 @@ class SourceTest < ActiveSupport::TestCase
 
   test "a source after the first has a kind, generic unless a person picks another" do
     assert_equal [ "generic", "github" ], [ nil, "github" ].map { |kind| Source.create!(name: "new", kind:).kind }
-    Source.delete_all
-    assert_nil Source.create!(name: "first", kind: "").kind
+    first = Project.create!(name: "Billing").sources.create!(name: "first", kind: "")
+    assert_nil first.kind
   end
 
   test "the first webhook may tell the kind of the first source, and of one that still has none" do
@@ -32,10 +32,9 @@ class SourceTest < ActiveSupport::TestCase
 
     assert waiting.kind_open?
     assert_not sources(:github).kind_open?
-    assert_not Source.new.kind_open?
+    assert_not projects(:main).sources.new.kind_open?
 
-    Source.delete_all
-    assert Source.new.kind_open?
+    assert Project.create!(name: "Billing").sources.new.kind_open?
   end
 
   test "a source has only a kind and a check that postie knows" do
