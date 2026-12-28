@@ -45,7 +45,7 @@ export function placeBehind(text, pill) {
 
 export function goTo(text, place) {
   const { start, end } = within(text, place)
-  HTMLElement.prototype.focus.call(text) // own_field_controller.js holds back the other one for a moment.
+  HTMLElement.prototype.focus.call(text) // refresh.js holds back the other one for a moment.
   getSelection().setBaseAndExtent(...pointAt(text, start), ...pointAt(text, end))
 }
 
