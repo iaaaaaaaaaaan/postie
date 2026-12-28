@@ -93,7 +93,8 @@ class MessageText::Pill
     self.class.new({ "t" => "each", "list" => value, "sep" => "\n", "most" => most, "parts" => [] }.compact)
   end
 
+  # As JavaScript writes it, because the page looks for a pill by this. Rails would escape an "&".
   def to_json(*)
-    part.to_json
+    JSON.generate(part)
   end
 end

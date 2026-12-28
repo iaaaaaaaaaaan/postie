@@ -592,6 +592,33 @@ class EditorTest < ApplicationSystemTestCase
     assert_preview "0f6bd3abc\n84b0cd2de\nRound prices\nAdd tax!!"
   end
 
+  test "a choice in the menu of a field leaves what a person has just typed there, or chosen" do
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    click_on "Replace…"
+    find("[aria-label='Text to find']").set "refs"
+    find("[aria-label=Replacement]").set "R&D"
+    click_on "UPPER CASE"
+    click_on "First 7 characters"
+
+    assert_preview "R&D/HEA"
+    assert_selector ".flow-text .flow-pill", text: "R&D/HEA"
+  end
+
+  test "a person can take a format away from a field right after a key in another one" do
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    click_on "UPPER CASE"
+    click_on "First 7 characters"
+    find("[aria-label=Characters]").set "4"
+    find("[title='Remove this format']", match: :first).click
+
+    assert_preview "refs"
+    assert_selector ".flow-text .flow-pill", text: "refs"
+  end
+
   test "a case comes from a value that a person picks, or from a field that they drag" do
     open_connection
     add_step "Route"

@@ -32,26 +32,36 @@ export default class extends Controller {
     this.showMenu()
   }
 
-  // One of the choices in the menu, which then shows what else there is.
-  choose(event) {
-    this.change(event)
+  // A choice in the menu only says what it changes. The settings stand in the pill, also those that a person typed after
+  // postie drew the menu.
+  add({ params: { added, behind } }) {
+    this.shape((formats) => formats.toSpliced(formats.length - behind, 0, added))
+  }
+
+  leaveOut({ params: { format } }) {
+    this.shape((formats) => formats.toSpliced(format, 1))
+  }
+
+  // The menu then shows what else there is.
+  shape(change) {
+    const { part } = this
+    part.value.fns = change(part.value.fns)
+    this.part = part
     this.showMenu()
     swallowSecondPress()
   }
 
-  change({ currentTarget }) {
-    changePill(this.pill, currentTarget.dataset.pill)
-    this.tell()
+  repeat({ params: { each } }) {
+    this.part = { ...each, list: this.part.value }
   }
 
   // A setting of a format goes into the pill at once, and the menu shows a moment later what comes of it. A person can have
   // closed it by then, or opened another one.
   set({ target, params: { format, setting } }) {
-    const part = JSON.parse(this.pill.dataset.part)
+    const { part } = this
     part.value.fns[format][setting] = setting === "url" ? { path: target.value, fns: [] } : target.value
     if (setting === "text" && !target.value) delete part.value.fns[format].text
-    this.pill.dataset.part = JSON.stringify(part)
-    this.tell()
+    this.part = part
 
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
@@ -71,13 +81,18 @@ export default class extends Controller {
 
   // The text for the items of a list can be too long for an address, and the menu does not need it.
   showMenu() {
-    const part = JSON.parse(this.pill.dataset.part)
+    const { part } = this
     const url = new URL(this.address, location.href)
     url.searchParams.set("part", JSON.stringify(part.t === "each" ? { ...part, parts: [] } : part))
     this.dispatch("menu", { detail: { url: url.href, opener: this.pill } })
   }
 
-  tell() {
+  get part() {
+    return JSON.parse(this.pill.dataset.part)
+  }
+
+  set part(part) {
+    this.pill.dataset.part = JSON.stringify(part)
     this.pill.dispatchEvent(new InputEvent("input", { bubbles: true }))
   }
 }

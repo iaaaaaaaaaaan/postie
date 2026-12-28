@@ -51,6 +51,15 @@ module PillsHelper
     (in_rule ? pill_of_rule(pill) : pill_tag(pill, value)).to_str
   end
 
+  # What a choice in the menu of a pill does to it.
+  def change_of(choice)
+    if choice.pill.list?
+      { action: "pills#repeat popover#close", pills_each_param: choice.pill.part.except("list") }
+    else
+      { action: "pills#add", pills_added_param: choice.added, pills_behind_param: choice.behind }
+    end
+  end
+
   # A setting of a format in the menu of a pill.
   def format_field(format, index, name, label, **)
     data = format_setting(index, name)
