@@ -8,7 +8,7 @@
       <ul class="list">
         <% @waiting.each do |user| %>
           <%= render "ui/list_item", title: user_title(user), subtitle: waiting_since(user),
-                actions: safe_join([ way_into_projects(user, @projects), owner_menu(user) ]) %>
+                actions: safe_join([ way_into_projects(user, @projects), access_menu(user) ]) %>
         <% end %>
       </ul>
     <% end %>

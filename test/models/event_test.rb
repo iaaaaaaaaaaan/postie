@@ -65,6 +65,58 @@ class EventTest < ActiveSupport::TestCase
     assert_equal event.envelope.to_json, json
   end
 
+  test "the envelope opens the JSON that Amazon SNS sends as a text, and the event keeps it as it came" do
+    message = '{"AlarmName":"checkout-5xx","Threshold":5.0,"Trigger":{"Dimensions":[{"name":"ApiName"}]}}'
+    event = event_of_amazon_sns(message)
+
+    opened = Event::Fields.new(event).envelope["body"]
+
+    assert_equal JSON.parse(message), opened["Message"]
+    assert_equal "Notification", opened["Type"]
+    assert_includes event.envelope_json, message
+    assert_equal opened, event.envelope[:body]
+    assert_equal message, JSON.parse(event.reload.body)["Message"]
+  end
+
+  {
+    "a text" => "Backup finished",
+    "a text that starts like a list" => "[main] deployed",
+    "a number" => "42",
+    "a text in JSON" => '"Backup finished"',
+    "JSON that ends too soon" => '{"AlarmName":',
+    "JSON that is deeper than postie reads" => "#{"[" * 100}#{"]" * 100}"
+  }.each do |name, message|
+    test "the envelope leaves #{name} on Amazon SNS a text" do
+      assert_equal message, JSON.parse(event_of_amazon_sns(message).envelope_json).dig("body", "Message")
+    end
+  end
+
+  # An endless number has no JSON of its own, so whatever writes such a body anew fails.
+  {
+    "beside the message" => '{"Type":"Notification","Message":"{\\"AlarmName\\":\\"a\\"}","n":1e400} ',
+    "in the message" => '{"Type":"Notification","Message":"{\\"AlarmName\\":\\"a\\",\\"n\\":1e400}"}',
+    "in place of the message" => '{"Type":"Notification","Message":{"n":1e400}}',
+    "in a list as the body" => "[1e400]"
+  }.each do |place, body|
+    test "a number that is too large #{place} on Amazon SNS stops neither a transform nor the wire" do
+      event = sources(:shop).receive(Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body:))
+
+      sent = Transform.run_event(Transform.starter("slack", "sns"), event, "slack")
+
+      assert_instance_of Transform::Sent, sent
+      assert_equal "Notification", Event.described.find(event.id).summary.title
+      assert_equal body, event.reload.body
+    end
+  end
+
+  test "the envelope opens what a person pasted at a source of Amazon SNS" do
+    source = Source.create!(name: "Alarms", kind: "sns")
+
+    event = source.paste({ Type: "Notification", Message: '{"AlarmName":"checkout-5xx"}' }.to_json, by: users(:one))
+
+    assert_equal "checkout-5xx", event.envelope.dig(:body, "Message", "AlarmName")
+  end
+
   test "the envelope calls an event that says nothing a new one, so that a message does too" do
     assert_equal "New event", sources(:github).events.create!(headers: {}, body: "{}").envelope.dig(:event, :what)
   end
@@ -89,4 +141,11 @@ class EventTest < ActiveSupport::TestCase
 
     assert_equal [ other_event ], Event.all
   end
+
+  private
+    def event_of_amazon_sns(message)
+      body = { Type: "Notification", TopicArn: "arn:aws:sns:us-west-2:123456789012:deploys", Message: message }.to_json
+
+      sources(:shop).receive Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body:)
+    end
 end

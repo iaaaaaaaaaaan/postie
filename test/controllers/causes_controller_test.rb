@@ -284,6 +284,20 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "A check runs already.", flash[:alert]
   end
 
+  test "a row says that nobody was told, and leads to the choice, while nobody can hear of it" do
+    receive_event(@github, { @deploys => :failed })
+    get wire_path
+    assert_no_match(/Nobody was told/, rows.sole.text)
+
+    without_mail { get wire_path }
+    assert_equal "Nobody was told of this. Choose where alerts go", words(rows.sole).last
+    assert_select ".list-item .note a[href=?]", destinations_path(anchor: "alerts")
+
+    cause.update!(alerted_at: Time.current)
+    without_mail { get wire_path }
+    assert_no_match(/Nobody was told/, rows.sole.text)
+  end
+
   test "a check says that its message waits while postie sends nothing" do
     create_queue_tables
     2.times { receive_event(@github, { @deploys => :failed }) }
@@ -466,6 +480,8 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "github to ledger has not sent what failed before it came here", rows.sole.at_css("h3").text
     assert_equal "#{REFUSED} It goes to ledger now. What failed at #deploys can go there too.", words(rows.sole).first
     assert_select ".chip", "Failed before ledger"
+    without_mail { get wire_path }
+    assert_no_match(/Nobody was told/, rows.sole.text, "whoever moved it knows")
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
     assert_equal "1 delivery of github to ledger no longer counts as failed.", flash[:notice]
 

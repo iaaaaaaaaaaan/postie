@@ -14,8 +14,8 @@
   <% Array(body).each do |words| %>
     <p class="list-body"><%= words %></p>
   <% end %>
-  <% if note %>
-    <p class="list-body note"><%= note %></p>
+  <% Array(note).each do |words| %>
+    <p class="list-body note"><%= words %></p>
   <% end %>
   <% if actions %>
     <div class="list-actions"><%= actions %></div>

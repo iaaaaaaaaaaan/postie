@@ -23,6 +23,7 @@ Rails.application.routes.draw do
     resources :users, only: :index do
       scope module: :users do
         resource :deactivation, only: %i[ create destroy ]
+        resource :ownership, only: :create
         resources :memberships, only: :create
       end
     end
@@ -64,6 +65,7 @@ Rails.application.routes.draw do
       end
     end
     resource :lost_fields, only: :destroy
+    resource :alert_channel, only: :update
     resources :destinations, except: :show do
       scope module: :destinations do
         resource :signing_secret, only: :update

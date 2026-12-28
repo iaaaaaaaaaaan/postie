@@ -1,5 +1,11 @@
-<%= @alert.sentences.join("\n\n") %>
+<%= @alert.sentences.map { |sentence| sentence_as_text(sentence) }.join("\n\n") %>
 <% if @alert.url %>
 
 <%= @alert.link_text %>: <%= @alert.url %>
+<% end %>
+
+<% if @channel %>
+This came by mail because postie could not reach <%= @channel.name %>. Choose where alerts go: <%= @places %>
+<% else %>
+Alerts come by mail because no channel is chosen for them. Choose one: <%= @places %>
 <% end %>

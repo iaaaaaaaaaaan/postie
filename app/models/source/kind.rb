@@ -87,6 +87,16 @@ class Source::Kind
     one_line webhook.headers[delivery_id_header]
   end
 
+  # The body in JSON for a transform, with the JSON open that its sender put into a text.
+  def opened(body)
+    body
+  end
+
+  # The part of the body that says what happened.
+  def news_in(body)
+    body
+  end
+
   private
     def in_words(parts)
       parts.grep(String).compact_blank.join(" · ")

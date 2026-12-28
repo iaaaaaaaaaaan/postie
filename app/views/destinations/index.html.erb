@@ -3,7 +3,8 @@
 
 <%= render "ui/page_header", title: "Destinations", actions: list_actions("destination") if @destinations.any? %>
 
-<%= live_page Current.project do %>
+<%= shows "alerts" %>
+<%= live_page Current.project, class: "stack" do %>
   <% if @destinations.any? %>
     <%= render "ui/panel" do %>
       <ul class="list">
@@ -13,6 +14,7 @@
         <% end %>
       </ul>
     <% end %>
+    <%= render "destinations/alerts" %>
   <% else %>
     <%= render "ui/empty_state", level: :h1, title: "Where should postie send?",
           body: "Pick a place. Nothing goes there before you connect a source to it." do %>

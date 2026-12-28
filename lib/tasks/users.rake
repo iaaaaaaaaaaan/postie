@@ -8,6 +8,18 @@ namespace :users do
     puts Rails.application.routes.url_helpers.edit_password_path(user.password_reset_token)
   end
 
+  desc "Make the user with the email address EMAIL the owner, when the owner cannot do it"
+  task make_owner: :environment do
+    owner = User.find_by(owner: true)
+    heir = User.active.find_by(email_address: ENV["EMAIL"])
+    abort "Cannot make another owner. No owner exists. Create one with bin/rails db:seed." unless owner
+    abort "Cannot make another owner. Set EMAIL to the email address of an active user." unless heir
+    abort "Cannot make another owner. #{heir.email_address} is the owner." unless owner.hand_over_to(heir)
+
+    puts "#{heir.email_address} is the owner now, and signs in with a password."
+    puts "Print a link to set one with bin/rails users:password_link EMAIL=#{heir.email_address}"
+  end
+
   desc "Change the email address of the owner to EMAIL, when the owner's mailbox is lost"
   task owner_email: :environment do
     owner = User.find_by(owner: true)

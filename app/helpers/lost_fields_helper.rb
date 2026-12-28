@@ -38,12 +38,12 @@ module LostFieldsHelper
     to_sentence paths.map { tag.code(short_path(it)) }
   end
 
-  private
-    def kinds_of_events(topics)
-      named = topics.compact
-      return "events" if named.empty?
+  # As in "push, star, and other events".
+  def kinds_of_events(topics)
+    named = topics.compact
+    return "events" if named.empty?
 
-      others = named.size > 4 ? "#{topics.size - 3} other kinds of" : ("other" if named != topics)
-      "#{[ *named.first(named.size > 4 ? 3 : 4), *others ].to_sentence} events"
-    end
+    others = named.size > 4 ? "#{topics.size - 3} other kinds of" : ("other" if named != topics)
+    "#{[ *named.first(named.size > 4 ? 3 : 4), *others ].to_sentence} events"
+  end
 end

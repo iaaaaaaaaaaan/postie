@@ -8,9 +8,9 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [
       [ "deactivated@example.com", "Deactivated", [ "Remove", "Reactivate" ] ],
-      [ "no-password@example.com", nil, [ "Make admin", "Remove", "Deactivate" ] ],
+      [ "no-password@example.com", nil, [ "Make admin", "Remove", "Make owner", "Deactivate" ] ],
       [ "one@example.com", "Owner", [] ],
-      [ "two@example.com", nil, [ "Make admin", "Remove", "Deactivate" ] ]
+      [ "two@example.com", nil, [ "Make admin", "Remove", "Make owner", "Deactivate" ] ]
     ], listed_users
     assert_select ".list-item .badge svg", 2
     assert_select ".list-item .menu", 3
@@ -69,13 +69,15 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [
       "Make admin: Alex Kim (no-password@example.com)",
       "Remove: Alex Kim (no-password@example.com)",
+      "Make owner: Alex Kim (no-password@example.com)",
       "Deactivate Alex Kim (no-password@example.com)",
       "Make admin: Alex Kim (two@example.com)",
       "Remove: Alex Kim (two@example.com)",
+      "Make owner: Alex Kim (two@example.com)",
       "Deactivate Alex Kim (two@example.com)",
       "Remove: one@example.com (deactivated@example.com)",
       "Reactivate one@example.com (deactivated@example.com)"
-    ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
+    ], css_select(".list-actions .menu [aria-label]").map { it["aria-label"] }
     assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", owner_user_deactivation_path(users(:two))
   end
 
@@ -216,7 +218,8 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     end
 
     get users_path
-    assert_equal [ "two@example.com", nil, [ "Make admin", "Remove", "Deactivate" ] ], listed_users.last, "without SCIM"
+    assert_equal [ "two@example.com", nil, [ "Make admin", "Remove", "Make owner", "Deactivate" ] ], listed_users.last,
+      "without SCIM"
   end
 
   test "a user that another issuer linked cannot sign in under SSO, also with a password from before" do
@@ -224,7 +227,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
     get users_path
 
-    assert_includes listed_users, [ "two@example.com", "Cannot sign in", [ "Make admin", "Remove", "Deactivate" ] ]
+    assert_includes listed_users, [ "two@example.com", "Cannot sign in", [ "Make admin", "Remove", "Make owner", "Deactivate" ] ]
   end
 
   test "new" do

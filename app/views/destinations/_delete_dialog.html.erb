@@ -5,5 +5,8 @@
       trigger:,
       action: ui_button("Delete destination", href: destination_path(destination), method: :delete, variant: :danger) do %>
   <p>This also deletes its connections, so Postie no longer sends messages to it.</p>
+  <% if destination == Current.project.alert_channel %>
+    <p>Alerts go there now. After this they go to <%= alerts_by_mail || "nobody" %>.</p>
+  <% end %>
   <p>You have <%= Deletable::TIME_TO_TAKE_BACK.inspect %> to take it back. Until then it works as before.</p>
 <% end %>
