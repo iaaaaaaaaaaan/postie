@@ -10,6 +10,7 @@ const LONGEST_HOLD = 10_000
 
 let hasPressed = false
 let heldSince = null
+let answeredForm = null
 
 // A page rests while nobody looks at it, and where Safari before version 27 would lose the line that somebody reads.
 addEventListener("turbo:before-stream-render", (event) => {
@@ -35,6 +36,14 @@ addEventListener("turbo:before-visit", (event) => {
 addEventListener("turbo:before-fetch-response", ({ target }) => {
   if (target.matches("form")) target.removeAttribute("aria-busy")
 })
+
+// Turbo cancels a form when a person goes on, but not once its answer has begun to come in, and that would take them back.
+// A version after 8.0.23 will do without this: https://github.com/hotwired/turbo/pull/1614
+addEventListener("turbo:submit-end", ({ detail: { formSubmission, fetchResponse } }) => {
+  if (fetchResponse?.redirected && formSubmission === Turbo.navigator.formSubmission) answeredForm = formSubmission
+})
+addEventListener("turbo:visit", cancelAnsweredForm)
+addEventListener("turbo:submit-start", cancelAnsweredForm)
 
 // Nobody waits for a refresh. A screen reader can skip a page that is busy.
 addEventListener("turbo:visit", () => {
@@ -96,6 +105,12 @@ function isResting() {
   const isReading = document.querySelector(".wire > .lines")?.getBoundingClientRect().top < 0
 
   return document.hidden || (isReading && !CSS.supports("overflow-anchor", "auto"))
+}
+
+function cancelAnsweredForm() {
+  const hasGoneOn = Turbo.navigator.formSubmission !== answeredForm
+
+  if (hasGoneOn && !isRefreshing()) answeredForm?.fetchRequest.cancel()
 }
 
 function isRefreshing() {

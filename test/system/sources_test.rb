@@ -136,7 +136,7 @@ class SourcesTest < ApplicationSystemTestCase
     click_on "Save secret"
     assert_selector "#flash-notice", text: "Saved the secret."
     source.reload.receive(Source::GithubSignature.sign(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"), "right"))
-    assert_text "1 in the last 7 days"
+    assert_text "1 in the last 7 days", wait: CATCH_UP
     assert_text "It cannot come in now."
 
     find("summary", exact_text: "Change").click
