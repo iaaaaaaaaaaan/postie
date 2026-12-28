@@ -1,8 +1,9 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
+require "test_helpers/sns_test_helper"
 
 class OpenPagesTest < ActionCable::TestCase
-  include DeliveryTestHelper
+  include DeliveryTestHelper, SnsTestHelper
 
   setup do
     @event = events(:push)
@@ -34,7 +35,7 @@ class OpenPagesTest < ActionCable::TestCase
   test "a sender that checks the URL of a source is a signal to the wire" do
     sources(:github).update!(kind: "sns")
 
-    assert_broadcasts(@pages, 1) { sources(:github).receive(Webhook.new(headers: { "x-amz-sns-message-type" => "UnsubscribeConfirmation" }, body: "{}")) }
+    assert_broadcasts(@pages, 1) { sources(:github).receive(sns_webhook("UnsubscribeConfirmation")) }
   end
 
   test "a delivery that changes is a signal to the wire and to the page of its event" do

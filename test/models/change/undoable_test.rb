@@ -1,7 +1,8 @@
 require "test_helper"
+require "test_helpers/sns_test_helper"
 
 class Change::UndoableTest < ActiveSupport::TestCase
-  include ActiveJob::TestHelper
+  include ActiveJob::TestHelper, SnsTestHelper
 
   setup do
     @source, @destination = sources(:github), destinations(:deploys)
@@ -128,7 +129,7 @@ class Change::UndoableTest < ActiveSupport::TestCase
 
   test "an undo keeps the rules of a save, and the button shows only where they allow it" do
     known = Source.create!(name: "SNS").tap { |source| source.update_columns(kind: nil) }
-    known.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "Notification" }, body: "{}"))
+    known.receive(notification)
     recognition = Change.last
 
     @connection.update!(destination: @alerts)

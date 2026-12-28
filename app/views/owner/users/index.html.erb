@@ -1,0 +1,27 @@
+<% content_for :title, "All users" %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= render "ui/page_header", title: "All users", actions: ui_button("Changes", href: owner_changes_path) %>
+
+<%= live_page Current.user, class: "stack" do %>
+  <% if @waiting.any? %>
+    <%= render "ui/panel", title: "Waiting for access" do %>
+      <ul class="list">
+        <% @waiting.each do |user| %>
+          <%= render "ui/list_item", title: user_title(user), subtitle: waiting_since(user),
+                actions: safe_join([ way_into_projects(user, @projects), owner_menu(user) ]) %>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+
+  <%= render "ui/panel" do %>
+    <ul class="list">
+      <% @users.each do |user| %>
+        <% way_in = way_into_projects(user, @projects) if user.memberships.none? && !user.deactivated? %>
+        <%= render "ui/list_item", title: user_title(user), subtitle: user_subtitle(user),
+              status: user_status(user, admin: false), body: word_of_provider(user), note: projects_in_words(user),
+              actions: (safe_join([ way_in, owner_menu(user) ].compact) unless user.owner?) %>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>

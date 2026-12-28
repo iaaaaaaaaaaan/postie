@@ -32,13 +32,18 @@ class Sessions::OidcController < ApplicationController
 
   private
     def refusal
-      if User.exists?(owner: true, email_address: claims[:email_address])
+      if verified? && User.exists?(owner: true, email_address: claims[:email_address])
         "The owner of Postie signs in with a password, and not with SSO."
-      elsif User.scim? && !User.known_to_provider.exists?(email_address: claims[:email_address])
+      elsif verified? && User.scim? && !User.known_to_provider.exists?(email_address: claims[:email_address])
         "Your identity provider has not told Postie of you yet. Try again later."
       else
         "Your SSO account has no access to Postie. Ask the owner of Postie to let you in."
       end
+    end
+
+    # An address that is not can be that of somebody else, so the answer tells nothing about it.
+    def verified?
+      claims[:email_verified].to_s != "false"
     end
 
     def auth

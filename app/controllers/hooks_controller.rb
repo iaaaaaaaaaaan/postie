@@ -7,7 +7,9 @@ class HooksController < ActionController::Metal
     source, old_url = Source.at(request.path_parameters[:token])
 
     if source
-      reply_to source.receive(received_webhook(old_url))
+      webhook = received_webhook(old_url)
+      let_other_requests_run if waits_for_certificate?(webhook)
+      reply_to source.receive(webhook)
     else
       reply status: :not_found, body: "No source has this URL.\n"
     end
@@ -16,6 +18,16 @@ class HooksController < ActionController::Metal
   end
 
   private
+    # Many large bodies at once would take all memory of the server.
+    def waits_for_certificate?(webhook)
+      Source::Kind.of(webhook).signs_with_certificate? && !Transform.large?(webhook.size)
+    end
+
+    # https://puma.io/puma/Puma/DSL.html#max_io_threads-instance_method
+    def let_other_requests_run
+      request.env["puma.mark_as_io_bound"]&.call
+    end
+
     def reply_to(outcome)
       case outcome
       when Event

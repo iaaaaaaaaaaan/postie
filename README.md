@@ -12,7 +12,7 @@ postie turns webhooks into messages. A service such as GitHub sends its webhooks
 | --- | --- |
 | GitHub | A real repository |
 | Slack, Discord | A real channel of each |
-| Amazon SNS | [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), not an AWS account. postie does not check signatures of SNS yet. |
+| Amazon SNS | [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), and messages that Amazon SNS signed for the tests of its [SDK for Java](https://github.com/aws/aws-sdk-java-v2/tree/master/services-custom/sns-message-manager), not an AWS account. postie checks each signature with a certificate from AWS, so its server has to reach AWS. |
 | Other senders of webhooks | The examples and libraries of [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md). postie checks no other form of signature. |
 | SSO with OpenID Connect, SCIM 2.0 | authentik 2026.11, and no other identity provider |
 

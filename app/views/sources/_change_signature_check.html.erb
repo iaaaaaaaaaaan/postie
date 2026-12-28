@@ -1,0 +1,18 @@
+<%# locals: (source:) -%>
+<%= render "ui/disclosure", title: "Change", id: dom_id(source, :change_signature_check), button: true do %>
+  <div class="stack">
+    <%= form_with model: source, url: source_signature_check_path(source), class: "form-narrow" do |form| %>
+      <%= form.select :signature_check, signature_check_options, label: "Check each webhook",
+            hint: signature_check_warning(source) %>
+      <%= form.submit "Save", variant: :secondary %>
+    <% end %>
+    <% if source.checker %>
+      <%= form_with model: source, url: source_signing_secret_path(source), class: "form-narrow" do |form| %>
+        <%= form.password_field :signing_secret, label: "Secret of the sender", required: true, autocomplete: "off",
+              hint: signing_secret_hint(source) %>
+        <%= render "sources/keep_field", thing: "secret", namespace: "pasted" %>
+        <%= form.submit "Save secret", variant: :secondary %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

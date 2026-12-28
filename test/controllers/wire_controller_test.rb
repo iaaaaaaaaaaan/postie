@@ -2,11 +2,12 @@ require "test_helper"
 require "test_helpers/draft_test_helper"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/press_test_helper"
+require "test_helpers/sns_test_helper"
 require "test_helpers/worker_test_helper"
 
 class WireControllerTest < ActionDispatch::IntegrationTest
   include DraftTestHelper
-  include DeliveryTestHelper, PressTestHelper, WorkerTestHelper
+  include DeliveryTestHelper, PressTestHelper, SnsTestHelper, WorkerTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -88,9 +89,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get wire_path(source_id: @github.id)
     assert_select ".beacon .alert", 0
 
-    @github.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "{}"))
+    @github.receive(confirmation)
     get wire_path(source_id: @github.id)
-    assert_select ".beacon .alert", /Amazon SNS checked this URL now\..*postie did not visit AWS/m
+    assert_select ".beacon .alert", /Amazon SNS checked this URL now\..*asked postie to confirm a subscription to deploys/m
   end
 
   test "the waiting wire offers only the ways in that the signature check lets through" do

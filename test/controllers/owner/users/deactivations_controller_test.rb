@@ -9,7 +9,7 @@ class Owner::Users::DeactivationsControllerTest < ActionDispatch::IntegrationTes
     mina.sessions.create!
 
     post owner_user_deactivation_path(mina)
-    assert_redirected_to root_path
+    assert_redirected_to owner_users_path
     assert_predicate mina.reload, :deactivated_at?
     assert_empty mina.sessions
 
@@ -39,7 +39,7 @@ class Owner::Users::DeactivationsControllerTest < ActionDispatch::IntegrationTes
   test "nobody deactivates the owner" do
     post owner_user_deactivation_path(users(:one))
 
-    assert_redirected_to root_path
+    assert_redirected_to owner_users_path
     assert_equal "The owner cannot be deactivated.", flash[:alert]
     assert_includes User.active, users(:one)
   end
