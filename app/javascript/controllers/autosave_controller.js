@@ -34,13 +34,13 @@ export default class extends Controller {
     if (this.changed) this.sendIn(0)
   }
 
-  // A form that went out after this would cancel the visit, and the visit cancels the one that is on its way. A page that
-  // only reads itself again does not leave.
+  // A form that went out after this would cancel the visit, and the visit cancels the one that is on its way, also after
+  // Enter in a field, which has a button too. A page that only reads itself again does not leave.
   leave({ detail }) {
     if (detail?.action === "replace" && detail.url === location.href) return
 
     clearTimeout(this.timer)
-    const isOnItsWay = this.submission && !this.submission.submitter
+    const isOnItsWay = this.submission && !this.submission.submitter?.hasAttribute("formaction")
     if (this.changed || isOnItsWay) navigator.sendBeacon(this.formTarget.action, new FormData(this.formTarget))
     this.changed = false
   }

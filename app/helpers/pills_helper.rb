@@ -51,14 +51,23 @@ module PillsHelper
     (in_rule ? pill_of_rule(pill) : pill_tag(pill, value)).to_str
   end
 
-  # A setting of a format in the menu of a pill.
-  def format_field(format, index, name, label, **)
-    data = format_setting(index, name)
-    small_text_field(nil, format[name], id: nil, form: "", look: "mono", label:, data:, **)
+  # What a choice in the menu of a pill does to it.
+  def change_of(choice)
+    if choice.pill.list?
+      { action: "pills#repeat popover#close", pills_each_param: choice.pill.part.except("list") }
+    else
+      { action: "pills#add", pills_added_param: choice.added, pills_ahead_param: choice.ahead }
+    end
   end
 
-  def format_setting(index, name)
-    { action: "input->pills#set", pills_format_param: index, pills_setting_param: name }
+  # A setting of a format in the menu of a pill.
+  def format_field(format, id, setting, label, **)
+    data = format_setting(id, setting)
+    small_text_field(nil, format[setting], id: nil, form: "", look: "mono", label:, data:, **)
+  end
+
+  def format_setting(id, setting)
+    { action: "input->pills#set", pills_format_param: id, pills_setting_param: setting }
   end
 
   private

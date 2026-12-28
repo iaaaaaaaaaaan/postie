@@ -40,6 +40,7 @@ class MessageText::PillMenuTest < ActiveSupport::TestCase
     upper = groups["Format"].find { |choice| choice.title == "UPPER CASE" }
 
     assert_equal %w[ upper link ], upper.pill.formats.pluck("fn")
+    assert_includes upper.ahead, "link"
     assert_not_includes groups.keys, "Slack"
   end
 

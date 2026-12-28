@@ -80,6 +80,12 @@ class MessageText::Pill
     mention? ? "@#{token}" : Event::Fields.short(path)
   end
 
+  # The first "replace", or the second. A number for the place would mean another one once a person changes the others.
+  def format_ids
+    kinds = formats.pluck("fn")
+    kinds.map.with_index { |fn, index| { fn:, nth: kinds.first(index).count(fn) } }
+  end
+
   def format_names
     formats.map { |format| [ FORMATS.fetch(format["fn"]), format["n"] ].compact.join(" ") }
   end
@@ -93,7 +99,8 @@ class MessageText::Pill
     self.class.new({ "t" => "each", "list" => value, "sep" => "\n", "most" => most, "parts" => [] }.compact)
   end
 
+  # As JavaScript writes it, because the page looks for a pill by this. Rails would escape an "&".
   def to_json(*)
-    part.to_json
+    JSON.generate(part)
   end
 end

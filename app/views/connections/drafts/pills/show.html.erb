@@ -1,5 +1,5 @@
-<%# Each choice is the pill that it would make, with its value. A press puts that in the place of the pill. This menu then
-    shows what else there is. %>
+<%# Each choice says what it adds to the pill, and shows the value that this would make. This menu then shows what else there
+    is. %>
 <% in_rule = params[:place] == "rule" %>
 <% now = ShownValue.new(@menu.value) %>
 <%= turbo_frame_tag turbo_frame_request_id do %>
@@ -14,8 +14,8 @@
   <% end %>
   <% if @pill.formats.any? && !@pill.list? %>
     <p class="label">Applied, in order</p>
-    <% @pill.formats.each_with_index do |format, index| %>
-      <%= render "connections/drafts/pills/applied", pill: @pill, format:, index:, urls: @menu.urls, in_rule: %>
+    <% @pill.formats.zip(@pill.format_ids).each do |format, id| %>
+      <%= render "connections/drafts/pills/applied", format:, id:, urls: @menu.urls %>
     <% end %>
   <% end %>
   <% @menu.groups.each do |group, choices| %>
@@ -23,9 +23,7 @@
     <% choices.each do |choice| %>
       <% result = ShownValue.new(choice.result) %>
       <% shown = tag.span(result.words(30), class: [ "flow-result one-line mono", tone_of(result) ]) %>
-      <% action = choice.pill.list? ? "pills#change popover#close" : "pills#choose" %>
-      <% pill = pill_source(choice.pill, choice.result, in_rule:) %>
-      <%= menu_choice tag.span(choice.title), shown, data: { action:, pill: } %>
+      <%= menu_choice tag.span(choice.title), shown, data: change_of(choice) %>
     <% end %>
   <% end %>
   <% unless in_rule %>

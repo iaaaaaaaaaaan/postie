@@ -504,13 +504,7 @@ class EditorTest < ApplicationSystemTestCase
   test "the last letters are there when a person leaves the page while a slow line still carries them" do
     open_connection
     message_field.click
-    execute_script(<<~JS)
-      const { fetch } = window
-      window.fetch = async (...request) => {
-        await new Promise((go) => setTimeout(go, 1000))
-        return fetch(...request)
-      }
-    JS
+    slow_the_line
     send_keys " there"
     sleep 0.25 # The request goes out 0.15 seconds after the last key.
     click_on "Sources"
@@ -518,6 +512,23 @@ class EditorTest < ApplicationSystemTestCase
 
     go_back
     assert_preview "Hello there"
+  end
+
+  test "the value of a rule is there when a person presses Enter in it and leaves at once" do
+    steps = [ filter_step("s1", rule("event.kind", "is", "push")), send_step("s2", words("Hello")) ]
+    @connection.update!(transform: { "steps" => steps })
+    open_connection
+    slow_the_line
+
+    find("[aria-label=Value]").click
+    press "selectAll"
+    send_keys "release", :enter
+    click_on "Sources"
+    assert_selector "h1", text: "Sources"
+
+    go_back
+    assert_text "Skipped at Only continue if"
+    assert_equal "release", find("[aria-label=Value]").value
   end
 
   test "a draft is there after a visit to another page right after the last key, and says that it is not saved" do
@@ -590,6 +601,62 @@ class EditorTest < ApplicationSystemTestCase
     end
 
     assert_preview "0f6bd3abc\n84b0cd2de\nRound prices\nAdd tax!!"
+  end
+
+  test "a choice in the menu of a field leaves what a person has just typed there, or chosen" do
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    click_on "Replace…"
+    find("[aria-label='Text to find']").set "refs"
+    find("[aria-label=Replacement]").set "R&D"
+    click_on "UPPER CASE"
+    click_on "First 7 characters"
+
+    assert_preview "R&D/HEA"
+    assert_selector ".flow-text .flow-pill", text: "R&D/HEA"
+  end
+
+  test "a format of the text that a person chooses right after a link goes before that link" do
+    @source.events.last.update!(body: { ref: "refs/heads/main", url: "https://example.com/1" }.to_json)
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    assert_text "Link to url"
+    slow_the_line
+    click_on "Link to url"
+    click_on "UPPER CASE"
+
+    assert_selector ".output-message-body a", text: "REFS/HEADS/MAIN"
+  end
+
+  test "a key right after a format was taken away goes to its own format, and so do the next ones" do
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    click_on "UPPER CASE"
+    click_on "First 7 characters"
+    assert_selector "[aria-label=Characters]"
+    slow_the_line
+    find("[title='Remove this format']", match: :first).click
+    find("[aria-label=Characters]").set "1"
+    assert_selector ".menu-head .flow-result", exact_text: "r"
+    send_keys "0"
+
+    assert_preview "refs/heads"
+  end
+
+  test "a person can take a format away from a field right after a key in another one" do
+    open_connection_with field("body.ref")
+
+    find(".flow-text .flow-pill").click
+    click_on "UPPER CASE"
+    click_on "First 7 characters"
+    find("[aria-label=Characters]").set "4"
+    find("[title='Remove this format']", match: :first).click
+
+    assert_preview "refs"
+    assert_selector ".flow-text .flow-pill", text: "refs"
   end
 
   test "a case comes from a value that a person picks, or from a field that they drag" do
@@ -924,6 +991,17 @@ class EditorTest < ApplicationSystemTestCase
       changes = ->(payload) { payload[:controller].start_with?("Connections::Drafts") && payload[:method] != "GET" }
       wait = ->(payload) { sleep seconds.shift.to_f if changes.call(payload) }
       as_starts "process_action.action_controller", wait, &
+    end
+
+    # Each request takes a second until it goes out.
+    def slow_the_line
+      execute_script(<<~JS)
+        const { fetch } = window
+        window.fetch = async (...request) => {
+          await new Promise((go) => setTimeout(go, 1000))
+          return fetch(...request)
+        }
+      JS
     end
 
     def offline
