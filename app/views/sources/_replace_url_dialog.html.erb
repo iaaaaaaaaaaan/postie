@@ -8,6 +8,12 @@
     Give the new URL to whoever sends webhooks to this source. Nothing is lost on the way while the old one works. Stop
     the old one now if somebody else has it.
   </p>
+  <% if source.aws_account %>
+    <p>
+      The first message to the new URL decides which AWS account can send to it. While the old one works, it takes
+      messages of the account <%= source.aws_account %> only.
+    </p>
+  <% end %>
   <%= form_with url: source_token_path(source), method: :patch, id: "replace-url-form" do %>
     <%= render "sources/keep_field", thing: "URL", namespace: "url" %>
   <% end %>

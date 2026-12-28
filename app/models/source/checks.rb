@@ -32,6 +32,7 @@ module Source::Checks
     def answer_check(webhook, kind)
       transaction do
         settle_kind kind
+        settle_account webhook
         answer = kind.answer_to_url_check(webhook)
         url_check = url_checks.create!(kind: kind.key, request_method: webhook.request_method, **answer)
         url_checks.newest_first.offset(UrlCheck::KEPT).delete_all

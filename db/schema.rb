@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_064057) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_124518) do
   create_table "attempts", force: :cascade do |t|
     t.integer "delivery_id", null: false
     t.bigint "destination_id", null: false
@@ -244,6 +244,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_064057) do
     t.datetime "works_until", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "aws_account"
     t.index ["source_id"], name: "index_retired_credentials_on_source_id"
     t.index ["token"], name: "index_retired_credentials_on_token", unique: true
     t.check_constraint "(token IS NULL) <> (signing_secret IS NULL)", name: "retired_credentials_is_one"
@@ -270,6 +271,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_064057) do
     t.datetime "deletes_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "aws_account"
     t.index ["project_id", "id"], name: "index_sources_on_project_id_and_id", unique: true
     t.index ["token"], name: "index_sources_on_token", unique: true
   end

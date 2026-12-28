@@ -54,8 +54,7 @@ module SourcesHelper
 
   def signature_check_in_words(source)
     if source.checks_certificate?
-      "Any topic of #{source.sender.title} can send to the URL, so keep it secret. postie answers 401 to a message " \
-        "that #{source.sender.title} did not sign. It makes no event, and keeps the request for 7 days."
+      certificate_check_in_words(source)
     elsif source.checker
       safe_join [
         "postie answers 401 to a webhook whose ", tag.code(source.checker.signature.header), " does not match. ",
@@ -176,6 +175,18 @@ module SourcesHelper
   end
 
   private
+    def certificate_check_in_words(source)
+      if source.aws_account
+        "Only the AWS account #{source.aws_account} can send to the URL. postie answers 403 to another account, " \
+          "and 401 to a message that #{source.sender.title} did not sign. It makes no event, " \
+          "and keeps the request for 7 days."
+      else
+        "The AWS account of the first message is the only one that can send from then on, so keep the URL secret " \
+          "until it has come. postie answers 401 to a message that #{source.sender.title} did not sign. " \
+          "It makes no event, and keeps the request for 7 days."
+      end
+    end
+
     def where_to_paste(source)
       form = source.sender.form
 
