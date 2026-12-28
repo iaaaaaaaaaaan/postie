@@ -106,7 +106,7 @@ class LostFieldTest < ActiveSupport::TestCase
     old, * = receive "+" * 40
     receive "+" * 30, topic: "star"
     receive "---"
-    LostField.sole.close
+    LostField.close LostField.all
     receive "---", topic: "star"
     %i[ pending delivered ].each { Delivery.find(old.id).update!(status: it) }
     assert_equal %w[ push star ], LostField.sole.topics

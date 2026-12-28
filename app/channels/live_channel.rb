@@ -27,11 +27,16 @@ class LiveChannel < ActionCable::Channel::Base
       refresh if @changed
     end
 
-    # The last signal leads somebody who is not in the project any more to a page that says so.
     def refresh
       @changed = false
       transmit ApplicationController.helpers.turbo_stream_refresh_tag(method: :morph, scroll: :preserve)
-      unsubscribe_from_channel unless may_listen?
+      lead_away unless may_listen?
+    end
+
+    # A busy page can miss a signal, so whoever is not in the project any more gets one each second until it has left.
+    def lead_away
+      stop_all_streams
+      @changed = true
     end
 
     def may_listen?

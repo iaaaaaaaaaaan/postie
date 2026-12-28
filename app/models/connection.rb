@@ -22,9 +22,7 @@ class Connection < ApplicationRecord
   validate :ends_share_project
   validate :still_works, on: :update
 
-  # Another source has other events, and another message can do without a field.
-  after_update -> { lost_fields.destroy_all }, if: :saved_change_to_source_id?
-  after_update -> { lost_fields.where.not(path: Transform.fields_in(transform)).destroy_all }, if: :saved_change_to_transform?
+  before_update :finish_lost_fields
 
   # What waited for the destination before goes to this one, and so does what failed there, once a person sends it again.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?
@@ -134,6 +132,18 @@ class Connection < ApplicationRecord
     def names_of_ends(moves)
       ends = { "source_id" => Source, "destination_id" => Destination }
       moves.to_h { |column, ids| [ column, ids.map { |id| ends[column].find(id).name } ] }
+    end
+
+    # Another source has other events, and another message can do without a field. Until the save, the connection in the
+    # database has the names that people know from the alert.
+    def finish_lost_fields
+      fields = LostField.where(connection: self)
+
+      if will_save_change_to_source_id?
+        LostField.finish fields
+      elsif will_save_change_to_transform?
+        LostField.finish fields.where.not(path: Transform.fields_in(transform))
+      end
     end
 
     def resumed?

@@ -43,6 +43,19 @@ module AlertsHelper
     [ *channels, :line, mail ]
   end
 
+  # A sentence of an alert in a mail.
+  def sentence_as_text(sentence)
+    Array(sentence).map { |part| words_of_part(part) }.join
+  end
+
+  def sentence_as_html(sentence)
+    parts = Array(sentence).map do |part|
+      words = words_of_part(part)
+      part.is_a?(Hash) && part.key?("code") ? tag.code(words) : words
+    end
+    safe_join parts
+  end
+
   # On the wire, beside what failed.
   def nobody_told(problem)
     cause = problem.cause
@@ -54,6 +67,16 @@ module AlertsHelper
   end
 
   private
+    def words_of_part(part)
+      if part.is_a?(String)
+        part
+      elsif part.key?("time")
+        time_in_mail Time.iso8601(part["time"])
+      else
+        part.fetch("code")
+      end
+    end
+
     def choice_of_channel(chat)
       {
         label: chat.name,
