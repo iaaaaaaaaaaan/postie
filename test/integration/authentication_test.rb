@@ -64,6 +64,20 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
+  test "whoever leaves their last project is signed out, but for the owner" do
+    payments = Project.create!(name: "Payments", users: users(:one, :two))
+    people = users(:one, :two)
+    people.each { |user| user.sessions.create! }
+    payments.memberships.create!(user: users(:no_password), admin: true)
+    projects(:main).memberships.create!(user: User.create!(email_address: "mina@example.com"), admin: true)
+
+    people.each { |user| user.memberships.find_by!(project: projects(:main)).destroy! }
+    assert_equal [ 1, 1 ], people.map { |user| user.sessions.count }
+
+    people.each { |user| user.memberships.find_by!(project: payments).destroy! }
+    assert_equal [ 1, 0 ], people.map { |user| user.sessions.count }
+  end
+
   test "reactivation does not bring back a session" do
     sign_in_as users(:two)
     Current.set(session: nil) do

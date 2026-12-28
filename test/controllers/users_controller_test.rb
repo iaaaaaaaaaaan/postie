@@ -40,7 +40,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       sign_in_as users(:two)
       get users_path(payments)
       assert_equal [ [ "Make admin", "Remove from Payments" ], [], [] ], listed_users.map(&:last)
-      assert_select "main > .note", false
+      assert_select "main .note", false
     end
   end
 
@@ -85,11 +85,11 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
     assert_equal [ [] ], listed_users.map(&:last).uniq
     assert_select "a", text: "Add user", count: 0
-    assert_select "main > .note", "Only the owner adds and removes users."
+    assert_select "main .note", "Only the owner adds and removes users."
 
     Project.create!(name: "Payments")
     get users_path
-    assert_select "main > .note", "Only an admin adds and removes users."
+    assert_select "main .note", "Only an admin adds and removes users."
 
     make_admin users(:no_password)
     presses = [
@@ -153,6 +153,45 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Removed two@example.com from Payments.", flash[:notice]
     assert_equal [ projects(:main) ], users(:two).projects.reload
     assert_equal "one@example.com removed the user two@example.com", payments.change_log.last.sentence
+  end
+
+  test "every admin sees who waits, and adds them" do
+    luis = User.create!(email_address: "luis@example.com", full_name: "Luis Ortega", oidc_subject: "luis")
+    luis.sessions.create!(signed_in_with: :sso, created_at: 12.minutes.ago)
+    User.create!(email_address: "emma@example.com") # Only the identity provider knows her yet.
+    payments = Project.create!(name: "Payments", users: [ users(:one) ])
+
+    get users_path(payments)
+    assert_select ".panel", /\A\s*Waiting for access\s+They are in no project yet\. Add only those who belong to Payments\./
+    assert_equal [ [ "Luis Ortega", nil, [] ] ], listed_users.first(1)
+    assert_select ".list-subtitle", "luis@example.com · signed in 12 min ago"
+    assert_select "a[aria-current=page] .shell-place-live", "1 waiting"
+    assert_no_match "emma@example.com", response.body
+
+    sign_in_as users(:two)
+    get users_path
+    assert_no_match(/luis|waiting/i, response.body)
+
+    make_admin users(:two)
+    get users_path
+    form = css_select("form").find { |one| one.text.strip == "Add" }
+    post form["action"], params: { user: { email_address: form.at_css("[name='user[email_address]']")["value"] } }
+    assert_equal [ projects(:main) ], luis.projects
+    get users_path
+    assert_no_match(/waiting/i, response.body)
+  end
+
+  test "with SCIM on, an admin adds only whom the identity provider has told postie of" do
+    Rails.configuration.x.scim.with(token: "a-scim-token") do
+      assert_no_difference -> { User.count } do
+        post users_path, params: { user: { email_address: "new@example.com" } }
+      end
+      assert_select ".field-error", "Email address has not come from your identity provider yet"
+
+      Current.set(actor: "SCIM") { User.new.provision(email_address: "new@example.com") }
+      post users_path, params: { user: { email_address: "new@example.com" } }
+      assert_equal [ projects(:main) ], User.find_by!(email_address: "new@example.com").projects
+    end
   end
 
   test "a user that another issuer linked cannot sign in under SSO, also with a password from before" do

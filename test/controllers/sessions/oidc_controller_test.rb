@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
-  REFUSAL = "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
+  REFUSAL = "Your SSO account has no access to Postie. Ask the owner of Postie to let you in."
 
   teardown { OmniAuth.config.mock_auth[:oidc] = nil }
 
@@ -34,9 +34,10 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "an unknown email address" => [ "missing@example.com", true ],
     "an email address that is not verified" => [ "no-password@example.com", false ],
     "an email address that is not verified, as a string" => [ "no-password@example.com", "false" ],
+    "an unknown email address that is not verified" => [ "missing@example.com", false ],
+    "no email address" => [ nil, true ],
     "a deactivated user" => [ "deactivated@example.com", true ]
   }.each do |claims, (email, email_verified)|
     test "sign-in refuses #{claims}" do
@@ -46,6 +47,35 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
 
       assert_refused
       assert_nil User.find_by(oidc_subject: "jun")
+    end
+  end
+
+  test "whoever comes for the first time gets an account, and waits until somebody adds them to a project" do
+    sign_in_with_sso subject: "luis", email: "Luis@example.com", name: "Luis Ortega"
+
+    assert_redirected_to root_path
+    luis = User.find_by!(email_address: "luis@example.com")
+    assert_equal [ "https://idp.example.com", "luis", nil ], luis.attributes.values_at("oidc_issuer", "oidc_subject", "password_digest")
+    assert_equal [ luis ], User.waiting
+    assert_equal [ "SSO added the user Luis Ortega" ], Change.where(subject: luis).map(&:sentence)
+
+    follow_redirect!
+    assert_select "h1", "Waiting for access"
+    luis.memberships.create!(project: projects(:main))
+    get root_path
+    assert_redirected_to wire_path
+  end
+
+  test "with SCIM on, sign-in refuses whom the identity provider has not told postie of" do
+    Rails.configuration.x.scim.with(token: "a-scim-token") do
+      assert_no_difference -> { User.count } do
+        sign_in_with_sso subject: "luis", email: "luis@example.com"
+      end
+      assert_refused
+
+      Current.set(actor: "SCIM") { User.new.provision(email_address: "luis@example.com") }
+      sign_in_with_sso subject: "luis", email: "luis@example.com"
+      assert_redirected_to root_path
     end
   end
 

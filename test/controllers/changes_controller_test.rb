@@ -216,7 +216,7 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     without_sso { patch password_path(users(:no_password).password_reset_token), params: { user: { password: "a long password", password_confirmation: "a long password" } } }
     2.times do
-      User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
+      User.find_or_create_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
     end
 
     assert_equal [

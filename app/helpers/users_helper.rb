@@ -6,6 +6,20 @@ module UsersHelper
     @admin = Current.project.present? && Current.project.admins.include?(Current.user)
   end
 
+  def user_title(user)
+    user.full_name || user.email_address
+  end
+
+  # The address, where the title is a name.
+  def user_subtitle(user)
+    user.email_address if user.name != user.email_address
+  end
+
+  def waiting_since(user)
+    signed_in = safe_join([ "signed in ", time_ago(user.sessions.map(&:created_at).max) ])
+    safe_join [ user_subtitle(user), signed_in ].compact, " · "
+  end
+
   # A user has no page of their own, so what a person seldom does to one is in a menu.
   def user_menu(user, admin:)
     return if user == Current.user || user.owner? || !admin?

@@ -28,6 +28,18 @@ class LiveChannelTest < ActionCable::Channel::TestCase
     end
   end
 
+  test "somebody hears that they were added to a project, and nobody else hears it" do
+    subscribe_to users(:one)
+    assert subscription.rejected?
+
+    subscribe_to users(:two)
+    assert_has_stream_for users(:two)
+    Membership.where(user: users(:two)).delete_all
+    assert_broadcasts(LiveChannel.broadcasting_for(users(:two)), 1) do
+      users(:two).memberships.create!(project: @project)
+    end
+  end
+
   {
     "leaves the project" => ->(user) { user.memberships.destroy_all },
     "is deactivated" => ->(user) { user.deactivate }

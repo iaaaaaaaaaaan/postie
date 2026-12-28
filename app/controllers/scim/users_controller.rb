@@ -27,7 +27,7 @@ class Scim::UsersController < Scim::BaseController
   end
 
   def create
-    user = User.new(projects: Project.only_one)
+    user = User.new
     user.provision(**user_attributes)
     render_scim resource(user), status: :created, location: scim_user_url(user)
   end

@@ -18,6 +18,7 @@ class User < ApplicationRecord
   validates :password, length: { minimum: 12 }, confirmation: true, allow_nil: true
   validate { errors.add(:password, :password_too_long) if password && password.bytesize > MAX_PASSWORD_LENGTH_ALLOWED }
   validate :access_may_change, if: :deactivated_at_changed?
+  validate :known_to_identity_provider, on: :create, unless: :owner?
 
   after_update -> { sessions.destroy_all }, if: :saved_change_to_deactivated_at?
 
@@ -28,22 +29,32 @@ class User < ApplicationRecord
   # Everyone but the owner, which is outside SSO and SCIM, so the identity provider neither sees it nor changes it.
   scope :people, -> { where(owner: false) }
 
+  # Those who signed in, and whom nobody added to a project yet. They wait no more when their session is over.
+  scope :waiting, -> { people.where.missing(:memberships).where(id: Session.live.select(:user_id)) }
+
   # SSO never finds the owner. A user that it finds has SSO in place of a password from then on, so the password goes, and
   # every password link out there with it. The full name comes from the identity provider at each sign-in, and stays when
   # it sends none.
-  def self.find_or_link_by_oidc(issuer:, subject:, email_address:, email_verified:, full_name: nil)
+  def self.find_or_create_by_oidc(issuer:, subject:, email_address:, email_verified:, full_name: nil)
     transaction do
       user = if linked = people.lock.find_by(oidc_issuer: issuer, oidc_subject: subject)
         linked unless linked.deactivated_at?
       elsif email_verified.to_s != "false"
         # postie takes the address from its one issuer, unless the issuer says that it has not verified it. Some identity
         # providers send no email_verified, and some send it as a string.
-        people.active.lock.find_by(email_address:, oidc_subject: nil)
+        people.active.lock.find_by(email_address:, oidc_subject: nil) || newcomer(email_address)
       end
 
-      user&.tap { Current.set(actor: user) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil, **{ full_name: }.compact_blank) } }
+      actor = user&.new_record? ? "SSO" : user
+      user&.tap { Current.set(actor:) { user.update!(oidc_issuer: issuer, oidc_subject: subject, password: nil, **{ full_name: }.compact_blank) } }
     end
   end
+
+  # Nobody, when the address is taken. Whoever has it may not come in, or came as somebody else.
+  def self.newcomer(email_address)
+    new(email_address:).then { |user| user if user.valid? }
+  end
+  private_class_method :newcomer
 
   # Whose name and end they decide on.
   def projects_to_run
@@ -82,10 +93,11 @@ class User < ApplicationRecord
   end
 
   # As the identity provider asks through SCIM: this address, and whether the person may sign in. A new user is saved.
-  def provision(email_address: self.email_address, active: deactivated_at.nil?)
+  # Whoever was deactivated comes back through the owner alone.
+  def provision(email_address: self.email_address, active: true)
     transaction do
       update!(email_address:)
-      active ? reactivate : deactivate
+      deactivate unless active
     end
   end
 
@@ -97,7 +109,7 @@ class User < ApplicationRecord
   # The full name alone, unless it reads like that of somebody else, or like an address or a program.
   def name_in_log
     mine = as_read(full_name)
-    taken = [ "postie", "scim", *User.where.not(id:).pluck(:full_name).map { |name| as_read(name) } ]
+    taken = [ "postie", "scim", "sso", *User.where.not(id:).pluck(:full_name).map { |name| as_read(name) } ]
 
     mine.empty? || mine.include?("@") || mine.in?(taken) ? name : full_name
   end
@@ -106,6 +118,13 @@ class User < ApplicationRecord
     # Without what nobody sees, such as a space of no width.
     def as_read(name)
       name.to_s.unicode_normalize(:nfkc).gsub(/[[:space:]\p{Cf}]/, "").downcase
+    end
+
+    # With SCIM on, it says who there is, since it also says who left.
+    def known_to_identity_provider
+      if Rails.configuration.x.scim.token.present? && Current.actor != "SCIM"
+        errors.add :email_address, "has not come from your identity provider yet"
+      end
     end
 
     def access_may_change

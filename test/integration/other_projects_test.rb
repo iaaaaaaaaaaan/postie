@@ -25,6 +25,12 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     /recede_historical_location /resume_historical_location /refresh_historical_location
   ]
 
+  # Those of them that nobody opens without a session.
+  OF_SOMEBODY = %w[
+    / /account /*path /projects /projects/new /projects/:id /projects/:id/edit
+    /memberships /memberships/:id /changes /changes/:change_id/undo
+  ]
+
   # Nobody changes their own place, and only the owner deactivates somebody.
   NOT_FOR_ME = %w[
     /projects/:project_id/users/:id
@@ -119,6 +125,19 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "somebody who is in no project gets the same page at every address, and it names nobody else and no project" do
+    sign_in_as User.create!(email_address: "stranger@example.com")
+    waiting = answer("get", "/").sub(/\A200/, "")
+    assert_select "h1", "Waiting for access"
+    assert_select "p", /You are signed in as stranger@example\.com\./
+    assert_no_match(/familiar|foreign|#{projects(:main).name}|#{users(:one).email_address}/, waiting)
+
+    [ *addresses, *addresses_of(OF_SOMEBODY) ].each do |verb, path|
+      status = verb == "get" ? 200 : 403
+      assert_equal "#{status}#{waiting}", answer(verb, filled(path, MINE)), "#{verb} #{path}"
+    end
+  end
+
   test "each answer in a project is the same without all others, also on the way through a first run" do
     projects = [ MINE, *projects_of_a_first_run ]
     receive_event Source.find(MINE), what: "newest familiar event"
@@ -137,9 +156,14 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
       route.path.spec.to_s.delete_suffix("(.:format)")
     end
 
-    # Rails has two routes for an update, and both lead to one action.
+    # Of every project.
     def addresses
-      routes = Rails.application.routes.routes.select { |route| path_of(route).start_with?("/projects/:project_id") }
+      addresses_of(Rails.application.routes.routes.map { |route| path_of(route) }.grep(%r{\A/projects/:project_id}))
+    end
+
+    # Rails has two routes for an update, and both lead to one action.
+    def addresses_of(paths)
+      routes = Rails.application.routes.routes.select { |route| path_of(route).in?(paths) }
       routes.uniq { |route| [ path_of(route), route.defaults ] }.map { |route| [ route.verb.downcase, path_of(route) ] }
     end
 

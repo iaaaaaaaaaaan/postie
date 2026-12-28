@@ -6,11 +6,11 @@ class Sessions::OidcController < ApplicationController
     # OmniAuth passes a return with neither a code nor an error on to here, without the claims.
     if auth.nil?
       failure
-    elsif user = User.find_or_link_by_oidc(**claims)
+    elsif user = User.find_or_create_by_oidc(**claims)
       start_new_session_for user, signed_in_with: :sso
       redirect_to after_authentication_url
     else
-      redirect_to new_session_path, alert: "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
+      redirect_to new_session_path, alert: "Your SSO account has no access to Postie. Ask the owner of Postie to let you in."
     end
   end
 
