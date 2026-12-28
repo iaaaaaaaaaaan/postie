@@ -20,19 +20,33 @@ module DeliveryTestHelper
     end
   end
 
+  # A delivery on a connection of its own, with the tries that it had.
+  def create_delivery(event, status, attempts = [], name: "deploys", **)
+    delivery = event.deliveries.create!(connection: connect(event.source, name), status:, **)
+    attempts.each do |attempt|
+      delivery.attempts.create!(sent_at: Time.current, duration: 212, request_body: '{"text":"Hello"}', **attempt)
+    end
+    delivery
+  end
+
   # A field that the message of a connection uses, and that some kinds of events stopped having.
   def lose(connection, path, topics: [ "push" ], since: 3.hours.ago, **)
     connection.lost_fields.create!(path:, topics:, since:, **)
   end
 
-  # The cause of a delivery that a test failed, as postie would have found it.
+  # Fails it as postie does, after the last answer to it or for the error that it has.
   def find_cause(delivery)
-    reason =
-      if delivery.last_error == Delivery::GAVE_UP then :outage
-      elsif delivery.last_error || delivery.attempts.none? then :message
-      else delivery.destination.fault_in(delivery.attempts.last)
-      end
+    if delivery.last_error == Delivery::GAVE_UP
+      delivery.send(:fail_for, :outage, delivery.last_error)
+    elsif delivery.last_error || delivery.attempts.none?
+      delivery.send(:fail_for, :message, delivery.last_error)
+    else
+      delivery.send(:keep, Destination::Rejected.new(exchange: delivery.attempts.last))
+    end
+    delivery
+  end
 
-    delivery.tap { it.update_columns(cause_id: Cause.behind(reason, reason == :message ? it.connection : it.destination, since: it.updated_at).id) }
+  def arrive(deliveries)
+    deliveries.each { |delivery| delivery.update!(status: :delivered, delivered_at: Time.current) }
   end
 end

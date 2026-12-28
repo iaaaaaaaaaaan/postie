@@ -967,7 +967,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { connection => :delivered }) # past the first message
     2.times { receive_event(@github, { connection => :failed }) }
 
-    { sent: -> { Delivery.failed.update_all(status: "pending") }, deleted: -> { Delivery.delete_all } }.each do |what, leave|
+    { sent: -> { Delivery.failed.send_again(by: users(:one)) }, deleted: -> { Delivery.delete_all } }.each do |what, leave|
       as_partial_starts("wire/_needs.", leave) { get root_path }
 
       assert_response :success, what

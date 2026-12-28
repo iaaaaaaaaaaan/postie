@@ -288,7 +288,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
       end
       assert_equal error ? @deploys : @deploys.destination, Cause.sole.place
 
-      Delivery.failed.update_all(status: "pending")
+      Delivery.failed.send_again(by: users(:one))
       get root_path
       assert_equal [ "Sending 2 to #deploys again 2 on the way These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
 
@@ -301,7 +301,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "what waits for a paused connection is in its row, and in no row that says it goes out" do
     2.times { receive_event(@github, { @deploys => :failed }) }
-    Delivery.failed.update_all(status: "pending")
+    Delivery.failed.send_again(by: users(:one))
     @deploys.pause
     get root_path
 
@@ -486,8 +486,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "what arrived after a check stays on the wire for ten minutes, and what nobody needs does not" do
     receive_event(@github, { @deploys => :failed })
     arrived = cause
-    Delivery.update_all(status: "delivered", delivered_at: Time.current)
-    Cause.settle
+    arrive Delivery.all
     receive_event(@github, { connect(@github, "#eng") => :failed })
     cause.dismiss(by: users(:one), failed_until: Time.current)
     get root_path
@@ -591,8 +590,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "a row that is repaired or resumed answers at its place, before what failed after it" do
     first, = [ @deploys, connect(@github, "#eng"), connect(@github, "#ops") ].each { receive_event(@github, { it => :failed }) }
-    Delivery.where(connection: first).update_all(status: "delivered", delivered_at: Time.current)
-    Cause.settle
+    arrive Delivery.where(connection: first)
     paused = [ connect(@github, "#a"), connect(@github, "#b") ].each(&:pause)
     paused.first.resume
     get root_path

@@ -546,10 +546,4 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
         { id: "c1", label:, match: "all", rules: [ { value: { path: "body.a", fns: [] }, op: "is empty" } ], steps: [] }
       ] } ] }
     end
-
-    def create_delivery(event, status, attempts = [], name: "deploys", **)
-      destination = Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a")
-      delivery = event.deliveries.create!(connection: Connection.create!(source: @source, destination:, transform: sending("Hello")), status:, **)
-      attempts.each { |attempt| delivery.attempts.create!(sent_at: Time.current, duration: 212, request_body: '{"text":"Hello"}', **attempt) }
-    end
 end
