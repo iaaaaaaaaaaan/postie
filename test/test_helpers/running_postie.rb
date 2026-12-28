@@ -68,7 +68,7 @@ class RunningPostie
 
     def stop_process
       Process.kill :TERM, @process
-      100.times { Process.wait(@process, Process::WNOHANG) ? break : sleep(0.1) }
+      300.times { Process.wait(@process, Process::WNOHANG) ? break : sleep(0.1) }
       Process.kill :KILL, -@process
     rescue Errno::ESRCH, Errno::ECHILD
       # All of it is gone.
