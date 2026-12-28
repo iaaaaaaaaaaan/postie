@@ -98,6 +98,11 @@ class Cause < ApplicationRecord
     lasting? && !repaired? && !out_of_memory?
   end
 
+  # Whether its connection leads again to where it failed.
+  def moved_back?
+    moved? && deliveries.failed.distinct.pluck(:destination_id) == [ target.id ]
+  end
+
   def lasting?
     reason.in?(LASTING)
   end
@@ -157,12 +162,6 @@ class Cause < ApplicationRecord
   def candidates
     candidates = outage? && destination.down? ? failed_or_waiting : failed_and_not_paused
     candidates.order(:id)
-  end
-
-  # What goes out once a message of a check arrived: what the cause failed, and while its destination is down, what
-  # waits for it, which the answer lets go. What waits for a paused connection stays.
-  def followers
-    target.down? ? failed_or_waiting : failed_and_not_paused
   end
 
   # A message that arrived lets the others follow, as what waits for a paused connection does when someone resumes it.

@@ -28,7 +28,6 @@ class Source < ApplicationRecord
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { project.sources.staying.exists? }
   before_save :renew_signing_secret, if: -> { signature_check_changed? || kind_changed? }
-  after_destroy_commit -> { Cause.settle }
   after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
 
   def goes_along

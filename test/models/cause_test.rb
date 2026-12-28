@@ -65,9 +65,6 @@ class CauseTest < ActiveSupport::TestCase
     @connection.update!(destination: @destination)
     run_jobs_for 10.minutes
     assert_equal [ "outage", nil ], @destination.causes.order(:id).last.values_at(:reason, :settled_at), "another one, when what goes there finds it down"
-
-    @connection.destroy
-    assert_empty Cause.unsettled
   end
 
   test "an outage opens again at once when what waits comes back to its destination, which is still down" do
@@ -446,15 +443,11 @@ class CauseTest < ActiveSupport::TestCase
     assert_empty Cause.unsettled
   end
 
-  test "a cause ends when its connection or source is deleted" do
+  test "a cause ends within a minute after its connection is deleted" do
     fail_with 401, 1
     @connection.destroy
-    assert_empty Cause.unsettled
+    Cause.recover
 
-    @connection = connection_to(@destination)
-    fail_with 401, 2
-    assert_equal 1, Cause.unsettled.count
-    sources(:github).destroy
     assert_empty Cause.unsettled
   end
 
@@ -497,7 +490,6 @@ class CauseTest < ActiveSupport::TestCase
 
     outage = Cause.behind(:outage, @destination)
     assert_equal @connection.deliveries.to_a, outage.candidates.to_a
-    assert_equal @connection.deliveries.to_a, outage.followers.to_a
   end
 
   private

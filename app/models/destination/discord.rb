@@ -39,6 +39,18 @@ class Destination::Discord < Destination
     MENTIONS
   end
 
+  def meaning(code, body)
+    case value_in(body, "code")
+    when UNKNOWN_WEBHOOK
+      Meaning.new(:setup, "Someone deleted this webhook or its channel. Make a new webhook.")
+    when NEEDS_THREAD
+      words = "This webhook posts to a forum. Add ?thread_id= and the ID of one of its posts to the URL."
+      Meaning.new(:setup, words)
+    else
+      super
+    end
+  end
+
   private
     # Without wait, Discord answers before it keeps the message, and says nothing when it does not.
     def uri
@@ -53,21 +65,6 @@ class Destination::Discord < Destination
 
       wait = value_in(body, "retry_after")
       seconds(wait.ceil.to_s) if wait.is_a?(Numeric) && wait.finite?
-    end
-
-    def meaning(code, body)
-      case value_in(body, "code")
-      when UNKNOWN_WEBHOOK
-        "Someone deleted this webhook or its channel. Make a new webhook."
-      when NEEDS_THREAD
-        "This webhook posts to a forum. Add ?thread_id= and the ID of one of its posts to the URL."
-      else
-        super
-      end
-    end
-
-    def fault(code, body)
-      value_in(body, "code") == NEEDS_THREAD ? :setup : super
     end
 
     # One value of an answer, or nil when that is no JSON, or JSON of another shape.

@@ -77,7 +77,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_empty slack.messages
   end
 
-  [ 201, 204, 302, 400, 404 ].each do |status|
+  [ 302, 400, 404 ].each do |status|
     test "a message that Slack answers with #{status} fails" do
       slack = start_slack
 

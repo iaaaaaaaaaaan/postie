@@ -30,7 +30,6 @@ class Connection < ApplicationRecord
   after_update_commit :change_lines, if: :saved_change_to_destination_id?
   after_update :let_go, if: :resumed?
   after_update_commit :line_up, if: :resumed?
-  after_destroy_commit -> { Cause.settle }
 
   def name
     "#{source.name} to #{destination.name}"

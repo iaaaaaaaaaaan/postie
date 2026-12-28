@@ -180,7 +180,7 @@ module Destination::Line
       update_columns(
         failures: failures + 1,
         failing_since: failing_since || sent_at,
-        last_answer: exchange.error || status_line(exchange)
+        last_answer: exchange.error || status_line(exchange.response_code)
       )
       go_down if !down? && failures >= STREAK && others_failed?(delivery)
       Cause.behind(:outage, self, since: failing_since) if down?

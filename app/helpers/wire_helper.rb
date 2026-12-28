@@ -267,9 +267,13 @@ module WireHelper
   # Where the events of a cause failed. Those of a connection that moved failed at other places than the one that it has now, unless
   # it moved back.
   def failed_where(cause)
-    return "Failed at #{cause.place.name}" unless cause.moved?
-
-    "Failed #{cause.deliveries.failed.distinct.pluck(:destination_id) == [ cause.target.id ] ? "at" : "before"} #{cause.target.name}"
+    if cause.moved_back?
+      "Failed at #{cause.target.name}"
+    elsif cause.moved?
+      "Failed before #{cause.target.name}"
+    else
+      "Failed at #{cause.place.name}"
+    end
   end
 
   def empty_wire(wire, bare: false)

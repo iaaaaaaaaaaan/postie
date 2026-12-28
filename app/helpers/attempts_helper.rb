@@ -26,16 +26,6 @@ module AttemptsHelper
     [ attempt.request_line, *headers ].join("\n")
   end
 
-  def answer_with_name(attempt)
-    answer, _ = answer_and_meaning(attempt)
-    answer[/ answered (.+)/, 1]
-  end
-
-  def meaning_of_answer(attempt)
-    _, meaning = answer_and_meaning(attempt)
-    meaning.presence unless attempt.error
-  end
-
   def pretty_json(text)
     if Webhook::Reading.new("json", text).json?
       JSON.pretty_generate(JSON.parse(text, decimal_class: JSON::Fragment))
@@ -49,11 +39,5 @@ module AttemptsHelper
   private
     def where_else(attempt)
       tag.span "at\u00A0#{attempt.destination.name}" if attempt.destination != attempt.delivery.place
-    end
-
-    def answer_and_meaning(attempt)
-      explanation = attempt.destination.explain(attempt.response_code, attempt.response_body)
-      answer, _, meaning = explanation.partition(/\.(?:\s|\z)/)
-      [ answer, meaning ]
     end
 end

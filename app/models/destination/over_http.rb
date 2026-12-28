@@ -1,11 +1,12 @@
 require "net/http"
 
 # Sends a message as one HTTP request. A kind says what the request is (request_for), which of its values
-# postie must not keep (secrets), and, when the status does not tell, which answers count as delivered (accepts?).
+# postie must not keep (secrets), and what its own answers mean (meaning).
 module Destination::OverHttp
   extend ActiveSupport::Concern
 
   Request = Data.define(:uri, :headers, :body) # of a POST
+  Meaning = Data.define(:fault, :words) # the fault as the reason of a Cause, when a person has to repair it
 
   TIMEOUTS = { open_timeout: 5, read_timeout: 10, write_timeout: 10 }
   READ_LIMIT = 64.kilobytes
@@ -43,62 +44,46 @@ module Destination::OverHttp
 
   # An answer in words: what it was, and what it means when it is not a good one.
   def explain(code, body = nil)
-    answer = [ who.upcase_first, "answered", code, name_of(code) ].compact.join(" ")
+    [ "#{who.upcase_first} answered #{status_line(code)}.", meaning(code, body).words ].compact.join(" ")
+  end
 
-    [ "#{answer}.", meaning(code, body) ].compact.join(" ")
+  def status_line(code)
+    [ code, Rack::Utils::HTTP_STATUS_CODES[code] ].compact.join(" ")
+  end
+
+  def meaning(code, body)
+    case code
+    when 200..299
+      Meaning.new(nil, nil)
+    when 300..399
+      Meaning.new(:setup, "It points to another URL, and postie follows no redirect. Use the URL that it points to.")
+    when 400, 422
+      Meaning.new(:message, "It does not take this message.")
+    when 401
+      Meaning.new(:credential, "It refused postie's credentials.")
+    when 403
+      Meaning.new(:credential, "It does not let postie in.")
+    when 404, 410
+      Meaning.new(:setup, "Nothing is at this URL. The route moved or is gone.")
+    when 407
+      Meaning.new(:credential, "It refused the message.")
+    when 409, 411..415, 431
+      Meaning.new(:message, "It refused the message.")
+    when 429
+      Meaning.new(nil, "It asked postie to slow down.")
+    when 500..599
+      Meaning.new(nil, "It failed on its side.")
+    else
+      Meaning.new(:setup, "It refused the message.")
+    end
   end
 
   private
-    def name_of(code)
-      Rack::Utils::HTTP_STATUS_CODES[code]
-    end
-
     # The error of URI has the whole URL in it, which can be a secret, and a job writes its error into the log.
     def uri_of(url)
       URI(url)
     rescue URI::Error
       raise ArgumentError, "postie cannot read the URL of destination #{id}.", cause: nil
-    end
-
-    # A kind says what its own answers mean, and leaves the rest to this.
-    def meaning(code, body)
-      case code
-      when 200..299
-        nil
-      when 300..399
-        "It points to another URL, and postie follows no redirect. Use the URL that it points to."
-      when 400, 422
-        "It does not take this message."
-      when 401
-        "It refused postie's credentials."
-      when 403
-        "It does not let postie in."
-      when 404, 410
-        "Nothing is at this URL. The route moved or is gone."
-      when 429
-        "It asked postie to slow down."
-      when 500..599
-        "It failed on its side."
-      else
-        "It refused the message."
-      end
-    end
-
-    # A kind says so too when one of its answers is about something else than its status says.
-    def fault(code, body)
-      case code
-      when 401, 403, 407
-        :credential
-      when 400, 409, 411..415, 422, 431
-        :message
-      else
-        :setup
-      end
-    end
-
-    # An answer in short, for a destination that is down.
-    def status_line(exchange)
-      [ exchange.response_code, name_of(exchange.response_code) ].compact.join(" ")
     end
 
     # The body of the event is JSON, as postie keeps it, and a parse of a large one takes several times its size.
@@ -133,17 +118,15 @@ module Destination::OverHttp
 
     def outcome_of(response, body, exchange)
       case response
+      when Net::HTTPSuccess
+        Destination::Delivered.new(exchange)
       when Net::HTTPServerError
         Destination::Retry.new(exchange)
       when Net::HTTPTooManyRequests
         Destination::Retry.new(exchange, wait_for(response, body))
       else
-        accepts?(response) ? Destination::Delivered.new(exchange) : Destination::Rejected.new(exchange)
+        Destination::Rejected.new(exchange)
       end
-    end
-
-    def accepts?(response)
-      response.is_a?(Net::HTTPSuccess)
     end
 
     # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over.
