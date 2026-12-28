@@ -42,6 +42,17 @@ class AlertChannelsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Alerts go to Dana Cole by mail", alerts.first
   end
 
+  test "a channel that does not answer in time is not chosen, and one that somebody deletes gets nothing" do
+    slow = start_slack { sleep 2; @answer }
+    @ops.update!(webhook_url: "#{slow.url}/ops")
+    stub_const(TestDelivery, :TIME_LIMIT, 0.5) { patch alert_channel_path(destination_id: @ops) }
+    assert_match(/so nothing changed\. Slack did not answer in time\./, flash[:alert])
+
+    destinations(:deploys).tap { |deploys| deploys.update!(webhook_url: "#{@slack.url}/deploys") }.delete_later
+    patch alert_channel_path(destination_id: destinations(:deploys))
+    assert_empty @slack.messages
+  end
+
   test "without a mail server, the page says that nobody hears of a failure, and whom the channel cannot replace" do
     without_mail do
       get destinations_path

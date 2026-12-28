@@ -37,6 +37,13 @@ class Project::AlertsTest < ActiveSupport::TestCase
     assert_empty Alert.all
   end
 
+  test "with more projects, the first message says of which one it is" do
+    Project.create!(name: "Other")
+    @project.send_alerts_to(@ops)
+
+    assert_equal "✅ *Main: postie sends its alerts here*", texts_sent_to(@slack).sole.lines.first.chomp
+  end
+
   test "Discord gets the same in its own markup" do
     discord = start_endpoint { [ 200, {}, [ "{}" ] ] }
     channel = Destination::Discord.create!(name: "#ops", webhook_url: "#{discord.url}/api/webhooks/1/a")
@@ -89,45 +96,32 @@ class Project::AlertsTest < ActiveSupport::TestCase
     @project.update!(alert_destination: @ops)
     @project.alert(about: "a cause", title: "It fails", sentences: [])
     no_result = "#{Transform::SOURCE};\nfunction postieRun() { return \"\" }"
-    stub_const(Transform, :SOURCE, no_result) { run_due_jobs }
+    stub_const(Transform, :SOURCE, no_result) { AlertJob.perform_now }
 
     assert_equal [ "It fails" ], mails.map(&:subject)
     assert_empty @slack.messages
   end
 
-  test "what a channel that is down does not take within a minute goes by mail, without a try there" do
+  test "a channel that is down or asked to wait gets no try, and one that catches up does" do
     @project.update!(alert_destination: @ops)
-    @ops.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: Time.current)
-    fail_at_billing
-    DeliveryJob.perform_now(@ops.id)
-    travel 59.seconds
-    AlertJob.perform_now
-    assert_empty mails
+    %w[ down throttled catching_up ].each do |health|
+      @ops.update_columns(health:)
+      @project.alert(about: health, title: "While #{health}", sentences: [])
+      AlertJob.perform_now
+    end
 
-    travel 1.second
-    AlertJob.perform_now
-    assert_equal 1, mails.size
-    assert_empty @slack.messages
+    assert_equal [ "While down", "While throttled" ], mails.map(&:subject)
+    assert_equal [ "⚠️ *While catching_up*" ], texts_sent_to(@slack)
   end
 
-  test "an alert that is on its way to the channel does not go by mail too" do
-    @ops.alerts.create!(about: "a cause", title: "It fails", sentences: []).claim
-    travel 2.minutes
-    AlertJob.perform_now
+  test "without a mail server, an alert that the channel does not take holds up no other" do
+    @project.update!(alert_destination: @ops)
+    @answer = [ 404, {}, [ "no_service" ] ]
+    2.times { |n| @project.alert(about: "cause #{n}", title: "It fails", sentences: []) }
+    without_mail { AlertJob.perform_now }
 
-    assert_empty mails
-  end
-
-  test "an alert goes before the messages of its channel, and leaves them their places" do
-    discord = start_endpoint { [ 200, {}, [ "{}" ] ] }
-    channel = Destination::Discord.create!(name: "#ops", webhook_url: "#{discord.url}/api/webhooks/1/a")
-    Connection.create!(source: sources(:github), destination: channel, transform: sending("Hello"))
-    3.times { sources(:github).events.create!(body: "{}", headers: {}) }
-    2.times { |n| channel.alerts.create!(about: "cause #{n}", title: "Alert #{n}", sentences: []) }
-
-    turns = Array.new(4) { channel.send(:start_turn) }
-    assert_equal [ [ "Alert 0" ], Delivery.order(:id).first(2), nil ],
-      [ turns.first(1).map(&:title), turns[1, 2], turns.last ], "the second alert waits for the first"
+    assert_equal 2, @slack.messages.size
+    assert_empty Alert.all
   end
 
   test "alerts go by mail from the moment that somebody deletes the channel, and to the channel after an undo" do
@@ -144,7 +138,7 @@ class Project::AlertsTest < ActiveSupport::TestCase
     @project.update!(alert_destination: @ops)
     @project.alert(about: "a cause", title: "It fails", sentences: [])
     @ops.destroy!
-    run_due_jobs
+    AlertJob.perform_now
 
     assert_equal [ "It fails" ], mails.map(&:subject)
     assert_nil @project.reload.alert_destination_id

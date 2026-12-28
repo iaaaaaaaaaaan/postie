@@ -5,42 +5,25 @@ class Alert < ApplicationRecord
   TRIES = 5
   # Longer than a mail server takes, which has a minute for each of its answers. After each try, four times as long.
   FIRST_WAIT = 10.minutes
-  CHANNEL_HAS = 1.minute # to take an alert, before the admins get it by mail
 
   belongs_to :membership, optional: true
   belongs_to :destination, optional: true
 
-  after_create_commit -> { AlertJob.perform_later }
-
-  scope :claimed, -> { where.not(claimed_until: ..Time.current) }
+  # The oldest about each thing, so nobody hears that it is over before they hear of it.
+  scope :next_ones, -> { where(id: unscoped.group(:membership_id, :about).select("min(id)")).order(:id) }
   scope :unclaimed, -> { where(claimed_until: [ nil, ..Time.current ]) }
 
-  # The oldest about each thing, so nobody hears that it is over before they hear of it.
-  scope :next_mails, -> {
-    mails = where(destination: nil)
-    mails.where(id: mails.unscope(:order).group(:membership_id, :about).select("min(id)")).order(:id)
-  }
-  scope :late_for_channel, -> { where.not(destination: nil).where(created_at: ..CHANNEL_HAS.ago) }
-
   class << self
-    # A channel gets its alerts in the line of its destination, see Destination::Line.
+    # One after the other. When the mail server does not take one, the others wait for the next run.
     def deliver_all
-      # In a transaction, so that no channel takes one meanwhile.
-      transaction { late_for_channel.unclaimed.order(:id).each(&:mail_instead) }
-      Destination.where(id: select(:destination_id)).each(&:deliver_later)
-      deliver_mails
+      while (alert = claim_next)
+        break unless alert.deliver
+      end
     end
 
     private
-      # One after the other. When the mail server does not take one, the others wait for the next run.
-      def deliver_mails
-        while (alert = claim_next_mail)
-          break unless alert.deliver
-        end
-      end
-
-      def claim_next_mail
-        transaction { next_mails.unclaimed.first&.claim }
+      def claim_next
+        transaction { next_ones.unclaimed.first&.claim }
       end
   end
 
@@ -75,11 +58,15 @@ class Alert < ApplicationRecord
   end
 
   private
-    # Gives the outcome, as Delivery#deliver does.
+    # The admins hear at once of what the channel does not take.
     def post
-      outcome = send_to_channel
-      outcome.delivered? ? destroy! : mail_instead
-      outcome
+      channel_takes_it? ? destroy! : mail_instead
+      true
+    end
+
+    # A channel that is down or asked postie to wait gets no try.
+    def channel_takes_it?
+      !destination.down? && !destination.throttled? && send_to_channel.delivered?
     end
 
     # False when it did not go out. Then it goes again when its claim is over.
