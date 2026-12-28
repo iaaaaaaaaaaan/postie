@@ -39,21 +39,38 @@ class AlertsTest < LoadTestCase
     assert_equal 1, subjects.uniq.size
   end
 
-  test "beside a channel and a mail server that never answer and a slow place, messages arrive in 5 seconds" do
-    slow, fast = [ start_endpoint { sleep 9 } ], start_endpoint
+  test "beside a mail server that never answers and two slow destinations, messages arrive in 5 seconds" do
+    slow, fast = Array.new(2) { start_endpoint { sleep 9 } }, start_endpoint
     failing = Array.new(3) { keep(FakeEndpoint.new { [ 404, {}, [] ] }) }
     start_postie_with FakeMailServer.new { sleep }
     slow_urls, failing_urls = [ slow, failing ].map { |all| all.map { |endpoint| @postie.connect(endpoint.url) } }
     fast_url = @postie.connect(fast.url)
+
+    failing_urls.each { |url| send_webhooks(url, pushes(1), per_second: 1) }
+    assert_comes("The first mail", within: 60) { @mail_server.clients.size.positive? }
+    senders = slow_urls.map { |url| Thread.new { send_webhooks(url, pushes(12), per_second: 12) } }
+    webhooks = send_webhooks(fast_url, pushes(20), per_second: 1)
+    assert_all_arrive webhooks, fast
+    senders.each(&:join)
+
+    report "Beside them", fast.waits(webhooks)
+    assert_operator fast.waits(webhooks).max, :<=, 5
+  end
+
+  test "beside a channel and a mail server that never answer and a slow place, messages arrive in 5 seconds" do
+    slow, fast = start_endpoint { sleep 9 }, start_endpoint
+    failing = Array.new(3) { keep(FakeEndpoint.new { [ 404, {}, [] ] }) }
+    start_postie_with FakeMailServer.new { sleep }
+    slow_url, fast_url, *failing_urls = [ slow, fast, *failing ].map { |endpoint| @postie.connect(endpoint.url) }
     channel = keep(FakeEndpoint.new { sleep 15 }) # longer than postie waits
     send_alerts_to channel.url
 
     failing_urls.each { |url| send_webhooks(url, pushes(1), per_second: 1) }
     assert_comes("The first alert", within: 60) { channel.requests.size.positive? }
-    senders = slow_urls.map { |url| Thread.new { send_webhooks(url, pushes(12), per_second: 12) } }
+    sender = Thread.new { send_webhooks(slow_url, pushes(12), per_second: 12) }
     webhooks = send_webhooks(fast_url, pushes(20), per_second: 1)
     assert_all_arrive webhooks, fast
-    senders.each(&:join)
+    sender.join
 
     report "Beside them", fast.waits(webhooks)
     assert_operator fast.waits(webhooks).max, :<=, 5
