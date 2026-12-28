@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_151303) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_154425) do
   create_table "alerts", force: :cascade do |t|
     t.integer "membership_id"
     t.string "title", null: false
@@ -217,6 +217,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_151303) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.json "topics", default: [], null: false
+    t.datetime "alerted_at"
     t.index ["connection_id", "path"], name: "index_lost_fields_on_connection_id_and_path", unique: true
   end
 

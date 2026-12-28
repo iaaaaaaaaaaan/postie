@@ -23,8 +23,9 @@ class Connection < ApplicationRecord
   validate :still_works, on: :update
 
   # Another source has other events, and another message can do without a field.
-  after_update -> { lost_fields.destroy_all }, if: :saved_change_to_source_id?
-  after_update -> { lost_fields.where.not(path: Transform.fields_in(transform)).destroy_all }, if: :saved_change_to_transform?
+  after_update -> { LostField.finish(lost_fields) }, if: :saved_change_to_source_id?
+  after_update -> { LostField.finish(lost_fields.where.not(path: Transform.fields_in(transform))) },
+    if: :saved_change_to_transform?
 
   # What waited for the destination before goes to this one, and so does what failed there, once a person sends it again.
   after_update_commit :change_lines, if: :saved_change_to_destination_id?

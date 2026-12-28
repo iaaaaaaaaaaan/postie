@@ -14,10 +14,39 @@ class LostField < ApplicationRecord
   delegate :project, to: :connection, allow_nil: true
 
   after_commit -> { OpenPages.refresh { project } }
+  after_create_commit -> { AlertJob.perform_later }
 
   scope :open, -> { where(closed_at: nil) }
 
   class << self
+    # Tells people of each that is new, together with the others of its connection.
+    def alert
+      transaction do
+        open.where(alerted_at: nil, connection: Connection.staying).group_by(&:connection).each_value do |fields|
+          known = fields.first.project.alert(**News.new(fields).when_new)
+          fields.each { |field| field.update!(alerted_at: Time.current) } if known
+        end
+      end
+    end
+
+    # Takes these away. Whoever heard of them hears that events have them `back`, or that nobody needs them.
+    def finish(fields, back: false)
+      fields.to_a.group_by(&:connection).each_value do |ended|
+        ended.each(&:destroy!)
+        tell_end ended, back:
+      end
+    end
+
+    # A person knows that they are gone.
+    def close(fields)
+      fields.to_a.group_by(&:connection).each_value do |known|
+        transaction do
+          tell_end known
+          known.each { |field| field.update!(closed_at: Time.current, alerted_at: nil) }
+        end
+      end
+    end
+
     # The message is out by then, so a failure here is only one for the log.
     def learn_from(delivery)
       connection, found = delivery.connection, delivery.fields_found
@@ -47,6 +76,15 @@ class LostField < ApplicationRecord
     end
 
     private
+      def tell_end(fields, back: false)
+        heard_of = fields.select(&:alerted_at?)
+
+        if heard_of.any?
+          news = News.new(heard_of)
+          heard_of.first.project.alert(**(back ? news.when_back : news.when_not_needed))
+        end
+      end
+
       # The deliveries of a connection for the newest events of a kind.
       def newest_deliveries(connection, topic)
         connection.deliveries.where(event: Event.where(source_id: connection.source_id, topic:).newest_first.limit(NEWEST))
@@ -77,7 +115,9 @@ class LostField < ApplicationRecord
       # The lock is for another delivery at the same moment, and for a person who saves another message.
       def update_for(connection, topic, back:, gone:)
         connection.with_lock do
-          connection.lost_fields.where(path: back).each { it.topics == [ topic ] ? it.destroy! : it.update!(topics: it.topics - [ topic ]) }
+          whole, partly = connection.lost_fields.where(path: back).partition { |field| field.topics == [ topic ] }
+          partly.each { |field| field.update!(topics: field.topics - [ topic ]) }
+          finish whole, back: true
 
           gone.slice(*Transform.fields_in(connection.transform)).each do |path, since|
             field = connection.lost_fields.find_or_initialize_by(path:)
@@ -85,9 +125,5 @@ class LostField < ApplicationRecord
           end
         end
       end
-  end
-
-  def close
-    update!(closed_at: Time.current)
   end
 end

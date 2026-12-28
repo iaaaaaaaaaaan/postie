@@ -146,7 +146,7 @@ Deactivating a person in authentik takes effect at once. A change of the group w
 
 ## Watch
 
-When messages stop arriving, postie says so once, and once more when it is over: in the channel that you choose under **Destinations**, or else by mail to the admins of the project.
+When messages stop arriving, or a field that a message uses goes missing, postie says so once, and once more when it is over: in the channel that you choose under **Destinations**, or else by mail to the admins of the project.
 
 `<BASE_URL>/ready` answers 200 while postie stores webhooks and sends messages, and 503 with the reason when it does not. Let a monitor on another server ask it, because a postie that is down cannot tell anybody.
 

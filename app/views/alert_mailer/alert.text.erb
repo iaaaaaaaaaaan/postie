@@ -1,4 +1,4 @@
-<%= safe_join @alert.sentences, "\n\n" %>
+<%= safe_join @alert.sentences.map { |sentence| sentence_as_text(sentence) }, "\n\n" %>
 <% if @alert.url %>
 
 <%= @alert.link_text %>: <%= @alert.url %>

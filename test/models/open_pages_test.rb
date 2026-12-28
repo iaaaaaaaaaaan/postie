@@ -58,7 +58,7 @@ class OpenPagesTest < ActionCable::TestCase
     connection = connect(sources(:github))
 
     assert_broadcasts(@pages, 1) { lose(connection, "body.number") }
-    assert_broadcasts(@pages, 1) { connection.lost_fields.sole.close }
+    assert_broadcasts(@pages, 1) { LostField.close connection.lost_fields }
   end
 
   test "a connection that a person makes, pauses, resumes, changes or deletes is a signal to the wire" do

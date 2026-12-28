@@ -178,7 +178,7 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item p", /each for up to 30 days\. A field is missing from the events of github\./
 
     @connection.resume
-    @connection.lost_fields.each(&:close)
+    LostField.close @connection.lost_fields
     get connections_path
     assert_select ".list-item .badge, .list-item p", false
   end

@@ -1,5 +1,8 @@
 # News for one reader, a channel or an admin of a project: something fails, or it is over. The row stays until the alert
 # went out, so when postie stops in between, the alert goes out again.
+#
+# A sentence is a text, or a list of texts, times and names of fields: [ "Since ", { "time" => "2026-12-19T13:05:00Z" },
+# ", events have come without ", { "code" => "amount" }, "." ]
 class Alert < ApplicationRecord
   # Longer than a mail server takes, which has a minute for each of its answers.
   CLAIMED_FOR = 10.minutes
