@@ -107,7 +107,7 @@ module ConnectionsHelper
     def turn_in_words(delivery)
       return if delivery_status(delivery) == :on_its_way
 
-      ahead = delivery.ahead
+      ahead = delivery.deliveries_before_this_one.count
 
       if on_its_way?(delivery) && !delivery.target.line?
         "It is on its way."

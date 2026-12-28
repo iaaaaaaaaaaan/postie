@@ -7,18 +7,29 @@ class Destination::Slack < Destination
     guide: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks",
     message: "must start with https://hooks.slack.com/"
 
-  COPY_AGAIN = "Open your app at api.slack.com/apps. Under Incoming Webhooks, copy the URL again or add a new webhook. Then edit this destination and paste the URL."
+  COPY_AGAIN = "Open your app at api.slack.com/apps. " \
+    "Under Incoming Webhooks, copy the URL again or add a new webhook. Then edit this destination and paste the URL."
   OTHER_CHANNEL = "add a webhook for another channel at api.slack.com/apps and paste its URL into this destination."
+  NOTHING_THERE = "Nothing is at this URL. Someone removed the webhook, or a part of the URL is wrong. #{COPY_AGAIN}"
+  NO_CHANNEL = "The channel of this webhook does not exist any more. #{OTHER_CHANNEL.upcase_first}"
 
-  # Slack answers with one word. These are about the webhook, its channel or its workspace, and here is what a person does then:
-  # https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks#handling_errors
+  # Slack answers with one word. These are about the webhook, its channel or its workspace, and here is what a person
+  # does then: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks#handling_errors
   REPAIRS = {
-    **%w[ no_service no_service_id no_active_hooks no_team ].index_with("Nothing is at this URL. Someone removed the webhook, or a part of the URL is wrong. #{COPY_AGAIN}"),
+    "no_service" => NOTHING_THERE,
+    "no_service_id" => NOTHING_THERE,
+    "no_active_hooks" => NOTHING_THERE,
+    "no_team" => NOTHING_THERE,
     "invalid_token" => "The last part of this URL is wrong or does not work any more. #{COPY_AGAIN}",
-    "channel_is_archived" => "The channel of this webhook is archived. Unarchive the channel in Slack, or #{OTHER_CHANNEL}",
-    **%w[ channel_not_found user_not_found ].index_with("The channel of this webhook does not exist any more. #{OTHER_CHANNEL.upcase_first}"),
-    "posting_to_general_channel_denied" => "The person who made this webhook is not allowed to post in this channel. Ask an admin of your Slack workspace, or #{OTHER_CHANNEL}",
-    "action_prohibited" => "An admin of your Slack workspace does not allow this webhook to post. Ask the admin to allow it.",
+    "channel_is_archived" =>
+      "The channel of this webhook is archived. Unarchive the channel in Slack, or #{OTHER_CHANNEL}",
+    "channel_not_found" => NO_CHANNEL,
+    "user_not_found" => NO_CHANNEL,
+    "posting_to_general_channel_denied" =>
+      "The person who made this webhook is not allowed to post in this channel. " \
+        "Ask an admin of your Slack workspace, or #{OTHER_CHANNEL}",
+    "action_prohibited" =>
+      "An admin of your Slack workspace does not allow this webhook to post. Ask the admin to allow it.",
     "team_disabled" => "This Slack workspace is not active any more. Use a webhook from another workspace."
   }
 
@@ -31,20 +42,30 @@ class Destination::Slack < Destination
     id: "Slack ID",
     format: /\A[UWS][A-Z0-9]{8,}\z/,
     rule: "It starts with U, W or S, like U04MINAPRK.",
-    where: "In Slack, open their profile and select More, then Copy member ID. For a group, open Slack in a browser: the address of the group ends with its ID."
+    where: "In Slack, open their profile and select More, then Copy member ID. " \
+      "For a group, open Slack in a browser: the address of the group ends with its ID."
   )
 
-  def self.title = "Slack"
-  def self.who = "Slack"
+  def self.title
+    "Slack"
+  end
+
+  def self.who
+    "Slack"
+  end
 
   def self.mentions
     MENTIONS
   end
 
   # "1 per second" for an incoming webhook: https://docs.slack.dev/apis/web-api/rate-limits
-  def rate = 1
+  def rate
+    1
+  end
 
-  def says_repair?(answer) = repair(answer.response_code, answer.response_body).present?
+  def says_repair?(answer)
+    repair(answer.response_code, answer.response_body).present?
+  end
 
   private
     def accepts?(response)

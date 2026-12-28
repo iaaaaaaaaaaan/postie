@@ -1,13 +1,25 @@
 # Any URL that takes a request. Each request is signed, so the endpoint can tell postie's from anyone else's.
 class Destination::Http < Destination
-  SIGN_INS = { "none" => "No sign-in", "bearer" => "Bearer token", "basic" => "User and password", "header" => "A header of its own" }
+  SIGN_INS = {
+    "none" => "No sign-in",
+    "bearer" => "Bearer token",
+    "basic" => "User and password",
+    "header" => "A header of its own"
+  }
   HEADER_NAME = /\A[a-z0-9-]{1,64}\z/i
-  OWN_HEADERS = /\A(webhook-(id|timestamp|signature)|x-postie-.*|host|connection|content-length|content-type|transfer-encoding|user-agent)\z/i
+  OWN_HEADERS = Regexp.union(
+    /\Awebhook-(id|timestamp|signature)\z/i,
+    /\Ax-postie-/i,
+    /\A(host|connection|content-length|content-type|transfer-encoding|user-agent)\z/i
+  )
   SHORTEST_KEY = 16 # characters. A shorter user is a name, such as "postie", which is in too many other texts.
-  ONE_LINE = { format: { without: /[\r\n\0]/, message: "must be one line" }, length: { maximum: 4096 } }
+  LIMIT = { length: { maximum: 4096 } }
+  ONE_LINE = { format: { without: /[\r\n\0]/, message: "must be one line" }, **LIMIT }
+  ONE_LINE_WITHOUT_COLON = { format: { without: /[:\r\n\0]/, message: "must be one line without a colon" }, **LIMIT }
 
   setup :url, as: :url, label: "Endpoint URL", placeholder: "https://api.example.com/webhooks",
-    hint: "postie sends each event here as a signed POST. Use http:// only inside your own network, where nobody can read the event on its way."
+    hint: "postie sends each event here as a signed POST. Use http:// only inside your own network, where nobody can " \
+      "read the event on its way."
   setup :sign_in, as: :select, label: "Sign in", choices: SIGN_INS
   setup :token, as: :password, label: "Token", secret: true, only: { sign_in: "bearer" }
   setup :user, as: :password, label: "User", secret: true, only: { sign_in: "basic" },
@@ -22,7 +34,7 @@ class Destination::Http < Destination
   validates :url, web_url: true
   validates :sign_in, inclusion: { in: SIGN_INS.keys }
   validates :token, presence: true, **ONE_LINE, if: -> { sign_in == "bearer" }
-  validates :user, presence: true, format: { without: /[:\r\n\0]/, message: "must be one line without a colon" }, length: { maximum: 4096 }, if: -> { sign_in == "basic" }
+  validates :user, presence: true, **ONE_LINE_WITHOUT_COLON, if: -> { sign_in == "basic" }
   validates :password, presence: true, **ONE_LINE, if: -> { sign_in == "basic" }
   with_options if: -> { sign_in == "header" } do
     validates :header_name, format: { with: HEADER_NAME, message: "must be letters, digits and dashes" }
@@ -30,13 +42,24 @@ class Destination::Http < Destination
     validates :header_value, presence: true, **ONE_LINE
   end
 
-  validates :most_per_second, allow_blank: true, format: { with: /\A([1-9]\d{0,2}|1000)\z/, message: "must be a whole number from 1 to 1000, or empty for no limit" }
+  validates :most_per_second, allow_blank: true, format: {
+    with: /\A([1-9]\d{0,2}|1000)\z/,
+    message: "must be a whole number from 1 to 1000, or empty for no limit"
+  }
 
   before_create { self.signing_secret = StandardWebhooks.new_secret }
 
-  def self.title = "HTTP endpoint"
-  def self.who = "the endpoint"
-  def self.taken = "accepted"
+  def self.title
+    "HTTP endpoint"
+  end
+
+  def self.who
+    "the endpoint"
+  end
+
+  def self.taken
+    "accepted"
+  end
 
   def self.field
     "body"
@@ -46,9 +69,17 @@ class Destination::Http < Destination
     true
   end
 
-  def signed? = true
-  def rate = most_per_second.presence&.to_i
-  def sign_in = super || "none"
+  def signed?
+    true
+  end
+
+  def rate
+    most_per_second.presence&.to_i
+  end
+
+  def sign_in
+    super || "none"
+  end
 
   def replace_signing_secret
     update!(signing_secret: StandardWebhooks.new_secret)
@@ -71,10 +102,14 @@ class Destination::Http < Destination
 
     def sign_in_headers
       case sign_in
-      when "bearer" then { "authorization" => "Bearer #{token}" }
-      when "basic" then { "authorization" => "Basic #{basic}" }
-      when "header" then { header_name.downcase => header_value }
-      else {}
+      when "bearer"
+        { "authorization" => "Bearer #{token}" }
+      when "basic"
+        { "authorization" => "Basic #{basic}" }
+      when "header"
+        { header_name.downcase => header_value }
+      else
+        {}
       end
     end
 
@@ -82,7 +117,9 @@ class Destination::Http < Destination
       [ "#{user}:#{password}" ].pack("m0")
     end
 
-    def credential?(name) = sign_in_headers.key?(name)
+    def credential?(name)
+      sign_in_headers.key?(name)
+    end
 
     def secrets
       [
