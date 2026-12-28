@@ -1,7 +1,6 @@
 <%# locals: (id:) -%>
 <%# Whom the message can call: with a word that the destination has, or anybody by their ID there. An open menu stays as it
-    is, so each kind of destination has a menu of its own. It takes the focus from the text, and with it the keyboard of a
-    phone, which would cover it. %>
+    is, so each kind of destination has a menu of its own. %>
 <% mentions = draft.flow.destination.mentions %>
 <% menu = "mention-#{draft.kind}-#{id}" %>
 <%= tag.button "@",
@@ -14,8 +13,6 @@
 <%= ui_popover "Insert a mention",
       id: menu,
       class: "editor-popover",
-      tabindex: -1,
-      autofocus: true,
       data: { pill_text_target: "menu", action: "toggle->pill-text#comeBack" } do %>
   <div class="menu-head"><strong>Insert a mention</strong></div>
   <% mentions.calls.each do |call, hint| %>

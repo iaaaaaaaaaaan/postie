@@ -18,6 +18,12 @@ export default class extends Controller {
     else this.open({ currentTarget: opener, params: { url } })
   }
 
+  // An open menu has the focus, or its search has it. If a text kept it, the keyboard of a phone would cover the menu. None
+  // comes with an autofocus from postie, because Turbo would give it the focus after an answer, although it is closed.
+  takeFocus({ target: menu }) {
+    menu.autofocus = !menu.querySelector("[autofocus]")
+  }
+
   // For a menu that says what is so already, such as which cases there are.
   tellAgain() {
     const isOpen = this.popoverTarget.matches(":popover-open")

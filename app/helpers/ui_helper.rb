@@ -148,7 +148,7 @@ module UiHelper
 
   # The box of a menu that lies over the page. ui/menu is one that hangs from its button.
   def ui_popover(name, **attrs, &)
-    tag.div popover: "auto", role: "dialog", aria: { label: name }, **attrs, class: token_list("surface", "menu-panel", "menu-sm", attrs[:class]), &
+    tag.div popover: "auto", role: "dialog", tabindex: -1, aria: { label: name }, **attrs, class: token_list("surface", "menu-panel", "menu-sm", attrs[:class]), &
   end
 
   # A button, a link, or a form with a button, by what a press does.

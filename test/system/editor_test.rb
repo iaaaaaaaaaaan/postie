@@ -239,6 +239,23 @@ class EditorTest < ApplicationSystemTestCase
     assert_empty find("#test-result", visible: :all).text(:all)
   end
 
+  test "after a person deletes a rule with the keyboard, they are at the button for another one of the same case" do
+    cases = %w[ push issues ].map.with_index(1) do |kind, number|
+      { "id" => "c#{number}", "label" => kind, "match" => "all", "rules" => [ rule("event.kind", "is", kind) ],
+        "steps" => [ send_step("s#{number}", words(kind)) ] }
+    end
+    route = { "id" => "r1", "type" => "route", "cases" => cases, "otherwise" => [ send_step("s3", words("Hello")) ] }
+    @connection.update!(transform: { "steps" => [ route ] })
+    sign_in_as users(:one)
+    visit edit_connection_path(@connection)
+
+    within ".flow-case", text: "Else if" do
+      find("[aria-label='Delete this rule']").send_keys :enter
+      assert_text "No rules yet"
+      assert_selector ":focus", text: "+ Rule"
+    end
+  end
+
   test "a phone shows one pane at a time, and the result of a test wherever the person is" do
     slack = start_slack
     destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
