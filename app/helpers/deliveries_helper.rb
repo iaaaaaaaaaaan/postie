@@ -13,6 +13,14 @@ module DeliveriesHelper
     end.to_a
   end
 
+  def kept_tries_in_words(deliveries)
+    if deliveries.any? { |delivery| delivery.attempts.size > Attempt::KEPT }
+      "postie keeps the last #{Attempt::KEPT} tries of each delivery, and the last one that got no answer."
+    else
+      "postie keeps the last #{Attempt::KEPT} tries of each delivery."
+    end
+  end
+
   def sent_again_with?(delivery, attempt)
     told_by_its_tries?(delivery) && attempt == delivery.first_try_again
   end

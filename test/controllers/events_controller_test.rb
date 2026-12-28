@@ -350,6 +350,15 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-item > .list-body", "one@example.com sent it again at 13:03 UTC."
   end
 
+  test "a try without an answer that is older than the last 12 is there, and the page says why" do
+    event = create_event
+    create_delivery event, :failed, [ no_answer, *[ { response_code: 503, response_body: "busy" } ] * 12 ]
+    get event_path(event)
+
+    assert_equal "Slack did not answer in time. 212 ms", tries.first
+    assert_select ".panel-footer", "postie keeps the last 12 tries of each delivery, and the last one that got no answer."
+  end
+
   test "what went out before its connection moved says where it went, and that it would go to the new place" do
     ops, eng = connect(@source, "#ops"), connect(@source, "#eng")
     event = receive_event(@source, { ops => :failed, eng => :delivered })

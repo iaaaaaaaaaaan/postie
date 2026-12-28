@@ -119,6 +119,11 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
 
     get new_resend_path(event_ids: [ lost, receive_event(@github, { @deploys => :failed }) ])
     assert_select ".warning", "Some messages may have arrived in tries that got no answer. If they are sent again, Slack may show them twice."
+
+    lost.deliveries.sole.update!(status: :delivered)
+    get new_resend_path(event_ids: [ lost ])
+    assert_select ".list-item p", "It goes a second time, so #deploys gets it twice."
+    assert_select ".warning", { text: /may have arrived/, count: 0 }, "it is there"
   end
 
   test "what a paused connection gets waits there, and the page says until when" do

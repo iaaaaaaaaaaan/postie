@@ -197,6 +197,21 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
+  test "a delivery keeps its last try without an answer besides, since its message can have arrived in that one" do
+    site = start_endpoint { [ 429, { "retry-after" => "2" }, [] ] }
+    connection = Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
+    perform_enqueued_jobs(at: Time.current) { sources(:github).events.create!(headers: {}, body: "{}") }
+    delivery = connection.deliveries.sole
+
+    run_jobs_for 2.seconds
+    delivery.attempts.update_all(answer_lost: true)
+    run_jobs_for 26.seconds
+
+    seconds = delivery.attempts.reload.map { |attempt| (attempt.sent_at - delivery.created_at).round }
+    assert_equal [ 2, *6.step(28, 2) ], seconds
+    assert_equal connection.destination, delivery.answer_lost_at
+  end
+
   test "an attempt keeps 2 KB of its request line and of each header" do
     slack = start_slack
     attempt = deliver_to("#{slack.url}/services/deploys", transform: sending("Hello")).attempts.sole

@@ -3,7 +3,7 @@
 <% decidable = event.deliveries_to_decide.to_set %>
 <% first_failure = event.first_failure_to_end %>
 <% if deliveries.any? { |delivery| delivery.attempts.any? }
-     footer = "postie keeps the last #{Attempt::KEPT} tries of each delivery."
+     footer = kept_tries_in_words(deliveries)
    end %>
 <%= render "ui/panel", title: "Deliveries", footer: do %>
   <div class="stack">

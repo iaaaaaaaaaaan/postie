@@ -216,10 +216,18 @@ class Delivery < ApplicationRecord
       transaction(requires_new: true) do
         self.destination = target
         attempts.create!(sent_at:, duration:, **outcome.exchange.to_h)
-        attempts.reorder(id: :desc).offset(Attempt::KEPT).delete_all
+        delete_old_attempts
       end
     rescue => error
       logger.error "The attempt of delivery #{id} was not kept: #{error.class}"
+    end
+
+    # The last one without an answer stays, because the message can have arrived in it.
+    def delete_old_attempts
+      newest = attempts.reorder(id: :desc).limit(Attempt::KEPT).ids
+      last_lost = attempts.where(answer_lost: true).maximum(:id)
+
+      attempts.where.not(id: [ *newest, last_lost ]).delete_all
     end
 
     # A minute first, then as long as it waited so far, up to 30 minutes.
