@@ -72,7 +72,7 @@ class Delivery < ApplicationRecord
   end
 
   # Why it waits while it is pending: its connection is :paused, its destination is :throttled or :down, or it waits for
-  # its next :retry, or for its :turn in the line of its destination. Nil when it is on its way.
+  # its next :retry, or for its :turn in the line of its destination. Nil when it is on its way, or waits for a place.
   def wait
     return unless pending?
 

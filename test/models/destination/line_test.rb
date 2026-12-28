@@ -148,7 +148,7 @@ class Destination::LineTest < ActiveSupport::TestCase
   end
 
   test "an event that makes no request does not cost a try" do
-    @connection.update!(transform: Transform.starter("http").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "is not", "right" => "1" } ]) })
+    leave_out 1
     receive 1..4
     @destination.update_columns(health: "down", next_turn_at: Time.current)
     run_jobs_for 1.second
@@ -198,9 +198,36 @@ class Destination::LineTest < ActiveSupport::TestCase
 
     @destination.hear(Delivery.last, Destination::Delivered.new(exchange: nil), Time.current)
     @destination.hear(Delivery.last, Destination::Retry.new(exchange: nil, wait: 5.seconds), Time.current)
+    @destination.hear(Delivery.last, Destination::Retry.new(exchange: nil), Time.current)
 
     assert @destination.reload.throttled?
-    assert_equal @start + 30.seconds, @destination.next_turn_at
+    assert_equal [ 0, @start + 30.seconds ], @destination.values_at(:failures, :next_turn_at)
+  end
+
+  test "an event that the flow leaves out does not cut a wait short that began meanwhile" do
+    leave_out 1
+    receive 1..2
+    left_out, other = Delivery.order(:id).to_a
+    ask_to_wait = ->(*, loaded) do
+      wait = Destination::Retry.new(exchange: nil, wait: 30.seconds)
+      @destination.hear(other, wait, Time.current) if loaded[:class_name] == "Event"
+    end
+    ActiveSupport::Notifications.subscribed(ask_to_wait, "instantiation.active_record") { @destination.take_turn }
+
+    assert left_out.reload.skipped?
+    assert_equal [ "throttled", @start + 30.seconds ], @destination.reload.values_at(:health, :next_turn_at)
+  end
+
+  test "a change of its setup ends a wait" do
+    @answers = { 1 => [ 429, { "retry-after" => "3600" } ] }
+    receive 1..2
+    run_due_jobs
+    assert @destination.reload.throttled?
+
+    @answers.clear
+    @destination.update!(url: "#{@endpoint.url}/another")
+    run_jobs_for 1.second
+    assert_equal [ 2 ], Delivery.delivered.map { number_of(it) }
   end
 
   test "a 429 with a wait from an endpoint that was down ends the hold" do
@@ -379,6 +406,12 @@ class Destination::LineTest < ActiveSupport::TestCase
   end
 
   private
+    def leave_out(number)
+      rule = { "value" => { "path" => "body.n", "fns" => [] }, "op" => "is not", "right" => number.to_s }
+      filter = { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ rule ] }
+      @connection.update!(transform: { "steps" => [ filter, *Transform.starter("http")["steps"] ] })
+    end
+
     def receive(numbers)
       numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
     end

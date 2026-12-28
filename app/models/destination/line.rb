@@ -139,10 +139,10 @@ module Destination::Line
       nil
     end
 
-    # When nothing went out, the next delivery goes at once.
+    # When nothing went out, the next delivery goes at once, unless the answer to another one asks to wait.
     def carry_out(turn)
       sent = turn.deliver
-      change { update_columns(next_turn_at: Time.current) if next_turn_at } unless sent
+      change { update_columns(next_turn_at: Time.current) if next_turn_at && !throttled? } unless sent
     end
 
     # A message that the destination stumbles over says nothing about the others. So when the oldest does not get

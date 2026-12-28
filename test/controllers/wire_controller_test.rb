@@ -591,7 +591,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     {
       -> { } => [ "eng Queued", "eng Retrying again in 5 min" ],
-      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng On its way", "eng Retrying trying now" ],
+      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
       -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
       -> { destination.update_columns(next_turn_at: 1.second.ago) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
       -> { destination.update_columns(next_turn_at: 1.second.from_now) && queued.deliveries.sole.claim } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
@@ -607,6 +607,19 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       assert_equal({ event_path(queued) => words.first, event_path(retrying) => words.last }, lines.to_h { |href, *, ends| [ href, ends.sole ] })
       assert_equal css_select(".line-end .badge").map { it.text.squish }, css_select(".line-bead svg").map { it["aria-label"] }
     end
+  end
+
+  test "a retry that waits for a place says so, on the wire and on the page of its event" do
+    billing = Destination::Http.create!(name: "billing", url: "http://127.0.0.1:9/a")
+    connection = Connection.create!(source: @github, destination: billing, transform: Transform.starter("http"))
+    events = Array.new(3) { receive_event(@github, { connection => :retrying }) }
+    travel 6.minutes
+
+    get root_path
+    assert_equal [ "billing Retrying waits its turn", *[ "billing Retrying trying now" ] * 2 ], lines.map { it.last.sole }
+
+    get event_path(events.last)
+    assert_select ".list-item p", /\A2 older deliveries go out before this one\./
   end
 
   test "a line of an event that waits while its connection moved says how it goes at the new place" do

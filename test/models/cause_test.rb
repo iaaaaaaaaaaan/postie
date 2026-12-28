@@ -214,13 +214,22 @@ class CauseTest < ActiveSupport::TestCase
     @connection.update!(transform: BROKEN)
     receive 1..3
 
-    from_third = { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "greater than", "right" => "2" } ] }
-    @connection.update!(transform: { "steps" => [ from_third, *Transform.starter("http")["steps"] ] })
+    leave_out_up_to 2
     check
 
     assert_equal [ 3 ], @got
     assert_equal({ [ "skipped", "Skipped at Only continue if: the event did not match its rules, so postie sent nothing." ] => 2, [ "delivered", nil ] => 1 }, Delivery.group(:status, :skip_reason).count)
     assert Cause.sole.settled_at?
+  end
+
+  test "a check goes past a message that another job has" do
+    @connection.update!(transform: BROKEN)
+    receive 1..3
+    leave_out_up_to 1
+    Delivery.order(:id).second.claim
+    check
+
+    assert_equal [ 3 ], @got
   end
 
   test "a transform that is still broken sends nothing, and the check has its error" do
@@ -428,6 +437,12 @@ class CauseTest < ActiveSupport::TestCase
       @answer = answer
       receive numbers
       @got.clear
+    end
+
+    def leave_out_up_to(number)
+      rule = { "value" => { "path" => "body.n", "fns" => [] }, "op" => "greater than", "right" => number.to_s }
+      filter = { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ rule ] }
+      @connection.update!(transform: { "steps" => [ filter, *Transform.starter("http")["steps"] ] })
     end
 
     def cause = Cause.unsettled.order(:id).first

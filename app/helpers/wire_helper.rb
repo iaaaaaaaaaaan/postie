@@ -231,8 +231,9 @@ module WireHelper
     case delivery.wait
     when :down then safe_join [ "down since ", clock(destination.failing_since) ]
     when :throttled then safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
-    when :turn then "waits its turn, #{pace(destination)}"
-    else next_try(delivery) if delivery.last_attempt
+    when :retry then next_try(delivery) if delivery.last_attempt
+    when :turn then waits_its_turn(destination)
+    else waits_its_turn(destination) if delivery.state == :retrying
     end
   end
 
@@ -292,6 +293,10 @@ module WireHelper
   end
 
   private
+    def waits_its_turn(destination)
+      [ "waits its turn", (pace(destination) if destination.line?) ].compact.join(", ")
+    end
+
     def nothing_found(wire)
       without_search = root_path(wire.with(find: nil))
 
