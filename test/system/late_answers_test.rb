@@ -7,9 +7,6 @@ class LateAnswersTest < ApplicationSystemTestCase
   include FlowPartsTestHelper
   include LivePageTestHelper
 
-  REFRESH = '<turbo-stream action="refresh" method="morph" scroll="preserve"></turbo-stream>'
-  ANSWER = '<turbo-stream action="update" target="answer"><template></template></turbo-stream>'
-
   teardown { line_with bytes_per_second: -1 }
 
   test "a person who goes on while the answer to a form still comes in is not taken back" do
@@ -47,29 +44,6 @@ class LateAnswersTest < ApplicationSystemTestCase
     assert_text "Paused"
   end
 
-  test "what comes from postie leaves the focus where a person has just put it" do
-    visit new_session_path
-
-    [ REFRESH, ANSWER ].each do |stream|
-      find_field("Email address").click
-      in_the_frame_of stream, "field.blur()"
-      assert_no_selector "input:focus"
-    end
-  end
-
-  test "a field that an answer moves gets the focus back" do
-    visit new_session_path
-    find_field("Email address").click
-
-    in_the_frame_of ANSWER, <<~JS
-      const inSilence = (event) => event.stopImmediatePropagation() // as in Safari
-      addEventListener("focusout", inSilence, { capture: true, once: true })
-      field.parentElement.append(field)
-    JS
-
-    assert_field "Email address", focused: true
-  end
-
   private
     def visit_source_and_begin_to_save
       visit source_path(sources(:github))
@@ -92,16 +66,6 @@ class LateAnswersTest < ApplicationSystemTestCase
       line_with bytes_per_second: 20_000
       click_on button
       assert_title "Answered"
-    end
-
-    def in_the_frame_of(stream, act)
-      evaluate_async_script <<~JS, stream
-        const [ stream, done ] = arguments
-        const { activeElement: field } = document
-        Turbo.renderStreamMessage(stream)
-        #{act}
-        requestAnimationFrame(() => setTimeout(done))
-      JS
     end
 
     def assert_stays_on(path)

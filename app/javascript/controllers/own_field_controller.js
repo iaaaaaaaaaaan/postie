@@ -18,7 +18,8 @@ export default class extends Controller {
     this.mark(this.field)
   }
 
-  release({ relatedTarget }) {
+  release({ target, relatedTarget }) {
+    keepFocusFrom(target)
     if (!relatedTarget?.closest("[popover]")) this.letGo()
   }
 
@@ -54,4 +55,10 @@ export default class extends Controller {
     if (mutationType === "remove") event.preventDefault()
     else event.stopPropagation() // refresh.js lets nothing open.
   }
+}
+
+// With the next frame, Turbo gives the focus back to what had it when it began to draw, although the person has gone on.
+function keepFocusFrom(element) {
+  element.focus = () => {}
+  requestAnimationFrame(() => delete element.focus)
 }

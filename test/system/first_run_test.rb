@@ -199,8 +199,8 @@ class FirstRunSystemTest < ApplicationSystemTestCase
     assert_selector "#paste_text_error"
 
     newest = Source.create!(name: "Shop orders")
-    refresh_page
-    assert_selector ".code-block", text: hook_url(newest.token, host: page.server.host, port: page.server.port)
+    url = hook_url(newest.token, host: page.server.host, port: page.server.port)
+    assert_selector ".code-block", text: url, wait: CATCH_UP
     assert_no_selector "#paste_text_error"
 
     find("h1", text: "Send a webhook here").click

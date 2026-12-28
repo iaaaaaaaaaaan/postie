@@ -16,7 +16,6 @@ let answeredForm = null
 addEventListener("turbo:before-stream-render", (event) => {
   const refreshes = event.target.getAttribute("action") === "refresh"
 
-  keepFocusFrom(document.activeElement)
   if (refreshes && isResting()) event.preventDefault()
 })
 
@@ -106,18 +105,6 @@ function isResting() {
   const isReading = document.querySelector(".wire > .lines")?.getBoundingClientRect().top < 0
 
   return document.hidden || (isReading && !CSS.supports("overflow-anchor", "auto"))
-}
-
-// With the next frame, Turbo gives the focus back to what had it when a stream came, although the person has gone on.
-// In Safari, what an answer moves loses the focus too, but without this event, and gets it back.
-function keepFocusFrom(element) {
-  const refuse = () => element.focus = () => {}
-
-  element.addEventListener("focusout", refuse)
-  requestAnimationFrame(() => setTimeout(() => {
-    element.removeEventListener("focusout", refuse)
-    delete element.focus
-  }))
 }
 
 function cancelAnsweredForm() {
