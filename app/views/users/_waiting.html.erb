@@ -9,7 +9,7 @@
         <% add = ui_button("Add", href: users_path, method: :post, params: { user: user.slice(:email_address) },
              aria: { label: "Add #{user.name}" }) %>
         <%= render "ui/list_item", title: user_title(user), subtitle: waiting_since(user),
-              actions: safe_join([ add, (owner_menu(user) unless many_projects?) ].compact) %>
+              actions: safe_join([ add, (access_menu(user) unless many_projects?) ].compact) %>
       <% end %>
     </ul>
   </div>

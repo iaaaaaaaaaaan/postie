@@ -2,7 +2,8 @@
 class AlertJob < ApplicationJob
   queue_as :default
 
-  # So a mail server that does not answer takes one thread from the messages, for which config/queue.yml has one more.
+  # So a channel or a mail server that does not answer takes one thread from the messages, for which config/queue.yml
+  # has one more.
   limits_concurrency to: 1, key: "all"
   discard_on ActiveRecord::RecordNotFound
 

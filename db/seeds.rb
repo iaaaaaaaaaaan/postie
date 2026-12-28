@@ -17,8 +17,8 @@ rescue ActiveRecord::Encryption::Errors::Decryption
   abort "postie cannot read the secrets in its database. The ACTIVE_RECORD_ENCRYPTION_* keys are not those of this database."
 end
 
-# The owner is an account, not a person, that a group mailbox can hold. It comes when none exists, also after SCIM made
-# users. The address of a user is taken, so a person never becomes the owner.
+# The first owner comes when none exists, also after SCIM made users. The address of a user is taken, so it makes nobody
+# else the owner.
 unless User.exists?(owner: true)
   missing = %w[ POSTIE_OWNER_EMAIL POSTIE_OWNER_PASSWORD ].select { |name| ENV[name].blank? }
   abort "postie does not start without an owner. Set #{missing.to_sentence}." if missing.any?

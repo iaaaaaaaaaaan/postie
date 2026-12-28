@@ -36,7 +36,7 @@ class DestinationsTest < ApplicationSystemTestCase
       visit destinations_path
       assert_design "destinations #{label}, with a long name"
 
-      find(".list").click_on LONG_NAME
+      first(".list").click_on LONG_NAME
       assert_selector "h1", text: LONG_NAME
       assert_design "edit destination #{label}"
 

@@ -15,6 +15,7 @@ class Change < ApplicationRecord
   SWITCHES = {
     "project_id" => [ "added the user", "removed the user" ],
     "admin" => [ "gave admin rights to", "took admin rights from" ],
+    "owner" => [ "gave the ownership of postie to" ],
     "paused_at" => %w[ paused resumed ],
     "deactivated_at" => %w[ deactivated reactivated ],
     "active_at_provider" => %w[ activated deactivated ],
@@ -36,6 +37,7 @@ class Change < ApplicationRecord
     "oidc_subject" => "linked SSO to",
     "password_digest" => "changed the password of",
     "email_address" => "changed the email address of",
+    "alert_destination_id" => "changed the alerts of",
     "name" => "renamed"
   }
 
