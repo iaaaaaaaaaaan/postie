@@ -26,7 +26,8 @@ class EditorTest < ApplicationSystemTestCase
     open_connection
 
     message_field.click
-    send_keys " from ", "/", "login", :enter
+    send_keys " from "
+    pick "login"
     assert_preview "Hello from ana"
     send_keys "on", :enter, :enter, "main"
     assert_preview "Hello from ana on\n\nmain"
@@ -205,7 +206,8 @@ class EditorTest < ApplicationSystemTestCase
     open_connection
     message_field.click
 
-    send_keys " by ", "/", "login", :enter
+    send_keys " by "
+    pick "login"
     assert_preview "Hello by ana"
     press "undo"
     press "undo"
@@ -570,18 +572,20 @@ class EditorTest < ApplicationSystemTestCase
     open_connection
 
     message_field.click
-    send_keys :enter, "/", "commits", :enter
+    send_keys :enter
+    pick "commits"
     find(".flow-text .flow-pill", text: "2 items").click
     click_on "For each item, one line"
     find("[aria-label='Text for each of commits']").click
-    send_keys "- ", "/", "id", :enter
+    send_keys "- "
+    pick "id"
     find(".flow-each .flow-pill").click
     click_on "First 7 characters"
     find("[aria-label=Characters]").set "4"
     assert_selector ".menu-head .flow-result", exact_text: "0f6b"
     send_keys :escape
     find("[aria-label='Text for each of commits']").click
-    send_keys "/", "message", :enter
+    pick "message"
 
     assert_preview "Hello\n- 0f6b Round prices\n- 84b0 Add tax"
     fill_in "at most", with: "1"
@@ -885,6 +889,12 @@ class EditorTest < ApplicationSystemTestCase
       sign_in_as users(:one)
       visit edit_connection_path(@connection)
       assert_selector "[aria-label='Search fields']", visible: :all
+    end
+
+    # The fields of a menu come a moment after its text, and a person is never as quick as a test.
+    def pick(field)
+      assert_selector ".flow-text-box:has(:focus) [aria-label='Search fields']", visible: :all
+      send_keys "/", field, :enter
     end
 
     def add_step(name)
