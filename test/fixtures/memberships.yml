@@ -2,3 +2,15 @@ owner:
   project: main
   user: one
   admin: true
+
+two:
+  project: main
+  user: two
+
+no_password:
+  project: main
+  user: no_password
+
+deactivated:
+  project: main
+  user: deactivated

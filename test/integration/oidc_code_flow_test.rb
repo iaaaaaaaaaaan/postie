@@ -27,7 +27,7 @@ class OidcCodeFlowTest < ActionDispatch::IntegrationTest
   test "the name that the identity provider sends in its tokens is the name that postie shows" do
     post "/auth/oidc"
     get URI(@provider.sign_in(response.location, sub: "jun", email: "no-password@example.com", email_verified: true, name: "Ada Lovelace")).request_uri
-    follow_redirect!
+    2.times { follow_redirect! }
 
     assert_select ".shell-foot .shell-place-live", "Ada Lovelace"
   end

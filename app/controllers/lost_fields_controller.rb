@@ -5,7 +5,7 @@ class LostFieldsController < ApplicationController
 
     respond_to do |format|
       format.turbo_stream { render turbo_stream: turbo_stream.remove("lost-fields") }
-      format.html { redirect_back_or_to root_path, status: :see_other }
+      format.html { redirect_back_or_to wire_path, status: :see_other }
     end
   end
 end

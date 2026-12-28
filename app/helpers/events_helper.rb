@@ -27,10 +27,10 @@ module EventsHelper
   def back_to_wire_path
     wire, filters = request.referer.to_s.split("?", 2)
 
-    if wire == root_url && filters
-      "#{root_path}?#{filters}#events"
+    if wire == wire_url && filters
+      "#{wire_path}?#{filters}#events"
     else
-      root_path
+      wire_path
     end
   end
 

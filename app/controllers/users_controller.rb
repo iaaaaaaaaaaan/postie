@@ -10,7 +10,7 @@ class UsersController < ApplicationController
   end
 
   def create
-    @user = User.new(params.expect(user: [ :email_address ]))
+    @user = User.new(**params.expect(user: [ :email_address ]), projects: [ Current.project ])
 
     if @user.save
       PasswordsMailer.reset(@user).deliver_later

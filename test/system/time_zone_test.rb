@@ -14,7 +14,7 @@ class TimeZoneTest < ApplicationSystemTestCase
   test "the wire reads itself again when it came in UTC, and when it is open during a trip" do
     sign_in_as users(:one)
     forget_zone
-    visit root_path
+    visit wire_path
     assert_selector IS_UTC
     assert_selector ".line-time[title$=' 3:30:00 AM KST']", text: "03:30:00"
     assert_no_selector IS_UTC

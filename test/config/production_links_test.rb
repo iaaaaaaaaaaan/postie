@@ -4,14 +4,14 @@ require "test_helpers/production_boot"
 class ProductionLinksTest < ActiveSupport::TestCase
   include ProductionBoot
 
-  SCRIPT = "puts Rails.application.routes.url_helpers.event_url(1)"
+  SCRIPT = "puts Rails.application.routes.url_helpers.event_url(1, 7)"
 
   [ "https://postie.example.com", "http://localhost:8080" ].each do |base_url|
     test "a link from outside a request leads to #{base_url}" do
       output, status = boot(SCRIPT, { "BASE_URL" => base_url })
 
       assert status.success?, output
-      assert_equal "#{base_url}/events/1", output.lines.last.chomp
+      assert_equal "#{base_url}/projects/1/events/7", output.lines.last.chomp
     end
   end
 

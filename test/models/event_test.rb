@@ -40,10 +40,18 @@ class EventTest < ActiveSupport::TestCase
   test "the envelope holds the body, the headers in lower case, the event and the source" do
     event = sources(:github).events.create!(headers: { "Content-Type" => "application/json", "X-GitHub-Event" => "push" }, body: '{"ref":"refs/heads/main","n":1e400}', topic: "push", what: "octocat pushed to main", created_at: "2026-12-11 09:37:00.123456 UTC")
 
+    url = "http://example.com/projects/#{projects(:main).id}/events/#{event.id}"
     assert_equal({
       body: { "ref" => "refs/heads/main", "n" => Float::INFINITY },
       headers: { "content-type" => "application/json", "x-github-event" => "push" },
-      event: { id: event.id, url: "http://example.com/events/#{event.id}", received_at: "2026-12-11T09:37:00.123Z", kind: "push", what: "octocat pushed to main", link: "http://example.com/events/#{event.id}" },
+      event: {
+        id: event.id,
+        url:,
+        received_at: "2026-12-11T09:37:00.123Z",
+        kind: "push",
+        what: "octocat pushed to main",
+        link: url
+      },
       source: { name: "github" }
     }, event.envelope)
     assert_equal({ "ref" => "refs/heads/main", "n" => nil }, JSON.parse(event.envelope.to_json)["body"])

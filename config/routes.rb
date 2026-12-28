@@ -14,67 +14,71 @@ Rails.application.routes.draw do
   match "hooks/*token", to: "hooks#create", via: :all, format: false, as: :hook
 
   resource :account, only: :show
-  resources :events, only: :show do
-    scope module: :events do
-      resource :body, only: :show
-      resource :release, only: :create
+
+  scope "projects/:project_id" do
+    get "/", to: "wire#show", as: :wire
+    resources :events, only: :show do
+      scope module: :events do
+        resource :body, only: :show
+        resource :release, only: :create
+      end
     end
-  end
-  resources :resends, only: %i[ new create ]
-  resources :deliveries, only: [] do
-    scope module: :deliveries do
-      resource :dismissal, only: :create
+    resources :resends, only: %i[ new create ]
+    resources :deliveries, only: [] do
+      scope module: :deliveries do
+        resource :dismissal, only: :create
+      end
     end
-  end
-  resources :causes, only: [] do
-    scope module: :causes do
-      resource :check, :dismissal, only: :create
+    resources :causes, only: [] do
+      scope module: :causes do
+        resource :check, :dismissal, only: :create
+      end
     end
-  end
-  resources :connections, except: :show do
-    scope module: :connections do
-      resource :pause, only: %i[ create destroy ]
-      resource :draft, only: %i[ update destroy ] do
-        scope module: :drafts do
-          resources :steps, only: %i[ create destroy ]
-          resources :cases, only: %i[ new create destroy ]
-          resources :rules, only: %i[ create update destroy ]
-          resources :fields, only: :index
-          resources :versions, only: :update
-          resource :branch, :pill, :mention, only: :show
-          resource :test, :return, only: :create
+    resources :connections, except: :show do
+      scope module: :connections do
+        resource :pause, only: %i[ create destroy ]
+        resource :draft, only: %i[ update destroy ] do
+          scope module: :drafts do
+            resources :steps, only: %i[ create destroy ]
+            resources :cases, only: %i[ new create destroy ]
+            resources :rules, only: %i[ create update destroy ]
+            resources :fields, only: :index
+            resources :versions, only: :update
+            resource :branch, :pill, :mention, only: :show
+            resource :test, :return, only: :create
+          end
         end
       end
     end
-  end
-  resource :lost_fields, only: :destroy
-  resources :destinations, except: :show do
-    scope module: :destinations do
-      resource :signing_secret, only: :update
-    end
-  end
-  resources :sources do
-    scope module: :sources do
-      resource :kind, :token, only: :update
-      resource :signature_check, only: :update
-      resource :signing_secret, only: %i[ create update ]
-      resources :retired_credentials, only: :destroy
-      resources :samples, only: :create
-      resources :pastes, only: :create
-      resources :refused_requests, only: %i[ index show ] do
-        resource :body, only: :show, module: :refused_requests
+    resource :lost_fields, only: :destroy
+    resources :destinations, except: :show do
+      scope module: :destinations do
+        resource :signing_secret, only: :update
       end
-      resource :admission, only: :create
     end
-  end
+    resources :sources do
+      scope module: :sources do
+        resource :kind, :token, only: :update
+        resource :signature_check, only: :update
+        resource :signing_secret, only: %i[ create update ]
+        resources :retired_credentials, only: :destroy
+        resources :samples, only: :create
+        resources :pastes, only: :create
+        resources :refused_requests, only: %i[ index show ] do
+          resource :body, only: :show, module: :refused_requests
+        end
+        resource :admission, only: :create
+      end
+    end
 
-  resources :changes, only: :index do
-    resource :undo, only: :create, module: :changes
-  end
+    resources :changes, only: :index do
+      resource :undo, only: :create, module: :changes
+    end
 
-  resources :users, only: %i[ index new create ] do
-    scope module: :users do
-      resource :deactivation, only: %i[ create destroy ]
+    resources :users, only: %i[ index new create ] do
+      scope module: :users do
+        resource :deactivation, only: %i[ create destroy ]
+      end
     end
   end
 
@@ -97,5 +101,5 @@ Rails.application.routes.draw do
   mount LetterOpenerWeb::Engine, at: "/letter_opener" if Rails.env.development?
 
   # Defines the root path route ("/")
-  root "wire#show"
+  root "home#show"
 end

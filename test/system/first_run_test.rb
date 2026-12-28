@@ -220,7 +220,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
       source = Source.create!(name: long, kind: "sns")
       source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "{}"))
-      visit root_path
+      visit wire_path
       assert_selector ".beacon .alert", text: "Amazon SNS checked this URL"
       assert_design "first run #{label}, first event"
       assert_equal 0, evaluate_script("document.getAnimations().filter(({ effect }) => effect.getTiming().duration > 0).length"), "the window asks for less motion"
@@ -230,7 +230,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
 
       event = receive_event(source, name: long)
       destination = Destination::Slack.create!(name: long, webhook_url: "http://127.0.0.1:9/a")
-      visit root_path
+      visit wire_path
       assert_step "Where should it go?", places
       assert_design "first run #{label}, where it goes"
 
@@ -243,18 +243,18 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_selector ".alert", text: "is already connected to"
       assert_design "first run #{label}, its message again"
 
-      visit root_path
+      visit wire_path
       assert_step "Send the first message", places
       assert_design "first run #{label}, connected"
 
       receive_event(source, { connection => :failed })
-      visit root_path
+      visit wire_path
       assert_step "did not take the message", places
       assert_design "first run #{label}, not taken"
 
       event.update!(headers: { "user-agent" => "postie" })
       event.deliveries.create!(connection:, status: :delivered, delivered_at: Time.current).attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 200, response_body: "ok")
-      visit root_path
+      visit wire_path
       assert_step "has your first message", places
       assert_design "first run #{label}, done"
     end

@@ -121,7 +121,9 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_no_emails { post users_path, params: { user: { email_address: "new@example.com" } } }
 
     assert_redirected_to users_path
-    assert_nil User.find_by!(email_address: "new@example.com").password_digest
+    user = User.find_by!(email_address: "new@example.com")
+    assert_nil user.password_digest
+    assert_equal [ projects(:main) ], user.projects
   end
 
   test "create adds a user and mails a password link to them" do

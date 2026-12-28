@@ -21,7 +21,7 @@ class Draft < ApplicationRecord
   end
 
   def self.of_new_connection(user, source:, destination:)
-    find_or_initialize_by(user:, project: Current.project, connection: nil) do |draft|
+    find_or_initialize_by(user:, connection: nil) do |draft|
       draft.assign_attributes source:, destination:, kind: destination&.kind || Destination::Slack.kind
     end
   end

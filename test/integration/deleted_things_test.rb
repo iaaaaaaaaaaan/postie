@@ -35,9 +35,10 @@ class DeletedThingsTest < ActionDispatch::IntegrationTest
     # Each route below the thing, with 1 for every other id. An open draft says it on its own page.
     def addresses_of(list, thing)
       routes = Rails.application.routes.routes.map do |route|
-        [ route.verb.downcase, route.path.spec.to_s.delete_suffix("(.:format)") ]
+        path = route.path.spec.to_s.sub(":project_id", thing.project_id.to_s).delete_suffix("(.:format)")
+        [ route.verb.downcase, path ]
       end
-      below = routes.select { |_, path| path.match?(%r{\A/#{list}/:\w+(/|\z)}) && path.exclude?("/draft") }
+      below = routes.select { |_, path| path.match?(%r{\A/projects/\d+/#{list}/:\w+(/|\z)}) && path.exclude?("/draft") }
 
       below.map { |verb, path| [ verb, path.sub(/:\w+/, thing.id.to_s).gsub(/:\w+/, "1") ] }
     end

@@ -11,6 +11,8 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_redirected_to root_path
     follow_redirect!
+    assert_redirected_to wire_path
+    follow_redirect!
     assert_select "[role=status]", /You sign in with SSO now, so this password link works no more\./
   end
 

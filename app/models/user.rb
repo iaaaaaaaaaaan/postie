@@ -4,6 +4,8 @@ class User < ApplicationRecord
   has_secure_password validations: false, reset_token: { expires_in: 24.hours }
   has_many :sessions, dependent: :destroy
   has_many :drafts
+  has_many :memberships
+  has_many :projects, through: :memberships
 
   records_changes undoes: %i[ deactivated_at ], shows: %i[ email_address ], skips: %i[ oidc_issuer owner full_name ]
 

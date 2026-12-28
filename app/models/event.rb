@@ -31,7 +31,7 @@ class Event < ApplicationRecord
   end
 
   def url
-    Rails.application.routes.url_helpers.event_url(self)
+    Rails.application.routes.url_helpers.event_url(source.project_id, self)
   end
 
   def let_in?

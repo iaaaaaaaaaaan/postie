@@ -16,7 +16,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "without a source, the wire asks what sends, and one click makes the source" do
     Source.delete_all
 
-    get root_path
+    get wire_path
 
     assert_select "h1", "What should postie listen to?"
     assert_select "[aria-current=step]", /What sends/
@@ -38,7 +38,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "without an event, the wire has the URL of a source, where it goes, and two ways to try it" do
-    get root_path(source_id: @github.id)
+    get wire_path(source_id: @github.id)
 
     assert_select "h1", "Send a webhook here"
     assert_select "[aria-current=step]", /First event/
@@ -48,23 +48,23 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".beacon form[action=?]", source_samples_path(@github), "Send a sample"
 
     source = Source.create!(name: "GitHub", kind: "github")
-    get root_path(source_id: source.id)
+    get wire_path(source_id: source.id)
     assert_equal [ hook_url(source.token), source.signing_secret ], css_select(".code-block code").first(2).map(&:text)
     assert_equal [ "Copy Payload URL", "Copy Secret", "Copy the command" ], css_select(".copy-button").pluck("aria-label")
     assert_select ".beacon > p", "GitHub sends a ping at once. It shows up here by itself, as long as GitHub can reach this URL."
 
     source.change_check("")
-    get root_path(source_id: source.id)
+    get wire_path(source_id: source.id)
     assert_select ".beacon > p", /as long as the service can reach this URL\. Keep the URL secret/
 
     source.update!(signature_check: "github")
     source.paste_signing_secret("one that GitHub has")
-    get root_path(source_id: source.id)
+    get wire_path(source_id: source.id)
     assert_no_match "one that GitHub has", response.body
   end
 
   test "without an event, the wire offers every other service for the source that waits" do
-    offered = -> { get(root_path(source_id: @github.id)) && [ css_select("summary").first.text.squish, css_select("form[action^='#{source_kind_path(@github)}'] .menu-item").map { it.text.squish } ] }
+    offered = -> { get(wire_path(source_id: @github.id)) && [ css_select("summary").first.text.squish, css_select("form[action^='#{source_kind_path(@github)}'] .menu-item").map { it.text.squish } ] }
     services = Source::Kind::ALL.map(&:title) - [ "Generic webhook" ]
 
     assert_equal [ "Not GitHub? Pick another service", services - [ "GitHub" ] + [ "Something else" ] ], offered.call
@@ -77,24 +77,24 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "without an event, the wire shows the source that a person made last" do
     newest = Source.create!(name: "jobs", kind: "github") # neither the first nor the last by name
 
-    get root_path
+    get wire_path
 
     assert_equal hook_url(newest.token), css_select(".code-block code").first.text
   end
 
   test "the waiting wire says when the sender checked the URL" do
     @github.update!(kind: "sns")
-    get root_path(source_id: @github.id)
+    get wire_path(source_id: @github.id)
     assert_select ".beacon .alert", 0
 
     @github.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "{}"))
-    get root_path(source_id: @github.id)
+    get wire_path(source_id: @github.id)
     assert_select ".beacon .alert", /Amazon SNS checked this URL now\..*postie did not visit AWS/m
   end
 
   test "the waiting wire offers only the ways in that the signature check lets through" do
     @github.update!(signature_check: "github")
-    get root_path(source_id: @github.id)
+    get wire_path(source_id: @github.id)
 
     assert_select ".beacon", { text: /terminal/, count: 0 }
     assert_select ".beacon form[action=?]", source_samples_path(@github)
@@ -106,7 +106,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@shop, name: "older")
     event = receive_event(@github, name: "push")
 
-    get root_path
+    get wire_path
 
     assert_select "[aria-current=step]", /Where it goes/
     assert_equal [ "Where should it go?", "The wire", "Events" ], css_select("h1, h2").map(&:text)
@@ -115,11 +115,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".wire-idle", { count: 0 }, "the guide says it"
 
     destination = Destination::Slack.create!(name: "deploys", webhook_url: "http://127.0.0.1:9/a")
-    get root_path
+    get wire_path
     assert_select ".beacon a.button-primary[href=?]", new_connection_path(source_id: event.source_id, destination_id: destination), "deploys"
 
     destination.delete_later
-    get root_path
+    get wire_path
     assert_select ".beacon a", text: "deploys", count: 0
   end
 
@@ -127,7 +127,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     source = Source.create!(name: "GitHub", kind: "github")
     source.receive(Source::GithubSignature.sign(Webhook.new(headers: { "x-github-event" => "ping" }, body: "{}"), "another secret"))
 
-    get root_path
+    get wire_path
     assert_select ".beacon > p", "It was signed with another secret, so copy the signing secret to GitHub again."
     assert_select ".beacon > p a[href=?]", source_path(source)
   end
@@ -139,10 +139,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     [ { name: Source::FIRST_NAME }, { name: "Shop orders" }, { name: "GitHub", kind: "github" } ].each do |attributes|
       [ ->(source) { source.receive(Webhook.new(body:)) }, ->(source) { source.paste(body, by: users(:one)) } ].each do |arrive|
         source = Source.create!(attributes)
-        get root_path
+        get wire_path
         waited = css_select(".beacon-waits [role=status]").text
         arrive.call(source)
-        get root_path
+        get wire_path
 
         assert_select ".beacon-news [aria-hidden]", waited
         source.destroy!
@@ -154,7 +154,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     event = receive_event(@github, name: "push")
     connection = connect(@github)
 
-    get root_path
+    get wire_path
     assert_select "[aria-current=step]", /First message/
     assert_select ".beacon", /github is connected to deploys.*Send the first message.*push came before the connection/m
     assert_select ".beacon form[action=?]", event_release_path(event), "Send it now"
@@ -162,29 +162,29 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     event.release
     Current.set(actor: users(:one)) { connection.destroy! }
     connection = connect(@github)
-    get root_path
+    get wire_path
     assert_select ".beacon", /The next event from github that the connection lets through goes there by itself\./, "that one may have arrived"
     assert_select ".beacon form[action=?]", event_release_path(event), count: 0
 
     delivery = event.deliveries.create!(connection:)
-    get root_path
+    get wire_path
     assert_select ".beacon", /postie sends push to deploys.*The first message is on its way/m
     assert_select ".beacon-choices", 0
 
     connection.pause
-    get root_path
+    get wire_path
     assert_select "h1", "The first message waits until you resume"
     connection.resume
 
     delivery.update!(status: :skipped)
-    get root_path
+    get wire_path
     assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), count: 0
     assert_select ".beacon", /Nothing went to deploys.*left this event out\. Change what is wrong, and then send one more\./m
     assert_select ".beacon a[href=?]", edit_connection_path(connection)
 
     delivery.update!(status: :failed, last_error: "The transform stopped: no text.")
     fail_as_postie_does delivery
-    get root_path
+    get wire_path
     assert_select ".beacon", /postie could not send the message.*The transform stopped: no text\./m
     assert_equal [ [ "Edit the connection", edit_connection_path(connection) ] ], css_select(".beacon-choices a").map { [ it.text.squish, it["href"] ] }
   end
@@ -194,7 +194,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     { retrying: "Slack answered 503 Service Unavailable.*deploys did not take the message.*It failed on its side\\. postie tries again by itself", failed: "Slack answered 404 Not Found.*deploys did not take the message.*Nothing is at this URL" }.each do |outcome, reason|
       receive_event(@github, { connection => outcome })
-      get root_path
+      get wire_path
 
       assert_select ".beacon", /#{reason}/m
       assert_select ".beacon a[href=?]", edit_destination_path(connection.destination), "Edit deploys"
@@ -206,7 +206,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     connection = connect(@github)
     delivery = receive_event(@github, { connection => :failed }).deliveries.sole
     choices = -> { css_select(".beacon-choices .button").map { "#{it.text.squish}#{" *" if it.matches?(".button-primary")}" } }
-    get root_path
+    get wire_path
     assert_select ".beacon", /Change what is wrong, and then send it again\./
     assert_equal [ "Edit deploys *", "Send it again" ], choices.call
 
@@ -223,12 +223,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     delivery.reload.update!(status: :failed)
     connection.pause
-    get root_path
+    get wire_path
     assert_equal [ "Edit deploys *", "Edit the connection", "Send a sample" ], choices.call, "nothing goes out through what is paused"
     connection.update_columns(paused_at: nil)
 
     delivery.update!(status: :delivered, delivered_at: Time.current)
-    get root_path
+    get wire_path
     assert_select "h1", "deploys has your first message"
     assert_empty rows, "the scene says it"
   end
@@ -237,7 +237,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     connection = connect(@github)
     other, newest = 2.times.map { receive_event(@github, { connection => :failed }).deliveries.sole }
     failed = [ [ "deploys does not take what postie sends", "1 failed" ] ]
-    get root_path
+    get wire_path
 
     press "Send it again"
     assert_equal [ newest ], Delivery.pending
@@ -247,17 +247,17 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list-actions button", "Send it again"
 
     newest.reload.update!(status: :delivered, delivered_at: Time.current)
-    get root_path
+    get wire_path
     assert_select "h1", "deploys has your first message"
     assert_equal failed, rows.map { it.first(2) }
 
     press "Send it again"
     other.reload.update!(status: :pending)
-    get root_path
+    get wire_path
     assert_equal [ [ "Sending 1 to deploys again", "1 on the way" ] ], rows.map { it.first(2) }
 
     other.update!(status: :delivered, delivered_at: Time.current)
-    get root_path
+    get wire_path
     assert_equal [ [ "deploys delivers again", "Healthy" ] ], rows.map { it.first(2) }
   end
 
@@ -265,7 +265,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@shop)
     connect(@github)
 
-    get root_path
+    get wire_path
 
     assert_select ".beacon", /The next event from github that the connection lets through goes there by itself/
     assert_select ".beacon a[href=?]", source_path(@github), "See its URL"
@@ -284,7 +284,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     event = receive_event(@github)
     connect(@github)
     connect(@github, "ops")
-    post event_release_path(event), headers: { "Referer" => "http://#{host}/" }
+    post event_release_path(event), headers: { "Referer" => "http://#{host}#{wire_path}" }
     follow_redirect!
     assert_select "h1", "The first message is on its way"
     assert_select "#flash-notice", "Sent event #{event.id} to 2 connections."
@@ -294,7 +294,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github)
     @github.delete_later
 
-    get root_path
+    get wire_path
     assert_select ".beacon h1", "Send a webhook here"
     assert_select ".line", false
   end
@@ -306,13 +306,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     @github.receive(Webhook.new(body: "private"))
     @github.delete_later
 
-    get root_path
+    get wire_path
     assert_equal [ [ "alerts Delivered" ], [ "Connection deleted" ] ], lines.map(&:last)
     assert_empty rows
     assert_equal [ "shop to alerts" ], css_select(".healthy-name").map(&:text)
     assert_equal [ "", @shop.id.to_s ], css_select("input[name=source_id]").pluck("value")
 
-    get root_path(source_id: @github)
+    get wire_path(source_id: @github)
     assert_redirected_to changes_path(at: @github.change_place)
   end
 
@@ -325,17 +325,17 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     lose(connection, "body.number")
     connection.pause
 
-    get root_path
+    get wire_path
     assert_equal [ "1 failed", "1 field gone", "Healthy", "Paused" ], rows.map(&:second).sort
     assert_select ".shell-nav", /1 of 3 paused/
 
     [ connection, repaired.destination ].each(&:delete_later)
-    get root_path
+    get wire_path
     assert_empty rows
     assert_select ".shell-nav", { text: /paused/, count: 0 }
     assert_select ".wire-idle li", /github\s+Not connected/
 
-    get root_path(attention: 1)
+    get wire_path(attention: 1)
     assert_empty lines
 
     get new_resend_path(event_ids: [ failed.id, arrived.event_id ])
@@ -348,7 +348,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     Destination.delete_all
     receive_event(@github, name: "push")
 
-    as_partial_starts("wire/_first_place", -> { @github.delete_later }) { get root_path }
+    as_partial_starts("wire/_first_place", -> { @github.delete_later }) { get wire_path }
 
     assert_response :success
     assert_select ".beacon", /push from github is here.*Where should it go\?/m
@@ -356,13 +356,13 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
   test "a first run whose event is deleted while its page is read shows its scene, or else the step that is true then" do
     receive_event(@github, { connect(@github) => :failed })
-    get root_path
+    get wire_path
     titles = []
 
-    queries_of { get root_path }.times do |number|
+    queries_of { get wire_path }.times do |number|
       ActiveRecord::Base.transaction(requires_new: true) do
         ActiveRecord::Base.lease_connection.materialize_transactions
-        before_query(number, -> { Event.delete_all }) { get root_path }
+        before_query(number, -> { Event.delete_all }) { get wire_path }
         titles << css_select("h1").text
         raise ActiveRecord::Rollback
       end
@@ -376,7 +376,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     event = receive_event(@github, { connection => :delivered })
     event.deliveries.sole.update!(delivered_at: Time.current)
 
-    get root_path
+    get wire_path
     assert_select ".progress-step.is-done", 4
     assert_select ".beacon", /Slack answered 200 OK.*deploys has your first message.*Each new event from github that the connection lets through goes there by itself/m
     assert_select ".beacon a[href=?]", event_path(event), "See what was sent"
@@ -384,17 +384,17 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     event.update!(headers: { "user-agent" => "postie" })
     receive_event(@github, { connection => :failed })
-    get root_path
+    get wire_path
     assert_select ".beacon", /This event was a sample/
     assert_select ".beacon a[href=?]", source_path(@github), "See the URL"
 
     event.update!(headers: {}, pasted_by: users(:one))
-    get root_path
+    get wire_path
     assert_select ".beacon", /This event was pasted\. For real ones, the sender needs the URL of github\./
     assert_select ".beacon a[href=?]", source_path(@github), "See the URL"
 
     travel 61.minutes
-    get root_path
+    get wire_path
     assert_select ".beacon", 0
     assert_select "h1", "The wire"
   end
@@ -404,7 +404,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { connection => :delivered }).deliveries.sole.update!(delivered_at: Time.current)
     connection.update!(destination: destinations(:deploys))
 
-    get root_path
+    get wire_path
     assert_select ".beacon", /#ops has your first message.*Each new event from github that the connection lets through goes to deploys by itself from now on\./m
     assert_select ".line-end", /#ops\s+Delivered/
   end
@@ -414,16 +414,16 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     delivery = receive_event(@github, { connection => :failed }).deliveries.sole
     connection.update!(destination: destinations(:deploys))
 
-    get root_path
+    get wire_path
     assert_select ".beacon", /Slack answered 404 Not Found.*#ops did not take the message.*paste the URL\.\s+The connection goes to deploys now\.\s+Edit the connection\s+Send to deploys\s*\z/m
     assert_equal [ [ "Send to deploys" ], [] ], [ css_select(".beacon .button-primary").map { it.text.squish }, rows ]
 
     connection.pause
-    get root_path
+    get wire_path
     assert_equal [ "Edit the connection", "Send a sample" ], css_select(".beacon-choices .button").map { it.text.squish }, "nothing goes out through what is paused"
     connection.resume
 
-    get root_path
+    get wire_path
     press "Send to deploys"
     follow_redirect!
     assert_select ".beacon", /postie sends event to deploys/
@@ -441,7 +441,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     failed = receive_event(@github, { eng => :queued, deploys => :failed }, body:, name:)
     failed.deliveries.last.update!(last_error: "postie gave up.")
 
-    get root_path
+    get wire_path
 
     clock = Time.current.utc.strftime("%T")
     assert_equal [
@@ -458,7 +458,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@shop)
     connect(@shop)
 
-    get root_path
+    get wire_path
 
     assert_equal [ [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
     assert_equal [ "github Not connected Send it somewhere" ], css_select(".wire-idle li").map { it.text.squish }
@@ -468,19 +468,19 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@shop)
     Current.set(actor: users(:one)) { @shop.connections.destroy_all }
     2.times { connect(@shop) }
-    get root_path
+    get wire_path
     assert_equal [ [ "Connection deleted" ], [ "Arrived before its connection" ], [ "Not connected" ] ], lines.map(&:last)
     assert_select ".wire-idle li", /github\s+Not connected/
 
     @github.delete_later
-    get root_path
+    get wire_path
     assert_select ".wire-idle", false
   end
 
   test "a line of an event that was refused first says so" do
     receive_event(@github, at: 5.minutes.ago, refused_at: 3.hours.ago)
 
-    get root_path
+    get wire_path
 
     assert_select ".line-note", "Let in, sent 3 h ago"
   end
@@ -491,7 +491,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     repeat = receive_event(@github, sender_id: "1")
     receive_event(@github, { eng => :delivered }, sender_id: "1").update!(sent_at: Time.current)
 
-    get root_path
+    get wire_path
 
     notes = css_select(".line").first(3).map { |line| [ line.css(".line-note").map(&:text), line.at_css(".line-bead svg")["aria-label"], line.css(".line-end").map { it.text.squish } ] }
     assert_equal [
@@ -501,7 +501,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     ], notes
 
     repeat.update!(sent_at: Time.current)
-    get root_path
+    get wire_path
     assert_select ".line-end", text: "A repeat, not sent again", count: 0
   end
 
@@ -514,12 +514,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       [ "github", "1 refused", [ "The body is not JSON in UTF-8.", "The newest came now." ], [ [ "See the requests", source_path(@github) ] ] ]
     ]
 
-    get root_path
+    get wire_path
     assert_select "h1", "Send a webhook here"
     assert_equal refused, rows
 
     receive_event(@github, { connect(@github) => :delivered })
-    get root_path
+    get wire_path
     assert_equal refused, rows
   end
 
@@ -529,7 +529,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { held => :queued })
     held.destination.update_columns(health: "throttled", next_turn_at: 17.minutes.from_now)
 
-    get root_path
+    get wire_path
 
     assert_empty rows
     assert_equal [
@@ -540,7 +540,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     Delivery.delete_all
     held.destination.update_columns(health: "up", next_turn_at: nil)
-    get root_path
+    get wire_path
     assert_select ".healthy-title", "Quiet in the last hour"
   end
 
@@ -560,7 +560,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       -> { Delivery.where(connection: eng).delete_all } => [ "Paused New events wait here until you resume, each for up to 30 days.", nil ]
     }.each do |change, (row, beside)|
       change.call
-      get root_path
+      get wire_path
 
       assert_equal [ row, beside ], [
         rows.find { it.first == "github to eng" }&.then { |_, state, words| [ state, *words ].join(" ") },
@@ -575,11 +575,11 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { connection => :delivered }) # past the first message, whose guide would speak for this one
     event = receive_event(@github, { connection => :retrying })
     connection.destination.update_columns(last_answer: "503 Service Unavailable")
-    get root_path
+    get wire_path
     assert_equal [ [ "github to eng", "Retrying · 1 held", [ "Last answer 503 busy in 81 ms, now.", "1 waiting for another try." ], [ [ "See the event", event_path(event) ] ] ] ], rows
 
     event.deliveries.sole.attempts.create!(sent_at: 8.seconds.ago, duration: 10_000, request_body: "{}", error: "The endpoint did not answer in time.")
-    get root_path
+    get wire_path
     assert_equal "The endpoint did not answer in time. Tried 8 s ago.", rows.sole.third.first
   end
 
@@ -602,7 +602,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       -> { Delivery.update_all(status: "delivered") } => [ "eng Delivered", "eng Delivered" ]
     }.each do |change, words|
       change.call
-      get root_path
+      get wire_path
 
       assert_equal({ event_path(queued) => words.first, event_path(retrying) => words.last }, lines.to_h { |href, *, ends| [ href, ends.sole ] })
       assert_equal css_select(".line-end .badge").map { it.text.squish }, css_select(".line-bead svg").map { it["aria-label"] }
@@ -615,7 +615,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     events = Array.new(3) { receive_event(@github, { connection => :retrying }) }
     travel 6.minutes
 
-    get root_path
+    get wire_path
     assert_equal [ "billing Retrying waits its turn", *[ "billing Retrying trying now" ] * 2 ], lines.map { it.last.sole }
 
     get event_path(events.last)
@@ -635,7 +635,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       { health: "down", failing_since: Time.utc(2030, 1, 1, 9) } => "Queued down since 01 Jan 09:00 UTC"
     }.each do |change, words|
       connection.destination.update_columns(change)
-      get root_path
+      get wire_path
       assert_equal [ "deploys #{words}" ], lines.sole.last
     end
   end
@@ -647,9 +647,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
         ends = %w[ eng ops ].map { connect(@github, "#{it} #{rounds} #{number}") }
         receive_event(@github, ends.index_with(:delivered)).deliveries.first.update!(resent_at: Time.current, resent_by: users(:one))
       end
-      get root_path
+      get wire_path
 
-      queries_of { get root_path }
+      queries_of { get wire_path }
     end
 
     assert_equal one, three
@@ -661,9 +661,9 @@ class WireControllerTest < ActionDispatch::IntegrationTest
         connection.destination.update_columns(next_turn_at: 1.minute.from_now)
         2.times { receive_event(@github, { connection => :queued }) }
       end
-      get root_path
+      get wire_path
 
-      queries_of { get root_path }
+      queries_of { get wire_path }
     end
 
     assert_select ".healthy-hold", text: /2 held/, count: 5
@@ -692,7 +692,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       delivery.update!(status: :failed, last_error: "postie gave up.")
     end
 
-    get root_path
+    get wire_path
 
     assert_equal [ "postie gave up · The request to 10.0.0.9 failed", "postie gave up · The endpoint did not answer in time" ], css_select(".line-end-why").map(&:text)
   end
@@ -703,7 +703,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { connections.last => :queued })
     connections.last.destination.update_columns(health: "throttled", next_turn_at: 1.minute.from_now)
 
-    get root_path
+    get wire_path
 
     assert_equal [ 0, 1, 2, 3, 4, 7 ].map { "github to channel #{it}" }, css_select(".healthy-name").map(&:text)
     assert_select ".healthy a[href='#{connections_path}']", "2 more in Connections"
@@ -713,20 +713,20 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     Event.insert_all!(Array.new(260) { { source_id: @github.id, headers: {}, body: "1" } })
     oldest = Event.order(:id).ids[60]
 
-    get root_path(source_id: @github.id, limit: 200)
-    assert_select "a[href=?]", root_path(source_id: @github.id, before: oldest, anchor: "events"), "Show older events"
+    get wire_path(source_id: @github.id, limit: 200)
+    assert_select "a[href=?]", wire_path(source_id: @github.id, before: oldest, anchor: "events"), "Show older events"
 
-    get root_path(source_id: @github.id, before: oldest)
-    assert_select "a[href=?]", root_path(source_id: @github.id, anchor: "events"), "Back to the newest"
+    get wire_path(source_id: @github.id, before: oldest)
+    assert_select "a[href=?]", wire_path(source_id: @github.id, anchor: "events"), "Back to the newest"
     assert_select "#events", 1
   end
 
   test "the filters keep each other, and start again from the newest" do
     receive_event(@github)
 
-    get root_path(source_id: @github.id, find: "a", range: "day", limit: 100)
+    get wire_path(source_id: @github.id, find: "a", range: "day", limit: 100)
 
-    assert_select "form[action='/'][method=get]" do
+    assert_select "form[action='#{wire_path}'][method=get]" do
       chips = css_select(".chip").to_h { |chip| [ chip.text.squish, chip.at("input").then { [ it["name"], it["value"], it["checked"] ] } ] }
       assert_equal [ "source_id", "", nil ], chips["All sources 1"]
       assert_equal [ "source_id", @github.id.to_s, "checked" ], chips["github 1"]
@@ -746,10 +746,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     test "an empty wire with #{filters.keys.to_sentence} says why, and leads out" do
       receive_event(@github, at: 2.days.ago)
 
-      get root_path(filters)
+      get wire_path(filters)
 
       assert_select ".empty-state h2", title
-      assert_equal [ [ action, root_path(others) ] ], css_select(".empty-state a").map { [ it.text, it["href"] ] }
+      assert_equal [ [ action, wire_path(others) ] ], css_select(".empty-state a").map { [ it.text, it["href"] ] }
       assert_select "#events", 1
     end
   end
@@ -757,7 +757,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "a search that looked through everything says no more than that it found nothing" do
     receive_event(@github)
 
-    get root_path(find: "needle")
+    get wire_path(find: "needle")
 
     assert_select ".empty-state h2", "No event here has “needle”."
     assert_select ".empty-state-body", 0
@@ -766,7 +766,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "a search that finds nothing says what postie did not look through" do
     3.times { receive_event(@github, body: { rest: "a" * 64.kilobytes }.to_json) }
 
-    stub_const(Wire, :SEARCHED, 2) { get root_path(find: "needle") }
+    stub_const(Wire, :SEARCHED, 2) { get wire_path(find: "needle") }
 
     newest = "postie looked through the newest 2 events."
     too_large = "postie did not search 2 payloads over 64 KB."
@@ -778,7 +778,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     { 1.day.ago => "No event from this source yet.", 31.days.ago => "No event from this source in the last 30 days." }.each do |created_at, title|
       @shop.update_columns(created_at:)
-      get root_path(source_id: @shop.id)
+      get wire_path(source_id: @shop.id)
 
       assert_select ".empty-state h2", title
       assert_select ".empty-state a[href='#{source_path(@shop)}']", "See its URL"
@@ -786,7 +786,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a page of the wire past the oldest event says how long postie keeps one" do
-    get root_path(before: receive_event(@github).id)
+    get wire_path(before: receive_event(@github).id)
 
     assert_select ".empty-state", /There is no older event\..*postie keeps an event for 30 days\./m
   end
@@ -796,7 +796,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     event = travel_to(31.days.ago) { receive_event(@github) }
     travel_to(26.days.ago) { event.deliveries.create!(connection: connect(@github), status: :delivered, delivered_at: Time.current) }
     Event.expire
-    get root_path
+    get wire_path
 
     assert_select "h1", "The wire"
     assert_select ".beacon", false
@@ -808,27 +808,27 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
   test "a wire without an event, a connection or anything that needs a person says only that" do
     @github.update_columns(created_at: 31.days.ago)
-    get root_path
+    get wire_path
 
     assert_select "h1", "No event in the last 30 days"
     assert_equal [ [ "See the sources", sources_path ] ], css_select("main .button").map { [ it.text, it["href"] ] }
     assert_select ".wire-filters, .page-header", false
 
-    get root_path(choose: 1)
+    get wire_path(choose: 1)
     assert_select "h1", "Send events again"
     assert_select ".empty-state h2", "No event in the last 30 days"
 
     @github.receive(Webhook.new(body: "{"))
-    get root_path
+    get wire_path
     assert_select "h1", "The wire"
     assert_select ".empty-state h2", "No event in the last 30 days"
   end
 
   test "the wire filters only by a source that exists" do
-    get root_path(source_id: 0)
+    get wire_path(source_id: 0)
     assert_response :not_found
 
-    get root_path(source_id: [ @github.id ])
+    get wire_path(source_id: [ @github.id ])
     assert_response :bad_request
   end
 
@@ -836,20 +836,20 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     newest, other = [ @github, @shop ].sort_by(&:id).reverse
     newest.delete_later
 
-    get root_path
+    get wire_path
     assert_select ".beacon h1", "Send a webhook here"
     assert_includes css_select(".beacon").text, hook_url(other.token)
     assert_not_includes css_select(".beacon").text, hook_url(newest.token)
 
     other.delete_later
-    get root_path
+    get wire_path
     assert_select ".beacon h1", "What should postie listen to?"
   end
 
   test "a wire with odd filters is the whole wire" do
     event = receive_event(@github)
 
-    get root_path(find: [ "a" ], range: { a: 1 }, before: "x", limit: "-1")
+    get wire_path(find: [ "a" ], range: { a: 1 }, before: "x", limit: "-1")
 
     assert_equal [ event_path(event) ], lines.map(&:first)
   end
@@ -869,7 +869,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     found.(receive_event(@github, { eng => :delivered }, topic: "star"), "body.sender.login")
     Cause.update_all(settled_at: Time.current) # Its row is not what this is about.
 
-    get root_path
+    get wire_path
 
     assert_equal [
       [ "github to eng", "2 fields gone", [ "For about 3 hours, push and star events have come without sender.login. For 2 days, push events have come without number.",
@@ -877,10 +877,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       [ "github to deploys", "1 field gone", [ "For about 3 hours, events have come without sender.login." ], [ [ "Open the message", edit_connection_path(deploys) ] ] ]
     ], rows
 
-    button = css_select(".list-item form[action^='/lost_fields']").first
+    button = css_select(".list-item form[action^='#{lost_fields_path}']").first
     assert_equal "replace", button.at_css("button")["data-turbo-action"]
-    delete button["action"], headers: { "Referer" => root_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
-    assert_redirected_to root_path(find: "x")
+    delete button["action"], headers: { "Referer" => wire_url(find: "x"), "Accept" => "text/vnd.turbo-stream.html, text/html" }
+    assert_redirected_to wire_path(find: "x")
     follow_redirect!
     assert_equal [ deploys.name ], rows.map(&:first)
   end
@@ -893,10 +893,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     two, five = [ 2, 5 ].map do |count|
       LostField.delete_all
       connections.first(count).each { |connection| %w[ body.sender.login body.number ].each { lose(connection, it, topics: [ "push", nil ]) } }
-      get root_path
+      get wire_path
       assert_equal [ "3 messages went out without them." ] * count, rows.map { it.third.last }
 
-      queries_of { get root_path }
+      queries_of { get wire_path }
     end
 
     assert_equal two, five
@@ -919,10 +919,10 @@ class WireControllerTest < ActionDispatch::IntegrationTest
       change.call
       get users_path
 
-      assert_equal [ [ root_path(anchor: "needs"), words ] ], alarms
+      assert_equal [ [ wire_path(anchor: "needs"), words ] ], alarms
     end
 
-    get root_path
+    get wire_path
     assert_select "h2#needs", "Needs you"
     assert_equal [ "1 failed", "Retrying · 1 held", "1 field gone", "2 fields gone" ], rows.map(&:second)
   end
@@ -942,7 +942,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
       get users_path
       elsewhere = alarms
-      get root_path
+      get wire_path
       assert_equal elsewhere, alarms, "#{health}, #{"paused, " if paused}#{outcome}"
       assert_operator rows.size, :>=, alarms.size, "#{health}, #{"paused, " if paused}#{outcome} is counted and has no row"
       [ [ health, paused, outcome ], alarms.map(&:last).sole ] if alarms.any?
@@ -958,7 +958,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     Cause.behind(:outage, connection.destination)
     receive_event(@github, { connection => :queued })
     @github.delete_later
-    get root_path
+    get wire_path
     assert_equal [ [], [] ], [ alarms, rows ], "nothing of a deleted source counts"
   end
 
@@ -968,7 +968,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     2.times { receive_event(@github, { connection => :failed }) }
 
     { sent: -> { Delivery.failed.send_again(by: users(:one)) }, deleted: -> { Delivery.delete_all } }.each do |what, leave|
-      as_partial_starts("wire/_needs.", leave) { get root_path }
+      as_partial_starts("wire/_needs.", leave) { get wire_path }
 
       assert_response :success, what
       assert_equal [ [ "eng does not take what postie sends", "2 failed" ] ], rows.map { it.first(2) }
@@ -982,12 +982,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { eng => :retrying, deploys => :failed, ops => :queued })
     lose(ops, "body.number")
     @github.receive(Webhook.new(body: "note=1"))
-    get root_path
+    get wire_path
     assert_equal 4, rows.size
 
-    queries_of { get root_path }.times do |number|
+    queries_of { get wire_path }.times do |number|
       ActiveRecord::Base.transaction(requires_new: true) do
-        before_query(number, -> { delete_for_good(Source.find(@github.id)) }) { get root_path }
+        before_query(number, -> { delete_for_good(Source.find(@github.id)) }) { get wire_path }
         assert_response :success, "before query #{number}"
         assert_select "h1", 1, "before query #{number}"
         raise ActiveRecord::Rollback
@@ -999,7 +999,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_equal [
-      [ root_path, "The wire Wire" ], [ connections_path, "Connections Connect" ], [ destinations_path, "Destinations Targets" ],
+      [ wire_path, "The wire Wire" ], [ connections_path, "Connections Connect" ], [ destinations_path, "Destinations Targets" ],
       [ sources_path, "Sources Sources" ], [ users_path, "Users Users" ], [ account_path, "Your account Account one@example.com" ]
     ], css_select(".shell-place").map { [ it["href"], it.text.squish ] }
     assert_select ".shell-place[aria-current=page]", count: 1, text: /Users/
@@ -1008,7 +1008,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
   test "the navigation has no alarm while nothing needs a person" do
     receive_event(@github, { connect(@github) => :delivered })
 
-    get root_path
+    get wire_path
 
     assert_empty rows + alarms
   end

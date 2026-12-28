@@ -17,22 +17,22 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "the guide of a first run speaks for its message that failed, and a row for the same cause comes with a second failure" do
     Delivery.delivered.delete_all
     lone = receive_event(@github, { @deploys => :failed })
-    get root_path
+    get wire_path
     assert_empty rows
-    assert_equal [ [ root_path(anchor: "needs"), "1 failed Show it" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
+    assert_equal [ [ wire_path(anchor: "needs"), "1 failed Show it" ] ], css_select(".shell-alarm").map { [ it["href"], it.text.squish ] }
     assert_select "#needs + .beacon h1", "#deploys did not take the message"
 
     lone.deliveries.destroy_all
     Cause.delete_all
     receive_event(@github, { connect(@github, "#eng") => :failed })
     receive_event(@github, { @deploys => :failed })
-    get root_path
+    get wire_path
 
     assert_select ".beacon h1", "#deploys did not take the message"
     assert_equal [ "#eng does not take what postie sends" ], rows.map { it.at_css("h3").text }
 
     receive_event(@github, { @deploys => :failed })
-    get root_path
+    get wire_path
     assert_select ".beacon h1", "#deploys did not take the message"
     assert_equal [ "#eng does not take what postie sends", "#deploys does not take what postie sends" ], rows.map { it.at_css("h3").text }
     assert_select ".list-item form button", "Send all 2 again"
@@ -44,7 +44,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     3.times { receive_event(@github, { @deploys => :failed }) }
     travel 4.minutes
     receive_event(@github, { connect(@github, "#eng") => :failed }).deliveries.sole.attempts.sole.update!(response_body: "")
-    get root_path
+    get wire_path
 
     assert_equal [ "#deploys does not take what postie sends", "#eng does not take what postie sends" ], rows.map { it.at_css("h3").text }
     assert_equal [ "3 failed", "1 failed" ], rows.map { it.at_css(".badge").text }
@@ -54,32 +54,32 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     ], words(rows.first)
     assert_equal [ "Slack answered 404 Not Found. Nothing is at this URL. The route moved or is gone. Repair it there or in postie.", "It came from github now." ], words(rows.last)
     assert_equal [ "Edit #deploys", "Send all 3 again", "See the events", "Mark as not needed" ], pressed(rows.first)
-    assert_equal [ edit_destination_path(@deploys.destination), root_path(cause_id: Cause.order(:id).first, anchor: "events") ], rows.first.css(".list-actions a").map { it["href"] }
+    assert_equal [ edit_destination_path(@deploys.destination), wire_path(cause_id: Cause.order(:id).first, anchor: "events") ], rows.first.css(".list-actions a").map { it["href"] }
 
     Attempt.where(delivery: @deploys.deliveries).update_all(response_code: 302, response_body: "")
-    get root_path
+    get wire_path
     assert_equal @deploys.destination.explain(302, ""), words(rows.first).first
   end
 
   test "the first row that failed has the filled button: the repair, and after that or where another try can help, to send again" do
     setup, outage = receive_event(@github, { @deploys => :failed }), receive_event(@github, { connect(@github, "#eng") => :retrying })
     outage.deliveries.sole.update!(status: :failed, last_error: Delivery::GAVE_UP).then { fail_as_postie_does(outage.deliveries.sole) }
-    get root_path
+    get wire_path
     assert_equal [ [ "Edit #deploys" ], [] ], filled
 
     travel 1.second
     @deploys.destination.update!(webhook_url: "http://127.0.0.1:9/b")
-    get root_path
+    get wire_path
     assert_equal [ [ "Send it again" ], [] ], filled
     assert_equal "#{REFUSED} #deploys changed since then.", words(rows.first).first
 
     @deploys.pause
-    get root_path
+    get wire_path
     assert_equal [ [], [ "Send it again" ], [] ], filled, "nothing goes out through what is paused, which has a row of its own"
     assert_equal [ "Resume" ], pressed(rows[2])
 
     setup.deliveries.sole.update!(status: :delivered)
-    get root_path
+    get wire_path
     assert_equal [ [ "Send it again" ] ], filled.reject(&:empty?)
   end
 
@@ -89,7 +89,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     broken = receive_event(@github, { @deploys => :queued }).deliveries.sole.tap { it.update!(status: :failed, last_error: "The transform stopped: no text.") }
     fail_as_postie_does(broken)
     receive_event(@github, { @deploys => :delivered })
-    get root_path
+    get wire_path
 
     assert_equal [ "Billing API refuses postie's credential", "github to #deploys cannot send some events" ], rows.map { it.at_css("h3").text }
     assert_operator words(rows.first).first, :end_with?, "It refused postie's credentials. Give Billing API one that works."
@@ -101,7 +101,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { @deploys => :queued }).deliveries.sole.update!(status: :failed, last_error: "The transform stopped: no text.")
     fail_as_postie_does(Delivery.failed.sole)
     large = stub_const(Transform, :LARGEST_EVENT, 1.kilobyte) { perform_enqueued_jobs { @github.events.create!(headers: {}, body: %({"note":"#{"x" * (2.kilobytes - 11)}"})) } }
-    get root_path
+    get wire_path
 
     assert_equal [ "github to #deploys cannot send some events", "github to #deploys cannot send events this large" ], rows.map { it.at_css("h3").text }
     assert_equal [ "The event is too large to transform. It has 2 KB, and a transform takes up to 1 KB. The page of the event downloads all of it.",
@@ -116,7 +116,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "a transform that the server stopped when it ran out of memory has a row that asks for memory, and another try" do
     running_out_of_memory { perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") } }
-    get root_path
+    get wire_path
 
     assert_equal "The transform stopped because the server ran out of memory. Give postie's server more memory, then send it again.", words(rows.sole).first
     assert_equal [ [ "Send it again" ] ], filled, "no change of the connection helps"
@@ -127,7 +127,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     fail_both = -> do
       perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
       running_out_of_memory { perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") } }
-      get root_path
+      get wire_path
       words(rows.sole).first
     end
 
@@ -140,14 +140,14 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { @deploys => :retrying })
     @deploys.destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 5), last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
     Cause.behind(:outage, @deploys.destination)
-    travel_to(Time.utc(2026, 12, 19, 9)) { get root_path }
+    travel_to(Time.utc(2026, 12, 19, 9)) { get wire_path }
 
     assert_equal [ "#deploys is down", "Retrying · 1 held" ], [ rows.sole.at_css("h3").text, rows.sole.at_css(".badge").text ]
     assert_equal [ "Its last answer was 503 Service Unavailable. Once one message gets through, the others follow by themselves.",
       "Down since 05:00 UTC. postie tries the oldest every 5 minutes, and gives up on one 3 days after it came." ], words(rows.sole)
     assert_equal [ [ "Edit #deploys", "Try it now" ], [] ], [ pressed(rows.sole), *filled ]
 
-    stub_const(Event, :KEPT_FOR, 1.day) { get root_path }
+    stub_const(Event, :KEPT_FOR, 1.day) { get wire_path }
     assert_match(/ and gives up on one 1 day after it came\.\z/, words(rows.sole).last)
   end
 
@@ -188,7 +188,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     @deploys.destination.update_columns(health: "down", failing_since: 1.hour.ago, last_answer: "503 Service Unavailable", next_turn_at: 5.minutes.from_now)
     Cause.behind(:outage, @deploys.destination)
     @deploys.pause
-    get root_path
+    get wire_path
 
     assert_equal [ [ "github to #deploys", "Paused · 1 held" ] ], rows.map { [ it.at_css("h3").text, it.at_css(".badge").text ] }
     assert_equal [ [ "Resume" ] ], rows.map { pressed(it) }
@@ -197,7 +197,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "a destination that is down is in the navigation and has a row also while nothing waits for it" do
     @deploys.destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 5), last_answer: "503 Service Unavailable")
-    travel_to(Time.utc(2026, 12, 19, 9)) { get root_path }
+    travel_to(Time.utc(2026, 12, 19, 9)) { get wire_path }
 
     assert_equal [ [ "github to #deploys", "Retrying" ] ], rows.map { [ it.at_css("h3").text, it.at_css(".badge").text ] }
     assert_equal [ "#deploys down since 05:00 UTC. The next event tries it. Last answer 503 Service Unavailable." ], words(rows.sole)
@@ -206,19 +206,19 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "what comes after five rows is a list, and its row and its events are a click away" do
     causes = 7.times.map { |number| receive_event(@github, { connect(@github, "#team#{number}") => :failed }).deliveries.sole.reload.cause }
-    get root_path
+    get wire_path
 
     assert_equal causes.first(5).map { "cause_#{it.id}" }, rows.pluck("id")
     assert_select "summary", "2 more need you"
     connect(@github, "#resumed").tap(&:pause).resume
-    get root_path
+    get wire_path
     assert_select "summary", { text: "2 more need you" }, "what only answers needs nobody"
-    assert_equal [ [ root_path(cause_id: causes.last, anchor: "cause_#{causes.last.id}"), "#team6 does not take what postie sends 1 failed" ] ],
+    assert_equal [ [ wire_path(cause_id: causes.last, anchor: "cause_#{causes.last.id}"), "#team6 does not take what postie sends 1 failed" ] ],
       css_select(".wire-more li").to_a.last(1).map { [ it.at_css("a")["href"], it.text.squish ] }
 
-    get root_path(cause_id: causes.last)
+    get wire_path(cause_id: causes.last)
     assert_equal [ *causes.first(4), causes.last ].map { "cause_#{it.id}" }, rows.pluck("id")
-    assert_equal [ causes.last.deliveries.sole.event_id ], css_select(".line-link").map { it["href"][/\d+/].to_i }
+    assert_equal [ event_path(causes.last.deliveries.sole.event_id) ], css_select(".line-link").pluck("href")
   end
 
   test "an outage in the list leads to its row, though no event failed for it" do
@@ -227,10 +227,10 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { warehouse => :retrying })
     warehouse.destination.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
     outage = Cause.behind(:outage, warehouse.destination)
-    get root_path
-    assert_select ".wire-more a[href=?]", root_path(cause_id: outage, anchor: "cause_#{outage.id}"), "Warehouse is down"
+    get wire_path
+    assert_select ".wire-more a[href=?]", wire_path(cause_id: outage, anchor: "cause_#{outage.id}"), "Warehouse is down"
 
-    get root_path(cause_id: outage)
+    get wire_path(cause_id: outage)
     assert_response :success
     assert_includes rows.map { it.at_css("h3").text }, "Warehouse is down"
     assert_select ".empty-state", /No event failed at Warehouse\./
@@ -238,7 +238,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "the words of a row over one failure speak of one" do
     receive_event(@github, { @deploys => :failed })
-    get root_path
+    get wire_path
     assert_select "dialog p", "It counts as failed no longer, and #deploys never gets it. postie keeps the event until it is 30 days old, and you can still send it again from its page."
 
     post cause_check_path(cause)
@@ -248,10 +248,10 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "a press sends one message first, and a second press says that it runs already" do
     2.times { receive_event(@github, { @deploys => :failed }) }
-    get root_path
+    get wire_path
 
-    assert_enqueued_with(job: DeliveryJob) { post cause_check_path(cause), headers: { "Referer" => root_url(find: "x") } } # the next turn of the line of #deploys sends it
-    assert_redirected_to root_path(find: "x")
+    assert_enqueued_with(job: DeliveryJob) { post cause_check_path(cause), headers: { "Referer" => wire_url(find: "x") } } # the next turn of the line of #deploys sends it
+    assert_redirected_to wire_path(find: "x")
     assert_nil flash[:alert]
     follow_redirect!
     assert_select ".list-item [role=status]", "postie is sending one message to #deploys. The others follow once it arrived."
@@ -267,17 +267,17 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     2.times { receive_event(@github, { @deploys => :failed }) }
     travel_to Time.utc(2026, 12, 19, 14, 3)
     cause.checks.create!(user: users(:one), delivery: Delivery.first, error: "Slack answered 403 Forbidden.", ended_at: Time.current)
-    get root_path
+    get wire_path
 
     assert_select ".list-item .note", "The check failed at 14:03 UTC. Slack answered 403 Forbidden. Nothing else went out."
     assert_select ".list-item form button", "Send all 2 again"
 
     cause.checks.last.update!(error: "The transform stopped: no total for this order")
-    get root_path
+    get wire_path
     assert_select ".list-item [role=status]", "The check failed at 14:03 UTC. The transform stopped: no total for this order. Nothing else went out."
 
     cause.checks.last.update!(error: REFUSED)
-    get root_path
+    get wire_path
     assert_select ".list-item [role=status]", "The check failed in the same way at 14:03 UTC. Nothing else went out."
   end
 
@@ -289,11 +289,11 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
       assert_equal error ? @deploys : @deploys.destination, Cause.sole.place
 
       Delivery.failed.send_again(by: users(:one))
-      get root_path
+      get wire_path
       assert_equal [ "Sending 2 to #deploys again 2 on the way These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
 
       first.update!(status: :delivered)
-      get root_path
+      get wire_path
       assert_equal [ "Sending 1 to #deploys again 1 on the way This one goes out next." ], rows.map { it.text.squish }
       assert second.reload.pending?
     end
@@ -303,7 +303,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     2.times { receive_event(@github, { @deploys => :failed }) }
     Delivery.failed.send_again(by: users(:one))
     @deploys.pause
-    get root_path
+    get wire_path
 
     assert_equal [ [ "wire_connection_#{@deploys.id}", "Paused · 2 held" ] ], rows.map { [ it["id"], it.at_css(".badge").text ] }
   end
@@ -323,7 +323,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
       delivery.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", error: "#{who} did not answer in time.")
       check.stop("#{who} did not answer in time.")
     end
-    get root_path
+    get wire_path
 
     slack, http = rows.map { it.text.squish }
     assert_equal 1, slack.scan("may have arrived").size, slack
@@ -335,7 +335,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     cause.checks.create!(user: users(:one), delivery: Delivery.failed.where(connection: endpoint).first)
     travel Cause::Check::LOST_AFTER + 1.second
     Cause::Check.recover
-    get root_path
+    get wire_path
     assert_equal 1, rows.last.text.scan("may have arrived").size, "a check that postie stopped says it itself"
   end
 
@@ -351,7 +351,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     check = cause.checks.create!(user: users(:one), delivery: deliveries.first)
     deliveries.first.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 500, response_body: "")
     check.stop("The endpoint answered 500 Internal Server Error.")
-    get root_path
+    get wire_path
 
     row = rows.sole.text.squish
     assert_match(/The check failed at \d\d:\d\d UTC\. The endpoint answered 500 Internal Server Error\. Nothing else went out\./, row)
@@ -367,7 +367,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: 500, response_body: "")
     check.stop("Slack answered 500 Internal Server Error.")
 
-    get root_path
+    get wire_path
     row = rows.sole.text.squish
     assert_match(/The check failed at \d\d:\d\d UTC\. Slack answered 500 Internal Server Error\./, row)
     assert_equal 1, row.scan("may have arrived").size, row
@@ -388,7 +388,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     deliveries.each { |delivery| delivery.cause.checks.create!(user: users(:one), delivery:).stop(Cause::Check::STOPPED) }
     @deploys.pause
     endpoint.destination.update_columns(health: "throttled", next_turn_at: 1.minute.from_now)
-    get root_path
+    get wire_path
 
     outage, setup = rows.map { it.text.squish }
     assert_match(/#deploys was down too long.*may have arrived.*github to #deploys is paused/, outage)
@@ -401,7 +401,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     2.times { receive_event(@github, { @deploys => :failed }) }
     cause.checks.create!(user: users(:one), ended_at: Time.current)
     Delivery.failed.update_all(resent_at: Time.current)
-    get root_path
+    get wire_path
 
     assert_select ".list-item [role=status]", /\AOne message arrived in the check that Avery Stone \(one@example\.com\) started at \d\d:\d\d UTC, but 2 of the others failed again\.\z/
   end
@@ -409,7 +409,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
   test "what failed before its connection moved has a row that names both places, on its own and among the events" do
     delivery = receive_event(@github, { @deploys => :failed }).deliveries.sole
     @deploys.update!(destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
-    get root_path(cause_id: cause)
+    get wire_path(cause_id: cause)
 
     assert_equal "github to ledger has not sent what failed before it came here", rows.sole.at_css("h3").text
     assert_equal "#{REFUSED} It goes to ledger now. What failed at #deploys can go there too.", words(rows.sole).first
@@ -418,19 +418,19 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "1 delivery of github to ledger no longer counts as failed.", flash[:notice]
 
     delivery.reload.update!(status: :delivered, delivered_at: Time.current)
-    get root_path
+    get wire_path
     assert_equal [ "github to ledger delivers again" ], rows.map { it.at_css("h3").text }
 
     ledger = receive_event(@github, { @deploys => :failed }).deliveries.sole.destination
     [ Destination::Http.create!(name: "billing", url: "http://127.0.0.1:9/b"), ledger ].each { @deploys.update!(destination: it) }
-    get root_path(cause_id: cause)
+    get wire_path(cause_id: cause)
     assert_select ".chip", "Failed at ledger"
   end
 
   test "nothing to press for what is paused or asked to wait" do
     receive_event(@github, { @deploys => :failed })
     @deploys.pause
-    get root_path
+    get wire_path
     assert_select ".list-item form[action='#{cause_check_path(cause)}']", false
     assert_select ".list-item [role=status]", "github to #deploys is paused, and nothing goes out until someone resumes it."
     assert_select ".list-actions a[href='#{edit_connection_path(@deploys)}']", "See the connection"
@@ -439,14 +439,14 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     eng.update!(destination: @deploys.destination)
     receive_event(@github, { eng => :failed })
     eng.pause
-    get root_path
+    get wire_path
     assert_select ".list-item [role=status]", "Every connection of these is paused, and nothing goes out until someone resumes it."
     assert_select ".list-actions a[href='#{connections_path}']", "See the connections"
     eng.destroy
 
     @deploys.resume
     @deploys.destination.update_columns(health: "throttled", next_turn_at: Time.utc(2030, 1, 1, 14, 2))
-    get root_path
+    get wire_path
     assert_select ".list-item form[action='#{cause_check_path(cause)}']", false
     assert_select ".list-item [role=status]", "#deploys asked postie to wait until 01 Jan 14:02 UTC. Send it after that."
 
@@ -456,20 +456,20 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "letting go counts only what the page showed, and the row leaves" do
     2.times { receive_event(@github, { @deploys => :failed }) }
-    get root_path
+    get wire_path
     until_then = css_select(".list-item dialog input[name=failed_until]").sole["value"]
     travel 1.second
     late = receive_event(@github, { @deploys => :failed })
 
-    post cause_dismissal_path(cause), params: { failed_until: until_then }, headers: { "Referer" => root_url(find: "x") }
-    assert_redirected_to root_path(find: "x")
+    post cause_dismissal_path(cause), params: { failed_until: until_then }, headers: { "Referer" => wire_url(find: "x") }
+    assert_redirected_to wire_path(find: "x")
     assert_equal "2 deliveries of #deploys no longer count as failed.", flash[:notice]
     assert_equal [ late.id ], Delivery.failed.pluck(:event_id)
 
-    get root_path
+    get wire_path
     assert_equal [ "1 failed" ], rows.map { it.at_css(".badge").text }
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
-    get root_path
+    get wire_path
     assert_select ".list-item, .shell-alarm", false
   end
 
@@ -489,7 +489,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     arrive Delivery.all
     receive_event(@github, { connect(@github, "#eng") => :failed })
     cause.dismiss(by: users(:one), failed_until: Time.current)
-    get root_path
+    get wire_path
 
     assert_equal [ "#deploys delivers again" ], rows.map { it.at_css("h3").text }
     assert_equal "cause_#{arrived.id}", rows.sole["id"]
@@ -497,18 +497,18 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "1 delivery that had failed arrived. Settled now.", words(rows.sole).first
 
     again = receive_event(@github, { @deploys => :retrying })
-    get root_path
+    get wire_path
     assert_equal [ [ "github to #deploys", "Retrying · 1 held" ] ], rows.map { [ it.at_css("h3").text, it.at_css(".badge").text ] }, "it does not deliver any more"
     @deploys.destination.update_columns(health: "throttled", next_turn_at: 1.minute.from_now)
-    get root_path
+    get wire_path
     assert_empty rows, "it takes nothing for a while"
     @deploys.destination.update_columns(health: "up", next_turn_at: nil)
     again.deliveries.destroy_all
-    get root_path
+    get wire_path
     assert_equal [ "#deploys delivers again" ], rows.map { it.at_css("h3").text }
 
     travel 11.minutes
-    get root_path
+    get wire_path
     assert_empty rows
   end
 
@@ -517,7 +517,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     destination.update_columns(health: "down", failing_since: 23.minutes.ago)
     outage = Cause.behind(:outage, destination, since: 23.minutes.ago)
     destination.hear(Delivery.last, Destination::Delivered.new(exchange: nil), Time.current)
-    get root_path
+    get wire_path
     assert_equal [ "#deploys delivers again" ], rows.map { it.at_css("h3").text }
     assert_equal "It was down for 23 min. Settled now.", words(rows.sole).first
 
@@ -528,14 +528,14 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     travel 1.hour
     gave_up.first.update!(status: :delivered, delivered_at: Time.current)
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
-    get root_path
+    get wire_path
     assert_equal "1 delivery that had failed arrived. Settled now.", words(rows.sole).first
 
     travel 11.minutes
     receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { fail_as_postie_does(it) }
     travel 1.hour
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
-    get root_path
+    get wire_path
     assert_empty rows, "nothing arrived, and a person let it go"
   end
 
@@ -543,7 +543,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { fail_as_postie_does(it) }
     travel 3.hours
     @deploys.update!(destination: Destination::Slack.create!(name: "#eng", webhook_url: "http://127.0.0.1:9/b"))
-    get root_path
+    get wire_path
 
     assert_equal [ "github to #eng has not sent what failed before it came here" ], rows.map { it.at_css("h3").text }
     assert_no_match(/#deploys delivers again/, rows.map(&:text).join)
@@ -554,7 +554,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     destination.update_columns(health: "down", failing_since: 3.hours.ago)
     receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { fail_as_postie_does(it) }
     destination.hear(Delivery.last, Destination::Delivered.new(exchange: nil), Time.current)
-    get root_path
+    get wire_path
     assert_equal [ "#deploys was down too long" ], rows.map { it.at_css("h3").text }
 
     travel 31.days
@@ -562,7 +562,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     Event.expire
     receive_event(@github, { @deploys => :delivered })
     2.times do
-      get root_path
+      get wire_path
       assert_select "h1", "The wire"
       assert_empty rows
       Delivery.recover
@@ -580,7 +580,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as users(:one)
     Event.expire
     Delivery.recover
-    get root_path
+    get wire_path
 
     assert_equal [ second ], first.cause.deliveries
     assert_select "h1", "The wire"
@@ -593,14 +593,14 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     arrive Delivery.where(connection: first)
     paused = [ connect(@github, "#a"), connect(@github, "#b") ].each(&:pause)
     paused.first.resume
-    get root_path
+    get wire_path
 
     assert_equal [ [ "#deploys delivers again", "Healthy" ], [ "#eng does not take what postie sends", "1 failed" ], [ "#ops does not take what postie sends", "1 failed" ],
       [ "github to #a", "Quiet" ], [ "github to #b", "Paused" ] ], rows.map { [ it.at_css("h3").text, it.at_css(".badge").text ] }
     assert_equal [ "Resumed now. Events go out as they come." ], words(rows[3])
 
     travel 11.minutes
-    get root_path
+    get wire_path
     assert_equal [ "#eng does not take what postie sends", "#ops does not take what postie sends", "github to #b" ], rows.map { it.at_css("h3").text }
   end
 
@@ -639,7 +639,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     def queries
       yield
-      get root_path
-      queries_of { get root_path }
+      get wire_path
+      queries_of { get wire_path }
     end
 end

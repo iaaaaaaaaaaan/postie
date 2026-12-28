@@ -15,7 +15,7 @@ class ConnectionsController < ApplicationController
 
     if made = @connection.save_once
       draft.destroy if draft.persisted?
-      redirect_to (first_run? ? root_path : connections_path), notice: "Created #{made.name}.", about: helpers.dom_id(made)
+      redirect_to first_run? ? wire_path : connections_path, notice: "Created #{made.name}.", about: helpers.dom_id(made)
     else
       keep_and_draw status: :unprocessable_content
     end
@@ -37,7 +37,10 @@ class ConnectionsController < ApplicationController
     else
       @connection.save!
       draft.destroy if draft.persisted?
-      redirect_to (first_run? || repairing?(@connection) ? root_path : connections_path), status: :see_other, notice: "Updated #{@connection.name}.", about: helpers.dom_id(@connection, :change)
+      shown_on_wire = first_run? || repairing?(@connection)
+
+      redirect_to shown_on_wire ? wire_path : connections_path, status: :see_other,
+        notice: "Updated #{@connection.name}.", about: helpers.dom_id(@connection, :change)
     end
   end
 

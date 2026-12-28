@@ -1,4 +1,4 @@
 <% content_for :title, "Event #{params[:id]}" %>
 <%= render "ui/empty_state", level: :h1, title: "postie does not have this event",
       body: "It keeps an event for #{Event::KEPT_FOR.inspect}, or until its source is deleted.",
-      action: ui_back("Back to the wire", href: root_path) %>
+      action: ui_back("Back to the wire", href: wire_path) %>

@@ -10,7 +10,7 @@ class BodyLimitTest < ActionDispatch::IntegrationTest
 
   [
     [ :get, "/up" ], [ :get, "/session/new" ], [ :post, "/session?email_address=one@example.com&password=wrong" ], [ :post, "/passwords?email_address=one@example.com" ],
-    [ :patch, "/passwords/a-token" ], [ :get, "/auth/oidc/callback" ], [ :post, "/sources" ], [ :post, "/nowhere" ], [ :post, "/scim/v2/Users" ], [ :post, "/scim/v2/nowhere" ]
+    [ :patch, "/passwords/a-token" ], [ :get, "/auth/oidc/callback" ], [ :post, "/projects/1/sources" ], [ :post, "/nowhere" ], [ :post, "/scim/v2/Users" ], [ :post, "/scim/v2/nowhere" ]
   ].each do |verb, path|
     test "nobody reads the JSON that a stranger sends with #{verb.upcase} #{path.split("?").first}, and it has a limit" do
       [ JSON_TYPE, "application/scim+json" ].each do |type|
@@ -66,12 +66,12 @@ class BodyLimitTest < ActionDispatch::IntegrationTest
 
     save_connection connection, texts: { s1: [ { t: "text", text: } ].to_json }
 
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
     assert_equal sending(text), connection.reload.transform
   end
 
   private
-    def send_body(body, type = FORM, verb = :post, path = "/sources")
+    def send_body(body, type = FORM, verb = :post, path = sources_path)
       process verb, path, env: { "rack.input" => StringIO.new(body), "CONTENT_LENGTH" => body.bytesize.to_s, "CONTENT_TYPE" => type }
     end
 end

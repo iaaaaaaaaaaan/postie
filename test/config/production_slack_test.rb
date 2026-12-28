@@ -10,7 +10,8 @@ class ProductionSlackTest < ActiveSupport::TestCase
     urls = [ "https://hooks.slack.com/services/a", "http://127.0.0.1:3901/a", "http://hooks.slack.com/a", "https://example.com/a" ]
 
     output = run_in_production(<<~RUBY)
-      puts #{urls}.select { |webhook_url| Destination::Slack.new(name: "deploys", webhook_url:).valid? }.to_json
+      project = Project.new
+      puts #{urls}.select { |webhook_url| Destination::Slack.new(project:, name: "deploys", webhook_url:).valid? }.to_json
     RUBY
 
     assert_equal urls.first(1), JSON.parse(output.lines.last)
@@ -28,12 +29,12 @@ class ProductionSlackTest < ActiveSupport::TestCase
     slack = start_slack
 
     run_in_production <<~RUBY
-      event = Event.new(id: 1, source: Source.new(name: "github"), headers: {}, body: "{}", what: "order.paid: Order 1042", created_at: Time.current)
+      event = Event.new(id: 1, source: Source.new(project_id: 1, name: "github"), headers: {}, body: "{}", what: "order.paid: Order 1042", created_at: Time.current)
       Transform.run(Transform.starter("slack"), event.envelope, "slack") => Transform::Sent(payload:)
       Destination::Slack.new(webhook_url: "#{slack.url}/services/deploys").deliver(Destination::Message.new(id: "postie-1", payload:, event:))
     RUBY
 
-    assert_equal [ "<https://postie.example.com/events/1|order.paid: Order 1042> · github" ], texts_sent_to(slack)
+    assert_equal [ "<https://postie.example.com/projects/1/events/1|order.paid: Order 1042> · github" ], texts_sent_to(slack)
   end
 
   private

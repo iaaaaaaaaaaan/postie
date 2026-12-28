@@ -14,36 +14,37 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
 
   test "a person ticks events on a wire that holds still" do
     events = 2.times.map { receive_event(@github, { @deploys => :failed }) }
-    get root_path
-    assert_select "a[href=?]", root_path(choose: 1), "Send events again…"
+    get wire_path
+    assert_select "a[href=?]", wire_path(choose: 1), "Send events again…"
     assert_select "input[name='event_ids[]']", false
 
-    get root_path(choose: 1, source_id: @github.id)
+    get wire_path(choose: 1, source_id: @github.id)
     assert_select "turbo-cable-stream-source", false
     assert_equal events.reverse.map { it.id.to_s }, css_select("form[action='#{new_resend_path}'] input[name='event_ids[]']").map { it["value"] }
     assert_select ".choice-bar a[href=?]", new_resend_path(source_id: @github.id, all: 1, newest: events.last.id), "Take all 2"
-    assert_select ".choice-bar a[href=?]", root_path(source_id: @github.id, anchor: "events"), "Cancel"
+    assert_select ".choice-bar a[href=?]", wire_path(source_id: @github.id, anchor: "events"), "Cancel"
     assert_select ".card, .strip", false
   end
 
   test "older lines come in with what was ticked before" do
     events = 51.times.map { receive_event(@github) }
 
-    get root_path(choose: 1)
-    assert_select "button[formaction='#{root_path}'][name=limit][value='100']", "Show older events"
+    get wire_path(choose: 1)
+    assert_select "button[formaction='#{wire_path}'][name=limit][value='100']", "Show older events"
 
-    get root_path(choose: 1, limit: 100, event_ids: [ events.last.id ])
+    get wire_path(choose: 1, limit: 100, event_ids: [ events.last.id ])
     assert_equal [ events.last.id.to_s ], css_select("input[name='event_ids[]'][checked]").map { it["value"] }
 
-    get root_path(choose: 1, before: events[10].id, event_ids: [ events.last.id ])
+    get wire_path(choose: 1, before: events[10].id, event_ids: [ events.last.id ])
     assert_select "input[type=hidden][name='event_ids[]'][value='#{events.last.id}']"
   end
 
   test "past the lines that one page holds, the next page begins with an older event" do
     Event.insert_all!(Array.new(201) { { source_id: @github.id, headers: {}, body: "1" } })
-    get root_path(choose: 1, limit: 200)
+    get wire_path(choose: 1, limit: 200)
 
-    assert_select "button[formaction='/'][name=before][value='#{Event.order(:id).second.id}']", "Show older events"
+    second = Event.order(:id).second.id
+    assert_select "button[formaction='#{wire_path}'][name=before][value='#{second}']", "Show older events"
   end
 
   test "the next page says for each connection what did not arrive, what was skipped, what is there already, and what stays" do
@@ -58,7 +59,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       [ "again[]", false, "1 was skipped: github to #deploys", "The connection looks at it again, and can skip it again." ],
       [ "second[]", false, "2 arrived already: github to #eng", "They go a second time, so #eng gets each of them twice." ]
     ], parts
-    assert_select "a[href=?]", root_path(anchor: "events"), "Cancel"
+    assert_select "a[href=?]", wire_path(anchor: "events"), "Cancel"
     assert_select "li", "2 deliveries are on the way already."
     assert_select "li", "1 event is at no connection: it is a repeat, came before one was there, or lost the one that was there."
     assert_select ".warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
@@ -171,7 +172,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_jobs 2, only: DeliveryJob do
       post resends_path, params: fields
     end
-    assert_redirected_to root_path
+    assert_redirected_to wire_path
     assert_equal "Sending 2 deliveries again, oldest first.", flash[:notice]
     assert_equal({ "pending" => 1, "delivered" => 1 }, failed.deliveries.where(connection: [ @deploys, @eng ], resend_of_id: nil).group(:status).count)
     assert_equal [ @eng, users(:one) ], failed.deliveries.where.not(resend_of_id: nil).sole.then { [ it.connection, it.resent_by ] }
@@ -214,7 +215,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
 
   test "nothing to choose, nothing chosen and nothing to send say so" do
     get new_resend_path
-    assert_redirected_to root_path(choose: 1)
+    assert_redirected_to wire_path(choose: 1)
     assert_equal "Choose at least one event.", flash[:alert]
 
     post resends_path
@@ -240,7 +241,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3, css_select(".list-item").size
     assert_select ".list-item", /Avery Stone \(one@example\.com\) sent the event once more at 14:03 UTC, after it had arrived\./
 
-    get root_path
+    get wire_path
     assert_equal [ "#deploys", "#eng" ], css_select(".line-end strong").map(&:text), "a line has each destination once"
     assert_select ".line-note", "Sent again by Avery Stone (one@example.com), now"
   end

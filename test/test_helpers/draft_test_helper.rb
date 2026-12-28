@@ -8,7 +8,7 @@ module DraftTestHelper
     end
 
     def create_connection(source:, destination:, user: users(:one), **changes)
-      draft = draft_with(Draft.of_new_connection(user, source:, destination:), **changes)
+      draft = draft_with(projects(:main).drafts.of_new_connection(user, source:, destination:), **changes)
 
       post connections_path, params: { draft: fields_of(draft) }
     end

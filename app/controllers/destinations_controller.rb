@@ -26,7 +26,10 @@ class DestinationsController < ApplicationController
 
   def update
     if @destination.update(destination_params(@destination.class))
-      redirect_to (FirstRun.new.stuck? || repairing?(@destination) ? root_path : destinations_path), status: :see_other, notice: "Updated #{@destination.name}.", about: helpers.dom_id(@destination, :change)
+      shown_on_wire = FirstRun.new.stuck? || repairing?(@destination)
+
+      redirect_to shown_on_wire ? wire_path : destinations_path, status: :see_other,
+        notice: "Updated #{@destination.name}.", about: helpers.dom_id(@destination, :change)
     else
       render :edit, status: :unprocessable_content
     end
@@ -46,7 +49,7 @@ class DestinationsController < ApplicationController
     # A signed destination shows its secret first. While nothing is connected, the way goes on to what is still missing.
     def after_create(destination)
       if destination.signed? then edit_destination_path(destination)
-      elsif FirstRun.new.step.in?(%i[ source event ]) then root_path
+      elsif FirstRun.new.step.in?(%i[ source event ]) then wire_path
       elsif Source.staying.exists? && Connection.staying.none? then new_connection_path(destination_id: destination)
       else destinations_path
       end

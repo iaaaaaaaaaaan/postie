@@ -18,7 +18,8 @@ class DeliveryTest < ActionDispatch::IntegrationTest
 
     assert_empty @slack.messages
     run_due_jobs
-    assert_equal [ "<http://example.com/events/#{Event.last.id}|order.paid: Order 1042> · github" ], texts_sent_to(@slack)
+    link = "http://example.com/projects/#{@source.project_id}/events/#{Event.last.id}"
+    assert_equal [ "<#{link}|order.paid: Order 1042> · github" ], texts_sent_to(@slack)
     assert Delivery.sole.delivered?
   end
 

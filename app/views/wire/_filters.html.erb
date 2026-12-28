@@ -1,6 +1,7 @@
 <%# locals: (wire:, sources:) -%>
 <% choose = { action: "filter#submit" } %>
-<%= form_with url: root_path, method: :get, class: "wire-filters", autocomplete: "off", data: { controller: "filter", turbo_action: "replace" } do |form| %>
+<%= form_with url: wire_path, method: :get, class: "wire-filters", autocomplete: "off",
+      data: { controller: "filter", turbo_action: "replace" } do |form| %>
   <%= hidden_field_tag :choose, 1, id: nil if wire.choosing? %>
   <div class="actions" role="group" aria-label="Show events from">
     <%= ui_chip "All sources", radio_button_tag(:source_id, "", wire.source.nil?, data: choose), count: counted(sources) %>
