@@ -7,8 +7,8 @@ class CreateTables < ActiveRecord::Migration[8.1]
 
   # A column that can be large stands last in its table, because SQLite reads through it to those behind it.
   #
-  # rename_column, change_column, remove_column and add_foreign_key copy a table and drop the old one, and all rows that
-  # cascade from it are gone. In SQL, ALTER TABLE … RENAME COLUMN, DROP COLUMN and ADD COLUMN … REFERENCES keep them.
+  # Rails copies a table to change a column, a constraint or a foreign key, and drops the old one. All rows that cascade
+  # from it go with that. In SQL, ALTER TABLE … RENAME COLUMN, DROP COLUMN and ADD COLUMN … REFERENCES keep them.
   def change
     up_only { abort FROM_BEFORE if connection.table_exists?(:sources) }
 
