@@ -79,9 +79,9 @@ class OutboundHttp < Net::HTTP
     def why_not_secure(message)
       case message
       when BAD_CERTIFICATE
-        "Its certificate is not valid (#{message[BAD_CERTIFICATE, :reason]}). Repair it there."
+        "postie does not trust its certificate (#{message[BAD_CERTIFICATE, :reason]}). Repair it there."
       when CERTIFICATE_OF_ANOTHER
-        "Its certificate is not valid (hostname mismatch). Repair it there."
+        "postie does not trust its certificate (hostname mismatch). Repair it there."
       when NO_TLS
         "It does not use TLS, though the URL starts with https://. Repair it there or in postie."
       else

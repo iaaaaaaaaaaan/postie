@@ -125,7 +125,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     get event_path(event)
 
     assert_equal [ "deploys Delivered Send again…", "alerts Failed The transform stopped: no text. Mark as not needed Send again",
-      "billing Failed Slack did not answer in time. Mark as not needed Send again", "new On its way See github to new." ], css_select(".list-item").map { |item| item.text.squish }
+      "billing Failed Slack did not answer in time. Mark as not needed Send again", "new Queued See github to new." ], css_select(".list-item").map { |item| item.text.squish }
     assert_equal [ "Send again to alerts" ], css_select(".button-primary").pluck("aria-label"), "the first one that failed leads"
     assert_select ".panel-footer", false
   end
@@ -180,9 +180,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     "catching up" => [ -> { destination.update!(health: "catching_up") }, "deploys answers again. 2 older deliveries go out before this one, up to 1 a second." ],
     "in line" => [ -> { }, "2 older deliveries go out before this one, up to 1 a second." ],
     "third, where two go at once" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) }, "2 older deliveries go out before this one." ],
-    "second, where two go at once" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) && deliveries.order(:id).first.destroy! }, nil ],
+    "second, where two go at once" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) && deliveries.order(:id).first.destroy! }, "1 older delivery goes out before this one." ],
     "first in line" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) }, nil ],
-    "first in line, in the pause after another" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) && destination.update_columns(next_turn_at: 1.second.from_now) }, "It goes out next." ],
     "waiting for another try" => [ -> { deliveries.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "Next try: again in 1 min." ]
   }.each do |state, (change, words)|
     test "show says why a delivery waits that is #{state}, and leads to its connection" do
@@ -195,7 +194,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
       assert_select ".list-item p", [ words, "See github to deploys." ].compact.join(" ")
       assert_select ".list-item a[href=?]", edit_connection_path(connection), "github to deploys"
-      assert_select ".list-item .badge", state == "paused" ? "Paused" : (words ? "Queued" : "On its way")
+      assert_select ".list-item .badge", state == "paused" ? "Paused" : "Queued"
     end
   end
 
@@ -249,7 +248,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     connection.destination.update_columns(next_turn_at: 30.seconds.from_now)
 
     get event_path(event)
-    assert_select ".list-item p", /\AIt goes out next\./
+    assert_select ".list-item p", "See github to deploys."
   end
 
   test "what a person sent again stands with its next try, and while it goes, its row has the buttons and the words that it had" do
@@ -374,7 +373,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
 
     Delivery.where(id: failed).send_again(by: users(:one))
     get event_path(event)
-    assert_equal [ "ledger", "On its way" ], deliveries.first.first(2)
+    assert_equal [ "ledger", "Queued" ], deliveries.first.first(2)
     assert_equal [ "Sending…Send to ledger" ], pressed(failed)
     assert_equal [ "Slack answered 404 81 ms at #ops", "Slack did not answer in time. 10.0 s at #ops" ], tries.first(2)
 

@@ -12,10 +12,6 @@ module Delivery::Claim
     scope :unclaimed, -> { where(claimed_until: [ nil, ..Time.current ]) }
   end
 
-  def claimed?
-    claimed_until.present? && claimed_until.future?
-  end
-
   # Nil while another large event is on its way, because the memory that README.md asks for holds one.
   def claim
     unless large? && Delivery.claimed.large.exists?

@@ -131,18 +131,6 @@ module WireHelper
     end
   end
 
-  def line_status(event)
-    case event.state
-    when nil then event.undelivered_state
-    when :queued then event.current_deliveries.select { it.state == :queued }.all? { on_its_way?(it) } ? :on_its_way : :queued
-    else event.state
-    end
-  end
-
-  def delivery_status(delivery)
-    delivery.state == :queued && on_its_way?(delivery) ? :on_its_way : delivery.state
-  end
-
   # What sets an event apart from its neighbors.
   def line_notes(event)
     [
@@ -216,28 +204,20 @@ module WireHelper
   end
 
   def wait_reason(delivery)
-    return ("trying now" if delivery.state == :retrying) if on_its_way?(delivery)
-
     destination = delivery.target
 
     case delivery.wait
-    when :down then safe_join [ "down since ", clock(destination.failing_since) ]
-    when :throttled then safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
-    when :retry then next_try(delivery) if delivery.last_attempt
-    when :turn then waits_its_turn(destination)
-    else waits_its_turn(destination) if delivery.state == :retrying
+    when :down
+      safe_join [ "down since ", clock(destination.failing_since) ]
+    when :throttled
+      safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
+    when :retry
+      next_try(delivery) if delivery.last_attempt
     end
   end
 
-  # Nothing holds it, and it is one of the next that its destination has a place for.
-  def on_its_way?(delivery)
-    return false unless delivery.pending? && delivery.wait.in?([ nil, :turn ])
-
-    delivery.claimed? || (delivery.target.turn_now? && goes_next?(delivery))
-  end
-
   def next_try(delivery)
-    delivery.next_attempt_at.future? ? "again in #{span(delivery.next_attempt_at - Time.current)}" : "trying now"
+    "again in #{span(delivery.next_attempt_at - Time.current)}"
   end
 
   def counted(sources)
@@ -290,10 +270,6 @@ module WireHelper
   end
 
   private
-    def waits_its_turn(destination)
-      [ "waits its turn", (pace(destination) if destination.line?) ].compact.join(", ")
-    end
-
     def nothing_found(wire)
       {
         title: nothing_found_title(wire),
@@ -324,13 +300,5 @@ module WireHelper
       limits << "postie looked through the newest #{newest} events." if wire.last_searched
       limits << "postie did not search #{payloads} over #{largest}." if too_large.positive?
       limits
-    end
-
-    # Read once for the page, since many can wait.
-    def goes_next?(delivery)
-      @next_in_order ||= Delivery.next_in_order
-      place = @next_in_order[delivery.id]
-
-      place.present? && place <= delivery.target.places
     end
 end

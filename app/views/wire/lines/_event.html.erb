@@ -8,7 +8,7 @@
   <% end %>
   <%= link_to event_path(event), class: "line-link" do %>
     <%= shown_time event.created_at, :second, class: "note mono line-time" %>
-    <span class="line-bead"><%= ui_mark line_status(event) %></span>
+    <span class="line-bead"><%= ui_mark event.state_on_wire %></span>
     <span class="note line-words">
       <% if at_source %>
         <strong><%= event.summary.title %></strong>

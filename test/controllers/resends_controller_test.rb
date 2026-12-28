@@ -60,7 +60,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
       [ "second[]", false, "2 arrived already: github to #eng", "They go a second time, so #eng gets each of them twice." ]
     ], parts
     assert_select "a[href=?]", wire_path(anchor: "events"), "Cancel"
-    assert_select "li", "2 deliveries are on the way already."
+    assert_select "li", "2 deliveries are queued already."
     assert_select "li", "1 event is at no connection: it is a repeat, came before one was there, or lost the one that was there."
     assert_select ".warning", "#deploys does not take what postie sends. Send again here sends it without a check. The wire sends one first, and the others only once it arrived."
   end
@@ -238,7 +238,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
 
     get new_resend_path(event_ids: [ receive_event(@github, { @eng => :queued }).id ])
     assert_select ".empty-state", /Nothing of this can go again now/
-    assert_select "li", "1 delivery is on the way already."
+    assert_select "li", "1 delivery is queued already."
   end
 
   test "the page of an event sends one delivery, says who asked, and that it went out twice" do
@@ -252,7 +252,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     post resends_path, params: { second: [ delivered.id ], event_id: event.id }
     follow_redirect!
 
-    assert_select ".list-item", /#deploys\s+On its way.*Sending…/m
+    assert_select ".list-item", /#deploys\s+Queued.*Sending…/m
     assert_equal 3, css_select(".list-item").size
     assert_select ".list-item", /Avery Stone \(one@example\.com\) sent the event once more at 14:03 UTC, after it had arrived\./
 

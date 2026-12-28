@@ -16,4 +16,4 @@
 <% end %>
 
 <%= need_row problem, title: problem_title(problem),
-      **(problem.state == :going ? { body: tag.span(going_in_words(problem), role: "status") } : { body: problem_answer(problem), note: problem_note(problem), actions: }) %>
+      **(problem.state == :going ? { body: going_in_words(problem)&.then { tag.span(it, role: "status") } } : { body: problem_answer(problem), note: problem_note(problem), actions: }) %>
