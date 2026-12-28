@@ -10,7 +10,7 @@
         <% @sources.each do |source| %>
           <%= render "ui/list_item", title: link_to(source.name, source_path(source)),
                 subtitle: source.sender&.title || "Waits for its first webhook",
-                status: (ui_status(:signature_checked) if source.checker) %>
+                status: (ui_status(:signature_checked) if source.checks_signatures?) %>
         <% end %>
       </ul>
     <% end %>

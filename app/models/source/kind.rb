@@ -46,7 +46,12 @@ class Source::Kind
   def form
   end
 
+  # What checks a webhook with a secret that the sender and postie share.
   def signature
+  end
+
+  def signs_with_certificate?
+    false
   end
 
   def signature_title

@@ -24,7 +24,7 @@ class ChangeTest < ActiveSupport::TestCase
 
     {
       -> { Source.create!(name: "Shop") } => "added the source",
-      -> { @source.update!(name: "Topic", kind: "sns") } => "changed the kind of",
+      -> { @source.update!(name: "Topic", kind: "generic") } => "changed the kind of",
       -> { @source.replace_token(keep: 1.hour) } => "replaced the URL of",
       -> { @source.retired_credentials.sole.destroy! } => "stopped the old URL of",
       -> { @source.update!(signature_check: "github") } => "turned on signature checks for",

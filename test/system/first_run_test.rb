@@ -3,9 +3,10 @@ require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
 require "test_helpers/fake_slack"
 require "test_helpers/live_page_test_helper"
+require "test_helpers/sns_test_helper"
 
 class FirstRunSystemTest < ApplicationSystemTestCase
-  include DeliveryTestHelper, DesignAudit, LivePageTestHelper
+  include DeliveryTestHelper, DesignAudit, LivePageTestHelper, SnsTestHelper
 
   setup do
     [ Event, Connection, Destination, Source ].each(&:delete_all)
@@ -219,7 +220,7 @@ class FirstRunSystemTest < ApplicationSystemTestCase
       assert_design "first run #{label}, what sends"
 
       source = Source.create!(name: long, kind: "sns")
-      source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "{}"))
+      source.receive(confirmation)
       visit wire_path
       assert_selector ".beacon .alert", text: "Amazon SNS checked this URL"
       assert_design "first run #{label}, first event"

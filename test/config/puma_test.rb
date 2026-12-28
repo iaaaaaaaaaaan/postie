@@ -2,8 +2,11 @@ require "test_helper"
 require "puma/configuration"
 require "puma/server"
 require "test_helpers/raw_server"
+require "test_helpers/sns_test_helper"
 
 class PumaTest < ActionDispatch::IntegrationTest
+  include SnsTestHelper
+
   LONGEST_WAIT = 10.seconds
 
   setup do
@@ -87,7 +90,34 @@ class PumaTest < ActionDispatch::IntegrationTest
     waiting&.each(&:close)
   end
 
+  test "postie answers while more messages of Amazon SNS than Puma has threads wait for a certificate" do
+    aws_goes_on = Queue.new
+    start_aws { aws_goes_on.pop }
+    source = Source.create!(name: "Alarms", kind: "sns")
+
+    stub_const(Source::SnsCertificate, :TIME_LIMIT, 1.minute) do
+      waiting = Array.new(@options[:max_threads] + 1) { open_webhook(source, notification) }
+      Timeout.timeout(LONGEST_WAIT / 2) { waiting.each { aws.asked.pop } }
+
+      assert_postie_answers
+      aws_goes_on.close
+      waiting.each { |socket| assert_match " 202 ", socket.gets }
+    ensure
+      aws_goes_on.close
+      waiting&.each(&:close)
+    end
+  end
+
   private
+    def open_webhook(source, webhook)
+      headers = { "host" => "example.com", "content-length" => webhook.size, **webhook.headers }
+      head = headers.map { |name, value| "#{name}: #{value}\r\n" }.join
+
+      TCPSocket.new("127.0.0.1", @port).tap do |socket|
+        socket.write "POST /hooks/#{source.token} HTTP/1.1\r\n#{head}\r\n#{webhook.body}"
+      end
+    end
+
     def open_more_requests_than_puma_has_threads(request, form = "")
       sign_in_as users(:one)
       Array.new(@options[:max_threads] + 1) { open_request(request, form) }

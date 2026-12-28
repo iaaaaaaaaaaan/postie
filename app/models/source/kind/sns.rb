@@ -5,7 +5,12 @@ class Source::Kind::Sns < Source::Kind
   end
 
   def setup
-    "In Amazon SNS, add a subscription to the topic, with the protocol HTTPS and this URL as the endpoint."
+    "In Amazon SNS, add a subscription to the topic, with the protocol HTTPS and this URL as the endpoint. " \
+      "Leave raw message delivery off, because a raw message has no signature."
+  end
+
+  def signs_with_certificate?
+    true
   end
 
   def url_check_hint
@@ -22,25 +27,28 @@ class Source::Kind::Sns < Source::Kind
   end
 
   def answer_to_url_check(webhook)
-    subscription = Source::SnsSubscription.new(webhook.fields["TopicArn"], webhook.fields["Token"])
+    topic = Source::SnsTopic.new(webhook.fields["TopicArn"])
 
     if unsubscribes?(webhook)
-      # Its confirm_url would start the subscription again.
-      { status: 200, passed: true, note: end_of(subscription) }
-    elsif subscription.valid?
+      # Its token would start the subscription again.
       {
         status: 200,
         passed: true,
-        note: "It asked postie to confirm a subscription to #{subscription.topic} at AWS.",
-        confirm_url: subscription.confirm_url
+        note: "It says that the subscription to #{topic.name} ended, so nothing more comes from it."
       }
     else
       {
-        status: 400,
-        passed: false,
-        note: "The confirmation names no topic of Amazon SNS with a token, so postie did not visit AWS."
+        status: 200,
+        passed: true,
+        note: "It asked postie to confirm a subscription to #{topic.name} of the AWS account #{topic.account}.",
+        confirm_url: topic.confirm_url(webhook.fields["Token"])
       }
     end
+  end
+
+  # The signature covers this id, and not the one in the headers.
+  def sender_id(webhook)
+    one_line(webhook.fields["MessageId"]) || super
   end
 
   def sample
@@ -109,13 +117,5 @@ class Source::Kind::Sns < Source::Kind
 
     def unsubscribes?(webhook)
       type_of(webhook) == "UnsubscribeConfirmation"
-    end
-
-    def end_of(subscription)
-      if subscription.valid?
-        "It says that the subscription to #{subscription.topic} ended, so nothing more comes from it."
-      else
-        "It says that the subscription ended, so nothing more comes from it."
-      end
     end
 end

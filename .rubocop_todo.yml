@@ -60,7 +60,6 @@ Layout/LineLength:
     - 'app/models/wire/needs.rb'
     - 'app/models/wire/problem.rb'
     - 'app/models/wire/recovery.rb'
-    - 'app/models/wire/refusal.rb'
     - 'app/models/wire/resumed.rb'
     - 'app/models/wire/trouble.rb'
     - 'app/validators/web_url_validator.rb'

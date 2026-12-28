@@ -1,5 +1,5 @@
 # A source with requests that postie refused.
-class Wire::Refusal < Data.define(:newest, :count, :passing)
+class Wire::Refusal < Data.define(:newest, :count, :passing, :unchecked)
   class << self
     def all(project)
       among(RefusedRequest.where(source: project.sources))
@@ -10,10 +10,19 @@ class Wire::Refusal < Data.define(:newest, :count, :passing)
 
     private
       def among(refused_requests)
-        facts = refused_requests.group(:source_id).pluck(Arel.sql("max(id)"), Arel.sql("count(*)"), Arel.sql("count(*) FILTER (WHERE passes)"))
-          .to_h { |id, *counts| [ id, counts ] }
+        counts = refused_requests.group(:source_id).pluck(Arel.sql("max(id)"), Arel.sql("count(*)")).to_h
+        passing = refused_requests.passing.group(:source_id).count
+        unchecked = refused_requests.unchecked.group(:source_id).count
 
-        RefusedRequest.without_bodies.includes(:source).newest_first.where(id: facts.keys).select { it.source&.staying? }.map { new(it, *facts[it.id]) }
+        newest = RefusedRequest.without_bodies.includes(:source).newest_first.where(id: counts.keys)
+        newest.select { it.source&.staying? }.map do |request|
+          of_source = [ passing, unchecked ].map { |found| found.fetch(request.source_id, 0) }
+          new(request, counts[request.id], *of_source)
+        end
       end
+  end
+
+  def can_come_in?
+    passing > unchecked
   end
 end
