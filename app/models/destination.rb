@@ -9,7 +9,14 @@ class Destination < ApplicationRecord
 
   # What a delivery sends: an id that stays the same on every try, the payload, and the event it came from.
   Message = Data.define(:id, :payload, :event)
-  Exchange = Data.define(:request_line, :request_headers, :request_body, :response_code, :response_body, :error)
+
+  class Exchange < Data.define(
+    :request_line, :request_headers, :request_body, :response_code, :response_body, :error, :answer_lost
+  )
+    def initialize(response_code: nil, response_body: nil, error: nil, answer_lost: false, **)
+      super
+    end
+  end
 
   class Outcome < Data.define(:exchange, :wait)
     def initialize(exchange:, wait: nil)

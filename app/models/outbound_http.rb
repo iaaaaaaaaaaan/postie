@@ -10,6 +10,9 @@ class OutboundHttp < Net::HTTP
     def exception(*) = self
   end
 
+  # There was no connection to the server, so it got nothing of the request.
+  class NotConnected < StandardError; end
+
   # 169.254.169.254 at nearly every cloud, and the addresses of each cloud besides:
   # AWS https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instancedata-data-retrieval.html,
   #   https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html and
@@ -58,6 +61,12 @@ class OutboundHttp < Net::HTTP
       raise Refused, refusal(metadata) if metadata
 
       super
+    rescue Refused, Net::HTTPClientException # a proxy refuses with that one
+      raise
+    rescue Timeout::Error
+      raise NotConnected, "There was no connection in time."
+    rescue => error
+      raise NotConnected, error.message
     end
 
     # Net::HTTP connects here by name, and Ruby tries the addresses of the name as it always does. postie looks at the

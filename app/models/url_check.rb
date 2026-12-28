@@ -46,7 +46,7 @@ class UrlCheck < ApplicationRecord
     end
   rescue OutboundHttp::Refused => error
     settle passed: false, with: error.message
-  rescue Timeout::Error, SystemCallError, SocketError, IOError, OpenSSL::SSL::SSLError,
+  rescue OutboundHttp::NotConnected, Timeout::Error, SystemCallError, IOError, OpenSSL::SSL::SSLError,
     Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error
     raise Unconfirmed, "postie tried, and got no answer."
   end

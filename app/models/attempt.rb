@@ -21,9 +21,4 @@ class Attempt < ApplicationRecord
     [ response_code, response_body, error, destination_id ] ==
       [ other.response_code, other.response_body, other.error, other.destination_id ]
   end
-
-  # The request went out and no answer came, so the message can be there all the same.
-  def answer_lost?
-    response_code.nil? && error.to_s.match?(/did not answer in time|end of file|reset by peer|broken pipe/i)
-  end
 end

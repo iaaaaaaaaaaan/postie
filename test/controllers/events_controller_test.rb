@@ -323,7 +323,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
   test "what goes again after no answer came says when, and not yet who sent it, so that its row keeps its height" do
     travel_to Time.utc(2026, 12, 19, 14, 3)
     event = create_event
-    create_delivery event, :failed, [ { error: "Slack did not answer in time." } ], last_error: "postie gave up after 3 days."
+    create_delivery event, :failed, [ no_answer ], last_error: "postie gave up after 3 days."
     travel 1.minute
     Delivery.where(event:).send_again(by: users(:one))
 
@@ -337,7 +337,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     ops, eng = connect(@source, "#ops"), connect(@source, "#eng")
     event = receive_event(@source, { ops => :failed, eng => :delivered })
     failed, arrived = event.deliveries.order(:id).to_a
-    failed.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", error: "Slack did not answer in time.")
+    failed.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", **no_answer)
     [ ops, eng ].each { it.update!(destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) }
 
     get event_path(event)

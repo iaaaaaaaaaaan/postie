@@ -365,10 +365,11 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_retried "The request to Slack failed. end of file reached", deliver_to_server_answering("")
   end
 
-  test "a TLS error fails" do
+  test "a connection that does not become secure is retried" do
     slack = start_slack
 
-    assert_failed(/\AThe request to Slack failed\. .*SSL/, deliver_to("#{slack.url.sub("http:", "https:")}/services/deploys"))
+    assert_retried(/\AThe request to Slack failed\. .*SSL/, deliver_to("#{slack.url.sub("http:", "https:")}/services/deploys"))
+    assert_no_answer
   end
 
   [ "hello\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 5\r\n\r\nhello" ].each do |answer|

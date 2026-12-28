@@ -23,9 +23,13 @@ module Destination::OverHttp
     begin
       response, body = Deadline.enforce { send_out(request) }
       outcome_of response, body, answered(shown, response, clean(body, kept_out))
+    rescue OutboundHttp::NotConnected => error
+      Destination::Retry.new unsent(shown, failure_in_words(error, kept_out))
+    rescue OutboundHttp::Refused, Net::HTTPClientException => error
+      Destination::Rejected.new unsent(shown, failure_in_words(error, kept_out))
     rescue Timeout::Error
       Destination::Retry.new unanswered(shown, "#{who.upcase_first} did not answer in time.")
-    rescue SystemCallError, SocketError, IOError => error
+    rescue SystemCallError, IOError => error
       Destination::Retry.new unanswered(shown, failure_in_words(error, kept_out))
     rescue => error
       Destination::Rejected.new unanswered(shown, failure_in_words(error, kept_out))
@@ -155,6 +159,8 @@ module Destination::OverHttp
             return response, body if body.bytesize > READ_LIMIT || seconds_on_the_clock > over
           end
           return response, body
+        rescue OpenSSL::SSL::SSLError
+          return response, body # with its status, as Net::HTTP does when a connection without TLS breaks here
         end
       end
     end
@@ -164,11 +170,16 @@ module Destination::OverHttp
     end
 
     def answered(shown, response, body)
-      Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: body, error: nil)
+      Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: body)
     end
 
+    # The other side had a connection, so it can have the message.
     def unanswered(shown, error)
-      Destination::Exchange.new(**shown, response_code: nil, response_body: nil, error: error.squish.truncate(300))
+      Destination::Exchange.new(**shown, error: error.squish.truncate(300), answer_lost: true)
+    end
+
+    def unsent(shown, error)
+      Destination::Exchange.new(**shown, error: error.squish.truncate(300))
     end
 
     def failure_in_words(error, kept_out)
