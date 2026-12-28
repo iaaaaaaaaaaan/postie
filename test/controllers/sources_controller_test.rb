@@ -1,9 +1,10 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/press_test_helper"
+require "test_helpers/sns_test_helper"
 
 class SourcesControllerTest < ActionDispatch::IntegrationTest
-  include DeliveryTestHelper, PressTestHelper
+  include DeliveryTestHelper, PressTestHelper, SnsTestHelper
 
   setup do
     sign_in_as users(:one)
@@ -265,28 +266,59 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     @source.update!(kind: "sns")
     get source_path(@source)
-    assert_select ".list-item", /URL check\s+No check has come yet\. Amazon SNS sends a confirmation to this URL/
+    assert_select ".list-item", /URL check\s+No check has passed yet\. Amazon SNS sends a confirmation to this URL/
 
-    %w[ UnsubscribeConfirmation SubscriptionConfirmation ].each { |type| @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => type }, body: "{}")) }
+    %w[ UnsubscribeConfirmation SubscriptionConfirmation ].each { |type| @source.receive(sns_webhook(type)) }
+    @source.url_checks.last.give_up_confirming(UrlCheck::Unconfirmed.new("postie tried, and got no answer."))
     get source_path(@source)
-    assert_select ".list-item", /URL check\s+Failed\s+The confirmation names no topic of Amazon SNS with a token, so postie did not visit AWS\. The check came just now, and postie answered 400\./
+    assert_select ".list-item", /URL check\s+Failed\s+It asked postie to confirm a subscription to deploys of the AWS account 123456789012\. postie tried, and got no answer\. .* The check came just now, and postie answered 200\./
     assert_select ".disclosure", /How Amazon SNS checks it, and 1 earlier check\s+Amazon SNS sends a confirmation to this URL/
-    assert_equal [ "Amazon SNS: POST, answered 200. It says that the subscription ended, so nothing more comes from it." ], css_select(".checks li > span:last-child").map(&:text)
+    assert_equal [ "Amazon SNS: POST, answered 200. It says that the subscription to deploys ended, so nothing more comes from it." ], css_select(".checks li > span:last-child").map(&:text)
     assert_select ".checks svg[aria-label=Passed]"
+  end
+
+  test "show says what to do about a confirmation, and about a message, that postie could not check" do
+    @source.update!(kind: "sns")
+    aws.pages.clear
+
+    @source.receive(notification)
+    get source_path(@source)
+    assert_select ".list-item", /Refused requests\s+1 in the last 7 days, just now\. postie needs a certificate from .* let in the ones that did not come again\.\s+See it\s*Let 1 in/m
+
+    @source.receive(confirmation)
+    get source_path(@source)
+    assert_select ".list-item", /Refused requests.* Once postie can reach that server, request the confirmation again in Amazon SNS\./m
+    assert_select ".list-item", /URL check\s+No check has passed yet\./
+
+    @source.receive(Webhook.new(body: "{}"))
+    get source_path(@source)
+    assert_select ".list-item", { text: /can come in now\. It becomes an event/, count: 0 }, "Nobody knows that yet."
+    get wire_path
+    assert_select "[id^=refusal]", /This is not a message as Amazon SNS sends it\./
+  end
+
+  test "show offers no other check for a source whose sender signs with a certificate" do
+    get source_path(@source)
+    assert_select "form[action=?]", source_signature_check_path(@source)
+
+    @source.update!(kind: "sns")
+    get source_path(@source)
+    assert_select ".list-item", /Signature check\s+On\s+Any topic of Amazon SNS can send to the URL, so keep it secret\./
+    assert_select "form[action=?]", source_signature_check_path(@source), count: 0
   end
 
   test "show says when postie has not confirmed a subscription yet" do
     @source.update!(kind: "sns")
-    @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: { TopicArn: "arn:aws:sns:us-west-2:123456789012:deploys", Token: "2336412f" }.to_json))
+    @source.receive(confirmation)
 
     get source_path(@source)
 
-    assert_select ".list-item", /URL check\s+Waits\s+It asked postie to confirm a subscription to deploys at AWS\./
+    assert_select ".list-item", /URL check\s+Waits\s+It asked postie to confirm a subscription to deploys of the AWS account 123456789012\./
     assert_no_match "2336412f", response.body
   end
 
   test "show offers to make it the source whose check it refused, and first of all while its own sender sent nothing" do
-    @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body: "{}"))
+    @source.receive(confirmation)
     get source_path(@source)
     assert_select ".list-item", /Refused requests\s+1 in the last 7 days, just now\..*It cannot come in now\. It was a check of the URL, not a webhook\./m
 

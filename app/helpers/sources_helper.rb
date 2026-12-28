@@ -53,7 +53,10 @@ module SourcesHelper
   end
 
   def signature_check_in_words(source)
-    if source.checker
+    if source.checks_certificate?
+      "Any topic of #{source.sender.title} can send to the URL, so keep it secret. postie answers 401 to a message " \
+        "that #{source.sender.title} did not sign. It makes no event, and keeps the request for 7 days."
+    elsif source.checker
       safe_join [
         "postie answers 401 to a webhook whose ", tag.code(source.checker.signature.header), " does not match. ",
         "It makes no event, and keeps the request for 7 days."

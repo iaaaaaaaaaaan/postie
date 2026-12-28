@@ -1,6 +1,6 @@
 <%# locals: (source:, refusal:, next_step:) -%>
 <% passing = refusal.passing %>
-<% if passing.positive? && source.checker.nil?
+<% if passing.positive? && !source.checks_signatures?
      forged = ui_warning("postie cannot tell which ones are forged. They pass only because the signature check is off.")
    end %>
 <% if passing.positive?
@@ -9,7 +9,7 @@
    end %>
 <%= render "ui/list_item", id: dom_id(source, :refused_requests), title: tag.h2("Refused requests"),
       body: [ refused_requests_in_words(refusal), forged ].compact,
-      note: (why_none_comes_in(refusal) if passing.zero?),
+      note: note_on_refused_requests(refusal),
       actions: safe_join([ see_refused_requests(source, refusal), let_in ].compact) do %>
   <% if kind = source.another_sender_that_seems_to_check %>
     <%= render "ui/alert", tone: :warning, title: "#{kind.title} seems to check this URL.",

@@ -8,8 +8,9 @@ class RefusedRequest < ApplicationRecord
 
   after_create_commit -> { OpenPages.refresh { project } }
 
-  scope :passing, -> { where(passes: true) }
-  scope :unsigned, -> { where(status: 401) }
+  scope :unchecked, -> { where(status: 503, check_of: nil) }
+  scope :passing, -> { where(passes: true).or(unchecked) } # Letting it in tells whether an unchecked one passes.
+  scope :unsigned, -> { where(status: 401, check_of: nil) }
   scope :newest_first, -> { order(id: :desc) }
   scope :without_bodies, -> { select(column_names - %w[ body ]) }
   scope :with_start_of_body, -> { without_bodies.select(start_of_body.as("body")) }
@@ -22,6 +23,10 @@ class RefusedRequest < ApplicationRecord
 
   def self.expire
     where(created_at: ...KEPT_FOR.ago).delete_in_batches
+  end
+
+  def unchecked?
+    status == 503
   end
 
   def large?

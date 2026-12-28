@@ -1,8 +1,9 @@
 require "test_helper"
 require "test_helpers/lock_test_helper"
+require "test_helpers/sns_test_helper"
 
 class IntakeConcurrencyTest < ActiveSupport::TestCase
-  include LockTestHelper
+  include LockTestHelper, SnsTestHelper
 
   self.use_transactional_tests = false
 
@@ -102,7 +103,7 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
 
   test "two first webhooks at the same moment settle on one kind, and its name" do
     Source.delete_all
-    webhooks = [ { "x-github-event" => "push" }, { "x-amz-sns-message-type" => "Notification" } ].map { |headers| Webhook.new(headers:, body: "{}") }
+    webhooks = [ Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"), notification ]
 
     10.times do
       first = Source.create!(name: Source::FIRST_NAME)
@@ -146,6 +147,20 @@ class IntakeConcurrencyTest < ActiveSupport::TestCase
 
     assert_equal [ 0, 1 ], presses.map(&:value).sort
     assert_equal 1, repeat.deliveries.count
+  end
+
+  test "postie stores other webhooks while it waits for a certificate of Amazon SNS" do
+    sns, shop = Source.create!(name: "Alarms", kind: "sns"), Source.create!(name: "Shop", kind: "generic")
+    message = notification
+    start_aws { Source.find(shop.id).receive(Webhook.new(body: "{}")) }
+    aws.pages.clear
+    stored = -> { Event.uncached { shop.events.count } }
+
+    assert_equal 503, sns.receive(message).status
+    assert_equal [ 1, 1 ], [ asked_of_aws.size, stored.call ]
+
+    assert_equal 0, sns.let_in_refused_requests
+    assert_equal [ 1, 2 ], [ asked_of_aws.size, stored.call ]
   end
 
   test "a secret that a person saves while another turns the check off is not kept" do
