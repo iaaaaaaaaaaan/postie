@@ -48,12 +48,30 @@ class ProjectsTest < ApplicationSystemTestCase
 
       users(:two).memberships.destroy_all # as when somebody else presses Remove
 
-      assert_selector "h1", text: "You have no access yet"
-      assert_no_selector ".line"
-      # The page has a nonce of its own, so Chrome does not run its scripts, which run already.
-      assert_equal 2, content_security_policy_violations.size
-      click_on "Sign out"
       assert_selector "h1", text: "Sign in"
+      assert_no_selector ".line"
+    end
+  end
+
+  test "somebody who waits sees the project as soon as an admin adds them" do
+    Membership.where(user: users(:two)).delete_all
+
+    without_sso do
+      visit new_session_path
+      fill_in "Email address", with: "two@example.com"
+      fill_in "Password", with: "password"
+      click_on "Sign in"
+      assert_selector "h1", text: "Waiting for access"
+
+      using_session :admin do
+        sign_in_as users(:one)
+        click_on "Users 1 waiting"
+        click_on "Add", exact: true
+        assert_text "Added two@example.com."
+        assert_no_text "Waiting for access"
+      end
+
+      assert_selector ".line", text: "order.paid"
     end
   end
 

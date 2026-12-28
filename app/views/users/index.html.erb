@@ -1,20 +1,25 @@
 <% content_for :title, "Users" %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
 <% alone = @users.one? && @users.first.owner? %>
 <% add = ->(**look) { ui_button "Add user", href: new_user_path, icon: :plus, **look } if admin? %>
 <%= render "ui/page_header", title: "Users", actions: add && !alone ? safe_join([ changes_of_users_button, add.() ]) : changes_of_users_button(variant: :secondary) %>
 
-<%= render "ui/panel" do %>
-  <ul class="list">
-    <% @users.each do |user| %>
-      <% admin = @admins.include?(user) %>
-      <%= render "ui/list_item", title: user.full_name || user.email_address, subtitle: (user.email_address if user.name != user.email_address),
-            status: user_status(user, admin:), actions: user_menu(user, admin:) %>
-    <% end %>
-  </ul>
-<% end %>
+<%= live_page Current.project, class: "stack" do %>
+  <%= render "users/waiting", users: @waiting if admin? && @waiting.any? %>
 
-<% if alone %>
-  <%= render "ui/empty_state", title: "Only the owner is here", body: "The people you add sign in with their own address.", action: add.(variant: :primary) %>
-<% elsif !admin? %>
-  <p class="note"><%= who_changes_users %></p>
+  <%= render "ui/panel" do %>
+    <ul class="list">
+      <% @users.each do |user| %>
+        <% admin = @admins.include?(user) %>
+        <%= render "ui/list_item", title: user_title(user), subtitle: user_subtitle(user),
+              status: user_status(user, admin:), body: word_of_provider(user), actions: user_menu(user, admin:) %>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% if alone %>
+    <%= render "ui/empty_state", title: "Only the owner is here", body: "The people you add sign in with their own address.", action: add.(variant: :primary) %>
+  <% elsif !admin? %>
+    <p class="note"><%= who_changes_users %></p>
+  <% end %>
 <% end %>

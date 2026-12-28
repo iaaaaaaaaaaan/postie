@@ -16,7 +16,7 @@ module ProjectScoped
       Current.project = project_in_cookie || Current.user.projects.by_name.first
 
       if Current.project.nil? && !Current.user.owner?
-        render "projects/none", layout: "signed_out", formats: :html, status: :forbidden
+        render "projects/none", layout: "signed_out", formats: :html, status: request.get? ? :ok : :forbidden
       elsif request.path_parameters.key?(:project_id)
         Current.project = project_in_address
       end

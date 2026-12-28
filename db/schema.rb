@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_064057) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_153458) do
   create_table "attempts", force: :cascade do |t|
     t.integer "delivery_id", null: false
     t.bigint "destination_id", null: false
@@ -297,6 +297,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_064057) do
     t.datetime "deactivated_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "active_at_provider"
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
     t.index ["oidc_issuer", "oidc_subject"], name: "index_users_on_oidc_issuer_and_oidc_subject", unique: true
     t.index ["owner"], name: "index_users_on_owner", unique: true, where: "owner"

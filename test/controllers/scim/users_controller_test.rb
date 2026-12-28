@@ -20,7 +20,12 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     groups: []
   }
 
-  setup { Rails.configuration.x.scim.token = TOKEN }
+  # The identity provider has told postie of everybody.
+  setup do
+    Rails.configuration.x.scim.token = TOKEN
+    User.people.update_all(active_at_provider: true)
+  end
+
   teardown { Rails.configuration.x.scim.token = nil }
 
   test "a POST creates a user, and postie keeps only the userName and active" do
@@ -40,24 +45,44 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
       "emails" => [ { "value" => "bjensen@example.com", "primary" => true, "type" => "work" } ],
       "meta" => { "resourceType" => "User", "created" => Time.current.as_json, "lastModified" => Time.current.as_json, "location" => response.location }
     }, body)
-    assert_equal [ "bjensen@example.com", nil, nil ], [ user.email_address, user.deactivated_at, user.password_digest ]
+    assert_equal [ "bjensen@example.com", true, nil ], [ user.email_address, user.active?, user.password_digest ]
   end
 
-  test "a new user is in the only project, and in none once there are more" do
+  test "a new user is in no project, and waits for one only once they signed in" do
     scim :post, scim_users_path, { userName: "ada@example.com" }
-    Project.create!(name: "Billing")
-    scim :post, scim_users_path, { userName: "ben@example.com" }
 
-    assert_equal [ projects(:main) ], User.find_by!(email_address: "ada@example.com").projects
-    assert_empty User.find_by!(email_address: "ben@example.com").projects
+    ada = User.find_by!(email_address: "ada@example.com")
+    assert_empty ada.projects
+    assert_empty User.waiting
+    ada.sessions.create!(signed_in_with: :sso)
+    assert_equal [ ada ], User.waiting
   end
 
-  test "a user can be created deactivated" do
+  test "a user can be created deactivated, and the identity provider activates them later" do
     body = scim :post, scim_users_path, { userName: "new@example.com", active: false }
 
     assert_response :created
     assert_equal false, body["active"]
-    assert User.find_by!(email_address: "new@example.com").deactivated_at?
+    user = User.find_by!(email_address: "new@example.com")
+    assert_predicate user, :deactivated?
+
+    scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: true } })
+    assert_predicate user.reload, :active?
+    assert_equal "SCIM activated new@example.com", Change.last.sentence
+  end
+
+  test "an account of which the identity provider has not told is not there for it, until it adds that person" do
+    user = users(:two)
+    user.update_columns(active_at_provider: nil)
+
+    assert_not_there user
+    assert_no_difference -> { User.count } do
+      body = scim :post, scim_users_path, { userName: "Two@example.com" }
+      assert_response :created
+      assert_equal [ user.id.to_s, true ], body.values_at("id", "active")
+    end
+    assert_predicate user.reload, :active?
+    assert_equal [ projects(:main) ], user.projects
   end
 
   test "requests and answers are SCIM JSON, and plain JSON works too" do
@@ -74,7 +99,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     scim :patch, scim_user_path(id), patch_op({ op: "replace", value: { active: true } }), as: :json
     assert_response :ok
     assert_equal "application/scim+json", response.media_type
-    assert_not users(:two).reload.deactivated_at?
+    assert_predicate users(:two).reload, :active?
   end
 
   test "a body in another format is refused" do
@@ -106,10 +131,12 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
-  test "a userName that another user has, in any case, is a conflict" do
+  test "a userName that another user has, in any case, is a conflict, and changes nothing" do
+    users(:deactivated).update_columns(active_at_provider: false)
+
     [ users(:two), users(:deactivated) ].each do |user|
-      assert_no_difference -> { User.count } do
-        scim :post, scim_users_path, { userName: user.email_address.upcase }
+      assert_no_changes -> { [ User.count, user.reload.attributes ] } do
+        scim :post, scim_users_path, { userName: user.email_address.upcase, active: true }
       end
 
       assert_scim_error :conflict, "uniqueness"
@@ -217,7 +244,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 0, [] ], scim(:get, scim_users_path(startIndex: -5, count: -1)).values_at("startIndex", "itemsPerPage", "Resources")
     assert_equal [ 1, 1 ], scim(:get, scim_users_path(startIndex: "x", count: 1)).values_at("startIndex", "itemsPerPage")
 
-    User.insert_all 101.times.map { |number| { email_address: "user#{number}@example.com" } }
+    User.insert_all 101.times.map { |number| { email_address: "user#{number}@example.com", active_at_provider: true } }
     assert_equal 100, scim(:get, scim_users_path(count: 1000))["itemsPerPage"]
   end
 
@@ -243,7 +270,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "two.new@example.com", user.reload.email_address
   end
 
-  test "a PUT with active false deactivates the user and ends their sessions, and a PUT with active true reactivates them" do
+  test "a PUT with active false deactivates the user and ends their sessions, and one with active true brings them back" do
     user = users(:two)
     user.sessions.create!
 
@@ -251,36 +278,60 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_equal false, body["active"]
-    assert user.reload.deactivated_at?
+    assert_predicate user.reload, :deactivated?
     assert_empty user.sessions
 
     body = scim :put, scim_user_path(user), { userName: user.email_address, active: true }
 
     assert_response :ok
     assert_equal true, body["active"]
-    assert_not user.reload.deactivated_at?
+    assert_predicate user.reload, :active?
+    assert_equal [ projects(:main) ], user.projects
+  end
+
+  test "the identity provider takes back nothing that the owner did, and the owner nothing that it did" do
+    user = users(:deactivated)
+
+    [ false, true ].each do |active|
+      body = scim :put, scim_user_path(user), { userName: user.email_address, active: }
+      assert_response :ok
+      assert_equal active, body["active"], "its own word"
+      assert_predicate user.reload, :deactivated?
+    end
+
+    scim :put, scim_user_path(user), { userName: user.email_address, active: false }
+    user.reload.reactivate
+    assert_predicate user.reload, :deactivated?
+
+    user.deactivate
+    scim :delete, scim_user_path(user)
+    scim :post, scim_users_path, { userName: user.email_address, active: true }
+    assert_response :created
+    assert_predicate user.reload, :deactivated?, "also not as a new person"
   end
 
   test "a PUT without active leaves the user deactivated" do
-    user = users(:deactivated)
+    user = users(:two)
+    user.provision(active: false)
 
-    scim :put, scim_user_path(user), { userName: "deactivated.new@example.com" }
+    scim :put, scim_user_path(user), { userName: "two.new@example.com" }
 
     assert_response :ok
-    assert user.reload.deactivated_at?
-    assert_equal "deactivated.new@example.com", user.email_address
+    assert_predicate user.reload, :deactivated?
+    assert_equal "two.new@example.com", user.email_address
   end
 
   test "a PUT that asks for the current state changes nothing" do
-    user = users(:deactivated)
+    user = users(:two)
+    user.provision(active: false)
 
     assert_no_changes -> { user.reload.attributes } do
-      scim :put, scim_user_path(user), { userName: "DEACTIVATED@example.com", active: false }
+      scim :put, scim_user_path(user), { userName: "TWO@example.com", active: false }
     end
     assert_response :ok
   end
 
-  test "a PATCH without a path deactivates the user and ends their sessions, and reactivates them" do
+  test "a PATCH without a path deactivates the user and ends their sessions, and another one brings them back" do
     user = users(:two)
     user.sessions.create!
 
@@ -288,37 +339,31 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_equal [ user.id.to_s, false ], body.values_at("id", "active")
-    assert user.reload.deactivated_at?
+    assert_predicate user.reload, :deactivated?
     assert_empty user.sessions
 
     scim :patch, scim_user_path(user), patch_op({ op: "replace", value: { active: true } })
 
     assert_response :ok
-    assert_not user.reload.deactivated_at?
+    assert_predicate user.reload, :active?
   end
 
-  test "a DELETE deactivates the user and ends their sessions, and keeps the user" do
+  test "a DELETE ends the access of the user and their sessions, and they are gone for the identity provider alone" do
     user = users(:two)
-    user.sessions.create!
+    user.sessions.create!(signed_in_with: :sso)
 
     scim :delete, scim_user_path(user)
 
     assert_response :no_content
     assert_empty response.body
-    assert user.reload.deactivated_at?
+    assert_not_predicate user.reload, :active?
     assert_empty user.sessions
-    assert_equal false, scim(:get, scim_user_path(user))["active"]
-  end
+    assert_not_there user
 
-  test "a repeated DELETE answers 204" do
-    user = users(:two)
-
-    2.times do
-      scim :delete, scim_user_path(user)
-
-      assert_response :no_content
-    end
-    assert user.reload.deactivated_at?
+    scim :post, scim_users_path, { userName: "two@example.com" }
+    assert_response :created
+    assert_predicate user.reload, :active?, "they left a group and came back"
+    assert_equal [ projects(:main) ], user.projects
   end
 
   test "a PATCH can name the attribute in a path" do
@@ -327,7 +372,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     scim :patch, scim_user_path(user), patch_op({ op: "Replace", path: "active", value: false }, { op: "replace", path: "userName", value: "One.Path@example.com" })
 
     assert_response :ok
-    assert user.reload.deactivated_at?
+    assert_predicate user.reload, :deactivated?
     assert_equal "one.path@example.com", user.email_address
   end
 
@@ -340,7 +385,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     )
 
     assert_response :ok
-    assert user.reload.deactivated_at?
+    assert_predicate user.reload, :deactivated?
     assert_equal "one.schema@example.com", user.email_address
   end
 
@@ -398,7 +443,7 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
     scim :patch, scim_user_path(users(:two)), patch_op({ op: "replace", value: { active: "False" } })
 
     assert_scim_error :bad_request, "invalidValue"
-    assert_not users(:two).reload.deactivated_at?
+    assert_not_predicate users(:two).reload, :deactivated?
   end
 
   {
@@ -450,6 +495,17 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
       { schemas: [ PATCH_SCHEMA ], Operations: operations }
     end
 
+    def assert_not_there(user)
+      assert_equal 0, scim(:get, scim_users_path(filter: %(userName eq "#{user.email_address}")))["totalResults"]
+      whole = { userName: user.email_address, active: true }
+
+      [ [ :get ], [ :put, whole ], [ :patch, patch_op({ op: "replace", value: whole }) ], [ :delete ] ].each do |verb, body|
+        scim verb, scim_user_path(user), body
+        assert_scim_error :not_found
+      end
+      assert_nil user.reload.active_at_provider
+    end
+
     def assert_scim_error(status, scim_type = nil)
       assert_response status
       assert_equal "application/scim+json", response.media_type
@@ -466,6 +522,6 @@ class Scim::UsersControllerTest < ActionDispatch::IntegrationTest
         assert_equal "Bearer", response.headers["WWW-Authenticate"]
       end
 
-      assert_equal [ "two@example.com", nil ], users(:two).reload.values_at(:email_address, :deactivated_at)
+      assert_equal [ "two@example.com", true ], users(:two).reload.values_at(:email_address, :active_at_provider)
     end
 end
