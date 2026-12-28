@@ -155,6 +155,16 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
     assert_refused OWNER
   end
 
+  test "whoever comes with an address that is not verified learns nothing about it" do
+    [ "one@example.com", "missing@example.com" ].product([ false, "false" ]).each do |email, email_verified|
+      sign_in_with_sso(subject: "kim", email:, email_verified:)
+      assert_refused
+
+      with_scim { sign_in_with_sso(subject: "kim", email:, email_verified:) }
+      assert_refused
+    end
+  end
+
   test "with SCIM on, whom the owner deactivated is told to ask the owner" do
     users(:deactivated).provision(active: true)
 
