@@ -102,13 +102,25 @@ class LostField::AlertsTest < ActiveSupport::TestCase
     LostField::News.singleton_class.remove_method :new
   end
 
-  test "a field that somebody closed is no news when it comes back" do
+  test "a field that somebody closed before anybody heard of it is no news" do
     lose(@connection, AMOUNT, topics: [ "invoice.paid" ], since: 1.hour.ago)
     LostField.close LostField.all
-    receive 1, had: true
     run_due_jobs
 
     assert_empty subjects
+  end
+
+  test "a field that somebody closed is no news when it comes back" do
+    lose(@connection, AMOUNT, topics: [ "invoice.paid" ], since: 1.hour.ago)
+    run_due_jobs
+    LostField.close LostField.all
+    run_due_jobs
+    assert_equal "Nothing is left to do for github to #billing", subjects.last
+
+    receive 1, had: true
+    run_due_jobs
+    assert_empty LostField.all
+    assert_equal 2, subjects.size
   end
 
   test "nobody hears of a field at a connection that somebody deletes, and later of one that nobody could hear of" do
