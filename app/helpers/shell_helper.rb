@@ -15,7 +15,7 @@ module ShellHelper
       { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), live: paused_now },
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path) },
       { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path) },
-      { label: "Users", href: users_path, icon: :users, current: at?(users_path) }
+      { label: "Users", href: users_path, icon: :users, current: at?(users_path), live: waiting_now }
     ]
   end
 
@@ -90,6 +90,12 @@ module ShellHelper
       connections = Current.project.connections.staying
       paused = connections.paused.count
       "#{paused} of #{connections.count} paused" if paused.positive?
+    end
+
+    # Only an admin can do something about it.
+    def waiting_now
+      count = admin? ? User.waiting.count : 0
+      "#{count} waiting" if count.positive?
     end
 
     def gone_count(lost)

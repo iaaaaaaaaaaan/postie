@@ -33,7 +33,7 @@ module Project::Alerts
   end
 
   def alert_readers
-    ActionMailer::Base.perform_deliveries ? memberships.admins : Membership.none
+    ActionMailer::Base.perform_deliveries ? memberships.where(user: admins) : Membership.none
   end
 
   def alerts_reach_somebody?

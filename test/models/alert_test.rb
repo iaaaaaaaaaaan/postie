@@ -60,7 +60,7 @@ class AlertTest < ActiveSupport::TestCase
     AlertJob.perform_now
     assert_equal [ %w[ one second@example.com ] ], @taken
 
-    travel Alert::CLAIMED_FOR
+    travel Alert::FIRST_WAIT
     AlertJob.perform_now
     assert_equal [ %w[ one second@example.com ], %w[ one one@example.com ] ], @taken
   end
@@ -75,29 +75,55 @@ class AlertTest < ActiveSupport::TestCase
 
     MailServer.answer = method(:take)
     AlertJob.perform_now
-    assert_equal [ %w[ one second@example.com ], %w[ two second@example.com ] ], @taken,
-      "nobody hears of the second one before the first"
+    assert_equal [ %w[ one second@example.com ], %w[ two one@example.com ], %w[ two second@example.com ] ], @taken
 
-    travel Alert::CLAIMED_FOR
+    travel Alert::FIRST_WAIT
     AlertJob.perform_now
-    assert_equal %w[ one two ], @taken.last(2).map(&:first)
+    assert_equal %w[ one one@example.com ], @taken.last
     assert_empty Alert.all
   end
 
-  test "postie gives up on an alert that no mail server took for a day, and at once when the server refuses it" do
+  test "nobody hears that something is over before they hear of it" do
+    tell "it fails", about: "cause 1"
+    tell "it is over", about: "cause 1"
+    MailServer.answer = ->(_) { raise Net::SMTPServerBusy, "452 mailbox full" }
+    AlertJob.perform_now
+    MailServer.answer = method(:take)
+    AlertJob.perform_now
+    assert_equal [ [ "it fails", "second@example.com" ], [ "it is over", "second@example.com" ] ], @taken
+
+    travel Alert::FIRST_WAIT
+    AlertJob.perform_now
+    assert_equal [ [ "it fails", "one@example.com" ], [ "it is over", "one@example.com" ] ], @taken.last(2)
+  end
+
+  test "a mail server that takes each mail and hangs up gets an alert five times in fifteen hours, and no more" do
+    start = Time.current
+    @second.memberships.sole.update!(admin: false)
+    times = []
+    MailServer.answer = ->(_) { times << (Time.current - start) && raise(EOFError) }
     tell "one"
-    MailServer.answer = ->(_) { raise Errno::ECONNREFUSED }
+    (24 * 6).times do
+      AlertJob.perform_now
+      travel 10.minutes
+    end
+
+    assert_equal [ 0, 10.minutes, 50.minutes, 210.minutes, 850.minutes ], times
+    assert_empty Alert.all
+  end
+
+  test "an alert goes out once the password of the mail server is right, and none goes again to a wrong address" do
+    MailServer.answer = ->(_) { raise Net::SMTPAuthenticationError, "535 authentication failed" }
+    tell "one"
     AlertJob.perform_now
     assert_equal 2, Alert.count
 
-    travel Alert::GIVE_UP_AFTER
+    MailServer.answer = ->(mail) do
+      mail.to.sole == "one@example.com" ? raise(Net::SMTPFatalError, "550 no such user") : take(mail)
+    end
+    travel Alert::FIRST_WAIT
     AlertJob.perform_now
-    assert_empty Alert.all
-
-    tell "two"
-    MailServer.answer = ->(mail) { mail.to.sole == "one@example.com" ? raise(Net::SMTPFatalError, "550") : take(mail) }
-    AlertJob.perform_now
-    assert_equal [ %w[ two second@example.com ] ], @taken
+    assert_equal [ %w[ one second@example.com ] ], @taken
     assert_empty Alert.all
   end
 
@@ -112,8 +138,8 @@ class AlertTest < ActiveSupport::TestCase
   end
 
   private
-    def tell(title)
-      @project.alert(title:, sentences: [ "A sentence." ])
+    def tell(title, about: title)
+      @project.alert(about:, title:, sentences: [ "A sentence." ])
     end
 
     def take(mail)

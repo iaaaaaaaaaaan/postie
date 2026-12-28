@@ -8,6 +8,7 @@ class ScimLoggingTest < ActionDispatch::IntegrationTest
 
   # Each email address has "hidden" in its local part, because the path of a request holds it percent-encoded.
   test "the log has no email address and no token from SCIM" do
+    User.people.update_all(active_at_provider: true)
     user = users(:two)
 
     log = capture_log do

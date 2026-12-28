@@ -165,10 +165,12 @@ module CausesHelper
   end
 
   def recovery_in_words(recovery)
-    cause = recovery.cause
-    arrived = "#{count_of(recovery.arrived, "delivery")} that had failed arrived." if recovery.arrived.positive?
+    news = Cause::News.new(recovery.cause)
+    downtime = news.downtime if recovery.back
+    arrivals = news.arrivals(recovery.arrived) if recovery.arrived.positive?
+    settled = tag.span("Settled #{ago recovery.cause.settled_at}.")
 
-    safe_join [ ("It was down for #{span cause.answered_at - cause.since}. " if recovery.back), arrived, " ", tag.span("Settled #{ago cause.settled_at}.") ]
+    safe_join [ downtime, arrivals, settled ].compact, " "
   end
 
   # Of a person's click on Send again.

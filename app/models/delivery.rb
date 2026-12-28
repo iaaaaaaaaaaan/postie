@@ -194,9 +194,9 @@ class Delivery < ApplicationRecord
       end
     end
 
-    # After a fault of postie, which was a try too.
+    # After a fault of postie, which was a try too. The message can have arrived before the fault.
     def put_off
-      if give_up_at.past?
+      if pending? && give_up_at.past?
         fail_for :outage, GAVE_UP
       else
         update_columns(next_attempt_at: Time.current + backoff)

@@ -421,6 +421,19 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal [ "failed", "postie gave up after 3 days." ], delivery.reload.values_at(:status, :last_error)
   end
 
+  test "a late message that arrived before postie failed is not one that postie gave up on" do
+    receive 1..1
+    clear_enqueued_jobs
+    travel 4.days
+    delivery = event(1).deliveries.sole
+    delivery.target.define_singleton_method(:hear) { |*| raise ActiveRecord::StatementTimeout, "database is locked" }
+    assert_raises(ActiveRecord::StatementTimeout) { delivery.claim.deliver }
+
+    assert_equal [ 1 ], numbers
+    assert_equal "delivered", delivery.reload.status
+    assert_empty Cause.all
+  end
+
   private
     def leave_out(number)
       rule = { "value" => { "path" => "body.n", "fns" => [] }, "op" => "is not", "right" => number.to_s }

@@ -1,9 +1,10 @@
 # News for one reader, a channel or an admin of a project: something fails, or it is over. The row stays until the alert
 # went out, so when postie stops in between, the alert goes out again.
 class Alert < ApplicationRecord
-  # Longer than a mail server takes, which has a minute for each of its answers.
-  CLAIMED_FOR = 10.minutes
-  GIVE_UP_AFTER = 1.day
+  # A mail server can take a mail and then hang up without a word, so each try can bring one more.
+  TRIES = 5
+  # Longer than a mail server takes, which has a minute for each of its answers. After each try, four times as long.
+  FIRST_WAIT = 10.minutes
   CHANNEL_HAS = 1.minute # to take an alert, before the admins get it by mail
 
   belongs_to :membership, optional: true
@@ -11,18 +12,19 @@ class Alert < ApplicationRecord
 
   after_create_commit -> { AlertJob.perform_later }
 
-  # The oldest of each reader, who never hears that something is over before they hear of it.
-  scope :next_ones, -> {
-    where(id: unscoped.group(:membership_id, :destination_id).select("min(id)")).order(:id)
-  }
+  scope :claimed, -> { where.not(claimed_until: ..Time.current) }
   scope :unclaimed, -> { where(claimed_until: [ nil, ..Time.current ]) }
-  scope :by_mail, -> { where(membership: Membership.admins) }
-  scope :late_for_channel, -> { where.not(destination_id: nil).where(created_at: ..CHANNEL_HAS.ago) }
+
+  # The oldest about each thing, so nobody hears that it is over before they hear of it.
+  scope :next_mails, -> {
+    mails = where(destination: nil)
+    mails.where(id: mails.unscope(:order).group(:membership_id, :about).select("min(id)")).order(:id)
+  }
+  scope :late_for_channel, -> { where.not(destination: nil).where(created_at: ..CHANNEL_HAS.ago) }
 
   class << self
     # A channel gets its alerts in the line of its destination, see Destination::Line.
     def deliver_all
-      where(created_at: ..GIVE_UP_AFTER.ago).delete_all
       # In a transaction, so that no channel takes one meanwhile.
       transaction { late_for_channel.unclaimed.order(:id).each(&:mail_instead) }
       Destination.where(id: select(:destination_id)).each(&:deliver_later)
@@ -38,12 +40,13 @@ class Alert < ApplicationRecord
       end
 
       def claim_next_mail
-        transaction { by_mail.next_ones.unclaimed.first&.claim }
+        transaction { next_mails.unclaimed.first&.claim }
       end
   end
 
   def claim
-    tap { update!(claimed_until: CLAIMED_FOR.from_now) }
+    wait = FIRST_WAIT * 4**tries
+    tap { update!(tries: tries + 1, claimed_until: wait.from_now) }
   end
 
   def deliver
@@ -67,7 +70,7 @@ class Alert < ApplicationRecord
   def mail_instead
     transaction do
       destroy!
-      destination.project.alert_by_mail(**slice(:title, :sentences, :link_text, :url).symbolize_keys)
+      destination.project.alert_by_mail(**slice(:about, :title, :sentences, :link_text, :url).symbolize_keys)
     end
   end
 
@@ -79,15 +82,27 @@ class Alert < ApplicationRecord
       outcome
     end
 
-    # False when the mail server cannot take it now. Then it goes again once its claim is over.
+    # False when it did not go out. Then it goes again when its claim is over.
     def mail
-      AlertMailer.alert(self).deliver_now
+      AlertMailer.alert(self).deliver_now if to_an_admin?
       destroy!
-    rescue *MailDeliveryJob::PASSING => error
-      logger.warn "An alert waits for the mail server: #{error.class}"
-      false
+    rescue Net::SMTPFatalError => error # as for an address that does not exist
+      give_up error
     rescue => error
-      logger.error "An alert was not sent: #{error.class}"
+      tries < TRIES ? wait(error) : give_up(error)
+    end
+
+    def to_an_admin?
+      membership.project.admins.include?(membership.user)
+    end
+
+    def wait(error)
+      logger.warn "An alert did not go out, and goes again later: #{error.class}"
+      false
+    end
+
+    def give_up(error)
+      logger.error "An alert did not go out: #{error.class}"
       destroy!
     end
 end

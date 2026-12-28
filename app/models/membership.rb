@@ -3,8 +3,6 @@ class Membership < ApplicationRecord
   belongs_to :user
   has_many :alerts
 
-  scope :admins, -> { where(admin: true, user: User.active) }
-
   # The owner is an admin wherever they are.
   before_create -> { self.admin ||= user.owner? }
 
@@ -16,8 +14,12 @@ class Membership < ApplicationRecord
   after_update -> { log "admin", saved_change_to_admin }, if: :saved_change_to_admin?
   after_destroy -> { log "project_id", [ project_id, nil ] }
 
-  # The open pages of somebody who left look again, and find nothing.
+  # Whoever left the last one does not wait for another at once.
+  after_destroy -> { user.sessions.destroy_all }, if: -> { user.memberships.reload.none? && !user.owner? }
+
+  # The open pages of somebody who left look again, and find nothing. The page of somebody who waited opens the project.
   after_destroy_commit -> { OpenPages.refresh { project } }
+  after_create_commit -> { OpenPages.refresh { user } }
 
   private
     def keep_an_admin

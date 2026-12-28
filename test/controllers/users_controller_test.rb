@@ -40,7 +40,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       sign_in_as users(:two)
       get users_path(payments)
       assert_equal [ [ "Make admin", "Remove from Payments" ], [], [] ], listed_users.map(&:last)
-      assert_select "main > .note", false
+      assert_select "main .note", false
     end
   end
 
@@ -76,7 +76,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       "Remove: one@example.com (deactivated@example.com)",
       "Reactivate one@example.com (deactivated@example.com)"
     ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
-    assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", user_deactivation_path(users(:two))
+    assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", owner_user_deactivation_path(users(:two))
   end
 
   test "somebody who is no admin sees no button, and postie refuses each press" do
@@ -85,11 +85,11 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
     assert_equal [ [] ], listed_users.map(&:last).uniq
     assert_select "a", text: "Add user", count: 0
-    assert_select "main > .note", "Only the owner adds and removes users."
+    assert_select "main .note", "Only the owner adds and removes users."
 
     Project.create!(name: "Payments")
     get users_path
-    assert_select "main > .note", "Only an admin adds and removes users."
+    assert_select "main .note", "Only an admin adds and removes users."
 
     make_admin users(:no_password)
     presses = [
@@ -153,6 +153,70 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Removed two@example.com from Payments.", flash[:notice]
     assert_equal [ projects(:main) ], users(:two).projects.reload
     assert_equal "one@example.com removed the user two@example.com", payments.change_log.last.sentence
+  end
+
+  test "every admin sees who waits, and adds them" do
+    luis = User.create!(email_address: "luis@example.com", full_name: "Luis Ortega", oidc_subject: "luis")
+    luis.sessions.create!(signed_in_with: :sso, created_at: 12.minutes.ago)
+    User.create!(email_address: "emma@example.com") # Only the identity provider knows her yet.
+    payments = Project.create!(name: "Payments", users: [ users(:one) ])
+
+    get users_path(payments)
+    assert_select ".panel", /\A\s*Waiting for access\s+They are in no project yet\. Add only those who belong to Payments\./
+    assert_equal [ [ "Luis Ortega", nil, [] ] ], listed_users.first(1)
+    assert_select ".list-subtitle", "luis@example.com · signed in 12 min ago"
+    assert_select "a[aria-current=page] .shell-place-live", "1 waiting"
+    assert_no_match "emma@example.com", response.body
+
+    sign_in_as users(:two)
+    get users_path
+    assert_no_match(/luis|waiting/i, response.body)
+
+    make_admin users(:two)
+    get users_path
+    form = css_select("form").find { |one| one.text.strip == "Add" }
+    post form["action"], params: { user: { email_address: form.at_css("[name='user[email_address]']")["value"] } }
+    assert_equal [ projects(:main) ], luis.projects
+    get users_path
+    assert_no_match(/waiting/i, response.body)
+  end
+
+  test "with one project, the owner deactivates somebody who waits, and an admin does not" do
+    luis = User.create!(email_address: "luis@example.com")
+    luis.sessions.create!(signed_in_with: :sso)
+    make_admin users(:two)
+
+    sign_in_as users(:two)
+    get users_path
+    assert_equal [ "luis@example.com", nil, [] ], listed_users.first
+
+    sign_in_as users(:one)
+    get users_path
+    assert_equal [ "luis@example.com", nil, [ "Deactivate" ] ], listed_users.first
+    post css_select(".list-item form").find { |one| one.text.strip == "Deactivate" }["action"]
+    assert_empty User.waiting
+  end
+
+  test "with SCIM on, the owner reads what the identity provider did, and reactivates only whom they deactivated" do
+    with_scim do
+      users(:two).provision(active: false)
+
+      get users_path
+
+      assert_equal [
+        [ "deactivated@example.com", "Deactivated", [ "Remove", "Reactivate" ] ],
+        [ "no-password@example.com", "Cannot sign in", [ "Make admin", "Remove", "Deactivate" ] ],
+        [ "one@example.com", "Owner", [] ],
+        [ "two@example.com", "Deactivated", [ "Remove" ] ]
+      ], listed_users
+      assert_equal [
+        "They can sign in once your identity provider tells postie of them.",
+        "Your identity provider deactivated them, and only it can reactivate them."
+      ], css_select(".list-body").map(&:text)
+    end
+
+    get users_path
+    assert_equal [ "two@example.com", nil, [ "Make admin", "Remove", "Deactivate" ] ], listed_users.last, "without SCIM"
   end
 
   test "a user that another issuer linked cannot sign in under SSO, also with a password from before" do
