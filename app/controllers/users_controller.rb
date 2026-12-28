@@ -6,6 +6,7 @@ class UsersController < ApplicationController
   def index
     @users = Current.project.users.by_name
     @admins = Current.project.admins.load
+    @waiting = User.waiting.by_name.includes(:sessions)
   end
 
   def new

@@ -10,27 +10,29 @@ class Destination::Slack < Destination
   COPY_AGAIN = "Open your app at api.slack.com/apps. " \
     "Under Incoming Webhooks, copy the URL again or add a new webhook. Then edit this destination and paste the URL."
   OTHER_CHANNEL = "add a webhook for another channel at api.slack.com/apps and paste its URL into this destination."
-  NOTHING_THERE = "Nothing is at this URL. Someone removed the webhook, or a part of the URL is wrong. #{COPY_AGAIN}"
-  NO_CHANNEL = "The channel of this webhook does not exist any more. #{OTHER_CHANNEL.upcase_first}"
+  NOTHING_THERE = [ "Nothing is at this URL. Someone removed the webhook, or a part of the URL is wrong.", COPY_AGAIN ]
+  NO_CHANNEL = [ "The channel of this webhook does not exist any more.", OTHER_CHANNEL.upcase_first ]
 
-  # Slack answers with one word. These are about the webhook, its channel or its workspace, and here is what a person
-  # does then: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks#handling_errors
+  # Slack answers with one word. These are about the webhook, its channel or its workspace, and here is what each means
+  # and what a person does then: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks#handling_errors
   REPAIRS = {
     "no_service" => NOTHING_THERE,
     "no_service_id" => NOTHING_THERE,
     "no_active_hooks" => NOTHING_THERE,
     "no_team" => NOTHING_THERE,
-    "invalid_token" => "The last part of this URL is wrong or does not work any more. #{COPY_AGAIN}",
+    "invalid_token" => [ "The last part of this URL is wrong or does not work any more.", COPY_AGAIN ],
     "channel_is_archived" =>
-      "The channel of this webhook is archived. Unarchive the channel in Slack, or #{OTHER_CHANNEL}",
+      [ "The channel of this webhook is archived.", "Unarchive the channel in Slack, or #{OTHER_CHANNEL}" ],
     "channel_not_found" => NO_CHANNEL,
     "user_not_found" => NO_CHANNEL,
-    "posting_to_general_channel_denied" =>
-      "The person who made this webhook is not allowed to post in this channel. " \
-        "Ask an admin of your Slack workspace, or #{OTHER_CHANNEL}",
+    "posting_to_general_channel_denied" => [
+      "The person who made this webhook is not allowed to post in this channel.",
+      "Ask an admin of your Slack workspace, or #{OTHER_CHANNEL}"
+    ],
     "action_prohibited" =>
-      "An admin of your Slack workspace does not allow this webhook to post. Ask the admin to allow it.",
-    "team_disabled" => "This Slack workspace is not active any more. Use a webhook from another workspace."
+      [ "An admin of your Slack workspace does not allow this webhook to post.", "Ask the admin to allow it." ],
+    "team_disabled" =>
+      [ "This Slack workspace is not active any more.", "Use a webhook from another workspace." ]
   }
 
   MENTIONS = Destination::Mentions.new(
@@ -69,10 +71,10 @@ class Destination::Slack < Destination
 
   # A wrong token is a credential. Whatever else Slack says of the webhook is a fault of the destination.
   def meaning(code, body)
-    words = repair(code, body)
+    words_and_repair = repair(code, body)
 
-    if words
-      Meaning.new(body == "invalid_token" ? :credential : :setup, words)
+    if words_and_repair
+      Meaning.new(body == "invalid_token" ? :credential : :setup, *words_and_repair)
     else
       super
     end
@@ -80,6 +82,6 @@ class Destination::Slack < Destination
 
   private
     def repair(code, body)
-      REPAIRS[body] || ("This URL is not complete. #{COPY_AGAIN}" if code == 302)
+      REPAIRS[body] || ([ "This URL is not complete.", COPY_AGAIN ] if code == 302)
     end
 end

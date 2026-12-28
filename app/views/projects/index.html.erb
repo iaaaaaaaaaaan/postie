@@ -10,9 +10,10 @@
   <ul class="list">
     <% @projects.each do |project| %>
       <% membership = project.memberships.find { |one| one.user_id == Current.user.id } %>
-      <% users = pluralize(project.memberships.size, "user") %>
+      <% users = pluralize(project.users.count(&:active?), "user") %>
       <%= render "ui/list_item", title: membership ? link_to(project.name, wire_path(project)) : project.name,
-            subtitle: membership ? users : "#{users} · you are not in it", actions: project_menu(project, membership) %>
+            subtitle: membership ? users : "#{users} · you are not in it",
+            status: (ui_status(:no_admin) if project.admins.empty?), actions: project_menu(project, membership) %>
     <% end %>
   </ul>
 <% end %>

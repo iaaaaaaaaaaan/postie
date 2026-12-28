@@ -1,5 +1,9 @@
-<% content_for :title, "You have no access yet" %>
+<% content_for :title, "Waiting for access" %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= turbo_stream_from Current.user, channel: "LiveChannel" %>
 <p>
-  Ask somebody who uses this postie to add <strong><%= Current.user.email_address %></strong>. Then load this page again.
+  You are signed in as <strong><%= Current.user.email_address %></strong>. An admin has to add you before you see
+  anything here.
 </p>
+<p>The admins see that you are waiting. This page opens by itself once you are added.</p>
 <div><%= ui_button "Sign out", href: session_path, method: :delete %></div>

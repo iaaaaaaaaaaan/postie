@@ -5,7 +5,8 @@
       trigger:,
       action: ui_button("Delete project", href: project_path(project), method: :delete, variant: :danger) do %>
   <p>
-    Nothing is in it any more. Its change log goes with it, and its <%= pluralize project.memberships.size, "user" %>
+    Nothing is in it any more. Its change log goes with it, and its <%= pluralize project.users.active.count, "user" %>
     stay in postie. This cannot be undone.
   </p>
+  <p>Whoever is in no other project waits for access then, until an admin adds them to one.</p>
 <% end %>

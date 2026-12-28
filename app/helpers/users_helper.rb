@@ -6,13 +6,59 @@ module UsersHelper
     @admin = Current.project.present? && Current.project.admins.include?(Current.user)
   end
 
+  def user_title(user)
+    user.full_name || user.email_address
+  end
+
+  # The address, where the title is a name.
+  def user_subtitle(user)
+    user.email_address if user.name != user.email_address
+  end
+
+  def waiting_since(user)
+    signed_in = safe_join([ "signed in ", time_ago(user.sessions.map(&:created_at).max) ])
+    safe_join [ user_subtitle(user), signed_in ].compact, " · "
+  end
+
   # A user has no page of their own, so what a person seldom does to one is in a menu.
   def user_menu(user, admin:)
     return if user == Current.user || user.owner? || !admin?
 
-    items = [ (change_of_rights(user, admin) if user.deactivated_at.nil?), removal_of(user) ]
-    items << change_of_access(user) if Current.user.owner?
-    render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items: items.compact
+    items = [ (change_of_rights(user, admin) unless user.deactivated?), removal_of(user) ]
+    items << change_of_access(user) unless many_projects?
+    actions_for user, items
+  end
+
+  # What only the owner does. With one project, it stands on its page, since postie has no page of all users then.
+  def owner_menu(user)
+    actions_for user, [ change_of_access(user) ]
+  end
+
+  def word_of_provider(user)
+    if !Current.user.owner? || !user.under_scim? || user.deactivated_at?
+      nil
+    elsif user.active_at_provider.nil?
+      "They can sign in once your identity provider tells postie of them."
+    elsif !user.active_at_provider
+      "Your identity provider deactivated them, and only it can reactivate them."
+    end
+  end
+
+  def way_into_projects(user, projects)
+    items = projects.map do |project|
+      { label: project.name, href: owner_user_memberships_path(user, project_id: project), method: :post,
+        aria: { label: "Add #{user.name} to #{project.name}" } }
+    end
+    render "ui/menu", title: "Add to project", align: :end, items:
+  end
+
+  # As in "Main (admin), Support".
+  def projects_in_words(user)
+    memberships = user.memberships.sort_by { |membership| membership.project.name.downcase }
+    names = memberships.map do |membership|
+      membership.admin? && !user.owner? ? "#{membership.project.name} (admin)" : membership.project.name
+    end
+    names.join(", ").presence || "In no project"
   end
 
   # For whoever may not. Where the owner is the only admin, nobody has seen the word yet.
@@ -47,7 +93,7 @@ module UsersHelper
   def user_status(user, admin:)
     if user.owner?
       ui_status :owner
-    elsif user.deactivated_at?
+    elsif user.deactivated?
       ui_status :deactivated
     elsif user.sign_in_way.nil?
       ui_status :locked_out
@@ -59,6 +105,12 @@ module UsersHelper
   end
 
   private
+    def actions_for(user, items)
+      if items.any?
+        render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items: items.compact
+      end
+    end
+
     def change_of_rights(user, admin)
       if admin
         { label: "Remove as admin", href: user_admin_path(user), method: :delete,
@@ -74,12 +126,15 @@ module UsersHelper
       { label:, href: user_path(user), method: :delete, aria: { label: "#{label}: #{user.name}" } }
     end
 
+    # Nothing for anybody but the owner, or where the identity provider alone deactivated them.
     def change_of_access(user)
-      if user.deactivated_at?
-        { label: "Reactivate", href: user_deactivation_path(user), method: :delete,
+      if !Current.user.owner?
+        nil
+      elsif user.deactivated_at?
+        { label: "Reactivate", href: owner_user_deactivation_path(user), method: :delete,
           aria: { label: "Reactivate #{user.name}" } }
-      else
-        { label: "Deactivate", href: user_deactivation_path(user), method: :post,
+      elsif !user.deactivated?
+        { label: "Deactivate", href: owner_user_deactivation_path(user), method: :post,
           hint: "They can no longer sign in.", aria: { label: "Deactivate #{user.name}" } }
       end
     end

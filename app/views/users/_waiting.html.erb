@@ -1,0 +1,16 @@
+<%# locals: (users:) -%>
+<%= render "ui/panel", title: "Waiting for access" do %>
+  <div class="stack">
+    <% if many_projects? %>
+      <p class="note">They are in no project yet. Add only those who belong to <%= Current.project.name %>.</p>
+    <% end %>
+    <ul class="list">
+      <% users.each do |user| %>
+        <% add = ui_button("Add", href: users_path, method: :post, params: { user: user.slice(:email_address) },
+             aria: { label: "Add #{user.name}" }) %>
+        <%= render "ui/list_item", title: user_title(user), subtitle: waiting_since(user),
+              actions: safe_join([ add, (owner_menu(user) unless many_projects?) ].compact) %>
+      <% end %>
+    </ul>
+  </div>
+<% end %>

@@ -24,6 +24,15 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
     @gate.close
     Connection.destroy_all
     Cause.delete_all
+    Alert.delete_all
+  end
+
+  test "of two jobs that find the same news at the same moment, one tells people" do
+    Alert.delete_all
+    Cause.update_all(alerted_at: nil)
+    at_once(2) { Cause.alert }
+
+    assert_equal [ "cause #{Cause.sole.id}" ], Alert.pluck(:about)
   end
 
   test "while a check waits for its answer, nothing sends its event a second time, and nobody waits for it" do
