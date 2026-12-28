@@ -58,8 +58,8 @@ class Owner::Users::OwnershipsControllerTest < ActionDispatch::IntegrationTest
     get users_path
     assert_equal [
       "There is one owner. From now on Theo Brandt deactivates users, and you no longer do. You stay an admin.",
-      "The owner signs in with a password, so postie mails Theo Brandt a link to set one.",
-      "You are signed out now, and sign in with SSO from then on.",
+      "The owner signs in with a password, so postie mails Theo Brandt a link to set one. " \
+        "You are signed out now, and sign in with SSO from then on.",
       "Only Theo Brandt can make you the owner again."
     ], question
 
@@ -69,8 +69,8 @@ class Owner::Users::OwnershipsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [
       "There is one owner. From now on Theo Brandt makes projects and deactivates users, and you no longer do. " \
         "You stay an admin of your projects.",
-      "The owner signs in with a password, and Theo Brandt has none yet.",
-      "You are signed out now. You can sign in again once your identity provider has told postie of you.",
+      "The owner signs in with a password, and Theo Brandt has none yet. " \
+        "You are signed out now. You can sign in again once your identity provider has told postie of you.",
       "Only Theo Brandt can make you the owner again."
     ], question
     assert_select "dialog .alert", /Postie cannot send mail/
