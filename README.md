@@ -12,7 +12,7 @@ postie turns webhooks into messages. A service such as GitHub sends its webhooks
 | --- | --- |
 | GitHub | A real repository |
 | Slack, Discord | A real channel of each |
-| Amazon SNS | [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), not an AWS account. postie does not check signatures of SNS yet. |
+| Amazon SNS | [AWS's documentation](https://docs.aws.amazon.com/sns/latest/dg/sns-message-and-json-formats.html), and messages that Amazon SNS signed for the tests of its [SDK for Java](https://github.com/aws/aws-sdk-java-v2/tree/master/services-custom/sns-message-manager), not an AWS account. postie checks each signature with a certificate from AWS, so its server has to reach AWS. |
 | Other senders of webhooks | The examples and libraries of [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md). postie checks no other form of signature. |
 | SSO with OpenID Connect, SCIM 2.0 | authentik 2026.11, and no other identity provider |
 
@@ -107,7 +107,7 @@ The settings are in `.env`. Put a password between single quotes. After a change
 | `SECRET_KEY_BASE`, `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | Required. The secrets from step 3 of [Install](#install). Do not change them. |
 | `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | Required for the first start, which creates [the owner](#the-owner). |
 | `TLS_DOMAIN` | The domain for which postie gets a certificate. |
-| `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link. |
+| `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link or an alert. |
 | `SMTP_PORT` | `587` by default. `465` uses TLS from the start. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | For a mail server that asks for them. |
 | `SMTP_AUTHENTICATION` | `plain` by default, or another way to sign in to your mail server, such as `login`. |
@@ -148,6 +148,8 @@ In authentik, for example:
 Deactivating a person in authentik takes effect at once. A change of the group waits for authentik's next full sync.
 
 ## Watch
+
+When messages stop arriving, postie mails the admins of the project once, and once more when it is over.
 
 `<BASE_URL>/ready` answers 200 while postie stores webhooks and sends messages, and 503 with the reason when it does not. Let a monitor on another server ask it, because a postie that is down cannot tell anybody.
 

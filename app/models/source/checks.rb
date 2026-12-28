@@ -12,7 +12,7 @@ module Source::Checks
   def another_sender_that_seems_to_check
     lately = refused_requests.newest_first.limit(5).pluck(:check_of)
     kind = Source::Kind.find(lately.compact.first)
-    kind unless kind == sender
+    kind if sender && kind != sender
   end
 
   private
@@ -24,13 +24,14 @@ module Source::Checks
       end
     end
 
-    def checked_by(webhook)
+    def another_sender_checking(webhook)
       kind = Source::Kind.checking(webhook)
-      kind if sender.nil? || sender == kind
+      kind if sender && kind != sender
     end
 
     def answer_check(webhook, kind)
       transaction do
+        settle_kind kind
         answer = kind.answer_to_url_check(webhook)
         url_check = url_checks.create!(kind: kind.key, request_method: webhook.request_method, **answer)
         url_checks.newest_first.offset(UrlCheck::KEPT).delete_all

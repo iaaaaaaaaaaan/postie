@@ -30,6 +30,15 @@ class Project < ApplicationRecord
     one? ? all : none
   end
 
+  # Tells each admin by mail. False when nobody can hear of it.
+  def alert(title:, **news)
+    title = "#{name}: #{title}" if Project.many?
+    readers = ActionMailer::Base.perform_deliveries ? memberships.where(user: admins) : Membership.none
+
+    readers.each { |membership| Alert.create!(membership:, title:, **news) }
+    readers.any?
+  end
+
   def empty?
     sources.none? && destinations.none?
   end

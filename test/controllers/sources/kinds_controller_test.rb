@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/sns_test_helper"
 
 class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
+  include SnsTestHelper
+
   setup do
     sign_in_as users(:one)
     [ Event, Source ].each(&:delete_all)
@@ -21,7 +24,7 @@ class Sources::KindsControllerTest < ActionDispatch::IntegrationTest
 
   test "after an update, the wire says nothing of a check that the service before made" do
     @source.update!(kind: "sns")
-    @source.receive(Webhook.new(headers: { "x-amz-sns-message-type" => "UnsubscribeConfirmation" }, body: "{}"))
+    @source.receive(sns_webhook("UnsubscribeConfirmation"))
     get wire_path
     assert_select ".beacon .alert", /Amazon SNS checked this URL/
 

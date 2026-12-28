@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/sns_test_helper"
 
 class HookLoggingTest < ActionDispatch::IntegrationTest
+  include SnsTestHelper
+
   setup { @token = sources(:github).token }
 
   test "the log has no signing secret, and nothing of a refused request" do
@@ -30,8 +33,8 @@ class HookLoggingTest < ActionDispatch::IntegrationTest
 
     log = capture_log do
       source.update!(kind: "sns")
-      body = { TopicArn: "arn:aws:sns:us-west-2:123456789012:deploys", Token: "a-private-token" }.to_json
-      post hook_path(@token), params: body, headers: { "X-Amz-Sns-Message-Type" => "SubscriptionConfirmation" }
+      asked = confirmation(Token: "a-private-token")
+      post hook_path(@token), params: asked.body, headers: asked.headers
       assert_response :ok
     end
 

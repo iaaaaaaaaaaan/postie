@@ -32,7 +32,7 @@
   <p><strong>Nothing to send yet?</strong> postie can send an event itself, as <%= kind.nil? || kind == Source::Kind::GENERIC ? "a service" : kind.title %> would.</p>
   <%= another_event_control source %>
   <div id="<%= dom_id source, :paste %>" class="beacon-ways"><%= render "sources/pastes/form", source: %></div>
-  <% unless source.checker %>
+  <% unless source.checks_signatures? %>
     <div class="stack beacon-ways">
       <%= render "ui/code_block", title: "Or try it from a terminal", of: "the command", code: "curl -X POST '#{url}' -H 'content-type: application/json' -d '{\"hello\":\"postie\"}'" %>
     </div>

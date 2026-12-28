@@ -1,6 +1,9 @@
 require "test_helper"
+require "test_helpers/sns_test_helper"
 
 class HooksControllerTest < ActionDispatch::IntegrationTest
+  include SnsTestHelper
+
   setup do
     Event.delete_all
     @source = sources(:github)
@@ -115,18 +118,43 @@ class HooksControllerTest < ActionDispatch::IntegrationTest
   test "the check of a sender gets a 200, and makes no event" do
     @source.update!(kind: "sns")
 
-    send_webhook "{}", "X-Amz-Sns-Message-Type" => "UnsubscribeConfirmation"
+    send_webhook confirmation.body, **confirmation.headers
 
     assert_reply :ok, ""
     assert_empty Event.all
   end
 
-  test "the check of a sender that postie cannot answer gets a 400" do
+  test "Amazon SNS gets an answer that makes it send a message again only while postie cannot check it" do
     @source.update!(kind: "sns")
+    message = notification
 
-    send_webhook "{}", "X-Amz-Sns-Message-Type" => "SubscriptionConfirmation"
+    send_webhook message.body.sub("Hello", "Bye"), **message.headers
+    assert_refused :unauthorized, "The signature did not match.\n"
 
-    assert_reply :bad_request, ""
+    Rails.cache.clear
+    aws.pages.clear
+    send_webhook message.body, **message.headers
+    assert_refused :service_unavailable,
+      "postie needs a certificate from sns.us-west-2.amazonaws.com to check the signature, and the answer was 404.\n"
+
+    start_aws
+    send_webhook message.body, **message.headers
+    assert_reply :accepted, "Accepted.\n"
+  end
+
+  test "other requests go on while a message waits for its certificate, but not with a large body in memory" do
+    @source.update!(kind: "sns")
+    marks = 0
+    env = { "puma.mark_as_io_bound" => -> { marks += 1 } }
+
+    [ "Hello", "x" * Transform::LARGE_EVENT ].each do |text|
+      message = notification(Message: text, MessageId: text.first)
+      post hook_path(@source.token), params: message.body, headers: message.headers, env: env
+
+      assert_response :accepted
+    end
+
+    assert_equal 1, marks
   end
 
   test "an outcome that postie has no answer for is no success" do

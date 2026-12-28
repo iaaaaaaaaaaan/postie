@@ -24,11 +24,12 @@ class Source < ApplicationRecord
   validates :kind, inclusion: { in: Kind::ALL.map(&:key), allow_nil: true }
   validates :kind, presence: true, if: -> { kind_was && events.exists? }
   validates :signature_check, inclusion: { in: Kind.signing.map(&:key), allow_nil: true }
+  validates :signature_check, absence: true, if: -> { signature_check_changed? && sender&.signs_with_certificate? }
   validate :signing_secret_is_usable, on: :signing_secret
 
   before_create -> { self.kind ||= Kind::GENERIC.key }, if: -> { project.sources.staying.exists? }
   before_save :renew_signing_secret, if: -> { signature_check_changed? || kind_changed? }
-  after_update :recheck_refused_requests, if: -> { saved_change_to_signature_check? || saved_change_to_signing_secret? }
+  after_update :recheck_refused_requests, if: :check_changed?
 
   def goes_along
     connections.where(deletes_at: nil).includes(:source, :destination)
@@ -78,8 +79,17 @@ class Source < ApplicationRecord
     end
   end
 
+  # Which kind of secret signs the webhooks.
   def checker
     Kind.find(signature_check)
+  end
+
+  def checks_certificate?
+    checker.nil? && sender.present? && sender.signs_with_certificate?
+  end
+
+  def checks_signatures?
+    checker.present? || checks_certificate?
   end
 
   def secret_waits?
@@ -102,6 +112,10 @@ class Source < ApplicationRecord
 
     def check_of_another_sender?
       kind_changed? && signature_check != kind
+    end
+
+    def check_changed?
+      saved_change_to_kind? || saved_change_to_signature_check? || saved_change_to_signing_secret?
     end
 
     def drop_signing_secret

@@ -5,8 +5,6 @@ require "test_helpers/raw_server"
 class ConfirmSubscriptionJobTest < ActiveJob::TestCase
   include EndpointTestHelper
 
-  setup { sources(:github).update!(kind: "sns") }
-
   test "it visits the address once, and the check says so" do
     check = check_at(200)
 
@@ -147,8 +145,15 @@ class ConfirmSubscriptionJobTest < ActiveJob::TestCase
 
     def check_at(*answers, at: nil)
       @sns = start_endpoint { [ answers.many? ? answers.shift : answers.first, { "location" => "/elsewhere" }, [ "<ConfirmSubscriptionResponse/>" ] ] }
-      body = { TopicArn: "arn:aws:sns:us-west-2:123456789012:deploys", Token: "2336412f" }.to_json
-      sources(:github).receive(Webhook.new(headers: { "x-amz-sns-message-type" => "SubscriptionConfirmation" }, body:))
-      sources(:github).url_checks.sole.tap { it.update!(confirm_url: "#{at || @sns.url}#{URI(it.confirm_url).request_uri}") }
+      topic = Source::SnsTopic.new("arn:aws:sns:us-west-2:123456789012:deploys")
+
+      sources(:github).url_checks.create!(
+        kind: "sns",
+        request_method: "POST",
+        status: 200,
+        passed: true,
+        note: "It asked postie to confirm a subscription to deploys at AWS.",
+        confirm_url: "#{at || @sns.url}#{URI(topic.confirm_url("2336412f")).request_uri}"
+      )
     end
 end
