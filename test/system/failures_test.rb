@@ -100,6 +100,26 @@ class FailuresTest < ApplicationSystemTestCase
     assert_current_path root_path
   end
 
+  test "a row tells what came of each message of a press while the mouse stays where it pressed" do
+    answers = [ 200, 404, 404 ]
+    slack = start_slack { [ answers.shift, {}, [ "no_service" ] ] }
+    first_message_sent deploys = connect(@github, "#deploys")
+    deploys.destination.update!(webhook_url: "#{slack.url}/services/a")
+    3.times { receive_event(@github, { deploys => :failed }) }
+    sign_in_as users(:one)
+
+    click_on "Send all 3 again"
+    assert_selector ".list-item", text: "postie is sending one message to #deploys."
+    perform_enqueued_jobs only: LineJob
+    assert_selector ".list-item", text: "Sending 2 to #deploys again", wait: CATCH_UP
+    perform_enqueued_jobs only: LineJob
+    assert_button "Send it again", wait: CATCH_UP
+    tremble_on find_button("Send it again")
+    perform_enqueued_jobs only: LineJob
+
+    assert_button "Send all 2 again", wait: CATCH_UP
+  end
+
   test "a question stays open while the page behind it changes, also when somebody else answers it" do
     sign_in_as users(:one)
     first_message_sent deploys = connect(@github, "#deploys")
@@ -227,6 +247,12 @@ class FailuresTest < ApplicationSystemTestCase
     # Without it, the guide of a first run speaks for the newest failure, and no row does.
     def first_message_sent(connection)
       receive_event(@github, { connection => :delivered }, at: 1.day.ago)
+    end
+
+    # As a hand does that rests on a mouse. No time passes afterwards.
+    def tremble_on(button)
+      button.hover
+      page.execute_script "performance.now = () => 0"
     end
 
     def open_more(name)

@@ -15,6 +15,11 @@ addEventListener("click", ({ target, detail, clientX: x, clientY: y, timeStamp: 
   last = detail ? { deed: deed(target), x, y, at } : null
 }, true)
 
+// A hand that rests on a mouse trembles.
+export function isWhereItPressed({ clientX, clientY }) {
+  return Boolean(last) && Math.hypot(clientX - last.x, clientY - last.y) <= NEAR
+}
+
 // Until the time is over, or whoever called this ends it. Whoever scrolls or types chooses from what is there now. The browser
 // cancels the pointer of a finger that begins to scroll.
 function swallow(unmeant, milliseconds) {
