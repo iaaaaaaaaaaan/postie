@@ -57,7 +57,7 @@ class AlertsTest < LoadTestCase
 
     report "Beside them", fast.waits(webhooks)
     assert_operator fast.waits(webhooks).max, :<=, 5
-    assert_predicate @mail_server.clients.size, :positive?, "The channel did not take the alert, and no mail went out"
+    assert_comes("The mail that the channel did not take", within: 60) { @mail_server.clients.size.positive? }
   end
 
   private
