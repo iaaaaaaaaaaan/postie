@@ -87,7 +87,7 @@ class Project::AlertsTest < ActiveSupport::TestCase
 
   test "the admins get by mail what postie cannot make a message of, as when the server is too busy" do
     @project.update!(alert_destination: @ops)
-    @project.alert(title: "It fails", sentences: [])
+    @project.alert(about: "a cause", title: "It fails", sentences: [])
     no_result = "#{Transform::SOURCE};\nfunction postieRun() { return \"\" }"
     stub_const(Transform, :SOURCE, no_result) { run_due_jobs }
 
@@ -111,7 +111,7 @@ class Project::AlertsTest < ActiveSupport::TestCase
   end
 
   test "an alert that is on its way to the channel does not go by mail too" do
-    @ops.alerts.create!(title: "It fails", sentences: []).claim
+    @ops.alerts.create!(about: "a cause", title: "It fails", sentences: []).claim
     travel 2.minutes
     AlertJob.perform_now
 
@@ -123,7 +123,7 @@ class Project::AlertsTest < ActiveSupport::TestCase
     channel = Destination::Discord.create!(name: "#ops", webhook_url: "#{discord.url}/api/webhooks/1/a")
     Connection.create!(source: sources(:github), destination: channel, transform: sending("Hello"))
     3.times { sources(:github).events.create!(body: "{}", headers: {}) }
-    2.times { |n| channel.alerts.create!(title: "Alert #{n}", sentences: []) }
+    2.times { |n| channel.alerts.create!(about: "cause #{n}", title: "Alert #{n}", sentences: []) }
 
     turns = Array.new(4) { channel.send(:start_turn) }
     assert_equal [ [ "Alert 0" ], Delivery.order(:id).first(2), nil ],
@@ -142,7 +142,7 @@ class Project::AlertsTest < ActiveSupport::TestCase
 
   test "an alert that waits for a channel goes by mail when the channel is deleted for good" do
     @project.update!(alert_destination: @ops)
-    @project.alert(title: "It fails", sentences: [])
+    @project.alert(about: "a cause", title: "It fails", sentences: [])
     @ops.destroy!
     run_due_jobs
 

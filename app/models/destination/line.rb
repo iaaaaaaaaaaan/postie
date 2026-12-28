@@ -111,9 +111,9 @@ module Destination::Line
       taken < places
     end
 
-    # One takes no place from the messages, and no try while the destination is down.
+    # One at a time. It takes no place from the messages, and no try while the destination is down.
     def next_alert
-      alerts.next_ones.unclaimed.first unless down?
+      alerts.order(:id).first unless down? || alerts.claimed.any?
     end
 
     def next_delivery

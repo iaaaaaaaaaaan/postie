@@ -12,8 +12,13 @@ module Cause::Alerts
   end
 
   class_methods do
+    # A fault of postie at one is no reason to keep the others.
     def alert
-      new_to_people.or(over_without_a_word).find_each(&:alert)
+      new_to_people.or(over_without_a_word).find_each do |cause|
+        cause.alert
+      rescue => error
+        logger.error "postie could not tell of cause #{cause.id}: #{error.class}"
+      end
     end
   end
 
@@ -21,15 +26,19 @@ module Cause::Alerts
   def alert
     with_lock do
       if settled_at? && alerted_at?
-        project.alert(**Cause::News.new(self).when_over)
+        project.alert(about:, **Cause::News.new(self).when_over)
         update!(alerted_at: nil)
       elsif alerted_at.nil? && needs_somebody?
-        update!(alerted_at: Time.current) if project.alert(**Cause::News.new(self).when_new)
+        update!(alerted_at: Time.current) if project.alert(about:, **Cause::News.new(self).when_new)
       end
     end
   end
 
   private
+    def about
+      "cause #{id}"
+    end
+
     # Not while all that failed is on its way again.
     def needs_somebody?
       settled_at.nil? && (deliveries.failed.any? || (outage? && destination.down?))

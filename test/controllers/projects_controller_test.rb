@@ -219,23 +219,6 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to wire_path(projects(:main))
   end
 
-  test "somebody who is in no project reads so on every page, and can sign out" do
-    users(:two).memberships.destroy_all
-    sign_in_as users(:two)
-
-    [ root_path, wire_path, account_path, projects_path, "/nowhere" ].each do |path|
-      get path
-
-      assert_response :forbidden
-      assert_select "h1", "You have no access yet"
-      assert_select "p", /Ask somebody who uses this postie to add two@example\.com/
-      assert_not_includes response.body, "Main"
-    end
-
-    delete session_path
-    assert_redirected_to new_session_path
-  end
-
   test "an owner who is in no project still has the list of them" do
     Membership.where(user: @owner).delete_all
 

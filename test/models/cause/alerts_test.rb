@@ -9,8 +9,8 @@ class Cause::AlertsTest < ActiveSupport::TestCase
 
   setup do
     freeze_time
-    @answer = 200
-    @endpoint = start_endpoint { [ @answer, {}, [] ] }
+    @answer, @headers = 200, {}
+    @endpoint = start_endpoint { [ @answer, @headers, [] ] }
     @destination = forward(url: @endpoint.url)
     @connection = connect_to(@destination)
     @user = users(:one)
@@ -107,7 +107,7 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     assert_no_match(/private|secret-token/, ActionMailer::Base.deliveries.map { |mail| mail.parts.map(&:decoded) }.join)
   end
 
-  test "the admins hear that a destination is down, for how long it was, and how many messages go out then" do
+  test "the admins hear that a destination is down, and for how long it was" do
     @answer = 503
     receive 4
     assert_equal "billing is down", mails.sole.last
@@ -122,7 +122,7 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     run_jobs_for 2.minutes
     assert_equal 2, mails.size
     assert_equal "billing delivers again", mails.last.last
-    assert_equal "It was down for 38 min. The 3 messages that waited go out now.", text_of_last_mail
+    assert_equal "It was down for 38 min. What waited goes out now.", text_of_last_mail
   end
 
   test "an outage that ends because nothing goes there any more says that, and not that messages arrive" do
@@ -167,6 +167,45 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     assert_match(/\Apostie keeps what fails/, news_of(delivery).second)
   end
 
+  test "a destination that answers again and asks to wait does not deliver yet" do
+    @answer = 503
+    receive 3
+    @answer, @headers = 429, { "retry-after" => "3600" }
+    run_jobs_for 5.minutes
+
+    assert_equal [ "billing is down", "billing answers again" ], mails.map(&:last)
+    assert_equal "It was down for 5 min. It asked postie to wait, and gets what waited after that.", text_of_last_mail
+  end
+
+  test "without an answer, an alert does not say that nothing is to repair" do
+    @destination.update!(url: "http://127.0.0.1:1/")
+    receive 3
+
+    assert_equal "billing is down", mails.sole.last
+    assert_match(/\AThe request to the endpoint failed\. .* sends what waits once it answers\.\n\nSee it in postie: /,
+      text_of_last_mail)
+  end
+
+  test "the text of a mail has names and words as they are, without the codes of HTML" do
+    @destination.update!(name: "R&D's <ops>")
+    @answer = 422
+    receive 1
+
+    assert_match(/\AR&D's <ops> does not take one of its messages\./, text_of_last_mail)
+    assert_includes last_mail.html_part.decoded, "R&amp;D&#39;s &lt;ops&gt; does not take one of its messages."
+  end
+
+  test "a fault of postie at one cause keeps the news of no other" do
+    [ "#one", "#two" ].each { |name| receive_event(sources(:github), { connect(sources(:github), name) => :failed }) }
+    first, make = Cause.order(:id).first, Cause::News.method(:new)
+    Cause::News.define_singleton_method(:new) { |cause| cause == first ? raise("a fault") : make.call(cause) }
+    AlertJob.perform_now
+
+    assert_equal [ "#two does not take what postie sends" ], mails.map(&:last)
+  ensure
+    Cause::News.singleton_class.remove_method :new
+  end
+
   test "whoever still looks for what is gone hears that they can stop" do
     over = "Nothing is left to do for billing"
     @answer = 404
@@ -182,6 +221,7 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     assert_equal over, mails.last.last
     assert_equal [ "moved", nil ], cause.then { |moved| [ moved.reason, moved.alerted_at ] }, "whoever moved it knows"
     assert_equal 4, mails.size
+    assert_no_match(/could not tell/, capture_log { AlertJob.perform_now })
   end
 
   { destination: 404, source: 422 }.each do |thing, answer|
@@ -218,12 +258,21 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     assert_equal 1, mails.size
   end
 
+  test "a project whose admins cannot sign in tells nobody, and its causes stay untold" do
+    @user.update_columns(deactivated_at: Time.current)
+    @answer = 404
+    receive 1
+
+    assert_empty mails
+    assert_nil cause.alerted_at
+  end
+
   test "nobody hears of failures while all of them are on their way again" do
     @answer = 404
     without_mail { receive 1 }
     Delivery.failed.send_again(by: @user)
-    AlertJob.perform_now
 
+    assert_no_match(/could not tell/, capture_log { AlertJob.perform_now })
     assert_empty mails
   end
 
@@ -244,6 +293,7 @@ class Cause::AlertsTest < ActiveSupport::TestCase
     add.call(projects(:main), "second", admin: true)
     add.call(projects(:main), "gone", admin: true).user.update_columns(deactivated_at: Time.current)
     add.call(other, "other", admin: true)
+    other.memberships.create!(user: @user, admin: true)
 
     @answer = 404
     receive 1

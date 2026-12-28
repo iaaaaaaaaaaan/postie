@@ -17,6 +17,7 @@ class Change < ApplicationRecord
     "admin" => [ "gave admin rights to", "took admin rights from" ],
     "paused_at" => %w[ paused resumed ],
     "deactivated_at" => %w[ deactivated reactivated ],
+    "active_at_provider" => %w[ activated deactivated ],
     "signature_check" => [ "turned on signature checks for", "turned off signature checks for" ]
   }
 
@@ -128,10 +129,10 @@ class Change < ApplicationRecord
       on, off = SWITCHES[column_in_words]
       was, is = columns[column_in_words]
 
-      if !was
-        on
-      elsif !is
+      if !is
         off
+      elsif !was
+        on
       end
     end
 end

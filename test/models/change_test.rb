@@ -43,6 +43,8 @@ class ChangeTest < ActiveSupport::TestCase
       -> { mina.update!(password: "a long password") } => "changed the password of",
       -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "mina") } => "linked SSO to",
       -> { mina.update!(email_address: "mina.park@example.com") } => "changed the email address of",
+      -> { mina.provision(active: false) } => "deactivated",
+      -> { mina.provision(active: true) } => "activated",
       -> { mina.memberships.create!(project: projects(:main)) } => "added the user",
       -> { mina.memberships.sole.update!(admin: true) } => "gave admin rights to",
       -> { mina.memberships.sole.update!(admin: false) } => "took admin rights from",

@@ -154,7 +154,7 @@ class SignInTest < ApplicationSystemTestCase
     test "Back after Sign out shows no page of the person who signed out, #{javascript ? "with" : "without"} JavaScript" do
       emulate(scheme: "light", width: 1440, touch: false, javascript:)
       sign_in_as users(:one)
-      [ users_path, changes_path, account_path ].each { visit it }
+      [ new_user_path, changes_path, account_path ].each { visit it }
       within("main") { click_on "Sign out" }
       assert_button "Sign in with SSO"
 

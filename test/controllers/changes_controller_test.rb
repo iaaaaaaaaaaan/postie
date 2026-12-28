@@ -210,13 +210,14 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "SCIM, a password link and a first sign-in with SSO name who made the change" do
-    Rails.configuration.x.scim.token = "scim-token"
+    users(:two).update_columns(active_at_provider: true)
     body = { Operations: [ { op: "replace", path: "active", value: false } ] }.to_json
-    patch scim_user_path(users(:two)), params: body, headers: { "Authorization" => "Bearer scim-token", "Content-Type" => "application/scim+json" }
+    headers = { "Authorization" => "Bearer a-scim-token", "Content-Type" => "application/scim+json" }
+    with_scim { patch scim_user_path(users(:two)), params: body, headers: }
     assert_response :ok
     without_sso { patch password_path(users(:no_password).password_reset_token), params: { user: { password: "a long password", password_confirmation: "a long password" } } }
     2.times do
-      User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
+      User.find_or_create_by_oidc(issuer: "https://idp.example.com", subject: "jun", email_address: "no-password@example.com", email_verified: true)
     end
 
     assert_equal [
@@ -224,8 +225,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       "no-password@example.com changed the password of no-password@example.com",
       "no-password@example.com linked SSO to no-password@example.com"
     ], Change.order(:id).map(&:sentence)
-  ensure
-    Rails.configuration.x.scim.token = nil
   end
 
   test "a person who lets in the first request of a source has set its kind, and one who lets in another one changed nothing" do

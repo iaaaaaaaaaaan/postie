@@ -87,6 +87,21 @@ class LostField::AlertsTest < ActiveSupport::TestCase
     end
   end
 
+  test "a fault of postie at the fields of one connection keeps no other news" do
+    broken = LostField::News.method(:new)
+    LostField::News.define_singleton_method(:new) { |_| raise "a fault" }
+    lose(@connection, AMOUNT, topics: [ "invoice.paid" ])
+    receive_event(sources(:github), { connect(sources(:github), "#ops") => :failed })
+    AlertJob.perform_now
+    assert_equal [ "#ops does not take what postie sends" ], subjects
+
+    LostField::News.define_singleton_method(:new, broken)
+    AlertJob.perform_now
+    assert_equal "A field is missing from the events of github", subjects.last
+  ensure
+    LostField::News.singleton_class.remove_method :new
+  end
+
   test "a field that somebody closed is no news when it comes back" do
     lose(@connection, AMOUNT, topics: [ "invoice.paid" ], since: 1.hour.ago)
     LostField.close LostField.all

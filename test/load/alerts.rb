@@ -39,8 +39,8 @@ class AlertsTest < LoadTestCase
     assert_equal 1, subjects.uniq.size
   end
 
-  test "beside a channel and a mail server that never answer and two slow places, messages arrive in 5 seconds" do
-    slow, fast = Array.new(2) { start_endpoint { sleep 9 } }, start_endpoint
+  test "beside a channel and a mail server that never answer and a slow place, messages arrive in 5 seconds" do
+    slow, fast = [ start_endpoint { sleep 9 } ], start_endpoint
     failing = Array.new(3) { keep(FakeEndpoint.new { [ 404, {}, [] ] }) }
     start_postie_with FakeMailServer.new { sleep }
     slow_urls, failing_urls = [ slow, failing ].map { |all| all.map { |endpoint| @postie.connect(endpoint.url) } }

@@ -129,6 +129,10 @@ jobs:
           POSTIE_OWNER_PASSWORD=postie-in-a-test
           SETTINGS
 
+      - name: Publish no port, because 443 is sometimes taken on this machine
+        run: |
+          echo "services: { postie: { ports: !reset [] } }" > compose.override.yaml
+
       - name: Build the image
         run: docker build --tag "$(docker compose config --images)" .
 

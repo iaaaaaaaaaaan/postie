@@ -17,15 +17,15 @@ class LostField < ApplicationRecord
   after_create_commit -> { AlertJob.perform_later }
 
   scope :open, -> { where(closed_at: nil) }
+  scope :new_to_people, -> { open.where(alerted_at: nil) }
 
   class << self
-    # Tells people of each that is new, together with the others of its connection.
+    # Tells people of those that are new, once for each connection. A fault of postie at one keeps the news of no other.
     def alert
-      transaction do
-        open.where(alerted_at: nil, connection: Connection.staying).group_by(&:connection).each_value do |fields|
-          known = fields.first.project.alert(**News.new(fields).when_new)
-          fields.each { |field| field.update!(alerted_at: Time.current) } if known
-        end
+      Connection.staying.where(id: new_to_people.select(:connection_id)).find_each do |connection|
+        connection.with_lock { tell_of_new connection.lost_fields.new_to_people.to_a }
+      rescue => error
+        logger.error "postie could not tell of the fields of connection #{connection.id}: #{error.class}"
       end
     end
 
@@ -76,12 +76,23 @@ class LostField < ApplicationRecord
     end
 
     private
+      def tell(fields, news)
+        connection = fields.first.connection
+        connection.project.alert(about: "fields of connection #{connection.id}", **news)
+      end
+
+      def tell_of_new(fields)
+        if fields.any? && tell(fields, News.new(fields).when_new)
+          fields.each { |field| field.update!(alerted_at: Time.current) }
+        end
+      end
+
       def tell_end(fields, back: false)
         heard_of = fields.select(&:alerted_at?)
 
         if heard_of.any?
           news = News.new(heard_of)
-          heard_of.first.project.alert(**(back ? news.when_back : news.when_not_needed))
+          tell heard_of, back ? news.when_back : news.when_not_needed
         end
       end
 

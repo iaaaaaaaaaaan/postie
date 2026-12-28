@@ -1,5 +1,5 @@
-# What an alert says of a cause. The wire says more: the code of an answer, how many messages failed, and how to repair
-# it.
+# The words for people who hear of a cause, on the wire or in an alert. The wire says more: the code of an answer, how
+# many messages failed, and how to repair it.
 class Cause::News
   KEPT = "postie keeps what fails for #{Event::KEPT_FOR.inspect}."
   NOTHING_TO_REPAIR = "There is nothing to repair in postie."
@@ -21,13 +21,24 @@ class Cause::News
     arrived = @cause.deliveries.delivered.count
 
     if arrived.positive?
-      { good: true, title: "#{name} delivers again", sentences: [ "#{messages(arrived)} that had failed arrived." ] }
+      { good: true, title: delivers_again, sentences: [ arrivals(arrived) ] }
     elsif outage_alone? && @cause.answered_at?
-      sentence = [ downtime, what_goes_out_now ].compact.join(" ")
-      { good: true, title: "#{name} delivers again", sentences: [ sentence ] }
+      when_it_answers_again
     else
       { good: true, title: "Nothing is left to do for #{name}", sentences: [ nothing_waits ] }
     end
+  end
+
+  def delivers_again
+    "#{name} delivers again"
+  end
+
+  def downtime
+    "It was down for #{helpers.span(@cause.answered_at - @cause.since)}."
+  end
+
+  def arrivals(count)
+    "#{helpers.pluralize(helpers.number_with_delimiter(count), "message")} that had failed arrived."
   end
 
   private
@@ -44,7 +55,7 @@ class Cause::News
       when "large"
         [ *fault, "#{NOTHING_TO_REPAIR} The page of the event downloads all of it." ]
       when "outage"
-        @cause.target.down? ? [ outage, NOTHING_TO_REPAIR ] : [ *fault, "#{KEPT} Send it again once #{name} answers." ]
+        @cause.target.down? ? [ outage, *nothing_to_repair ] : [ *fault, "#{KEPT} Send it again once #{name} answers." ]
       else
         raise ArgumentError, "no news of #{@cause.reason}"
       end
@@ -70,22 +81,22 @@ class Cause::News
       [ last_answer, tries ].compact.join(" ")
     end
 
+    # Without an answer, the URL can be wrong.
+    def nothing_to_repair
+      NOTHING_TO_REPAIR if @cause.target.last_answer&.match?(/\A5\d\d\b/)
+    end
+
     # Whether nothing failed, because postie did not give up on a message.
     def outage_alone?
       @cause.outage? && @cause.deliveries.none?
     end
 
-    def downtime
-      "It was down for #{helpers.span(@cause.answered_at - @cause.since)}."
-    end
-
-    def what_goes_out_now
-      count = waited_for_answer.count
-
-      if count == 1
-        "The message that waited goes out now."
-      elsif count.positive?
-        "The #{messages(count)} that waited go out now."
+    def when_it_answers_again
+      if @cause.target.throttled?
+        sentence = "#{downtime} It asked postie to wait, and gets what waited after that."
+        { good: true, title: "#{name} answers again", sentences: [ sentence ] }
+      else
+        { good: true, title: delivers_again, sentences: [ "#{downtime} What waited goes out now." ] }
       end
     end
 
@@ -95,20 +106,6 @@ class Cause::News
       else
         "No message that failed waits there any more."
       end
-    end
-
-    # Without the one that got the answer.
-    def waited_for_answer
-      answered_at = @cause.answered_at
-      went_or_go = Delivery.waiting.or(Delivery.where("delivered_at > ?", answered_at))
-      went_or_go.where(
-        connection: @cause.destination.connections,
-        created_at: (@cause.since - Delivery::GIVE_UP_AFTER)..answered_at
-      )
-    end
-
-    def messages(count)
-      helpers.pluralize(helpers.number_with_delimiter(count), "message")
     end
 
     def helpers

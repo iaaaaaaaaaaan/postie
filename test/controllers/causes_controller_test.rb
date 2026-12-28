@@ -560,7 +560,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "#deploys delivers again" ], rows.map { it.at_css("h3").text }
     assert_equal "cause_#{arrived.id}", rows.sole["id"]
     assert_equal [ "Healthy", [] ], [ rows.sole.at_css(".badge").text, pressed(rows.sole) ]
-    assert_equal "1 delivery that had failed arrived. Settled now.", words(rows.sole).first
+    assert_equal "1 message that had failed arrived. Settled now.", words(rows.sole).first
 
     again = receive_event(@github, { @deploys => :retrying })
     get wire_path
@@ -595,7 +595,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     gave_up.first.update!(status: :delivered, delivered_at: Time.current)
     post cause_dismissal_path(cause), params: { failed_until: Time.current.iso8601(6) }
     get wire_path
-    assert_equal "1 delivery that had failed arrived. Settled now.", words(rows.sole).first
+    assert_equal "1 message that had failed arrived. Settled now.", words(rows.sole).first
 
     travel 11.minutes
     receive_event(@github, { @deploys => :retrying }).deliveries.sole.tap { it.update_columns(status: "failed", last_error: Delivery::GAVE_UP) }.then { fail_as_postie_does(it) }
