@@ -16,6 +16,21 @@ class ProjectTest < ActiveSupport::TestCase
     assert_equal [ @billing ] * 7, [ connection, draft, *causes, *changes ].map(&:project)
   end
 
+  test "a person has one draft of a new connection in each project" do
+    Draft.insert!({ user_id: users(:one).id, project_id: @billing.id, kind: "slack" })
+    here = Draft.of_new_connection(users(:one), source: sources(:github), destination: destinations(:deploys))
+
+    assert_predicate here, :new_record?
+    here.save!
+    assert_equal [ @billing, projects(:main) ], users(:one).drafts.order(:id).map(&:project)
+  end
+
+  test "a person is in a project once" do
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      Membership.insert!({ user_id: users(:one).id, project_id: projects(:main).id })
+    end
+  end
+
   test "a change of a person is in no project" do
     users(:two).deactivate
 

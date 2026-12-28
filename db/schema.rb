@@ -304,8 +304,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_030000) do
   add_foreign_key "cause_checks", "users", on_delete: :cascade
   add_foreign_key "causes", "connections", on_delete: :cascade
   add_foreign_key "causes", "destinations", on_delete: :cascade
-  add_foreign_key "causes", "projects", on_delete: :cascade
-  add_foreign_key "changes", "projects", on_delete: :cascade
+  add_foreign_key "causes", "projects", on_delete: :restrict
+  add_foreign_key "changes", "projects", on_delete: :restrict
   add_foreign_key "connection_versions", "connections", on_delete: :cascade
   add_foreign_key "connection_versions", "users", on_delete: :nullify
   add_foreign_key "connections", "destinations", column: ["project_id", "destination_id"], primary_key: ["project_id", "id"], on_delete: :cascade
@@ -316,21 +316,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_030000) do
   add_foreign_key "deliveries", "events", on_delete: :cascade
   add_foreign_key "deliveries", "users", column: "dismissed_by_id", on_delete: :nullify
   add_foreign_key "deliveries", "users", column: "resent_by_id", on_delete: :nullify
-  add_foreign_key "destinations", "projects", on_delete: :cascade
+  add_foreign_key "destinations", "projects", on_delete: :restrict
   add_foreign_key "drafts", "connections", on_delete: :cascade
   add_foreign_key "drafts", "destinations", on_delete: :nullify
   add_foreign_key "drafts", "events", on_delete: :nullify
-  add_foreign_key "drafts", "projects", on_delete: :cascade
+  add_foreign_key "drafts", "projects", on_delete: :restrict
   add_foreign_key "drafts", "sources", on_delete: :nullify
   add_foreign_key "drafts", "users", on_delete: :cascade
   add_foreign_key "events", "sources", on_delete: :cascade
   add_foreign_key "events", "users", column: "pasted_by_id", on_delete: :nullify
   add_foreign_key "lost_fields", "connections", on_delete: :cascade
-  add_foreign_key "memberships", "projects", on_delete: :cascade
+  add_foreign_key "memberships", "projects", on_delete: :restrict
   add_foreign_key "memberships", "users", on_delete: :cascade
   add_foreign_key "refused_requests", "sources", on_delete: :cascade
   add_foreign_key "retired_credentials", "sources", on_delete: :cascade
   add_foreign_key "sessions", "users"
-  add_foreign_key "sources", "projects", on_delete: :cascade
+  add_foreign_key "sources", "projects", on_delete: :restrict
   add_foreign_key "url_checks", "sources", on_delete: :cascade
 end

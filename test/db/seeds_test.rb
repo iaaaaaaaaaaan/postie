@@ -18,7 +18,7 @@ class SeedsTest < ActionDispatch::IntegrationTest
   end
 
   test "makes one project, with the owner as its admin, also when the owner comes later" do
-    Project.destroy_all
+    [ Source, Destination, Membership, Project ].each(&:destroy_all)
 
     seed
     seed(email: "admin@example.com", password: "first password")

@@ -1,7 +1,7 @@
 # What a person makes of a connection until they save it, or of a new one. Each person has a draft of their own, and a
 # row is there only once it differs from what postie does.
 class Draft < ApplicationRecord
-  belongs_to :project, default: -> { connection&.project || Current.project }
+  belongs_to :project, default: -> { connection&.project }
   belongs_to :user
   belongs_to :connection, optional: true
   belongs_to :source, -> { staying }, optional: true
@@ -21,7 +21,7 @@ class Draft < ApplicationRecord
   end
 
   def self.of_new_connection(user, source:, destination:)
-    find_or_initialize_by(user:, connection: nil) do |draft|
+    find_or_initialize_by(user:, project: Current.project, connection: nil) do |draft|
       draft.assign_attributes source:, destination:, kind: destination&.kind || Destination::Slack.kind
     end
   end

@@ -6,6 +6,9 @@ class CreateTables < ActiveRecord::Migration[8.1]
   TEXT
 
   # A column that can be large stands last in its table, because SQLite reads through it to those behind it.
+  #
+  # rename_column, change_column, remove_column and add_foreign_key copy a table and drop the old one, and all rows that
+  # cascade from it are gone. In SQL, ALTER TABLE … RENAME COLUMN, DROP COLUMN and ADD COLUMN … REFERENCES keep them.
   def change
     up_only { abort FROM_BEFORE if connection.table_exists?(:sources) }
 
@@ -38,7 +41,7 @@ class CreateTables < ActiveRecord::Migration[8.1]
     end
 
     create_table :memberships do |t|
-      t.references :project, null: false, foreign_key: { on_delete: :cascade }
+      t.references :project, null: false, foreign_key: { on_delete: :restrict }
       t.references :user, null: false, index: false, foreign_key: { on_delete: :cascade }
       t.boolean :admin, null: false, default: false
       t.timestamps
@@ -47,7 +50,7 @@ class CreateTables < ActiveRecord::Migration[8.1]
     end
 
     create_table :sources do |t|
-      t.references :project, null: false, index: false, foreign_key: { on_delete: :cascade }
+      t.references :project, null: false, index: false, foreign_key: { on_delete: :restrict }
       t.string :name, null: false
       t.string :kind
       t.string :token, null: false
@@ -99,7 +102,7 @@ class CreateTables < ActiveRecord::Migration[8.1]
     end
 
     create_table :destinations do |t|
-      t.references :project, null: false, index: false, foreign_key: { on_delete: :cascade }
+      t.references :project, null: false, index: false, foreign_key: { on_delete: :restrict }
       t.string :type, null: false
       t.string :name, null: false
       t.string :health, null: false, default: "up"
@@ -178,7 +181,7 @@ class CreateTables < ActiveRecord::Migration[8.1]
     end
 
     create_table :drafts do |t|
-      t.references :project, null: false, foreign_key: { on_delete: :cascade }
+      t.references :project, null: false, foreign_key: { on_delete: :restrict }
       t.references :user, null: false, index: false, foreign_key: { on_delete: :cascade }
       t.references :connection, foreign_key: { on_delete: :cascade }
       t.references :source, foreign_key: { on_delete: :nullify }
@@ -196,7 +199,7 @@ class CreateTables < ActiveRecord::Migration[8.1]
     end
 
     create_table :causes do |t|
-      t.references :project, null: false, foreign_key: { on_delete: :cascade }
+      t.references :project, null: false, foreign_key: { on_delete: :restrict }
       t.references :destination, index: false, foreign_key: { on_delete: :cascade }
       t.references :connection, index: false, foreign_key: { on_delete: :cascade }
       t.string :reason, null: false
@@ -272,7 +275,7 @@ class CreateTables < ActiveRecord::Migration[8.1]
     end
 
     create_table :changes do |t|
-      t.references :project, foreign_key: { on_delete: :cascade }
+      t.references :project, foreign_key: { on_delete: :restrict }
       t.string :subject_type, null: false
       t.bigint :subject_id, null: false
       t.string :subject_name, null: false
