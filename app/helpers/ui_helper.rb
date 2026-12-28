@@ -65,6 +65,7 @@ module UiHelper
   # Every state that postie shows. What is broken is loud, and what waits for a person or for another try is soft. All else
   # went well, waits its turn or is simply so, and is calm: an icon with words that step back.
   STATUSES = {
+    not_sending: { label: "Not sending", look: :loud, tone: :danger, icon: :x_circle },
     failed: { label: "Failed", look: :loud, tone: :danger, icon: :x_circle },
     failing: { label: "Failing", look: :loud, tone: :danger, icon: :x_circle },
     fails: { label: "Fails", look: :loud, tone: :danger, icon: :x_circle },

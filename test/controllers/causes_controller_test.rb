@@ -1,9 +1,10 @@
 require "test_helper"
 require "test_helpers/delivery_test_helper"
+require "test_helpers/worker_test_helper"
 
 class CausesControllerTest < ActionDispatch::IntegrationTest
   include ActiveJob::TestHelper
-  include DeliveryTestHelper
+  include DeliveryTestHelper, WorkerTestHelper
 
   REFUSED = Destination::Slack.new.explain(404, "no_service")
 
@@ -283,6 +284,17 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "A check runs already.", flash[:alert]
   end
 
+  test "a check says that its message waits while postie sends nothing" do
+    create_queue_tables
+    2.times { receive_event(@github, { @deploys => :failed }) }
+    post cause_check_path(cause)
+    travel 2.minutes
+    get wire_path
+
+    assert_select ".list-item [role=status]",
+      "One message to #deploys waits until postie sends again. The others follow once it arrived."
+  end
+
   test "a check that failed says why, with its time and that nothing else went out" do
     2.times { receive_event(@github, { @deploys => :failed }) }
     travel_to Time.utc(2026, 12, 19, 14, 3)
@@ -315,25 +327,25 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
       Delivery.failed.send_again(by: users(:one))
       get wire_path
-      assert_equal [ "Sending 2 to #deploys again 2 queued These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
+      assert_equal [ "Sending 2 to #deploys again 2 waiting These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
 
       first.update!(status: :delivered)
       get wire_path
-      assert_equal [ "Sending 1 to #deploys again 1 queued" ], rows.map { it.text.squish }
+      assert_equal [ "Sending 1 to #deploys again 1 waiting" ], rows.map { it.text.squish }
 
       Cause.sole.checks.create!(user: users(:one), ended_at: Time.current)
       get wire_path
-      assert_equal [ "Sending 1 to #deploys again 1 queued One message arrived." ], rows.map { |row| row.text.squish }
+      assert_equal [ "Sending 1 to #deploys again 1 waiting One message arrived." ], rows.map { |row| row.text.squish }
       assert second.reload.pending?
     end
   end
 
-  test "a row of what failed says how many of its messages are queued again" do
+  test "a row of what failed says how many of its messages are waiting again" do
     3.times { receive_event(@github, { @deploys => :failed }) }
     Delivery.where(id: Delivery.failed.first).send_again(by: users(:one))
     get wire_path
 
-    assert_match(/ 1 more is queued again\.\z/, words(rows.sole).last)
+    assert_match(/ 1 more is waiting again\.\z/, words(rows.sole).last)
   end
 
   test "what waits for a paused connection is in its row, and in no row that says it goes out" do
@@ -394,6 +406,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     row = rows.sole.text.squish
     assert_match(/The check failed at \d\d:\d\d UTC\. The endpoint answered 500 Internal Server Error\. Nothing else went out\./, row)
     assert_equal 1, row.scan("may have arrived").size, row
+    assert_includes row, " If they are sent again, they have the same IDs, which mark them as repeats."
   end
 
   test "a lone failure whose answer got lost may have arrived also after a check that got an answer" do

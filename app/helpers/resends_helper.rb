@@ -27,7 +27,7 @@ module ResendsHelper
   end
 
   def left_out_in_words(choice)
-    [ on_the_way(choice.waiting), at_no_connection(choice.nowhere) ].compact
+    [ waiting_already(choice.waiting), at_no_connection(choice.nowhere) ].compact
   end
 
   private
@@ -133,11 +133,11 @@ module ResendsHelper
       end
     end
 
-    def on_the_way(count)
+    def waiting_already(count)
       if count == 1
-        "1 delivery is queued already."
+        "1 delivery is waiting already."
       elsif count.positive?
-        "#{number_with_delimiter(count)} deliveries are queued already."
+        "#{number_with_delimiter(count)} deliveries are waiting already."
       end
     end
 

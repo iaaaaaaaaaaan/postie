@@ -60,6 +60,7 @@ module WireHelper
   # One row for all that becomes of a thing.
   def need_id(need)
     case need
+    in Wire::Standstill then "standstill"
     in Wire::Problem | Wire::Recovery then dom_id(need.cause)
     in Wire::Health | Wire::Resumed then dom_id(need.connection, :wire)
     in Wire::LostFields then dom_id(need.connection, :lost_fields)
@@ -80,6 +81,7 @@ module WireHelper
 
   def need_status(need)
     case need
+    in Wire::Standstill then ui_status(:not_sending, "#{number_with_delimiter need.waiting} waiting")
     in Wire::Problem then problem_status(need)
     in Wire::Recovery then ui_status(:healthy)
     in Wire::Health then hold_status(need.connection, need.backlog)&.then { ui_status(it[:status], it[:label]) } || ui_status(need.state)

@@ -49,7 +49,7 @@ class UiHelperTest < ActionView::TestCase
   test "only what is broken, and what waits for a person or for another try, is painted" do
     painted = UiHelper::STATUSES.values.group_by { it[:look] }.except(:calm).transform_values { |states| states.pluck(:label).uniq }
 
-    assert_equal({ loud: [ "Failed", "Failing", "Fails" ],
+    assert_equal({ loud: [ "Not sending", "Failed", "Failing", "Fails" ],
       soft: [ "Retrying", "Paused", "Field gone", "Refused", "Still used", "Cannot sign in", "Draft" ] }, painted)
   end
 

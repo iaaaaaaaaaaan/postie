@@ -32,7 +32,7 @@
       <%# What needs somebody is at once in view, but not below a scene. %>
       <%= shows dom_class(Cause) unless guided %>
       <%= render "wire/needs", needs: in_need, lead: !guided %>
-      <%= render "wire/healthy", healths:, idle: @sources.select { |source| source.events_count.positive? && source.connections_count.zero? && first_run.step != :place } %>
+      <%= render "wire/healthy", healths: standstill ? [] : healths, idle: @sources.select { |source| source.events_count.positive? && source.connections_count.zero? && first_run.step != :place } %>
     <% end %>
     <%= render "wire/filters", wire: @wire, sources: @sources unless quiet %>
 

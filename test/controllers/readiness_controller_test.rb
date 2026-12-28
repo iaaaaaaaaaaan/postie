@@ -1,11 +1,10 @@
 require "test_helper"
+require "test_helpers/worker_test_helper"
 
 class ReadinessControllerTest < ActionDispatch::IntegrationTest
-  # The test database has no tables of the queue, and these go with the transaction of the test.
-  setup do
-    ActiveRecord::Schema.verbose = false
-    load Rails.root.join("db/queue_schema.rb")
-  end
+  include WorkerTestHelper
+
+  setup :create_queue_tables
 
   test "postie is ready while it can store webhooks and a worker runs" do
     start_worker
@@ -46,9 +45,4 @@ class ReadinessControllerTest < ActionDispatch::IntegrationTest
   ensure
     database.execute "PRAGMA query_only = OFF"
   end
-
-  private
-    def start_worker(kind: "Worker")
-      SolidQueue::Process.register(kind:, name: "test", pid: 1)
-    end
 end
