@@ -32,8 +32,10 @@ class LostField < ApplicationRecord
     # Takes these away. Whoever heard of them hears that events have them `back`, or that postie no longer expects them.
     def finish(fields, back: false)
       fields.to_a.group_by(&:connection).each_value do |ended|
-        ended.each(&:destroy!)
-        tell_end ended, back:
+        transaction do
+          ended.each(&:destroy!)
+          tell_end ended, back:
+        end
       end
     end
 

@@ -101,18 +101,21 @@ class LostField::AlertsTest < ActiveSupport::TestCase
   end
 
   test "a fault of postie at the fields of one connection keeps no other news" do
-    broken = LostField::News.method(:new)
-    LostField::News.define_singleton_method(:new) { |_| raise "a fault" }
     lose(@connection, AMOUNT, topics: [ "invoice.paid" ])
     receive_event(sources(:github), { connect(sources(:github), "#ops") => :failed })
-    AlertJob.perform_now
+    without_words { AlertJob.perform_now }
     assert_equal [ "#ops does not take what postie sends" ], subjects
 
-    LostField::News.define_singleton_method(:new, broken)
     AlertJob.perform_now
     assert_equal "A field is missing from the events of github", subjects.last
-  ensure
-    LostField::News.singleton_class.remove_method :new
+  end
+
+  test "a field that people heard of stays until the alert that it is over is written" do
+    lose(@connection, AMOUNT, topics: [ "invoice.paid" ])
+    AlertJob.perform_now
+    without_words { assert_raises(RuntimeError) { LostField.finish LostField.all } }
+
+    assert_equal [ AMOUNT ], LostField.pluck(:path)
   end
 
   test "a field that somebody closed before anybody heard of it is no news" do
@@ -151,6 +154,14 @@ class LostField::AlertsTest < ActiveSupport::TestCase
   end
 
   private
+    # As when postie stops before it wrote the alert.
+    def without_words
+      LostField::News.define_singleton_method(:new) { |_| raise "a fault" }
+      yield
+    ensure
+      LostField::News.singleton_class.remove_method :new
+    end
+
     # Events as their deliveries leave them, a second apart.
     def receive(count, had:)
       Array.new(count) do
