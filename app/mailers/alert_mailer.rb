@@ -1,4 +1,6 @@
 class AlertMailer < ApplicationMailer
+  helper AlertsHelper, TimesHelper
+
   def alert(alert)
     @alert = alert
     @channel = alert.membership.project.alert_channel

@@ -16,7 +16,17 @@ class Alert::ChatMessage
 
   private
     def sentences
-      @alert.sentences.flat_map { |sentence| [ text("\n"), value(sentence) ] }
+      @alert.sentences.flat_map { |sentence| [ text("\n"), *Array(sentence).flat_map { |part| parts_of(part) } ] }
+    end
+
+    def parts_of(part)
+      if part.is_a?(String)
+        [ value(part) ]
+      elsif part.key?("time")
+        [ value(part["time"], { fn: "localTime" }) ]
+      else
+        [ text("`"), value(part.fetch("code")), text("`") ]
+      end
     end
 
     def link

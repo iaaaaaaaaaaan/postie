@@ -1,4 +1,5 @@
-# Tells people what is new, see Cause::Alerts, and sends each alert, see Alert. A job too many does no harm.
+# Tells people what is new, see Cause::Alerts and LostField, and sends each alert, see Alert. A job too many does no
+# harm.
 class AlertJob < ApplicationJob
   queue_as :default
 
@@ -9,6 +10,7 @@ class AlertJob < ApplicationJob
 
   def perform
     Cause.alert
+    LostField.alert
     Alert.deliver_all
   end
 end
