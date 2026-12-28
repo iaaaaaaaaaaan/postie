@@ -49,20 +49,15 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
     end
   end
 
-  test "a server that hangs up after it has the request may have the message" do
-    serve { |client| read_request(client) }
+  %w[ http https ].each do |scheme|
+    test "a server that dies after it has the request, over #{scheme}, may have the message, and gets it again" do
+      take_and_die = ->(client) { read_request(client) }
+      scheme == "https" ? serve_tls(&take_and_die) : serve(&take_and_die)
 
-    outcome = deliver_to("http")
-    assert_instance_of Destination::Retry, outcome
-    assert_predicate outcome.exchange, :answer_lost
-  end
-
-  test "a secure server that dies after it has the request may have the message, and does not get it twice" do
-    serve_tls { |client| read_request(client) }
-
-    outcome = trusting_the_server { deliver_to("https") }
-    assert_instance_of Destination::Rejected, outcome
-    assert_predicate outcome.exchange, :answer_lost
+      outcome = trusting_the_server { deliver_to(scheme) }
+      assert_instance_of Destination::Retry, outcome
+      assert_predicate outcome.exchange, :answer_lost
+    end
   end
 
   test "the status counts when a secure server hangs up without a word at the end of its answer" do
@@ -103,7 +98,8 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
     end
 
     def trusting_the_server(&)
-      store = OpenSSL::X509::Store.new.tap { it.add_cert(@certificate) }
+      store = OpenSSL::X509::Store.new
+      store.add_cert(@certificate) if @certificate
       stub_const(OpenSSL::SSL::SSLContext, :DEFAULT_CERT_STORE, store, &)
     end
 

@@ -29,7 +29,7 @@ module Destination::OverHttp
       Destination::Rejected.new unsent(shown, failure_in_words(error, kept_out))
     rescue Timeout::Error
       Destination::Retry.new unanswered(shown, "#{who.upcase_first} did not answer in time.")
-    rescue SystemCallError, IOError => error
+    rescue SystemCallError, IOError, OpenSSL::SSL::SSLError => error
       Destination::Retry.new unanswered(shown, failure_in_words(error, kept_out))
     rescue => error
       Destination::Rejected.new unanswered(shown, failure_in_words(error, kept_out))
