@@ -1,5 +1,5 @@
 class UsersController < ApplicationController
-  before_action -> { redirect_to users_path, alert: "Only the owner adds users while SSO is on." if Current.user.under_sso? }, only: %i[ new create ]
+  before_action :require_owner_under_sso, only: %i[ new create destroy ]
 
   def index
     @users = Current.project.users.by_name
@@ -22,7 +22,18 @@ class UsersController < ApplicationController
     end
   end
 
+  def destroy
+    membership = Current.project.memberships.find_by!(user: User.people.where(id: params[:id]).excluding(Current.user))
+    membership.destroy!
+
+    redirect_to users_path, status: :see_other, notice: helpers.removed_in_words(membership.user)
+  end
+
   private
+    def require_owner_under_sso
+      redirect_to users_path, alert: "Only the owner adds and removes users while SSO is on." if Current.user.under_sso?
+    end
+
     # In one transaction, so that two presses at once do not both add somebody.
     def add_to_project
       Membership.transaction do

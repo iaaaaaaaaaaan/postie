@@ -42,7 +42,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
   test "a second line says what the sentence does not, and nothing where that is all" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "bearer", token: "canary")
     connection = connect(@source, @destination)
-    mina = User.create!(email_address: "mina@example.com")
 
     {
       -> { Source.create!(name: "Topic", kind: "sns") } => "added the source Topic",
@@ -56,10 +55,6 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
       -> { connection.update!(transform: sending("Paid")) } => "changed the message of Shop to deploys",
       -> { connection.update!(source: sources(:shop)) } => "changed the source of shop to deploys Shop shop",
       -> { connection.pause } => "paused shop to deploys",
-      -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "mina", password: "a long password") } =>
-        "linked SSO to mina@example.com Password changed",
-      -> { mina.update!(email_address: "mina.park@example.com") } =>
-        "changed the email address of mina.park@example.com mina@example.com mina.park@example.com",
       -> { sources(:shop).delete_later } => "deleted the source shop Also deleted shop to deploys",
       -> { Change.last.undo } => "restored the source shop"
     }.each do |change, line|
@@ -123,11 +118,17 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
     @source.update!(name: "GitHub main")
     Current.set(actor: "Mina Park") { connection.pause }
 
-    { sources_path => "source", destinations_path => "destination", connections_path => "connection", users_path => "user" }.each do |path, kind|
+    { sources_path => "source", destinations_path => "destination", connections_path => "connection" }.each do |path, kind|
       get path
 
       assert_select ".page-header a[href=?]", changes_path(at: kind), "Changes"
     end
+
+    get users_path
+    assert_select ".page-header a[href=?]", owner_changes_path, "Changes"
+    Project.create!(name: "Payments")
+    get users_path
+    assert_select ".page-header a[href=?]", changes_path(at: "user"), "Changes"
 
     [ source_path(@source), edit_destination_path(@destination) ].each do |path|
       get path

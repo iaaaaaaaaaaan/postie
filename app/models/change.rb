@@ -13,6 +13,7 @@ class Change < ApplicationRecord
 
   # What it means that a column got a value, or lost it.
   SWITCHES = {
+    "project_id" => [ "added the user", "removed the user" ],
     "paused_at" => %w[ paused resumed ],
     "deactivated_at" => %w[ deactivated reactivated ],
     "signature_check" => [ "turned on signature checks for", "turned off signature checks for" ]
@@ -44,9 +45,9 @@ class Change < ApplicationRecord
   scope :newest_first, -> { order(id: :desc) }
 
   class << self
-    def record(subject, action, details = {})
+    def record(subject, action, details = {}, project_id = subject.try(:project_id))
       create!(
-        project_id: subject.try(:project_id),
+        project_id:,
         subject:,
         subject_name: subject.name_in_log,
         action:,

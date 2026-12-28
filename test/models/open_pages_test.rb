@@ -127,6 +127,10 @@ class OpenPagesTest < ActionCable::TestCase
     end
   end
 
+  test "somebody who is removed from the project is a signal, so that their open pages show nothing of it at once" do
+    assert_broadcasts(@pages, 1) { users(:two).memberships.sole.destroy! }
+  end
+
   test "a deletion is a signal to the wire when it is announced, taken back and done" do
     source = sources(:shop)
 

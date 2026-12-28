@@ -31,8 +31,9 @@ module ProjectsHelper
     end
   end
 
-  def project_menu(project)
-    items = [ { label: "Edit", href: edit_project_path(project) } ]
+  def project_menu(project, membership)
+    edit = { label: "Edit", href: edit_project_path(project) }
+    items = [ edit, membership ? way_out(membership) : way_in(project) ]
     render "ui/menu", title: "Actions for #{project.name}", more: true, align: :end, items:
   end
 
@@ -52,6 +53,25 @@ module ProjectsHelper
   end
 
   private
+    def way_in(project)
+      {
+        label: "Join",
+        href: memberships_path(project_id: project),
+        method: :post,
+        hint: "Its change log says that you did.",
+        aria: { label: "Join #{project.name}" }
+      }
+    end
+
+    def way_out(membership)
+      {
+        label: "Leave",
+        href: membership_path(membership),
+        method: :delete,
+        aria: { label: "Leave #{membership.project.name}" }
+      }
+    end
+
     def projects_of_user
       @projects_of_user ||= Current.user.projects.by_name.to_a
     end

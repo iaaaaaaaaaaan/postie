@@ -30,8 +30,12 @@ class ChangesTest < ApplicationSystemTestCase
       source.delete_later
 
       visit changes_path
-      assert_selector ".change", count: 9
+      assert_selector ".change", count: 7
       assert_design "changes #{label}"
+
+      visit owner_changes_path
+      assert_selector ".change", count: 2
+      assert_design "changes of the owner #{label}"
 
       visit edit_destination_path(destination)
       click_on "Delete"

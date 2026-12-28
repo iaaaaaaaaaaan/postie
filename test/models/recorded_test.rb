@@ -15,7 +15,7 @@ class RecordedTest < ActiveSupport::TestCase
     "sessions" => "who is signed in",
     "lost_fields" => "what came in, until a person closes it",
     "connection_versions" => "what the message of a connection was, which its page keeps, and the log says when it changed",
-    "memberships" => "who is in a project",
+    "memberships" => "who is in a project, which its log says of the user",
     "drafts" => "what a person makes of a connection, which changes nothing until they save it"
   }
 

@@ -3,6 +3,8 @@
 module DeletionKnown
   extend ActiveSupport::Concern
 
+  DELETABLE = %w[ Source Destination Connection ]
+
   included do
     rescue_from ActiveRecord::RecordNotFound, with: :show_deletion
     rescue_from ActionController::RoutingError, with: :show_nothing
@@ -13,7 +15,7 @@ module DeletionKnown
       kind = missing.model.to_s.underscore
       place = "#{kind}:#{missing.id}"
 
-      if Current.project&.change_log&.at(place)&.exists?
+      if missing.model.in?(DELETABLE) && Current.project&.change_log&.at(place)&.exists?
         flash.keep
         flash[:info] ||= "This #{kind} is deleted." unless flash[:alert]
         redirect_to changes_path(at: place), status: :see_other

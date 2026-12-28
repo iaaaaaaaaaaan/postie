@@ -16,7 +16,8 @@ module ChangesHelper
     count = change.sent_by_undo
     text = count.zero? ? "Undo" : "Undo and send #{number_with_delimiter count}"
 
-    ui_button text, href: change_undo_path(change), method: :post, aria: { label: "#{text}: #{change.sentence}" }
+    path = change.project_id ? change_undo_path(change) : owner_change_undo_path(change)
+    ui_button text, href: path, method: :post, aria: { label: "#{text}: #{change.sentence}" }
   end
 
   # Opens the dialog.
@@ -34,7 +35,7 @@ module ChangesHelper
   end
 
   def author_options(chosen)
-    options_for_select Current.project.changes_to_show.distinct.order(:actor_name).pluck(:actor_name), chosen
+    options_for_select Current.project.change_log.distinct.order(:actor_name).pluck(:actor_name), chosen
   end
 
   # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.
@@ -61,7 +62,7 @@ module ChangesHelper
     when Source
       link_to change.subject_name, source_path(thing)
     when User
-      link_to change.subject_name, users_path
+      thing.id.in?(ids_of_users_here) ? link_to(change.subject_name, users_path) : change.subject_name
     else
       link_to change.subject_name, edit_polymorphic_path(thing)
     end
@@ -80,12 +81,16 @@ module ChangesHelper
   end
 
   private
+    def ids_of_users_here
+      @ids_of_users_here ||= Current.project ? Current.project.users.ids : []
+    end
+
     # A thing that this page is about can be gone.
     def deleted_place(chosen, places)
       return {} if chosen.nil? || chosen.exclude?(":") || places.values.flatten(1).any? { |_, place| place == chosen }
 
       type, id = chosen.split(":")
-      name = Current.project.changes_to_show.last_name_of(type.classify, id)
+      name = Current.project.change_log.last_name_of(type.classify, id)
       { "Deleted" => [ [ name || "Deleted #{type}", chosen ] ] }
     end
 

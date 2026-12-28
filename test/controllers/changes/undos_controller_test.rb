@@ -101,21 +101,4 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
     assert_equal changes_path(at: @source.change_place), request.fullpath
     assert_equal [ "flash-alert" ], css_select("[id^=flash-]").pluck("id")
   end
-
-  test "with SSO on, only the owner takes back a deactivation or a reactivation" do
-    Current.set(actor: users(:one)) { users(:no_password).deactivate }
-    sign_in_as users(:two)
-    get changes_path
-    assert_select ".change button", false
-    assert_select ".changes-foot", /While SSO is on, only the owner deactivates or reactivates users\./
-
-    post change_undo_path(Change.last)
-    assert_redirected_to changes_path
-    assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
-    assert users(:no_password).reload.deactivated_at?
-
-    sign_in_as users(:one)
-    post change_undo_path(Change.last)
-    assert_not users(:no_password).reload.deactivated_at?
-  end
 end

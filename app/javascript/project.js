@@ -8,11 +8,16 @@ function sayProject() {
   if (project) document.cookie = `project_id=${project}; path=/; max-age=31536000; samesite=lax`
 }
 
+// Another place on the same page is no other page.
+function pageOf(address) {
+  return address.split("#")[0]
+}
+
 document.addEventListener("turbo:load", () => {
-  if (location.href !== opened) sayProject()
-  opened = location.href
+  if (pageOf(location.href) !== opened) sayProject()
+  opened = pageOf(location.href)
 })
 
 document.addEventListener("turbo:before-fetch-request", ({ detail }) => {
-  if (detail.url.href !== location.href) sayProject()
+  if (pageOf(detail.url.href) !== pageOf(location.href)) sayProject()
 })

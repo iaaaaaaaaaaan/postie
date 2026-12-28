@@ -105,7 +105,7 @@ People can sign in through any identity provider that follows OpenID Connect.
 1. At your identity provider, add postie as a web app with the authorization code flow, a client secret, and the scopes `openid`, `email` and `profile`. The redirect URI is `<BASE_URL>/auth/oidc/callback`. For a link to postie on the provider's dashboard, use `<BASE_URL>/auth/oidc/initiate`.
 2. Set `OIDC_ISSUER` to the `issuer` in the provider's `.well-known/openid-configuration`, exactly as it is there. Set `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` too.
 
-A person can sign in once the owner or SCIM has added a user with their email address. With SSO on, only [the owner](#the-owner) signs in with a password and adds or deactivates users.
+A person can sign in once the owner or SCIM has added a user with their email address. With SSO on, only [the owner](#the-owner) signs in with a password, and only the owner adds, removes and deactivates users.
 
 In authentik, for example:
 
@@ -115,7 +115,7 @@ In authentik, for example:
 
 ## SCIM
 
-An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. postie has no groups.
+An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. postie has no groups. While there is one project, each new person is in it. With more projects, the owner adds them to theirs.
 
 In authentik, for example:
 

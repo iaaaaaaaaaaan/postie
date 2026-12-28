@@ -28,6 +28,7 @@ class ProjectsTest < ApplicationSystemTestCase
     payments = Project.create!(name: "Payments", users: [ users(:one) ])
     sign_in_as users(:one)
     visit wire_path
+    execute_script "location.hash = 'events'"
     within_window(open_new_window) { visit wire_path(payments) }
 
     receive_event sources(:github), body: %({"type":"order.sent"})
@@ -38,6 +39,22 @@ class ProjectsTest < ApplicationSystemTestCase
     assert_selector ".shell-project-name", text: "Main"
     visit "/"
     assert_current_path wire_path
+  end
+
+  test "an open page of somebody who is removed shows nothing of the project any more" do
+    without_sso do
+      sign_in_as users(:two)
+      assert_selector ".line", text: "order.paid"
+
+      users(:two).memberships.destroy_all # as when somebody else presses Remove
+
+      assert_selector "h1", text: "You have no access yet"
+      assert_no_selector ".line"
+      # The page has a nonce of its own, so Chrome does not run its scripts, which run already.
+      assert_equal 2, content_security_policy_violations.size
+      click_on "Sign out"
+      assert_selector "h1", text: "Sign in"
+    end
   end
 
   test "a page that is not there keeps the navigation, and leads back" do

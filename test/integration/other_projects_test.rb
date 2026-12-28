@@ -16,6 +16,7 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
   OF_NO_PROJECT = %w[
     / /account /cable /up /ready /*path
     /projects /projects/new /projects/:id /projects/:id/edit
+    /memberships /memberships/:id /changes /changes/:change_id/undo
     /session /session/new /auth/oidc/callback /auth/oidc/initiate /auth/failure
     /passwords /passwords/new /passwords/:token /passwords/:token/edit /passwords/*token
     /hooks/*token
@@ -23,6 +24,9 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     /scim/v2(/*path)
     /recede_historical_location /resume_historical_location /refresh_historical_location
   ]
+
+  # Nobody removes themselves, and only the owner deactivates somebody.
+  NOT_FOR_ME = %w[ /projects/:project_id/users/:id /projects/:project_id/users/:user_id/deactivation ]
 
   # They have no row. postie looks for them in the draft of the connection.
   PARTS_OF_A_DRAFT = { "steps" => "s1", "cases" => "c1", "rules" => "c1-0" }
@@ -107,7 +111,7 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     addresses.each do |verb, path|
       answer verb, filled(path, MINE)
 
-      assert_not response.not_found?, "#{verb} #{path}"
+      assert_equal path.in?(NOT_FOR_ME), response.not_found?, "#{verb} #{path}"
     end
   end
 

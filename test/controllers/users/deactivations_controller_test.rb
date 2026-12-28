@@ -25,28 +25,12 @@ class Users::DeactivationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Deactivated one@example.com (deactivated@example.com).", flash[:notice]
   end
 
-  test "create refuses to deactivate the owner, also with SSO off and for another user" do
+  test "create refuses to deactivate the owner" do
     post user_deactivation_path(users(:one))
-    assert_equal "The owner cannot be deactivated.", flash[:alert]
-
-    sign_in_as users(:two)
-    without_sso { post user_deactivation_path(users(:one)) }
 
     assert_redirected_to users_path
     assert_equal "The owner cannot be deactivated.", flash[:alert]
     assert_includes User.active, users(:one)
-  end
-
-  test "create refuses to deactivate yourself" do
-    sign_in_as users(:two)
-    without_sso { post user_deactivation_path(users(:two)) }
-
-    assert_redirected_to users_path
-    assert_equal "You cannot deactivate yourself.", flash[:alert]
-    assert_includes User.active, users(:two)
-
-    without_sso { get users_path }
-    assert_response :success
   end
 
   test "destroy turns access back on" do
@@ -56,34 +40,25 @@ class Users::DeactivationsControllerTest < ActionDispatch::IntegrationTest
     assert_includes User.active, users(:deactivated)
   end
 
-  test "with several projects, only the owner deactivates a user, who may be in one that others are not in" do
-    Project.create!(name: "Payments")
-    sign_in_as users(:two)
+  test "a press on a page from before somebody was removed changes nothing" do
+    Current.set(actor: users(:one)) { users(:two).memberships.destroy_all }
 
-    without_sso do
-      get users_path
-      assert_select ".list-item .menu", false
+    post user_deactivation_path(users(:two))
 
-      post user_deactivation_path(users(:no_password))
-      assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
-      assert_includes User.active, users(:no_password)
-    end
+    assert_response :not_found
+    assert_select "h1", "There is nothing here"
+    assert_includes User.active, users(:two)
   end
 
-  test "with SSO on, only the owner deactivates or reactivates a user" do
+  test "for anybody but the owner there is no such address" do
     sign_in_as users(:two)
 
     assert_no_changes -> { User.active.ids.sort } do
-      post user_deactivation_path(users(:no_password))
-      assert_redirected_to users_path
-      assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
+      without_sso { post user_deactivation_path(users(:no_password)) }
+      assert_response :not_found
 
       delete user_deactivation_path(users(:deactivated))
-      assert_redirected_to users_path
-      assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
+      assert_response :not_found
     end
-
-    without_sso { post user_deactivation_path(users(:no_password)) }
-    assert_not_includes User.active, users(:no_password)
   end
 end
