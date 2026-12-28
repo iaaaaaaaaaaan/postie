@@ -37,7 +37,8 @@
 
   <div id="save-question"></div>
   <div id="answer"></div>
-  <%= ui_popover "Menu", id: "menu-box", class: "editor-popover", data: { popover_target: "popover" } do %>
+  <% menu = { popover_target: "popover", turbo_permanent: true } %>
+  <%= ui_popover "Menu", id: "menu-box", class: "editor-popover", data: menu do %>
     <% actions = "turbo:before-frame-render->popover#morph turbo:frame-load->pills#update" %>
     <%= turbo_frame_tag "menu", data: { popover_target: "frame", action: actions } %>
   <% end %>

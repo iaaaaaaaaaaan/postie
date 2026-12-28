@@ -171,6 +171,7 @@ class EditorTest < ApplicationSystemTestCase
     assert_equal sending("Hello"), @connection.reload.transform
 
     click_on "Discard draft"
+    assert_no_selector "dialog[autofocus], dialog:focus"
     within("#discard-draft") { click_on "Discard" }
     assert_preview "Hello"
     assert_text "Saved less than a minute ago"
@@ -239,6 +240,23 @@ class EditorTest < ApplicationSystemTestCase
     assert_empty find("#test-result", visible: :all).text(:all)
   end
 
+  test "after a person deletes a rule with the keyboard, they are at the button for another one of the same case" do
+    cases = %w[ push issues ].map.with_index(1) do |kind, number|
+      { "id" => "c#{number}", "label" => kind, "match" => "all", "rules" => [ rule("event.kind", "is", kind) ],
+        "steps" => [ send_step("s#{number}", words(kind)) ] }
+    end
+    route = { "id" => "r1", "type" => "route", "cases" => cases, "otherwise" => [ send_step("s3", words("Hello")) ] }
+    @connection.update!(transform: { "steps" => [ route ] })
+    sign_in_as users(:one)
+    visit edit_connection_path(@connection)
+
+    within ".flow-case", text: "Else if" do
+      find("[aria-label='Delete this rule']").send_keys :enter
+      assert_text "No rules yet"
+      assert_selector ":focus", text: "+ Rule"
+    end
+  end
+
   test "a phone shows one pane at a time, and the result of a test wherever the person is" do
     slack = start_slack
     destinations(:deploys).update!(webhook_url: "#{slack.url}/services/deploys")
@@ -261,6 +279,90 @@ class EditorTest < ApplicationSystemTestCase
     assert_no_selector "#editor-output"
   end
 
+  test "on a phone a menu is a sheet at the bottom, and what a person searches stands above the keyboard" do
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+
+    find("[title='Insert a mention']").click
+    assert_equal [ 0, 390 ], [ open_menu.rect.x, open_menu.rect.width ]
+    assert_equal 900, bottom_of(open_menu)
+    send_keys :escape
+    click_on "+ Field"
+
+    assert_operator find(".menu-item", text: "sender.login").rect.y, :<, 450
+  end
+
+  test "a menu that opens under the finger on a phone takes no second press" do
+    steps = [ filter_step("s1", rule("event.kind", "is", "push")), send_step("s2", words("Hello")) ]
+    @connection.update!(transform: { "steps" => steps })
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+
+    button = find("[title='Insert a mention']")
+    button.double_click
+
+    assert_text "Notifies everyone in the channel"
+    assert_operator open_menu.rect.y, :<, button.rect.y
+    assert_no_selector ".flow-text .flow-pill"
+  end
+
+  test "on a phone the menu of mentions takes the keyboard away, and a choice stands where the caret was" do
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+    message_field.click
+    send_keys " there", *[ :arrow_left ] * 6
+
+    find("[title='Insert a mention']").click
+    assert_no_selector "[aria-label='Message text']:focus"
+    find(".menu-item", text: "@here").click
+    send_keys "you"
+
+    assert_preview "Hello @here you there"
+  end
+
+  test "on a phone a press beside a menu closes it, and presses nothing else" do
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+    click_on "Add a step here", match: :first
+    assert_text "Only continue if"
+
+    press_at find("[aria-label='Delete this step']").rect
+    assert_no_selector "[popover]:popover-open"
+    message_field.click
+    send_keys " there"
+
+    assert_preview "Hello there"
+  end
+
+  test "a menu stays on the side where it opens when more comes into it" do
+    %w[ cleo dan eve finn gus hana ].each { |login| receive "issues", sender: { login: } }
+    filter = filter_step("s1", *[ rule("event.kind", "is not", "ping") ] * 4)
+    route = { "id" => "s2", "type" => "route", "cases" => [], "otherwise" => [ send_step("s3", words("Hello")) ] }
+    @connection.update!(transform: { "steps" => [ filter, route ] })
+    emulate scheme: "light", width: 1440, touch: false
+    open_connection
+
+    click_on "+ Case"
+    assert_selector ".menu-item", text: "event.kind is push"
+    assert_no_difference -> { bottom_of(open_menu) } do
+      select "sender.login", from: "Values of"
+      assert_selector ".menu-item", text: "sender.login is gus"
+    end
+  end
+
+  test "the menu of a text that is higher than the window opens in the middle of the window" do
+    @connection.update!(transform: sending("\n" * 40))
+    emulate scheme: "light", width: 1440, touch: false
+    sign_in_as users(:one)
+    visit edit_connection_path(@connection)
+    assert_selector "[aria-label='Search fields']", visible: :all
+
+    message_field.click
+    send_keys "/"
+
+    assert_in_delta open_menu.rect.y, 900 - bottom_of(open_menu), 1
+  end
+
   test "the first event of a source comes by itself, and leaves what a person writes as it is" do
     sign_in_as users(:one)
     visit new_connection_path
@@ -274,6 +376,21 @@ class EditorTest < ApplicationSystemTestCase
     send_keys "Hey"
 
     assert_preview(/shopHey!\z/)
+  end
+
+  test "an open menu stays as it is while the page refreshes" do
+    sign_in_as users(:one)
+    visit new_connection_path
+    select "shop", from: "Source"
+    assert_text "No events yet"
+    add_step "Route"
+    click_on "+ Case"
+    assert_button "Empty case: write its rules"
+
+    sources(:shop).receive Webhook.new(headers: {}, body: { type: "order.paid" }.to_json)
+    assert_selector ".editor-event", text: "order.paid", wait: CATCH_UP
+
+    assert_button "Empty case: write its rules"
   end
 
   test "a second press on Save, once the list is there, opens no other connection" do
@@ -306,6 +423,14 @@ class EditorTest < ApplicationSystemTestCase
     def add_step(name)
       click_on "Add a step here", match: :first
       click_on name
+    end
+
+    def open_menu
+      find("[popover]:popover-open")
+    end
+
+    def bottom_of(element)
+      element.rect.y + element.rect.height
     end
 
     def message_field

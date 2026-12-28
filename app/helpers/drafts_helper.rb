@@ -63,6 +63,7 @@ module DraftsHelper
         focusin->own-field#hold focusout->own-field#release input->own-field#change change->own-field#change
         turbo:submit-start->own-field#start turbo:before-morph-attribute->own-field#keepOpen
         formdata@document->pills#write pills:menu->popover#load turbo:submit-end->popover#tellAgain
+        beforetoggle->popover#takeFocus:capture
       ACTIONS
     }
   end
