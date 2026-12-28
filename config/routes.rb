@@ -23,6 +23,7 @@ Rails.application.routes.draw do
     resources :users, only: :index do
       scope module: :users do
         resource :deactivation, only: %i[ create destroy ]
+        resource :ownership, only: :create
         resources :memberships, only: :create
       end
     end

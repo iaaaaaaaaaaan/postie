@@ -10,6 +10,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "main form[action='#{session_path}'] button", text: "Sign out"
   end
 
+  test "the account of a new owner without a password says how to set one, and one without mail promises none" do
+    sign_in_as users(:one)
+    without_mail { get account_path }
+    assert_select "main", /never with SSO\.\s+Sign out/
+
+    users(:one).update!(password: nil)
+    get account_path
+    assert_select "main", /You have none yet\. To set one, ask for a link with “Forgot password\?” on the sign-in page\./
+  end
+
   {
     "SSO on" => [ true, {}, "You sign in with SSO." ],
     "SSO off and a password" => [ false, {}, "You sign in with your password." ],
