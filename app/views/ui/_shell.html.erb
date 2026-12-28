@@ -1,12 +1,10 @@
-<%# locals: (nav:, alarm: nil, foot: nil) -%>
+<%# locals: (nav:, home: nil, alarm: nil, foot: nil) -%>
 <div class="shell">
   <%= ui_button "Skip to content", href: "#main", class: "shell-skip" %>
 
   <header class="shell-rail">
     <div class="shell-top">
-      <%= link_to wire_path, class: "shell-home", aria: { label: "Postie, the wire" } do %>
-        <%= render "ui/brand" %>
-      <% end %>
+      <%= home %>
       <%= alarm %>
     </div>
 

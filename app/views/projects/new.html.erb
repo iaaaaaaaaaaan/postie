@@ -1,0 +1,15 @@
+<% content_for :title, "New project" %>
+<%= render "ui/page_header", title: "New project" %>
+
+<% hint = if many_projects?
+     "You are its first user. Add the others on its page Users."
+   else
+     "It starts empty, with you as its first user. " \
+       "All that you have now stays in the project #{Project.first.name}."
+   end %>
+<%= render "ui/panel", narrow: true do %>
+  <%= form_with model: @project do |form| %>
+    <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off", hint: %>
+    <%= form.submit "Create project" %>
+  <% end %>
+<% end %>

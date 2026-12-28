@@ -111,7 +111,7 @@ class Changes::UndosControllerTest < ActionDispatch::IntegrationTest
 
     post change_undo_path(Change.last)
     assert_redirected_to changes_path
-    assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]
+    assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
     assert users(:no_password).reload.deactivated_at?
 
     sign_in_as users(:one)

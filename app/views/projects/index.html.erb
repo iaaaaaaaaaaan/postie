@@ -1,0 +1,15 @@
+<% content_for :title, "Projects" %>
+<%= shows dom_class(Project) %>
+<%= render "ui/page_header", title: "Projects",
+      actions: ui_button("New project", href: new_project_path, icon: :plus) %>
+
+<%= render "ui/panel" do %>
+  <ul class="list">
+    <% @projects.each do |project| %>
+      <% inside = project.memberships.any? { |membership| membership.user_id == Current.user.id } %>
+      <% users = pluralize(project.memberships.size, "user") %>
+      <%= render "ui/list_item", title: inside ? link_to(project.name, wire_path(project)) : project.name,
+            subtitle: inside ? users : "#{users} · you are not in it", actions: project_menu(project) %>
+    <% end %>
+  </ul>
+<% end %>

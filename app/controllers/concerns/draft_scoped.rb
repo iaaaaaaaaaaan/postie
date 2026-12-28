@@ -76,9 +76,12 @@ module DraftScoped
     # A page that is still open keeps what a person wrote, and says why postie does not.
     def tell_deletion(missing)
       is_gone = connection_id != NEW && !Current.project.connections.staying.exists?(connection_id)
-      raise missing unless is_gone && request.format.turbo_stream?
 
-      render "connections/drafts/deleted", formats: :turbo_stream, status: :not_found
+      if is_gone && request.format.turbo_stream?
+        render "connections/drafts/deleted", formats: :turbo_stream, status: :not_found
+      else
+        show_nothing missing
+      end
     end
 
     def find_draft

@@ -2,14 +2,33 @@ module ShellHelper
   # The places of postie, in the order of the navigation. The ones with foot: true are at its end. A short name has at
   # most 8 letters, so that all of them fit side by side on a phone.
   def places
+    if Current.project
+      [ *places_of_project, account_place ]
+    else
+      [ account_place ]
+    end
+  end
+
+  def places_of_project
     [
       { label: "The wire", short: "Wire", href: wire_path, icon: :wire, current: on_wire? },
       { label: "Connections", short: "Connect", href: connections_path, icon: :connections, current: at?(connections_path), live: paused_now },
       { label: "Destinations", short: "Targets", href: destinations_path, icon: :destinations, current: at?(destinations_path) },
       { label: "Sources", href: sources_path, icon: :sources, current: at?(sources_path) },
-      { label: "Users", href: users_path, icon: :users, current: at?(users_path) },
-      { label: "Your account", short: "Account", href: account_path, icon: :person, current: at?(account_path), live: Current.user.full_name || Current.user.email_address, foot: true }
+      { label: "Users", href: users_path, icon: :users, current: at?(users_path) }
     ]
+  end
+
+  def account_place
+    {
+      label: "Your account",
+      short: "Account",
+      href: account_path,
+      icon: :person,
+      current: at?(account_path),
+      live: Current.user.full_name || Current.user.email_address,
+      foot: true
+    }
   end
 
   # Read together with the problems, or a delivery that fails while a page is made would be in one part of it alone.
@@ -43,6 +62,7 @@ module ShellHelper
   # wire, which says what to do.
   def alarm
     return @alarm if defined? @alarm
+    return @alarm = nil unless Current.project
 
     kind, count = needs.counts.find { |_, count| count.positive? }
     word = kind == :gone ? "#{"field".pluralize(count)} gone" : kind
@@ -51,7 +71,7 @@ module ShellHelper
 
   private
     def on_wire?
-      controller_path.in?(%w[ wire events resends ])
+      request.path.chomp("/") == wire_path || at?("#{wire_path}/events") || at?(resends_path)
     end
 
     def at?(path)

@@ -1,0 +1,12 @@
+<%= shows dom_class(Project) %>
+<%= render "ui/panel", title: "Projects", narrow: true do %>
+  <div class="stack">
+    <% if many_projects? %>
+      <p>This postie has <%= Project.count %> projects. You are in <%= Current.user.projects.count %> of them.</p>
+      <div><%= ui_button "All projects", href: projects_path %></div>
+    <% else %>
+      <p>Everybody here sees everything. Make a project for a team that should work apart.</p>
+      <div><%= ui_button "New project", href: new_project_path, icon: :plus %></div>
+    <% end %>
+  </div>
+<% end %>

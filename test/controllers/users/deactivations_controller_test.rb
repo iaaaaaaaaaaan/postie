@@ -56,17 +56,31 @@ class Users::DeactivationsControllerTest < ActionDispatch::IntegrationTest
     assert_includes User.active, users(:deactivated)
   end
 
+  test "with several projects, only the owner deactivates a user, who may be in one that others are not in" do
+    Project.create!(name: "Payments")
+    sign_in_as users(:two)
+
+    without_sso do
+      get users_path
+      assert_select ".list-item .menu", false
+
+      post user_deactivation_path(users(:no_password))
+      assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
+      assert_includes User.active, users(:no_password)
+    end
+  end
+
   test "with SSO on, only the owner deactivates or reactivates a user" do
     sign_in_as users(:two)
 
     assert_no_changes -> { User.active.ids.sort } do
       post user_deactivation_path(users(:no_password))
       assert_redirected_to users_path
-      assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]
+      assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
 
       delete user_deactivation_path(users(:deactivated))
       assert_redirected_to users_path
-      assert_equal "Only the owner deactivates or reactivates users while SSO is on.", flash[:alert]
+      assert_equal "Only the owner deactivates or reactivates users.", flash[:alert]
     end
 
     without_sso { post user_deactivation_path(users(:no_password)) }

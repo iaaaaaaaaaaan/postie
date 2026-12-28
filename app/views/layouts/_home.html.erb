@@ -1,0 +1,20 @@
+<%# Where there is more than one project, it says which one this is, and whoever is in several goes from one to another here. %>
+<% project = Current.project if many_projects? %>
+<% if project.nil? %>
+  <%= link_to root_path, class: "shell-home", aria: { label: "Postie, the wire" } do %>
+    <%= render "ui/brand" %>
+  <% end %>
+<% else %>
+  <% name = capture do %>
+    <%= image_tag "postie.svg", alt: "", class: "brand-mark" %>
+    <span class="shell-project-name"><%= project.name %></span>
+  <% end %>
+  <% if goes_between_projects? %>
+    <%= render layout: "ui/menu", locals: { title: "Project #{project.name}, change", items: project_items,
+          class: "project-menu", face_class: "shell-project" } do %>
+      <%= name %>
+    <% end %>
+  <% else %>
+    <%= link_to name, wire_path, class: "shell-project", title: project.name, aria: { label: "#{project.name}, the wire" } %>
+  <% end %>
+<% end %>

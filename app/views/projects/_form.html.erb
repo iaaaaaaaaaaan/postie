@@ -1,0 +1,11 @@
+<%# locals: (project:) -%>
+<%= render "ui/panel", narrow: true do %>
+  <%= form_with model: project do |form| %>
+    <%= form.text_field :name, required: true, autocomplete: "off" %>
+    <div class="actions">
+      <%= form.submit "Save" %>
+      <%= delete_button if project.deletable? %>
+    </div>
+    <p class="note"><%= why_not_deleted project %></p>
+  <% end %>
+<% end %>

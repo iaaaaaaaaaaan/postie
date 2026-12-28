@@ -1,0 +1,5 @@
+<% content_for :title, "You have no access yet" %>
+<p>
+  Ask somebody who uses this postie to add <strong><%= Current.user.email_address %></strong>. Then load this page again.
+</p>
+<div><%= ui_button "Sign out", href: session_path, method: :delete %></div>

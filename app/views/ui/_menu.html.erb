@@ -1,18 +1,32 @@
 <%# locals: (title:, items:, align: :start, inline: false, more: false, takes_focus: false, **options) -%>
-<%# An inline one is only a chevron, after the words that it changes. One for more is only ⋯, for what a person seldom does. An
-    item can have a hint, for what a person wants to know before they press it. -%>
-<% look = inline ? nil : more ? "button button-icon button-ghost button-md" : "button button-secondary button-md" %>
+<%# An inline one is only a chevron, after the words that it changes. One for more is only ⋯, for what a person seldom does. In
+    the block is what else a person presses to open it. An item can have a note at its end, for what is so already, and a
+    hint, for what a person wants to know before they press it. -%>
+<% face = yield.presence %>
+<% look = if face
+     options[:face_class]
+   elsif more
+     "button button-icon button-ghost button-md"
+   elsif !inline
+     "button button-secondary button-md"
+   end %>
 <details class="<%= token_list("menu", UiHelper::ALIGNMENTS.fetch(align), options[:class], "menu-inline": inline) %>" data-controller="menu" data-action="keydown.esc->menu#closeAndRestoreFocus turbo:submit-start->menu#pick click@window->menu#closeFromOutside focusout->menu#closeOnFocusOut turbo:before-cache@window->menu#close">
-  <%= tag.summary class: look, title: (title if inline || more), data: { menu_target: "summary", controller: ("focus-on-connect" if takes_focus) } do %>
-    <%= tag.span title, class: ("visually-hidden" if inline || more) %>
+  <%= tag.summary class: look, title: (title if inline || more || face), data: { menu_target: "summary", controller: ("focus-on-connect" if takes_focus) } do %>
+    <%= face %>
+    <%= tag.span title, class: ("visually-hidden" if inline || more || face) %>
     <%= ui_icon more ? :more : :chevron_down %>
   <% end %>
 
   <%# Safari gives no focus to a button that is pressed. The list takes it then, or the menu would close before the click. %>
   <ul class="surface menu-panel" tabindex="-1">
     <% items.each do |item| %>
+      <% if item == :line %>
+        <li><hr></li>
+        <% next %>
+      <% end %>
       <li>
-        <%= ui_pressable tag.span(item[:label]), class: "menu-item", **item.except(:label, :hint) %>
+        <%= ui_pressable safe_join([ tag.span(item[:label]), item[:note] ].compact), class: "menu-item",
+              **item.except(:label, :note, :hint) %>
         <% if item[:hint] %>
           <p class="menu-hint"><%= item[:hint] %></p>
         <% end %>

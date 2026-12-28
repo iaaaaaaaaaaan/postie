@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <title><%= safe_join [ content_for(:title), "Postie" ].compact, " · " %></title>
+    <title><%= window_title %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -10,6 +10,7 @@
     <%# After a link, Turbo would show its old copy of a page until the page comes. What a person types in the copy goes then. %>
     <%= turbo_exempts_page_from_preview_tag %>
     <%= csrf_meta_tags %>
+    <%= project_meta_tag %>
 
     <%= yield :head %>
 
