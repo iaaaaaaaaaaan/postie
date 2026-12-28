@@ -33,8 +33,7 @@ class LiveChannel < ActionCable::Channel::Base
       lead_away unless may_listen?
     end
 
-    # A page can miss a signal while it is busy, so somebody who is not in the project any more gets one each second, until
-    # their page has left.
+    # A busy page can miss a signal, so whoever is not in the project any more gets one each second until it has left.
     def lead_away
       stop_all_streams
       @changed = true
