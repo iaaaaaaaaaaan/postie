@@ -96,7 +96,7 @@ module CausesHelper
     by = "the check that #{check.user.name} started at "
 
     if check.running?
-      "postie is sending one message to #{problem.target.name}.#{" The others follow once it arrived." if problem.cause.followers.many?}"
+      "postie is sending one message to #{problem.target.name}.#{" The others follow once it arrived." if problem.cause.candidates.many?}"
     elsif check.error
       again = problem.newest_attempt && check.error == problem_complaint(problem.newest_attempt)
 

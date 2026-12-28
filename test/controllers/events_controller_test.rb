@@ -236,7 +236,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       [ [ "Request", "{\n  \"text\": \"<b>\"\n}" ], [ "Request headers", "POST ••••••••\ncontent-type: application/json" ] ],
       [ "It failed on its side.", [ "Request", "{\"text\":\"a\n[postie kept only the first 16 KB.]" ], [ "Response 503 Service Unavailable", "<b>busy</b>\n later" ] ],
       [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "The answer was 200 OK, without a body." ],
-      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ], "There was no answer." ]
+      [ [ "Request", "{\n  \"text\": \"Hello\"\n}" ] ]
     ], css_select(".disclosure .stack").map { |try| try.element_children.map { |part| part.name == "p" ? part.text : [ part.at_css("figcaption").children.first.text.strip, part.at_css("code").text ] } }
     assert_select ".panel-footer", "postie keeps the last 12 tries of each delivery."
   end

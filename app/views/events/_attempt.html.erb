@@ -1,17 +1,16 @@
 <%# locals: (attempt:, event:, open: false, note: nil) -%>
+<% answer = attempt.destination.status_line(attempt.response_code) if attempt.response_code %>
 <%= render "ui/disclosure", title: attempt_title(attempt, event, note:), id: dom_id(attempt), open: do %>
   <div class="stack">
-    <%= tag.p meaning_of_answer(attempt) if meaning_of_answer(attempt) %>
+    <%= tag.p attempt.meaning if attempt.meaning %>
     <%= render "ui/code_block", title: "Request", code: pretty_json(attempt.request_body) %>
     <% if attempt.request_line %>
       <%= render "ui/code_block", title: "Request headers", code: request_head(attempt) %>
     <% end %>
-    <% if attempt.response_code.nil? %>
-      <%= tag.p "There was no answer." unless attempt.error.to_s.include?("did not answer") %>
-    <% elsif attempt.response_body.blank? %>
-      <p>The answer was <%= answer_with_name(attempt) %>, without a body.</p>
-    <% else %>
-      <%= render "ui/code_block", title: "Response #{answer_with_name(attempt)}", code: attempt.response_body %>
+    <% if attempt.response_body.present? %>
+      <%= render "ui/code_block", title: "Response #{answer}", code: attempt.response_body %>
+    <% elsif answer %>
+      <p>The answer was <%= answer %>, without a body.</p>
     <% end %>
   </div>
 <% end %>

@@ -67,20 +67,18 @@ class Destination::Slack < Destination
     repair(answer.response_code, answer.response_body).present?
   end
 
+  # A wrong token is a credential. Whatever else Slack says of the webhook is a fault of the destination.
+  def meaning(code, body)
+    words = repair(code, body)
+
+    if words
+      Meaning.new(body == "invalid_token" ? :credential : :setup, words)
+    else
+      super
+    end
+  end
+
   private
-    def accepts?(response)
-      response.is_a?(Net::HTTPOK)
-    end
-
-    def meaning(code, body)
-      repair(code, body) || super
-    end
-
-    # A wrong token is a credential. Whatever else Slack says of the webhook is a fault of the destination.
-    def fault(code, body)
-      REPAIRS.key?(body) && body != "invalid_token" ? :setup : super
-    end
-
     def repair(code, body)
       REPAIRS[body] || ("This URL is not complete. #{COPY_AGAIN}" if code == 302)
     end

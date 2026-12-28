@@ -17,6 +17,11 @@ class Attempt < ApplicationRecord
     super || Destination.gone(destination_id)
   end
 
+  # What its answer means, or nil when that is good, or when there was none.
+  def meaning
+    destination.meaning(response_code, response_body).words if response_code
+  end
+
   def same_answer?(other)
     [ response_code, response_body, error, destination_id ] ==
       [ other.response_code, other.response_body, other.error, other.destination_id ]

@@ -125,7 +125,7 @@ class Destination < ApplicationRecord
 
   # What a person has to repair after a refusal, as the reason of a Cause.
   def fault_in(answer)
-    fault(answer.response_code, answer.response_body)
+    meaning(answer.response_code, answer.response_body).fault
   end
 
   # What came back when a message did not arrive.
