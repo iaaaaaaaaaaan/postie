@@ -17,21 +17,22 @@ class ProductionOidcTest < ActiveSupport::TestCase
     end
 
     browser = Rack::MockRequest.new(Rails.application)
+    cookie_of = ->(answer) { Array(answer.headers["set-cookie"]).first[/\A[^;]+/] }
     headers = { "HTTP_USER_AGENT" => "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0 Safari/537.36" }
     page = browser.get("https://postie.example.com/session/new", headers)
     token = page.body[%r{action="/auth/oidc">.*?name="authenticity_token" value="([^"]+)"}m, 1]
-    cookie = page.headers["set-cookie"][/\A[^;]+/]
+    cookie = cookie_of.call(page)
     sso = browser.post("https://postie.example.com/auth/oidc", **headers, "HTTP_COOKIE" => cookie, params: { authenticity_token: token })
     if state = sso.location&.then { Rack::Utils.parse_query(URI(it).query)["state"] }
-      callback = browser.get("https://postie.example.com/auth/oidc/callback?state=#{state}", **headers, "HTTP_COOKIE" => sso.headers["set-cookie"][/\A[^;]+/])
-      alert = browser.get(callback.location, **headers, "HTTP_COOKIE" => callback.headers["set-cookie"][/\A[^;]+/]).body[/Sign-in with SSO failed\. Try again\./]
+      callback = browser.get("https://postie.example.com/auth/oidc/callback?state=#{state}", **headers, "HTTP_COOKIE" => cookie_of.call(sso))
+      alert = browser.get(callback.location, **headers, "HTTP_COOKIE" => cookie_of.call(callback)).body[/Sign-in with SSO failed\. Try again\./]
     end
 
     forged = { **headers, "HTTP_HOST" => "forged.example.com", "HTTP_COOKIE" => cookie }
     forged_sso = browser.post("https://postie.example.com/auth/oidc", **forged, params: { authenticity_token: token })
     if forged_sso.location&.start_with?("/auth/failure")
       failure = browser.get(forged_sso.location, **forged)
-      forged_alert = browser.get(failure.location, **forged, "HTTP_COOKIE" => failure.headers["set-cookie"][/\A[^;]+/]).body[/Sign-in with SSO failed\. Try again\./]
+      forged_alert = browser.get(failure.location, **forged, "HTTP_COOKIE" => cookie_of.call(failure)).body[/Sign-in with SSO failed\. Try again\./]
     end
     forged_callback = browser.get("https://postie.example.com/auth/oidc/callback?code=a-code&state=a-state", **forged)
 
