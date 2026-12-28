@@ -213,6 +213,22 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show has an attempt that was made before postie encrypted what came back" do
+    [ "Cannot POST /in/key", "{}", '{"ok":true}', '{"p":"a","h":{}}', "5", "null", "é" ].each do |body|
+      event = create_event
+      create_delivery event, :failed, [ { request_line: "POST ••••••••", request_headers: {}, response_code: 404 } ]
+      line = "POST https://example.com/in/key"
+      Attempt.connection.execute(
+        ActiveRecord::Base.sanitize_sql([ "UPDATE attempts SET request_line = ?, response_body = ?", line, body ])
+      )
+
+      get event_path(event)
+
+      assert_response :success
+      assert_equal [ line, body ], css_select(".disclosure code").map(&:text).last(2), body
+    end
+  end
+
   test "show has the tries of a delivery, oldest first, with what went out and what came back" do
     event = create_event(created_at: "2026-12-11 12:00:00 UTC")
     create_delivery event, :delivered, [

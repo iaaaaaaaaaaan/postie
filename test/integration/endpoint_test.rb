@@ -46,6 +46,21 @@ class EndpointTest < ActionDispatch::IntegrationTest
     assert_not_equal lost_id, new_id
   end
 
+  test "the URL of an endpoint stands nowhere in the database as it is, also when the endpoint repeats it" do
+    endpoint = start_endpoint { |request| [ 404, {}, [ "Cannot POST #{request.path}" ] ] }
+    connect_to "#{endpoint.url}/in/private-path?key=private-key"
+
+    receive BODY
+    endpoint.stop
+    receive BODY
+
+    refused, unsent = Attempt.order(:id).to_a
+    assert_equal "POST #{endpoint.url}/in/private-path?key=private-key", refused.request_line
+    assert_equal "Cannot POST /in/private-path?key=private-key", refused.response_body
+    assert_match(/The request to the endpoint failed/, unsent.error)
+    assert_empty tables_with(/private-(path|key)/)
+  end
+
   test "the log has no credential, no secret, no message and no answer" do
     sign_in_as users(:one)
     endpoint = start_endpoint { [ 400, {}, [ "a private answer" ] ] }
@@ -80,6 +95,12 @@ class EndpointTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # As a backup has them.
+    def tables_with(text)
+      database = ApplicationRecord.connection
+      database.tables.select { |table| database.select_rows("SELECT * FROM #{table}").to_s.match?(text) }
+    end
+
     def connect_to(url, **config)
       forward(url:, **config).tap { |destination| Connection.create!(source: sources(:github), destination:, transform: Transform.starter("http")) }
     end

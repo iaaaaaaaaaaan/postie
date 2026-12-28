@@ -12,6 +12,10 @@ class Attempt < ApplicationRecord
   normalizes :request_line, with: ->(line) { line.truncate_bytes(LINE_LIMIT) }
   normalizes :request_headers, with: ->(headers) { headers.transform_values { it.truncate_bytes(LINE_LIMIT) } }
 
+  # The URL of a destination can have a key in it, and an endpoint often repeats its path, as in "Cannot POST /hooks/key".
+  # An attempt that was made before they were encrypted stays readable.
+  encrypts :request_line, :response_body, support_unencrypted_data: true
+
   # Where it went, like Delivery#destination.
   def destination
     super || Destination.gone(destination_id)
