@@ -241,6 +241,17 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".panel-footer", "postie keeps the last 12 tries of each delivery."
   end
 
+  test "a retry that waits for its own time does not go out before a newer delivery" do
+    connection = connect(@source)
+    receive_event(@source, { connection => :retrying })
+    event = receive_event(@source, { connection => :queued })
+    event.deliveries.update_all(next_attempt_at: Time.current)
+    connection.destination.update_columns(next_turn_at: 30.seconds.from_now)
+
+    get event_path(event)
+    assert_select ".list-item p", /\AIt goes out next\./
+  end
+
   test "what a person sent again stands with its next try, and while it goes, its row has the buttons and the words that it had" do
     travel_to Time.utc(2026, 12, 19, 14, 3)
     event = receive_event(@source, { connect(@source, "ops") => :failed }, at: 1.hour.ago)
@@ -417,7 +428,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       Connection.destroy_all
       event = create_event
       count.times { create_delivery event, :failed, [ { response_code: 404, response_body: "no_service" } ] * 4 }
-      event.deliveries.each { find_cause it }
+      event.deliveries.each { fail_as_postie_does it }
       get event_path(event)
 
       queries_of { get event_path(event) }
@@ -433,7 +444,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     { credential => { response_code: 401 }, message => nil }.each do |connection, answer|
       delivery = event.deliveries.create!(connection:, status: :failed)
       delivery.attempts.create!(sent_at: Time.current, duration: 1, request_body: "{}", response_body: "", **answer) if answer
-      find_cause delivery
+      fail_as_postie_does delivery
     end
     event.deliveries.find_by!(connection: arrived).then { event.deliveries.create!(connection: arrived, resend_of: it, resent_at: Time.current) }
 
@@ -545,11 +556,5 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
       { steps: [ { id: "r1", type: "route", otherwise: [], cases: [
         { id: "c1", label:, match: "all", rules: [ { value: { path: "body.a", fns: [] }, op: "is empty" } ], steps: [] }
       ] } ] }
-    end
-
-    def create_delivery(event, status, attempts = [], name: "deploys", **)
-      destination = Destination::Slack.create!(name:, webhook_url: "http://127.0.0.1:9/a")
-      delivery = event.deliveries.create!(connection: Connection.create!(source: @source, destination:, transform: sending("Hello")), status:, **)
-      attempts.each { |attempt| delivery.attempts.create!(sent_at: Time.current, duration: 212, request_body: '{"text":"Hello"}', **attempt) }
     end
 end

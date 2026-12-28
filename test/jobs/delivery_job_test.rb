@@ -420,6 +420,14 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal body, event.reload.body
   end
 
+  test "a delivery whose event expired a moment ago is not a large one" do
+    connect sources(:github), "http://127.0.0.1:1/services/deploys"
+    delivery = sources(:github).events.create!(headers: {}, body: "{}").deliveries.sole
+    Event.delete(delivery.event_id)
+
+    assert_not delivery.large?
+  end
+
   test "an event of the largest size that postie transforms is delivered" do
     slack = start_slack
 

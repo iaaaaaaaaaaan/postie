@@ -22,19 +22,13 @@ module Destination::OverHttp
 
     begin
       response, body = Deadline.enforce { send_out(request) }
-      exchange = Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: clean(body, kept_out), error: nil)
-
-      case response
-      when Net::HTTPServerError then Destination::Retry.new(exchange, nil)
-      when Net::HTTPTooManyRequests then Destination::Retry.new(exchange, wait_for(response, body))
-      else (accepts?(response) ? Destination::Delivered : Destination::Rejected).new(exchange)
-      end
+      outcome_of response, body, answered(shown, response, clean(body, kept_out))
     rescue Timeout::Error
-      Destination::Retry.new(unanswered(shown, "#{who.upcase_first} did not answer in time."), nil)
+      Destination::Retry.new unanswered(shown, "#{who.upcase_first} did not answer in time.")
     rescue SystemCallError, SocketError, IOError => error
-      Destination::Retry.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)), nil)
+      Destination::Retry.new unanswered(shown, failure_in_words(error, kept_out))
     rescue => error
-      Destination::Rejected.new(unanswered(shown, clean("The request to #{who} failed. #{error.message}", kept_out)))
+      Destination::Rejected.new unanswered(shown, failure_in_words(error, kept_out))
     end
   end
 
@@ -45,12 +39,16 @@ module Destination::OverHttp
 
   # An answer in words: what it was, and what it means when it is not a good one.
   def explain(code, body = nil)
-    answer = "#{[ who.upcase_first, "answered", code, Rack::Utils::HTTP_STATUS_CODES[code] ].compact.join(" ")}."
+    answer = [ who.upcase_first, "answered", code, name_of(code) ].compact.join(" ")
 
-    [ answer, meaning(code, body) ].compact.join(" ")
+    [ "#{answer}.", meaning(code, body) ].compact.join(" ")
   end
 
   private
+    def name_of(code)
+      Rack::Utils::HTTP_STATUS_CODES[code]
+    end
+
     # The error of URI has the whole URL in it, which can be a secret, and a job writes its error into the log.
     def uri_of(url)
       URI(url)
@@ -61,30 +59,42 @@ module Destination::OverHttp
     # A kind says what its own answers mean, and leaves the rest to this.
     def meaning(code, body)
       case code
-      when 200..299 then nil
-      when 300..399 then "It points to another URL, and postie follows no redirect. Use the URL that it points to."
-      when 400, 422 then "It does not take this message."
-      when 401 then "It refused postie's credentials."
-      when 403 then "It does not let postie in."
-      when 404, 410 then "Nothing is at this URL. The route moved or is gone."
-      when 429 then "It asked postie to slow down."
-      when 500..599 then "It failed on its side."
-      else "It refused the message."
+      when 200..299
+        nil
+      when 300..399
+        "It points to another URL, and postie follows no redirect. Use the URL that it points to."
+      when 400, 422
+        "It does not take this message."
+      when 401
+        "It refused postie's credentials."
+      when 403
+        "It does not let postie in."
+      when 404, 410
+        "Nothing is at this URL. The route moved or is gone."
+      when 429
+        "It asked postie to slow down."
+      when 500..599
+        "It failed on its side."
+      else
+        "It refused the message."
       end
     end
 
     # A kind says so too when one of its answers is about something else than its status says.
     def fault(code, body)
       case code
-      when 401, 403, 407 then :credential
-      when 400, 409, 411..415, 422, 431 then :message
-      else :setup
+      when 401, 403, 407
+        :credential
+      when 400, 409, 411..415, 422, 431
+        :message
+      else
+        :setup
       end
     end
 
     # An answer in short, for a destination that is down.
     def status_line(exchange)
-      [ exchange.response_code, Rack::Utils::HTTP_STATUS_CODES[exchange.response_code] ].compact.join(" ")
+      [ exchange.response_code, name_of(exchange.response_code) ].compact.join(" ")
     end
 
     # The body of the event is JSON, as postie keeps it, and a parse of a large one takes several times its size.
@@ -101,7 +111,11 @@ module Destination::OverHttp
     def shown(request, kept_out = secrets_in_each_form)
       headers = request.headers.to_h { |name, value| [ name, masked(name, clean(value, kept_out, MASK)) ] }
 
-      { request_line: clean("POST #{request.uri}", kept_out, MASK), request_headers: headers, request_body: clean(request.body, kept_out) }
+      {
+        request_line: clean("POST #{request.uri}", kept_out, MASK),
+        request_headers: headers,
+        request_body: clean(request.body, kept_out)
+      }
     end
 
     def masked(name, value)
@@ -109,7 +123,20 @@ module Destination::OverHttp
     end
 
     # Whether this header signs postie in. A kind that signs in with one says which.
-    def credential?(name) = false
+    def credential?(name)
+      false
+    end
+
+    def outcome_of(response, body, exchange)
+      case response
+      when Net::HTTPServerError
+        Destination::Retry.new(exchange)
+      when Net::HTTPTooManyRequests
+        Destination::Retry.new(exchange, wait_for(response, body))
+      else
+        accepts?(response) ? Destination::Delivered.new(exchange) : Destination::Rejected.new(exchange)
+      end
+    end
 
     def accepts?(response)
       response.is_a?(Net::HTTPSuccess)
@@ -118,26 +145,40 @@ module Destination::OverHttp
     # An answer may never end, so postie stops at READ_LIMIT, or when the time for an answer is over.
     def send_out(request)
       uri = request.uri
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      over = seconds_on_the_clock + TIMEOUTS[:read_timeout]
 
       OutboundHttp.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", **TIMEOUTS) do |http|
         http.request_post(uri.request_uri, request.body, request.headers) do |response|
           body = "".b
           response.read_body do |chunk|
             body << chunk
-            return response, body if body.bytesize > READ_LIMIT || Process.clock_gettime(Process::CLOCK_MONOTONIC) - started > TIMEOUTS[:read_timeout]
+            return response, body if body.bytesize > READ_LIMIT || seconds_on_the_clock > over
           end
           return response, body
         end
       end
     end
 
+    def seconds_on_the_clock
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    def answered(shown, response, body)
+      Destination::Exchange.new(**shown, response_code: response.code.to_i, response_body: body, error: nil)
+    end
+
     def unanswered(shown, error)
       Destination::Exchange.new(**shown, response_code: nil, response_body: nil, error: error.squish.truncate(300))
     end
 
+    def failure_in_words(error, kept_out)
+      clean("The request to #{who} failed. #{error.message}", kept_out)
+    end
+
     # How long the other side asks to wait, or nil when it does not say.
-    def wait_for(response, body) = seconds(response["retry-after"])
+    def wait_for(response, body)
+      seconds(response["retry-after"])
+    end
 
     # A wait that is longer than postie keeps a delivery is as good as none.
     def seconds(text)

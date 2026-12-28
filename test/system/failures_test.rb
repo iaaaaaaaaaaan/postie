@@ -48,9 +48,8 @@ class FailuresTest < ApplicationSystemTestCase
       assert_selector "dialog[open]", text: "Mark these 2 as not needed?"
       assert_design "the question #{label}", within: "dialog[open]"
 
-      Delivery.where(connection: eng).update_all(status: "delivered", delivered_at: Time.current)
-      Delivery.where(connection: deploys).update_all(status: "pending")
-      Cause.settle
+      arrive Delivery.where(connection: eng)
+      Delivery.where(connection: deploys).send_again(by: users(:one))
       visit root_path
       assert_selector ".list-item", text: "#eng delivers again"
       assert_selector ".list-item", text: "Sending 2 to #deploys again"

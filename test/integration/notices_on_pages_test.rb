@@ -116,7 +116,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
   test "the wire shows what nobody needs any more, and not at once what goes out again, what a person repaired and what is new" do
     failed = 4.times.map { receive_event(@github, { @connection => :failed }).deliveries.sole }
     failed.last.update!(last_error: "The transform stopped: no text.")
-    find_cause failed.last
+    fail_as_postie_does failed.last
 
     assert_notice("Updated deploys.") { patch destination_path(@deploys), params: { destination: { name: "deploys" } } }
     assert_equal root_path, path
@@ -180,7 +180,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
     assert_select "h1", "The first message is on its way"
 
     newest.reload.update!(status: "delivered", delivered_at: Time.current)
-    find_cause older.reload.tap { it.update!(status: "failed") }
+    fail_as_postie_does older.reload.tap { it.update!(status: "failed") }
     assert_notice("Sending 1 delivery again.") { post resends_path, params: { second: newest.id } }
     assert_select "h1", "deploys has your first message"
     assert_notice("1 delivery of deploys no longer counts as failed.") { post cause_dismissal_path(older.reload.cause), params: { failed_until: Time.current.iso8601(6) } }
@@ -208,7 +208,7 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
       Delivery.last.tap do |delivery|
         delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", response_code: code, response_body: arrived ? "ok" : "no_service")
         delivery.update!(status: arrived ? "delivered" : "failed", delivered_at: (Time.current if arrived))
-        find_cause delivery unless arrived
+        fail_as_postie_does delivery unless arrived
       end
     end
 

@@ -6,13 +6,17 @@
 # forgotten with that choice. An `optional` one can stay empty. The `guide` is the page where the service shows how
 # to get the value. A hint has two lines at most, without its guide.
 #
-# A saved secret is never shown, so an empty field keeps it. A URL that is no secret itself says where the secrets go, and
-# only the place that they were pasted for gets them.
+# A saved secret is never shown, so an empty field keeps it. A URL that is no secret itself says where the secrets go,
+# and only the place that they were pasted for gets them.
 module Destination::Setup
   extend ActiveSupport::Concern
 
+  GIVEN_TO_NO_OTHER_PLACE = "must be pasted again, because postie gives the saved one to no other place"
+
   Field = Data.define(:name, :as, :label, :hint, :guide, :placeholder, :choices, :secret, :only, :optional) do
-    def initialize(hint: nil, guide: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **) = super
+    def initialize(hint: nil, guide: nil, placeholder: nil, choices: nil, secret: false, only: {}, optional: false, **)
+      super
+    end
 
     def for?(destination)
       only.all? { |other, choice| destination.public_send(other) == choice }
@@ -31,20 +35,22 @@ module Destination::Setup
     def setup(name, **options)
       self.fields += [ Field.new(name:, **options) ]
       store_accessor :config, name
-      return unless options[:secret]
+      keep_when_left_empty name if options[:secret]
+    end
 
+    def keep_when_left_empty(name)
       define_method("#{name}=") do |value|
-        next if value.blank?
-
-        pasted << name
-        super(value.strip)
+        if value.present?
+          pasted << name
+          super(value.strip)
+        end
       end
     end
 
     # The change log asks Destination itself about one that is gone.
     def human_attribute_name(name, ...)
       known = fields.presence || kinds.flat_map(&:fields)
-      known.find { it.name == name.to_sym }&.label || super
+      known.find { |field| field.name == name.to_sym }&.label || super
     end
   end
 
@@ -69,16 +75,17 @@ module Destination::Setup
 
     # Or a person could send the saved secrets to a place of their own, and read them there.
     def secrets_stay_in_their_place
-      return unless moved?
-
-      fields.select { it.secret && it.for?(self) && saved?(it.name) && !pasted?(it.name) }.each do |field|
-        errors.add(field.name, "must be pasted again, because postie gives the saved one to no other place")
+      if moved?
+        kept = fields.select { |field| field.secret && field.for?(self) && saved?(field.name) && !pasted?(field.name) }
+        kept.each { |field| errors.add(field.name, GIVEN_TO_NO_OTHER_PLACE) }
       end
     end
 
     # A URL that no request can go to is no place, and is refused as such.
     def moved?
-      fields.select { it.as == :url && !it.secret }.any? do |field|
+      open_urls = fields.select { |field| field.as == :url && !field.secret }
+
+      open_urls.any? do |field|
         place = place_of(public_send(field.name))
         place && place != place_of(config_in_database[field.name.to_s])
       end

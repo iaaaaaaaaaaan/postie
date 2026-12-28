@@ -41,8 +41,8 @@ class Delivery < ApplicationRecord
     end
   end
 
-  # Where its connection leads now, and so its next try: what waits goes along when somebody moves the connection, and so does
-  # what a person sends again.
+  # Where its connection leads now, and so its next try. What waits goes along when somebody moves the connection, and
+  # so does what a person sends again.
   def target
     connection.destination
   end
@@ -57,7 +57,6 @@ class Delivery < ApplicationRecord
     pending? ? target : destination
   end
 
-  # Whether its next try goes to another place than the last.
   def moved?
     destination_id != connection.destination_id
   end
@@ -66,25 +65,30 @@ class Delivery < ApplicationRecord
     Transform.large?(event_bytes)
   end
 
-  # The bytes of the body of the event, told without loading it. None are left when the event expired a moment ago.
+  # Told without loading the body. An event that expired a moment ago has none.
   def event_bytes
     @event_bytes ||= Event.where(id: event_id).pick(Arel.sql("octet_length(body)")).to_i
   end
 
-  # Why it waits while it is pending: its connection is :paused, its destination is :throttled or :down, or it waits for
-  # its next :retry, or for its :turn in the line of its destination. Nil when it is on its way, or waits for a place.
+  # Why it waits while it is pending: its connection is :paused, its destination is :throttled or :down, or it waits
+  # for its next :retry, or for its :turn in the line of its destination. Nil when it is on its way, or waits for a
+  # place.
   def wait
     return unless pending?
 
-    if (hold = connection.hold).in?(%i[ paused throttled down ]) then hold
-    elsif next_attempt_at.future? then :retry
-    elsif target.next_turn_at? then :turn
+    hold = connection.hold
+
+    if hold.in?(%i[ paused throttled down ])
+      hold
+    elsif next_attempt_at.future?
+      :retry
+    elsif target.next_turn_at?
+      :turn
     end
   end
 
-  # How many due deliveries the destination gets before this one, in its line.
-  def ahead
-    before_in_line.count
+  def due_deliveries_before_this_one
+    Delivery.waiting.due.where(connection: target.connections, id: ...id)
   end
 
   # Sends the message, and writes down what came of it. Gives nil when there was no message to send.
@@ -105,16 +109,14 @@ class Delivery < ApplicationRecord
       end
     end
 
-    def before_in_line
-      Delivery.waiting.due.where(connection: target.connections, id: ...id)
+    def transformed
+      Transform.too_large(event_bytes) || transform_event
     end
 
-    def transformed
-      Transform.too_large(event_bytes) || begin
-        result = Transform.run_event(connection.transform, event, target.kind)
-        self.fields_found = result.found if event.from_sender?
-        result
-      end
+    def transform_event
+      result = Transform.run_event(connection.transform, event, target.kind)
+      self.fields_found = result.found if event.from_sender?
+      result
     end
 
     # There is no message.
@@ -141,15 +143,18 @@ class Delivery < ApplicationRecord
       outcome
     end
 
-    # The request itself. Gives the outcome, when it went out, and how many milliseconds it took.
+    # Gives the outcome, when the request went out, and how many milliseconds it took.
     def send_out(sent)
       message = Destination::Message.new(id: "postie-#{id}", payload: sent.payload, event:)
       sent_at = Time.current
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+      started = milliseconds_on_the_clock
       outcome = target.deliver(message)
-      duration = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
 
-      [ outcome, sent_at, duration ]
+      [ outcome, sent_at, milliseconds_on_the_clock - started ]
+    end
+
+    def milliseconds_on_the_clock
+      Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
     end
 
     def keep(outcome)
@@ -163,10 +168,12 @@ class Delivery < ApplicationRecord
     end
 
     def try_again_at(time)
-      return fail_for(:outage, GAVE_UP) if time > give_up_at
-
-      update!(next_attempt_at: time, last_error: nil)
-      target.deliver_later(time)
+      if time > give_up_at
+        fail_for :outage, GAVE_UP
+      else
+        update!(next_attempt_at: time, last_error: nil)
+        target.deliver_later(time)
+      end
     end
 
     # After a fault of postie.
@@ -177,7 +184,8 @@ class Delivery < ApplicationRecord
 
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.
     def fail_for(reason, error = nil)
-      self.cause = Cause.behind(reason, reason.in?(%i[ message large ]) ? connection : target)
+      place = reason.in?(%i[ message large ]) ? connection : target
+      self.cause = Cause.behind(reason, place)
       end_as :failed, last_error: error
     end
 
@@ -187,7 +195,8 @@ class Delivery < ApplicationRecord
       nil
     end
 
-    # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message again.
+    # In a savepoint, because a refused row would otherwise roll back the delivery, and postie would send the message
+    # again.
     def record(outcome, sent_at, duration)
       transaction(requires_new: true) do
         self.destination = target
@@ -200,6 +209,7 @@ class Delivery < ApplicationRecord
 
     # A minute first, then as long as it waited so far, up to 30 minutes.
     def backoff
-      (Time.current - (give_up_at - GIVE_UP_AFTER)).seconds.clamp(1.minute, 30.minutes)
+      waits_since = give_up_at - GIVE_UP_AFTER
+      (Time.current - waits_since).seconds.clamp(1.minute, 30.minutes)
     end
 end

@@ -5,6 +5,7 @@ class Cause::Check < ApplicationRecord
   LOST_AFTER = 5.minutes
   NOTHING_TO_SEND = "None of its events makes a message now, so nothing went out."
   STOPPED = "postie stopped before it had an answer, so the message may have arrived."
+  FORGOTTEN = "postie did not get to it, so nothing went out."
 
   belongs_to :cause
   belongs_to :user
@@ -14,7 +15,8 @@ class Cause::Check < ApplicationRecord
 
   # Those whose message has not gone yet, oldest first.
   scope :waiting_for, ->(destination) {
-    running.where(delivery_id: nil, cause: Cause.where(destination:).or(Cause.where(connection: destination.connections))).order(:id)
+    causes = Cause.where(destination:).or(Cause.where(connection: destination.connections))
+    running.where(delivery_id: nil, cause: causes).order(:id)
   }
 
   after_commit -> { OpenPages.refresh(:wire) }
@@ -32,13 +34,18 @@ class Cause::Check < ApplicationRecord
     # A check is never repeated without a person, since its message can be there although its answer got lost.
     def recover
       running.where(created_at: ...LOST_AFTER.ago).find_each do |check|
-        check.stop(check.delivery_id? ? STOPPED : "postie did not get to it, so nothing went out.")
+        check.stop(check.delivery_id? ? STOPPED : FORGOTTEN)
       end
     end
   end
 
-  def running? = ended_at.nil?
-  def arrived? = !running? && error.nil?
+  def running?
+    ended_at.nil?
+  end
+
+  def arrived?
+    !running? && error.nil?
+  end
 
   # The try of its message, the last one of its delivery since it began, went out and no answer came.
   def answer_lost?

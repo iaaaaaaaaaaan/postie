@@ -1,10 +1,11 @@
-# What a person has to repair before deliveries arrive again, at a destination or at a connection. All that fails for the
-# same reason at the same place shares one, from the first failure until each of them arrived or nobody needs it any more.
+# What a person has to repair before deliveries arrive again, at a destination or at a connection. All that fails for
+# the same reason at the same place shares one, from the first failure until each of them arrived or nobody needs it
+# any more.
 #
 #   credential  the destination refuses the credential of postie
 #   setup       the destination does not take what postie sends, such as a URL where nothing is any more
-#   outage      the destination is down, or was it so long that postie gave up. While it is down, the outage lasts as long as
-#               something waits for it. It keeps when the destination answered again.
+#   outage      the destination is down, or was it so long that postie gave up. While it is down, the outage lasts as
+#               long as something waits for it. It keeps when the destination answered again.
 #   message     the transform of the connection makes no message, or one that the destination cannot take
 #   large       the event is too large for any transform of the connection
 #   moved       the connection failed at another destination before it got the one that it has
@@ -17,8 +18,8 @@ class Cause < ApplicationRecord
 
   enum :reason, %w[ credential setup outage message large moved ].index_by(&:itself)
 
-  # Another try gets the same answer for these, for as long as nobody repairs the place. An outage can end by itself, and what
-  # moved has another destination now.
+  # Another try gets the same answer for these, for as long as nobody repairs the place. An outage can end by itself,
+  # and what moved has another destination now.
   LASTING = %w[ credential setup message large ]
 
   # What a person can change at a place without repairing anything.
@@ -27,21 +28,19 @@ class Cause < ApplicationRecord
   scope :unsettled, -> { where(settled_at: nil) }
   scope :settled, -> { where.not(settled_at: nil) }
   scope :over, -> {
-    where.not(Delivery.unsettled.where("deliveries.cause_id = causes.id").arel.exists)
-      .where.not(id: outage.joins(:destination).merge(Destination.down).where(Delivery.waiting.joins(:connection).where("connections.destination_id = causes.destination_id").arel.exists).select(:id))
+    failed_for_it = Delivery.unsettled.where("deliveries.cause_id = causes.id")
+    waits_there = Delivery.waiting.joins(:connection).where("connections.destination_id = causes.destination_id")
+    outages_now = outage.joins(:destination).merge(Destination.down).where(waits_there.arel.exists)
+
+    where.not(failed_for_it.arel.exists).where.not(id: outages_now.select(:id))
   }
 
   class << self
-    # The unsettled cause of this reason at this place, also when two deliveries fail at the same moment. Nil when the place
-    # is deleted.
+    # The unsettled cause of this reason at this place, also when two deliveries fail at the same moment. Nil when the
+    # place is deleted.
     def behind(reason, place, since: Time.current)
       transaction do
-        next unless place.class.lock.exists?(place.id)
-
-        key = place.is_a?(Connection) ? :connection : :destination
-        cause = unsettled.lock.find_or_create_by!("#{key}_id": place.id, reason:) { |new_cause| new_cause.since = since }
-        cause.update!(since:) if since < cause.since
-        cause
+        find_or_create_at(place, reason, since) if place.class.lock.exists?(place.id)
       end
     end
 
@@ -57,18 +56,29 @@ class Cause < ApplicationRecord
       settle
     end
 
-    # What failed at a destination goes to another one once its connection does. One that a check sends now stays until later.
+    # What failed at a destination goes to another one once its connection does. One that a check sends now stays
+    # until later.
     def follow_connections(deliveries = Delivery.all)
-      strays = deliveries.failed.joins(:cause, :connection).where("causes.destination_id <> connections.destination_id")
+      moved_away = "causes.destination_id <> connections.destination_id"
+      strays = deliveries.failed.joins(:cause, :connection).where(moved_away)
 
       strays.group(:connection_id).minimum("causes.since").each do |id, since|
         transaction do
-          cause = behind(:moved, Connection.find(id), since:) or next
+          cause = behind(:moved, Connection.find(id), since:)
           gone = strays.where(connection_id: id).unclaimed.select(:id)
-          Delivery.where(id: gone).update_all(cause_id: cause.id)
+          Delivery.where(id: gone).update_all(cause_id: cause.id) if cause
         end
       end
     end
+
+    private
+      def find_or_create_at(place, reason, since)
+        key = place.is_a?(Connection) ? :connection_id : :destination_id
+        cause = unsettled.lock.find_or_create_by!(key => place.id, reason:) { |new_cause| new_cause.since = since }
+
+        cause.update!(since:) if since < cause.since
+        cause
+      end
   end
 
   # Where a person repairs it.
@@ -76,13 +86,14 @@ class Cause < ApplicationRecord
     destination || connection
   end
 
-  # What a person edits to repair it, or nil: no transform takes an event that is too large, and what moved is repaired.
+  # What a person edits to repair it, or nil: no transform takes an event that is too large, and what moved is
+  # repaired.
   def editable
     place unless large? || moved?
   end
 
-  # Whether to repair comes before to send again: the next try would get the same answer. What the server had no memory for needs
-  # no other message.
+  # Whether to repair comes before to send again: the next try would get the same answer. What the server had no
+  # memory for needs no other message.
   def repair_first?
     lasting? && !repaired? && !out_of_memory?
   end
@@ -98,11 +109,15 @@ class Cause < ApplicationRecord
 
   # What a person presses first to end it, :repair or :send, or nil when nothing in postie ends it.
   def first_press
-    repair_first? ? (:repair if editable) : :send
+    if repair_first?
+      :repair if editable
+    else
+      :send
+    end
   end
 
-  # Whoever changed the place after the last failure repaired it, as far as postie can tell. Most were not, and then nothing
-  # looks at the deliveries, of which there can be many.
+  # Whoever changed the place after the last failure repaired it, as far as postie can tell. Most were not, and then
+  # nothing looks at the deliveries, of which there can be many.
   def repaired?
     changes = Change.updated.where(subject: place, created_at: since..).newest_first
     repair = changes.find { |change| (change.columns.keys - NO_REPAIR).any? }
@@ -140,17 +155,14 @@ class Cause < ApplicationRecord
 
   # What a check can send, oldest first. While the destination is down, that is also what waits for it.
   def candidates
-    failed = deliveries.failed.where.not(connection: Connection.paused)
-    candidates = outage? && destination.down? ? failed.or(waiting_there) : failed
-
+    candidates = outage? && destination.down? ? failed_or_waiting : failed_and_not_paused
     candidates.order(:id)
   end
 
-  # What goes out once a message of a check arrived: what the cause failed, and while its destination is down, what waits for
-  # it, which the answer lets go. What waits for a paused connection stays.
+  # What goes out once a message of a check arrived: what the cause failed, and while its destination is down, what
+  # waits for it, which the answer lets go. What waits for a paused connection stays.
   def followers
-    failed = deliveries.failed.where.not(connection: Connection.paused)
-    target.down? ? failed.or(waiting_there) : failed
+    target.down? ? failed_or_waiting : failed_and_not_paused
   end
 
   # A message that arrived lets the others follow, as what waits for a paused connection does when someone resumes it.
@@ -164,8 +176,12 @@ class Cause < ApplicationRecord
   end
 
   private
-    def waiting_there
-      Delivery.waiting.staying.where(connection: target.connections)
+    def failed_and_not_paused
+      deliveries.failed.where.not(connection: Connection.paused)
+    end
+
+    def failed_or_waiting
+      failed_and_not_paused.or(Delivery.waiting.staying.where(connection: target.connections))
     end
 
     # A delivery, or a check, which leaves its delivery as it was.

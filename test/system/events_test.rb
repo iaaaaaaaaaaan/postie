@@ -1,8 +1,10 @@
 require "application_system_test_case"
+require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
 require "test_helpers/live_page_test_helper"
 
 class EventsTest < ApplicationSystemTestCase
+  include DeliveryTestHelper
   include DesignAudit
   include LivePageTestHelper
 
@@ -26,7 +28,11 @@ class EventsTest < ApplicationSystemTestCase
 
       sources(:github).update!(name: LONG_NAME)
       event = sources(:github).events.create!(body: LONG_PAYLOAD, headers: { "webhook-signature" => "v1,#{"ab" * 100}" })
-      Delivery.statuses.each_key { |status| create_delivery event, ATTEMPTS.fetch(status, []), status:, last_error: ("Slack answered 404 #{LONG_NAME}" if status == "failed"), skip_reason: ("The #{LONG_NAME} case took this event and had no Send, so postie sent nothing." if status == "skipped") }
+      Delivery.statuses.each_key do |status|
+        last_error = "Slack answered 404 #{LONG_NAME}" if status == "failed"
+        skip_reason = "The #{LONG_NAME} case took this event and had no Send, so postie sent nothing." if status == "skipped"
+        create_delivery(event, status, ATTEMPTS.fetch(status, []), name: LONG_NAME, last_error:, skip_reason:)
+      end
       event.deliveries.failed.each { it.update!(cause: Cause.behind(:setup, it.destination)) }
       sources(:shop).events.create!(name: LONG_NAME, body: { list: [ "a" * 300 ] * 1000 }.to_json, headers: {})
 
@@ -57,8 +63,8 @@ class EventsTest < ApplicationSystemTestCase
   end
 
   test "the page of an event follows its deliveries, and leaves closed what a person closed and open what they may read" do
-    delivery = create_delivery(@event, [ BUSY ], status: :pending, next_attempt_at: 5.minutes.from_now)
-    failed = create_delivery(@event, [ { response_code: 404, response_body: "no_service" } ], status: :failed)
+    delivery = create_delivery(@event, :pending, [ BUSY ], next_attempt_at: 5.minutes.from_now)
+    failed = create_delivery(@event, :failed, [ { response_code: 404, response_body: "no_service" } ])
     sign_in_as users(:one)
     visit event_path(@event)
     assert_text "Next try: again in"
@@ -77,15 +83,6 @@ class EventsTest < ApplicationSystemTestCase
   end
 
   private
-    def create_delivery(event, attempts, **)
-      destination = Destination::Slack.create!(name: LONG_NAME, webhook_url: "http://127.0.0.1:9/a")
-      connection = Connection.create!(source: event.source, destination:, transform: sending("Hello"))
-
-      delivery = event.deliveries.create!(connection:, **)
-      attempts.each { |attempt| delivery.attempts.create!(sent_at: Time.current, duration: 212, request_body: '{"text":"Hello"}', **attempt) }
-      delivery
-    end
-
     def assert_attempts_open
       assert_text "Slack did not answer in time."
       assert_text "Response 404 Not Found"

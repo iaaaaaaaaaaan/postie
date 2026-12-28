@@ -53,6 +53,7 @@ class Destination::HttpTest < ActiveSupport::TestCase
     "a user longer than any key" => [ { sign_in: "basic", user: "a" * 4097, password: "c" }, "User is too long (maximum is 4096 characters)" ],
     "a header name with a space" => [ { sign_in: "header", header_name: "x api key", header_value: "a" }, "Header name must be letters, digits and dashes" ],
     "a header that postie sets" => [ { sign_in: "header", header_name: "Webhook-Signature", header_value: "a" }, "Header name is one that postie sets itself" ],
+    "a header that has the name of postie" => [ { sign_in: "header", header_name: "X-Postie-Event", header_value: "a" }, "Header name is one that postie sets itself" ],
     "the header of the content type" => [ { sign_in: "header", header_name: "content-type", header_value: "a" }, "Header name is one that postie sets itself" ]
   }.each do |problem, (config, message)|
     test "a sign-in with #{problem} is refused" do

@@ -1,7 +1,7 @@
 # What becomes of a delivery that failed, and how a person sends one again.
 #
-# One that never arrived goes again as it is, under its own ID, so a destination that has the message after all can tell.
-# One that arrived stays as it is, and a new delivery with an ID of its own sends its event a second time.
+# One that never arrived goes again as it is, under its own ID, so a destination that has the message after all can
+# tell. One that arrived stays as it is, and a new delivery with an ID of its own sends its event a second time.
 module Delivery::Again
   extend ActiveSupport::Concern
 
@@ -24,62 +24,95 @@ module Delivery::Again
     end
   end
 
-  # Each of these runs with the deliveries that it is called on as the scope of every query, so what looks at others is unscoped.
+  # Each of these runs with the deliveries that it is called on as the scope of every query, so what looks at others
+  # is unscoped.
   class_methods do
-    # These wait for their turn again, with their 3 days from now. Whatever else they became since a person saw them stays: one
-    # that arrived, one that waits already, and one that a check sends right now. Returns how many go.
+    # These wait for their turn again, with their 3 days from now. Whatever else they became since a person saw them
+    # stays: one that arrived, one that waits already, and one that a check sends right now. Returns how many go.
     def send_again(by:)
       ended = staying.where(status: %i[ failed skipped dismissed ])
 
-      in_lines_of(ended) do
-        change ended, status: :pending, next_attempt_at: Time.current, give_up_at: Delivery::GIVE_UP_AFTER.from_now,
-          last_error: nil, skip_reason: nil, resent_at: Time.current, resent_by_id: by.id, dismissed_at: nil, dismissed_by_id: nil
-      end
+      in_lines_of(ended) { change ended, **sent_again_by(by) }
     end
 
-    # Sends these events once more on purpose. Of two people who ask for the same one, the first gets it. Returns how many go.
+    # Sends these events once more on purpose. Of two people who ask for the same one, the first gets it. Returns how
+    # many go.
     def send_second_time(by:)
-      now = Time.current
       arrived = staying.delivered
-      rows = arrived.joins(:connection).order(:event_id, :id).pluck(:id, :event_id, :connection_id, "connections.destination_id").map do |id, event_id, connection_id, destination_id|
-        { resend_of_id: id, event_id:, connection_id:, destination_id:, resent_at: now, resent_by_id: by.id,
-          next_attempt_at: now, give_up_at: now + Delivery::GIVE_UP_AFTER }
-      end
-      return 0 if rows.empty?
+      repeats = repeats_of(arrived, by)
 
-      in_lines_of(arrived) { unscoped { insert_all(rows, unique_by: :index_deliveries_on_resend_of_id).length } }
+      if repeats.empty?
+        0
+      else
+        in_lines_of(arrived) { unscoped { insert_all(repeats, unique_by: :index_deliveries_on_resend_of_id).length } }
+      end
     end
 
+    # Returns how many go.
     def dismiss(by:)
       unneeded = staying.failed
       causes = Cause.where(id: unneeded.distinct.pluck(:cause_id))
+      count = change(unneeded, status: :dismissed, dismissed_at: Time.current, dismissed_by_id: by&.id)
 
-      change(unneeded, **dismissed_by(by)).tap { unscoped { causes.settle } }
+      unscoped { causes.settle }
+      count
     end
 
     private
-      # The lines start with what the block lets go, all of it or nothing, so they bring it out oldest first.
-      def in_lines_of(deliveries)
-        transaction do
-          destinations = Destination.where(id: Connection.where(id: deliveries.distinct.pluck(:connection_id)).select(:destination_id)).order(:id).to_a
+      def sent_again_by(user)
+        {
+          status: :pending,
+          next_attempt_at: Time.current,
+          give_up_at: Delivery::GIVE_UP_AFTER.from_now,
+          resent_at: Time.current,
+          resent_by_id: user.id,
+          last_error: nil,
+          skip_reason: nil,
+          dismissed_at: nil,
+          dismissed_by_id: nil
+        }
+      end
 
-          yield.tap { |count| unscoped { destinations.each(&:line_up) } if count.positive? }
+      def repeats_of(arrived, user)
+        now = Time.current
+        columns = [ :id, :event_id, :connection_id, "connections.destination_id" ]
+        rows = arrived.joins(:connection).order(:event_id, :id).pluck(*columns)
+
+        rows.map do |id, event_id, connection_id, destination_id|
+          {
+            resend_of_id: id,
+            event_id:,
+            connection_id:,
+            destination_id:,
+            resent_at: now,
+            resent_by_id: user.id,
+            next_attempt_at: now,
+            give_up_at: now + Delivery::GIVE_UP_AFTER
+          }
         end
       end
 
-      def dismissed_by(user)
-        { status: :dismissed, dismissed_at: Time.current, dismissed_by_id: user&.id }
+      # The lines start with what the block lets go, all of it or nothing, so they bring it out oldest first.
+      def in_lines_of(deliveries)
+        transaction do
+          connections = Connection.where(id: deliveries.distinct.pluck(:connection_id))
+          destinations = Destination.where(id: connections.select(:destination_id)).order(:id).to_a
+          count = yield
+
+          unscoped { destinations.each(&:line_up) } if count.positive?
+          count
+        end
       end
 
       # The page of each event hears of it too, as of a change to one delivery.
       def change(deliveries, **changes)
         transaction do
           changing = deliveries.unclaimed.lock.pluck(:id, :event_id).to_h
+          events = changing.values.uniq.map { |id| Event.new(id:) }
+          count = unscoped { where(id: changing.keys).update_all(updated_at: Time.current, **changes) }
 
-          unscoped { where(id: changing.keys).update_all(updated_at: Time.current, **changes) }.tap do |count|
-            events = changing.values.uniq.map { Event.new(id: it) }
-            ActiveRecord.after_all_transactions_commit { OpenPages.refresh(:wire, *events) } if count.positive?
-          end
+          ActiveRecord.after_all_transactions_commit { OpenPages.refresh(:wire, *events) } if count.positive?
+          count
         end
       end
   end
@@ -88,12 +121,12 @@ module Delivery::Again
   def going_again?
     return @going_again if defined? @going_again
 
-    @going_again = pending? && resent_at? && resend_of_id.nil? && !tried? && (wait.nil? || (wait == :turn && before_in_line.none?))
+    @going_again = pending? && sent_again? && !tried? && goes_next?
   end
 
   # Of what a person sent again, the first try since then.
   def first_try_again
-    attempts.find { it.sent_at >= resent_at } if resent_at? && resend_of_id.nil?
+    attempts.find { |attempt| attempt.sent_at >= resent_at } if sent_again?
   end
 
   def repairable?
@@ -108,20 +141,29 @@ module Delivery::Again
     end
   end
 
-  # Where a try went out and no answer came, so its message can be there all the same, or nil. It goes again under its own ID
-  # for that.
+  # Where a try went out and no answer came, so its message can be there all the same, or nil. It goes again under its
+  # own ID for that.
   def answer_lost_at
     attempts.reverse.find(&:answer_lost?)&.destination
   end
 
-  # Sends one that failed or waits, for a check of its cause. Gives the outcome, which the block gets in the transaction that
-  # keeps it, or the result of the transform when there is no message. Only a message that arrived changes more of it than
-  # where it went.
+  # Sends one that failed or waits, for a check of its cause. Gives the outcome, which the block gets in the
+  # transaction that keeps it, or the result of the transform when there is no message. Only a message that arrived
+  # changes more of it than where it went.
   def check(by:, &)
     in_claim { run_check(by, &) }
   end
 
   private
+    # The same delivery, and not a second one of its event.
+    def sent_again?
+      resent_at? && resend_of_id.nil?
+    end
+
+    def goes_next?
+      wait.nil? || (wait == :turn && due_deliveries_before_this_one.none?)
+    end
+
     def run_check(user)
       result = transformed
       finish { end_with(result) } if result.is_a?(Transform::Skipped)
