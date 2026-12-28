@@ -49,4 +49,5 @@
 
 # Ignore Docker-related files
 /.dockerignore
+/compose*.yaml
 /Dockerfile*

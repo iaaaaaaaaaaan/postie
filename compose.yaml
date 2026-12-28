@@ -1,0 +1,23 @@
+name: postie
+
+services:
+  postie:
+    image: ghcr.io/iaaaaaaaaaaan/postie:0
+    restart: unless-stopped
+    # Longer than postie waits for the messages on their way when it stops
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      # The background jobs, which send the messages, run beside the web server.
+      SOLID_QUEUE_IN_PUMA: "true"
+    ports:
+    - "80:80"
+    - "443:443"
+    volumes:
+    - storage:/rails/storage
+    healthcheck:
+      test: curl --fail --silent http://localhost:3000/ready
+      start_period: 1m
+
+volumes:
+  storage:

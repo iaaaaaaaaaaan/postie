@@ -79,6 +79,9 @@ aliases:
   logs: app logs -f
   dbc: app exec --interactive --reuse "bin/rails dbconsole --include-password"
 
+# Longer than postie waits for the messages on their way when it stops, in seconds.
+stop_timeout: 30
+
 # Use a persistent storage volume for sqlite database files.
 # Recommended to change this to a mounted volume path that is backed up off server.
 volumes:
