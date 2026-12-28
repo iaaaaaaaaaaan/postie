@@ -44,13 +44,13 @@ class LiveChannelTest < ActionCable::Channel::TestCase
     "leaves the project" => ->(user) { user.memberships.destroy_all },
     "is deactivated" => ->(user) { user.deactivate }
   }.each do |what, happens|
-    test "somebody who #{what} while a page is open gets one last signal" do
+    test "the open page of somebody who #{what} is told each second until it has left, and hears nothing else" do
       subscribe_to @project
       happens.call users(:two)
 
-      subscription.send(:refresh)
+      3.times { subscription.send(:refresh_if_changed) }
 
-      assert_equal 1, transmissions.size
+      assert_equal 3, transmissions.size
       assert_no_streams
     end
   end
