@@ -7,9 +7,9 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
 
   # A clock, a date in digits, a day of a month, and the word that a page has only while postie does not know the zone.
   A_TIME = /\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2} Dec\b|\bDec(ember)? \d{1,2}\b|\bUTC\b/
-  # JSON, a file, what leads a signed-in person to another page, and menus with the values of an event.
+  # JSON, a file, a line of text, what leads a signed-in person to another page, and menus with the values of an event.
   NO_PAGES = %w[
-    root change_deletion event_body source_refused_request_body events
+    root ready change_deletion event_body source_refused_request_body events
     auth_oidc_callback auth_oidc_initiate auth_failure new_session
     connection_draft_branch connection_draft_fields connection_draft_mention connection_draft_pill new_connection_draft_case
   ]

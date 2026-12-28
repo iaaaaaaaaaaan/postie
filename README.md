@@ -145,6 +145,8 @@ docker run --rm --interactive --volume postie_restored:/rails/storage postie \
 
 Then start postie as in step 4 of [Install](#install), with `postie_restored` in place of `postie_storage`.
 
+`<BASE_URL>/ready` answers 200 while postie stores webhooks and sends messages, and 503 with the reason when it does not. Let a monitor on another server ask it, because a postie that is down cannot tell anybody.
+
 postie deletes events after 30 days, refused webhooks after 7 days, and its change log after a year. Set `EVENT_RETENTION_DAYS` to keep events for a longer or shorter time.
 
 To upgrade, make a backup and build the new version. Then start postie again as in step 4 of [Install](#install). postie updates its database when it starts.
