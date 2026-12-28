@@ -11,18 +11,18 @@ class UiPartsTest < ApplicationSystemTestCase
     summary = find("summary", text: "Send a sample")
 
     summary.click
-    find_button("An Amazon SNS message").send_keys :escape
-    assert_no_button "An Amazon SNS message"
+    find_button("A CloudWatch alarm").send_keys :escape
+    assert_no_button "A CloudWatch alarm"
     assert summary.evaluate_script("this === document.activeElement")
 
     summary.click
-    assert_button "An Amazon SNS message"
+    assert_button "A CloudWatch alarm"
     find("h1").click
-    assert_no_button "An Amazon SNS message"
+    assert_no_button "A CloudWatch alarm"
 
     summary.click
     all("details[open] .menu-item").last.send_keys :tab
-    assert_no_button "An Amazon SNS message"
+    assert_no_button "A CloudWatch alarm"
   end
 
   # Safari gives no focus to a button that is pressed, as Chrome gives none to the edge of the list.
@@ -33,9 +33,9 @@ class UiPartsTest < ApplicationSystemTestCase
 
     page.driver.browser.action.move_to_location(*list.evaluate_script("(({ x, y }) => [ x + 3, y + 3 ])(this.getBoundingClientRect())").map(&:round)).click.perform
 
-    assert_button "An Amazon SNS message"
-    find_button("An Amazon SNS message").send_keys :escape
-    assert_no_button "An Amazon SNS message"
+    assert_button "A CloudWatch alarm"
+    find_button("A CloudWatch alarm").send_keys :escape
+    assert_no_button "A CloudWatch alarm"
   end
 
   test "a dialog shows the focus to a person with a keyboard and not after a click, and gives it back on Escape" do

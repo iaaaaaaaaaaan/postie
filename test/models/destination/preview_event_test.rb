@@ -26,6 +26,20 @@ class Destination::PreviewEventTest < ActiveSupport::TestCase
     assert_equal @event.body, request[:request_body]
   end
 
+  test "an endpoint gets a message of Amazon SNS as it came, so that it can check the signature too" do
+    @event.update!(
+      headers: { "x-amz-sns-message-type" => "Notification" },
+      body: { Type: "Notification", Message: '{"AlarmName":"checkout-5xx"}', Signature: "EXAMPLE" }.to_json
+    )
+    destination = Destination::Http.create!(name: "billing", url: URL)
+
+    forwarded = destination.preview_event(@event, Transform.starter("http"))[:request]
+    made = destination.preview_event(@event, posting('{"alarm":', { path: "body.Message.AlarmName" }, "}"))[:request]
+
+    assert_equal @event.body, forwarded[:request_body]
+    assert_equal '{"alarm":"checkout-5xx"}', made[:request_body]
+  end
+
   test "a preview says why postie would send no request" do
     assert_equal "Slack needs text, and the text is empty.",
       destinations(:deploys).preview_event(@event, sending({ path: "body.missing" }))[:error]

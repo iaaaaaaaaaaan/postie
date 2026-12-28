@@ -32,9 +32,10 @@ class Draft < ApplicationRecord
     @flow ||= Flow.new(transform || first_transform(sender), kind)
   end
 
-  # What sends to the source, by its newest event. The first message fits it.
+  # What sends to the source, by its newest event, or else as a person said. The first message fits it.
   def sender
-    @sender ||= sender_of(Event.where(source:).no_larger_than(Examples::LARGEST).newest_first.first).key
+    newest = Event.where(source:).no_larger_than(Examples::LARGEST).newest_first.first
+    @sender ||= (newest&.sender || source&.sender || Source::Kind::GENERIC).key
   end
 
   # Takes over what stands on the page. The page says what it was made from, since that can be something else by now.
@@ -115,12 +116,6 @@ class Draft < ApplicationRecord
   end
 
   private
-    def sender_of(event)
-      return Source::Kind::GENERIC unless event
-
-      Source::Kind.of(Webhook.new(headers: event.headers, body: event.body))
-    end
-
     def first_transform(sender)
       Transform.starter(kind, sender)
     end

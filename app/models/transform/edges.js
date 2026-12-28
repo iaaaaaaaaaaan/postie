@@ -26,7 +26,20 @@
       kinds: [ "ping", "push", "pull_request · opened", "pull_request · merged", "pull_request · closed", "pull_request · reopened", "issues · opened", "issues · closed", "issues · reopened", "issue_comment · created", "pull_request_review · submitted", "release · published", "workflow_run · failed" ],
       format: "{what} · {repo}", values: { what: told, repo: pill("body.repository.full_name", { fn: "fallback", value: "the whole organization" }) }
     },
-    sns: sentence,
+    // An alarm has the fields that Source::CloudwatchAlarm asks for. The same topic can have other messages.
+    sns: {
+      only: { label: "CloudWatch alarm", value: pill("event.kind"), op: "starts with", right: "CloudWatch" },
+      otherwise: sentence,
+      format: "{state}: {name} in {region}\n{reason}\nSince {since} · {source}",
+      values: {
+        state: pill("body.Message.NewStateValue"),
+        name: pill("body.Message.AlarmName", { fn: "link", url: pill("event.link") }),
+        region: pill("body.Message.Region"),
+        reason: pill("body.Message.NewStateReason"),
+        since: pill("body.Message.StateChangeTime", { fn: "localTime" }),
+        source: pill("source.name")
+      }
+    },
     generic: sentence
   }
 
@@ -280,17 +293,27 @@
     d.call = (token) => d.tokens.includes(token) || Boolean(d.ids?.test(token))
   }
 
-  // The first flow of a new connection: one Send with the starter of the destination, or the source's message for the
-  // kinds of event that people read.
-  function starter(destination, source) {
-    const { kinds, format, values } = destinations[destination].starter || source
+  function partsOf(format, values) {
     const parts = []
     for (const piece of format.split(/(\{\w+\})/)) {
       const name = /^\{(\w+)\}$/.exec(piece)
       if (name && values[name[1]]) parts.push({ t: "value", value: JSON.parse(JSON.stringify(values[name[1]])) })
       else if (piece) parts.push({ t: "text", text: piece })
     }
-    const send = { id: kinds ? "s2" : "s1", type: "send", fields: { [destinations[destination].field]: parts } }
+    return parts
+  }
+
+  // The first flow of a new connection: one Send with the starter of the destination, or the source's message for the
+  // kinds of event that people read, or a Route when the source has another message for other events.
+  function starter(destination, source) {
+    const first = destinations[destination].starter || source, { kinds, only, otherwise } = first
+    const sendOf = (id, { format, values }) => ({ id, type: "send", fields: { [destinations[destination].field]: partsOf(format, values) } })
+    if (only) {
+      const { label, ...rule } = only
+      const alone = { id: "c2", label, match: "all", rules: [ rule ], steps: [ sendOf("s3", first) ] }
+      return { steps: [ { id: "s1", type: "route", cases: [ alone ], otherwise: [ sendOf("s4", otherwise) ] } ] }
+    }
+    const send = sendOf(kinds ? "s2" : "s1", first)
     return { steps: [ ...(kinds ? [ { id: "s1", type: "filter", match: "all", rules: [ { value: pill("event.kind"), op: "is one of", right: [ ...kinds ] } ] } ] : []), send ] }
   }
 

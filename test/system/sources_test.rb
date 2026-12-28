@@ -39,7 +39,7 @@ class SourcesTest < ApplicationSystemTestCase
       find("summary", text: "Send a sample").click
       assert_selector "details[open]"
       assert_design "source #{label}, sample menu open", within: "details[open]"
-      click_on "An Amazon SNS message"
+      click_on "A CloudWatch alarm"
       assert_text "Sent a sample."
 
       in_header_menu(width)
