@@ -85,9 +85,10 @@ class AlertChannelsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an endpoint cannot be chosen, since a program reads what goes there" do
-    patch alert_channel_path(destination_id: Destination::Http.sole)
+    patch alert_channel_path(destination_id: Destination::Http.create!(name: "billing", url: "#{@slack.url}/billing"))
 
     assert_nil projects(:main).reload.alert_channel
+    assert_empty @slack.messages
   end
 
   private
