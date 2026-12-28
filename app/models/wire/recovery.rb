@@ -6,11 +6,12 @@ class Wire::Recovery < Data.define(:cause, :arrived, :back)
   NEWS_FOR = 10.minutes
   SHOWN = 3
 
-  def self.all(problems, healths = [])
+  def self.all(project, problems, healths = [])
     failing = [ *problems.map(&:target), *healths.select { it.state.in?(%i[ failing down retrying throttled ]) }.map { it.connection.destination } ]
     lately = (NEWS_FOR.ago..)
     arrival = Delivery.delivered.where("deliveries.cause_id = causes.id").where(delivered_at: lately)
-    causes = Cause.settled.where(settled_at: lately).and(Cause.where(answered_at: lately).or(Cause.where(arrival.arel.exists)))
+    news = Cause.where(answered_at: lately).or(Cause.where(arrival.arel.exists))
+    causes = project.causes.settled.where(settled_at: lately).and(news)
       .order(settled_at: :desc).includes(:destination, connection: %i[ source destination ]).limit(20).select { it.place&.staying? }
     causes = causes.reject { it.target.in?(failing) }.uniq(&:target)
     counts = Delivery.where(cause: causes).group(:cause_id, :status).count

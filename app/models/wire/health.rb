@@ -1,5 +1,6 @@
 # How one connection does: whether its deliveries get through, and its last hour in bars of five minutes.
 class Wire::Health
+  UNSENT = Delivery.statuses.keys - %w[ delivered ]
   BARS = 12
   BAR = 5.minutes
 
@@ -11,24 +12,25 @@ class Wire::Health
 
   # The connections that wait for a person, or for another try. Every page counts them, so this leaves out what only the wire
   # shows: the last hour, how much each holds, and what is paused.
-  def self.needy(troubles)
+  def self.needy(project, troubles)
     troubles = troubles.index_by { it.connection.id }
 
-    Connection.where(id: troubles.keys).or(Connection.where(destination: Destination.down)).with_ends
+    connections = project.connections
+    connections.where(id: troubles.keys).or(connections.where(destination: Destination.down)).with_ends
       .map { new(it, [], troubles[it.id], 0) }.select { it.needy? && !it.connection.paused? }
   end
 
-  def self.all(troubles)
+  def self.all(project, troubles)
     now = Time.current
-    hour = Delivery.where(created_at: (now - BARS * BAR)..)
+    hour = project.deliveries.where(created_at: (now - BARS * BAR)..)
     age = "unixepoch(:now, 'subsec') - unixepoch(deliveries.created_at, 'subsec')"
     bar = Arel.sql(Delivery.sanitize_sql([ "#{BARS - 1} - CAST((#{age}) / #{BAR.to_i} AS INTEGER)", now: ]))
     delivered = hour.delivered.group(:connection_id, bar).count
-    unsent = hour.where.not(status: :delivered).group(:connection_id, bar).count
-    backlogs = Delivery.pending.group(:connection_id).count
+    unsent = hour.where(status: UNSENT).group(:connection_id, bar).count
+    backlogs = project.deliveries.pending.group(:connection_id).count
     troubles = troubles.index_by { it.connection.id }
 
-    healths = Connection.with_ends.map do |connection|
+    healths = project.connections.with_ends.map do |connection|
       bars = BARS.times.map do |index|
         place = [ connection.id, index ]
         Bar.new(delivered: delivered.fetch(place, 0), unsent: unsent.fetch(place, 0))

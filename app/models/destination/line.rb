@@ -222,7 +222,7 @@ module Destination::Line
     def change
       before = nil
       result = with_lock { before = said; yield }
-      OpenPages.refresh(:wire) if said != before
+      OpenPages.refresh { project } if said != before
       result
     end
 

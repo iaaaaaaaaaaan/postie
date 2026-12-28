@@ -83,7 +83,7 @@ class CauseTest < ActiveSupport::TestCase
     assert_empty @destination.causes.unsettled
     @connection.update!(destination: @destination)
     assert_equal [ "outage", down_since ], @destination.causes.unsettled.sole.values_at(:reason, :since), "a move back"
-    assert_equal 4, Wire::Problem.all.sole.waiting
+    assert_equal 4, Wire::Problem.all(projects(:main)).sole.waiting
   end
 
   test "what failed because postie gave up stays until a person decides, also when the destination answers again" do

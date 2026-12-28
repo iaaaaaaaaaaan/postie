@@ -26,7 +26,7 @@ module CausesHelper
 
   # For what the deliveries of a connection failed, each with the way to its row and its events on the wire.
   def failures_in_words(connection)
-    @failed_for ||= Delivery.failed.distinct.pluck(:connection_id, :cause_id).to_set
+    @failed_for ||= Current.project.deliveries.failed.distinct.pluck(:connection_id, :cause_id).to_set
 
     problems.select { @failed_for.include?([ connection.id, it.cause.id ]) }.map do |problem|
       row = wire_path(cause_id: problem.cause, anchor: dom_id(problem.cause))

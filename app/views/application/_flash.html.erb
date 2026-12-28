@@ -1,4 +1,4 @@
-<% deletion = Change.find(flash[:undo]) if flash[:undo] %>
+<% deletion = Current.project&.change_log&.find_by(id: flash[:undo]) if flash[:undo] %>
 <% { notice: :success, info: :info, alert: :danger }.each do |type, tone| %>
   <% next if flash[type].blank? || (type == :notice && about_named?(:says)) %>
   <% if deletion && type == :notice

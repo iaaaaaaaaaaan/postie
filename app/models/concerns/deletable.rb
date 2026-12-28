@@ -6,7 +6,7 @@ module Deletable
   TIME_TO_TAKE_BACK = 30.seconds
 
   included do
-    after_commit -> { OpenPages.refresh(:wire) }
+    after_commit -> { OpenPages.refresh { project } }
   end
 
   class_methods do

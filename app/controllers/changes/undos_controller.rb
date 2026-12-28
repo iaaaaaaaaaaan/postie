@@ -1,6 +1,6 @@
 class Changes::UndosController < ApplicationController
   def create
-    change = Change.find(params[:change_id])
+    change = Current.project.changes_to_show.find(params[:change_id])
 
     if !change.undo
       redirect_back_or_to changes_path, status: :see_other, alert: change.errors.full_messages.to_sentence

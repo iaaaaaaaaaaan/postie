@@ -5,7 +5,7 @@
 <%= render "ui/page_header", title: event_title(@event), detail: @event.summary.detail, facts: event_facts(@event),
       back: ui_back("Back to the wire", id: "back-to-wire", href: back_to_wire_path,
         data: { turbo_permanent: true, controller: "back", action: "turbo:click->back#follow" }) %>
-<%= live_page @event.settled? ? @event : :wire, id: dom_id(@event, :live), class: "stack event" do %>
+<%= live_page @event.settled? ? @event : Current.project, id: dom_id(@event, :live), class: "stack event" do %>
   <%= render "events/deliveries", event: @event %>
   <%= render "events/payload", event: @event %>
   <%= render "events/headers", event: @event %>

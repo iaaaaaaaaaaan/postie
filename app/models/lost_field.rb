@@ -11,8 +11,9 @@ class LostField < ApplicationRecord
   FOUND = "(SELECT value FROM json_each(fields_found) WHERE key = ?)"
 
   belongs_to :connection
+  delegate :project, to: :connection, allow_nil: true
 
-  after_commit -> { OpenPages.refresh(:wire) }
+  after_commit -> { OpenPages.refresh { project } }
 
   scope :open, -> { where(closed_at: nil) }
 

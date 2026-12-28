@@ -1,7 +1,7 @@
 # "Got it": a person knows that these fields are gone.
 class LostFieldsController < ApplicationController
   def destroy
-    LostField.where(id: params.expect(ids: [])).find_each(&:close)
+    Current.project.lost_fields.where(id: params.expect(ids: [])).find_each(&:close)
 
     respond_to do |format|
       format.turbo_stream { render turbo_stream: turbo_stream.remove("lost-fields") }

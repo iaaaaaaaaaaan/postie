@@ -86,7 +86,13 @@ class ChangesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a line of an older postie says who did it, and to what" do
-    Change.create!(subject: @source, subject_name: "github", action: "updated", actor_name: "mina@example.com")
+    Change.create!(
+      project: @source.project,
+      subject: @source,
+      subject_name: "github",
+      action: "updated",
+      actor_name: "mina@example.com"
+    )
     get changes_path
 
     assert_equal [ "mina@example.com changed the setup of github" ], lines

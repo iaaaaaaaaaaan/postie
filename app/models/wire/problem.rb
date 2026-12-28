@@ -7,11 +7,11 @@ class Wire::Problem
   # Oldest first, which no new failure changes: a row that moves takes its button from under the pointer. The failures can leave
   # while a page is made of them, such as after a press on Send, so the first and the last one are read here too, by their IDs,
   # whatever became of them. Without the last one, somebody deleted them all.
-  def self.all
-    causes = Cause.unsettled.includes(:destination, connection: %i[ source destination ]).select(&:place)
+  def self.all(project)
+    causes = project.causes.unsettled.includes(:destination, connection: %i[ source destination ]).select(&:place)
     counts = Delivery.failed.or(Delivery.waiting).where(cause: causes).group(:cause_id, :status, :connection_id)
       .pluck(:cause_id, :status, :connection_id, Arel.sql("count(*)"), Arel.sql("min(deliveries.id)"), Arel.sql("max(deliveries.id)"))
-    staying = Connection.staying.ids
+    staying = project.connections.staying.ids
     counts = counts.select { |_, _, connection_id| staying.include?(connection_id) }
     ends = Delivery.includes(:destination).where(id: counts.select { it.second == "failed" }.flat_map { it.last(2) }).index_by(&:id)
 

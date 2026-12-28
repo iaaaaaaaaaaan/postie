@@ -1,7 +1,9 @@
 # A source with requests that postie refused.
 class Wire::Refusal < Data.define(:newest, :count, :passing)
   class << self
-    def all = among(RefusedRequest.all)
+    def all(project)
+      among(RefusedRequest.where(source: project.sources))
+    end
 
     # Nil without one.
     def of(source) = among(source.refused_requests).first

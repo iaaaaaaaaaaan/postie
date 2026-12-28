@@ -3,8 +3,8 @@
 class Wire::Resumed < Data.define(:health, :at)
   delegate :connection, to: :health
 
-  def self.all(healths)
-    news = Change.where(subject_type: "Connection", created_at: Wire::Recovery::NEWS_FOR.ago..)
+  def self.all(project, healths)
+    news = project.change_log.where(subject_type: "Connection", created_at: Wire::Recovery::NEWS_FOR.ago..)
     resumed = news.select(&:resumed?).to_h { |change| [ change.subject_id, change.created_at ] }
 
     healths.reject(&:needy?).filter_map { new(it, resumed[it.connection.id]) if resumed.key?(it.connection.id) }

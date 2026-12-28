@@ -4,6 +4,8 @@ class Project < ApplicationRecord
   has_many :sources
   has_many :destinations
   has_many :connections
+  has_many :lost_fields, through: :connections
+  has_many :causes
   has_many :drafts
   has_many :change_log, class_name: "Change"
 
@@ -18,5 +20,14 @@ class Project < ApplicationRecord
 
   def deliveries
     Delivery.where(connection: connections)
+  end
+
+  # The changes of people are of no project, and show while there is only one.
+  def changes_to_show
+    if Project.one?
+      Change.where(project: self).or(Change.where(project: nil, subject_type: "User"))
+    else
+      change_log
+    end
   end
 end

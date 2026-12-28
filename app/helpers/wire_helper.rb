@@ -12,7 +12,7 @@ module WireHelper
   end
 
   def first_run
-    @first_run ||= FirstRun.new
+    @first_run ||= FirstRun.new(Current.project)
   end
 
   # What postie waits for in the second step of a first run. Its room is kept in each step after it, so that a name that
@@ -44,7 +44,15 @@ module WireHelper
 
   # The cause that a person chose has a row.
   def wire_needs(wire, healths)
-    needs(healths:, recoveries: Wire::Recovery.all(problems, healths), resumed: Wire::Resumed.all(healths), refusals: Wire::Refusal.all, guided: (first_run.delivery if first_run.step.in?(%i[ message done ]))).tap do |needs|
+    project = Current.project
+
+    needs(
+      healths:,
+      recoveries: Wire::Recovery.all(project, problems, healths),
+      resumed: Wire::Resumed.all(project, healths),
+      refusals: Wire::Refusal.all(project),
+      guided: (first_run.delivery if first_run.step.in?(%i[ message done ]))
+    ).tap do |needs|
       needs.keep { need_id(it) == dom_id(wire.cause) } if wire.cause
     end
   end
@@ -120,14 +128,15 @@ module WireHelper
 
   # One that a person chooses from holds still, or a line could move from under the pointer.
   def wire_page(wire, &)
-    wire.choosing? ? tag.div(class: "wire", &) : live_page(:wire, class: "wire", &)
+    wire.choosing? ? tag.div(class: "wire", &) : live_page(Current.project, class: "wire", &)
   end
 
   def wire_rate
-    minute = Event.where(created_at: 1.minute.ago..).count
+    events = Current.project.events
+    minute = events.where(id: Event.where(created_at: 1.minute.ago..).select(:id)).count
 
     if minute.positive? then "#{pluralize(number_with_delimiter(minute), "event")} in the last minute"
-    elsif last = Event.maximum(:created_at) then "Last event #{ago(last)}"
+    elsif last = events.newest_first.pick(:created_at) then "Last event #{ago(last)}"
     end
   end
 

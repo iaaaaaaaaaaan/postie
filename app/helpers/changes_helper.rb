@@ -34,16 +34,16 @@ module ChangesHelper
   end
 
   def author_options(chosen)
-    options_for_select Change.distinct.order(:actor_name).pluck(:actor_name), chosen
+    options_for_select Current.project.changes_to_show.distinct.order(:actor_name).pluck(:actor_name), chosen
   end
 
   # All of a kind, or one thing of it. A thing that is gone stays in the list while the page shows it.
   def place_options(chosen)
     things = {
-      "Sources" => Source.staying.by_name,
-      "Destinations" => Destination.staying.by_name,
-      "Connections" => Connection.staying.by_name,
-      "Users" => User.by_name
+      "Sources" => Current.project.sources.staying.by_name,
+      "Destinations" => Current.project.destinations.staying.by_name,
+      "Connections" => Current.project.connections.staying.by_name,
+      "Users" => Current.project.users.by_name
     }
     places = things.transform_values { |of_kind| of_kind.map { |thing| [ thing.name, thing.change_place ] } }
     kinds = things.keys.map { |name| [ "All #{name.downcase}", name.singularize.downcase ] }
@@ -85,7 +85,8 @@ module ChangesHelper
       return {} if chosen.nil? || chosen.exclude?(":") || places.values.flatten(1).any? { |_, place| place == chosen }
 
       type, id = chosen.split(":")
-      { "Deleted" => [ [ Change.last_name_of(type.classify, id) || "Deleted #{type}", chosen ] ] }
+      name = Current.project.changes_to_show.last_name_of(type.classify, id)
+      { "Deleted" => [ [ name || "Deleted #{type}", chosen ] ] }
     end
 
     def label_of(change, column)

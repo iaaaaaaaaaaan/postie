@@ -12,9 +12,10 @@ Rails.application.reload_routes_unless_loaded
 OmniAuth.config.test_mode = true
 ActionDispatch::IntegrationTest.register_encoder :scim, param_encoder: :to_json.to_proc, response_parser: JSON.method(:parse)
 
-# What a test makes is in the project of the fixtures, unless the test says another.
+# What a test makes is in the project of the fixtures, unless the test says another. A request has a project, and gets no
+# help from here when postie forgets it.
 [ Source, Destination ].each do |kind|
-  kind.before_validation -> { self.project ||= Project.find_by(name: "Main") }, on: :create
+  kind.before_validation -> { self.project ||= Project.find_by(name: "Main") }, on: :create, unless: -> { Current.project }
 end
 
 # So are the paths that it names.

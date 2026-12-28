@@ -2,9 +2,11 @@
 # when its row is drawn, because its event can go while a page is made.
 class Wire::Trouble < Data.define(:connection, :failed, :retrying, :delivery)
   class << self
-    def all
-      failed = Delivery.failed.group(:connection_id).count
-      retrying = Delivery.retrying.group(:connection_id).pluck(:connection_id, Arel.sql("count(*)"), Arel.sql("max(deliveries.id)")).to_h { |id, *facts| [ id, facts ] }
+    def all(project)
+      failed = project.deliveries.failed.group(:connection_id).count
+      facts = project.deliveries.retrying.group(:connection_id)
+        .pluck(:connection_id, Arel.sql("count(*)"), Arel.sql("max(deliveries.id)"))
+      retrying = facts.to_h { |id, count, last| [ id, [ count, last ] ] }
       newest = Delivery.where(id: retrying.values.map(&:last)).index_by(&:id)
 
       Connection.where(id: failed.keys | retrying.keys).with_ends.map { |connection|

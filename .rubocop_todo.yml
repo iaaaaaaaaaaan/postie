@@ -17,7 +17,6 @@ Layout/LineLength:
     - 'app/controllers/connections_controller.rb'
     - 'app/controllers/deliveries/dismissals_controller.rb'
     - 'app/controllers/destinations/signing_secrets_controller.rb'
-    - 'app/controllers/events_controller.rb'
     - 'app/controllers/passwords_controller.rb'
     - 'app/controllers/resends_controller.rb'
     - 'app/controllers/scim/base_controller.rb'
@@ -28,7 +27,6 @@ Layout/LineLength:
     - 'app/controllers/sources/signing_secrets_controller.rb'
     - 'app/controllers/sources_controller.rb'
     - 'app/controllers/users_controller.rb'
-    - 'app/controllers/wire_controller.rb'
     - 'app/form_builders/ui_form_builder.rb'
     - 'app/helpers/causes_helper.rb'
     - 'app/helpers/connections_helper.rb'
@@ -226,7 +224,6 @@ Layout/LineLength:
 # SupportedStyles: allow_single_line, allow_always, disallow, require_single_line, require_always
 Style/EndlessMethod:
   Exclude:
-    - 'app/controllers/connections_controller.rb'
     - 'app/models/connection.rb'
     - 'app/models/deadline.rb'
     - 'app/models/first_run.rb'
