@@ -12,8 +12,8 @@ require "test_helpers/production_postie"
 # _test.rb, and neither bin/rails test nor CI runs them. Name the file, since bin/rails test test/load finds none. To see what
 # a change does to them, run one without and with it, in turns and more than once.
 class LoadTestCase < ActiveSupport::TestCase
-  # What postie took but did not finish, as when it was killed, goes out 5 to 10 minutes later, see Delivery.recover.
-  RECOVERED = 11.minutes
+  # What postie took but did not finish, as when it was killed, goes out 2 to 3 minutes later, see Delivery::Claim.
+  RECOVERED = 5.minutes
 
   Sent = Data.define(:number, :at, :answered_at, :status) do
     def wait = answered_at - at

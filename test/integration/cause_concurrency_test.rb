@@ -29,7 +29,7 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
   test "while a check waits for its answer, nothing sends its event a second time, and nobody waits for it" do
     Cause.sole.check(by: users(:one))
     @held = true
-    check = Thread.new { Cause::Check.sole.run }
+    check = Thread.new { DeliveryJob.perform_now(@connection.destination_id) }
     @endpoint.requests.pop(timeout: 5)
 
     first = Delivery.order(:id).first
@@ -44,22 +44,21 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
 
   test "of two jobs that find a check at the same moment, one sends its message, and the other nothing" do
     Cause.sole.check(by: users(:one))
-    first, second = 2.times.map { Cause::Check.sole }
     @held = true
-    sending = Thread.new { first.run }
+    first, second = Array.new(2) { Thread.new { DeliveryJob.perform_now(@connection.destination_id) } }
     @endpoint.requests.pop(timeout: 5)
 
-    assert Thread.new { second.run }.join(5), "the second job waits for no answer"
+    assert wait_for_one_of(first, second), "the second job waits for no answer"
     assert_empty @endpoint.requests
     @gate << "ok"
-    assert sending.join(5)
-    assert first.reload.arrived?
+    assert [ first, second ].all? { it.join(5) }
+    assert Cause::Check.sole.arrived?
   end
 
   test "postie that stops in the middle of a check sends nothing more by itself" do
     Cause.sole.check(by: users(:one))
     @held = true
-    check = Thread.new { Cause::Check.sole.run }
+    check = Thread.new { DeliveryJob.perform_now(@connection.destination_id) }
     @endpoint.requests.pop(timeout: 5)
     check.kill.join
     clear_enqueued_jobs
@@ -157,6 +156,11 @@ class CauseConcurrencyTest < ActiveSupport::TestCase
   end
 
   private
+    def wait_for_one_of(*threads)
+      Timeout.timeout(5) { sleep 0.01 until threads.any? { !it.alive? } }
+      true
+    end
+
     # Three events that the endpoint of one a second answers with "try again", and it is down. Then it answers.
     def go_down
       freeze_time

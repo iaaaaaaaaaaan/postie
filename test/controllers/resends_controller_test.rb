@@ -168,7 +168,7 @@ class ResendsControllerTest < ActionDispatch::IntegrationTest
     get new_resend_path(event_ids: [ failed.id ])
     fields = css_select("input[type=checkbox]").group_by { it["name"] }.transform_values { |boxes| boxes.map { it["value"] } }
 
-    assert_enqueued_jobs 2, only: LineJob do
+    assert_enqueued_jobs 2, only: DeliveryJob do
       post resends_path, params: fields
     end
     assert_redirected_to root_path

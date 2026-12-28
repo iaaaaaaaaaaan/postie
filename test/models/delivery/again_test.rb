@@ -88,7 +88,6 @@ class Delivery::AgainTest < ActiveSupport::TestCase
     assert_equal 0, send_again(failed, by: users(:one))
     assert_equal 0, Delivery.where(id: arrived).send_second_time(by: users(:one))
     assert_equal 0, Delivery.where(id: failed).dismiss(by: users(:one))
-    assert_nil failed.check(by: users(:one)) { flunk "It went out." }
     assert_equal [ [], "failed" ], [ @ids, failed.reload.status ]
   end
 

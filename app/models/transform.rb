@@ -14,7 +14,7 @@ module Transform
   MAX_SIZE = 64.kilobytes
   LIMITS = { timeout_msec: 1_000, memory_limit: 32.megabytes }
   LARGE_EVENT = 1.megabyte # an event takes several times its size, so a larger one can reach the memory limit
-  # A larger event gets a process of its own with more of both, one at a time, see LargeDeliveryJob.
+  # A larger event gets a process of its own with more of both, one at a time, see Delivery::Claim.
   LARGE_EVENT_LIMITS = { timeout_msec: 10_000, memory_limit: 512.megabytes }
   # Of the body as postie keeps it, which can be longer than the webhook: a text or a form becomes JSON, where a quote, a
   # newline or a %22 takes up to twice its bytes. Only a text of other control characters takes more.

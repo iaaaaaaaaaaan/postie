@@ -236,11 +236,11 @@ module WireHelper
     end
   end
 
-  # Nothing holds it, and it has the turn if there is a line.
+  # Nothing holds it, and it is one of the next that its destination has a place for.
   def on_its_way?(delivery)
     return false unless delivery.pending? && delivery.wait.in?([ nil, :turn ])
 
-    !delivery.target.line? || (delivery.target.turn_now? && first_in_line?(delivery))
+    delivery.claimed? || (delivery.target.turn_now? && goes_next?(delivery))
   end
 
   def next_try(delivery)
@@ -322,9 +322,11 @@ module WireHelper
       limits
     end
 
-    # The next turn takes the oldest that is due. Read once for the page, since a line can be long.
-    def first_in_line?(delivery)
-      @first_in_line ||= Delivery.waiting.due.joins(:connection).group("connections.destination_id").minimum(:id)
-      @first_in_line[delivery.target.id] == delivery.id
+    # Read once for the page, since many can wait.
+    def goes_next?(delivery)
+      @next_in_order ||= Delivery.next_in_order
+      place = @next_in_order[delivery.id]
+
+      place.present? && place <= delivery.target.places
     end
 end

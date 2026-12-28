@@ -94,9 +94,10 @@ class Event < ApplicationRecord
 
     # Returns how many connections took it.
     def deliver_to(connections)
-      job = DeliveryJob.for(body.bytesize)
-
-      connections.each { |connection| job.perform_later(deliveries.create!(connection:).id) }.size
+      connections.order(:id).each { |connection|
+        deliveries.create!(connection:)
+        DeliveryJob.perform_later(connection.destination_id)
+      }.size
     end
 
     def takers

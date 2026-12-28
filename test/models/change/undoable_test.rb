@@ -39,7 +39,7 @@ class Change::UndoableTest < ActiveSupport::TestCase
     assert pause.undo
     assert_not_predicate @connection.reload, :paused?
     assert_operator held.reload.give_up_at, :>, 2.days.from_now
-    assert_enqueued_with job: LineJob, args: [ @destination.id, @destination.reload.next_turn_at.floor(6) ]
+    assert_enqueued_with job: DeliveryJob, args: [ @destination.id ]
 
     resumption = Change.last
     assert_equal 0, resumption.sent_by_undo

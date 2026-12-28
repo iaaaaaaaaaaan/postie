@@ -19,7 +19,7 @@ class DeadlineTest < ActiveJob::TestCase
     test "a delivery to an endpoint that sends #{answer} ends in time, and goes out again later" do
       delivery = delivery_to { |client| client.readpartial(10_000) && client.write(start) && RawServer.drip(client, piece) }
 
-      in_time { DeliveryJob.perform_now(delivery.id) }
+      in_time { DeliveryJob.perform_now(delivery.target.id) }
 
       assert_tried_again delivery, "The endpoint did not answer in time."
     end
@@ -28,7 +28,7 @@ class DeadlineTest < ActiveJob::TestCase
   test "a delivery to an endpoint that takes the request a little at a time ends in time" do
     delivery = delivery_to(text: "a" * 3.megabytes) { |client| loop { client.readpartial(10_000) && sleep(0.05) } }
 
-    in_time { DeliveryJob.perform_now(delivery.id) }
+    in_time { DeliveryJob.perform_now(delivery.target.id) }
 
     assert_tried_again delivery, "The endpoint did not answer in time."
   end
@@ -36,7 +36,7 @@ class DeadlineTest < ActiveJob::TestCase
   test "a delivery to an endpoint that never agrees on a secure connection ends in time" do
     delivery = delivery_to(scheme: "https") { sleep }
 
-    in_time { DeliveryJob.perform_now(delivery.id) }
+    in_time { DeliveryJob.perform_now(delivery.target.id) }
 
     assert_tried_again delivery, "The endpoint did not answer in time."
   end

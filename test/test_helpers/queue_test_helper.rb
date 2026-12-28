@@ -1,24 +1,19 @@
-# For tests with a frozen clock.
 module QueueTestHelper
-  extend ActiveSupport::Concern
-
-  included do
-    setup do
-      test = self
-      @waits = []
-      waits = @waits
-      Destination.define_method(:sleep) { |seconds| test.travel (waits << seconds).last, with_usec: true }
-    end
-    teardown { Destination.remove_method(:sleep) }
-  end
-
   private
+    # Each job at its time, in a test whose clock goes on.
+    def run_jobs_as_time_goes_by
+      while enqueued_jobs.any?
+        perform_enqueued_jobs(at: Time.current)
+        sleep 0.05
+      end
+    end
+
     # The jobs that are due now, and the due ones that they leave.
     def run_due_jobs
       nil until perform_enqueued_jobs(at: Time.current).zero?
     end
 
-    # As time goes by, each job at its time, which the adapter for tests keeps as a float.
+    # Each job at its time, which the adapter for tests keeps as a float, in a test with a frozen clock.
     def run_jobs_for(duration)
       over = Time.current + duration
 

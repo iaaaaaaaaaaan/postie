@@ -2,6 +2,7 @@ require "application_system_test_case"
 require "test_helpers/delivery_test_helper"
 require "test_helpers/design_audit"
 require "test_helpers/live_page_test_helper"
+require "test_helpers/queue_test_helper"
 require "test_helpers/slack_test_helper"
 
 class FailuresTest < ApplicationSystemTestCase
@@ -9,6 +10,7 @@ class FailuresTest < ApplicationSystemTestCase
   include DeliveryTestHelper # last, for its connect
   include DesignAudit
   include LivePageTestHelper
+  include QueueTestHelper
 
   LONG_NAME = "Überwachung der Zahlungsabwicklung für sämtliche Geschäftskunden #{"señal" * 12}"
 
@@ -86,11 +88,11 @@ class FailuresTest < ApplicationSystemTestCase
     assert_selector ".list-item", text: "postie is sending one message to #builds."
     assert_button "Sending one…", disabled: true
 
-    perform_enqueued_jobs only: LineJob # the next turn of the line of #builds sends the check
+    DeliveryJob.perform_now(connection.destination_id)
     assert_selector ".list-item", text: "Sending 2 to #builds again", wait: CATCH_UP
     assert_equal 1, slack.messages.size
 
-    nil until perform_enqueued_jobs.zero? # a job for each turn of the line
+    run_jobs_as_time_goes_by
     assert_selector ".list-item", text: "#builds delivers again", wait: CATCH_UP
     assert_no_selector ".shell-alarm"
     assert_text "Updated #builds."
@@ -110,12 +112,12 @@ class FailuresTest < ApplicationSystemTestCase
 
     click_on "Send all 3 again"
     assert_selector ".list-item", text: "postie is sending one message to #deploys."
-    perform_enqueued_jobs only: LineJob
+    take_next_turn deploys.destination
     assert_selector ".list-item", text: "Sending 2 to #deploys again", wait: CATCH_UP
-    perform_enqueued_jobs only: LineJob
+    take_next_turn deploys.destination
     assert_button "Send it again", wait: CATCH_UP
     tremble_on find_button("Send it again")
-    perform_enqueued_jobs only: LineJob
+    take_next_turn deploys.destination
 
     assert_button "Send all 2 again", wait: CATCH_UP
   end
@@ -244,6 +246,12 @@ class FailuresTest < ApplicationSystemTestCase
   end
 
   private
+    # As a job does, which waits for the pause after the last message.
+    def take_next_turn(destination)
+      sleep 0.05 until destination.reload.turn_now?
+      DeliveryJob.perform_now(destination.id)
+    end
+
     # Without it, the guide of a first run speaks for the newest failure, and no row does.
     def first_message_sent(connection)
       receive_event(@github, { connection => :delivered }, at: 1.day.ago)

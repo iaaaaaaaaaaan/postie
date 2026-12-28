@@ -106,11 +106,17 @@ module ConnectionsHelper
     # Nil when its state says it.
     def turn_in_words(delivery)
       return if delivery_status(delivery) == :on_its_way
-      return "It is on its way." unless delivery.target.line?
 
       ahead = delivery.ahead
 
-      ahead.zero? ? "It goes out next." : "#{pluralize(number_with_delimiter(ahead), "older delivery")} #{ahead == 1 ? "goes" : "go"} out before this one, #{pace(delivery.target)}."
+      if on_its_way?(delivery) && !delivery.target.line?
+        "It is on its way."
+      elsif ahead.zero?
+        "It goes out next."
+      else
+        older = "#{pluralize(number_with_delimiter(ahead), "older delivery")} #{ahead == 1 ? "goes" : "go"} out before this one"
+        "#{[ older, (pace(delivery.target) if delivery.target.line?) ].compact.join(", ")}."
+      end
     end
 
     def hold_in_words(hold, connection, backlog, counted:, answered:)

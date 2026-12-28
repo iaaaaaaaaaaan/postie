@@ -45,7 +45,6 @@ Layout/LineLength:
     - 'app/helpers/users_helper.rb'
     - 'app/helpers/versions_helper.rb'
     - 'app/helpers/wire_helper.rb'
-    - 'app/jobs/large_delivery_job.rb'
     - 'app/jobs/mail_delivery_job.rb'
     - 'app/mailers/owner_mailer.rb'
     - 'app/models/application_record.rb'
@@ -62,7 +61,6 @@ Layout/LineLength:
     - 'app/models/destination/discord.rb'
     - 'app/models/destination/http.rb'
     - 'app/models/destination/incoming_webhook.rb'
-    - 'app/models/destination/line.rb'
     - 'app/models/destination/over_http.rb'
     - 'app/models/destination/setup.rb'
     - 'app/models/destination/slack.rb'
@@ -162,7 +160,6 @@ Layout/LineLength:
     - 'test/load/kill.rb'
     - 'test/load/load_test_case.rb'
     - 'test/load/refused_bodies.rb'
-    - 'test/load/slow_destination.rb'
     - 'test/mailers/previews/owner_mailer_preview.rb'
     - 'test/models/cause/check_test.rb'
     - 'test/models/cause_test.rb'
@@ -254,7 +251,6 @@ Style/EndlessMethod:
     - 'app/models/destination/discord.rb'
     - 'app/models/destination/http.rb'
     - 'app/models/destination/incoming_webhook.rb'
-    - 'app/models/destination/line.rb'
     - 'app/models/destination/over_http.rb'
     - 'app/models/destination/setup.rb'
     - 'app/models/destination/slack.rb'
@@ -310,6 +306,4 @@ Style/EndlessMethod:
 Style/NestedTernaryOperator:
   Exclude:
     - 'app/helpers/causes_helper.rb'
-    - 'app/helpers/connections_helper.rb'
-    - 'app/models/destination/line.rb'
     - 'test/controllers/events_controller_test.rb'

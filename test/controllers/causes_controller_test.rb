@@ -250,7 +250,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     2.times { receive_event(@github, { @deploys => :failed }) }
     get root_path
 
-    assert_enqueued_with(job: LineJob) { post cause_check_path(cause), headers: { "Referer" => root_url(find: "x") } } # the next turn of the line of #deploys sends it
+    assert_enqueued_with(job: DeliveryJob) { post cause_check_path(cause), headers: { "Referer" => root_url(find: "x") } } # the next turn of the line of #deploys sends it
     assert_redirected_to root_path(find: "x")
     assert_nil flash[:alert]
     follow_redirect!
@@ -333,7 +333,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     travel 1.second
     cause.checks.create!(user: users(:one), delivery: Delivery.failed.where(connection: endpoint).first)
-    travel Delivery::LOST_AFTER + 1.second
+    travel Cause::Check::LOST_AFTER + 1.second
     Cause::Check.recover
     get root_path
     assert_equal 1, rows.last.text.scan("may have arrived").size, "a check that postie stopped says it itself"

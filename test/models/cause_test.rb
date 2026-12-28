@@ -115,7 +115,7 @@ class CauseTest < ActiveSupport::TestCase
     cause.check(by: @user)
     assert_equal 4, Delivery.failed.count, "nothing changes before the answer"
 
-    perform_enqueued_jobs only: CauseCheckJob
+    DeliveryJob.perform_now(@destination.id)
     assert_equal [ [ 1 ], { "delivered" => 1, "pending" => 3 } ], [ @got, Delivery.group(:status).count ]
     assert_nil Cause.sole.settled_at, "the others are still on their way"
 
@@ -168,7 +168,7 @@ class CauseTest < ActiveSupport::TestCase
 
     assert_nil cause.check(by: @user)
     assert_equal :checking, cause.check(by: users(:two))
-    run_due_jobs
+    run_jobs_for 1.second
 
     assert_equal [ 1, 2 ], @got
   end
@@ -178,7 +178,7 @@ class CauseTest < ActiveSupport::TestCase
     @answer = 403
     cause.check(by: @user)
 
-    2.times { CauseCheckJob.perform_now(Cause::Check.sole.id) }
+    2.times { DeliveryJob.perform_now(@destination.id) }
     assert_equal [ 1 ], @got
   end
 
@@ -389,6 +389,18 @@ class CauseTest < ActiveSupport::TestCase
     run_jobs_for 10.seconds
     assert_equal [ 1, 2 ], @got.sort
     assert_equal [ "failed" ], lost.distinct.pluck(:status)
+  end
+
+  test "a delivery that waits for a destination that is down is retrying after a check tried it" do
+    @answer = 503
+    receive 1..4
+    waiting = Delivery.order(:id).last
+    assert_equal :queued, waiting.state
+
+    Delivery.where.not(id: waiting).delete_all
+    travel 1.second
+    check
+    assert_equal :retrying, waiting.reload.state
   end
 
   test "a check of a destination that is down sends nothing that waits at a deleted connection" do

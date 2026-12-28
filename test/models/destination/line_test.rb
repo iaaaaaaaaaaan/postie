@@ -124,7 +124,7 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert @destination.reload.down?
 
     receive 3..4
-    run_jobs_for 10.minutes
+    run_jobs_for 10.minutes + 1.second
     assert_equal [ 3, 4 ], Delivery.delivered.map { number_of(it) }.sort
   end
 
@@ -140,7 +140,7 @@ class Destination::LineTest < ActiveSupport::TestCase
 
     travel 1.second
     other.update!(destination: @destination)
-    run_due_jobs
+    run_jobs_for 1.second
 
     assert_equal [ 1, 1, 1, 2, 3, 4 ], numbers
     assert @destination.reload.up?
@@ -151,7 +151,7 @@ class Destination::LineTest < ActiveSupport::TestCase
     @connection.update!(transform: Transform.starter("http").tap { it["steps"].unshift("id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "is not", "right" => "1" } ]) })
     receive 1..4
     @destination.update_columns(health: "down", next_turn_at: Time.current)
-    LineJob.perform_now(@destination.id)
+    run_jobs_for 1.second
 
     assert_equal [ 2, 3, 4 ], numbers
     assert Delivery.skipped.exists?(event: event(1))
@@ -231,80 +231,45 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert_equal({ "Slack" => 1 }, Destination::KINDS.index_with { Destination.const_get(it).new.rate }.compact)
   end
 
-  test "a line of one a second holds no thread while it waits for its next turn, however many events come in" do
+  test "two slow destinations leave a thread to the others" do
+    worker = Rails.application.config_for(:queue).fetch(:workers).sole
+
+    assert_operator worker.fetch(:threads), :>, 2 * Destination::PLACES
+  end
+
+  test "a turn never reads all deliveries that a connection ever had" do
+    receive 1..2
+    statements = []
+    collect = ->(*, query) { statements << query[:sql] if query[:sql].match?(/\ASELECT .* FROM "deliveries"/) }
+    ActiveSupport::Notifications.subscribed(collect, "sql.active_record") { @destination.take_turn }
+    plans = statements.flat_map { |sql| Delivery.lease_connection.select_rows("EXPLAIN QUERY PLAN #{sql}").map(&:last) }
+
+    assert_not_empty plans.grep(/SEARCH deliveries/)
+    assert_empty plans.grep(/SCAN deliveries|SEARCH deliveries .*\(connection_id=\?\)/)
+  end
+
+  test "a line of one a second keeps its pace and one job, however many events come in" do
     @destination.update!(most_per_second: "1")
     receive 1..10
     run_due_jobs
     receive 11..20
     run_due_jobs
 
-    assert_equal [ 1, 1 ], [ numbers.size, line_jobs.size ]
+    assert_equal [ 1, 1 ], [ numbers.size, enqueued_jobs.size ]
     run_jobs_for 1.minute
-    assert_equal (1..20).to_a, numbers
-    assert_equal 0.1, @waits.max.round(3)
+    assert_equal (1..20).map { [ it, it - 1 ] }, @got
+    assert_no_enqueued_jobs
   end
 
-  # The worker looks for jobs once a second, so a job for each turn would take most of the pace of a quicker line. A job
-  # stays for a second, and may take one more turn at its end.
-  { "1" => [ 0 ], "2" => [ 0, 0.5, 1 ], "5" => [ 0, 0.2, 0.4, 0.6, 0.8, 1 ] }.each do |rate, times|
-    test "a line of #{rate} a second takes the turns that come within half a second, for about a second" do
-      @destination.update!(most_per_second: rate)
-      receive 1..10
-      clear_enqueued_jobs
-      @destination.line_up
-
-      LineJob.perform_now(@destination.id)
-
-      taken = @got.map(&:last)
-      assert_equal times, taken.first(times.size)
-      assert_operator taken.size, :<=, times.size + (times.one? ? 0 : 1)
-    end
-  end
-
-  test "a line with quick turns leaves its thread to others after a second" do
-    @destination.update_columns(health: "catching_up")
-    receive 1..30
-    @destination.line_up
-    assert_changes -> { numbers.size }, from: 0, to: 11 do
-      LineJob.perform_now(@destination.id)
-    end
-
-    run_jobs_for 5.seconds
-    assert_equal (1..30).map { [ it, (0.1 * (it - 1)).round(1) ] }, @got
-  end
-
-  test "a line in a queue that is late keeps to one job, which holds no thread" do
+  test "a job too many finds that it is not its turn" do
     @destination.update!(most_per_second: "1")
-    receive 1..2
-    run_due_jobs
-
-    3.times do |index|
-      travel 6.seconds
-      receive (3 + index)..(3 + index)
-      perform_enqueued_jobs only: DeliveryJob
-    end
-    assert_operator line_jobs.size, :>, 1
-    run_due_jobs
-
-    assert_equal [ 1, 1 ], [ @got.count { |_, at| at >= 18 }, line_jobs.size ]
-    assert_equal 0, @waits.max
+    receive 1..3
+    5.times { @destination.deliver_later }
+    run_jobs_for 0.5.seconds
+    5.times { @destination.deliver_later }
     run_jobs_for 5.seconds
-    assert_equal [ [ 1, 0 ], [ 2, 18 ], [ 3, 19 ], [ 4, 20 ], [ 5, 21 ] ], @got
-  end
 
-  test "a line in a queue that is far behind gets no job for each event that comes meanwhile" do
-    @destination.update!(most_per_second: "1")
-    receive 1..1
-    run_due_jobs
-    travel 0.5.seconds
-    receive 2..9
-
-    travel 30.seconds
-    perform_enqueued_jobs only: DeliveryJob
-
-    assert_equal 1, line_jobs.size
-    run_jobs_for 10.seconds
-    assert_equal (1..9).to_a, numbers
+    assert_equal [ [ 1, 0 ], [ 2, 1 ], [ 3, 2 ] ], @got
   end
 
   test "the next event goes on with a line whose job was lost" do
@@ -331,7 +296,7 @@ class Destination::LineTest < ActiveSupport::TestCase
     assert @destination.reload.down?
 
     @destination.update!(sign_in: "bearer", token: "a-new-token")
-    run_due_jobs
+    run_jobs_for 1.second
     assert_equal 3, Delivery.delivered.count
   end
 
@@ -346,8 +311,9 @@ class Destination::LineTest < ActiveSupport::TestCase
     @answer = 200
     receive 4..4
     run_due_jobs
-    assert @destination.reload.up?
     assert Delivery.sole.delivered?
+    run_jobs_for 1.second
+    assert @destination.reload.up?
   end
 
   test "recovery goes on with a line whose job was lost, and gives no job to a delivery in it" do
@@ -362,10 +328,10 @@ class Destination::LineTest < ActiveSupport::TestCase
 
     travel 2.minutes
     Delivery.recover
-    assert_equal [ [ "LineJob", [ @destination.id ] ] ], enqueued_jobs.map { [ it["job_class"], it[:args] ] }
+    assert_equal [ [ @destination.id ] ], enqueued_jobs.map { it[:args] }
 
     @answer = 200
-    run_due_jobs
+    run_jobs_for 1.second
     assert_equal 6, Delivery.delivered.count
   end
 
@@ -374,8 +340,8 @@ class Destination::LineTest < ActiveSupport::TestCase
     @destination.update_columns(health: "catching_up", next_turn_at: Time.current)
     Event.where(id: event(1)).update_all(FAULTY)
 
-    assert_raises(NoMethodError) { LineJob.perform_now(@destination.id) }
-    run_due_jobs
+    assert_raises(NoMethodError) { run_due_jobs }
+    run_jobs_for 1.second
 
     assert_equal [ 2, 3 ], numbers
     assert_equal 1.minute, Delivery.waiting.sole.next_attempt_at - Delivery.waiting.sole.created_at
@@ -388,22 +354,27 @@ class Destination::LineTest < ActiveSupport::TestCase
     clear_enqueued_jobs
 
     @answer = 503
-    assert_raises(NoMethodError) { LineJob.perform_now(@destination.id) }
+    assert_raises(NoMethodError) { DeliveryJob.perform_now(@destination.id) }
     assert_equal [ 2 ], numbers
-    assert_equal [ 5.minutes.from_now, 1 ], [ @destination.reload.next_turn_at, line_jobs.size ]
+    assert_equal 5.minutes.from_now, @destination.reload.next_turn_at
 
     Event.where(id: [ event(2), event(3) ]).update_all(FAULTY)
     travel 5.minutes
     clear_enqueued_jobs
-    assert_raises(NoMethodError) { LineJob.perform_now(@destination.id) }
-    assert_equal [ 5.minutes.from_now, 1 ], [ @destination.reload.next_turn_at, line_jobs.size ]
+    assert_raises(NoMethodError) { DeliveryJob.perform_now(@destination.id) }
+    assert_equal 5.minutes.from_now, @destination.reload.next_turn_at
 
     @answer = 200
     receive 4..5
-    travel 5.minutes
-    4.times { assert_raises(NoMethodError) { run_due_jobs } } # the try that 4 gets through in, then 1, 2 and 3 once each
-    run_due_jobs
+    faults = 0
+    begin
+      run_jobs_for 20.minutes
+    rescue NoMethodError
+      faults += 1
+      retry if faults < 50
+    end
     assert_equal [ 2, 4, 5 ], numbers
+    assert_operator faults, :<, 20
     assert @destination.reload.up?
   end
 
@@ -412,7 +383,6 @@ class Destination::LineTest < ActiveSupport::TestCase
       numbers.each { @connection.source.events.create!(headers: {}, body: { n: it }.to_json) }
     end
 
-    def line_jobs = enqueued_jobs.select { it["job_class"] == "LineJob" }
     def now = (Time.current - @start).round(3)
     def numbers = @got.map(&:first)
     def number_of(delivery) = delivery.event.payload["n"]

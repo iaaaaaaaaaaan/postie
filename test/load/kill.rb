@@ -1,7 +1,7 @@
 require_relative "load_test_case"
 
 # What is left when postie has no time to clean up, as when its container dies. A message whose request was on its way at
-# that moment comes again under the same ID, but only 5 to 10 minutes later. So these tests take up to 20 minutes.
+# that moment comes again under the same ID, but only 2 to 3 minutes later. So these tests take up to 10 minutes.
 class KillTest < LoadTestCase
   test "the job process is killed while an endpoint has a request, and that message comes again and holds up no other" do
     endpoint = start_endpoint { |message| sleep 5 if message.number == 1 }
