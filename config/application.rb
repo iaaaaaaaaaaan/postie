@@ -51,7 +51,9 @@ module Postie
     config.action_view.field_error_proc = proc { |html_tag| html_tag }
 
     days = ENV["EVENT_RETENTION_DAYS"].presence || "30"
-    raise "EVENT_RETENTION_DAYS must be a whole number, 1 or more." unless days.match?(/\A[1-9]\d*\z/)
+    unless days.match?(/\A[1-9]\d*\z/)
+      raise "EVENT_RETENTION_DAYS must be a whole number, 1 or more, not #{days.inspect}."
+    end
     config.x.event_retention = days.to_i.days
 
     if ENV["OIDC_ISSUER"].present?

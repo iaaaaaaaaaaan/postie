@@ -34,8 +34,8 @@ module EventsHelper
     end
   end
 
-  def so_far(source)
-    if source.created_at.before?(Event::KEPT_FOR.ago)
+  def so_far(receiver)
+    if receiver.created_at.before?(Event::KEPT_FOR.ago)
       "in the last #{Event::KEPT_FOR.inspect}"
     else
       "yet"

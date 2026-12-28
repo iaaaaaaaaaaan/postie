@@ -146,6 +146,9 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Its last answer was 503 Service Unavailable. Once one message gets through, the others follow by themselves.",
       "Down since 05:00 UTC. postie tries the oldest every 5 minutes, and gives up on one 3 days after it came." ], words(rows.sole)
     assert_equal [ [ "Edit #deploys", "Try it now" ], [] ], [ pressed(rows.sole), *filled ]
+
+    stub_const(Event, :KEPT_FOR, 1.day) { get root_path }
+    assert_match(/ and gives up on one 1 day after it came\.\z/, words(rows.sole).last)
   end
 
   test "a check says that others follow only when the check would send them, failed or waiting" do

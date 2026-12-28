@@ -147,7 +147,14 @@ module CausesHelper
     # Since when it is so. Of what failed, also where it came from, and what that is when another sentence stands before.
     def problem_facts(problem, named:)
       if problem.state == :down
-        safe_join [ "Down since ", clock(problem.target.failing_since), ". postie tries the oldest every #{Destination::TRY_EVERY.inspect}, and gives up on one #{Delivery::GIVE_UP_AFTER.inspect} after it came." ]
+        tried_for = [ Delivery::GIVE_UP_AFTER, Event::KEPT_FOR ].min
+
+        safe_join [
+          "Down since ",
+          clock(problem.target.failing_since),
+          ". postie tries the oldest every #{Destination::TRY_EVERY.inspect}, " \
+            "and gives up on one #{tried_for.inspect} after it came."
+        ]
       else
         came = "#{named ? count_of(problem.failed, "delivery") : (problem.failed == 1 ? "It" : "They")} came from #{problem_sources(problem)}"
         newest = ago problem.newest.created_at
