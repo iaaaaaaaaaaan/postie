@@ -13,13 +13,24 @@ class Owner::ChangesControllerTest < ActionDispatch::IntegrationTest
       "one@example.com deactivated no-password@example.com",
       "two@example.com added the user luis@example.com"
     ], lines
-    assert_select ".changes-foot", "Only you see these: who came to postie or went, and how they sign in."
+    assert_select ".changes-foot", "Only you see this page: who came to postie or went, and how they sign in."
 
     Current.set(actor: users(:one)) { Project.create!(name: "Payments") }
     users(:one).memberships.destroy_all # An owner who is in no project reads them too.
     get owner_changes_path
     assert_equal "one@example.com added the project Payments", lines.first
     assert_select ".changes-foot", /and what became of its projects\. All else is in the changes of each project\./
+  end
+
+  test "with one project, the owner also reads there who was removed, and by whom" do
+    Current.set(actor: users(:two)) { users(:no_password).memberships.sole.destroy! }
+
+    get owner_changes_path
+    assert_equal [ "two@example.com removed the user no-password@example.com" ], lines
+
+    Project.create!(name: "Payments")
+    get owner_changes_path
+    assert_not_includes lines, "two@example.com removed the user no-password@example.com", "it is in the log of Main"
   end
 
   test "a second line says what the sentence does not" do
@@ -44,6 +55,19 @@ class Owner::ChangesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to owner_changes_path
     assert_not users(:no_password).reload.deactivated_at?
+  end
+
+  test "the owner takes back no change of a project there, also not in a project that they are not in" do
+    source = Source.create!(project: Project.create!(name: "Payments"), name: "invoices", kind: "generic")
+
+    [ source, sources(:github) ].each do |thing|
+      thing.update!(name: "billing")
+      assert_predicate thing.last_change, :undoable?
+
+      post owner_change_undo_path(thing.last_change)
+      assert_response :not_found
+      assert_equal "billing", thing.reload.name
+    end
   end
 
   test "older changes are a press away" do

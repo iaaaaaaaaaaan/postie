@@ -50,6 +50,24 @@ class EditorTest < ApplicationSystemTestCase
     assert_equal sending("café and bold words\nof another page\nthe end\n"), @connection.reload.transform
   end
 
+  test "the editor says what to do when postie does not take what a person wrote" do
+    open_connection
+
+    execute_script <<~JS
+      const long = Object.assign(document.createElement("input"), { type: "hidden", name: "long", value: "x".repeat(600_000) })
+      document.querySelector("#draft-form").append(long)
+    JS
+    message_field.click
+    send_keys " and more"
+    assert_selector "[role=alert]", text: "postie cannot take this. Make the message shorter."
+
+    execute_script "document.querySelector('#draft-form [name=long]').remove()"
+    users(:one).memberships.destroy_all # as when somebody else presses Remove
+    send_keys " and more"
+    assert_selector "[role=alert]", text: "postie did not take this. Load the page again."
+    assert_no_text "Make the message shorter"
+  end
+
   test "a field that a person drops into the text stays there, and their next words stand behind it" do
     open_connection
     message_field.click

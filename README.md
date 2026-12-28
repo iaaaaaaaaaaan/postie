@@ -115,7 +115,7 @@ In authentik, for example:
 
 ## SCIM
 
-An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. postie has no groups. While there is one project, each new person is in it. With more projects, the owner adds them to theirs.
+An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. postie has no groups. While there is one project, each new person is in it. With more projects, the owner adds each person to their projects.
 
 In authentik, for example:
 
