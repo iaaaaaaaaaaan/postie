@@ -22,7 +22,7 @@ class Delivery::AgainTest < ActiveSupport::TestCase
     @answer = 200
 
     assert_equal 1, send_again(delivery, by: users(:two))
-    assert_equal [ "postie-#{delivery.id}" ] * 2, @ids
+    assert_equal [ id_of(delivery) ] * 2, @ids
     assert_equal [ "delivered", users(:two) ], [ delivery.reload.status, delivery.resent_by ]
     assert delivery.resent_at
   end
@@ -34,7 +34,7 @@ class Delivery::AgainTest < ActiveSupport::TestCase
     assert_equal 0, Delivery.where(id: delivery).send_second_time(by: users(:two))
     send_due
 
-    assert_equal [ "postie-#{delivery.id}", "postie-#{delivery.resend.id}" ], @ids
+    assert_equal [ id_of(delivery), id_of(delivery.resend) ], @ids
     assert_equal [ delivery.resend ], delivery.event.deliveries.newest
     assert_equal users(:one), delivery.resend.resent_by
 
@@ -97,6 +97,10 @@ class Delivery::AgainTest < ActiveSupport::TestCase
       sources(:github).events.create!(body: "{}", headers: {}).deliveries.sole.tap { run_due_jobs }.reload
     ensure
       @answer = before
+    end
+
+    def id_of(delivery)
+      "postie-#{delivery.id}-#{delivery.created_at.to_i}"
     end
 
     def send_again(delivery, by:)
