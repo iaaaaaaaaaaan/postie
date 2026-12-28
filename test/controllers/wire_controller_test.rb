@@ -267,7 +267,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     press "Send it again"
     other.reload.update!(status: :pending)
     get wire_path
-    assert_equal [ [ "Sending 1 to deploys again", "1 on the way" ] ], rows.map { it.first(2) }
+    assert_equal [ [ "Sending 1 to deploys again", "1 queued" ] ], rows.map { it.first(2) }
 
     other.update!(status: :delivered, delivered_at: Time.current)
     get wire_path
@@ -440,7 +440,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     press "Send to deploys"
     follow_redirect!
     assert_select ".beacon", /postie sends event to deploys/
-    assert_select ".line-end", /deploys\s+On its way/
+    assert_select ".line-end", /deploys\s+Queued/
     assert_equal [ delivery ], Delivery.pending
   end
 
@@ -604,13 +604,12 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     {
       -> { } => [ "eng Queued", "eng Retrying again in 5 min" ],
-      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
-      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
-      -> { destination.update_columns(next_turn_at: 1.second.ago) } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
-      -> { destination.update_columns(next_turn_at: 1.second.from_now) && queued.deliveries.sole.claim } => [ "eng On its way", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { Delivery.update_all(next_attempt_at: Time.current) } => [ "eng Queued", "eng Retrying" ],
+      -> { destination.update_columns(next_turn_at: 1.second.from_now) } => [ "eng Queued", "eng Retrying" ],
+      -> { queued.deliveries.sole.claim } => [ "eng Queued", "eng Retrying" ],
       -> { destination.update_columns(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 17)) } => [ "eng Queued asked postie to wait until 14:17 UTC", "eng Retrying asked postie to wait until 14:17 UTC" ],
       -> { destination.update_columns(health: "down", failing_since: Time.utc(2026, 12, 19, 9)) } => [ "eng Queued down since 09:00 UTC", "eng Retrying down since 09:00 UTC" ],
-      -> { destination.update_columns(health: "catching_up", next_turn_at: 1.second.from_now) && Delivery.update_all(next_attempt_at: Time.current, claimed_until: nil) } => [ "eng Queued waits its turn, up to 1 a second", "eng Retrying waits its turn, up to 1 a second" ],
+      -> { destination.update_columns(health: "catching_up", next_turn_at: 1.second.from_now) } => [ "eng Queued", "eng Retrying" ],
       -> { eng.pause } => [ "eng Paused", "eng Paused" ],
       -> { Delivery.update_all(status: "delivered") } => [ "eng Delivered", "eng Delivered" ]
     }.each do |change, words|
@@ -622,19 +621,6 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a retry that waits for a place says so, on the wire and on the page of its event" do
-    billing = Destination::Http.create!(name: "billing", url: "http://127.0.0.1:9/a")
-    connection = Connection.create!(source: @github, destination: billing, transform: Transform.starter("http"))
-    events = Array.new(3) { receive_event(@github, { connection => :retrying }) }
-    travel 6.minutes
-
-    get wire_path
-    assert_equal [ "billing Retrying waits its turn", *[ "billing Retrying trying now" ] * 2 ], lines.map { it.last.sole }
-
-    get event_path(events.last)
-    assert_select ".list-item p", /\A2 older deliveries go out before this one\./
-  end
-
   test "a line of an event that waits while its connection moved says how it goes at the new place" do
     freeze_time
     connection = Connection.create!(source: @github, destination: Destination::Http.create!(name: "ledger", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http"))
@@ -642,8 +628,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
     connection.update!(destination: destinations(:deploys), transform: sending("Paid"))
 
     {
-      { next_turn_at: 1.second.ago } => "On its way",
-      { next_turn_at: 1.second.from_now } => "Queued waits its turn, up to 1 a second",
+      { next_turn_at: 1.second.from_now } => "Queued",
       { health: "throttled", next_turn_at: Time.utc(2030, 1, 1, 14, 2) } => "Queued asked postie to wait until 01 Jan 14:02 UTC",
       { health: "down", failing_since: Time.utc(2030, 1, 1, 9) } => "Queued down since 01 Jan 09:00 UTC"
     }.each do |change, words|

@@ -315,13 +315,25 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
       Delivery.failed.send_again(by: users(:one))
       get wire_path
-      assert_equal [ "Sending 2 to #deploys again 2 on the way These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
+      assert_equal [ "Sending 2 to #deploys again 2 queued These go out oldest first, up to 1 a second." ], rows.map { it.text.squish }
 
       first.update!(status: :delivered)
       get wire_path
-      assert_equal [ "Sending 1 to #deploys again 1 on the way This one goes out next." ], rows.map { it.text.squish }
+      assert_equal [ "Sending 1 to #deploys again 1 queued" ], rows.map { it.text.squish }
+
+      Cause.sole.checks.create!(user: users(:one), ended_at: Time.current)
+      get wire_path
+      assert_equal [ "Sending 1 to #deploys again 1 queued One message arrived." ], rows.map { |row| row.text.squish }
       assert second.reload.pending?
     end
+  end
+
+  test "a row of what failed says how many of its messages are queued again" do
+    3.times { receive_event(@github, { @deploys => :failed }) }
+    Delivery.where(id: Delivery.failed.first).send_again(by: users(:one))
+    get wire_path
+
+    assert_match(/ 1 more is queued again\.\z/, words(rows.sole).last)
   end
 
   test "what waits for a paused connection is in its row, and in no row that says it goes out" do
@@ -355,7 +367,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Slack did not answer in time\. The check failed in the same way at \d\d:\d\d UTC\. The message may have/, slack)
     assert_includes slack, "The message may have arrived in a try that got no answer. If it is sent again, Slack may show it twice. Nothing else went out."
     assert_equal 1, http.scan("may have arrived").size, http
-    assert_includes http, " UTC. The message may have arrived in a try that got no answer. It is sent again with the same ID, which marks it as a repeat. Nothing else went out."
+    assert_includes http, " UTC. The message may have arrived in a try that got no answer. If it is sent again, it has the same ID, which marks it as a repeat. Nothing else went out."
 
     travel 1.second
     cause.checks.create!(user: users(:one), delivery: Delivery.failed.where(connection: endpoint).first)

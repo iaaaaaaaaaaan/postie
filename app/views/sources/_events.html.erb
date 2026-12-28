@@ -1,6 +1,6 @@
 <%# locals: (source:, events:) -%>
 <% unconnected = source.staying_connections.none? %>
-<% nowhere = unconnected && events.any? && events.all? { |event| line_status(event) == :not_connected } %>
+<% nowhere = unconnected && events.any? && events.all? { |event| event.state_on_wire == :not_connected } %>
 <% connect = ui_button("Connect it", href: new_connection_path(source_id: source)) if unconnected %>
 <% see_all = ui_button("All events", href: wire_path(source_id: source, anchor: "events")) %>
 <%= render "ui/panel" do %>

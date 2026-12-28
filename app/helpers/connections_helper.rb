@@ -103,17 +103,10 @@ module ConnectionsHelper
       end
     end
 
-    # Nil when its state says it.
     def turn_in_words(delivery)
-      return if delivery_status(delivery) == :on_its_way
-
       ahead = delivery.due_deliveries_before_this_one.count
 
-      if on_its_way?(delivery) && !delivery.target.line?
-        "It is on its way."
-      elsif ahead.zero?
-        "It goes out next."
-      else
+      if ahead.positive?
         older = "#{pluralize(number_with_delimiter(ahead), "older delivery")} #{ahead == 1 ? "goes" : "go"} out before this one"
         "#{[ older, (pace(delivery.target) if delivery.target.line?) ].compact.join(", ")}."
       end

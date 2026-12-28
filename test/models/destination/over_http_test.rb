@@ -23,11 +23,11 @@ class Destination::OverHttpTest < ActiveSupport::TestCase
   end
 
   { "IP:127.0.0.1" => "self-signed certificate", "IP:10.0.0.1" => "hostname mismatch" }.each do |name, reason|
-    test "a server whose certificate is not valid, with a #{reason}, got nothing, and the error says what to repair" do
+    test "postie sends nothing to a server with a #{reason}, and the error says what to repair" do
       serve_tls(name) { |client| client.gets }
       outcome = reason == "hostname mismatch" ? trusting_the_server { deliver_to("https") } : deliver_to("https")
 
-      error = "The request to the endpoint failed. Its certificate is not valid (#{reason}). Repair it there."
+      error = "The request to the endpoint failed. postie does not trust its certificate (#{reason}). Repair it there."
       assert_not_sent Destination::Retry, error, outcome
     end
   end

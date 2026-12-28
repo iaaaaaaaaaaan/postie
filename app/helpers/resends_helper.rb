@@ -135,9 +135,9 @@ module ResendsHelper
 
     def on_the_way(count)
       if count == 1
-        "1 delivery is on the way already."
+        "1 delivery is queued already."
       elsif count.positive?
-        "#{number_with_delimiter(count)} deliveries are on the way already."
+        "#{number_with_delimiter(count)} deliveries are queued already."
       end
     end
 

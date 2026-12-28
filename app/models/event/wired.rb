@@ -97,4 +97,8 @@ module Event::Wired
   def state
     Delivery::STATES.find { |state| current_deliveries.any? { it.state == state } }
   end
+
+  def state_on_wire
+    state || undelivered_state
+  end
 end

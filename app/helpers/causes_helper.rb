@@ -20,7 +20,7 @@ module CausesHelper
     case problem.state
     when :failing then ui_status(:failed, "#{number_with_delimiter problem.failed} failed")
     when :down then ui_status(:down, status_label(:down, "#{number_with_delimiter problem.waiting} held"))
-    when :going then ui_status(:queued, "#{number_with_delimiter problem.going} on the way")
+    when :going then ui_status(:queued, "#{number_with_delimiter problem.going} queued")
     end
   end
 
@@ -97,7 +97,10 @@ module CausesHelper
 
   # How the others go, after one of them did or because a person chose them.
   def going_in_words(problem)
-    "#{"One message arrived. " if problem.check&.arrived?}#{problem.going == 1 ? "This one goes out next" : "These go out oldest first, #{pace problem.target}"}."
+    arrived = "One message arrived." if problem.check&.arrived?
+    in_order = "These go out oldest first, #{pace problem.target}." if problem.going > 1
+
+    [ arrived, in_order ].compact.join(" ").presence
   end
 
   def check_in_words(problem)
@@ -137,7 +140,7 @@ module CausesHelper
       "The message may have arrived at #{destination.name} in a try that got no answer."
     elsif destination.class.ids?
       "The message may have arrived in a try that got no answer. " \
-        "It is sent again with the same ID, which marks it as a repeat."
+        "If it is sent again, it has the same ID, which marks it as a repeat."
     else
       "The message may have arrived in a try that got no answer. " \
         "If it is sent again, #{destination.who} may show it twice."
@@ -160,7 +163,7 @@ module CausesHelper
       "Some messages may have arrived at #{destination.name} in tries that got no answer."
     elsif destination.class.ids?
       "Some messages may have arrived in tries that got no answer. " \
-        "They are sent again with the same ID, which marks them as repeats."
+        "If they are sent again, they have the same IDs, which mark them as repeats."
     else
       "Some messages may have arrived in tries that got no answer. " \
         "If they are sent again, #{destination.who} may show them twice."
@@ -207,7 +210,7 @@ module CausesHelper
       else
         came = "#{named ? count_of(problem.failed, "delivery") : (problem.failed == 1 ? "It" : "They")} came from #{problem_sources(problem)}"
         newest = ago problem.newest.created_at
-        going = " #{number_with_delimiter problem.going} more #{problem.going == 1 ? "is" : "are"} on the way again." if problem.going.positive?
+        going = " #{number_with_delimiter problem.going} more #{problem.going == 1 ? "is" : "are"} queued again." if problem.going.positive?
         waiting = " #{number_with_delimiter problem.waiting} more #{problem.waiting == 1 ? "waits" : "wait"} for it." if problem.cause.outage? && problem.target.down? && problem.waiting.positive?
 
         safe_join [ *(problem.failed == 1 ? "#{came} #{newest}." : [ "#{came} since ", clock(problem.oldest_at), ", the newest #{newest}." ]), *going, *waiting ]

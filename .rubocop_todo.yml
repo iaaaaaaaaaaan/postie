@@ -281,4 +281,3 @@ Style/EndlessMethod:
 Style/NestedTernaryOperator:
   Exclude:
     - 'app/helpers/causes_helper.rb'
-    - 'test/controllers/events_controller_test.rb'

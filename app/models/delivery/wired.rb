@@ -31,16 +31,6 @@ module Delivery::Wired
     after_update_commit -> { OpenPages.refresh(:wire, Event.new(id: event_id)) }
   end
 
-  class_methods do
-    # The deliveries that each destination gets next, with their place in its order, as { 12 => 1, 15 => 2 }.
-    def next_in_order
-      place = "row_number() OVER (PARTITION BY connections.destination_id ORDER BY deliveries.id) AS place"
-      due = waiting.due.joins(:connection).select("deliveries.id", place)
-
-      from(due, :deliveries).where("place <= ?", Destination::PLACES).pluck(:id, :place).to_h
-    end
-  end
-
   def state
     if !pending?
       status.to_sym
