@@ -64,7 +64,10 @@ module RefusedRequestsHelper
     end
 
     def refusal_advice(refused_request)
-      if refused_request.check_of && refused_request.unchecked?
+      if refused_request.status == 403
+        "Make another source for that account. Or, if it is the right one for this source, replace the URL here, " \
+          "and subscribe its topic to the new URL."
+      elsif refused_request.check_of && refused_request.unchecked?
         "Once postie can reach that server, request the confirmation again in Amazon SNS."
       elsif refused_request.check_of
         "It was a check of the URL, not a webhook."

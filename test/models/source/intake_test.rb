@@ -157,6 +157,124 @@ class Source::IntakeTest < ActiveSupport::TestCase
     assert_equal refusals.map(&:reason), sns.refused_requests.order(:id).map(&:reason)
   end
 
+  test "the first signed message settles the AWS account that can send to a source" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    sns.receive(sns.sample(sns.sender))
+    sns.receive(Webhook.new(headers: notification.headers, body: notification.body.sub("Hello", "Bye")))
+    assert_nil sns.reload.aws_account
+
+    sns.receive(notification)
+    assert_equal "123456789012", sns.reload.aws_account
+
+    another_topic = notification(TopicArn: "arn:aws:sns:us-west-2:123456789012:billing", MessageId: "2")
+    another_account = notification(TopicArn: "arn:aws:sns:us-west-2:210987654321:deploys", MessageId: "3")
+    assert_instance_of Event, sns.receive(another_topic)
+    refusal = sns.receive(another_account)
+    assert_equal 403, refusal.status
+    assert_match "210987654321", refusal.reason
+    assert_no_match "123456789012", refusal.reason, "The other account reads the answer."
+    assert_equal [ 403, false ], sns.refused_requests.last.values_at(:status, :passes)
+  end
+
+  test "of two AWS accounts that send at the same moment, only the first one gets in" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    waiting = [ "210987654321" ]
+    another_is_first = lambda do |payload|
+      another = waiting.shift if payload[:sql].include?('SET "aws_account"')
+      sns.update_columns(aws_account: another) if another
+    end
+
+    as_starts("sql.active_record", another_is_first) do
+      assert_equal 403, Source.find(sns.id).receive(notification).status
+    end
+
+    assert_equal "210987654321", sns.reload.aws_account
+  end
+
+  test "postie confirms no subscription of a second AWS account" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    sns.receive(confirmation)
+    sns.reload
+
+    assert_no_enqueued_jobs only: ConfirmSubscriptionJob do
+      assert_equal 403, sns.receive(confirmation(TopicArn: "arn:aws:sns:us-west-2:210987654321:deploys")).status
+    end
+    assert_equal [ "123456789012", 1 ], [ sns.aws_account, sns.url_checks.count ]
+  end
+
+  test "a new URL starts again with any AWS account, and the old one keeps its own" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    sns.receive(notification)
+    sns.reload.replace_token(keep: 1.day)
+    old_url_id = sns.retired_credentials.sole.id
+    another = "arn:aws:sns:us-west-2:210987654321:deploys"
+    assert_equal [ "replaced the URL of", [ "token" ] ], [ Change.last.did, Change.last.columns.keys ]
+
+    [ notification(MessageId: "2", TopicArn: another), confirmation(TopicArn: another) ].each do |kept_out|
+      assert_equal 403, receive_by_old_url(sns, kept_out, old_url_id).status
+    end
+    assert_instance_of Event, receive_by_old_url(sns, notification(MessageId: "3"), old_url_id)
+    assert_nil sns.reload.aws_account
+
+    sns.receive(notification(MessageId: "4", TopicArn: another))
+    assert_equal "210987654321", sns.reload.aws_account
+    assert_equal 403, sns.receive(notification(MessageId: "5")).status
+    assert_instance_of Event, receive_by_old_url(sns, notification(MessageId: "6"), old_url_id)
+    assert_empty sns.url_checks
+  end
+
+  test "the first message settles an old URL too, when none had come before it was replaced" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    sns.replace_token(keep: 1.day)
+    old_url = sns.retired_credentials.sole
+
+    receive_by_old_url(sns, notification, old_url.id)
+
+    assert_equal [ "123456789012", nil ], [ old_url.reload.aws_account, sns.reload.aws_account ]
+  end
+
+  test "a message that came by an old URL cannot be let in once that URL has ended" do
+    sns = Source.create!(name: "Alarms", kind: "sns", aws_account: "123456789012")
+    sns.replace_token(keep: 1.day)
+    old_url = sns.retired_credentials.sole
+    another = notification(TopicArn: "arn:aws:sns:us-west-2:210987654321:deploys")
+    aws.pages.clear
+    assert_equal 503, receive_by_old_url(sns, another, old_url.id).status
+    start_aws
+    old_url.destroy!
+
+    assert_equal 0, sns.let_in_refused_requests
+
+    assert_equal [ 403 ], sns.refused_requests.map(&:status)
+    assert_nil sns.reload.aws_account
+  end
+
+  test "postie confirms no subscription by an old URL that ends while it waits for the certificate" do
+    sns = Source.create!(name: "Alarms", kind: "sns", aws_account: "123456789012")
+    sns.replace_token(keep: 1.day)
+    old_url = sns.retired_credentials.sole
+    start_aws { old_url.destroy! }
+
+    assert_no_enqueued_jobs only: ConfirmSubscriptionJob do
+      another = confirmation(TopicArn: "arn:aws:sns:us-west-2:210987654321:deploys")
+      assert_equal 403, receive_by_old_url(sns, another, old_url.id).status
+    end
+    assert_empty sns.url_checks
+  end
+
+  test "a message that a person lets in settles the AWS account as well" do
+    sns = Source.create!(name: "Alarms", kind: "sns")
+    aws.pages.clear
+    sns.receive(notification)
+    sns.receive(notification(MessageId: "2", TopicArn: "arn:aws:sns:us-west-2:210987654321:deploys"))
+    start_aws
+
+    assert_equal 1, sns.let_in_refused_requests
+
+    assert_equal "123456789012", sns.reload.aws_account
+    assert_equal [ 403 ], sns.refused_requests.map(&:status)
+  end
+
   test "a forged message of Amazon SNS does not say what sends to the first source" do
     Source.delete_all
     first = Source.create!(name: Source::FIRST_NAME)
@@ -475,6 +593,10 @@ class Source::IntakeTest < ActiveSupport::TestCase
   end
 
   private
+    def receive_by_old_url(source, webhook, old_url_id)
+      source.receive Webhook.new(headers: webhook.headers, body: webhook.body, old_url_id:)
+    end
+
     def signed(body, secret)
       Source::GithubSignature.sign(Webhook.new(body:), secret)
     end

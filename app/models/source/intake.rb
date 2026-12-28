@@ -110,10 +110,32 @@ module Source::Intake
 
     def refusal_of_signature(webhook)
       if needs_signature_of_amazon_sns?(webhook)
-        Source::SnsSignature.new(webhook).refusal unless webhook.sample?
+        Source::SnsSignature.new(webhook).refusal || refusal_of_account(webhook) unless webhook.sample?
       else
         fault = signature_fault(webhook)
         Webhook::Refusal.new(401, fault) if fault
+      end
+    end
+
+    # Anybody can have a topic, and Amazon SNS signs for all of them. The first message decides, also of a subscription
+    # that postie confirmed long ago.
+    def refusal_of_account(webhook)
+      account = Source::SnsTopic.new(webhook.fields["TopicArn"]).account
+      url = url_of(webhook)
+      url.where(aws_account: nil).update_all(aws_account: account)
+
+      if account != url.pick(:aws_account)
+        reason = "It is from the AWS account #{account}, and this source takes messages from another account only."
+        Webhook::Refusal.new(403, reason)
+      end
+    end
+
+    # An old URL keeps the account that it had, and takes nothing once it has ended.
+    def url_of(webhook)
+      if webhook.old_url_id
+        retired_credentials.where(id: webhook.old_url_id)
+      else
+        Source.where(id:)
       end
     end
 
