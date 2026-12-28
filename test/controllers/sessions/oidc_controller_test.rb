@@ -1,7 +1,9 @@
 require "test_helper"
 
 class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
-  REFUSAL = "Your SSO account has no access to Postie. Ask the owner of Postie to add you."
+  REFUSAL = "Your SSO account has no access to Postie. Ask the owner of Postie to let you in."
+  NOT_YET = "Your identity provider has not told Postie of you yet. Try again later."
+  OWNER = "The owner of Postie signs in with a password, and not with SSO."
 
   teardown { OmniAuth.config.mock_auth[:oidc] = nil }
 
@@ -34,9 +36,10 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
   end
 
   {
-    "an unknown email address" => [ "missing@example.com", true ],
     "an email address that is not verified" => [ "no-password@example.com", false ],
     "an email address that is not verified, as a string" => [ "no-password@example.com", "false" ],
+    "an unknown email address that is not verified" => [ "missing@example.com", false ],
+    "no email address" => [ nil, true ],
     "a deactivated user" => [ "deactivated@example.com", true ]
   }.each do |claims, (email, email_verified)|
     test "sign-in refuses #{claims}" do
@@ -46,6 +49,44 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
 
       assert_refused
       assert_nil User.find_by(oidc_subject: "jun")
+    end
+  end
+
+  test "whoever comes for the first time gets an account, and waits until somebody adds them to a project" do
+    sign_in_with_sso subject: "luis", email: "Luis@example.com", name: "Luis Ortega"
+
+    assert_redirected_to root_path
+    luis = User.find_by!(email_address: "luis@example.com")
+    assert_equal [ "https://idp.example.com", "luis", nil ], luis.attributes.values_at("oidc_issuer", "oidc_subject", "password_digest")
+    assert_equal [ luis ], User.waiting
+    assert_equal [ "SSO added the user Luis Ortega" ], Change.where(subject: luis).map(&:sentence)
+
+    follow_redirect!
+    assert_select "h1", "Waiting for access"
+    luis.memberships.create!(project: projects(:main))
+    get root_path
+    assert_redirected_to wire_path
+  end
+
+  test "with SCIM on, sign-in refuses whom the identity provider has not told postie of, also with an account of before" do
+    users(:no_password).update!(oidc_issuer: "https://idp.example.com", oidc_subject: "jun")
+    people = { "luis" => "luis@example.com", "jun" => "no-password@example.com", "two" => "two@example.com" }
+
+    with_scim do
+      people.each do |subject, email|
+        assert_no_difference -> { User.count } do
+          sign_in_with_sso(subject:, email:)
+        end
+        assert_refused NOT_YET
+      end
+
+      users(:no_password).provision(active: true)
+      User.new.provision(email_address: "luis@example.com", active: true)
+      people.first(2).each do |subject, email|
+        sign_in_with_sso(subject:, email:)
+        assert_redirected_to root_path
+        delete session_path
+      end
     end
   end
 
@@ -106,11 +147,29 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
 
   test "the owner is outside SSO: no sign-in finds it by its address, or by a subject that it had" do
     sign_in_with_sso subject: "kim", email: "one@example.com"
-    assert_refused
+    assert_refused OWNER
     assert_nil users(:one).reload.oidc_subject
 
     users(:one).update!(oidc_issuer: "https://idp.example.com", oidc_subject: "kim")
-    sign_in_with_sso subject: "kim", email: "one@example.com"
+    with_scim { sign_in_with_sso subject: "kim", email: "one@example.com" }
+    assert_refused OWNER
+  end
+
+  test "whoever comes with an address that is not verified learns nothing about it" do
+    [ "one@example.com", "missing@example.com" ].product([ false, "false" ]).each do |email, email_verified|
+      sign_in_with_sso(subject: "kim", email:, email_verified:)
+      assert_refused
+
+      with_scim { sign_in_with_sso(subject: "kim", email:, email_verified:) }
+      assert_refused
+    end
+  end
+
+  test "with SCIM on, whom the owner deactivated is told to ask the owner" do
+    users(:deactivated).provision(active: true)
+
+    with_scim { sign_in_with_sso subject: "jun", email: "deactivated@example.com" }
+
     assert_refused
   end
 
@@ -204,9 +263,9 @@ class Sessions::OidcControllerTest < ActionDispatch::IntegrationTest
       assert_select ".shell-foot .shell-place-live", email_address
     end
 
-    def assert_refused
+    def assert_refused(words = REFUSAL)
       assert_redirected_to new_session_path
       assert_nil cookies[:session_id]
-      assert_equal REFUSAL, flash[:alert]
+      assert_equal words, flash[:alert]
     end
 end

@@ -84,8 +84,8 @@ class NoticesOnPagesTest < ActionDispatch::IntegrationTest
 
     assert_notice("Added zoe@example.com.") { post users_path, params: { user: { email_address: "zoe@example.com" } } }
     zoe = User.find_by!(email_address: "zoe@example.com")
-    assert_notice("Deactivated zoe@example.com.") { post user_deactivation_path(zoe) }
-    assert_notice("Reactivated zoe@example.com.") { delete user_deactivation_path(zoe) }
+    assert_notice("Deactivated zoe@example.com.") { post owner_user_deactivation_path(zoe), headers: from(users_path) }
+    assert_notice("Reactivated zoe@example.com.") { delete owner_user_deactivation_path(zoe), headers: from(users_path) }
   end
 
   test "the log has a new line for an undo, far from where a person pressed, so the notice says it" do

@@ -75,7 +75,7 @@ class TimesOnPagesTest < ActionDispatch::IntegrationTest
         "destinations" => destinations_path, "new_destination" => new_destination_path, "edit_destination" => edit_destination_path(connection.destination),
         "sources" => sources_path, "new_source" => new_source_path, "edit_source" => edit_source_path(source), "source" => source_path(source),
         "source_refused_requests" => source_refused_requests_path(source), "source_refused_request" => source_refused_request_path(source, refused),
-        "projects" => projects_path, "owner_changes" => owner_changes_path, "new_project" => new_project_path, "edit_project" => edit_project_path(projects(:main)),
+        "projects" => projects_path, "owner_changes" => owner_changes_path, "owner_users" => owner_users_path, "new_project" => new_project_path, "edit_project" => edit_project_path(projects(:main)),
         "changes" => changes_path, "users" => users_path, "new_user" => new_user_path, "account" => account_path,
         "new_password" => new_password_path, "edit_password" => edit_password_path(users(:one).password_reset_token)
       }

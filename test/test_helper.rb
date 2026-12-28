@@ -55,6 +55,11 @@ module ActiveSupport
     # In the block, SSO is off, as when OIDC_ISSUER is not set.
     def without_sso(&) = Rails.configuration.x.oidc.with(issuer: nil, &)
 
+    # In the block, SCIM is on, as when SCIM_TOKEN is set.
+    def with_scim(&)
+      Rails.configuration.x.scim.with(token: "a-scim-token", &)
+    end
+
     # In the block, Rails checks the token and the Origin of a form, as in production.
     def with_forgery_protection(&) = ActionController::Base.with(allow_forgery_protection: true, &)
 

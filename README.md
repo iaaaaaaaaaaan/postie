@@ -104,7 +104,7 @@ The settings are in `.env`. Put a password between single quotes. After a change
 | `SECRET_KEY_BASE`, `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | Required. The secrets from step 3 of [Install](#install). Do not change them. |
 | `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | Required for the first start, which creates [the owner](#the-owner). |
 | `TLS_DOMAIN` | The domain for which postie gets a certificate. |
-| `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link. |
+| `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link or an alert. |
 | `SMTP_PORT` | `587` by default. `465` uses TLS from the start. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | For a mail server that asks for them. |
 | `SMTP_AUTHENTICATION` | `plain` by default, or another way to sign in to your mail server, such as `login`. |
@@ -123,7 +123,7 @@ People can sign in through any identity provider that follows OpenID Connect.
 1. At your identity provider, add postie as a web app with the authorization code flow, a client secret, and the scopes `openid`, `email` and `profile`. The redirect URI is `<BASE_URL>/auth/oidc/callback`. For a link to postie on the provider's dashboard, use `<BASE_URL>/auth/oidc/initiate`.
 2. Set `OIDC_ISSUER` to the `issuer` in the provider's `.well-known/openid-configuration`, exactly as it is there. Set `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` too.
 
-A person can sign in once an admin or SCIM has added a user with their email address. With SSO on, only [the owner](#the-owner) signs in with a password.
+Whoever signs in for the first time gets an account, and sees nothing until an admin adds them to a project. An admin can also add a person by email address before that. With SSO on, only [the owner](#the-owner) signs in with a password. A session lasts 7 days, also when a person leaves your identity provider meanwhile. The owner can end it at once by deactivating them, and [SCIM](#scim) does that by itself.
 
 In authentik, for example:
 
@@ -133,7 +133,7 @@ In authentik, for example:
 
 ## SCIM
 
-An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. postie has no groups. While there is one project, each new person is in it. With more projects, an admin of a project adds each person to it.
+An identity provider that follows SCIM 2.0 can add the people who use postie, and deactivate them when they leave. Set `SCIM_TOKEN` to a random token, such as the output of `openssl rand -hex 32`. Give the provider the address `<BASE_URL>/scim/v2` and the token as a bearer token. The `userName` of each person has to be their email address. With SCIM on, only people of whom the provider has told postie can sign in, so after you turn it on, everybody but the owner waits for the provider's first sync. A new person is in no project until an admin adds them to one. The provider can reactivate a person whom it deactivated, but nobody whom the owner deactivated. When you turn SCIM off, whoever only the provider had stopped can sign in again. postie has no groups.
 
 In authentik, for example:
 
@@ -145,6 +145,8 @@ In authentik, for example:
 Deactivating a person in authentik takes effect at once. A change of the group waits for authentik's next full sync.
 
 ## Watch
+
+When messages stop arriving, postie mails the admins of the project once, and once more when it is over.
 
 `<BASE_URL>/ready` answers 200 while postie stores webhooks and sends messages, and 503 with the reason when it does not. Let a monitor on another server ask it, because a postie that is down cannot tell anybody.
 

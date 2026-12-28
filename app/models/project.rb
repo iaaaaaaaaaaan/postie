@@ -26,9 +26,17 @@ class Project < ApplicationRecord
 
   after_destroy -> { Change.record(self, "updated", { "deletes_at" => [ nil, Time.current ] }) }
 
-  # Whoever comes from the identity provider is in the only project. Once there are more, somebody adds them to one.
   def self.only_one
     one? ? all : none
+  end
+
+  # Tells each admin by mail. False when nobody can hear of it.
+  def alert(title:, **news)
+    title = "#{name}: #{title}" if Project.many?
+    readers = ActionMailer::Base.perform_deliveries ? memberships.where(user: admins) : Membership.none
+
+    readers.each { |membership| Alert.create!(membership:, title:, **news) }
+    readers.any?
   end
 
   def empty?

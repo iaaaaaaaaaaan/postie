@@ -1,0 +1,6 @@
+<% @alert.sentences.each do |sentence| %>
+  <p><%= sentence %></p>
+<% end %>
+<% if @alert.url %>
+  <p><%= link_to @alert.link_text, @alert.url %></p>
+<% end %>
