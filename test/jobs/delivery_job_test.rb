@@ -312,7 +312,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal 11, slack.messages.size
   end
 
-  test "a delivery whose job runs more than 3 days late fails without a message" do
+  test "a message whose job runs more than 3 days late, as after postie did not run, still goes out" do
     slack = start_slack
     connection = connect(sources(:github), "#{slack.url}/services/deploys")
     sources(:github).events.create!(headers: {}, body: "{}")
@@ -320,18 +320,19 @@ class DeliveryJobTest < ActiveJob::TestCase
     travel 3.days + 1.second
     run_due_jobs
 
-    assert_failed "postie gave up after 3 days.", Delivery.find_by!(connection:)
-    assert_empty slack.messages
+    assert_equal "delivered", Delivery.find_by!(connection:).status
+    assert_equal 1, slack.messages.size
   end
 
-  test "a retried delivery whose next job runs more than 3 days late fails with the last answer, without another message" do
-    slack = start_slack_answering [ 500, {}, [ "busy" ] ]
-    delivery = deliver_to "#{slack.url}/services/deploys"
+  test "a message whose job runs more than 3 days late has one try, and postie gives up when that fails" do
+    slack = start_slack { [ 500, {}, [ "busy" ] ] }
+    connect(sources(:github), "#{slack.url}/services/deploys")
+    sources(:github).events.create!(headers: {}, body: "{}")
 
     travel 3.days + 1.second
     run_due_jobs
 
-    assert_failed "postie gave up after 3 days. Slack answered 500 busy", delivery.reload
+    assert_failed "postie gave up after 3 days. Slack answered 500 busy", Delivery.last
     assert_equal 1, slack.messages.size
   end
 

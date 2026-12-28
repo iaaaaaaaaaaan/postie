@@ -12,7 +12,8 @@ class Wire::Standstill < Data.define(:waiting, :since)
       since = [ due_since(deliveries), checks.minimum(:created_at) ].compact.min
 
       if since && since < LATE.ago && nothing_goes_out?(since)
-        new(waiting: deliveries.count + checks.count, since:)
+        failed = checks.where.not(cause: Cause.outage) # The check of an outage sends one that waits.
+        new(waiting: [ deliveries.count + failed.count, 1 ].max, since:)
       end
     end
 

@@ -293,6 +293,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".list-item [role=status]",
       "One message to #deploys waits until postie sends again. The others follow once it arrived."
+    assert_select ".list-item button[disabled] span:not([aria-hidden])", "Waiting…"
   end
 
   test "a check that failed says why, with its time and that nothing else went out" do

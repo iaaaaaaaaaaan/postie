@@ -18,8 +18,10 @@ class Wire::Needs
     refusals: [],
     guided: nil
   )
-    @standstill, @problems, @recoveries, @healths = standstill, problems, recoveries, healths
-    @resumed, @lost_fields, @refusals, @guided = resumed, lost_fields, refusals, guided
+    @standstill, @problems, @healths = standstill, problems, healths
+    @lost_fields, @refusals, @guided = lost_fields, refusals, guided
+    # While postie sends nothing, nothing does well.
+    @recoveries, @resumed = standstill ? [ [], [] ] : [ recoveries, resumed ]
     @staying = []
   end
 
