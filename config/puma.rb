@@ -34,10 +34,12 @@ max_io_threads 5
 # Specifies the `port` that Puma will listen on to receive requests; default is 3000.
 port ENV.fetch("PORT", 3000)
 
-# Puma writes the URL of a request that it cannot read to its log. That of a source has its token, and so has a password link.
+# Puma writes a request that it cannot read to its log: the URL, and the part that is wrong, such as all headers. The URL
+# of a source or a password link has a token, and a header can have a password, a cookie or a signature.
 Puma::ErrorLogger.prepend(Module.new do
   def title(...)
-    super.gsub(%r{(/(?:hooks|passwords)/)[^\s"]+}, '\1[FILTERED]')
+    without_wrong_part = super.sub(/parsing fails\. Bad \w+\K.*/m, "")
+    without_wrong_part.gsub(%r{(/(?:hooks|passwords)/)[^\s"]+}, '\1[FILTERED]')
   end
 end)
 

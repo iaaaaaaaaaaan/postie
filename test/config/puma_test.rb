@@ -48,6 +48,15 @@ class PumaTest < ActionDispatch::IntegrationTest
     assert_no_match @token, @puma_log.string
   end
 
+  test "a request with a bad header is in the log without its headers" do
+    answer = answer_to("POST /hooks/#{@token} HTTP/1.1\r\nAuthorization: Bearer a-secret\r\nBad Header", @port)
+    @server.stop(true)
+
+    assert_match(/ 400 /, answer)
+    assert_match "Bad headers", @puma_log.string
+    assert_no_match(/a-secret|example\.com/, @puma_log.string)
+  end
+
   test "postie answers while more people than Puma has threads wait for an endpoint" do
     endpoint = RawServer.new { sleep }
     destination = Destination::Http.create!(name: "silent", url: endpoint.url)
