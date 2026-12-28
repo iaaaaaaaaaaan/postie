@@ -2,7 +2,7 @@
 class AlertChannelsController < ApplicationController
   def update
     if params[:destination_id].present?
-      send_alerts_to Current.project.destinations.staying.chats.find(params[:destination_id])
+      send_alerts_to Current.project.destinations.staying.find(params[:destination_id])
     else
       Current.project.update!(alert_destination: nil)
       redirect_to destinations_path, status: :see_other, notice: "Alerts go by mail now.", about: "alerts"
