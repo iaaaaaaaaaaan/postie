@@ -113,3 +113,30 @@ jobs:
           name: screenshots
           path: ${{ github.workspace }}/tmp/screenshots
           if-no-files-found: ignore
+
+  image:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Write the settings
+        run: |
+          cat > .env <<SETTINGS
+          BASE_URL=http://localhost
+          POSTIE_OWNER_EMAIL=postie-owner@example.com
+          POSTIE_OWNER_PASSWORD=postie-in-a-test
+          SETTINGS
+
+      - name: Build the image
+        run: docker build --tag "$(docker compose config --images)" .
+
+      - name: Add the secrets as README.md does
+        run: |
+          echo "SECRET_KEY_BASE=$(docker compose run --rm postie bin/rails secret)" >> .env
+          docker compose run --rm postie bin/rails db:encryption:init |
+            awk -F '[: ]+' '/^  /{ print "ACTIVE_RECORD_ENCRYPTION_" toupper($2) "=" $3 }' >> .env
+
+      - name: Start postie
+        run: docker compose up --detach --wait || (docker compose logs && false)

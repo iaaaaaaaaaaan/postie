@@ -2,7 +2,7 @@ name: postie
 
 services:
   postie:
-    image: ghcr.io/iaaaaaaaaaaan/postie:0
+    image: ghcr.io/iaaaaaaaaaaan/postie:0 # x-release-please-major
     restart: unless-stopped
     # Longer than postie waits for the messages on their way when it stops
     stop_grace_period: 30s
