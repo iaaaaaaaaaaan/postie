@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_030001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_061832) do
   create_table "attempts", force: :cascade do |t|
     t.integer "delivery_id", null: false
     t.bigint "destination_id", null: false
@@ -24,6 +24,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_030001) do
     t.json "request_headers"
     t.text "request_body", null: false
     t.text "response_body"
+    t.boolean "answer_lost", default: false, null: false
     t.index ["delivery_id"], name: "index_attempts_on_delivery_id"
   end
 
@@ -35,6 +36,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_030001) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.text "error"
+    t.json "refused_ids", default: [], null: false
     t.index ["cause_id"], name: "index_cause_checks_on_cause_id"
     t.index ["cause_id"], name: "index_cause_checks_running", unique: true, where: "ended_at IS NULL"
   end

@@ -279,6 +279,11 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     cause.checks.last.update!(error: REFUSED)
     get wire_path
     assert_select ".list-item [role=status]", "The check failed in the same way at 14:03 UTC. Nothing else went out."
+
+    cause.checks.last.update!(delivery: nil, refused_ids: Delivery.failed.ids)
+    get wire_path
+    assert_select ".list-item [role=status]",
+      "The check failed in the same way at 14:03 UTC. postie tried 2 messages, and nothing else went out."
   end
 
   { "the destination refused" => nil, "the connection made no message of" => "The transform stopped: no text." }.each do |failed, error|
@@ -313,14 +318,14 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     [ [ @deploys, "Slack" ], [ endpoint, "The endpoint" ] ].each do |connection, who|
       2.times do
         receive_event(@github, { connection => :retrying }).deliveries.sole.tap do |delivery|
-          delivery.attempts.sole.update!(response_code: nil, error: "#{who} did not answer in time.")
+          delivery.attempts.sole.update!(no_answer(who))
           delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
           fail_as_postie_does(delivery)
         end
       end
       delivery = Delivery.failed.where(connection:).first
       check = cause.checks.create!(user: users(:one), delivery:)
-      delivery.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", error: "#{who} did not answer in time.")
+      delivery.attempts.create!(sent_at: Time.current, duration: 10_000, request_body: "{}", **no_answer(who))
       check.stop("#{who} did not answer in time.")
     end
     get wire_path
@@ -343,7 +348,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     endpoint = connect_endpoint("Billing API")
     deliveries = 2.times.map do
       receive_event(@github, { endpoint => :retrying }).deliveries.sole.tap do |delivery|
-        delivery.attempts.sole.update!(response_code: nil, error: "The endpoint did not answer in time.")
+        delivery.attempts.sole.update!(no_answer("The endpoint"))
         delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
         fail_as_postie_does(delivery)
       end
@@ -360,7 +365,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
   test "a lone failure whose answer got lost may have arrived also after a check that got an answer" do
     delivery = receive_event(@github, { @deploys => :retrying }).deliveries.sole
-    delivery.attempts.sole.update!(response_code: nil, error: "Slack did not answer in time.")
+    delivery.attempts.sole.update!(no_answer)
     delivery.update!(status: :failed, last_error: Delivery::GAVE_UP)
     fail_as_postie_does(delivery)
     check = cause.checks.create!(user: users(:one), delivery:)

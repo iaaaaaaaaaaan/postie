@@ -29,6 +29,11 @@ module DeliveryTestHelper
     delivery
   end
 
+  # What a try is after a request that nobody answered.
+  def no_answer(who = "Slack")
+    { response_code: nil, response_body: nil, error: "#{who} did not answer in time.", answer_lost: true }
+  end
+
   # A field that the message of a connection uses, and that some kinds of events stopped having.
   def lose(connection, path, topics: [ "push" ], since: 3.hours.ago, **)
     connection.lost_fields.create!(path:, topics:, since:, **)

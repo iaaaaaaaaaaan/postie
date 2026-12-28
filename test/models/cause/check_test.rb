@@ -11,7 +11,7 @@ class Cause::CheckTest < ActiveSupport::TestCase
   end
 
   test "the message of a check may have arrived when no answer came to its try" do
-    try error: "Slack did not answer in time."
+    try no_answer
     @check.stop("Slack did not answer in time.")
 
     assert @check.may_have_arrived?
@@ -25,14 +25,14 @@ class Cause::CheckTest < ActiveSupport::TestCase
   end
 
   test "the message of a check that the destination refused did not arrive" do
-    try response_code: 500, response_body: ""
+    try({ response_code: 500, response_body: "" })
     @check.stop("Slack answered 500 Internal Server Error.")
 
     assert_not @check.may_have_arrived?
   end
 
   test "a try from before the check began says nothing about its message, and the delivery may have arrived all the same" do
-    @delivery.attempts.sole.update!(response_code: nil, response_body: nil, error: "Slack did not answer in time.")
+    @delivery.attempts.sole.update!(no_answer)
     @check.stop("None of its events makes a message now, so nothing went out.")
 
     assert_not @check.may_have_arrived?
@@ -41,7 +41,7 @@ class Cause::CheckTest < ActiveSupport::TestCase
   end
 
   private
-    def try(**answer)
+    def try(answer)
       @delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", **answer)
     end
 end
