@@ -127,6 +127,21 @@ class User < ApplicationRecord
     update!(deactivated_at: nil)
   end
 
+  # postie has one owner, so both change at once. Whoever was the owner stays an admin where they are.
+  def hand_over_to(heir)
+    transaction do
+      [ self, heir ].each(&:lock!)
+
+      if owner? && !heir.owner? && heir.active?
+        update!(owner: false)
+        heir.update!(owner: true)
+        heir.memberships.update_all(admin: true)
+        sessions.destroy_all if under_sso?
+        Change.record(heir, "updated", { "owner" => [ false, true ] })
+      end
+    end
+  end
+
   # As the identity provider asks through SCIM: this address, and whether the person may sign in. A new user is saved.
   def provision(email_address: self.email_address, active: active_at_provider)
     update!(email_address:, active_at_provider: active)

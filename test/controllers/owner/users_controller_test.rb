@@ -17,10 +17,10 @@ class Owner::UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [
       [ "Luis Ortega", "luis@example.com · signed in 12 min ago", nil, nil, [ "Main", "Payments", "Deactivate" ] ],
-      [ "emma@example.com", nil, nil, "In no project", [ "Main", "Payments", "Deactivate" ] ],
-      [ "no-password@example.com", nil, nil, "Main", [ "Deactivate" ] ],
+      [ "emma@example.com", nil, nil, "In no project", [ "Main", "Payments", "Make owner", "Deactivate" ] ],
+      [ "no-password@example.com", nil, nil, "Main", [ "Make owner", "Deactivate" ] ],
       [ "one@example.com", nil, "Owner", "Main", [] ],
-      [ "two@example.com", nil, nil, "Main, Payments (admin)", [ "Deactivate" ] ],
+      [ "two@example.com", nil, nil, "Main, Payments (admin)", [ "Make owner", "Deactivate" ] ],
       [ "deactivated@example.com", nil, "Deactivated", "Main", [ "Reactivate" ] ]
     ], listed_users
     assert_select ".panel-title", "Waiting for access"

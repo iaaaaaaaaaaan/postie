@@ -6,6 +6,18 @@ class MembershipConcurrencyTest < ActiveSupport::TestCase
 
   self.use_transactional_tests = false
 
+  test "postie has one owner when the owner names two people at the same moment" do
+    heirs = users(:two, :no_password)
+
+    went = at_once(2) { |i| User.find_by!(id: users(:one)).hand_over_to(heirs[i]) }
+
+    assert_equal 1, went.count(&:itself)
+    assert_includes heirs, User.find_by!(owner: true)
+  ensure
+    User.find_by!(owner: true).hand_over_to(users(:one))
+    Membership.where.not(user: users(:one)).update_all(admin: false)
+  end
+
   setup { @payments = Project.create!(name: "Payments") }
   teardown { @payments.destroy! }
 

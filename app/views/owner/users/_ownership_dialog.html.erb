@@ -1,0 +1,29 @@
+<%# locals: (user:, trigger:) -%>
+<% name = user_title(user) %>
+<% mails = ActionMailer::Base.perform_deliveries %>
+<%= render "ui/dialog",
+      id: dom_id(user, :ownership),
+      title: "Make #{name} the owner?",
+      trigger:,
+      action: ui_button("Make owner", href: owner_user_ownership_path(user), method: :post, variant: :danger) do %>
+  <% if many_projects? %>
+    <p>
+      There is one owner. From now on <%= name %> makes projects and deactivates users, and you no longer do. You stay
+      an admin of your projects.
+    </p>
+  <% else %>
+    <p>There is one owner. From now on <%= name %> deactivates users, and you no longer do. You stay an admin.</p>
+  <% end %>
+  <% if !user.password_digest? && mails %>
+    <p>The owner signs in with a password, so postie mails <%= name %> a link to set one.</p>
+  <% elsif !user.password_digest? %>
+    <p>The owner signs in with a password, and <%= name %> has none yet.</p>
+    <%= render "application/mail_off" %>
+  <% end %>
+  <% if User.scim? && !Current.user.active_at_provider? %>
+    <p>You are signed out now. You can sign in again once your identity provider has told postie of you.</p>
+  <% elsif Rails.configuration.x.oidc.issuer %>
+    <p>You are signed out now, and sign in with SSO from then on.</p>
+  <% end %>
+  <p>Only <%= name %> can make you the owner again.</p>
+<% end %>

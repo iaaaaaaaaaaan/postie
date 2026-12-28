@@ -17,7 +17,7 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     / /account /cable /up /ready /*path
     /projects /projects/new /projects/:id /projects/:id/edit
     /memberships /memberships/:id /changes /changes/:change_id/undo
-    /users /users/:user_id/deactivation /users/:user_id/memberships
+    /users /users/:user_id/deactivation /users/:user_id/memberships /users/:user_id/ownership
     /session /session/new /auth/oidc/callback /auth/oidc/initiate /auth/failure
     /passwords /passwords/new /passwords/:token /passwords/:token/edit /passwords/*token
     /hooks/*token
@@ -30,7 +30,7 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
   OF_SOMEBODY = %w[
     / /account /*path /projects /projects/new /projects/:id /projects/:id/edit
     /memberships /memberships/:id /changes /changes/:change_id/undo
-    /users /users/:user_id/deactivation /users/:user_id/memberships
+    /users /users/:user_id/deactivation /users/:user_id/memberships /users/:user_id/ownership
   ]
 
   # Nobody changes their own place.

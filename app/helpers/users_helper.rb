@@ -25,12 +25,23 @@ module UsersHelper
     return if user == Current.user || user.owner? || !admin?
 
     items = [ (change_of_rights(user, admin) unless user.deactivated?), removal_of(user) ]
-    items << change_of_access(user) unless many_projects?
-    actions_for user, items
+    many_projects? ? actions_for(user, items) : owner_menu(user, items)
   end
 
   # What only the owner does. With one project, it stands on its page, since postie has no page of all users then.
-  def owner_menu(user)
+  def owner_menu(user, others = [])
+    if Current.user.owner? && user.active?
+      make_owner = { label: "Make owner", data: { action: menu_action("dialog#open") },
+        aria: { label: "Make owner: #{user.name}" } }
+      menu = actions_for(user, [ *others, make_owner, change_of_access(user) ])
+      render "owner/users/ownership_dialog", user:, trigger: menu
+    else
+      actions_for user, [ *others, change_of_access(user) ]
+    end
+  end
+
+  # Of somebody whom nobody let in yet.
+  def access_menu(user)
     actions_for user, [ change_of_access(user) ]
   end
 
