@@ -19,7 +19,12 @@ class Attempt < ApplicationRecord
 
   # What its answer means, or nil when that is good, or when there was none.
   def meaning
-    destination.meaning(response_code, response_body).words if response_code
+    destination.meaning(response_code, response_body).in_full if response_code
+  end
+
+  # The same without how to repair it, or why there was no answer.
+  def fault_in_words
+    error || destination.meaning(response_code, response_body).words
   end
 
   def same_answer?(other)

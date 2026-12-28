@@ -1,0 +1,5 @@
+<%= @alert.sentences.join("\n\n") %>
+<% if @alert.url %>
+
+<%= @alert.link_text %>: <%= @alert.url %>
+<% end %>

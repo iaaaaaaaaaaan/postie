@@ -13,6 +13,9 @@ development:
   recover_deliveries: &recover_deliveries
     command: "Delivery.recover"
     schedule: every minute
+  send_alerts: &send_alerts
+    class: AlertJob
+    schedule: every minute
   recover_url_checks: &recover_url_checks
     command: "UrlCheck.recover"
     schedule: every 5 minutes
@@ -34,6 +37,7 @@ development:
 
 production:
   recover_deliveries: *recover_deliveries
+  send_alerts: *send_alerts
   recover_url_checks: *recover_url_checks
   expire_refused_requests: *expire_refused_requests
   expire_retired_credentials: *expire_retired_credentials
