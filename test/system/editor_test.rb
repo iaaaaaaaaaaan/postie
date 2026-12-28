@@ -504,13 +504,7 @@ class EditorTest < ApplicationSystemTestCase
   test "the last letters are there when a person leaves the page while a slow line still carries them" do
     open_connection
     message_field.click
-    execute_script(<<~JS)
-      const { fetch } = window
-      window.fetch = async (...request) => {
-        await new Promise((go) => setTimeout(go, 1000))
-        return fetch(...request)
-      }
-    JS
+    slow_the_line
     send_keys " there"
     sleep 0.25 # The request goes out 0.15 seconds after the last key.
     click_on "Sources"
@@ -518,6 +512,23 @@ class EditorTest < ApplicationSystemTestCase
 
     go_back
     assert_preview "Hello there"
+  end
+
+  test "the value of a rule is there when a person presses Enter in it and leaves at once" do
+    steps = [ filter_step("s1", rule("event.kind", "is", "push")), send_step("s2", words("Hello")) ]
+    @connection.update!(transform: { "steps" => steps })
+    open_connection
+    slow_the_line
+
+    find("[aria-label=Value]").click
+    press "selectAll"
+    send_keys "release", :enter
+    click_on "Sources"
+    assert_selector "h1", text: "Sources"
+
+    go_back
+    assert_text "Skipped at Only continue if"
+    assert_equal "release", find("[aria-label=Value]").value
   end
 
   test "a draft is there after a visit to another page right after the last key, and says that it is not saved" do
@@ -951,6 +962,17 @@ class EditorTest < ApplicationSystemTestCase
       changes = ->(payload) { payload[:controller].start_with?("Connections::Drafts") && payload[:method] != "GET" }
       wait = ->(payload) { sleep seconds.shift.to_f if changes.call(payload) }
       as_starts "process_action.action_controller", wait, &
+    end
+
+    # Each request takes a second until it goes out.
+    def slow_the_line
+      execute_script(<<~JS)
+        const { fetch } = window
+        window.fetch = async (...request) => {
+          await new Promise((go) => setTimeout(go, 1000))
+          return fetch(...request)
+        }
+      JS
     end
 
     def offline
