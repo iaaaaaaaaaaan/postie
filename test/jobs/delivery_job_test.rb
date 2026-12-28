@@ -29,7 +29,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     transform = posting('{"event":', { path: "body" }, "}")
     delivery = event.deliveries.create!(connection: Connection.create!(source: sources(:github), destination: forward(url: site.url), transform:))
 
-    DeliveryJob.perform_now(delivery.id)
+    DeliveryJob.perform_now(delivery.target.id)
 
     assert_equal "delivered", delivery.reload.status
     assert_equal %({"event":#{body}}), site.requests.pop(true).body
@@ -260,7 +260,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     delivery = deliver_to "#{slack.url}/services/deploys"
 
     travel 59.seconds
-    DeliveryJob.perform_now(delivery.id)
+    DeliveryJob.perform_now(delivery.target.id)
     assert_equal 1, slack.messages.size
     assert_retried "Slack answered 429 rate_limited", delivery.reload, after: 1.second
 
@@ -377,47 +377,32 @@ class DeliveryJobTest < ActiveJob::TestCase
     end
   end
 
-  test "a delivery whose job was lost goes to Slack once, after its attempt is more than 5 minutes past" do
+  test "a delivery whose job was lost goes to Slack once" do
     slack = start_slack
     connect sources(:github), "#{slack.url}/services/deploys"
     sources(:github).events.create!(headers: {}, body: "{}")
     clear_enqueued_jobs
 
-    travel 5.minutes
-    Delivery.recover
-    run_due_jobs
-    assert_empty slack.messages
-
-    travel 1.second
     2.times { Delivery.recover }
     run_due_jobs
+
     assert_equal 1, slack.messages.size
     assert Delivery.sole.delivered?
   end
 
-  test "recovery gives a job only to each pending delivery more than 5 minutes past its attempt" do
-    connect sources(:github), "http://127.0.0.1:1/services/deploys"
-    lost, ended, waiting = 3.times.map { sources(:github).events.create!(headers: {}, body: "{}").deliveries.sole }
+  test "recovery gives a job only to a destination that has something due" do
+    lost, ended, waiting = %w[ lost ended waiting ].map do |name|
+      source = Source.create!(name:)
+      connect source, "http://127.0.0.1:1/services/#{name}"
+      source.events.create!(headers: {}, body: "{}").deliveries.sole
+    end
     ended.update!(status: :failed)
     waiting.update!(next_attempt_at: 1.minute.from_now)
     clear_enqueued_jobs
 
-    travel 5.minutes + 1.second
     Delivery.recover
 
-    assert_equal [ [ lost.id ] ], enqueued_jobs.map { it[:args] }
-  end
-
-  test "recovery goes on with the other deliveries when the event of one expires meanwhile" do
-    connect sources(:github), "http://127.0.0.1:1/services/deploys"
-    first, expiring, last = [ 1.minute.ago, 31.days.ago, 1.minute.ago ].map { sources(:github).events.create!(headers: {}, body: "{}", created_at: it).deliveries.sole }
-    clear_enqueued_jobs
-
-    travel 5.minutes + 1.second
-    ActiveSupport::Notifications.subscribed(->(*) { Event.expire }, "enqueue.active_job") { Delivery.recover }
-
-    assert_not Delivery.exists?(expiring.id)
-    assert_equal [ first.id, last.id ], enqueued_jobs.flat_map { it[:args] } - [ expiring.id ]
+    assert_equal [ [ lost.target.id ] ], enqueued_jobs.map { it[:args] }
   end
 
   test "an event too large to transform fails in words, and postie neither loads it nor sends it" do
@@ -446,25 +431,24 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal 1, slack.messages.size
   end
 
-  # Slack takes its deliveries in a line, so an endpoint without a rate gets these.
-  test "a large event goes to a job that delivers one at a time, also when it goes again and when it is recovered" do
-    site = start_endpoint { [ 503, {}, [ "unavailable" ] ] }
-    Connection.create!(source: sources(:github), destination: forward(url: site.url), transform: Transform.starter("http"))
+  test "one large event at a time is on its way in all of postie, and the others wait without a thread" do
+    first, second = [ start_endpoint, start_slack ]
+    Connection.create!(source: sources(:github), destination: forward(url: first.url), transform: Transform.starter("http"))
+    connect sources(:github), "#{second.url}/services/deploys"
 
     stub_const(Transform, :LARGE_EVENT, 1.kilobyte) do
-      [ "{}", %({"note":"#{"x" * 1.kilobyte}"}) ].each { sources(:github).events.create!(headers: {}, body: it) }
-      assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
+      large = sources(:github).events.create!(headers: {}, body: %({"note":"#{"x" * 1.kilobyte}"}))
+      on_its_way, waiting = large.deliveries.order(:id)
+      on_its_way.claim
 
-      run_due_jobs
-      assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
+      run_jobs_for 3.seconds
+      assert_empty second.messages
+      assert_equal [ "pending", nil ], waiting.reload.values_at(:status, :claimed_until)
 
-      clear_enqueued_jobs
-      travel 6.minutes + 1.second
-      Delivery.recover
-      assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
+      on_its_way.update_columns(claimed_until: nil)
+      run_jobs_for 1.second
     end
-
-    assert_equal [ 1, LargeDeliveryJob.new(1).concurrency_key ], [ LargeDeliveryJob.concurrency_limit, LargeDeliveryJob.new(2).concurrency_key ]
+    assert_equal [ "Hello" ], texts_sent_to(second)
   end
 
   test "the bytes of its body tell whether an event is large, so its job and its transform agree" do
@@ -476,8 +460,8 @@ class DeliveryJobTest < ActiveJob::TestCase
     bodies = [ %({"note":"#{"<" * 600.kilobytes}"}), %({"note":#{" " * 1.megabyte}"x"}) ]
 
     small, large = bodies.map { sources(:github).events.create!(headers: {}, body: it).deliveries.sole }
-    assert_equal [ DeliveryJob, LargeDeliveryJob ], enqueued_jobs.map { it[:job] }
-    run_due_jobs
+    assert_equal [ false, true ], [ small, large ].map(&:large?)
+    run_jobs_for 1.second
 
     assert_failed "The transform needed more than 32 MB.", small.reload
     assert large.reload.delivered?
@@ -513,34 +497,15 @@ class DeliveryJobTest < ActiveJob::TestCase
     assert_equal csv, site.requests.pop(true).body
   end
 
-  test "a large event in the line of a destination waits while another large event is on its way" do
-    slack = start_slack
-    connect sources(:github), "#{slack.url}/services/deploys"
-
-    stub_const(Transform, :LARGE_EVENT, 1.kilobyte) do
-      sources(:github).events.create!(headers: {}, body: %({"note":"#{"x" * 1.kilobyte}"}))
-      other = Delivery::LARGE_TURN.open("w")
-      other.flock(File::LOCK_EX)
-      jobs = Thread.new { run_due_jobs }
-
-      assert_nil jobs.join(1)
-      assert_empty slack.messages
-      other.close
-      assert jobs.join(10)
-    end
-    assert_equal [ "Hello" ], texts_sent_to(slack)
-  end
-
   test "a delivery keeps which fields of the event its message found, unless a person or postie made the event" do
     slack = start_slack
     transform = sending("By ", { path: "body.by" }, { path: "body.data.by" })
     connect sources(:github), "#{slack.url}/services/deploys", transform: transform
 
-    perform_enqueued_jobs do
-      sources(:github).receive Webhook.new(body: '{"by":"Ana","data":{"at":1}}')
-      sources(:github).paste '{"by":"Ana"}', by: users(:one)
-      sources(:github).receive sources(:github).sample(Source::Kind::GENERIC)
-    end
+    sources(:github).receive Webhook.new(body: '{"by":"Ana","data":{"at":1}}')
+    sources(:github).paste '{"by":"Ana"}', by: users(:one)
+    sources(:github).receive sources(:github).sample(Source::Kind::GENERIC)
+    run_jobs_for 3.seconds
 
     assert_equal [ [ "delivered", { "body.by" => true, "body.data.by" => false } ], [ "delivered", nil ], [ "delivered", nil ] ], Delivery.order(:id).pluck(:status, :fields_found)
   end
@@ -560,7 +525,7 @@ class DeliveryJobTest < ActiveJob::TestCase
     slack = start_slack
     delivery = deliver_to "#{slack.url}/services/deploys"
 
-    DeliveryJob.perform_now(delivery.id)
+    DeliveryJob.perform_now(delivery.target.id)
 
     assert_equal 1, slack.messages.size
   end

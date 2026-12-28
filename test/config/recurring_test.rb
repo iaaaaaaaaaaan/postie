@@ -17,8 +17,8 @@ class RecurringTest < ActiveSupport::TestCase
     assert_operator @production, :>=, @development
   end
 
-  test "the queue recovers lost deliveries and confirmations every 5 minutes" do
-    assert_equal({ "command" => "Delivery.recover", "schedule" => "every 5 minutes" }, @production["recover_deliveries"])
+  test "the queue recovers lost deliveries every minute, and lost confirmations every 5 minutes" do
+    assert_equal({ "command" => "Delivery.recover", "schedule" => "every minute" }, @production["recover_deliveries"])
     assert_equal({ "command" => "UrlCheck.recover", "schedule" => "every 5 minutes" }, @production["recover_url_checks"])
   end
 end

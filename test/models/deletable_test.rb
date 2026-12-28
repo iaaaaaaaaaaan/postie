@@ -88,16 +88,14 @@ class DeletableTest < ActiveSupport::TestCase
     assert Event.last.let_in?
   end
 
-  test "a large message whose turn comes after the end does not go" do
+  test "a message whose turn comes after the end does not go" do
     delivery = @source.receive(@source.sample(@source.sender)).deliveries.sole
     @connection.delete_later
-    waits_for_turn = -> { travel 31.seconds }
-    delivery.define_singleton_method(:in_large_turn) do |&message|
-      waits_for_turn.call
-      message.call
-    end
+    travel 31.seconds
 
-    assert_nil delivery.deliver
+    @destination.take_turn
+
+    assert_equal [ "pending", 0 ], [ delivery.reload.status, delivery.attempts.size ]
   end
 
   test "what waits at another destination, or for another connection, stays" do

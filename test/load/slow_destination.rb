@@ -1,7 +1,6 @@
 require_relative "load_test_case"
 
-# A slow destination takes 9 seconds for each answer, and postie waits for 10. postie misses this promise today: the slow
-# requests take every thread of the job process, and all other messages wait for them.
+# A slow destination takes 9 seconds for each answer, and postie waits for 10.
 class SlowDestinationTest < LoadTestCase
   { "one slow destination" => 1, "two slow destinations" => 2 }.each do |name, count|
     test "beside #{name}, the messages to another arrive in 5 seconds" do

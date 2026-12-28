@@ -21,6 +21,16 @@ module Delivery::Wired
     after_update_commit -> { OpenPages.refresh(:wire, Event.new(id: event_id)) }
   end
 
+  class_methods do
+    # The deliveries that each destination gets next, with their place in its order, as { 12 => 1, 15 => 2 }.
+    def next_in_order
+      place = "row_number() OVER (PARTITION BY connections.destination_id ORDER BY deliveries.id) AS place"
+      due = waiting.due.joins(:connection).select("deliveries.id", place)
+
+      from(due, :deliveries).where("place <= ?", Destination::PLACES).pluck(:id, :place).to_h
+    end
+  end
+
   def state
     if !pending?
       status.to_sym
@@ -32,8 +42,9 @@ module Delivery::Wired
   end
 
   # Since it waits, at the place that it goes to. The tries before a person sent it again are over, and so are those before
-  # somebody moved its connection.
+  # somebody moved its connection. A page reads the last try after the delivery, so that one can be newer than what the
+  # delivery waits for.
   def tried?
-    last_attempt.present? && !moved? && (resent_at.nil? || last_attempt.sent_at >= resent_at)
+    last_attempt.present? && !moved? && last_attempt.sent_at.between?(resent_at || created_at, next_attempt_at)
   end
 end

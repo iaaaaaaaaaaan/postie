@@ -9,9 +9,42 @@ class Destination < ApplicationRecord
   # What a delivery sends: an id that stays the same on every try, the payload, and the event it came from.
   Message = Data.define(:id, :payload, :event)
   Exchange = Data.define(:request_line, :request_headers, :request_body, :response_code, :response_body, :error)
-  Delivered = Data.define(:exchange)
-  Rejected = Data.define(:exchange)
-  Retry = Data.define(:exchange, :wait)
+
+  class Outcome < Data.define(:exchange, :wait)
+    def initialize(exchange:, wait: nil)
+      super
+    end
+
+    def delivered?
+      false
+    end
+
+    def rejected?
+      false
+    end
+
+    def retry?
+      false
+    end
+  end
+
+  class Delivered < Outcome
+    def delivered?
+      true
+    end
+  end
+
+  class Rejected < Outcome
+    def rejected?
+      true
+    end
+  end
+
+  class Retry < Outcome
+    def retry?
+      true
+    end
+  end
 
   store :config, coder: JSON
   encrypts :config

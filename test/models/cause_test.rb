@@ -115,7 +115,7 @@ class CauseTest < ActiveSupport::TestCase
     cause.check(by: @user)
     assert_equal 4, Delivery.failed.count, "nothing changes before the answer"
 
-    perform_enqueued_jobs only: CauseCheckJob
+    DeliveryJob.perform_now(@destination.id)
     assert_equal [ [ 1 ], { "delivered" => 1, "pending" => 3 } ], [ @got, Delivery.group(:status).count ]
     assert_nil Cause.sole.settled_at, "the others are still on their way"
 
@@ -168,7 +168,7 @@ class CauseTest < ActiveSupport::TestCase
 
     assert_nil cause.check(by: @user)
     assert_equal :checking, cause.check(by: users(:two))
-    run_due_jobs
+    run_jobs_for 1.second
 
     assert_equal [ 1, 2 ], @got
   end
@@ -178,7 +178,7 @@ class CauseTest < ActiveSupport::TestCase
     @answer = 403
     cause.check(by: @user)
 
-    2.times { CauseCheckJob.perform_now(Cause::Check.sole.id) }
+    2.times { DeliveryJob.perform_now(@destination.id) }
     assert_equal [ 1 ], @got
   end
 
@@ -214,13 +214,22 @@ class CauseTest < ActiveSupport::TestCase
     @connection.update!(transform: BROKEN)
     receive 1..3
 
-    from_third = { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ { "value" => { "path" => "body.n", "fns" => [] }, "op" => "greater than", "right" => "2" } ] }
-    @connection.update!(transform: { "steps" => [ from_third, *Transform.starter("http")["steps"] ] })
+    leave_out_up_to 2
     check
 
     assert_equal [ 3 ], @got
     assert_equal({ [ "skipped", "Skipped at Only continue if: the event did not match its rules, so postie sent nothing." ] => 2, [ "delivered", nil ] => 1 }, Delivery.group(:status, :skip_reason).count)
     assert Cause.sole.settled_at?
+  end
+
+  test "a check goes past a message that another job has" do
+    @connection.update!(transform: BROKEN)
+    receive 1..3
+    leave_out_up_to 1
+    Delivery.order(:id).second.claim
+    check
+
+    assert_equal [ 3 ], @got
   end
 
   test "a transform that is still broken sends nothing, and the check has its error" do
@@ -391,6 +400,18 @@ class CauseTest < ActiveSupport::TestCase
     assert_equal [ "failed" ], lost.distinct.pluck(:status)
   end
 
+  test "a delivery that waits for a destination that is down is retrying after a check tried it" do
+    @answer = 503
+    receive 1..4
+    waiting = Delivery.order(:id).last
+    assert_equal :queued, waiting.state
+
+    Delivery.where.not(id: waiting).delete_all
+    travel 1.second
+    check
+    assert_equal :retrying, waiting.reload.state
+  end
+
   test "a check of a destination that is down sends nothing that waits at a deleted connection" do
     deleted = connection_to(@destination)
     @destination.update_columns(health: "down", failing_since: 1.hour.ago, next_turn_at: 5.minutes.from_now)
@@ -416,6 +437,12 @@ class CauseTest < ActiveSupport::TestCase
       @answer = answer
       receive numbers
       @got.clear
+    end
+
+    def leave_out_up_to(number)
+      rule = { "value" => { "path" => "body.n", "fns" => [] }, "op" => "greater than", "right" => number.to_s }
+      filter = { "id" => "f1", "type" => "filter", "match" => "all", "rules" => [ rule ] }
+      @connection.update!(transform: { "steps" => [ filter, *Transform.starter("http")["steps"] ] })
     end
 
     def cause = Cause.unsettled.order(:id).first

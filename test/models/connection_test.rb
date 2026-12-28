@@ -87,7 +87,7 @@ class ConnectionTest < ActiveSupport::TestCase
     travel 10.days
     give_up_at = 3.days.from_now
     connection.resume
-    run_due_jobs
+    run_jobs_for 1.second
 
     assert_equal [ give_up_at ] * 3, Delivery.waiting.map(&:give_up_at)
     assert connection.destination.reload.down?

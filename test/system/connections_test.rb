@@ -4,6 +4,7 @@ require "test_helpers/editor_test_helper"
 require "test_helpers/slack_test_helper"
 require "test_helpers/endpoint_test_helper"
 require "test_helpers/live_page_test_helper"
+require "test_helpers/queue_test_helper"
 
 class ConnectionsTest < ApplicationSystemTestCase
   include DesignAudit
@@ -11,6 +12,7 @@ class ConnectionsTest < ApplicationSystemTestCase
   include SlackTestHelper
   include EndpointTestHelper
   include LivePageTestHelper
+  include QueueTestHelper
 
   LONG_NAME = "billing" * 20
   EVENTS = JSON.parse(Rails.root.join("test/fixtures/files/github_events.json").read)
@@ -248,7 +250,7 @@ class ConnectionsTest < ApplicationSystemTestCase
     assert_text "2 waiting, sending up to 1 a second."
     assert_no_button "Resume"
     assert_selector "a:focus", text: "github to deploys"
-    perform_enqueued_jobs { Delivery.recover }
+    run_jobs_as_time_goes_by
     assert_equal [ "Hello", "Hello" ], texts_sent_to(slack)
   end
 

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_030000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_030001) do
   create_table "attempts", force: :cascade do |t|
     t.integer "delivery_id", null: false
     t.bigint "destination_id", null: false
@@ -112,6 +112,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_030000) do
     t.text "skip_reason"
     t.json "fields_found"
     t.index ["cause_id", "status", "id"], name: "index_deliveries_on_cause_id_and_status_and_id", where: "cause_id IS NOT NULL"
+    t.index ["claimed_until"], name: "index_deliveries_on_claimed_until", where: "claimed_until IS NOT NULL"
     t.index ["connection_id", "id"], name: "index_deliveries_in_line", where: "status = 'pending'"
     t.index ["connection_id", "status", "created_at", "event_id"], name: "index_deliveries_on_connection_id_and_status_and_created_at"
     t.index ["created_at"], name: "index_deliveries_on_created_at"

@@ -6,8 +6,9 @@
 #
 default: &default
   adapter: sqlite3
-  # At least as many as Puma has threads, with its max_io_threads in config/puma.rb.
-  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3).to_i + 5 %>
+  # At least as many as Puma has threads, with its max_io_threads in config/puma.rb, and two more than the workers in
+  # config/queue.yml have.
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3).to_i + 6 %>
   timeout: 5000
 
 # The answer to a webhook says that postie has it, so each commit is on the disk before.

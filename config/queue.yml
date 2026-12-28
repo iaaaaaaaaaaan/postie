@@ -1,14 +1,14 @@
 default: &default
-  # Ten times a second, where the generator says once, so that a job for a later time is ready at its time, such as the
-  # next turn of a line of a destination, see Destination::Line. The worker takes it at its next look, once a second.
+  # Both look ten times a second, where the generator says once, so that a destination of one message a second gets one.
   dispatchers:
     - polling_interval: 0.1
       batch_size: 500
+  # Two slow destinations take two threads each, see Destination::Line, and leave one to the others.
   workers:
     - queues: "*"
-      threads: 3
+      threads: 5
       processes: <%= ENV.fetch("JOB_CONCURRENCY", 1) %>
-      polling_interval: 1
+      polling_interval: 0.1
 
 development:
   <<: *default

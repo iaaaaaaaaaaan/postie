@@ -1,6 +1,5 @@
 class Delivery < ApplicationRecord
   GIVE_UP_AFTER = 3.days
-  LOST_AFTER = 5.minutes
   GAVE_UP = "postie gave up after #{GIVE_UP_AFTER.inspect}."
 
   belongs_to :event
@@ -19,6 +18,7 @@ class Delivery < ApplicationRecord
   attribute :next_attempt_at, default: -> { Time.current }
   attribute :give_up_at, default: -> { GIVE_UP_AFTER.from_now }
 
+  scope :large, -> { joins(:event).where("octet_length(events.body) > ?", Transform::LARGE_EVENT) }
   scope :due, -> { pending.where(next_attempt_at: ..Time.current) }
 
   # A person sees these, and only these change with what they press. With IN in place of NOT IN, SQLite would read all
@@ -29,12 +29,10 @@ class Delivery < ApplicationRecord
   scope :waiting, -> { pending.where.not(connection: Connection.stopped) }
 
   class << self
+    # Every minute, for jobs that were lost, as when postie was killed.
     def recover
       Cause.recover
-      Destination.where(next_turn_at: ..Time.current).ids.each { LineJob.perform_later(it) }
-
-      waiting.where(next_attempt_at: ...LOST_AFTER.ago).joins(connection: :destination).where(destinations: { next_turn_at: nil })
-        .find_each { DeliveryJob.for(it.event_bytes).perform_later(it.id) }
+      Destination.whose_turn_it_is.find_each(&:deliver_later)
     end
 
     # One that is on its way right now is left to its answer.
@@ -64,13 +62,17 @@ class Delivery < ApplicationRecord
     destination_id != connection.destination_id
   end
 
+  def large?
+    Transform.large?(event_bytes)
+  end
+
   # The bytes of the body of the event, told without loading it. None are left when the event expired a moment ago.
   def event_bytes
     @event_bytes ||= Event.where(id: event_id).pick(Arel.sql("octet_length(body)")).to_i
   end
 
   # Why it waits while it is pending: its connection is :paused, its destination is :throttled or :down, or it waits for
-  # its next :retry, or for its :turn in the line of its destination. Nil when it is on its way.
+  # its next :retry, or for its :turn in the line of its destination. Nil when it is on its way, or waits for a place.
   def wait
     return unless pending?
 
@@ -85,27 +87,12 @@ class Delivery < ApplicationRecord
     before_in_line.count
   end
 
-  # Sends it now, or lets it wait for its turn.
-  def deliver_or_line_up
-    if target.line?
-      target.line_up(next_attempt_at)
-    else
-      outcome, sent_at = deliver
-      target.hear(self, outcome, sent_at) if outcome
-    end
-  end
-
-  # Sends it, and gives the outcome and when it went out, or nil when there was no request. When another job sends it, or
-  # just did, this one does nothing.
+  # Sends the message, and writes down what came of it. Gives nil when there was no message to send.
   def deliver
-    in_large_turn do
-      claim_from(Delivery.waiting.where(next_attempt_at:)) { run }
-    end
-  end
-
-  # After a fault of postie.
-  def put_off
-    update_columns(next_attempt_at: Time.current + backoff)
+    in_claim { run }
+  rescue
+    put_off
+    raise
   end
 
   private
@@ -150,7 +137,8 @@ class Delivery < ApplicationRecord
         record(outcome, sent_at, duration)
         finish { keep outcome }
       end
-      [ outcome, sent_at ]
+      target.hear(self, outcome, sent_at)
+      outcome
     end
 
     # The request itself. Gives the outcome, when it went out, and how many milliseconds it took.
@@ -165,10 +153,12 @@ class Delivery < ApplicationRecord
     end
 
     def keep(outcome)
-      case outcome
-      in Destination::Delivered then update!(status: :delivered, delivered_at: Time.current, last_error: nil)
-      in Destination::Rejected(exchange:) then fail_for target.down? ? :outage : target.fault_in(exchange)
-      in Destination::Retry(wait:) then try_again_at Time.current + (wait || backoff)
+      if outcome.delivered?
+        update!(status: :delivered, delivered_at: Time.current, last_error: nil)
+      elsif outcome.rejected?
+        fail_for target.down? ? :outage : target.fault_in(outcome.exchange)
+      else
+        try_again_at Time.current + (outcome.wait || backoff)
       end
     end
 
@@ -176,7 +166,13 @@ class Delivery < ApplicationRecord
       return fail_for(:outage, GAVE_UP) if time > give_up_at
 
       update!(next_attempt_at: time, last_error: nil)
-      DeliveryJob.for(event_bytes).set(wait_until: time).perform_later(id)
+      target.deliver_later(time)
+    end
+
+    # After a fault of postie.
+    def put_off
+      update_columns(next_attempt_at: Time.current + backoff)
+      target.deliver_later(next_attempt_at)
     end
 
     # With the reason, a person sees on the wire what to repair, and then sends all that failed for it again.

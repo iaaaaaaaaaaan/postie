@@ -49,10 +49,10 @@ class LargeBodyConnectionTest < ActionDispatch::IntegrationTest
   test "the connection of a large delivery starts again" do
     site = start_endpoint
     Connection.create!(source: @source, destination: forward(url: site.url), transform: Transform.starter("http"))
-    delivery = @source.events.create!(headers: {}, body: "{}").deliveries.sole
+    delivery = @source.events.create!(headers: {}, body: %({"note":"#{"x" * Transform::LARGE_EVENT}"})).deliveries.sole
     connection = ApplicationRecord.lease_connection.raw_connection
 
-    LargeDeliveryJob.perform_now(delivery.id)
+    DeliveryJob.perform_now(delivery.target.id)
 
     assert_not ApplicationRecord.lease_connection.raw_connection.equal?(connection)
     assert_equal [ "delivered", 1 ], [ delivery.reload.status, site.requests.size ]

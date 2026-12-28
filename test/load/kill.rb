@@ -1,7 +1,7 @@
 require_relative "load_test_case"
 
 # What is left when postie has no time to clean up, as when its container dies. A message whose request was on its way at
-# that moment comes again under the same ID, but only 5 to 10 minutes later. So these tests take up to 20 minutes.
+# that moment comes again under the same ID, but only 2 to 3 minutes later. So these tests take up to 10 minutes.
 class KillTest < LoadTestCase
   test "the job process is killed while an endpoint has a request, and that message comes again and holds up no other" do
     endpoint = start_endpoint { |message| sleep 5 if message.number == 1 }
@@ -19,6 +19,21 @@ class KillTest < LoadTestCase
     first, again = endpoint.messages.select { it.number == 1 }
     say "Came again after #{(again.at - first.at).round} s", first.delivery
     assert_only_repeats [ first ], endpoint
+  end
+
+  test "a line whose job is killed goes on without another webhook, oldest first" do
+    endpoint = start_endpoint { |message| sleep 5 if message.number == 3 }
+    start_postie
+    webhooks = send_webhooks(@postie.connect(endpoint.url, most_per_second: 1), pushes(6), per_second: 6)
+
+    assert_comes("The third message", within: 20) { endpoint.messages.any? { it.number == 3 } }
+    @postie.kill_worker
+    killed_at = now
+
+    assert_comes("The last message", within: RECOVERED) { endpoint.messages.any? { it.number == 6 } }
+    assert_all_arrive webhooks, endpoint
+    say "The line went on after #{(endpoint.messages.fourth.at - killed_at).round} s"
+    assert_equal [ 1, 2, 3, 3, 4, 5, 6 ], endpoint.messages.map(&:number)
   end
 
   test "all of postie is killed under load, and each webhook that had its answer arrives once postie is back" do

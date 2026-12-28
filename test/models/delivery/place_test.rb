@@ -91,7 +91,7 @@ class Delivery::PlaceTest < ActiveSupport::TestCase
     Delivery.where(id: arrived).send_second_time(by: users(:one))
     assert_equal [ [ @new, true ], [ @new, false ], [ @old, true ] ], [ failed, arrived.resend, arrived ].map { [ it.reload.place, it.moved? ] }
 
-    run_due_jobs
+    run_jobs_for 1.second
     assert_equal [ [ @new, [ @old, @new ] ], [ @new, [ @new ] ], [ @old, [ @old ] ] ], [ failed, arrived.resend, arrived ].map { [ it.reload.place, places_of_tries(it) ] }
     assert_equal %w[ /old /old /new /new ], paths
   end

@@ -179,7 +179,8 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     "asked to wait" => [ -> { destination.update!(health: "throttled", next_turn_at: Time.utc(2026, 12, 19, 14, 2)) }, "deploys asked postie to wait until 14:02 UTC." ],
     "catching up" => [ -> { destination.update!(health: "catching_up") }, "deploys answers again. 2 older deliveries go out before this one, up to 1 a second." ],
     "in line" => [ -> { }, "2 older deliveries go out before this one, up to 1 a second." ],
-    "on its way, next to others" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) }, nil ],
+    "third, where two go at once" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) }, "2 older deliveries go out before this one." ],
+    "second, where two go at once" => [ -> { update!(destination: Destination::Http.create!(name: "deploys", url: "http://127.0.0.1:9/a"), transform: Transform.starter("http")) && destination.update_columns(next_turn_at: nil) && deliveries.order(:id).first.destroy! }, nil ],
     "first in line" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) }, nil ],
     "first in line, in the pause after another" => [ -> { deliveries.order(:id).limit(2).each(&:destroy!) && destination.update_columns(next_turn_at: 1.second.from_now) }, "It goes out next." ],
     "waiting for another try" => [ -> { deliveries.update_all(next_attempt_at: Time.utc(2026, 12, 19, 14, 1)) }, "Next try: again in 1 min." ]
@@ -260,7 +261,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "13:03:00 Slack answered 404 81 ms", "14:03:01 Slack answered 200 88 ms sent again by one@example.com" ], css_select(".list-item summary").map { it.text.squish }
     assert_select ".list-item > .list-body", false
 
-    delivery.update!(status: "pending", resent_at: Time.current - 1)
+    delivery.update!(status: "pending", resent_at: Time.current - 1, next_attempt_at: 1.minute.from_now)
     get event_path(event)
     assert_equal [ [], 1 ], [ pressed(delivery), css_select(".list-item .badge").size ], "that try got an answer, and postie tries again by itself"
 

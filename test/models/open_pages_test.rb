@@ -81,9 +81,9 @@ class OpenPagesTest < ActionCable::TestCase
 
     delivery.delete
     travel 30.seconds
-    assert_broadcasts("wire", 1) { destination.take_turns }
+    assert_broadcasts("wire", 1) { destination.take_turn }
     assert destination.up?
-    assert_no_broadcasts("wire") { destination.line_up || destination.take_turns }
+    assert_no_broadcasts("wire") { destination.line_up || destination.take_turn }
   end
 
   test "a repeat that a person sends anyway is a signal to the wire and to its page" do

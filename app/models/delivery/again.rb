@@ -114,13 +114,11 @@ module Delivery::Again
     attempts.reverse.find(&:answer_lost?)&.destination
   end
 
-  # Sends one that failed or waits, for a check of its cause. Gives the outcome with the time, or the result of the transform when
-  # there is no message, or nil when another job has it. Only a message that arrived changes more of it than where it went. The
-  # block gets the first two in the same transaction.
+  # Sends one that failed or waits, for a check of its cause. Gives the outcome, which the block gets in the transaction that
+  # keeps it, or the result of the transform when there is no message. Only a message that arrived changes more of it than
+  # where it went.
   def check(by:, &)
-    in_large_turn do
-      claim_from(Delivery.unsettled.staying) { run_check(by, &) }
-    end
+    in_claim { run_check(by, &) }
   end
 
   private
@@ -133,16 +131,18 @@ module Delivery::Again
       transaction do
         record(outcome, sent_at, duration)
         finish { keep_check(outcome, sent_at, user) }
-        yield outcome, sent_at
+        yield outcome
       end
-      [ outcome, sent_at ]
+      target.hear(self, outcome, sent_at)
+      outcome
     end
 
     def keep_check(outcome, sent_at, user)
-      if outcome.is_a?(Destination::Delivered)
+      if outcome.delivered?
         update!(status: :delivered, delivered_at: Time.current, last_error: nil, resent_at: sent_at, resent_by: user)
       else
         update_columns(destination_id:)
+        update_columns(next_attempt_at: Time.current) if pending?
       end
     end
 end

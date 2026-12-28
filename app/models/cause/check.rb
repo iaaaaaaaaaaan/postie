@@ -2,6 +2,8 @@
 # arrives, nothing else about its delivery changes. Then the others follow.
 class Cause::Check < ApplicationRecord
   FAULTS = 20 # in a row, of a transform that still makes no message, and the others will have the same
+  LOST_AFTER = 5.minutes
+  NOTHING_TO_SEND = "None of its events makes a message now, so nothing went out."
   STOPPED = "postie stopped before it had an answer, so the message may have arrived."
 
   belongs_to :cause
@@ -21,7 +23,7 @@ class Cause::Check < ApplicationRecord
     # Nil when one runs already, whoever asked for it.
     def start(cause:, user:)
       check = transaction(requires_new: true) { create!(cause:, user:) }
-      cause.target.take_check(check)
+      cause.target.bring_turn_forward
       check
     rescue ActiveRecord::RecordNotUnique
       nil
@@ -29,7 +31,7 @@ class Cause::Check < ApplicationRecord
 
     # A check is never repeated without a person, since its message can be there although its answer got lost.
     def recover
-      running.where(created_at: ...Delivery::LOST_AFTER.ago).find_each do |check|
+      running.where(created_at: ...LOST_AFTER.ago).find_each do |check|
         check.stop(check.delivery_id? ? STOPPED : "postie did not get to it, so nothing went out.")
       end
     end
@@ -49,29 +51,29 @@ class Cause::Check < ApplicationRecord
     error.present? && (error == STOPPED || answer_lost?)
   end
 
-  # Outside of a line. Its answer says how the destination is, as the answer to a turn does.
-  def run
-    delivery, outcome, sent_at = send_one
-    cause.target.hear(delivery, outcome, sent_at) if outcome
+  # Takes the oldest message that it can send, and ends when there is none. Nil when that one cannot go now.
+  def claim
+    oldest = cause.candidates.first
+
+    if oldest.nil?
+      tap { stop NOTHING_TO_SEND }
+    elsif oldest.claim
+      tap { update!(delivery: oldest) }
+    end
   end
 
-  # Gives the delivery whose message went out, with the outcome and when it went, or nil when none did.
-  def send_one
-    return unless claim
-
+  # Gives the outcome once a message went out, or nil when none did.
+  def deliver
     faults = []
-    cause.candidates.in_batches(of: 1, load: true).each do |(candidate)|
-      update_columns(delivery_id: candidate.id)
-      result, sent_at = candidate.check(by: user) { |outcome| end_with(outcome) }
 
-      case result
-      in nil | Transform::Skipped then next
-      in Transform::Failed(message:) then (faults << [ candidate, message ]).size < FAULTS ? next : break
-      in outcome then return [ candidate, outcome, sent_at ]
-      end
+    while running?
+      result = delivery.check(by: user) { |outcome| end_with(outcome) }
+      return result if result.is_a?(Destination::Outcome)
+
+      faults << [ delivery, result.message ] if result.is_a?(Transform::Failed)
+      later = claim_after(delivery) if faults.size < FAULTS
+      later ? update!(delivery: later) : stop_without_message(*faults.first)
     end
-    stop_without_message(*faults.first)
-    nil
   rescue
     stop "postie failed at it. The log of postie says why." if running?
     raise
@@ -82,27 +84,24 @@ class Cause::Check < ApplicationRecord
   end
 
   private
-    # Of two jobs that find it at the same moment, the first takes it with its oldest message, and the other one leaves it.
-    def claim
-      with_lock do
-        next false unless running? && delivery_id.nil?
-
-        first = cause.candidates.first
-        first ? update!(delivery: first) : stop_without_message
-        first.present?
+    def claim_after(delivery)
+      transaction do
+        cause.candidates.unclaimed.where(id: delivery.id.next..).first&.claim
       end
     end
 
     # In the transaction that keeps the answer, so either all of it is kept, or nothing.
     def end_with(outcome)
-      return stop(cause.target.complaint(outcome.exchange)) unless outcome.is_a?(Destination::Delivered)
-
-      update!(ended_at: Time.current)
-      cause.send_rest(user)
+      if outcome.delivered?
+        update!(ended_at: Time.current)
+        cause.send_rest(user)
+      else
+        stop cause.target.complaint(outcome.exchange)
+      end
     end
 
-    def stop_without_message(delivery = nil, message = "None of its events makes a message now, so nothing went out.")
-      update!(delivery:)
-      stop message
+    def stop_without_message(delivery = nil, message = NOTHING_TO_SEND)
+      update!(delivery:, error: message, ended_at: Time.current)
+      nil
     end
 end

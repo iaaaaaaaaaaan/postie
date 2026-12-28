@@ -231,16 +231,17 @@ module WireHelper
     case delivery.wait
     when :down then safe_join [ "down since ", clock(destination.failing_since) ]
     when :throttled then safe_join [ "asked postie to wait until ", clock(destination.next_turn_at) ]
-    when :turn then "waits its turn, #{pace(destination)}"
-    else next_try(delivery) if delivery.last_attempt
+    when :retry then next_try(delivery) if delivery.last_attempt
+    when :turn then waits_its_turn(destination)
+    else waits_its_turn(destination) if delivery.state == :retrying
     end
   end
 
-  # Nothing holds it, and it has the turn if there is a line.
+  # Nothing holds it, and it is one of the next that its destination has a place for.
   def on_its_way?(delivery)
     return false unless delivery.pending? && delivery.wait.in?([ nil, :turn ])
 
-    !delivery.target.line? || (delivery.target.turn_now? && first_in_line?(delivery))
+    delivery.claimed? || (delivery.target.turn_now? && goes_next?(delivery))
   end
 
   def next_try(delivery)
@@ -292,6 +293,10 @@ module WireHelper
   end
 
   private
+    def waits_its_turn(destination)
+      [ "waits its turn", (pace(destination) if destination.line?) ].compact.join(", ")
+    end
+
     def nothing_found(wire)
       without_search = root_path(wire.with(find: nil))
 
@@ -322,9 +327,11 @@ module WireHelper
       limits
     end
 
-    # The next turn takes the oldest that is due. Read once for the page, since a line can be long.
-    def first_in_line?(delivery)
-      @first_in_line ||= Delivery.waiting.due.joins(:connection).group("connections.destination_id").minimum(:id)
-      @first_in_line[delivery.target.id] == delivery.id
+    # Read once for the page, since many can wait.
+    def goes_next?(delivery)
+      @next_in_order ||= Delivery.next_in_order
+      place = @next_in_order[delivery.id]
+
+      place.present? && place <= delivery.target.places
     end
 end

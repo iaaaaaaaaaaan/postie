@@ -12,7 +12,7 @@
 development:
   recover_deliveries: &recover_deliveries
     command: "Delivery.recover"
-    schedule: every 5 minutes
+    schedule: every minute
   recover_url_checks: &recover_url_checks
     command: "UrlCheck.recover"
     schedule: every 5 minutes
