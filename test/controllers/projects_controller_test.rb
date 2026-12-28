@@ -39,11 +39,11 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[id^=flash-]", false, "the name says it, and a notice would move the scene"
     assert_select ".shell-project-name", "Payments"
     assert_select "title", "The wire · Payments · Postie"
-    assert_equal "one@example.com added the project Payments", Change.last.sentence
+    assert_equal "one@example.com added the project Payments", Change.where(project_id: nil).last.sentence
   end
 
   test "a project needs a name that no other has" do
-    [ [ "", "Name can't be blank" ], [ "main", "Name has already been taken" ] ].each do |name, words|
+    [ [ "", "Name can't be blank" ], [ " main\u00a0", "Name has already been taken" ] ].each do |name, words|
       assert_no_difference -> { Project.count } do
         post projects_path, params: { project: { name: } }
       end

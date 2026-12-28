@@ -152,7 +152,7 @@ class Change::UndoableTest < ActiveSupport::TestCase
     @mina.reactivate
     Current.session = @mina.sessions.create!
 
-    without_sso { assert_refused Change.last, "You cannot deactivate yourself." }
+    without_sso { assert_refused Change.last, "Only the owner deactivates or reactivates users." }
     assert_not_predicate @mina.reload, :deactivated_at?
   end
 

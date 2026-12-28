@@ -15,6 +15,12 @@ Rails.application.routes.draw do
 
   resource :account, only: :show
   resources :projects, except: :show
+  resources :memberships, only: %i[ create destroy ]
+  scope module: :owner, as: :owner do
+    resources :changes, only: :index do
+      resource :undo, only: :create, module: :changes
+    end
+  end
 
   scope "projects/:project_id" do
     get "/", to: "wire#show", as: :wire
@@ -76,7 +82,7 @@ Rails.application.routes.draw do
       resource :undo, only: :create, module: :changes
     end
 
-    resources :users, only: %i[ index new create ] do
+    resources :users, only: %i[ index new create destroy ] do
       scope module: :users do
         resource :deactivation, only: %i[ create destroy ]
       end

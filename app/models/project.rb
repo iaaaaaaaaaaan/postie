@@ -17,6 +17,8 @@ class Project < ApplicationRecord
 
   records_changes shows: %i[ name ]
 
+  # Two names that look the same on a page are the same.
+  normalizes :name, with: ->(name) { name.squish }
   validates :name, uniqueness: { case_sensitive: false }
 
   after_destroy -> { Change.record(self, "updated", { "deletes_at" => [ nil, Time.current ] }) }
@@ -40,14 +42,5 @@ class Project < ApplicationRecord
 
   def deliveries
     Delivery.where(connection: connections)
-  end
-
-  # The changes of people are of no project, and show while there is only one.
-  def changes_to_show
-    if Project.one?
-      Change.where(project: self).or(Change.where(project: nil, subject_type: "User"))
-    else
-      change_log
-    end
   end
 end

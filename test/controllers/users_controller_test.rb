@@ -22,7 +22,24 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_select ".empty-state h2", "Only the owner is here"
-    assert_equal [ [ "Changes", changes_path(at: "user") ], [ "Add user", new_user_path ] ], css_select("main a.button").map { [ it.text, it["href"] ] }
+    assert_equal [ [ "Changes", owner_changes_path ], [ "Add user", new_user_path ] ], css_select("main a.button").map { [ it.text, it["href"] ] }
+  end
+
+  test "index has the users of the project, and what somebody may do to each of them" do
+    payments = Project.create!(name: "Payments", users: [ users(:one), users(:two), users(:no_password) ])
+
+    without_sso do
+      get users_path(payments)
+      assert_equal [
+        [ "no-password@example.com", "No password", [ "Remove from Payments", "Deactivate" ] ],
+        [ "one@example.com", "Owner", [] ],
+        [ "two@example.com", "Active", [ "Remove from Payments", "Deactivate" ] ]
+      ], listed_users
+
+      sign_in_as users(:two)
+      get users_path(payments)
+      assert_equal [ [ "Remove from Payments" ], [], [] ], listed_users.map(&:last)
+    end
   end
 
   test "index shows a person by name, with the email address after it, and by the address alone without a name, names first" do
@@ -53,36 +70,67 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", user_deactivation_path(users(:two))
   end
 
-  test "with SSO on, a user other than the owner adds and deactivates nobody, and sees no button for it" do
+  test "with SSO on, a user other than the owner adds and removes nobody, and sees no button for it" do
     sign_in_as users(:two)
 
     get users_path
     assert_equal [ [] ], listed_users.map(&:last).uniq
     assert_select "a", text: "Add user", count: 0
 
-    get new_user_path
-    assert_redirected_to users_path
-    assert_equal "Only the owner adds users while SSO is on.", flash[:alert]
-
-    assert_no_difference -> { User.count } do
+    assert_no_difference -> { Membership.count } do
+      get new_user_path
+      assert_refused
       post users_path, params: { user: { email_address: "new@example.com" } }
+      assert_refused
+      delete user_path(users(:no_password))
+      assert_refused
     end
-    assert_redirected_to users_path
   end
 
-  test "with SSO off, every user adds and deactivates users, but nobody deactivates the owner" do
+  test "with SSO off, every user adds and removes users, but nobody the owner or themselves" do
     sign_in_as users(:two)
 
     without_sso do
-      assert_difference -> { User.count } do
+      assert_difference -> { projects(:main).users.count } do
         post users_path, params: { user: { email_address: "new@example.com" } }
       end
       get users_path
-    end
+      assert_includes listed_users, [ "one@example.com", "Owner", [] ]
+      assert_includes listed_users, [ "no-password@example.com", "No password", [ "Remove" ] ]
+      assert_select "a", "Add user"
 
-    assert_includes listed_users, [ "one@example.com", "Owner", [] ]
-    assert_includes listed_users, [ "no-password@example.com", "No password", [ "Deactivate" ] ]
-    assert_select "a", "Add user"
+      delete user_path(users(:no_password))
+      assert_redirected_to users_path
+      assert_equal "Removed no-password@example.com.", flash[:notice]
+      assert_not_includes projects(:main).users, users(:no_password)
+
+      assert_no_difference -> { Membership.count } do
+        [ users(:one), users(:two) ].each do |user|
+          delete user_path(user)
+          assert_response :not_found
+        end
+      end
+    end
+  end
+
+  test "somebody who is in postie comes into another project without a mail, and leaves only this one" do
+    payments = Project.create!(name: "Payments", users: [ users(:one) ])
+
+    without_sso do
+      get new_user_path(payments)
+      assert_select ".field-hint",
+        "They are added to Payments only. Somebody who is new to postie gets a password link by mail."
+
+      assert_no_emails { post users_path(payments), params: { user: { email_address: "Two@example.com" } } }
+    end
+    assert_equal "Added two@example.com.", flash[:notice]
+    assert_equal [ payments, projects(:main) ], users(:two).projects.order(id: :desc)
+    assert_equal "one@example.com added the user two@example.com", payments.change_log.last.sentence
+
+    delete user_path(users(:two), project_id: payments)
+    assert_equal "Removed two@example.com from Payments.", flash[:notice]
+    assert_equal [ projects(:main) ], users(:two).projects.reload
+    assert_equal "one@example.com removed the user two@example.com", payments.change_log.last.sentence
   end
 
   test "a user that another issuer linked cannot sign in under SSO, also with a password from before" do
@@ -136,22 +184,6 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Added new@example.com.", flash[:notice]
   end
 
-  test "somebody of another project is added like anybody else, but gets no mail" do
-    payments = Project.create!(name: "Payments", users: [ users(:one) ])
-
-    without_sso do
-      get new_user_path(payments)
-      assert_select ".field-hint",
-        "They are added to Payments only. Somebody who is new to postie gets a password link by mail."
-
-      assert_no_emails { post users_path(payments), params: { user: { email_address: "Two@example.com" } } }
-    end
-
-    assert_redirected_to users_path(payments)
-    assert_equal "Added two@example.com.", flash[:notice]
-    assert_equal [ payments, projects(:main) ], users(:two).projects.order(id: :desc)
-  end
-
   test "no screen shows the password link of another user" do
     without_sso do
       post users_path, params: { user: { email_address: "new@example.com" } }
@@ -187,6 +219,11 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def assert_refused
+      assert_redirected_to users_path
+      assert_equal "Only the owner adds and removes users while SSO is on.", flash[:alert]
+    end
+
     def listed_users
       css_select(".list-item").map do |user|
         [ user.at_css(".list-title").text, user.at_css(".badge").text, user.css(".menu-item").map(&:text) ]

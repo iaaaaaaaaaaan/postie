@@ -1,6 +1,7 @@
 <%# What becomes of what a person writes. It is there from the start, so nothing below it moves when it changes. %>
 <% silent = "postie does not answer. What you write stays here, and postie tries again." %>
-<% refused = "postie cannot take this. Make the message shorter, or load the page again." %>
+<% too_long = "postie cannot take this. Make the message shorter." %>
+<% refused = "postie did not take this. Load the page again." %>
 <div id="draft-state" class="draft-state">
   <p class="draft-words" id="draft-words" role="status">
     <% if @connection&.errors&.any? %>
@@ -19,6 +20,7 @@
     <% end %>
   </p>
   <p class="draft-words draft-silence" role="alert" hidden data-autosave-target="silence"><%= ui_warning silent %></p>
+  <p class="draft-words draft-silence" role="alert" hidden data-autosave-target="tooLong"><%= ui_warning too_long %></p>
   <p class="draft-words draft-silence" role="alert" hidden data-autosave-target="refusal"><%= ui_warning refused %></p>
   <%= render "connections/drafts/discard" if draft.persisted? %>
 </div>

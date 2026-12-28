@@ -1,10 +1,25 @@
 module UsersHelper
   # A user has no page of their own, so what a person seldom does to one is in a menu.
   def user_menu(user)
-    return if user == Current.user || user.owner? || !Current.user.changes_access?
+    return if user == Current.user || user.owner? || Current.user.under_sso?
 
-    word, method = user.deactivated_at? ? [ "Reactivate", :delete ] : [ "Deactivate", :post ]
-    render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items: [ { label: word, href: user_deactivation_path(user), method:, aria: { label: "#{word} #{user.name}" } } ]
+    items = []
+    items << removal_of(user) if many_projects? || !Current.user.owner?
+    items << change_of_access(user) if Current.user.owner?
+    render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items:
+  end
+
+  # In a postie with one project, the owner reads all about its users in one place.
+  def changes_of_users_button(variant: :ghost)
+    if Current.user.owner? && !many_projects?
+      ui_button "Changes", href: owner_changes_path, variant:
+    else
+      changes_button "user", variant:
+    end
+  end
+
+  def removed_in_words(user)
+    many_projects? ? "Removed #{user.name} from #{Current.project.name}." : "Removed #{user.name}."
   end
 
   def hint_for_new_user(user)
@@ -25,6 +40,21 @@ module UsersHelper
   end
 
   private
+    def removal_of(user)
+      label = many_projects? ? "Remove from #{Current.project.name}" : "Remove"
+      { label:, href: user_path(user), method: :delete, aria: { label: "#{label}: #{user.name}" } }
+    end
+
+    def change_of_access(user)
+      if user.deactivated_at?
+        { label: "Reactivate", href: user_deactivation_path(user), method: :delete,
+          aria: { label: "Reactivate #{user.name}" } }
+      else
+        { label: "Deactivate", href: user_deactivation_path(user), method: :post,
+          hint: ("They can no longer sign in." if many_projects?), aria: { label: "Deactivate #{user.name}" } }
+      end
+    end
+
     def how_they_come_in(user)
       if user.under_sso?
         "They sign in with SSO, with this address at your identity provider."

@@ -1,4 +1,6 @@
 class Users::DeactivationsController < ApplicationController
+  include OwnerOnly
+
   before_action :set_user
 
   rescue_from ActiveRecord::RecordInvalid do |invalid|

@@ -4,11 +4,12 @@ import { swallowPressesHere } from "second_press"
 const PAUSE = 150 // milliseconds without a key
 const PATIENCE = 5000
 const AGAIN = 3000
+const TOO_LONG = 413
 
 // Sends a form a moment after a person stops typing in it. The requests of the form go one after the other, also those
 // of its buttons, so that what a person wrote first never comes last.
 export default class extends Controller {
-  static targets = [ "form", "silence", "refusal", "answer" ]
+  static targets = [ "form", "silence", "tooLong", "refusal", "answer" ]
 
   // A person can be quicker than the scripts of the page.
   connect() {
@@ -75,15 +76,21 @@ export default class extends Controller {
     const isRefused = fetchResponse && !fetchResponse.serverError
     if (!wasCancelled && !isRefused) return this.giveUp()
 
-    this.refusalTarget.hidden = wasCancelled || success
+    this.showRefusal(wasCancelled || success ? null : fetchResponse.statusCode)
     this.letNextGo()
   }
 
   // The last part of an answer that postie draws. Turbo draws one only after it told that the request is over.
   answerTargetConnected() {
-    this.silenceTarget.hidden = this.refusalTarget.hidden = true
+    this.silenceTarget.hidden = true
+    this.showRefusal(null)
     this.letNextGo()
     if (this.waiting?.length > 0) this.sendNext()
+  }
+
+  showRefusal(status) {
+    this.tooLongTarget.hidden = status !== TOO_LONG
+    this.refusalTarget.hidden = status === null || status === TOO_LONG
   }
 
   // The form tries again until postie answers, whatever it was that got no answer.

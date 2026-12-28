@@ -1,7 +1,7 @@
 <% content_for :title, "Users" %>
 <% alone = @users.one? && @users.first.owner? %>
 <% add = ->(**look) { ui_button "Add user", href: new_user_path, icon: :plus, **look } unless Current.user.under_sso? %>
-<%= render "ui/page_header", title: "Users", actions: add && !alone ? safe_join([ changes_button("user"), add.() ]) : changes_button("user", variant: :secondary) %>
+<%= render "ui/page_header", title: "Users", actions: add && !alone ? safe_join([ changes_of_users_button, add.() ]) : changes_of_users_button(variant: :secondary) %>
 
 <%= render "ui/panel" do %>
   <ul class="list">

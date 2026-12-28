@@ -1,0 +1,27 @@
+<% content_for :title, "Changes" %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= render "ui/page_header", title: "Changes" %>
+
+<% if @changes.any? %>
+  <%= render "ui/panel" do %>
+    <ol class="changes" role="list">
+      <%= render partial: "changes/change", collection: @changes, as: :change %>
+    </ol>
+  <% end %>
+  <% if @older %>
+    <div><%= ui_button "Show older changes", href: owner_changes_path(before: @changes.last.id) %></div>
+  <% end %>
+  <footer class="note changes-foot">
+    <% if many_projects? %>
+      <p>
+        Only you see these: who came to postie or went, and what became of its projects. All else is in the changes of
+        each project.
+      </p>
+    <% else %>
+      <p>Only you see this page: who came to postie or went, and how they sign in.</p>
+    <% end %>
+  </footer>
+<% else %>
+  <%= render "ui/empty_state", title: "There is no older change.",
+        action: ui_button("Show the newest changes", href: owner_changes_path) %>
+<% end %>
