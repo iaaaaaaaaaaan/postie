@@ -52,11 +52,23 @@ class EditorTest < ApplicationSystemTestCase
 
   test "a field that a person drops into the text stays there, and their next words stand behind it" do
     open_connection
+    message_field.click
+    find("h1").click
 
     drop "ref", at: message_field
     send_keys "then "
 
     assert_preview "refs/heads/main then Hello"
+  end
+
+  test "no drag starts within a text, where Safari would lose the words" do
+    open_connection
+
+    is_allowed = evaluate_script(<<~JS, message_field)
+      arguments[0].dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true }))
+    JS
+
+    assert_not is_allowed
   end
 
   test "an answer leaves alone the text in which a person writes, and the list of events" do
@@ -113,6 +125,319 @@ class EditorTest < ApplicationSystemTestCase
     send_keys "ref", :enter
 
     assert_preview "Hello there refs/heads/main"
+  end
+
+  test "a letter comes where the caret is, before, between and behind the fields of each line" do
+    open_connection_with field("body.ref"), words("\n"), field("body.sender.login"), field("body.sender.login")
+
+    message_field.click
+    press "moveToBeginningOfDocument"
+    send_keys "a", :right, "b", :right, "c", :right, "d", :right, "e"
+
+    assert_preview "arefs/heads/mainb\ncanadanae"
+  end
+
+  test "a line that a person pastes before a field stands on its own, also when they wrote right behind that field" do
+    open_connection_with field("body.ref"), words(" by hand")
+
+    message_field.click
+    press "selectAll"
+    send_keys :left, :right
+    type ":2"
+    press "moveToBeginningOfDocument"
+    paste "", "Now\n"
+    type "x"
+
+    assert_preview "Now\nxrefs/heads/main:2 by hand"
+  end
+
+  test "a field that ends a line comes back as a field after a person cuts it out" do
+    open_connection_with words("by "), field("body.ref")
+
+    message_field.click
+    press "moveToEndOfDocument"
+    send_keys %i[ shift left ]
+    clipboard = cut
+    press "moveToBeginningOfDocument"
+    paste(*clipboard)
+
+    assert_preview "refs/heads/main by"
+    assert_selector ".flow-text .flow-pill", count: 1
+  end
+
+  test "beside a field, a person breaks a line, deletes and takes back as anywhere else" do
+    open_connection_with field("body.ref"), field("body.sender.login"), words(" pushed")
+
+    message_field.click
+    press "moveToBeginningOfDocument"
+    send_keys :right, :enter
+    press "undo"
+    type "-"
+    send_keys :enter, "x"
+    assert_preview "refs/heads/main-\nxana pushed"
+    send_keys :backspace, :backspace, :right, :backspace
+    assert_preview "refs/heads/main- pushed"
+    press "undo"
+    send_keys "y"
+
+    assert_preview "refs/heads/main-anay pushed"
+  end
+
+  test "after an undo a person writes on where they were, also when it takes back a search in a closed menu" do
+    open_connection
+    message_field.click
+
+    send_keys " by ", "/", "login", :enter
+    assert_preview "Hello by ana"
+    press "undo"
+    press "undo"
+    type "me"
+
+    assert_preview "Hello by me"
+  end
+
+  test "after an undo and a redo beside a space a person writes on where they were" do
+    open_connection_with words("Hi there")
+
+    message_field.click
+    press "moveToBeginningOfDocument"
+    send_keys :right, :right
+    click_on "Insert a mention"
+    find(".menu-item", text: "@here").click
+    assert_preview "Hi @here  there"
+    press "undo"
+    type " "
+    press "undo"
+    press "redo"
+    type "!"
+
+    assert_preview "Hi ! there"
+  end
+
+  test "an input method writes over a field that begins the text" do
+    open_connection_with field("body.ref"), words(" by hand")
+
+    message_field.click
+    press "selectAll"
+    compose "café"
+
+    assert_preview "café"
+  end
+
+  test "after an undo a person writes on where they were, also when they have shaped a field since" do
+    open_connection_with field("body.sender.login"), words(" to "), field("body.ref")
+
+    message_field.click
+    press "moveToBeginningOfDocument"
+    send_keys :enter
+    all(".flow-text .flow-pill").last.click
+    find(".menu-item", text: "UPPER CASE").click
+    assert_preview "ana to REFS/HEADS/MAIN"
+    press "undo"
+    type "Now "
+
+    assert_preview "Now ana to REFS/HEADS/MAIN"
+  end
+
+  test "a letter takes the place of what a person selected, also where that ends within a field" do
+    open_connection_with field("body.ref"), words(" by hand")
+
+    message_field.click
+    execute_script(<<~JS, message_field)
+      const words = arguments[0].lastChild.previousSibling
+      getSelection().setBaseAndExtent(words, 3, arguments[0].querySelector(".pill-value").firstChild, 4)
+    JS
+    type "x"
+
+    assert_preview "x hand"
+  end
+
+  test "a letter leaves a field beside what a person selected, also after an answer" do
+    open_connection_with field("body.ref"), words(" by hand")
+
+    message_field.click
+    slowly(0.5) do
+      type "!"
+      execute_script(<<~JS, message_field)
+        const value = arguments[0].querySelector(".pill-value").firstChild
+        getSelection().setBaseAndExtent(value, value.length, arguments[0].lastChild.previousSibling, 3)
+      JS
+      assert_preview "refs/heads/main by hand!"
+    end
+    type "x"
+
+    assert_preview "refs/heads/mainx hand!"
+  end
+
+  test "letters that a person takes back from an input method leave the caret before a field" do
+    open_connection_with field("body.ref"), words(" by hand")
+
+    message_field.click
+    press "moveToBeginningOfDocument"
+    cdp "Input.imeSetComposition", text: "e", selectionStart: 1, selectionEnd: 1
+    cdp "Input.imeSetComposition", text: "", selectionStart: 0, selectionEnd: 0
+    type "On "
+
+    assert_preview "On refs/heads/main by hand"
+  end
+
+  test "a person takes away a field, also where the text has kept the focus as in Safari" do
+    emulate scheme: "light", width: 390, touch: true
+    open_connection_with field("body.ref"), words(" by hand")
+
+    find(".flow-text .flow-pill").click
+    assert_text "Remove this field"
+    execute_script "arguments[0].focus()", message_field
+    find(".menu-item", text: "Remove this field").click
+
+    assert_preview "by hand"
+  end
+
+  test "what a person writes on a field that they pressed, or puts there, stands behind it" do
+    open_connection_with field("body.ref"), words(" by hand")
+
+    find(".flow-text .flow-pill").click
+    assert_text "Remove this field"
+    send_keys :escape, "!"
+    find(".flow-text .flow-pill").click
+    assert_text "Remove this field"
+    send_keys :escape
+    click_on "+ Field"
+    send_keys "login", :enter
+    assert_preview "refs/heads/mainana ! by hand"
+
+    find(".flow-text .flow-pill", text: "ana").click
+    find(".menu-item", text: "Remove this field").click
+    assert_preview "refs/heads/main ! by hand"
+  end
+
+  test "a tap between the lines of a long field puts the caret behind it" do
+    emulate scheme: "light", width: 390, touch: true
+    @source.events.last.update!(body: { ref: "refs/heads/#{"a-long-name-" * 6}" }.to_json)
+    open_connection_with field("body.ref"), words(" by hand")
+
+    tap_between_lines_of find(".flow-text .flow-pill")
+    assert_selector(".flow-text .flow-pill") do |pill|
+      !evaluate_script("arguments[0].contains(getSelection().anchorNode)", pill)
+    end
+    send_keys "!"
+
+    assert_preview(/-! by hand\z/)
+  end
+
+  test "a field goes to the line that a person left, also when postie has drawn the text since" do
+    open_connection_with words("By \nwith love")
+
+    message_field.click
+    press "moveToBeginningOfDocument"
+    slowly(0.5) do
+      send_keys :end, "/", "login", :enter
+      find("h1").click # before the answer is there, which draws the text then
+      assert_preview "By ana\nwith love"
+    end
+    click_on "+ Field"
+    send_keys "ref", :enter
+
+    assert_preview "By ana refs/heads/main\nwith love"
+  end
+
+  test "an answer that moves the text leaves the caret there, and a mention that a person asked for comes once" do
+    open_connection
+
+    slowly(1.5) do
+      add_step "Route"
+      message_field.click
+      send_keys " to "
+      click_on "Insert a mention"
+      find("[aria-label='Insert a mention'] input").send_keys "U04MINAPRK", :enter
+      assert_selector ".flow-text .flow-pill"
+      assert_selector ".flow-route"
+      send_keys "too"
+    end
+
+    assert_preview "Hello to @U04MINAPRK too"
+  end
+
+  test "an undo takes back no words from before an answer that moved the text" do
+    open_connection_with field("body.ref"), words(" is here")
+
+    message_field.click
+    press "moveToBeginningOfDocument"
+    send_keys "Now", :enter
+    type "x"
+    add_step "Route"
+    assert_selector ".flow-route"
+    message_field.click
+    2.times { press "undo" }
+    press "moveToEndOfDocument"
+    type "!"
+
+    assert_preview "Now\nxrefs/heads/main is here!"
+  end
+
+  test "an open menu of fields stays under a person when an answer brings one about another event" do
+    steps = [ filter_step("s1", rule("event.kind", "is", "push")), send_step("s2", words("Hello ")) ]
+    @connection.update!(transform: { "steps" => steps })
+    open_connection
+    assert_selector "[aria-label='Search fields']", visible: :all
+
+    slowly(0.5) do
+      find("[aria-label=Value]").set "star · created"
+      click_on "+ Field"
+      send_keys "log"
+      assert_text "This event does not come here. The fields show star · created"
+      send_keys "in", :enter
+    end
+    assert_selector "[aria-label='Message text'] .flow-pill", count: 1
+    assert_selector "[popover][aria-label='Fields']", count: 1, visible: :all
+  end
+
+  test "the pills show the event that a person chose, also when they write on before its answer is there" do
+    open_connection_with words("By "), field("body.sender.login")
+
+    slowly(0.5) do
+      find(".editor-event", text: "ana").send_keys :escape
+      find("summary", text: "star").click
+      message_field.click
+      assert_selector ".flow-text .flow-pill", text: "ben"
+    end
+
+    assert_preview "By ben"
+  end
+
+  test "a person who closes the menu of fields writes on where they were" do
+    open_connection
+    message_field.click
+
+    click_on "+ Field"
+    assert_selector ":focus[aria-label='Search fields']"
+    send_keys :escape
+    type "!"
+
+    assert_preview "Hello!"
+  end
+
+  test "the hint of an empty text stands there alone, and never over words" do
+    open_connection
+    assert_equal "none", hint_of_message
+
+    message_field.click
+    press "selectAll"
+    send_keys :backspace
+
+    assert_match "Write the message", hint_of_message
+  end
+
+  test "the menu of fields shows those that have the words of a person, and stays as large" do
+    open_connection
+    click_on "+ Field"
+    assert_selector ".menu-item", text: "ref"
+    menu = find("[popover][aria-label='Fields']")
+
+    assert_no_difference -> { menu.rect.height } do
+      send_keys "login"
+      assert_equal [ "sender.login" ], all(".menu-item .pill-name", count: 1).map(&:text)
+    end
   end
 
   test "a press holds when a person goes on to type before its answer is there" do
@@ -197,6 +522,21 @@ class EditorTest < ApplicationSystemTestCase
     assert_preview "Hello\n- 0f6b Round prices\n- 84b0 Add tax"
     fill_in "at most", with: "1"
     assert_preview "Hello\n- 0f6b Round prices\n…and 1 more"
+  end
+
+  test "two texts for the items of one list stay two while a person writes" do
+    ids = each_of("body.commits", field("id"), id: "e1")
+    messages = each_of("body.commits", field("message"), id: "e5")
+    open_connection_with ids, words("\n"), messages
+
+    2.times do
+      message_field.click
+      send_keys "!"
+      find("h1").click
+      sleep 0.4 # The answer draws the text.
+    end
+
+    assert_preview "0f6bd3abc\n84b0cd2de\nRound prices\nAdd tax!!"
   end
 
   test "a case comes from a value that a person picks, or from a field that they drag" do
@@ -420,6 +760,13 @@ class EditorTest < ApplicationSystemTestCase
       assert_preview "Hello"
     end
 
+    def open_connection_with(*parts)
+      @connection.update!(transform: { "steps" => [ send_step("s1", *parts) ] })
+      sign_in_as users(:one)
+      visit edit_connection_path(@connection)
+      assert_selector "[aria-label='Search fields']", visible: :all
+    end
+
     def add_step(name)
       click_on "Add a step here", match: :first
       click_on name
@@ -437,6 +784,10 @@ class EditorTest < ApplicationSystemTestCase
       find("[aria-label='Message text']")
     end
 
+    def hint_of_message
+      evaluate_script('getComputedStyle(arguments[0], "::before").content', message_field)
+    end
+
     def assert_preview(text)
       assert_selector(".output-message-body", visible: :all) do |body|
         [ body.text, body.text(:all) ].any? { |shown| text === shown.strip }
@@ -446,6 +797,21 @@ class EditorTest < ApplicationSystemTestCase
     def press_at(box)
       x, y = box.x + box.width / 2, box.y + box.height / 2
       page.driver.browser.action.move_to_location(x.round, y.round).click.perform
+    end
+
+    def tap_between_lines_of(pill)
+      x, y = evaluate_script(<<~JS, pill)
+        (() => {
+          const [ line ] = arguments[0].getClientRects()
+          return [ line.x + line.width / 2, line.bottom + 2 ]
+        })()
+      JS
+      page.driver.browser.action.move_to_location(x.round, y.round).click.perform
+    end
+
+    # At the caret, wherever the browser has it.
+    def type(words)
+      page.driver.browser.action.send_keys(words).perform
     end
 
     # The shortcut for a command of the browser, whatever keyboard the computer has.
@@ -459,6 +825,17 @@ class EditorTest < ApplicationSystemTestCase
         cdp "Input.imeSetComposition", text: words.first(length), selectionStart: length, selectionEnd: length
       end
       cdp "Input.insertText", text: words
+    end
+
+    # Without the real clipboard, which all browsers of a computer share.
+    def cut
+      evaluate_script(<<~JS)
+        (() => {
+          const clipboardData = new DataTransfer()
+          document.activeElement.dispatchEvent(new ClipboardEvent("cut", { clipboardData, bubbles: true, cancelable: true }))
+          return [ clipboardData.getData("text/html"), clipboardData.getData("text/plain") ]
+        })()
+      JS
     end
 
     def paste(html, text)

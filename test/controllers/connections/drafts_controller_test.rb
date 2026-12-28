@@ -81,6 +81,15 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".menu-item", /UPPER CASE\s*OCTOCAT/
   end
 
+  test "the menu of a mention can only remove it" do
+    part = { t: "token", token: "here" }.to_json
+
+    get connection_draft_pill_path(@connection, part:, step: "s2", place: "text"), headers: { "Turbo-Frame" => "menu" }
+
+    assert_select ".menu-head", "@here"
+    assert_equal [ "Remove this field" ], css_select(".menu-item").map(&:text)
+  end
+
   test "the menu of a Route has the values of a field that the recent events have" do
     sources(:github).events.create!(headers: {}, body: { ref: "v1" }.to_json, topic: "push")
     post connection_draft_steps_path(@connection, type: "route", place: "top", before: "s2"), params: page

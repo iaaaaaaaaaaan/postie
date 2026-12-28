@@ -118,12 +118,12 @@
   }
 
   /* A box with its text among other things, such as a message with its pills, has the ring of that text. */
-  .input:where(:has(> :is(input, [contenteditable]):focus-visible)) {
+  .input:where(:has(:is(input, [contenteditable]):focus-visible)) {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
-  .input > :is(input, [contenteditable]) {
+  .input :is(input, [contenteditable]) {
     outline: none;
   }
 

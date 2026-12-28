@@ -61,14 +61,31 @@ module FlowsHelper
     menu_row safe_join([ words, result ].compact), **options
   end
 
-  def text_data(step:, list:, placeholder:)
+  # Around a text, for what an answer changes also while a person writes in it.
+  def text_box_data(name:, step:, list:)
+    {
+      controller: "pill-text",
+      pill_text_name_value: name,
+      pills_address_param: draft_address(:pills, :show, step:, list:, place: list ? "item" : "text", event_id: event),
+      action: <<~ACTIONS.squish
+        formdata@document->pill-text#write selectionchange@document->pill-text#follow input->pill-text#stay
+        turbo:before-stream-render@document->pill-text#meetAnswer
+        click->pills#open keydown.enter->pills#open keydown.space->pills#open
+      ACTIONS
+    }
+  end
+
+  def text_data(placeholder:)
     {
       placeholder:,
       pill_text_target: "text",
-      pills_address_param: draft_address(:pills, :show, step:, list:, place: list ? "item" : "text", event_id: event),
       action: <<~ACTIONS.squish
-        beforeinput->pill-text#keepPlain paste->pill-text#paste mousedown->pill-text#enter focusout->pill-text#leave
-        keydown->pill-text#pickWithSlash click->pills#open keydown.enter->pills#open keydown.space->pills#open
+        beforeinput->pill-text#keepPlain input->pill-text#change
+        copy->pill-text#copy cut->pill-text#copy paste->pill-text#paste
+        mousedown->pill-text#enter focusin->pill-text#arrive
+        dragstart->pill-text#follow:prevent drop->pill-text#drop
+        compositionstart->pill-text#beginComposing compositionend->pill-text#endComposing
+        keydown->pill-text#leavePill keydown->pill-text#pickWithSlash
       ACTIONS
     }
   end

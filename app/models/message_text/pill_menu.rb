@@ -25,7 +25,7 @@ class MessageText::PillMenu
   end
 
   def value
-    results.first
+    results.first unless pill.mention?
   end
 
   def groups

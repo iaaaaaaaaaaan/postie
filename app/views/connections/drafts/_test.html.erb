@@ -1,7 +1,9 @@
 <%# locals: (result:) -%>
 <% tone = { "send" => :success, "skip" => :neutral }.fetch(result.status, :danger) %>
-<%= render "ui/alert", title: result.title, body: result.text, tone: %>
-<% if result.answer %>
-  <pre class="output-answer" tabindex="0"><%= result.answer %></pre>
-<% end %>
-<p class="note">With <%= kind_and_number event %>, at <%= clock Time.current %>.</p>
+<div data-controller="reveal">
+  <%= render "ui/alert", title: result.title, body: result.text, tone: %>
+  <% if result.answer %>
+    <pre class="output-answer" tabindex="0"><%= result.answer %></pre>
+  <% end %>
+  <p class="note">With <%= kind_and_number event %>, at <%= clock Time.current %>.</p>
+</div>

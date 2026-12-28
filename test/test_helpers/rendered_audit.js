@@ -135,7 +135,7 @@
   const paint = document.createElement("canvas").getContext("2d")
   const hex = color => Object.assign(paint, { fillStyle: color }).fillStyle
   const token = name => hex(style(document.documentElement).getPropertyValue(name))
-  const fieldOf = element => element.parentElement.matches(".input") ? element.parentElement : element
+  const fieldOf = element => element.parentElement.closest(".input") ?? element
   const typed = [ ...controls, ...visible("[contenteditable]") ].filter(element => !element.closest(".chip, .tab"))
   const lookOf = element => element.matches(TOGGLES) ? getComputedStyle(element, "::before") : style(element)
   const heights = FIELD_HEIGHTS[coarse ? "touch" : "mouse"]
@@ -172,7 +172,7 @@
     if (outlineStyle !== "solid" || parseFloat(outlineWidth) < 2 || hex(outlineColor) !== token("--color-focus")) fail(element, "is a field with the focus and without its ring")
   }
 
-  const neighbors = [ ...buttons, ...oneLine, ...visible(".flow-pill:not(.input > *)").map(placed) ]
+  const neighbors = [ ...buttons, ...oneLine, ...visible(".flow-pill:not(.input *)").map(placed) ]
   for (const field of oneLine) {
     const inRow = other => near(field, other) && between(field.box, other.box).down < -0.5 * Math.min(field.box.height, other.box.height)
     const uneven = neighbors.find(other => inRow(other) && [ "top", "bottom" ].some(side => Math.abs(field.box[side] - other.box[side]) > 0.5))
