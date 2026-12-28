@@ -30,7 +30,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index without sources asks what sends, as the first page of postie does" do
-    Source.destroy_all
+    delete_for_good(*Source.all)
     get sources_path
     assert_select "h1", "What should postie listen to?"
     assert_select ".beacon-choices form"

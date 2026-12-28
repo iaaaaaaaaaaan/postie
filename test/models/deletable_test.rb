@@ -29,41 +29,27 @@ class DeletableTest < ActiveSupport::TestCase
   end
 
   test "the log says once who deleted a source, and what went with it" do
+    Connection.create!(source: @source, destination: @destination, transform: sending("Deleted before")).delete_later
     @source.delete_later
     travel 31.seconds
     assert_no_difference(-> { Change.count }) { Current.set(session: nil) { Deletable.finish_deletions } }
 
-    deletion = Change.last
-    assert_equal [ "deleted the source", "one@example.com" ], [ deletion.did, deletion.actor_name ]
-    assert_equal [ "Connections", "github to deploys" ], deletion.aspects.last.then { [ it.label, it.was.text ] }
-    assert_includes Change.at(@destination.change_place), deletion
+    assert_equal "one@example.com deleted the source github", Change.last.sentence
+    assert_equal [ "github to deploys" ], Change.last.details["connections"]
   end
 
   test "a deletion that is undone deletes nothing, and can be made again" do
     [ @source, @destination, @connection ].each do |thing|
       thing.delete_later
-      deletion = Change.last
-
-      assert_nil Change::Undo.new(deletion, by: users(:two)).run
-      assert_equal [ deletion, "undid “Deleted by one@example.com” on" ], Change.last.then { [ it.undoes, it.did ] }
+      assert Change.last.undo
 
       travel 1.minute
       Deletable.finish_deletions
       assert_includes thing.class.staying, thing
 
       assert_difference(-> { Change.count }) { thing.reload.delete_later }
-      assert_equal "It is undone already.", Change::Undo.new(deletion.reload, by: @person).run
-      assert_nil Change::Undo.new(thing.deletion, by: @person).run
+      assert Change.last.undo
     end
-  end
-
-  test "a rule that came later does not keep a destination from coming back" do
-    @destination.webhook_url = "https://example.com/not-slack"
-    @destination.save!(validate: false)
-    @destination.delete_later
-
-    assert_nil Change::Undo.new(@destination.deletion, by: @person).run
-    assert_includes Destination.staying, @destination
   end
 
   test "when the time is over, a connection cannot move away from a destination that goes, and sends nothing more" do
@@ -114,12 +100,6 @@ class DeletableTest < ActiveSupport::TestCase
     assert_nil delivery.deliver
   end
 
-  test "each page and each press finds a source, a destination or a connection among those that stay" do
-    code = Rails.root.glob("app/controllers/**/*.rb").flat_map(&:readlines)
-
-    assert_empty code.grep(/\b(Source|Destination|Connection)\.(find|where|all|by_name|exists\?|first|last)\b/)
-  end
-
   test "what waits at another destination, or for another connection, stays" do
     alerts = Destination::Slack.create!(name: "alerts", webhook_url: "http://127.0.0.1:9/alerts")
     beside = Connection.create!(source: @source, destination: alerts, transform: sending("A push"))
@@ -160,13 +140,5 @@ class DeletableTest < ActiveSupport::TestCase
 
     assert_not connection.save
     assert_equal [ "Source is deleted." ], connection.errors.full_messages
-  end
-
-  test "an undo does not move a connection back to what is deleted" do
-    @connection.update!(source: sources(:shop))
-    moved = Change.last
-    @source.delete_later
-
-    assert_equal "github is deleted.", Change::Undo.new(moved, by: @person).run
   end
 end

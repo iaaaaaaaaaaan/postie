@@ -442,7 +442,7 @@ class EventsControllerTest < ActionDispatch::IntegrationTest
     [ Source.where(id: @source), Destination.where(id: event.deliveries.map { it.connection.destination_id }), Connection.where(source: @source) ].each do |gone|
       queries.times do |number|
         ActiveRecord::Base.transaction(requires_new: true) do
-          before_query(number, -> { Current.set(actor: users(:one)) { gone.destroy_all } }) { get event_path(event) }
+          before_query(number, -> { delete_for_good(*gone) }) { get event_path(event) }
           assert_includes [ 200, 404 ], response.status, "#{gone.klass} before query #{number}"
           assert_select ".list-title", { text: "Not sent", count: 0 }, "#{gone.klass} before query #{number}"
           raise ActiveRecord::Rollback

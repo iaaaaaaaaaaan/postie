@@ -19,5 +19,5 @@ Rails.application.config.filter_parameters += [ /\Adraft\b/, /\A(part|kept)\z/ ]
 # A query string comes to the filter with its names as they were sent, such as paste[text] or paste%5Btext%5D.
 Rails.application.config.filter_parameters += [ /\Apaste\b/ ]
 
-# A person is in the change log by their email address, after their name when they have one.
-Rails.application.config.filter_parameters += [ /\A(actor|subject)_name\z/ ]
+# A person is in the change log by their email address, after their name when they have one, and its page asks for them by it.
+Rails.application.config.filter_parameters += [ /\A(actor_name|subject_name|details|by)\z/ ]

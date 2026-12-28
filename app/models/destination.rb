@@ -13,9 +13,12 @@ class Destination < ApplicationRecord
   Rejected = Data.define(:exchange)
   Retry = Data.define(:exchange, :wait)
 
-  serialize :config, coder: JSON, type: Hash
+  store :config, coder: JSON
   encrypts :config
-  records_changes names: %i[ name ], shows: %i[ type ], hides: %i[ config ], skips: %i[ health failures failing_since last_answer next_turn_at ]
+  records_changes(
+    undoes: %i[ name deletes_at ],
+    skips: %i[ health failures failing_since last_answer next_turn_at ]
+  )
 
   class << self
     def kinds = KINDS.map { const_get(it) }
@@ -89,40 +92,30 @@ class Destination < ApplicationRecord
 
   # One that is deleted, as the change log has it: with its kind and its name, for what went there before.
   def self.gone(id)
-    change = Change.deleted.newest_first.find_by(subject_type: polymorphic_name, subject_id: id)
-    type = change&.aspects&.find { it.name == "type" }&.was&.value
+    deletion = Change.newest_first.find_by(subject_type: polymorphic_name, subject_id: id)
+    kind = kinds.find { |kind| kind.name == deletion&.details&.dig("type") } || Destination::Http
 
-    (kinds.find { it.name == type } || Destination::Http).new(id:, name: change&.subject_name || "A deleted destination").tap(&:readonly!)
+    kind.new(id:, name: deletion&.subject_name || "A deleted destination").tap(&:readonly!)
   end
 
   def goes_along
-    connections.includes(:source, :destination)
+    connections.where(deletes_at: nil).includes(:source, :destination)
   end
 
   def belongings
     [ Delivery.where(connection: connections) ]
   end
 
-  # The change log knows the fields one by one.
-  def setup_values
-    { **super.except("config"), **config.compact_blank }
-  end
-
-  # Of the config, the log keeps what a person picked from a list, and nothing that they typed, whatever the field is for.
-  # That holds for the fields of a new kind too.
-  def side_of(name, value)
-    field = fields.find { it.name.to_s == name }
-    return super if field.nil? || field.secret || value.nil?
-
-    case field.as
-    when :select then field.choices.key?(value) ? Change::Side.whole(value, field.choices[value]) : Change::Side::TYPED
-    when :url then Change::Side.address(value)
-    else Change::Side::TYPED
-    end
-  end
-
   private
-    def words_for(name, value)
-      name == "type" ? title : super
+    # Which fields of its form changed, and nothing of what is in them. A deletion keeps the kind for Destination.gone.
+    def change_details
+      details = super.except("config")
+      details["type"] = type if deleted_now?
+      details.merge(changed_fields.to_h { |field| [ "config.#{field}", nil ] })
+    end
+
+    def changed_fields
+      before, after = saved_change_to_config || [ {}, {} ]
+      (before.keys | after.keys).reject { |field| before[field].presence == after[field].presence }
     end
 end

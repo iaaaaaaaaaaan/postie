@@ -198,7 +198,7 @@ class Connections::DraftsControllerTest < ActionDispatch::IntegrationTest
       assert_select "[target=draft-words]", /This connection is deleted, so postie keeps nothing that you write here\./
     end
 
-    Change::Undo.new(@connection.deletion, by: users(:one)).run
+    assert @connection.last_change.undo
     patch connection_draft_path(@connection), params: page(texts: { s2: [ words("Later") ].to_json })
     assert_equal [ words("Later") ], flow.text_of(flow.steps.last).parts
   end

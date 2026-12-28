@@ -119,7 +119,7 @@ class OpenPagesTest < ActionCable::TestCase
     source = sources(:shop)
 
     assert_broadcasts("wire", 1) { source.delete_later }
-    assert_broadcasts("wire", 1) { Change::Undo.new(source.deletion, by: users(:one)).run }
+    assert_broadcasts("wire", 1) { source.last_change.undo }
     source.reload.delete_later
     travel 31.seconds
     assert_broadcasts("wire", 1) { Deletable.finish_deletions }

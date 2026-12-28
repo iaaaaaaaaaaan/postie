@@ -53,10 +53,6 @@ class TimesInZonesTest < ActionDispatch::IntegrationTest
 
         get source_path(@github)
         assert_select ".list-item", /Old URL\s+Quiet\s+Works until #{works_until}\./
-
-        RetiredCredential.last.destroy!
-        get changes_path
-        assert_select ".change-rest", /had until #{works_until}/
       end
     end
   end

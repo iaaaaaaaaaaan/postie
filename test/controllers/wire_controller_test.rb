@@ -976,7 +976,7 @@ class WireControllerTest < ActionDispatch::IntegrationTest
 
     queries_of { get root_path }.times do |number|
       ActiveRecord::Base.transaction(requires_new: true) do
-        before_query(number, -> { Current.set(actor: users(:one)) { Source.find(@github.id).destroy! } }) { get root_path }
+        before_query(number, -> { delete_for_good(Source.find(@github.id)) }) { get root_path }
         assert_response :success, "before query #{number}"
         assert_select "h1", 1, "before query #{number}"
         raise ActiveRecord::Rollback

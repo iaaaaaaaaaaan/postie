@@ -68,11 +68,11 @@ class SourcesTest < ApplicationSystemTestCase
       find("summary", exact_text: "Change").click
       select "Standard Webhooks", from: "Check each webhook"
       click_on "Save"
-      assert_text(/Signature checks turned on .+ by one@example\.com/)
+      assert_selector "#flash-notice", text: "postie checks signatures now.", visible: :all
       find("[aria-label='Replace the signing secret']").click
       select "Works for 7 days more", from: "The old secret"
       within("dialog[open]") { click_on "Replace" }
-      assert_text(/Signing secret replaced .+ by one@example\.com/)
+      assert_selector "#flash-notice", text: "Made a new secret."
       2.times { source.replace_token(keep: 7.days) }
       visit source_path(source)
       assert_text "Old URLs"
@@ -127,12 +127,12 @@ class SourcesTest < ApplicationSystemTestCase
     source.receive(Webhook.new(body: '{"note":"meanwhile"}'))
     assert_selector ".line", text: "meanwhile", wait: CATCH_UP
     click_on "Save"
-    assert_text(/Signature checks turned on .+ by one@example\.com/)
+    assert_selector "#flash-notice", text: "postie checks signatures now.", visible: :all
 
     find("summary", exact_text: "Change").click
     fill_in "Secret of the sender", with: "wrong"
     click_on "Save secret"
-    assert_text(/Signing secret replaced .+ by one@example\.com/)
+    assert_selector "#flash-notice", text: "Saved the secret."
     source.reload.receive(Source::GithubSignature.sign(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"), "right"))
     assert_text "1 in the last 7 days"
     assert_text "It cannot come in now."
@@ -157,7 +157,7 @@ class SourcesTest < ApplicationSystemTestCase
     click_on "Replace URL"
     assert_select "The old URL", selected: "Works for 1 day more"
     within("dialog[open]") { click_on "Replace" }
-    assert_text(/URL replaced .+ by one@example\.com/)
+    assert_selector "#flash-notice", text: "Replaced the URL of github."
     assert_selector "code", text: "/hooks/"
     assert_no_text old_url
     assert_text(/Old URL\s+Quiet\s+Works until \d\d:\d\d on \w+ \d+\. Nothing came by it yet\./)
@@ -165,7 +165,7 @@ class SourcesTest < ApplicationSystemTestCase
     find("summary", text: "More for the old URL").click
     click_on "Stop it now"
     click_on "Stop it"
-    assert_text(/Old URL stopped .+ by one@example\.com/)
+    assert_selector "#flash-notice", text: "The old URL stopped working."
     assert_no_text "Works until"
   end
 

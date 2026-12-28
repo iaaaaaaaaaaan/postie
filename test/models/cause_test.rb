@@ -296,6 +296,8 @@ class CauseTest < ActiveSupport::TestCase
 
     travel 1.minute
     @destination.update!(name: "warehouse")
+    @destination.delete_later
+    assert Change.last.undo
     @connection.pause
     @connection.resume
     connection_to(@destination, source: sources(:shop)).update!(transform: only_number)

@@ -1,4 +1,4 @@
-# A redirect says by dom_id what its notice is about: `notice: "Saved GitHub.", about: dom_id(source, :change)`. A page names
+# A redirect says by dom_id what its notice is about: `notice: "Saved GitHub.", about: dom_id(source)`. A page names
 # what it shows of its own accord, where it shows it. Where the two are the same, nobody has to see the notice. It is still
 # there for a screen reader, unless a scene of a first run says the news in a line that is live: that one names it in
 # `content_for :says`. A notice about anything else, or about nothing, is there for everyone.

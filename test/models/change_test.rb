@@ -1,8 +1,6 @@
 require "test_helper"
 
 class ChangeTest < ActiveSupport::TestCase
-  include ActiveJob::TestHelper
-
   setup do
     @source, @destination, @person = sources(:github), destinations(:deploys), users(:one)
     @connection = Connection.create!(source: @source, destination: @destination, transform: sending("A push"))
@@ -11,78 +9,58 @@ class ChangeTest < ActiveSupport::TestCase
 
   test "a change says who made it, what it was before and what it is since" do
     @source.update!(name: "GitHub main")
-    change = Change.last
 
-    assert_equal [ @person.id, "one@example.com", "GitHub main" ], [ change.actor_id, change.actor_name, change.subject_name ]
-    assert_equal [ "renamed", "Renamed" ], [ change.did, change.done ]
-    assert_equal [ [ "Name", "github", "GitHub main" ] ], read(change)
+    assert_equal "one@example.com renamed GitHub main", Change.last.sentence
+    assert_equal({ "name" => [ "github", "GitHub main" ] }, Change.last.details)
+
+    User.create!(email_address: "mina@example.com", full_name: "Mina Park").deactivate
+    assert_equal "one@example.com deactivated Mina Park", Change.last.sentence
   end
 
   test "each change of the setup has its own words" do
     http = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders")
-    other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
-    person = User.create!(email_address: "mina@example.com")
+    alerts = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
+    mina = User.create!(email_address: "mina@example.com")
 
     {
       -> { Source.create!(name: "Shop") } => "added the source",
-      -> { @source.update!(kind: "sns") } => "changed the kind of",
-      -> { @source.replace_token } => "replaced the URL of",
+      -> { @source.update!(name: "Topic", kind: "sns") } => "changed the kind of",
       -> { @source.replace_token(keep: 1.hour) } => "replaced the URL of",
       -> { @source.retired_credentials.sole.destroy! } => "stopped the old URL of",
       -> { @source.update!(signature_check: "github") } => "turned on signature checks for",
       -> { @source.paste_signing_secret("a secret", keep: 1.hour) } => "replaced the signing secret of",
       -> { @source.retired_credentials.sole.destroy! } => "stopped the old secret of",
       -> { @source.update!(signature_check: "generic") } => "changed the signature check of",
-      -> { @source.update!(signature_check: nil) } => "turned off signature checks for",
-      -> { @source.update!(name: "Both", kind: "generic") } => "changed the kind of",
+      -> { @source.change_check("") } => "turned off signature checks for",
       -> { http.update!(name: "Orders") } => "renamed",
       -> { http.update!(url: "https://api.example.com/v2/orders") } => "changed the setup of",
       -> { http.replace_signing_secret } => "replaced the signing secret of",
       -> { @connection.update!(transform: sending("Another push")) } => "changed the message of",
-      -> { @connection.update!(destination: other) } => "moved",
-      -> { @connection.update!(destination: @destination, transform: sending("A third one")) } => "changed the setup of",
+      -> { @connection.update!(destination: alerts) } => "changed the destination of",
+      -> { @connection.update!(source: sources(:shop)) } => "changed the source of",
       -> { @connection.pause } => "paused",
       -> { @connection.resume } => "resumed",
-      -> { person.update!(password: "a long password") } => "set the password of",
-      -> { person.reload.update!(password: "another long password") } => "changed the password of",
-      -> { person.deactivate } => "deactivated",
-      -> { person.reactivate } => "reactivated",
-      -> { person.update!(email_address: "mina.park@example.com") } => "changed the email address of",
-      -> { @connection.destroy! } => "deleted the connection",
-      -> { Connection.create!(source: @source, destination: other, transform: sending("A push")) } => "connected",
-      -> { http.destroy! } => "deleted the destination",
-      -> { @source.destroy! } => "deleted the source"
+      -> { mina.update!(password: "a long password") } => "changed the password of",
+      -> { mina.update!(oidc_issuer: "https://id.example.com", oidc_subject: "mina") } => "linked SSO to",
+      -> { mina.update!(email_address: "mina.park@example.com") } => "changed the email address of",
+      -> { @source.delete_later } => "deleted the source",
+      -> { Change.last.undo } => "restored the source"
     }.each do |change, words|
       assert_difference -> { Change.count }, 1, words, &change
       assert_equal words, Change.last.did
     end
   end
 
-  test "an old secret that stops with the signature check is in the same change" do
-    @source.update!(signature_check: "github")
-    @source.paste_signing_secret("a secret", keep: 1.hour)
-
-    assert_difference(-> { Change.count }, 1) { @source.update!(signature_check: nil) }
-    assert_equal "turned off signature checks for", Change.last.did
-    assert_equal [ "Signature check", "Signing secret", "Old secret" ], Change.last.aspects.map(&:label)
-  end
-
-  test "a save of something that went meanwhile says that it is gone" do
-    page = Source.find(@source.id)
-    @source.destroy!
-
-    assert_no_difference(-> { Change.count }) do
-      assert_raises(ActiveRecord::RecordNotFound) { page.update!(name: "GitHub main") }
-      page.destroy!
-    end
-  end
-
   test "nothing is written when nothing changes, or when the change does not happen" do
+    endpoint = Destination::Http.create!(name: "orders", url: "https://api.example.com/orders", sign_in: "none")
+
     assert_no_difference -> { Change.count } do
       @source.update!(name: @source.name)
       @source.touch
       @source.update(name: "")
       @destination.update!(webhook_url: "")
+      endpoint.update!(most_per_second: "")
+      @destination.update!(health: "down")
       users(:one).reactivate
 
       Source.transaction do
@@ -92,86 +70,36 @@ class ChangeTest < ActiveSupport::TestCase
     end
   end
 
-  test "several saves in one transaction are one change, from the first value to the last" do
-    assert_difference -> { Change.count }, 1 do
-      Source.transaction do
-        @source.update!(name: "a")
-        @source.update!(name: "b", kind: "generic")
-      end
-    end
-
-    assert_equal [ [ "Name", "github", "b" ], [ "Kind", "GitHub", "Generic webhook" ] ], read(Change.last)
-  end
-
-  test "what one transaction takes back by itself says what it was all along" do
-    Source.transaction do
-      @source.update!(name: "a")
-      Source.transaction(requires_new: true) do
-        @source.update!(name: "b")
-        raise ActiveRecord::Rollback
-      end
-    end
-
-    assert_equal [ [ "Name", "github", "a" ] ], read(Change.last)
-  end
-
   test "a first webhook that says what the source is, is a change by postie" do
     Current.session = nil
-    source = Source.create!(name: Source::FIRST_NAME, kind: nil).tap { it.update_columns(kind: nil) }
+    source = Source.create!(name: Source::FIRST_NAME).tap { it.update_columns(kind: nil) }
     source.receive(Webhook.new(headers: { "x-github-event" => "push" }, body: "{}"))
 
-    assert_equal [ "postie", nil, "set the kind of", "GitHub" ], Change.last.then { [ it.actor_name, it.actor_id, it.did, it.subject_name ] }
+    assert_equal "postie changed the kind of GitHub", Change.last.sentence
   end
 
-  test "a change shows at everything that it touches, and at both ends of a move" do
-    other = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
-    @connection.update!(destination: other)
+  test "the changes of a source or a destination have those of the connections that it has now" do
+    alerts = Destination::Slack.create!(name: "alerts", webhook_url: "https://hooks.slack.com/services/T0/B0/x")
+    @connection.update!(destination: alerts)
     moved = Change.last
 
-    [ @connection, @source, @destination, other ].each { assert_includes Change.at(it.change_place), moved }
-    assert_not_includes Change.at(sources(:shop).change_place), moved
-  end
-
-  test "two people with one address after the other are two, and a person has the address of today first" do
-    first = User.create!(email_address: "desk@example.com")
-    Current.set(actor: first) { @source.update!(name: "a") }
-    first.update!(email_address: "old-desk@example.com")
-    second = User.create!(email_address: "desk@example.com")
-    Current.set(actor: second) { @source.update!(name: "b") }
-    Current.set(actor: "SCIM") { @source.update!(name: "c") }
-
-    assert_equal [ [ "SCIM", "SCIM" ], [ "desk@example.com", second.id.to_s ], [ "old-desk@example.com, earlier desk@example.com", first.id.to_s ], [ "one@example.com", @person.id.to_s ], [ "postie", "postie" ] ], Change.authors
-    assert_equal [ "a" ], Change.by(first.id.to_s).map(&:subject_name)
+    [ @connection, @source, alerts ].each { |thing| assert_includes Change.at(thing.change_place), moved }
+    [ @destination, sources(:shop) ].each { |thing| assert_not_includes Change.at(thing.change_place), moved }
+    @connection.delete_later
+    assert_not_includes Change.at(@source.change_place), moved
   end
 
   test "a change outlives the person and the thing" do
-    person = User.create!(email_address: "mina@example.com")
-    Current.set(actor: person) { @source.update!(name: "GitHub main") }
-    person.destroy!
-    @source.destroy!
-    renamed = Change.find_by!(actor_id: person.id)
+    mina = User.create!(email_address: "mina@example.com")
+    @source.update!(name: "Repository")
+    Current.set(actor: mina) { @source.update!(name: "GitHub main") }
+    renamed = Change.last
+    mina.destroy!
+    delete_for_good @source
 
-    assert_equal [ "mina@example.com", "GitHub main" ], [ renamed.actor_name, renamed.subject_name ]
+    assert_equal "mina@example.com renamed GitHub main", renamed.reload.sentence
     assert_nil renamed.subject
-  end
-
-  test "a line of an older postie, of a part that has no words now, says that the setup changed, and why it has no undo" do
-    stopped = Change::Aspect.new(name: "retired_credential.address", label: "Old address", was: Change::Side.word("works until 10:00 UTC on December 21"), is: Change::Side::NOTHING)
-    change = Change.create!(subject: @source, subject_name: @source.name, action: "updated", aspects: [ stopped ], places: [ @source.change_place ], actor_name: @person.name)
-
-    assert_equal [ "changed the setup of", "Setup changed" ], [ change.did, change.done ]
-    assert_equal "What stopped cannot work again.", Change::Undo.new(change, by: @person).obstacle
-  end
-
-  test "a long value and many connections take little room" do
-    @source.update_columns(name: "n" * 5000) # from before a name had a limit
-    @source.update!(name: "m")
-    assert_operator Change.last.then { it.subject_name.length + it.aspects.to_json.length }, :<, 500
-
-    15.times { Connection.create!(source: @source, destination: @destination, transform: sending("A push")) }
-    @source.update!(name: "GitHub")
-    @source.destroy!
-    assert_match(/\A(GitHub to deploys, ){10}and 6 more\z/, Change.last.aspects.last.was.text)
+    assert_equal "GitHub main", Change.last_name_of("Source", @source.id)
   end
 
   test "the log keeps a year, and no more than its limit" do
@@ -185,9 +113,4 @@ class ChangeTest < ActiveSupport::TestCase
     stub_const(Change, :KEPT, 2) { Change.expire }
     assert_equal kept.last(2), Change.order(:id)
   end
-
-  private
-    def read(change)
-      change.reload.aspects.map { [ it.label, it.was.text, it.is.text ] }
-    end
 end

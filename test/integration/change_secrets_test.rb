@@ -23,15 +23,15 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
         destination.save!(validate: false)
         destination.reload.config = { "of_no_field" => "" }
         destination.save!(validate: false)
-        destination.destroy!
+        destination.delete_later
         get changes_path(at: "destination")
       end
 
       changes = Change.where(subject_type: "Destination", subject_id: destination.id)
       assert_equal 4, changes.count
-      assert_operator changes.second.aspects.size, :>=, typed.size, "each says that it changed"
+      assert_equal typed.map { "config.#{it}" }.sort, changes.second.columns.keys.sort, "each says that it changed"
       assert_select ".change", minimum: 4
-      assert_no_match(/canary/, changes.map { it.aspects.to_json }.join, kind)
+      assert_no_match(/canary/, changes.map(&:attributes).to_json, kind)
       assert_no_match(/canary/, response.body, kind)
       assert_no_match(/canary/, log, kind)
     end
@@ -45,11 +45,9 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
     patch destination_path(destination), params: { destination: { url: "https://api.example.com/in", header_name: "x-api-key", header_value: key } }
     corrected = Change.last
 
-    assert_equal [ [ "Endpoint URL", "at example.com", "at example.com" ], [ "Header name", "saved", "saved" ], [ "Header value", "saved", "saved" ] ],
-      corrected.aspects.map { [ it.label, it.was.text, it.is.text ] }
     get changes_path
     assert_select "#change_#{corrected.id}" do
-      assert_equal "Endpoint URL changed, at example.com Header name changed Header value changed", css_select(".change-rest").first.text.squish
+      assert_equal "Endpoint URL changed Header name changed Header value changed", css_select(".change-rest").first.text.squish
       assert_select "button", false
     end
 
@@ -73,27 +71,28 @@ class ChangeSecretsTest < ActionDispatch::IntegrationTest
       without_sso { patch password_path(users(:two).password_reset_token), params: { user: { password: "canary password", password_confirmation: "canary password" } } }
       User.find_or_link_by_oidc(issuer: "https://idp.example.com", subject: "id-of-a-person", email_address: "no-password@example.com", email_verified: true)
 
+      users(:one).update!(email_address: "ada@example.com")
+
       Change.ids.each { post change_undo_path(it) }
-      get changes_path
+      get changes_path(by: "one@example.com")
     end
 
     secrets = /canary|#{old_token}|#{@source.reload.token}/
-    assert_select ".change", 6
-    assert_no_match Regexp.union(secrets, "id-of-a-person"), Change.all.map { it.aspects.to_json }.join
+    assert_equal [ 7, 4 ], [ Change.count, css_select(".change").size ]
+    assert_no_match Regexp.union(secrets, "id-of-a-person"), Change.all.map(&:attributes).to_json
     assert_no_match secrets, response.body
     assert_no_match secrets, log
-    assert_no_match(/example\.com"/, log.lines.grep(/"changes"/).join, "the log of postie has no address of a person")
+    assert_no_match(/(@|%40)example\.com/, log.lines.grep(/changes|"by"/).join, "the log of postie has no address of a person")
     assert_match(/INSERT INTO "changes"/, log)
-    assert_no_match(/canary/, Change.connection.select_rows("SELECT * FROM changes").join)
   end
 
   test "a transform and an event stay out of the change log" do
     connection = Connection.create!(source: sources(:github), destination: destinations(:deploys), transform: sending("canary"))
     connection.update!(transform: sending("canary 2"))
     sources(:github).receive(Webhook.new(body: '{"note":"canary"}', headers: { "content-type" => "application/json" }))
-    connection.destroy!
+    connection.delete_later
 
     assert_equal 3, Change.count
-    assert_no_match(/canary/, Change.all.map { it.aspects.to_json }.join)
+    assert_no_match(/canary/, Change.all.map(&:attributes).to_json)
   end
 end

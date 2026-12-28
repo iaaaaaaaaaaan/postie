@@ -22,32 +22,34 @@ module SetupWatch
     private
       def compare(before, after)
         changed, told = ((before - after) | (after - before)).partition { |table, *| table != "changes" }
-        unsaid = changed.map(&:second) - told.flat_map { |_, places, *| places.split }
+        said = told.map(&:second)
+        unsaid = changed.reject { |_, thing, row| said.intersect?([ thing, *ends_of(row) ]) }
 
         return if unsaid.empty?
 
-        raise Minitest::Assertion, "The setup changed, and the change log does not say so: #{unsaid.uniq.to_sentence}. " \
+        raise Minitest::Assertion, "The setup changed, and the change log does not say so: #{unsaid.map(&:second).uniq.to_sentence}. " \
           "Change it through a save, or skip the column in records_changes when it is no setup."
       end
 
-      # Each row of the setup with its place in the log, and the log itself.
+      # A connection goes along with either end, and the line of that names it.
+      def ends_of(row)
+        [ "Source:#{row["source_id"]}", "Destination:#{row["destination_id"]}" ]
+      end
+
+      # Each row of the setup and of the log, with the thing that it is about.
       def rows
         Rails.application.eager_load!
         [ *models.flat_map { |model| rows_of(model) }, *log ]
       end
 
       def rows_of(model)
-        subject = model.part_of ? model.reflect_on_association(model.part_of) : model
-        id = model.part_of ? subject.foreign_key : "id"
-        type = model.part_of ? subject.klass.change_type : model.change_type
-
         select_all_from(model.table_name).map do |row|
-          [ model.table_name, "#{type}:#{row[id]}", row.except("updated_at", *model.columns_skipped) ]
+          [ model.table_name, "#{model.name}:#{row["id"]}", row.except("updated_at", *model.columns_skipped) ]
         end
       end
 
       def log
-        select_all_from("changes").map { |row| [ "changes", JSON.parse(row["places"]).join(" "), row ] }
+        select_all_from("changes").map { |row| [ "changes", row.values_at("subject_type", "subject_id").join(":"), row ] }
       end
 
       # No test counts or logs a query of the schema.

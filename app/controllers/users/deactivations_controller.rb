@@ -1,22 +1,18 @@
 class Users::DeactivationsController < ApplicationController
   before_action :set_user
 
+  rescue_from ActiveRecord::RecordInvalid do |invalid|
+    redirect_to users_path, status: :see_other, alert: invalid.record.errors.full_messages.to_sentence
+  end
+
   def create
-    if refusal = @user.refusal_for(Current.user, "deactivated_at" => true)
-      redirect_to users_path, alert: refusal
-    else
-      @user.deactivate
-      redirect_to users_path, notice: "Deactivated #{@user.name}."
-    end
+    @user.deactivate
+    redirect_to users_path, notice: "Deactivated #{@user.name}."
   end
 
   def destroy
-    if refusal = @user.refusal_for(Current.user, "deactivated_at" => nil)
-      redirect_to users_path, status: :see_other, alert: refusal
-    else
-      @user.reactivate
-      redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.name}."
-    end
+    @user.reactivate
+    redirect_to users_path, status: :see_other, notice: "Reactivated #{@user.name}."
   end
 
   private

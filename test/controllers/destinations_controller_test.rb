@@ -32,7 +32,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an empty list still leads to what became of its destinations" do
-    Current.set(actor: users(:one)) { Destination.find_each(&:destroy!) }
+    delete_for_good(*Destination.all)
 
     get destinations_path
 
@@ -129,7 +129,7 @@ class DestinationsControllerTest < ActionDispatch::IntegrationTest
 
       assert_select "h1", "releases"
       assert_select "dialog", /Delete releases\?/
-      assert_equal [ "Slack", "Renamed just now by one@example.com" ], css_select(".facts > span").map { it.text.squish }
+      assert_equal [ "Slack", "Last change just now by one@example.com" ], css_select(".facts > span").map { it.text.squish }
       assert_equal [ "Save", "Delete" ], css_select("form.edit_destination button, main form .actions button").map { it.text.squish }.first(2)
     end
   end

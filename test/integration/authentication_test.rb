@@ -57,7 +57,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     get users_path
     assert_response :success
 
-    users(:two).update!(deactivated_at: Time.current)
+    Current.set(session: nil) { users(:two).deactivate }
     get users_path
 
     assert_redirected_to new_session_path
@@ -65,8 +65,10 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
 
   test "reactivation does not bring back a session" do
     sign_in_as users(:two)
-    users(:two).deactivate
-    users(:two).reactivate
+    Current.set(session: nil) do
+      users(:two).deactivate
+      users(:two).reactivate
+    end
 
     get users_path
 

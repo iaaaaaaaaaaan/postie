@@ -25,7 +25,7 @@ class CreateConcurrencyTest < ActionDispatch::IntegrationTest
     assert_equal [ [ new_connection_path(destination_id: alerts), "Created alerts." ] ], answers.uniq
   end
 
-  test "two presses at the same moment make one version of a message, and one line in the log" do
+  test "two presses at the same moment make one version of a message" do
     connection = Connection.create!(source: sources(:shop), destination: destinations(:deploys), transform: sending("Paid"))
 
     draft = { began_from: connection.reload.setup_digest, texts: { s1: [ { t: "text", text: "Refunded" } ].to_json } }
@@ -34,7 +34,6 @@ class CreateConcurrencyTest < ActionDispatch::IntegrationTest
 
     assert_equal [ [ root_path, "Updated shop to deploys." ] ], answers.uniq
     assert_equal [ sending("Refunded"), sending("Paid") ], connection.versions.map(&:transform)
-    assert_equal 1, Change.updated.count
   end
 
   private

@@ -17,26 +17,18 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
     @source.update!(name: "GitHub main")
     made = Change.last
 
-    assert_equal [ "It is undone already.", nil ], at_once(2) { undo(made) }.sort_by(&:to_s).reverse
-    assert_equal [ "github", 1 ], [ @source.reload.name, Change.where.not(undoes_id: nil).count ]
-  end
-
-  test "the log says what a change replaced, also when the page was older than that" do
-    page = Source.find(@source.id)
-    @source.update!(name: "a")
-    page.update!(name: "b")
-
-    assert_equal [ "a", "b" ], Change.last.aspects.sole.then { [ it.was.text, it.is.text ] }
+    assert_equal [ [], [ "It changed again since." ] ], at_once(2) { undo(made) }.sort
+    assert_equal [ "github", 2 ], [ @source.reload.name, Change.updated.count ]
   end
 
   test "a deletion waits for a person who takes it back in the last moment, and then deletes nothing" do
     event = @source.events.create!(headers: {}, body: "{}")
     @source.delete_later
-    deletion = @source.deletion
+    deletion = Change.last
     ending = nil
 
     ApplicationRecord.transaction do
-      assert_nil undo(deletion)
+      assert_empty undo(deletion)
       travel Deletable::TIME_TO_TAKE_BACK + 1.second
       ending = Thread.new { Deletable.finish_deletions }
       wait_until_blocked 1
@@ -50,7 +42,7 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
   test "while postie deletes what belongs to a source, other webhooks come in, and nobody brings back what is left" do
     3.times { @source.events.create!(headers: {}, body: "{}") }
     @source.delete_later
-    deletion = @source.deletion
+    deletion = Change.last
     travel Deletable::TIME_TO_TAKE_BACK + 1.second
 
     stopping_after_the_first_batch do
@@ -58,7 +50,7 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
       assert receipt.join(5), "a webhook waits for the deletion"
       assert_instance_of Event, receipt.value
       assert_nil Source.at(@source.token).first
-      assert_equal "It is too late. github is deleted.", undo(deletion)
+      assert_equal [ "It is too late. github is deleted." ], undo(deletion)
     end
     assert_equal 2, @connection.deliveries.count
     assert @source.events.exists?
@@ -79,7 +71,7 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
       Source.find(@source.id).update!(name: "GitHub all")
     end
 
-    assert_equal [ "It changed again since.", "GitHub all" ], [ undoing.value, @source.reload.name ]
+    assert_equal [ [ "It changed again since." ], "GitHub all" ], [ undoing.value, @source.reload.name ]
   end
 
   private
@@ -98,7 +90,9 @@ class ChangeConcurrencyTest < ActiveSupport::TestCase
     end
 
     def undo(change)
-      Change::Undo.new(Change.find(change.id), by: User.first).run
+      change = Change.find(change.id)
+      change.undo
+      change.errors.full_messages
     end
 
     # Starts them behind one lock, so that each comes as far as it can without the others.

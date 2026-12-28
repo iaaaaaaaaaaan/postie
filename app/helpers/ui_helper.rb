@@ -101,7 +101,6 @@ module UiHelper
     connection_deleted: { label: "Connection deleted", look: :calm, tone: :neutral, icon: :minus_circle },
     off: { label: "Off", look: :calm, tone: :neutral, icon: :minus_circle },
     dismissed: { label: "Not needed", look: :calm, tone: :neutral, icon: :check },
-    undone: { label: "Undone", look: :calm, tone: :neutral, icon: :minus_circle },
     quiet: { label: "Quiet", look: :calm, tone: :neutral, icon: :clock },
     owner: { label: "Owner", look: :calm, tone: :neutral, icon: :person },
     no_password: { label: "No password", look: :calm, tone: :neutral, icon: :info },

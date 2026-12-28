@@ -273,6 +273,15 @@ class ConnectionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "deploys", @destination.id.to_s ] ], options_of("#draft_destination_id")
   end
 
+  test "new starts from a source that stays, not from one that is deleted" do
+    @source.delete_later
+
+    [ new_connection_path, new_connection_path(source_id: @source) ].each do |address|
+      get address
+      assert_select "#draft_source_id option[selected]", "shop", address
+    end
+  end
+
   test "create adds a connection" do
     assert_difference -> { Connection.count } => 1 do
       create_connection source: sources(:shop), destination: @destination, transform: sending("Paid")

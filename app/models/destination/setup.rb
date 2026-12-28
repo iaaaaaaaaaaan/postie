@@ -41,8 +41,10 @@ module Destination::Setup
       end
     end
 
+    # The change log asks Destination itself about one that is gone.
     def human_attribute_name(name, ...)
-      fields.find { it.name == name.to_sym }&.label || super
+      known = fields.presence || kinds.flat_map(&:fields)
+      known.find { it.name == name.to_sym }&.label || super
     end
   end
 

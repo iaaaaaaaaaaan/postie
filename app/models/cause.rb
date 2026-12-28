@@ -21,7 +21,7 @@ class Cause < ApplicationRecord
   LASTING = %w[ credential setup message large ]
 
   # What a person can change at a place without repairing anything.
-  NO_REPAIR = %w[ name source_id paused_at ]
+  NO_REPAIR = %w[ name source_id paused_at deletes_at ]
 
   scope :unsettled, -> { where(settled_at: nil) }
   scope :settled, -> { where.not(settled_at: nil) }
@@ -103,9 +103,10 @@ class Cause < ApplicationRecord
   # Whoever changed the place after the last failure repaired it, as far as postie can tell. Most were not, and then nothing
   # looks at the deliveries, of which there can be many.
   def repaired?
-    changed_at = Change.updated.where(subject: place, created_at: since..).newest_first.find { |change| (change.aspects.map(&:name) - NO_REPAIR).any? }&.created_at
+    changes = Change.updated.where(subject: place, created_at: since..).newest_first
+    repair = changes.find { |change| (change.columns.keys - NO_REPAIR).any? }
 
-    changed_at.present? && !failed_since?(changed_at)
+    repair.present? && !failed_since?(repair.created_at)
   end
 
   # Where its deliveries go.

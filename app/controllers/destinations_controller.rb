@@ -34,7 +34,7 @@ class DestinationsController < ApplicationController
 
   def destroy
     @destination.delete_later
-    redirect_to destinations_path, status: :see_other, undo: @destination.deletion.id,
+    redirect_to destinations_path, status: :see_other, undo: @destination.last_change.id,
       notice: "Deleted #{@destination.name}."
   end
 
