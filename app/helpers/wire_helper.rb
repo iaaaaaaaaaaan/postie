@@ -30,25 +30,14 @@ module WireHelper
 
   def stuck_title(delivery)
     if delivery.state == :skipped then "Nothing went to #{delivery.destination.name}"
-    elsif delivery.last_attempt then "#{delivery.destination.name} did not take the message"
+    elsif delivery.stopped_by_answer? then "#{delivery.destination.name} did not take the message"
     else "postie could not send the message"
     end
   end
 
-  # What became of a delivery, in whole sentences.
-  def answer_in_full(delivery)
-    attempt = delivery.last_attempt
-
-    [
-      delivery.last_error,
-      attempt&.error,
-      (delivery.destination.explain(attempt.response_code, attempt.response_body) if attempt&.response_code && attempt.error.nil?)
-    ].compact_blank.join(" ")
-  end
-
-  # Its first sentence, which says what came back, and what that means.
+  # The first sentence about a delivery, which says what came back, and what that means.
   def answer_in_parts(delivery)
-    answer, _, meaning = answer_in_full(delivery).partition(/\.(?:\s|\z)/)
+    answer, _, meaning = what_came_back(delivery).partition(/\.(?:\s|\z)/)
 
     [ tag.strong(answer), meaning ]
   end
@@ -219,7 +208,10 @@ module WireHelper
     when :queued, :retrying
       wait_reason(delivery)
     when :failed
-      [ delivery.last_error&.delete_suffix("."), (answer_in_words(delivery.last_attempt) if delivery.last_attempt) ].compact.join(" · ").presence
+      [
+        delivery.last_error&.delete_suffix("."),
+        (answer_in_words(delivery.last_attempt) if delivery.stopped_by_answer?)
+      ].compact.join(" · ").presence
     end
   end
 

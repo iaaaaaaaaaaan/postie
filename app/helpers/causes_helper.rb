@@ -1,4 +1,6 @@
 module CausesHelper
+  OTHERS_FOLLOW = "Once one message gets through, the others follow by themselves."
+
   def problem_title(problem)
     cause, name = problem.cause, problem.target.name
     return "Sending #{number_with_delimiter problem.going} to #{name} again" if problem.state == :going
@@ -8,6 +10,7 @@ module CausesHelper
     when "setup" then "#{name} does not take what postie sends"
     when "outage" then problem.target.down? ? "#{name} is down" : "#{name} was down too long"
     when "message" then "#{cause.connection.name} cannot send some events"
+    when "memory" then "#{cause.connection.name} ran out of memory"
     when "large" then "#{cause.connection.name} cannot send events this large"
     when "moved" then "#{cause.connection.name} has not sent what failed before it came here"
     end
@@ -31,12 +34,18 @@ module CausesHelper
     end
   end
 
-  # What came back, and what to do about it.
+  # What came back, what to do about it, and whether something can be there already.
   def problem_answer(problem)
-    return safe_join([ last_answer_of(problem.target), "Once one message gets through, the others follow by themselves." ].compact, " ") if problem.state == :down
+    if problem.state == :down
+      safe_join [ last_answer_of(problem.target, "Its last answer was"), OTHERS_FOLLOW ].compact, " "
+    else
+      [ what_came_back(problem.newest), problem_advice(problem), lost_answers_of(problem) ].compact_blank.join(" ")
+    end
+  end
 
-    delivery, attempt = problem.newest, problem.newest_attempt
-    [ delivery.last_error, (problem_complaint(attempt) if attempt), problem_advice(problem) ].compact.join(" ")
+  # That postie gave up, and what came back or what the transform said.
+  def what_came_back(delivery)
+    [ delivery.last_error, delivery.complaint ].compact.uniq.map { |error| sentence(error) }.join(" ")
   end
 
   # What a check finds or found, or why none can go out now, which a screen reader hears when it changes. Then since when, but
@@ -98,9 +107,15 @@ module CausesHelper
     if check.running?
       "postie is sending one message to #{problem.target.name}.#{" The others follow once it arrived." if problem.cause.candidates.many?}"
     elsif check.error
-      again = problem.newest_attempt && check.error == problem_complaint(problem.newest_attempt)
+      again = check.error == problem.newest&.complaint
+      lost = lost_answer_in_words(problem.target, problem.target) if check.answer_lost?
 
-      safe_join [ tag.strong("The check failed"), (" in the same way" if again), " at ", clock(check.ended_at), ". ", (sentence(check.error) unless again), " ", lost_answer(problem, check:), (nothing_else_in_words(check) if problem.failed > 1) ]
+      safe_join [
+        safe_join([ tag.strong("The check failed"), (" in the same way" if again), " at ", clock(check.ended_at), "." ]),
+        (sentence(check.error) unless again),
+        lost,
+        (nothing_else_in_words(check) if problem.failed > 1)
+      ].compact, " "
     elsif (failed = problem.failed_since_check).positive?
       safe_join [ "One message arrived in ", by, clock(check.created_at), ", but #{number_with_delimiter failed} of the others failed again." ]
     end
@@ -116,14 +131,39 @@ module CausesHelper
     end
   end
 
-  # After an answer that never came, whether the message is there is open. One that goes to another place now comes there once.
+  # Whether the message is there is open, and it goes again. One that goes to another place now comes there once.
   def lost_answer_in_words(destination, target)
     if destination != target
-      "It may have arrived at #{destination.name} all the same."
+      "The message may have arrived at #{destination.name} in a try that got no answer."
     elsif destination.class.ids?
-      "It may have arrived all the same. It goes again with the same ID, which marks it as a repeat."
+      "The message may have arrived in a try that got no answer. " \
+        "It is sent again with the same ID, which marks it as a repeat."
     else
-      "It may have arrived all the same, and then #{destination.who} shows it twice once it goes again."
+      "The message may have arrived in a try that got no answer. " \
+        "If it is sent again, #{destination.who} may show it twice."
+    end
+  end
+
+  # The same of deliveries that failed, or nil when each of them got an answer.
+  def lost_answers_in_words(deliveries, target, one:)
+    place = deliveries.may_have_arrived.last&.answer_lost_at
+
+    if place && one
+      lost_answer_in_words(place, target)
+    elsif place
+      some_lost_answers_in_words(place, target)
+    end
+  end
+
+  def some_lost_answers_in_words(destination, target)
+    if destination != target
+      "Some messages may have arrived at #{destination.name} in tries that got no answer."
+    elsif destination.class.ids?
+      "Some messages may have arrived in tries that got no answer. " \
+        "They are sent again with the same ID, which marks them as repeats."
+    else
+      "Some messages may have arrived in tries that got no answer. " \
+        "If they are sent again, #{destination.who} may show them twice."
     end
   end
 
@@ -182,28 +222,26 @@ module CausesHelper
     def problem_advice(problem)
       cause = problem.cause
       return "#{cause.destination&.name || "The connection"} changed since then." if cause.editable && !cause.outage? && cause.repaired?
-      return if cause.refusal? && problem.newest_attempt&.then { it.destination.says_repair?(it) }
+      return if cause.refusal? && says_repair?(problem.newest)
 
       case cause.reason
       when "credential" then "Give #{problem.target.name} one that works."
       when "setup" then "Repair it there or in postie."
-      when "message" then message_advice(problem)
+      when "message" then "Change the connection so that it makes a message of #{it_or_them(problem)}."
+      when "memory" then "Give postie's server more memory, then send #{it_or_them(problem)} again."
       when "large" then problem.failed == 1 ? "The page of the event downloads all of it." : "The page of each event downloads all of it."
       when "moved" then "It goes to #{problem.target.name} now. What failed at #{old_place(problem)} can go there too."
-      when "outage" then problem.target.down? ? "Once one message gets through, the others follow by themselves." : (lost_answer(problem) unless problem.check&.may_have_arrived?)
+      when "outage" then OTHERS_FOLLOW if problem.target.down?
       end
     end
 
-    def message_advice(problem)
-      stopped = problem.out_of_memory
+    def it_or_them(problem)
+      problem.failed == 1 ? "it" : "them"
+    end
 
-      if stopped.zero? then "Change the connection so that it makes a message of #{problem.failed == 1 ? "it" : "them"}."
-      elsif stopped == problem.failed then "Give postie's server more memory, then send #{stopped == 1 ? "it" : "them"} again."
-      else
-        others = problem.failed - stopped
-        "Give postie's server more memory for #{stopped == 1 ? "the delivery" : "the #{number_with_delimiter stopped} deliveries"} that it stopped, " \
-          "and change the connection so that it makes a message of the other #{others == 1 ? "one" : number_with_delimiter(others)}."
-      end
+    def says_repair?(delivery)
+      attempt = delivery.attempts.last
+      attempt.present? && attempt.destination.says_repair?(attempt)
     end
 
     # After a check that failed, the last try was at the new one.
@@ -215,24 +253,24 @@ module CausesHelper
       pluralize(number_with_delimiter(count), name)
     end
 
-    def problem_complaint(attempt)
-      attempt.error.presence&.then { sentence(it) } || attempt.destination.explain(attempt.response_code, attempt.response_body)
-    end
-
     # An error of a transform or a destination can end without a full stop.
     def sentence(text)
       text.end_with?(".") ? text : "#{text}."
     end
 
-    def last_answer_of(destination)
-      "Its last answer was #{destination.last_answer.delete_suffix(".")}." if destination.last_answer
+    # An answer has no verb, as "503 Service Unavailable". What came in its place is a sentence.
+    def last_answer_of(destination, introduction)
+      if destination.last_answer&.match?(/\A\d/)
+        "#{introduction} #{destination.last_answer}."
+      elsif destination.last_answer
+        sentence(destination.last_answer)
+      end
     end
 
-    # Of any try of the newest failure, or of the message of a check. A row says it once: after a check failed, for its
-    # message, if that may have arrived, and else for the newest failure.
-    def lost_answer(problem, check: nil)
-      destination = check ? (problem.target if check.answer_lost?) : problem.newest&.answer_lost_at
-
-      "#{lost_answer_in_words(destination, problem.target)} " if destination
+    # A row says it once, so not when it says it of the message of a check already.
+    def lost_answers_of(problem)
+      unless problem.check&.may_have_arrived?
+        lost_answers_in_words(problem.cause.deliveries.failed, problem.target, one: problem.failed == 1)
+      end
     end
 end

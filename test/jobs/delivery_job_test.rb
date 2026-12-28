@@ -368,7 +368,7 @@ class DeliveryJobTest < ActiveJob::TestCase
   test "a connection that does not become secure is retried" do
     slack = start_slack
 
-    assert_retried(/\AThe request to Slack failed\. .*SSL/, deliver_to("#{slack.url.sub("http:", "https:")}/services/deploys"))
+    assert_retried(/\AThe request to Slack failed\. .*TLS/, deliver_to("#{slack.url.sub("http:", "https:")}/services/deploys"))
     assert_no_answer
   end
 

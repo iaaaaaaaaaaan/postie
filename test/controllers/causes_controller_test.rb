@@ -122,18 +122,49 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "Send it again" ] ], filled, "no change of the connection helps"
   end
 
-  test "a row asks for memory only for the deliveries whose transform the server stopped" do
+  test "what the server had no memory for and what makes no message have a row each, with its own way out" do
     @deploys.update!(transform: sending({ path: "body.missing" }))
-    fail_both = -> do
-      perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
-      running_out_of_memory { perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") } }
-      get wire_path
-      words(rows.sole).first
-    end
+    perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") }
+    running_out_of_memory { perform_enqueued_jobs { @github.events.create!(headers: {}, body: "{}") } }
+    travel 1.second
+    @deploys.update!(transform: sending("Hello"))
+    get wire_path
 
-    assert_match(/ Give postie's server more memory for the delivery that it stopped, and change the connection so that it makes a message of the other one\.\z/, fail_both.call)
-    assert_match(/ Give postie's server more memory for the 2 deliveries that it stopped, and change the connection so that it makes a message of the other 2\.\z/, fail_both.call)
-    assert_equal [ [ "Edit the connection" ] ], filled
+    assert_equal [ "github to #deploys cannot send some events", "github to #deploys ran out of memory" ],
+      rows.map { |row| row.at_css("h3").text }
+    assert_equal [ [ "Edit the connection", "Send it again" ], [ "Send it again" ] ],
+      rows.map { |row| pressed(row) - [ "See the event", "Mark as not needed" ] }
+    assert_match(/ The connection changed since then\.\z/, words(rows.first).first)
+    assert_match(/ Give postie's server more memory, then send it again\.\z/, words(rows.last).first)
+  end
+
+  { "a refusal" => 404, "postie gave up" => nil }.each do |failed, code|
+    test "a row says that a message may have arrived when no answer came to an earlier try, whatever came later: #{failed}" do
+      delivery = receive_event(@github, { @deploys => :retrying }).deliveries.sole
+      delivery.attempts.sole.update!(no_answer)
+      answer = code ? { response_code: code } : { error: "The request to Slack failed." }
+      delivery.attempts.create!(sent_at: Time.current, duration: 81, request_body: "{}", **answer)
+      delivery.update!(status: :failed, last_error: (Delivery::GAVE_UP unless code))
+      fail_as_postie_does(delivery)
+      get wire_path
+      assert_includes words(rows.sole).first, " The message may have arrived in a try that got no answer. If it is sent again, Slack may show it twice."
+
+      receive_event(@github, { @deploys => :retrying }).deliveries.sole.update!(status: :failed, cause:)
+      get wire_path
+      assert_includes words(rows.sole).first, " Some messages may have arrived in tries that got no answer. If they are sent again, Slack may show them twice."
+    end
+  end
+
+  test "a transform that makes no message after an answer is what a row and a line tell of, and not the answer" do
+    @deploys.update!(transform: sending({ path: "body.missing" }))
+    delivery = receive_event(@github, { @deploys => :retrying }).deliveries.sole
+    delivery.update_columns(next_attempt_at: Time.current)
+    perform_enqueued_jobs { DeliveryJob.perform_later(delivery.target.id) }
+    get wire_path
+
+    error = "Slack needs text, and the text is empty"
+    assert_equal "#{error}. Change the connection so that it makes a message of it.", words(rows.sole).first
+    assert_equal error, css_select(".line-end-why").first.text
   end
 
   test "a destination that is down has a row while its deliveries wait" do
@@ -321,9 +352,10 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
 
     slack, http = rows.map { it.text.squish }
     assert_equal 1, slack.scan("may have arrived").size, slack
-    assert_match(/Slack did not answer in time\. The check failed in the same way at \d\d:\d\d UTC\. It may have arrived all the same, and then Slack shows it twice once it goes again\. Nothing else/, slack)
+    assert_match(/Slack did not answer in time\. The check failed in the same way at \d\d:\d\d UTC\. The message may have/, slack)
+    assert_includes slack, "The message may have arrived in a try that got no answer. If it is sent again, Slack may show it twice. Nothing else went out."
     assert_equal 1, http.scan("may have arrived").size, http
-    assert_includes http, " UTC. It may have arrived all the same. It goes again with the same ID, which marks it as a repeat. Nothing else went out."
+    assert_includes http, " UTC. The message may have arrived in a try that got no answer. It is sent again with the same ID, which marks it as a repeat. Nothing else went out."
 
     travel 1.second
     cause.checks.create!(user: users(:one), delivery: Delivery.failed.where(connection: endpoint).first)
@@ -367,7 +399,7 @@ class CausesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, row.scan("may have arrived").size, row
 
     get event_path(delivery.event)
-    assert_select "#delivery_#{delivery.id} p", /may have arrived all the same, and then Slack shows it twice/
+    assert_select "#delivery_#{delivery.id} p", /may have arrived in a try that got no answer\. If it is sent again, Slack may show it twice\./
   end
 
   test "a check that may have sent its message says so also when a pause or a wait takes the place of its verdict" do

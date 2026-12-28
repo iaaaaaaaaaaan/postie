@@ -406,12 +406,8 @@ class CauseTest < ActiveSupport::TestCase
     outage = Cause.behind(:outage, @destination)
     assert_equal [ false, @destination ], [ outage.repair_first?, outage.editable ]
 
-    memory = Cause.behind(:message, @connection)
-    delivery = @connection.source.events.create!(headers: {}, body: "{}").deliveries.sole
-    delivery.update!(status: "failed", last_error: Transform::OUT_OF_MEMORY, cause: memory)
-    assert_not memory.repair_first?
-    delivery.update!(last_error: nil)
-    assert memory.repair_first?
+    memory = Cause.behind(:memory, @connection)
+    assert_equal [ false, nil ], [ memory.repair_first?, memory.editable ]
   end
 
   test "a person who lets go of them ends the cause, but not for what failed since the page was made" do

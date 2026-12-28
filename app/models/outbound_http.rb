@@ -13,6 +13,11 @@ class OutboundHttp < Net::HTTP
   # There was no connection to the server, so it got nothing of the request.
   class NotConnected < StandardError; end
 
+  # OpenSSL says these in the middle of its own state, such as "SSL_connect returned=1 errno=0 state=error: …".
+  BAD_CERTIFICATE = /certificate verify failed \((?<reason>.+)\)/
+  CERTIFICATE_OF_ANOTHER = /does not match the server certificate/
+  NO_TLS = /wrong version number|record layer failure|packet length too long/
+
   # 169.254.169.254 at nearly every cloud, and the addresses of each cloud besides:
   # AWS https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instancedata-data-retrieval.html,
   #   https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html and
@@ -65,8 +70,23 @@ class OutboundHttp < Net::HTTP
       raise
     rescue Timeout::Error
       raise NotConnected, "There was no connection in time."
+    rescue OpenSSL::SSL::SSLError => error
+      raise NotConnected, why_not_secure(error.message)
     rescue => error
       raise NotConnected, error.message
+    end
+
+    def why_not_secure(message)
+      case message
+      when BAD_CERTIFICATE
+        "Its certificate is not valid (#{message[BAD_CERTIFICATE, :reason]}). Repair it there."
+      when CERTIFICATE_OF_ANOTHER
+        "Its certificate is not valid (hostname mismatch). Repair it there."
+      when NO_TLS
+        "It does not use TLS, though the URL starts with https://. Repair it there or in postie."
+      else
+        message
+      end
     end
 
     # Net::HTTP connects here by name, and Ruby tries the addresses of the name as it always does. postie looks at the

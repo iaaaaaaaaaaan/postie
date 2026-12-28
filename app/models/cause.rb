@@ -7,6 +7,7 @@
 #   outage      the destination is down, or was it so long that postie gave up. While it is down, the outage lasts as
 #               long as something waits for it. It keeps when the destination answered again.
 #   message     the transform of the connection makes no message, or one that the destination cannot take
+#   memory      the server had too little memory for the transform of a large event
 #   large       the event is too large for any transform of the connection
 #   moved       the connection failed at another destination before it got the one that it has
 class Cause < ApplicationRecord
@@ -16,10 +17,10 @@ class Cause < ApplicationRecord
   has_many :deliveries, -> { staying }
   has_many :checks, -> { order(:id) }, inverse_of: :cause
 
-  enum :reason, %w[ credential setup outage message large moved ].index_by(&:itself)
+  enum :reason, %w[ credential setup outage message memory large moved ].index_by(&:itself)
 
   # Another try gets the same answer for these, for as long as nobody repairs the place. An outage can end by itself,
-  # and what moved has another destination now.
+  # the server can have more memory next time, and what moved has another destination now.
   LASTING = %w[ credential setup message large ]
 
   # What a person can change at a place without repairing anything.
@@ -86,16 +87,15 @@ class Cause < ApplicationRecord
     destination || connection
   end
 
-  # What a person edits to repair it, or nil: no transform takes an event that is too large, and what moved is
-  # repaired.
+  # What a person edits to repair it, or nil: no transform takes an event that is too large, memory is for the server,
+  # and what moved is repaired.
   def editable
-    place unless large? || moved?
+    place unless large? || memory? || moved?
   end
 
-  # Whether to repair comes before to send again: the next try would get the same answer. What the server had no
-  # memory for needs no other message.
+  # Whether to repair comes before to send again: the next try would get the same answer.
   def repair_first?
-    lasting? && !repaired? && !out_of_memory?
+    lasting? && !repaired?
   end
 
   # Whether its connection leads again to where it failed.
@@ -186,9 +186,5 @@ class Cause < ApplicationRecord
     # A delivery, or a check, which leaves its delivery as it was.
     def failed_since?(time)
       checks.where.not(error: nil).exists?(ended_at: time..) || deliveries.failed.exists?(updated_at: time..)
-    end
-
-    def out_of_memory?
-      message? && deliveries.failed.where("last_error IS DISTINCT FROM ?", Transform::OUT_OF_MEMORY).none?
     end
 end

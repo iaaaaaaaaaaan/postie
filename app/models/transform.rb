@@ -8,7 +8,15 @@ module Transform
   # `found` says of each field that the run looked for whether the event had it, { "body.sender.login" => true }, see LostField.
   Sent = Data.define(:payload, :found) { def initialize(payload:, found: nil) = super }
   Skipped = Data.define(:reason, :found) { def initialize(reason:, found: nil) = super }
-  Failed = Data.define(:message, :found) { def initialize(message:, found: nil) = super }
+  Failed = Data.define(:message, :found) do
+    def initialize(message:, found: nil)
+      super
+    end
+
+    def out_of_memory?
+      message == OUT_OF_MEMORY
+    end
+  end
   TooLarge = Class.new(Failed) # whatever the transform is
 
   MAX_SIZE = 64.kilobytes
