@@ -1,4 +1,4 @@
-# The owner is a shared account, so each sign-in to it goes to its mailbox, where everyone who holds the account sees it.
+# The owner signs in with a password alone, also while SSO is on, so each sign-in is told to its mailbox.
 class OwnerMailer < ApplicationMailer
   def signed_in(owner, at, ip_address, user_agent)
     @at, @ip_address, @user_agent = at, ip_address, user_agent

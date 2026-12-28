@@ -15,6 +15,7 @@ class Change < ApplicationRecord
   SWITCHES = {
     "project_id" => [ "added the user", "removed the user" ],
     "admin" => [ "gave admin rights to", "took admin rights from" ],
+    "owner" => [ "gave the ownership of postie to" ],
     "paused_at" => %w[ paused resumed ],
     "deactivated_at" => %w[ deactivated reactivated ],
     "active_at_provider" => %w[ activated deactivated ],
