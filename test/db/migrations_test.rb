@@ -14,8 +14,8 @@ class MigrationsTest < ActiveSupport::TestCase
       output, status = Open3.capture2e(variables, "bin/rails", "runner", MIGRATE)
 
       assert_predicate status, :success?, output
-      assert_includes output, "CREATE TABLE"
-      assert_empty output.scan(/DROP TABLE "\w+"/)
+      assert_includes output, 'CREATE TABLE "sources"'
+      assert_empty output.scan(/DROP TABLE[\w" ]*/i)
     end
   end
 end
