@@ -2,6 +2,8 @@ class Membership < ApplicationRecord
   belongs_to :project
   belongs_to :user
 
+  scope :admins, -> { where(admin: true, user: User.active) }
+
   # The owner is an admin wherever they are.
   before_create -> { self.admin ||= user.owner? }
 

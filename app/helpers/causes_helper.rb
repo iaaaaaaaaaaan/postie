@@ -2,17 +2,10 @@ module CausesHelper
   OTHERS_FOLLOW = "Once one message gets through, the others follow by themselves."
 
   def problem_title(problem)
-    cause, name = problem.cause, problem.target.name
-    return "Sending #{number_with_delimiter problem.going} to #{name} again" if problem.state == :going
-
-    case cause.reason
-    when "credential" then "#{name} refuses postie's credential"
-    when "setup" then "#{name} does not take what postie sends"
-    when "outage" then problem.target.down? ? "#{name} is down" : "#{name} was down too long"
-    when "message" then "#{cause.connection.name} cannot send some events"
-    when "memory" then "#{cause.connection.name} ran out of memory"
-    when "large" then "#{cause.connection.name} cannot send events this large"
-    when "moved" then "#{cause.connection.name} has not sent what failed before it came here"
+    if problem.state == :going
+      "Sending #{number_with_delimiter problem.going} to #{problem.target.name} again"
+    else
+      problem.cause.title
     end
   end
 
@@ -188,6 +181,20 @@ module CausesHelper
     end
   end
 
+  # An error of a transform or a destination can end without a full stop.
+  def sentence(text)
+    text.end_with?(".") ? text : "#{text}."
+  end
+
+  # An answer has no verb, as "503 Service Unavailable". What came in its place is a sentence.
+  def last_answer_of(destination, introduction)
+    if destination.last_answer&.match?(/\A\d/)
+      "#{introduction} #{destination.last_answer}."
+    elsif destination.last_answer
+      sentence(destination.last_answer)
+    end
+  end
+
   private
     def running_check_in_words(problem)
       one =
@@ -267,20 +274,6 @@ module CausesHelper
 
     def count_of(count, name)
       pluralize(number_with_delimiter(count), name)
-    end
-
-    # An error of a transform or a destination can end without a full stop.
-    def sentence(text)
-      text.end_with?(".") ? text : "#{text}."
-    end
-
-    # An answer has no verb, as "503 Service Unavailable". What came in its place is a sentence.
-    def last_answer_of(destination, introduction)
-      if destination.last_answer&.match?(/\A\d/)
-        "#{introduction} #{destination.last_answer}."
-      elsif destination.last_answer
-        sentence(destination.last_answer)
-      end
     end
 
     # A row says it once, so not when it says it of the message of a check already.

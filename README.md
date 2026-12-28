@@ -104,7 +104,7 @@ The settings are in `.env`. Put a password between single quotes. After a change
 | `SECRET_KEY_BASE`, `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` | Required. The secrets from step 3 of [Install](#install). Do not change them. |
 | `POSTIE_OWNER_EMAIL`, `POSTIE_OWNER_PASSWORD` | Required for the first start, which creates [the owner](#the-owner). |
 | `TLS_DOMAIN` | The domain for which postie gets a certificate. |
-| `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link. |
+| `SMTP_ADDRESS`, `MAILER_FROM_ADDRESS` | Your mail server, and the sender of postie's mail. Without them, postie sends no mail, such as a password link or an alert. |
 | `SMTP_PORT` | `587` by default. `465` uses TLS from the start. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | For a mail server that asks for them. |
 | `SMTP_AUTHENTICATION` | `plain` by default, or another way to sign in to your mail server, such as `login`. |
@@ -145,6 +145,8 @@ In authentik, for example:
 Deactivating a person in authentik takes effect at once. A change of the group waits for authentik's next full sync.
 
 ## Watch
+
+When messages stop arriving, postie mails the admins of the project once, and once more when it is over.
 
 `<BASE_URL>/ready` answers 200 while postie stores webhooks and sends messages, and 503 with the reason when it does not. Let a monitor on another server ask it, because a postie that is down cannot tell anybody.
 
