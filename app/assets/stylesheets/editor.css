@@ -159,8 +159,7 @@
     border: 0;
 
     & > legend {
-      float: inline-start;
-      padding: 0;
+      display: contents;
       color: var(--color-text-muted);
     }
 
@@ -941,25 +940,67 @@
     max-inline-size: min(var(--space-480), calc(100vw - var(--space-32)));
     max-block-size: min(var(--space-480), calc(100dvh - var(--space-32)));
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
+  /* It hangs below its button if it fits there, and stands above it otherwise. One of the two sides always has half of the
+     window, so it takes that much, because Safari turns only a menu that does not fit. */
   @supports (position-area: block-end) {
-    .editor-popover {
-      position-area: block-end span-inline-end;
-      position-try: most-height flip-block, flip-inline, flip-block flip-inline;
-      inset: auto;
-      max-block-size: min(var(--space-480), calc(100% - var(--space-8))); /* The margins take a part of the room too. */
-      margin: var(--space-4) 0;
+    @media (width >= 768px) {
+      .editor-popover {
+        position-area: block-end span-inline-end;
+        position-try: flip-block, flip-inline, flip-block flip-inline, --middle-of-window;
+        inset: auto;
+        max-inline-size: min(var(--space-480), 50vw);
+        max-block-size: min(var(--space-480), max(50dvh - var(--space-48), 100% - var(--space-8)));
+        margin: var(--space-4) 0;
+      }
     }
   }
 
-  /* The room of a menu that postie still draws. */
+  /* For the menu of a text that is higher than half of the window. */
+  @position-try --middle-of-window {
+    position-area: none;
+    inset: 0;
+    margin: auto;
+  }
+
+  /* On a phone it is a sheet at the bottom. The keyboard covers the lower half, so a list to search begins in the upper one. */
+  @media (width < 768px) {
+    .editor-popover {
+      inset: auto 0 0;
+      inline-size: auto;
+      max-inline-size: none;
+      max-block-size: calc(100dvh - var(--space-128));
+      margin: 0;
+      border-width: 1px 0 0;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+
+      &:has(.flow-search) {
+        block-size: 100dvh;
+      }
+
+      /* It opens under the finger, and the second press of a double one is not meant for it. */
+      & > * {
+        animation: under-finger 0s 500ms backwards;
+      }
+    }
+  }
+
+  @keyframes under-finger {
+    from {
+      pointer-events: none;
+    }
+  }
+
+  /* A menu that postie still draws has all its room at once, so it stays on the side where it opens. */
   .editor-popover > turbo-frame {
     display: block;
 
     &:empty::before {
       display: block;
-      min-block-size: var(--space-160);
+      min-block-size: calc(var(--space-480) - var(--space-8));
       padding: var(--space-4) var(--space-8);
       content: "Loading…";
       color: var(--color-text-muted);

@@ -26,7 +26,13 @@ export default class extends Controller {
 
   morph({ detail }) {
     const ignoreActiveValue = document.activeElement.matches("input")
-    detail.render = (now, next) => Turbo.morphChildren(now, next, { ignoreActiveValue })
+    const { popoverTarget: menu } = this
+    const { scrollTop } = menu
+
+    detail.render = (now, next) => {
+      Turbo.morphChildren(now, next, { ignoreActiveValue })
+      if (menu.scrollTop === 0) menu.scrollTop = scrollTop // Safari begins at the top again.
+    }
   }
 
   close({ target }) {

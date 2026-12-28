@@ -261,6 +261,62 @@ class EditorTest < ApplicationSystemTestCase
     assert_no_selector "#editor-output"
   end
 
+  test "on a phone a menu is a sheet at the bottom, and what a person searches stands above the keyboard" do
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+
+    find("[title='Insert a mention']").click
+    assert_equal [ 0, 390, 900 ], open_menu.rect.then { [ it.x, it.width, it.y + it.height ] }
+    send_keys :escape
+    click_on "+ Field"
+
+    assert_operator find(".menu-item", text: "sender.login").rect.y, :<, 450
+  end
+
+  test "a menu that opens under the finger on a phone takes no second press" do
+    steps = [ filter_step("s1", rule("event.kind", "is", "push")), send_step("s2", words("Hello")) ]
+    @connection.update!(transform: { "steps" => steps })
+    emulate scheme: "light", width: 390, touch: true
+    open_connection
+
+    button = find("[title='Insert a mention']")
+    button.double_click
+
+    assert_text "Notifies everyone in the channel"
+    assert_operator open_menu.rect.y, :<, button.rect.y
+    assert_no_selector ".flow-text .flow-pill"
+  end
+
+  test "a menu stays on the side where it opens when more comes into it" do
+    %w[ cleo dan eve finn gus hana ].each { |login| receive "issues", sender: { login: } }
+    filter = filter_step("s1", *[ rule("event.kind", "is not", "ping") ] * 4)
+    route = { "id" => "s2", "type" => "route", "cases" => [], "otherwise" => [ send_step("s3", words("Hello")) ] }
+    @connection.update!(transform: { "steps" => [ filter, route ] })
+    emulate scheme: "light", width: 1440, touch: false
+    open_connection
+
+    click_on "+ Case"
+    assert_selector ".menu-item", text: "event.kind is push"
+    assert_no_difference -> { open_menu.rect.then { it.y + it.height } } do
+      select "sender.login", from: "Values of"
+      assert_selector ".menu-item", text: "sender.login is gus"
+    end
+  end
+
+  test "the menu of a text that is higher than the window opens in the middle of the window" do
+    @connection.update!(transform: sending("\n" * 40))
+    emulate scheme: "light", width: 1440, touch: false
+    sign_in_as users(:one)
+    visit edit_connection_path(@connection)
+    assert_selector "[aria-label='Search fields']", visible: :all
+
+    message_field.click
+    send_keys "/"
+
+    above = open_menu.rect.y
+    assert_in_delta above, 900 - above - open_menu.rect.height, 1
+  end
+
   test "the first event of a source comes by itself, and leaves what a person writes as it is" do
     sign_in_as users(:one)
     visit new_connection_path
@@ -274,6 +330,21 @@ class EditorTest < ApplicationSystemTestCase
     send_keys "Hey"
 
     assert_preview(/shopHey!\z/)
+  end
+
+  test "an open menu stays as it is while the page refreshes" do
+    sign_in_as users(:one)
+    visit new_connection_path
+    select "shop", from: "Source"
+    assert_text "No events yet"
+    add_step "Route"
+    click_on "+ Case"
+    assert_button "Empty case: write its rules"
+
+    sources(:shop).receive Webhook.new(headers: {}, body: { type: "order.paid" }.to_json)
+    assert_selector ".editor-event", text: "order.paid", wait: CATCH_UP
+
+    assert_button "Empty case: write its rules"
   end
 
   test "a second press on Save, once the list is there, opens no other connection" do
@@ -306,6 +377,10 @@ class EditorTest < ApplicationSystemTestCase
     def add_step(name)
       click_on "Add a step here", match: :first
       click_on name
+    end
+
+    def open_menu
+      find("[popover]:popover-open")
     end
 
     def message_field
