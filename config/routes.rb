@@ -84,7 +84,7 @@ Rails.application.routes.draw do
 
     resources :users, only: %i[ index new create destroy ] do
       scope module: :users do
-        resource :deactivation, only: %i[ create destroy ]
+        resource :admin, :deactivation, only: %i[ create destroy ]
       end
     end
   end

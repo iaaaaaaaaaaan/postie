@@ -164,7 +164,26 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Payments"
   end
 
-  test "for anybody but the owner there are no such addresses" do
+  test "an admin names and deletes their own project, and gets there from the list of theirs" do
+    payments = make_project("Payments", users: [ users(:two) ])
+    payments.memberships.sole.update!(admin: true)
+    sign_in_as users(:two)
+
+    get sources_path
+    assert_equal [ "Main", "Payments" ], ways_to_projects.map(&:second), "they are no admin of Main"
+    get sources_path(payments)
+    assert_equal [ edit_project_path(payments), "Edit Payments", nil ], ways_to_projects.last
+
+    patch project_path(payments), params: { project: { name: "Billing" } }
+    assert_redirected_to edit_project_path(payments)
+    delete project_path(payments)
+    2.times { follow_redirect! }
+    assert_equal wire_path, path
+    assert_select "[role=status]", /Deleted Billing\./
+    assert_equal [ projects(:main) ], Project.all
+  end
+
+  test "for anybody who is neither the owner nor an admin there are no such addresses" do
     sign_in_as users(:two)
     main = project_path(projects(:main))
 
@@ -195,7 +214,7 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_redirected_to wire_path(payments)
 
-    payments.memberships.destroy_all
+    payments.memberships.delete_all
     get root_path
     assert_redirected_to wire_path(projects(:main))
   end
@@ -218,7 +237,7 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an owner who is in no project still has the list of them" do
-    @owner.memberships.destroy_all
+    Membership.where(user: @owner).delete_all
 
     get root_path
     assert_redirected_to projects_path

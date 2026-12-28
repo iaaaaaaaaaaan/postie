@@ -16,9 +16,9 @@ module ProjectsHelper
     tag.meta name: "project", content: Current.project.id if project_in_address?
   end
 
-  # The owner also gets to all of them.
+  # The owner also gets to all of them, and an admin to the page of this one.
   def goes_between_projects?
-    Current.user.owner? || projects_of_user.many?
+    Current.user.owner? || admin? || projects_of_user.many?
   end
 
   def project_items
@@ -26,6 +26,8 @@ module ProjectsHelper
 
     if Current.user.owner?
       [ *items, :line, { label: "All projects", href: projects_path } ]
+    elsif admin?
+      [ *items, :line, { label: "Edit #{Current.project.name}", href: edit_project_path(Current.project) } ]
     else
       items
     end
@@ -58,7 +60,7 @@ module ProjectsHelper
         label: "Join",
         href: memberships_path(project_id: project),
         method: :post,
-        hint: "Its change log says that you did.",
+        hint: "You become an admin of it. Its change log says so.",
         aria: { label: "Join #{project.name}" }
       }
     end

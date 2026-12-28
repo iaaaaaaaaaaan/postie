@@ -62,7 +62,7 @@ class EditorTest < ApplicationSystemTestCase
     assert_selector "[role=alert]", text: "postie cannot take this. Make the message shorter."
 
     execute_script "document.querySelector('#draft-form [name=long]').remove()"
-    users(:one).memberships.destroy_all # as when somebody else presses Remove
+    Membership.where(user: users(:one)).delete_all # as when somebody else presses Remove
     send_keys " and more"
     assert_selector "[role=alert]", text: "postie did not take this. Load the page again."
     assert_no_text "Make the message shorter"

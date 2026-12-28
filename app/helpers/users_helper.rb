@@ -1,12 +1,27 @@
 module UsersHelper
-  # A user has no page of their own, so what a person seldom does to one is in a menu.
-  def user_menu(user)
-    return if user == Current.user || user.owner? || Current.user.under_sso?
+  # Whether whoever looks at the page is one here.
+  def admin?
+    return @admin if defined? @admin
 
-    items = []
-    items << removal_of(user) if many_projects? || !Current.user.owner?
+    @admin = Current.project.present? && Current.project.admins.include?(Current.user)
+  end
+
+  # A user has no page of their own, so what a person seldom does to one is in a menu.
+  def user_menu(user, admin:)
+    return if user == Current.user || user.owner? || !admin?
+
+    items = [ (change_of_rights(user, admin) if user.deactivated_at.nil?), removal_of(user) ]
     items << change_of_access(user) if Current.user.owner?
-    render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items:
+    render "ui/menu", title: "Actions for #{user.name}", more: true, align: :end, items: items.compact
+  end
+
+  # For whoever may not. Where the owner is the only admin, nobody has seen the word yet.
+  def who_changes_users
+    if many_projects? || Current.project.admins.people.any?
+      "Only an admin adds and removes users."
+    else
+      "Only the owner adds and removes users."
+    end
   end
 
   # In a postie with one project, the owner reads all about its users in one place.
@@ -28,18 +43,32 @@ module UsersHelper
     [ project, how_they_come_in(user) ].compact.join(" ").presence
   end
 
-  def user_status(user)
-    return :owner if user.owner?
-    return :deactivated if user.deactivated_at?
-
-    case user.sign_in_way
-    when :sso, :password then :active
-    when :password_link then :no_password
-    else :locked_out
+  # What is not so for everybody, and the most important thing alone.
+  def user_status(user, admin:)
+    if user.owner?
+      ui_status :owner
+    elsif user.deactivated_at?
+      ui_status :deactivated
+    elsif user.sign_in_way.nil?
+      ui_status :locked_out
+    elsif admin
+      ui_status :admin
+    elsif user.sign_in_way == :password_link
+      ui_status :no_password
     end
   end
 
   private
+    def change_of_rights(user, admin)
+      if admin
+        { label: "Remove as admin", href: user_admin_path(user), method: :delete,
+          aria: { label: "Remove as admin: #{user.name}" } }
+      else
+        { label: "Make admin", href: user_admin_path(user), method: :post,
+          hint: "Admins add and remove users.", aria: { label: "Make admin: #{user.name}" } }
+      end
+    end
+
     def removal_of(user)
       label = many_projects? ? "Remove from #{Current.project.name}" : "Remove"
       { label:, href: user_path(user), method: :delete, aria: { label: "#{label}: #{user.name}" } }
@@ -51,7 +80,7 @@ module UsersHelper
           aria: { label: "Reactivate #{user.name}" } }
       else
         { label: "Deactivate", href: user_deactivation_path(user), method: :post,
-          hint: ("They can no longer sign in." if many_projects?), aria: { label: "Deactivate #{user.name}" } }
+          hint: "They can no longer sign in.", aria: { label: "Deactivate #{user.name}" } }
       end
     end
 

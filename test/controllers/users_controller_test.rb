@@ -7,12 +7,12 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_equal [
-      [ "deactivated@example.com", "Deactivated", [ "Reactivate" ] ],
-      [ "no-password@example.com", "Active", [ "Deactivate" ] ],
+      [ "deactivated@example.com", "Deactivated", [ "Remove", "Reactivate" ] ],
+      [ "no-password@example.com", nil, [ "Make admin", "Remove", "Deactivate" ] ],
       [ "one@example.com", "Owner", [] ],
-      [ "two@example.com", "Active", [ "Deactivate" ] ]
+      [ "two@example.com", nil, [ "Make admin", "Remove", "Deactivate" ] ]
     ], listed_users
-    assert_select ".list-item .badge svg", 4
+    assert_select ".list-item .badge svg", 2
     assert_select ".list-item .menu", 3
     assert_select "a", "Add user"
   end
@@ -27,18 +27,20 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
   test "index has the users of the project, and what somebody may do to each of them" do
     payments = Project.create!(name: "Payments", users: [ users(:one), users(:two), users(:no_password) ])
+    make_admin users(:two), of: payments
 
     without_sso do
       get users_path(payments)
       assert_equal [
-        [ "no-password@example.com", "No password", [ "Remove from Payments", "Deactivate" ] ],
+        [ "no-password@example.com", "No password", [ "Make admin", "Remove from Payments", "Deactivate" ] ],
         [ "one@example.com", "Owner", [] ],
-        [ "two@example.com", "Active", [ "Remove from Payments", "Deactivate" ] ]
+        [ "two@example.com", "Admin", [ "Remove as admin", "Remove from Payments", "Deactivate" ] ]
       ], listed_users
 
       sign_in_as users(:two)
       get users_path(payments)
-      assert_equal [ [ "Remove from Payments" ], [], [] ], listed_users.map(&:last)
+      assert_equal [ [ "Make admin", "Remove from Payments" ], [], [] ], listed_users.map(&:last)
+      assert_select "main > .note", false
     end
   end
 
@@ -65,29 +67,49 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     get users_path
 
     assert_equal [
-      "Deactivate Alex Kim (no-password@example.com)", "Deactivate Alex Kim (two@example.com)", "Reactivate one@example.com (deactivated@example.com)"
+      "Make admin: Alex Kim (no-password@example.com)",
+      "Remove: Alex Kim (no-password@example.com)",
+      "Deactivate Alex Kim (no-password@example.com)",
+      "Make admin: Alex Kim (two@example.com)",
+      "Remove: Alex Kim (two@example.com)",
+      "Deactivate Alex Kim (two@example.com)",
+      "Remove: one@example.com (deactivated@example.com)",
+      "Reactivate one@example.com (deactivated@example.com)"
     ], css_select(".list-actions [aria-label]").map { it["aria-label"] }
     assert_select "form[action=?] [aria-label='Deactivate Alex Kim (two@example.com)']", user_deactivation_path(users(:two))
   end
 
-  test "with SSO on, a user other than the owner adds and removes nobody, and sees no button for it" do
+  test "somebody who is no admin sees no button, and postie refuses each press" do
     sign_in_as users(:two)
 
     get users_path
     assert_equal [ [] ], listed_users.map(&:last).uniq
     assert_select "a", text: "Add user", count: 0
+    assert_select "main > .note", "Only the owner adds and removes users."
 
-    assert_no_difference -> { Membership.count } do
-      get new_user_path
-      assert_refused
-      post users_path, params: { user: { email_address: "new@example.com" } }
-      assert_refused
-      delete user_path(users(:no_password))
-      assert_refused
+    Project.create!(name: "Payments")
+    get users_path
+    assert_select "main > .note", "Only an admin adds and removes users."
+
+    make_admin users(:no_password)
+    presses = [
+      -> { get new_user_path },
+      -> { post users_path, params: { user: { email_address: "new@example.com" } } },
+      -> { delete user_path(users(:deactivated)) },
+      -> { post user_admin_path(users(:two)) },
+      -> { delete user_admin_path(users(:no_password)) }
+    ]
+    assert_no_changes -> { [ User.count, Membership.order(:id).pluck(:user_id, :admin) ] } do
+      presses.each do |press|
+        press.call
+        assert_redirected_to users_path
+        assert_equal "Only an admin adds and removes users.", flash[:alert]
+      end
     end
   end
 
-  test "with SSO off, every user adds and removes users, but nobody the owner or themselves" do
+  test "an admin adds and removes users, but nobody the owner or themselves" do
+    make_admin users(:two)
     sign_in_as users(:two)
 
     without_sso do
@@ -96,7 +118,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
       end
       get users_path
       assert_includes listed_users, [ "one@example.com", "Owner", [] ]
-      assert_includes listed_users, [ "no-password@example.com", "No password", [ "Remove" ] ]
+      assert_includes listed_users, [ "no-password@example.com", "No password", [ "Make admin", "Remove" ] ]
       assert_select "a", "Add user"
 
       delete user_path(users(:no_password))
@@ -138,7 +160,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
     get users_path
 
-    assert_includes listed_users, [ "two@example.com", "Cannot sign in", [ "Deactivate" ] ]
+    assert_includes listed_users, [ "two@example.com", "Cannot sign in", [ "Make admin", "Remove", "Deactivate" ] ]
   end
 
   test "new" do
@@ -219,14 +241,13 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def assert_refused
-      assert_redirected_to users_path
-      assert_equal "Only the owner adds and removes users while SSO is on.", flash[:alert]
+    def make_admin(user, of: projects(:main))
+      of.memberships.find_by!(user:).update!(admin: true)
     end
 
     def listed_users
       css_select(".list-item").map do |user|
-        [ user.at_css(".list-title").text, user.at_css(".badge").text, user.css(".menu-item").map(&:text) ]
+        [ user.at_css(".list-title").text, user.at_css(".badge")&.text, user.css(".menu-item").map(&:text) ]
       end
     end
 end

@@ -1,5 +1,15 @@
 module LockTestHelper
   private
+    # Starts them behind one lock, so that each comes as far as it can without the others.
+    def at_once(count)
+      threads = []
+      while_nobody_else_writes do
+        threads = Array.new(count) { |i| Thread.new { yield i } }
+        wait_until_blocked count
+      end
+      threads.map(&:value)
+    end
+
     # Waits until that many other threads wait for the transaction that writes now.
     def wait_until_blocked(count)
       Timeout.timeout(5) { sleep 0.01 until blocked_threads.size == count }

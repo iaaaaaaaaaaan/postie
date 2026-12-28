@@ -25,8 +25,12 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     /recede_historical_location /resume_historical_location /refresh_historical_location
   ]
 
-  # Nobody removes themselves, and only the owner deactivates somebody.
-  NOT_FOR_ME = %w[ /projects/:project_id/users/:id /projects/:project_id/users/:user_id/deactivation ]
+  # Nobody changes their own place, and only the owner deactivates somebody.
+  NOT_FOR_ME = %w[
+    /projects/:project_id/users/:id
+    /projects/:project_id/users/:user_id/admin
+    /projects/:project_id/users/:user_id/deactivation
+  ]
 
   # They have no row. postie looks for them in the draft of the connection.
   PARTS_OF_A_DRAFT = { "steps" => "s1", "cases" => "c1", "rules" => "c1-0" }
@@ -253,7 +257,8 @@ class OtherProjectsTest < ActionDispatch::IntegrationTest
     # Its connection leads to a chat, whose message can mention somebody, and has a route with a case and a rule.
     def things_with(id, word)
       user = User.create!(id:, email_address: "#{word}@example.com")
-      project = Project.create!(id:, name: "#{word} project", users: [ user ])
+      project = Project.create!(id:, name: "#{word} project")
+      project.memberships.create!(user:, admin: true)
 
       Current.set(actor: user) do
         Source.create!(project:, name: "#{word} and quiet", kind: "generic")
