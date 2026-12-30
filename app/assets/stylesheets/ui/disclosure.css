@@ -81,8 +81,10 @@
 
   .disclosure-body {
     padding-block: var(--space-4) var(--space-12);
+  }
 
-    &:has(> .disclosure) {
+  @media (width < 768px) {
+    .disclosure-body:has(> .disclosure) {
       padding-inline-start: var(--space-16);
     }
   }
